@@ -1,6 +1,6 @@
-// Signing in with Google, Meta or Shopify to add a login: the authorization code flow. Google's
-// OAuth client is the operator's, from the environment; Meta and Shopify apps and Google Ads
-// developer tokens are the workspace's own (lib/sign-in-apps.ts). Shown only where one is set up.
+// Signing in with Google, Meta or Shopify to add a login: the authorization code flow, through one
+// of the workspace's own apps or, for Google, the server's client from the environment
+// (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
 // client, and pairs with a one-time nonce in a cookie, so it works once, in the browser that
 // started it. Scopes are read-only.
@@ -15,13 +15,12 @@ export interface OAuthApp {
   clientSecret: string;
 }
 
-/** An app ready to sign in with: its credentials, the platform's scopes, and for Google Ads the developer token. */
+/** An app ready to sign in with: its credentials and the platform's scopes. */
 export type SignInApp = OAuthApp & {
   family: OAuthFamily;
   scopes: readonly string[];
-  /** The workspace app it came from; null for the operator's Google client. */
+  /** The workspace app it came from; null for the server's own Google client. */
   appId: string | null;
-  developerToken?: string;
 };
 
 interface ProviderOAuth {
@@ -72,7 +71,7 @@ export const oauthState = z.object({
   /** Unix seconds. */
   expires: z.number().int(),
   shop: z.string().optional(),
-  /** The workspace app signed in through; absent for the operator's Google client. */
+  /** The workspace app signed in through; absent for the server's own Google client. */
   app: z.uuid().optional(),
 });
 export type OAuthState = z.infer<typeof oauthState>;
@@ -246,7 +245,7 @@ async function postForm(http: Http, url: string, body: Record<string, string>): 
 export async function exchangeCode(
   http: Http,
   provider: string,
-  app: Pick<SignInApp, "clientId" | "clientSecret" | "family" | "developerToken">,
+  app: Pick<SignInApp, "clientId" | "clientSecret" | "family">,
   code: string,
   redirectUri: string,
   extra: { shop?: string },
@@ -266,9 +265,6 @@ export async function exchangeCode(
       clientId: app.clientId,
       clientSecret: app.clientSecret,
       refreshToken: body.data.refresh_token,
-      ...(provider === "google-ads" && app.developerToken
-        ? { developerToken: app.developerToken }
-        : {}),
     };
   }
   if (app.family === "meta") {

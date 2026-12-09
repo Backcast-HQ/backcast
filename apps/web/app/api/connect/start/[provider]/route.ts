@@ -37,7 +37,7 @@ export async function GET(
   const query = request.nextUrl.searchParams;
   const slug = query.get("slug") ?? "";
   const brandId = query.get("brandId") ?? "";
-  // The workspace app to sign in through: required except for Google's own client.
+  // The workspace app to sign in through (absent: the server's own Google client).
   const appId = query.get("app") || undefined;
   if (!OAUTH_PROVIDERS[provider] || !slug || !UUID.test(brandId)) return notFound();
   if (appId !== undefined && !UUID.test(appId)) return notFound();

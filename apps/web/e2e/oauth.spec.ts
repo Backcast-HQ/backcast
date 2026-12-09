@@ -94,39 +94,38 @@ test("platforms with no app set offer pasting only", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Sign in with/ })).toHaveCount(0);
 });
 
-test("Google Ads signs in under the developer token picked, from any of several", async ({
+test("Google Ads signs in through any of the workspace's Google clients", async ({
   page,
   request,
 }, info) => {
   const prefix = fixtureAppPrefix("oauth", info.project.name);
-  for (const n of ["one", "two"]) {
-    await addPlatformApp(page, "developer token", {
-      label: `${prefix} manager ${n}`,
-      secret: `e2e-only-token-${n}`,
-    });
-  }
+  await addPlatformApp(page, "Google client", {
+    label: `${prefix} client`,
+    clientId: `e2e-gclient-${info.project.name}.apps.example`,
+    secret: "e2e-only-google-secret",
+  });
   await page.goto(`${CONNECTIONS}/new?provider=google-ads`);
-  const picker = page.getByRole("combobox", { name: "Developer token" });
-  const options = await picker.locator("option").allTextContents();
-  expect(options).toEqual(
-    expect.arrayContaining([`${prefix} manager one`, `${prefix} manager two`]),
+  // The workspace's clients, then this server's own; no developer token (Google retired them).
+  const clients = page.getByRole("combobox", { name: "Google client" });
+  expect(await clients.locator("option").allTextContents()).toEqual(
+    expect.arrayContaining([`${prefix} client`, "This server's Google client"]),
   );
+  await expect(page.getByRole("combobox", { name: "Developer token" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Developer token" })).toHaveCount(0);
   await expectAccessible(page);
-  await screenshot(page, info, "oauth-google-ads-tokens");
-  // The token picked goes into the start request, and the state carries it.
-  await picker.selectOption({ label: `${prefix} manager two` });
-  const chosen = await picker.inputValue();
+  await screenshot(page, info, "oauth-google-ads-clients");
+  // The client picked goes into the start request, which signs in with it.
+  await clients.selectOption({ label: `${prefix} client` });
+  const client = await clients.inputValue();
   const res = await request.get(
-    `${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}&app=${chosen}`,
+    `${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}&app=${client}`,
     { maxRedirects: 0 },
   );
   expect(res.status()).toBe(307);
-  expect(new URL(res.headers().location ?? "").origin).toBe("https://accounts.google.com");
-  // Without a token, or with one that isn't this workspace's, there's nothing to start.
-  const none = await request.get(`${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}`, {
-    maxRedirects: 0,
-  });
-  expect(none.status()).toBe(404);
+  const to = new URL(res.headers().location ?? "");
+  expect(to.origin).toBe("https://accounts.google.com");
+  expect(to.searchParams.get("client_id")).toBe(`e2e-gclient-${info.project.name}.apps.example`);
+  // A client that isn't this workspace's has nothing to start.
   const other = await request.get(
     `${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}&app=00000000-0000-4000-8000-000000000000`,
     { maxRedirects: 0 },

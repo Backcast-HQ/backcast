@@ -173,6 +173,26 @@ describe("streams", () => {
     expect(requests[0]?.url).not.toContain("demo-access-token");
   });
 
+  it("sends no developer token for a login without one (Google retired them)", async () => {
+    const requests: Request[] = [];
+    const { http } = replay(all);
+    const { developerToken: _retired, ...newer } = credentials;
+    await stream("campaign_performance_daily").read(
+      testContext({
+        config: { customerId: "1234567890" },
+        credentials: newer,
+        http: (req) => {
+          requests.push(req);
+          return http(req);
+        },
+        accountTimeZone: "America/Chicago",
+      }),
+      { window, mode: "incremental", state: null },
+    );
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.every((r) => !r.headers.has("developer-token"))).toBe(true);
+  });
+
   it("primary conversions per action add up to the campaign's conversions", async () => {
     const ctx = context({ customerId: "1234567890" }, replay(all).http);
     const req = { window, mode: "incremental" as const, state: null };

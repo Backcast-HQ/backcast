@@ -39,7 +39,7 @@ const state = (over: Partial<OAuthState> = {}): OAuthState => ({
 });
 // An app as lib/sign-in-apps.ts gives it: Google's from ENV, Meta's and Shopify's as if the
 // workspace had added them.
-const appFor = (provider: string, developerToken?: string): SignInApp => {
+const appFor = (provider: string): SignInApp => {
   const spec = OAUTH_PROVIDERS[provider];
   if (!spec) throw new Error(`${provider} has no sign-in`);
   const creds = {
@@ -52,7 +52,6 @@ const appFor = (provider: string, developerToken?: string): SignInApp => {
     clientSecret: creds[1],
     ...spec,
     appId: null,
-    ...(developerToken ? { developerToken } : {}),
   };
 };
 const expect_ = { nonce: "n".repeat(32), userId: "user-1", sessionId: "session-1", now: NOW };
@@ -167,13 +166,12 @@ describe("trading the code", () => {
 
   it("gives Google's refresh token in the shape the paste form takes", async () => {
     const { http, sent } = replies({ body: { access_token: "a", refresh_token: "r-not-real" } });
-    const app = appFor("google-ads", "dev");
+    const app = appFor("google-ads");
     const creds = await exchangeCode(http, "google-ads", app, "code-1", "https://t.example/cb", {});
     expect(creds).toEqual({
       clientId: ENV.BACKCAST_GOOGLE_CLIENT_ID,
       clientSecret: ENV.BACKCAST_GOOGLE_CLIENT_SECRET,
       refreshToken: "r-not-real",
-      developerToken: "dev",
     });
     // The secret goes in the POST body, never the URL.
     expect(sent[0]?.url).toBe("https://oauth2.googleapis.com/token");

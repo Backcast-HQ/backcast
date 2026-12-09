@@ -1,6 +1,6 @@
 import { Alert, Button, Field, Input } from "@backcast/ui";
 import type { OAuthFamily } from "../lib/oauth.ts";
-import type { SignInChoice } from "../lib/sign-in-apps.ts";
+import type { SignInChoice, SignInOptions } from "../lib/sign-in-apps.ts";
 import { signInNote } from "../lib/oauth-copy.ts";
 
 const SELECT =
@@ -23,9 +23,9 @@ export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Sign in with the platform, through one of the workspace's apps (or the operator's Google client).
+ * Sign in with the platform, through one of the workspace's apps (or the server's Google client).
  * A plain GET form to the start route, so it works without JavaScript; Shopify asks which shop
- * first, and with more than one app the person picks which to sign in through.
+ * first. With more than one app the person picks which to sign in through.
  */
 export function OAuthSignIn({
   provider,
@@ -35,7 +35,7 @@ export function OAuthSignIn({
   outcome,
   choices,
 }: {
-  choices: readonly SignInChoice[];
+  choices: SignInOptions;
   provider: string;
   family: OAuthFamily;
   slug: string;
@@ -56,27 +56,17 @@ export function OAuthSignIn({
       ) : null}
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
-      {choices.length > 1 ? (
-        <Field
-          id="oauth-app"
-          label={provider === "google-ads" ? "Developer token" : "App"}
-          help={
-            provider === "google-ads"
-              ? "The manager account's developer token to make requests under."
-              : "The app to sign in through."
-          }
-        >
-          <select id="oauth-app" name="app" className={SELECT} aria-describedby="oauth-app-help">
-            {choices.map((c) => (
-              <option key={c.appId ?? "default"} value={c.appId ?? ""}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-      ) : choices[0]?.appId ? (
-        <input type="hidden" name="app" value={choices[0].appId} />
-      ) : null}
+      <Picker
+        id="oauth-app"
+        name="app"
+        label={family === "google" ? "Google client" : "App"}
+        help={
+          family === "google"
+            ? "The OAuth client to sign in through."
+            : "The app to sign in through."
+        }
+        choices={choices.apps}
+      />
       {family === "shopify" ? (
         <Field id="oauth-shop" label="Shop domain" help="Such as example.myshopify.com">
           <Input
@@ -95,4 +85,34 @@ export function OAuthSignIn({
       <p className="text-xs text-muted">{signInNote(provider)}</p>
     </form>
   );
+}
+
+/** A picker when there's a choice to make; with one choice, a hidden field. */
+function Picker({
+  id,
+  name,
+  label,
+  help,
+  choices,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  help: string;
+  choices: readonly SignInChoice[];
+}) {
+  if (choices.length > 1) {
+    return (
+      <Field id={id} label={label} help={help}>
+        <select id={id} name={name} className={SELECT} aria-describedby={`${id}-help`}>
+          {choices.map((c) => (
+            <option key={c.appId ?? "server"} value={c.appId ?? ""}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+    );
+  }
+  return choices[0]?.appId ? <input type="hidden" name={name} value={choices[0].appId} /> : null;
 }

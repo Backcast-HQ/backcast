@@ -24,8 +24,12 @@ export const credentialsSchema = z.object({
   clientSecret: z.string().min(1),
   refreshToken: z.string().min(1),
   accessToken: z.string(),
-  /** The Google Ads API developer token the requests are made under. */
-  developerToken: z.string().min(1),
+  /**
+   * A Google Ads API developer token, from logins made before Google retired them on 2026-09-09.
+   * Access now belongs to the OAuth client's Cloud project and the API ignores the header, so it's
+   * optional and sent only when a login has one.
+   */
+  developerToken: z.string().min(1).optional(),
 });
 export type Credentials = z.infer<typeof credentialsSchema>;
 
@@ -155,7 +159,9 @@ export function googleAdsError(
 function adsHeaders(ctx: CallContext, loginCustomerId?: string): Record<string, string> {
   return {
     Authorization: `Bearer ${ctx.credentials.accessToken}`,
-    "developer-token": ctx.credentials.developerToken,
+    ...(ctx.credentials.developerToken
+      ? { "developer-token": ctx.credentials.developerToken }
+      : {}),
     "Content-Type": "application/json",
     ...(loginCustomerId ? { "login-customer-id": loginCustomerId } : {}),
   };

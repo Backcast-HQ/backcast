@@ -12,18 +12,17 @@ Owners and admins add connections. Open the brand's **Connections**, then **Add 
 and pick the platform. If the workspace has an app for that platform (see
 [Add platform apps](./add-platform-apps.mdx)), **Sign in with Shopify**, **Meta** or **Google** is
 offered first: pick the app if there's more than one, approve access, and you come back to pick
-the account. Google Analytics and Search Console use the server's Google client (see
-[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)); Google Ads also needs
-a developer token from **Apps**. Otherwise, or if you prefer, paste what it asks for:
+the account. Google Ads, Analytics and Search Console sign in through one of the workspace's Google
+clients, or the server's own if it has one. Otherwise, or if you prefer, paste what it asks for:
 
-| Platform              | What to paste                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shopify               | The shop's `myshopify.com` domain and the Admin API access token of a custom app with the `read_orders` and `read_all_orders` scopes               |
-| Google Ads            | Your Google Cloud OAuth client's ID and secret, a refresh token granted to it with the `openid` and `adwords` scopes, and your API developer token |
-| Google Analytics 4    | The OAuth client's ID and secret, and a refresh token with the `openid` and `analytics.readonly` scopes                                            |
-| Google Search Console | The OAuth client's ID and secret, and a refresh token with the `openid` and `webmasters.readonly` scopes                                           |
-| Meta Ads              | A system user token or long-lived user token with `ads_read`, and the app secret if your app requires `appsecret_proof`                            |
-| Klaviyo               | A private API key with read-only access (it starts with `pk_`)                                                                                     |
+| Platform              | What to paste                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shopify               | The shop's `myshopify.com` domain and the Admin API access token of a custom app with the `read_orders` and `read_all_orders` scopes                                |
+| Google Ads            | Your Google Cloud OAuth client's ID and secret, from a project with Google Ads API access, and a refresh token granted to it with the `openid` and `adwords` scopes |
+| Google Analytics 4    | The OAuth client's ID and secret, and a refresh token with the `openid` and `analytics.readonly` scopes                                                             |
+| Google Search Console | The OAuth client's ID and secret, and a refresh token with the `openid` and `webmasters.readonly` scopes                                                            |
+| Meta Ads              | A system user token or long-lived user token with `ads_read`, and the app secret if your app requires `appsecret_proof`                                             |
+| Klaviyo               | A private API key with read-only access (it starts with `pk_`)                                                                                                      |
 
 Backcast checks the credentials with the platform, lists the accounts they reach, and stores them
 encrypted as a **login** of the workspace. They're never shown again, not even after a mistake:

@@ -7,7 +7,9 @@ Reads daily campaign performance and conversions per conversion action from the 
 
 A login is one Google user's OAuth grant with the `https://www.googleapis.com/auth/adwords` and
 `openid` scopes. Its credentials hold the OAuth client id and secret, the refresh token, the
-current access token and a Google Ads API developer token. Access tokens refresh automatically.
+current access token, and for logins made before Google retired developer tokens (2026-09-09)
+the developer token, still sent though Google ignores it. API access belongs to the OAuth
+client's Cloud project. Access tokens refresh automatically.
 The login's identity is the Google account id, so adding the same Google user twice updates the
 one login.
 

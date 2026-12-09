@@ -51,7 +51,7 @@ export async function addApp(_prev: NewAppState, form: FormData): Promise<NewApp
     return addPlatformApp(tx, getVault(), ctx.workspace.id, {
       kind,
       label,
-      clientId: kind === "google-ads" ? null : (clientId ?? null),
+      clientId: clientId ?? null,
       secret,
       createdBy: ctx.user.id,
     });

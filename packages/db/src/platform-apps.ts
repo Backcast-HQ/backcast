@@ -14,7 +14,7 @@ export interface PlatformApp {
   id: string;
   kind: PlatformAppKind;
   label: string;
-  /** Meta's app ID or Shopify's client ID; null for a Google Ads developer token. */
+  /** The OAuth client ID (Meta's app ID); null for a Google Ads developer token. */
   clientId: string | null;
   createdAt: Date;
 }
@@ -36,7 +36,7 @@ const columns = {
   createdAt: platformApps.createdAt,
 };
 
-/** Adds an app. The same Meta or Shopify app twice in a workspace is refused, not duplicated. */
+/** Adds an app. The same client ID twice for one platform in a workspace is refused, not duplicated. */
 export async function addPlatformApp(
   tx: ScopedTx,
   vault: Vault,

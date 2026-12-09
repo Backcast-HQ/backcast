@@ -9,15 +9,15 @@ import {
 } from "drizzle-orm/pg-core";
 import { memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0022_platform_apps/up.sql. The drift test fails if the two disagree.
+// Mirrors migrations/0022_platform_apps/up.sql, with 0025's Google clients. The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /**
- * What a workspace can add: a Meta app, a Shopify app, or a Google Ads developer token (which has
- * no public id). Google's OAuth client is the operator's, from the environment.
+ * What a workspace can add: a Google OAuth client, a Meta app, a Shopify app, or a Google Ads
+ * developer token (which has no public id).
  */
-export const PLATFORM_APP_KINDS = ["meta", "shopify", "google-ads"] as const;
+export const PLATFORM_APP_KINDS = ["google", "meta", "shopify", "google-ads"] as const;
 export type PlatformAppKind = (typeof PLATFORM_APP_KINDS)[number];
 
 /** A workspace's own platform apps. The secret is sealed; only the server ever opens it. */
@@ -30,7 +30,7 @@ export const platformApps = pgTable(
     id: uuid("id").notNull().unique("platform_apps_id_key"),
     kind: text("kind", { enum: PLATFORM_APP_KINDS }).notNull(),
     label: text("label").notNull(),
-    /** Meta's app ID or Shopify's client ID; null for a developer token. */
+    /** The OAuth client ID (Meta calls it the app ID); null for a developer token. */
     clientId: text("client_id"),
     /** Vault ciphertext. Never log it or send it to the browser. */
     sealed: text("sealed").notNull(),

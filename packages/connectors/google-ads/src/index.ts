@@ -80,7 +80,7 @@ export const connector = defineConnector<Config, Credentials>({
   },
   configSchema,
   credentialsSchema,
-  // The developer token's daily operations are shared by every connection made with it.
+  // The Cloud project's daily operations are shared by every connection made through its client.
   rateLimit: { concurrency: 2, sharedBy: "app" },
 
   refresh: (ctx) => refreshAccessToken(ctx),
