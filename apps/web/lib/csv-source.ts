@@ -52,6 +52,18 @@ async function refuseResolved(url: string, lookup: Lookup): Promise<void> {
   }
 }
 
+/**
+ * The deps with every request, the link and each redirect, checked by `refuseResolved` before it's
+ * fetched. Made with Object.create so the deps' lazy getters (the vault) stay lazy.
+ */
+function guarded(deps: ConnectDeps, lookup: Lookup): ConnectDeps {
+  const http = async (request: Request) => {
+    await refuseResolved(request.url, lookup);
+    return deps.http(request);
+  };
+  return Object.create(deps, { http: { value: http } }) as ConnectDeps;
+}
+
 /** Reads a file's header and top lines. Errors the person can fix are ConnectErrors. */
 export async function readCsv(
   deps: ConnectDeps,
@@ -65,19 +77,8 @@ export async function readCsv(
   const url = new URL(link).href;
   let file: Awaited<ReturnType<typeof previewCsv>>;
   try {
-    file = await withLogin(deps, setup, loginId, (ctx) =>
-      previewCsv(
-        {
-          ...ctx,
-          // Every hop, the link and each redirect, is checked before it's fetched.
-          http: async (request) => {
-            await refuseResolved(request.url, lookup);
-            return ctx.http(request);
-          },
-        },
-        url,
-        { rows: PREVIEW_ROWS },
-      ),
+    file = await withLogin(guarded(deps, lookup), setup, loginId, (ctx) =>
+      previewCsv(ctx, url, { rows: PREVIEW_ROWS }),
     );
   } catch (error) {
     if (error instanceof ReauthRequiredError) {
@@ -134,14 +135,16 @@ export async function connectCsv(
   pick: { link: string; mapping: Mapping; headers: readonly string[] },
   lookup: Lookup = systemLookup,
 ): Promise<string> {
-  const read = await readCsv(deps, setup, loginId, pick.link, lookup);
+  // The connector's check fetches the file once more: through the same guard.
+  const checked = guarded(deps, lookup);
+  const read = await readCsv(checked, setup, loginId, pick.link, lookup);
   const now = read.preview.columns.map((c) => c.header);
   if (now.length !== pick.headers.length || now.some((h, i) => h !== pick.headers[i])) {
     throw new ConnectError("The file's columns changed since you read them. Read them again.");
   }
   const blocking = checkMapping(read.preview, pick.mapping).find((p) => p.blocking);
   if (blocking) throw new ConnectError(blocking.message);
-  return connectSource(deps, setup, brandId, loginId, {
+  return connectSource(checked, setup, brandId, loginId, {
     id: csvSourceId(read.url),
     name: Array.from(read.name).slice(0, 200).join(""),
     config: { url: read.url, ...read.options, ...mappingColumns(read.preview, pick.mapping) },

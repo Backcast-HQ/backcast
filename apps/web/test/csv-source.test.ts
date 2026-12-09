@@ -32,10 +32,19 @@ const INNER = "inner.example.net";
 const dns = async (host: string) => (host === INNER ? ["10.0.0.5"] : resolved);
 const ORIGIN = "https://files.example.com";
 let status = 200;
+let turns = 0;
 const seen: (string | null)[] = [];
 
 async function http(req: Request): Promise<Response> {
   seen.push(req.headers.get("authorization"));
+  // A file that reads fine twice, then redirects inward: the connect's check is the third read.
+  if (req.url === `${ORIGIN}/turns.csv`) {
+    turns += 1;
+    if (turns > 2) {
+      return new Response(null, { status: 302, headers: { location: `https://${INNER}/a.csv` } });
+    }
+    return new Response("Date,Spend\n2026-12-01,5\n");
+  }
   if (req.url === `${ORIGIN}/moved.csv`) {
     return new Response(null, { status: 302, headers: { location: `https://${INNER}/a.csv` } });
   }
@@ -118,6 +127,28 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
       "That link names an address that isn't public.",
     );
     expect(seen.length).toBe(before + 1);
+  });
+
+  it("checks the connect's last read of the file as it checks the first", async () => {
+    const link = `${ORIGIN}/turns.csv`;
+    await readCsv(deps, setup, publicLogin, link, dns);
+    const before = seen.length;
+    await expect(
+      connectCsv(
+        deps,
+        setup,
+        brand,
+        publicLogin,
+        {
+          link,
+          headers: ["Date", "Spend"],
+          mapping: { dateColumn: "Date", roles: { Spend: "number" } },
+        },
+        dns,
+      ),
+    ).rejects.toThrow("That link names an address that isn't public.");
+    // The connect's read, then the check's: it stopped at the redirect, before the inner host.
+    expect(seen.length).toBe(before + 2);
   });
 
   it("asks for the header and the host together", async () => {
