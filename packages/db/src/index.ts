@@ -38,6 +38,14 @@ export {
   type NewWorkspace,
 } from "./members.ts";
 export {
+  getPurchaseActions,
+  MAX_PURCHASE_ACTIONS,
+  PURCHASE_ACTION_PROVIDERS,
+  setPurchaseActions,
+  type PurchaseAction,
+  type SetPurchaseActionsResult,
+} from "./purchase-actions.ts";
+export {
   listBrandConnections,
   listWorkspaceConnections,
   batches,

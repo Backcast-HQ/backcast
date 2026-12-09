@@ -5,6 +5,7 @@
  */
 import {
   adCampaignDaily,
+  adConversionActionDaily,
   emailCampaignDaily,
   emailFlowDaily,
   searchDeviceDaily,
@@ -43,6 +44,8 @@ export interface Binding {
    * but none matching is 0, not missing: the source reported that day (ADR 0009).
    */
   filter?: SQL;
+  /** Only these connections' rows, of the brand's in reports. Absent: all of them. */
+  connectionIds?: readonly string[];
 }
 
 const ads = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId };
@@ -171,13 +174,13 @@ export const UNBOUND: Readonly<Record<string, string>> = {
   engagements: "no warehouse table yet",
   followers_gained: "no warehouse table yet",
 };
-// Google's per-action conversions include secondary actions, so they would double (ADR 0009).
-const GOOGLE_PRIMARY = "waits on primary Google conversions per action (ADR 0009)";
+// Google's per-action conversions include secondary actions, so a rule by category alone would
+// double (ADR 0009). Until the brand picks its purchase actions, attributed values have no source.
+const NO_PURCHASES =
+  "no purchase actions chosen: pick which conversion actions count as purchases on the brand's Conversions page (ADR 0016)";
 const UNBOUND_SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, string>>>> = {
-  orders: { attributed: GOOGLE_PRIMARY },
-  revenue: {
-    attributed: GOOGLE_PRIMARY,
-  },
+  orders: { attributed: NO_PURCHASES },
+  revenue: { attributed: NO_PURCHASES },
 };
 
 export type Resolved = { bindings: readonly Binding[] } | { unbound: string };
@@ -186,6 +189,40 @@ export type Resolved = { bindings: readonly Binding[] } | { unbound: string };
 export interface BrandChoices {
   /** GA4 key event names that count as its leads. */
   leadEvents?: readonly string[];
+  /** The ad platform conversion actions that count as its purchases, each by its connection. */
+  purchaseActions?: readonly { connectionId: string; actionId: string }[];
+}
+
+/**
+ * Attributed orders and revenue are the brand's chosen conversion actions (ADR 0016), from the
+ * conversion re-cut, each action of each account once. The re-cut's own rows aren't enough to say
+ * which days a platform reported, since an account may record no purchase on a day it spent: the
+ * same accounts' campaign totals, counted as 0, mark those days (only theirs), so such a day is 0, not no data.
+ */
+function purchaseBindings(
+  actions: readonly { connectionId: string; actionId: string }[],
+  measure: "conversions" | "conversionsValue",
+): Binding[] {
+  const a = adConversionActionDaily;
+  // Only the accounts with a chosen action say which days were reported: another account's spend
+  // on a day these haven't landed isn't a day of 0 purchases.
+  const connectionIds = [...new Set(actions.map((p) => p.connectionId))];
+  return [
+    {
+      table: a,
+      connectionId: a.connectionId,
+      date: a.date,
+      sourceTz: a.sourceTz,
+      ...(measure === "conversionsValue" ? { currency: a.currency } : {}),
+      measure: sql`${a[measure]}`,
+      connectionIds,
+      filter: sql`(${a.connectionId}, ${a.actionId}) in (${sql.join(
+        actions.map((p) => sql`(${p.connectionId}::uuid, ${p.actionId})`),
+        sql`, `,
+      )})`,
+    },
+    { ...adDay, measure: sql`0`, connectionIds },
+  ];
 }
 
 /**
@@ -219,6 +256,19 @@ export function resolveInput(
 ): Resolved {
   if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
     return { bindings: leadBindings(brand.leadEvents) };
+  }
+  if (
+    (input === "orders" || input === "revenue") &&
+    scope === "attributed" &&
+    brand.purchaseActions &&
+    brand.purchaseActions.length > 0
+  ) {
+    return {
+      bindings: purchaseBindings(
+        brand.purchaseActions,
+        input === "orders" ? "conversions" : "conversionsValue",
+      ),
+    };
   }
   if (input === "revenue" && scope === "whole_store" && basis === "gross") {
     return { bindings: [grossSales] };

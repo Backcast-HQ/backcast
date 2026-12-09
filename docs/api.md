@@ -57,7 +57,8 @@ one brand only ever returns shared targets.
   force). Values are decimal strings.
 - **`meta`:** the `currency`, the `time_zone`, `complete_through`, `compare_range`, and
   `warnings` and `compare_warnings` for things like a metric that isn't bound yet, a missing
-  exchange rate or a time-zone mismatch.
+  exchange rate, a time-zone mismatch, or attributed purchases added up across ad platforms that
+  each credit themselves (`attribution_overlap`, ADR 0016).
 - **`complete_through`** is the last day reported. It's never later than yesterday in the
   brand's zone, nor later than the oldest day that the syncs feeding the answer have made
   complete. A connection that's out of reports or disabled doesn't hold the brand back, and

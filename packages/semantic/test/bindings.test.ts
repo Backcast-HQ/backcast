@@ -16,7 +16,7 @@ describe("bindings", () => {
     }
   });
 
-  it("keeps conversion inputs unbound until Google counts primary conversions per action", () => {
+  it("binds conversion inputs only to what the brand chose", () => {
     expect(resolveInput("leads", "whole_store")).toHaveProperty("unbound");
     expect(resolveInput("leads", "whole_store", "net", { leadEvents: [] })).toHaveProperty(
       "unbound",
@@ -26,6 +26,19 @@ describe("bindings", () => {
     ).toHaveProperty("bindings");
     expect(resolveInput("orders", "attributed")).toHaveProperty("unbound");
     expect(resolveInput("revenue", "attributed")).toHaveProperty("unbound");
+    const purchaseActions = [{ connectionId: "c", actionId: "omni_purchase" }];
+    expect(resolveInput("orders", "attributed", "net", { purchaseActions: [] })).toHaveProperty(
+      "unbound",
+    );
+    for (const input of ["orders", "revenue"]) {
+      expect(resolveInput(input, "attributed", "net", { purchaseActions })).toHaveProperty(
+        "bindings",
+      );
+    }
+    // The choice is for attributed values only.
+    expect(resolveInput("orders", "whole_store", "net", { purchaseActions })).toEqual(
+      resolveInput("orders", "whole_store"),
+    );
     expect(resolveInput("orders", "whole_store")).toHaveProperty("bindings");
     expect(resolveInput("revenue", "whole_store")).toHaveProperty("bindings");
   });

@@ -3,20 +3,21 @@
 Each ADR records one decision: the context, what we decided, and what follows from it. EJ accepts
 or rejects each one. An accepted ADR changes only through a new ADR that supersedes it.
 
-| ADR                                          | Title                                            | Status   |
-| -------------------------------------------- | ------------------------------------------------ | -------- |
-| [0001](0001-tenancy-and-rls.md)              | Tenancy: `workspace_id` everywhere and RLS       | Accepted |
-| [0002](0002-warehouse.md)                    | Warehouse layout, grain and restatement          | Accepted |
-| [0003](0003-repositories.md)                 | Public core, private cloud                       | Accepted |
-| [0004](0004-core-data-model.md)              | Core data model                                  | Accepted |
-| [0005](0005-drizzle.md)                      | Drizzle for queries, hand-written SQL migrations | Accepted |
-| [0006](0006-credential-encryption.md)        | Credential encryption                            | Accepted |
-| [0007](0007-auth.md)                         | Sign-in with Better Auth                         | Accepted |
-| [0008](0008-jobs.md)                         | Background jobs on pg-boss                       | Accepted |
-| [0009](0009-semantic-layer-and-query-api.md) | Semantic layer bindings and the query API        | Accepted |
-| [0010](0010-logins-and-connections.md)       | Logins and connections, many to many             | Accepted |
-| [0011](0011-engagements-and-efforts.md)      | Engagements, efforts and targets                 | Accepted |
-| [0012](0012-brand-not-client.md)             | Brand, not client                                | Accepted |
-| [0013](0013-leads-are-chosen-key-events.md)  | Leads are the brand's chosen key events          | Accepted |
+| ADR                                                     | Title                                               | Status   |
+| ------------------------------------------------------- | --------------------------------------------------- | -------- |
+| [0001](0001-tenancy-and-rls.md)                         | Tenancy: `workspace_id` everywhere and RLS          | Accepted |
+| [0002](0002-warehouse.md)                               | Warehouse layout, grain and restatement             | Accepted |
+| [0003](0003-repositories.md)                            | Public core, private cloud                          | Accepted |
+| [0004](0004-core-data-model.md)                         | Core data model                                     | Accepted |
+| [0005](0005-drizzle.md)                                 | Drizzle for queries, hand-written SQL migrations    | Accepted |
+| [0006](0006-credential-encryption.md)                   | Credential encryption                               | Accepted |
+| [0007](0007-auth.md)                                    | Sign-in with Better Auth                            | Accepted |
+| [0008](0008-jobs.md)                                    | Background jobs on pg-boss                          | Accepted |
+| [0009](0009-semantic-layer-and-query-api.md)            | Semantic layer bindings and the query API           | Accepted |
+| [0010](0010-logins-and-connections.md)                  | Logins and connections, many to many                | Accepted |
+| [0011](0011-engagements-and-efforts.md)                 | Engagements, efforts and targets                    | Accepted |
+| [0012](0012-brand-not-client.md)                        | Brand, not client                                   | Accepted |
+| [0013](0013-leads-are-chosen-key-events.md)             | Leads are the brand's chosen key events             | Accepted |
+| [0016](0016-purchases-are-chosen-conversion-actions.md) | Purchases are the brand's chosen conversion actions | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

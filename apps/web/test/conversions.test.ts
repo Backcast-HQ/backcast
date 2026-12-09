@@ -4,8 +4,10 @@ import {
   actionLabel,
   byCategory,
   categoryLabel,
+  doubleCounts,
   metaAction,
   metaActionLabel,
+  nextPurchaseActions,
   reconciliation,
   share,
 } from "../lib/conversions.ts";
@@ -158,5 +160,120 @@ describe("reconciliation", () => {
       text: "Google Ads reports 1,000 conversions in Nov 1 – 30, from the actions it counts as primary. These actions account for only 900: 100 are unaccounted for.",
       flagged: true,
     });
+  });
+});
+
+describe("nextPurchaseActions", () => {
+  const saved = [
+    { connectionId: "c1", actionId: "old" },
+    { connectionId: "c1", actionId: "omni_purchase" },
+  ];
+
+  it("takes what's ticked, and keeps saved actions the page didn't show", () => {
+    expect(
+      nextPurchaseActions(
+        ["c2:customers/1/conversionActions/1"],
+        ["c1:omni_purchase", "c2:customers/1/conversionActions/1"],
+        saved,
+      ),
+    ).toEqual([
+      { connectionId: "c1", actionId: "old" },
+      { connectionId: "c2", actionId: "customers/1/conversionActions/1" },
+    ]);
+  });
+
+  it("splits at the first colon, so an action id may hold one", () => {
+    expect(nextPurchaseActions(["c1:a:b"], ["c1:a:b"], [])).toEqual([
+      { connectionId: "c1", actionId: "a:b" },
+    ]);
+  });
+
+  it("refuses a value the page couldn't have sent", () => {
+    expect(nextPurchaseActions(["nocolon"], [], [])).toBeNull();
+    expect(nextPurchaseActions([":a"], [], [])).toBeNull();
+    expect(nextPurchaseActions(["c1:"], [], [])).toBeNull();
+  });
+});
+
+describe("doubleCounts", () => {
+  const meta = (types: string[]): ConversionSource => ({
+    connectionId: "m",
+    provider: "meta-ads",
+    name: "Meta",
+    externalAccountId: "act_1",
+    actions: types.map((t) =>
+      line({ actionId: t, name: t, addable: t.startsWith("omni_"), category: "DEFAULT" }),
+    ),
+    total: { conversions: "0", value: "0" },
+    headline: null,
+  });
+  const pick = (connectionId: string, ids: string[]) =>
+    ids.map((actionId) => ({ connectionId, actionId }));
+
+  it("flags two of Meta's views of one event as certain", () => {
+    const source = meta([
+      "omni_purchase",
+      "offsite_conversion.fb_pixel_purchase",
+      "omni_add_to_cart",
+    ]);
+    const found = doubleCounts(
+      [source],
+      pick("m", ["omni_purchase", "offsite_conversion.fb_pixel_purchase", "omni_add_to_cart"]),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]?.certain).toBe(true);
+    expect(found[0]?.text).toContain(
+      "Purchase (all sources) and Purchase (pixel) are the same purchase conversions",
+    );
+  });
+
+  it("flags a custom conversion beside another chosen type as possible", () => {
+    const source = meta(["omni_purchase", "offsite_conversion.custom.77"]);
+    const found = doubleCounts(
+      [source],
+      pick("m", ["omni_purchase", "offsite_conversion.custom.77"]),
+    );
+    expect(found).toEqual([
+      expect.objectContaining({
+        certain: false,
+        text: expect.stringContaining("Custom conversion 77 is a slice"),
+      }),
+    ]);
+    // On its own, a custom conversion counts nothing twice.
+    expect(doubleCounts([source], pick("m", ["offsite_conversion.custom.77"]))).toEqual([]);
+  });
+
+  it("flags two Google Purchase actions as possible, and nothing for one", () => {
+    const google = {
+      ...meta([]),
+      provider: "google-ads" as const,
+      connectionId: "g",
+      actions: [
+        line({ actionId: "g/1", name: "Website purchase" }),
+        line({ actionId: "g/2", name: "Purchase (Google Analytics)" }),
+        line({ actionId: "g/3", name: "Add to cart", category: "ADD_TO_CART" }),
+      ],
+    };
+    expect(doubleCounts([google], pick("g", ["g/1", "g/3"]))).toEqual([]);
+    const found = doubleCounts([google], pick("g", ["g/1", "g/2"]));
+    expect(found).toEqual([
+      expect.objectContaining({
+        certain: false,
+        text: expect.stringContaining(
+          "Website purchase and Purchase (Google Analytics) are all Purchase actions",
+        ),
+      }),
+    ]);
+  });
+
+  it("keeps accounts apart", () => {
+    const a = meta(["omni_purchase"]);
+    const b = { ...meta(["offsite_conversion.fb_pixel_purchase"]), connectionId: "m2" };
+    expect(
+      doubleCounts(
+        [a, b],
+        [...pick("m", ["omni_purchase"]), ...pick("m2", ["offsite_conversion.fb_pixel_purchase"])],
+      ),
+    ).toEqual([]);
   });
 });

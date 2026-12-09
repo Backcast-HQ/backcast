@@ -40,6 +40,37 @@ each standard event (purchases, adds to cart, checkouts, registrations, leads). 
 custom conversions, which are each a filtered slice of one pixel event, are under **Other types
 Meta reports**: listed, but not added up, because they count the same conversions again.
 
+## Choose which actions are purchases
+
+Attributed orders and revenue, and the ROAS and cost per order built on them, count only the
+conversion actions you choose as the brand's purchases. That holds everywhere they're read:
+reports, targets and the API. Until you choose, they have no value, and the **Purchases** card at
+the top of the page says so.
+
+Owners and admins:
+
+1. Tick each action that is a purchase. Any row can be ticked, including Meta's other types.
+2. Select **Save purchase actions** at the foot of the page.
+
+The **Purchases** card then shows what attributed orders and revenue come to for the month, and
+each chosen action carries a **Counts as a purchase** badge. An action you chose before that had no
+conversions in the month you're looking at stays chosen. **Clear the choice** goes back to none.
+
+The card warns when the choice counts purchases twice:
+
+- **Two of Meta's types of one event**, such as **Purchase (all sources)** and **Purchase
+  (pixel)**. They're the same purchases, so keep one. The "all sources" type counts each purchase
+  once, wherever Meta saw it.
+- **A Meta custom conversion beside another chosen type.** A custom conversion is a slice of one
+  pixel event. If it's built on a type you also chose, those purchases count twice. Its rule in
+  Meta's Events Manager says which event it's built on.
+- **Two Google Ads Purchase actions on one account.** One is often the same purchases imported from
+  Google Analytics, or tracked by a second tag. Keep the one the account uses as primary.
+
+Each ad platform credits itself for a purchase. So when the chosen actions are on more than one
+platform, the attributed total counts a purchase twice if both platforms claim it, and the page
+and the API both say so.
+
 ## Choose the month
 
 Pick a **Month** and select **Show**. Only finished months are offered, back a year, and the month
