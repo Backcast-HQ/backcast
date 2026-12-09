@@ -1,6 +1,6 @@
 {
   "name": "@backcast/reporting",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Report building blocks shared by dashboards and exports",
   "license": "AGPL-3.0-only",
