@@ -125,7 +125,10 @@ export async function signOut(): Promise<void> {
     const domain = workspaceDomain()?.domain;
     for (const name of sessionCookies(sessionCookiePrefix())) {
       if (!jar.has(name)) continue;
-      if (domain) jar.delete({ name, domain, path: "/" });
+      // A __Secure- cookie can only be replaced by one marked Secure, expired ones included.
+      const secure = name.startsWith("__Secure-");
+      if (domain) jar.delete({ name, domain, path: "/", secure });
+      else if (secure) jar.delete({ name, path: "/", secure });
       else jar.delete(name);
     }
   }

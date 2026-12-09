@@ -163,31 +163,40 @@ test("an old session cookie doesn't loop, and sign-in won't send anyone off the 
   baseURL,
 }, info) => {
   const { shared, workspace } = hosts(baseURL);
-  // Make sure the account exists.
+  // A live session, to plant under Better Auth's own name as a host-only cookie: what someone
+  // signed in before the setting was turned on holds. Better Auth signs the value, not the name.
   const setupContext = await browser.newContext({ baseURL: shared });
   await signUpOrIn(await setupContext.newPage());
+  const live = (await setupContext.cookies()).find((c) => c.name.endsWith(".session_token"));
+  expect(live?.name).toBe("backcast-shared.session_token");
   await setupContext.close();
   const context = await browser.newContext({
     baseURL: shared,
     viewport: info.project.use.viewport ?? { width: 1280, height: 900 },
   });
-  // A host-only cookie under Better Auth's own name, as from before the setting was turned on.
   await context.addCookies([
-    { name: "better-auth.session_token", value: "from.before", url: shared },
+    { name: "better-auth.session_token", value: live?.value ?? "", url: shared },
   ]);
   const page = await context.newPage();
+  // Signed out on the workspace's host, and on the shared one too: the form, not a loop.
   await page.goto(`${workspace("acme")}/`);
   await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in\\?next=`));
   await expect(page.getByLabel("Password")).toBeVisible();
 
-  // Return targets off the domain, or dressed up as one of its hosts, go home instead.
-  for (const next of ["http://evil.example/", `http://acme.backcast.test.evil.example/`]) {
-    await page.context().clearCookies();
-    await page.goto(`/sign-in?next=${encodeURIComponent(next)}`);
+  // Return targets off the domain, or dressed up as one of its hosts, go home instead. The page
+  // drops them before the form, so they're put in the form here, as a forged post would.
+  for (const next of ["http://evil.example/", "http://acme.backcast.test.evil.example/"]) {
+    await context.clearCookies();
+    await page.goto("/sign-in");
+    await page.locator("form:has(input[type=password])").evaluate((form, value) => {
+      const input = document.createElement("input");
+      Object.assign(input, { type: "hidden", name: "next", value });
+      form.append(input);
+    }, next);
     await page.getByLabel("Email").fill(OWNER.email);
     await page.getByLabel("Password").fill(OWNER.password);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page).not.toHaveURL(/\/sign-in/);
     expect(new URL(page.url()).hostname, next).toMatch(/^[a-z0-9-]+\.backcast\.test$/);
   }
   await context.close();

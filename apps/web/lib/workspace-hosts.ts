@@ -55,18 +55,21 @@ export function sessionCookiePrefix(env: Env = process.env): string {
   return workspaceDomain(env) ? "backcast-shared" : "better-auth";
 }
 
-const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|::1|\[::1\])$/i;
+/** Loopback addresses, as URL parsing spells them. */
+const LOOPBACK = /^(?:127(?:\.\d{1,3}){3}|\[::1\])$/;
 
 /**
- * Refuses a built server bound to a loopback name with workspace subdomains on. Next names such a
- * server "localhost" in the proxy but not in its own routing, so the proxy's rewrite of a
- * workspace's host looks like an outside URL and the request loops. Binding 0.0.0.0 (the Docker
- * image's setting) avoids it. Only the built server (NODE_ENV=production) binds by HOSTNAME.
+ * Refuses a built server bound to a loopback address with workspace subdomains on. Next names
+ * such a server "localhost" in the proxy but by its address in its own routing, so the proxy's
+ * rewrite of a workspace's host looks like an outside URL and the request loops. Binding 0.0.0.0
+ * (the Docker image's setting) avoids it, and so does "localhost" itself. Only the standalone
+ * server (NODE_ENV=production) binds by HOSTNAME.
  */
 export function checkServerHostname(env: Env = process.env): void {
   if (!workspaceDomain(env) || env.NODE_ENV !== "production") return;
   const hostname = env.HOSTNAME?.trim() ?? "";
-  if (LOOPBACK.test(hostname)) {
+  const host = URL.parse(`http://${hostname.includes(":") ? `[${hostname}]` : hostname}`)?.hostname;
+  if (host && LOOPBACK.test(host)) {
     throw new Error(
       `With BACKCAST_WORKSPACE_DOMAIN set, the web server can't be bound to ${hostname}: ` +
         "set HOSTNAME=0.0.0.0 and keep it private with your firewall or reverse proxy instead.",
