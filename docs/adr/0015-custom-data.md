@@ -1,6 +1,6 @@
 # 0015. Custom data: one long fact table for mapped sheet columns
 
-- Status: Proposed
+- Status: Accepted
 - Amends: [0002](0002-warehouse.md) (a new `wh` table) and
   [0009](0009-semantic-layer-and-query-api.md) (custom metrics beside the catalog's)
 - Date: 2026-12-09
@@ -64,9 +64,15 @@ through`, and a custom metric's period holds back for a sheet that hasn't synced
 - A header renamed in the sheet is a new metric from the next sync; the old one's history goes on
   the next restatement of those days. Reconnecting with the same header keeps its history.
 
-## Open questions
+## Settled at acceptance
 
-- Should a custom metric be able to say its unit (currency and which one, count, percent) so it
-  converts and formats like the catalog's? Not needed for parity; a maintainer can decide.
-- Should two sheets with the same header be one metric (this ADR) or one per connection?
-- Should targets be settable on custom metrics? Not yet: the targets form reads the catalog.
+A maintainer accepted this ADR on December 9, 2026, with these answers to its open questions. The
+parts marked follow-up are not built yet.
+
+- **Same header, one metric.** Two of a brand's sheets with the same header stay one metric,
+  summed across them, as decided above. Follow-up: show which sheets feed each custom metric, so a
+  sum across sheets is never a surprise.
+- **Units are deferred.** A custom metric can't say its unit (currency and which one, count,
+  percent) yet. Until it can, a custom metric summed across more than one connection carries a
+  warning, because their currencies or units may differ. Follow-up: that warning.
+- **Targets on custom metrics come later.** The targets form reads the catalog.

@@ -18,8 +18,9 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0011](0011-engagements-and-efforts.md)                 | Engagements, efforts and targets                    | Accepted |
 | [0012](0012-brand-not-client.md)                        | Brand, not client                                   | Accepted |
 | [0013](0013-leads-are-chosen-key-events.md)             | Leads are the brand's chosen key events             | Accepted |
-| [0014](0014-custom-dimensions.md)                       | Custom dimensions: rules over campaigns             | Proposed |
-| [0015](0015-custom-data.md)                             | Custom data: one long fact table                    | Proposed |
-| [0016](0016-purchases-are-chosen-conversion-actions.md) | Purchases are the brand's chosen conversion actions | Proposed |
+| [0014](0014-custom-dimensions.md)                       | Custom dimensions: rules over campaigns             | Accepted |
+| [0015](0015-custom-data.md)                             | Custom data: one long fact table                    | Accepted |
+| [0016](0016-purchases-are-chosen-conversion-actions.md) | Purchases are the brand's chosen conversion actions | Accepted |
+| [0017](0017-plugin-host-services.md)                    | Plugin host services                                | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

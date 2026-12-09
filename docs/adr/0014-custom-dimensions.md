@@ -1,6 +1,6 @@
 # 0014. Custom dimensions: rules over campaigns, bound into the query API
 
-- Status: Proposed
+- Status: Accepted
 - Amends: [0004](0004-core-data-model.md): `custom_dimensions` has no stored `overridden` flag;
   a brand's field overrides the workspace template of the same key, and reset removes it.
 - Amends: [0009](0009-semantic-layer-and-query-api.md): the query API can group or filter
@@ -105,7 +105,9 @@ filter, not a campaign grouping, so they are not a custom dimension.
 - Grouping by more than one field, and by built-in fields (platform, campaign) without a rule.
 - Custom fields in targets and in the report page.
 
-## Open questions
+## Settled at acceptance
 
-- Whether "is" and "is one of" should ignore case. They do here, to match the plain-language
-  reading; the earlier tool's were exact.
+A maintainer accepted this ADR on December 9, 2026.
+
+- "Is" and "is one of" ignore case, like every other text comparison here, to match the
+  plain-language reading. The earlier tool's were exact. That is decided and stays as built.
