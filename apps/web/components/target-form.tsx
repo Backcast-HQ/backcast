@@ -1,9 +1,10 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { addTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
+import { useDone } from "../lib/use-done.ts";
 
 /** A choice in a list: the catalog and the database stay on the server, so the page passes these. */
 export interface Option {
@@ -33,11 +34,13 @@ export function TargetForm({
   choices: { metrics: Option[]; rules: Option[]; periods: Option[] };
 }) {
   const [state, action, pending] = useActionState<GoalFormState, FormData>(addTarget, {});
+  const form = useRef<HTMLFormElement>(null);
+  useDone(state, form);
   const v = state.values ?? {};
   const forEngagement = "engagementId" in owner;
   const id = (name: string) => `new-target-${name}`;
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form ref={form} action={action} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       {"engagementId" in owner ? (
@@ -142,9 +145,6 @@ export function TargetForm({
         <Button type="submit" disabled={pending}>
           {pending ? "Adding…" : "Add target"}
         </Button>
-        <p aria-live="polite" className="text-sm text-text-2">
-          {state.done && !state.error ? state.done : null}
-        </p>
       </div>
       {state.error ? (
         <Alert tone="danger" role="alert">

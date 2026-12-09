@@ -122,8 +122,9 @@ test("a new key is shown once, then never again", async ({ page }, info) => {
   const token = await makeKey(page, name);
   const secret = token.split("_").slice(2).join("_");
   await expect(page.getByText("This is the only time its key is shown")).toBeVisible();
-  // Copy is where focus starts, and neither a click outside the dialog nor Escape loses the key.
-  await expect(page.getByRole("button", { name: "Copy key" })).toBeFocused();
+  // Focus moves to the new title, so the step is read from the top. Neither Escape (twice)
+  // nor a click outside the dialog loses the key.
+  await expect(page.getByRole("heading", { name: "Copy your key now" })).toBeFocused();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("new-key-token")).toBeVisible();

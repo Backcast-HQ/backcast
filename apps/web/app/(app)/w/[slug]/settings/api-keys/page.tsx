@@ -2,11 +2,8 @@ import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
-import {
-  MakeKeyButton,
-  NewKeyBadge,
-  NewKeysProvider,
-} from "../../../../../../components/api-key-form.tsx";
+import { MakeKeyButton } from "../../../../../../components/api-key-form.tsx";
+import { NewBadge, NewMarksProvider } from "../../../../../../components/new-marks.tsx";
 import { EmptyState } from "../../../../../../components/empty-state.tsx";
 import { canManageApiKeys } from "../../../../../../lib/api-key-forms.ts";
 import { formatKeyTime, loadApiKeys, type ApiKeyRow } from "../../../../../../lib/api-keys.ts";
@@ -47,7 +44,7 @@ export default async function ApiKeysPage({ params }: PageProps<"/w/[slug]/setti
       {editable ? null : (
         <p className="text-sm text-text-2">Only owners and admins can make or revoke keys.</p>
       )}
-      <NewKeysProvider>
+      <NewMarksProvider>
         <section aria-labelledby="keys-heading" className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <h2 id="keys-heading" className="text-base font-semibold">
@@ -70,7 +67,7 @@ export default async function ApiKeysPage({ params }: PageProps<"/w/[slug]/setti
           )}
           <p className="text-xs text-muted">Times are in UTC.</p>
         </section>
-      </NewKeysProvider>
+      </NewMarksProvider>
     </>
   );
 }
@@ -104,7 +101,7 @@ function KeyCard({
           <p className="font-mono text-xs break-all text-muted">bck_{k.keyId}_…</p>
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-          <NewKeyBadge keyId={k.keyId} />
+          <NewBadge mark={k.keyId} />
           {k.revokedAt ? (
             <Badge tone="neutral">Revoked</Badge>
           ) : k.stopped ? (

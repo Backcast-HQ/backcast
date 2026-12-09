@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { CREATED_PREFIX, fixtureGoals, resetEngagementFixtures } from "./goal-fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 
 // The demo brand's engagements: a fixture engagement per Playwright project, and any the specs
 // make (named with CREATED_PREFIX, removed on reset).
@@ -73,8 +73,12 @@ test("an admin adds, edits and archives an engagement", async ({ page }, info) =
   await page.getByLabel("Name").fill(`${name} renamed`);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${name} renamed`);
+  // A toast says so, and the edit closes.
+  await expect(toast(page)).toHaveText("Saved.");
+  await expect(page.getByRole("button", { name: "Save" })).toBeHidden();
 
   // Archive it: it moves under Archived.
+  await page.getByText("Edit engagement").click();
   await page.getByRole("button", { name: "Archive engagement" }).click();
   await expect(page.getByText("Archived", { exact: true })).toBeVisible();
   await page.goto(ENGAGEMENTS);
@@ -112,6 +116,9 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
   await page.getByLabel("Value").fill("25,000");
   await page.getByLabel("From").fill("2026-11-01");
   await page.getByRole("button", { name: "Add target" }).click();
+  // A toast says so, and the form closes.
+  await expect(toast(page)).toHaveText("Target added.");
+  await expect(page.getByRole("button", { name: "Add target" })).toBeHidden();
   const target = targets.getByRole("listitem").filter({ hasText: "revenue each month" });
   await expect(target).toContainText("Reach $25,000 revenue each month");
   await expect(target).toContainText("Internal");
@@ -136,14 +143,17 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
   await target.getByLabel("New value").fill("30000");
   await target.getByLabel("From").fill("2026-12-10");
   await target.getByRole("button", { name: "Change value" }).click();
+  await expect(toast(page)).toHaveText("Value changed.");
   await expect(target).toContainText("Reach $30,000 revenue each month");
+  // Changing it closed the disclosure, with focus back on its summary.
+  await expect(target.locator("summary", { hasText: /^Change/ })).toBeFocused();
   await expect(target.getByRole("listitem")).toHaveText([
     /^\$30,000: From Dec 10, 2026$/,
     /^\$25,000: Nov 1\s–\sDec 9, 2026$/,
   ]);
 
   // Share it: only once the box saying so is ticked.
-  // (The Change disclosure is still open from changing the value.)
+  await target.locator("summary", { hasText: /^Change/ }).click();
   await target
     .getByLabel("Anyone you report to will see this target and its value in their reports.")
     .check();
@@ -152,6 +162,7 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
   await expect(target).not.toContainText("Internal");
 
   // Delete it.
+  await target.locator("summary", { hasText: /^Change/ }).click();
   await target.getByLabel(/^Delete it and its history/).check();
   await target.getByRole("button", { name: "Delete target" }).click();
   await expect(page.getByText("No targets yet.")).toBeVisible();

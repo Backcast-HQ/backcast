@@ -6,6 +6,7 @@ import {
   expectAccessible,
   openMenu,
   screenshot,
+  toast,
   useTheme,
   type Theme,
 } from "./support.ts";
@@ -93,10 +94,8 @@ test("refuses the same app twice, renames one, and removes it", async ({ page },
   await page.getByRole("button", { name: `Remove ${renamed}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
   await expect(page.getByRole("heading", { name: renamed, exact: true })).toHaveCount(0);
-  // Said out loud, with focus on the card rather than lost.
-  await expect(page.getByRole("status").filter({ hasText: `Removed “${renamed}”.` })).toHaveCount(
-    1,
-  );
+  // A toast says so, with focus on the card rather than lost.
+  await expect(toast(page)).toHaveText(`Removed “${renamed}”.`);
   await expect(page.getByRole("heading", { name: "Meta", exact: true })).toBeFocused();
 });
 
@@ -111,7 +110,7 @@ test("lists a retired developer token on the Google card, only to remove it", as
   await expect(page.getByRole("button", { name: `Edit ${token}` })).toHaveCount(0);
   await page.getByRole("button", { name: `Remove ${token}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
-  // Gone from the card (the "Removed" announcement still names it).
+  // Gone from the card (the "Removed" toast still names it).
   await expect(page.getByRole("button", { name: `Remove ${token}` })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Google", exact: true })).toBeFocused();
 });

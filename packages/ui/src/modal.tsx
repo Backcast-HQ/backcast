@@ -13,6 +13,8 @@ import { cn } from "./cn.ts";
  * buttons close it: set it while a send is on its way (closing would drop the answer) or while it
  * shows something that can't be shown again.
  *
+ * A change of title while it's open (the next step of a task) moves focus to the title.
+ *
  * The content is mounted only while it's open, so each opening starts afresh. `children` gets a
  * function that closes it; `onClosed` runs after it has closed, however it was closed.
  */
@@ -49,6 +51,18 @@ export function Modal({
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
   }, [open]);
+  // When the dialog moves on to its next step (a form becomes its result), its title changes:
+  // focus the title, so the new step is read out from the top rather than mid-way.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shownTitle = useRef<ReactNode>(null);
+  useEffect(() => {
+    if (!open) {
+      shownTitle.current = null;
+      return;
+    }
+    if (shownTitle.current !== null && shownTitle.current !== title) heading.current?.focus();
+    shownTitle.current = title;
+  }, [open, title]);
   return (
     <>
       {trigger(() => setOpen(true))}
@@ -92,7 +106,12 @@ export function Modal({
         >
           <div className="flex max-h-[calc(100dvh-40px)] flex-col gap-4 overflow-y-auto p-5">
             <div className="flex flex-col gap-1.5">
-              <h2 id={titleId} className="font-display text-lg font-bold">
+              <h2
+                id={titleId}
+                ref={heading}
+                tabIndex={-1}
+                className="font-display text-lg font-bold focus-visible:outline-none"
+              >
                 {title}
               </h2>
               {description ? (
