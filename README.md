@@ -1,3 +1,5 @@
+<img src="docs/brand/mark.svg" width="56" height="56" alt="">
+
 # Backcast
 
 Open source marketing data for Shopify brands and the agencies that serve them. Backcast pulls data
