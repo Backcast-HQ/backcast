@@ -98,7 +98,8 @@ export async function inviteMember(
         ...parsed.data,
       });
       // Takes its slot under the lock; given back below if the send fails.
-      if (emails && !limited) await setInvitationEmailed(tx, made.id, new Date());
+      if (emails && !limited)
+        await setInvitationEmailed(tx, made.id, { at: new Date(), by: ctx.user.id });
       return {
         ok: true as const,
         id: made.id,

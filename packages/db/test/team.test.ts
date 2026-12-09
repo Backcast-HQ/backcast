@@ -131,8 +131,8 @@ describe.runIf(adminUrl)("team", () => {
     // Only emailed invitations count toward the caps, revoked ones included; none toward B's.
     const hourAgo = new Date(Date.now() - 3_600_000);
     expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(0);
-    await inA((tx) => setInvitationEmailed(tx, first.id, new Date()));
-    await inA((tx) => setInvitationEmailed(tx, second.id, new Date()));
+    await inA((tx) => setInvitationEmailed(tx, first.id, { at: new Date(), by: owner }));
+    await inA((tx) => setInvitationEmailed(tx, second.id, { at: new Date(), by: admin }));
     expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(2);
     expect(await inA((tx) => invitationsSince(tx, new Date(Date.now() + 60_000)))).toBe(0);
     expect(await conn.tenant.withWorkspace(B, (tx) => invitationsSince(tx, hourAgo))).toBe(0);
@@ -161,7 +161,7 @@ describe.runIf(adminUrl)("team", () => {
         role: "member",
         invitedBy: owner,
       });
-      await setInvitationEmailed(tx, made.id, new Date());
+      await setInvitationEmailed(tx, made.id, { at: new Date(), by: owner });
       return made;
     });
     await first;

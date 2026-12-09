@@ -167,8 +167,15 @@ export async function createInvitation(
  * that back, for a send that failed. Set it in the transaction that counted (invitationsSince), so
  * the slot is taken before the lock is let go.
  */
-export async function setInvitationEmailed(tx: ScopedTx, id: string, at: Date | null) {
-  await tx.update(invitations).set({ emailedAt: at }).where(eq(invitations.id, id));
+export async function setInvitationEmailed(
+  tx: ScopedTx,
+  id: string,
+  sent: { at: Date; by: string } | null,
+) {
+  await tx
+    .update(invitations)
+    .set({ emailedAt: sent?.at ?? null, emailedBy: sent?.by ?? null })
+    .where(eq(invitations.id, id));
 }
 
 /**

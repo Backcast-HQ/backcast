@@ -162,7 +162,7 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
       const [row] = await db
         .select({
           all: sql<number>`count(*)::int`,
-          byUser: sql<number>`(count(*) filter (where ${invitations.invitedBy} = ${userId}))::int`,
+          byUser: sql<number>`(count(*) filter (where ${invitations.emailedBy} = ${userId}))::int`,
         })
         .from(invitations)
         .where(gte(invitations.emailedAt, since));

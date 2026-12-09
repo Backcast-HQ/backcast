@@ -39,9 +39,20 @@ const escape = (s: string) =>
   );
 
 /** The email that carries an invitation's link. Names come from people, so the HTML escapes them. */
-/** One line of at most `max` characters, cut with an ellipsis. */
+/**
+ * A name from a person, made safe to mail: one line of at most `max` characters, with anything
+ * shaped like a web address cut to its first part ("evil.example/login" becomes "evil"), so a name
+ * can't put a link in front of someone from the install's own address.
+ */
 function clip(value: string, max = 60): string {
-  const line = value.replace(/\s+/g, " ").trim();
+  const line = value
+    .replace(
+      /\b(?:[a-z][a-z0-9+.-]*:\/\/)?([\p{L}\p{N}-]+)(?:\.[\p{L}\p{N}-]+)+(?:[/?#:]\S*)?/giu,
+      "$1",
+    )
+    .replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 

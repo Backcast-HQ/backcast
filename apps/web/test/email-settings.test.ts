@@ -69,6 +69,23 @@ describe("invitationEmail", () => {
     expect(m.subject).toContain("…");
   });
 
+  it("keeps web addresses out of names", () => {
+    const m = invitationEmail({
+      ...base,
+      inviter: "Security alert: verify at evil.example/login",
+      workspace: "Go to https://evil.example.co.uk?x=1 now",
+    });
+    for (const part of [m.subject, m.text, m.html]) {
+      expect(part).not.toMatch(/evil\.example/);
+      expect(part).not.toContain("https://evil");
+    }
+    expect(m.subject).toBe(
+      "Security alert: verify at evil invited you to Go to evil now on Backcast",
+    );
+    // The link itself is untouched.
+    expect(m.text).toContain(base.link);
+  });
+
   it("escapes names in the HTML", () => {
     const m = invitationEmail({
       ...base,

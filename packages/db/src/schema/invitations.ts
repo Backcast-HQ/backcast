@@ -30,6 +30,8 @@ export const invitations = pgTable(
     revokedAt: instant("revoked_at"),
     /** When it was emailed, if it was (0021). The hourly email caps count these. */
     emailedAt: instant("emailed_at"),
+    /** Who emailed it, with no foreign key, so it outlasts their membership (0021). */
+    emailedBy: uuid("emailed_by"),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
