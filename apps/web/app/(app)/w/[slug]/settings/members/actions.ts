@@ -30,12 +30,11 @@ import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.t
 const log = createLogger({ fields: { service: "web", task: "invite" } });
 
 /**
- * Invitation emails a workspace may send in an hour. Past it, invitations still work, with the
- * link to send yourself: so no one can use a workspace to send mail in bulk from this install.
+ * Invitation emails allowed in an hour: per workspace, per person across workspaces, and for the
+ * whole install. Past any of them, invitations still work, with the link to send yourself, so no
+ * one can use Backcast to send mail in bulk from the install's address.
  */
-const EMAILED_INVITATIONS_PER_HOUR = 20;
-/** And that one person may send, across all their workspaces. */
-const EMAILED_INVITATIONS_PER_PERSON_HOUR = 30;
+const EMAIL_CAP = { workspace: 20, person: 30, install: 100 };
 
 export interface InviteState {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
@@ -76,15 +75,22 @@ export async function inviteMember(
   // Decided before the invitation exists, so nothing after it can fail before the link is shown.
   const emails = canSendEmail();
   const hourAgo = new Date(Date.now() - 3_600_000);
-  // Theirs in every workspace, so making more workspaces doesn't raise the cap.
-  const byThem = emails ? await getSystemDb().invitationsBy(ctx.user.id, hourAgo) : 0;
   const typed = { email: text(form, "email"), role: text(form, "role") };
   const result = await inWorkspace(ctx, async (tx, role) => {
     const parsed = parseInvite(typed, role);
     if (!parsed.ok) return parsed;
     try {
       // Counted before this one, so the cap is how many emails an hour, not one fewer.
-      const recent = emails ? await invitationsSince(tx, hourAgo) : 0;
+      let limited = false;
+      if (emails) {
+        // Takes the install's invitation lock, so the counts below can't be raced past.
+        const workspace = await invitationsSince(tx, hourAgo);
+        const install = await getSystemDb().invitationsSince(hourAgo, ctx.user.id);
+        limited =
+          workspace >= EMAIL_CAP.workspace ||
+          install.byUser >= EMAIL_CAP.person ||
+          install.all >= EMAIL_CAP.install;
+      }
       const made = await createInvitation(tx, {
         workspaceId: ctx.workspace.id,
         invitedBy: ctx.user.id,
@@ -95,8 +101,7 @@ export async function inviteMember(
         token: made.token,
         email: parsed.data.email,
         role: parsed.data.role,
-        limited:
-          recent >= EMAILED_INVITATIONS_PER_HOUR || byThem >= EMAILED_INVITATIONS_PER_PERSON_HOUR,
+        limited,
       };
     } catch (error) {
       if (error instanceof AlreadyMemberError) {

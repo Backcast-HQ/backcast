@@ -164,13 +164,12 @@ export async function createInvitation(
 
 /**
  * How many invitations the workspace has made since `since`, revoked ones included. Holds the
- * workspace's invitation lock until the transaction ends, so two invitations made at once count
- * each other: call it before createInvitation, in the same transaction.
+ * install's invitation lock until the transaction ends, so invitations made at once, in any
+ * workspace, count each other: call it before createInvitation, in the same transaction, and
+ * make any other count (SystemDatabase.invitationsBy) while the lock is held.
  */
 export async function invitationsSince(tx: ScopedTx, since: Date): Promise<number> {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtext('invitations:' || current_setting('app.workspace_id')))`,
-  );
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('backcast:invitations'))`);
   const [row] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(invitations)

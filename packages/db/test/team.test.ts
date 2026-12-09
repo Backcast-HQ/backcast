@@ -132,10 +132,10 @@ describe.runIf(adminUrl)("team", () => {
     expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(2);
     expect(await inA((tx) => invitationsSince(tx, new Date(Date.now() + 60_000)))).toBe(0);
     expect(await conn.tenant.withWorkspace(B, (tx) => invitationsSince(tx, hourAgo))).toBe(0);
-    // By person, across workspaces: one each from owner and admin.
-    expect(await system.invitationsBy(owner, hourAgo)).toBe(1);
-    expect(await system.invitationsBy(admin, hourAgo)).toBe(1);
-    expect(await system.invitationsBy(outsider, hourAgo)).toBe(0);
+    // Across the install, and by person: one each from owner and admin.
+    expect(await system.invitationsSince(hourAgo, owner)).toEqual({ all: 2, byUser: 1 });
+    expect(await system.invitationsSince(hourAgo, admin)).toEqual({ all: 2, byUser: 1 });
+    expect(await system.invitationsSince(hourAgo, outsider)).toEqual({ all: 2, byUser: 0 });
     expect(await inA((tx) => revokeInvitation(tx, second.id))).toBe(true);
     expect(await inA((tx) => revokeInvitation(tx, second.id))).toBe(false);
   });
@@ -159,11 +159,13 @@ describe.runIf(adminUrl)("team", () => {
       });
     });
     await first;
-    // The second waits for the first to commit, then sees its invitation.
+    // The second, even in another workspace, waits for the first to commit; then A's count sees it.
+    const other = conn.tenant.withWorkspace(B, (tx) => invitationsSince(tx, hourAgo));
     const two = inA((tx) => invitationsSince(tx, hourAgo));
     await new Promise((r) => setTimeout(r, 100));
     release();
     const made = await one;
+    await other;
     expect(await two).toBe(before + 1);
     await inA((tx) => revokeInvitation(tx, made.id));
   });

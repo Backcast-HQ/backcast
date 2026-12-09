@@ -88,8 +88,11 @@ export interface SystemDatabase {
    * what the invitation page shows: whose workspace, for which address, and whether it still works.
    */
   invitationByToken(token: string, now?: Date): Promise<InvitationView | null>;
-  /** How many invitations a person has made since `since`, in every workspace. */
-  invitationsBy(userId: string, since: Date): Promise<number>;
+  /**
+   * How many invitations have been made since `since` in every workspace: by everyone, and by
+   * `userId`.
+   */
+  invitationsSince(since: Date, userId: string): Promise<{ all: number; byUser: number }>;
   /**
    * Accepts an open invitation for the signed-in user, whose email must be the one invited: adds
    * them to the workspace with its role (or leaves their role alone if they're in it already) and
@@ -155,12 +158,15 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         targetVisibility: row.targetVisibility,
       };
     },
-    async invitationsBy(userId, since) {
+    async invitationsSince(since, userId) {
       const [row] = await db
-        .select({ n: sql<number>`count(*)::int` })
+        .select({
+          all: sql<number>`count(*)::int`,
+          byUser: sql<number>`(count(*) filter (where ${invitations.invitedBy} = ${userId}))::int`,
+        })
         .from(invitations)
-        .where(and(eq(invitations.invitedBy, userId), gte(invitations.createdAt, since)));
-      return row?.n ?? 0;
+        .where(gte(invitations.createdAt, since));
+      return { all: row?.all ?? 0, byUser: row?.byUser ?? 0 };
     },
     async invitationByToken(token, now = new Date()) {
       const [row] = await db
