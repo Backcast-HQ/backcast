@@ -12,7 +12,9 @@ import {
   loginCredentials,
   logins,
   putCredentials,
-  redactShopifyShop,
+  eraseShopifyLogins,
+  judgeShopifyLogins,
+  shopifyLoginsFor,
   systemDatabase,
   Vault,
   workspaces,
@@ -196,15 +198,20 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
 
   // Every login below is made at setup, before this.
   let uninstalledBy = new Date(Date.now() + 3_600_000);
-  const redact = (ws: string, shop = SHOP) =>
-    conn.tenant.withWorkspace(ws, (tx) =>
-      redactShopifyShop(tx, vault, shop, {
-        clientId: APP,
-        uninstalledBy,
-        grant: async (c) =>
-          (c as { accessToken?: string }).accessToken === LIVE ? "live" : "revoked",
-      }),
+  // The three steps, as the webhook runs them: Shopify is asked between transactions.
+  const redact = async (ws: string, shop = SHOP) => {
+    const found = await conn.tenant.withWorkspace(ws, (tx) => shopifyLoginsFor(tx, vault, shop));
+    const judged = await judgeShopifyLogins(found, {
+      clientId: APP,
+      uninstalledBy,
+      grant: async (c) =>
+        (c as { accessToken?: string }).accessToken === LIVE ? "live" : "revoked",
+    });
+    const erased = await conn.tenant.withWorkspace(ws, (tx) =>
+      eraseShopifyLogins(tx, shop, judged.ours),
     );
+    return { ...erased, unreadable: judged.unreadable, unclear: judged.unclear };
+  };
 
   it("lists every workspace for the system role", async () => {
     const system = systemDatabase(db.systemUrl);

@@ -116,7 +116,10 @@ export {
 } from "./team.ts";
 export {
   PASTED_SHOPIFY_APP,
-  redactShopifyShop,
+  eraseShopifyLogins,
+  judgeShopifyLogins,
+  shopifyLoginsFor,
+  type ShopLogin,
   SHOP_DOMAIN,
   type ShopRedaction,
 } from "./shop-redact.ts";

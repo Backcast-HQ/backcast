@@ -1,7 +1,7 @@
 // Shopify's privacy webhooks: register https://<your domain>/api/shopify/webhooks as the URL for
 // all three in the Shopify app. See lib/shopify-webhooks.ts.
 import { createLogger } from "@backcast/core";
-import { redactShopifyShop } from "@backcast/db";
+import { eraseShopifyLogins, judgeShopifyLogins, shopifyLoginsFor } from "@backcast/db";
 import { after } from "next/server";
 import { getDb, getSystemDb, getVault } from "../../../../lib/db.ts";
 import { oauthApp } from "../../../../lib/oauth.ts";
@@ -112,17 +112,24 @@ export async function POST(request: Request): Promise<Response> {
     let failed = 0;
     for (const workspaceId of workspaceIds) {
       try {
-        const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
-          redactShopifyShop(tx, getVault(), shop, {
-            clientId: app.clientId,
-            uninstalledBy,
-            grant: (credentials) => shopifyGrant(credentials),
-          }),
+        const { tenant } = getDb();
+        const found = await tenant.withWorkspace(workspaceId, (tx) =>
+          shopifyLoginsFor(tx, getVault(), shop),
+        );
+        if (found.length === 0) continue;
+        // Outside any transaction: this asks Shopify about each candidate login.
+        const judged = await judgeShopifyLogins(found, {
+          clientId: app.clientId,
+          uninstalledBy,
+          grant: (credentials) => shopifyGrant(credentials),
+        });
+        const done = await tenant.withWorkspace(workspaceId, (tx) =>
+          eraseShopifyLogins(tx, shop, judged.ours),
         );
         totals.connections += done.connections;
         totals.logins += done.logins;
-        totals.unreadable += done.unreadable;
-        totals.unclear += done.unclear;
+        totals.unreadable += judged.unreadable;
+        totals.unclear += judged.unclear;
         totals.loose += done.loose;
       } catch (error) {
         failed += 1;

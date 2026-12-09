@@ -1,6 +1,7 @@
 // Shopify's shop/redact: 48 hours after a store uninstalls the app, Shopify asks for the data the
-// app got from it to be erased. Run inside withWorkspace, once for each workspace: RLS keeps every
-// statement to it.
+// app got from it to be erased. Three steps for each workspace: read the store's logins (in a
+// transaction), judge them (outside one: it asks Shopify), then erase (in a transaction). RLS keeps
+// each transaction to its workspace.
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { connectionLogins, connections, loginCredentials, logins } from "./schema/connections.ts";
 import { credentialsContext } from "./secrets/credentials.ts";
@@ -29,44 +30,27 @@ export interface ShopRedaction {
   /**
    * Shopify logins for the store this can't judge, left alone with every connection they serve:
    * one that records no app (saved before apps were recorded, signed in or pasted), one granted
-   * to a different app, or one made after the uninstall (the store came back).
+   * to a different app, one made after the uninstall, or one whose token Shopify didn't plainly
+   * refuse (the store came back, or it couldn't say).
    */
   unclear: number;
   /** Connections to the store with no login, so no telling which app loaded them. Left alone. */
   loose: number;
 }
 
-/**
- * Erases what Backcast's Shopify app `app.clientId` got from one store in this workspace, before
- * the uninstall. A pasted login (the store's own custom app) is someone else's; one that won't
- * open, records no app or another, came after the uninstall, or holds a token Shopify still
- * honours can't be judged. Those stay, with
- * what they serve. Everything else for the store goes:
- *
- * - the Shopify logins for the store, connected or not, with their sealed credentials;
- * - the store's connections those logins serve, which take all their data with them (raw, wh and
- *   agg rows, sync state and effort links cascade). A connection with no login is reported, not
- *   erased.
- *
- * A connection a pasted login serves isn't this app's data, and stays, even when one of our logins
- * served it too: it only loses that login.
- */
-export async function redactShopifyShop(
+/** One of the store's Shopify logins, opened; credentials null when they wouldn't open. */
+export interface ShopLogin {
+  id: string;
+  createdAt: Date;
+  credentials: { shop?: unknown; clientId?: unknown } | null;
+}
+
+/** Step one, in a transaction: the workspace's Shopify logins for the store, opened. */
+export async function shopifyLoginsFor(
   tx: ScopedTx,
   vault: Vault,
   shopDomain: string,
-  app: {
-    /** The app the store uninstalled: the one whose secret signed the request. */
-    clientId: string;
-    /** No later than the uninstall: logins made after it are the store's new consent. */
-    uninstalledBy: Date;
-    /**
-     * Asks Shopify whether a login's token still works. Only "revoked" is erased: a live token
-     * means the store is installed (again), so the login is its consent, whatever the request says.
-     */
-    grant: (credentials: unknown) => Promise<"revoked" | "live" | "unknown">;
-  },
-): Promise<ShopRedaction> {
+): Promise<ShopLogin[]> {
   if (!SHOP_DOMAIN.test(shopDomain)) throw new Error("not a myshopify.com domain");
   const shopify = await tx
     .select({ id: logins.id, createdAt: logins.createdAt, sealed: loginCredentials.sealed })
@@ -79,80 +63,118 @@ export async function redactShopifyShop(
       ),
     )
     .where(eq(logins.provider, "shopify"));
-  const ours: string[] = [];
-  const theirs: string[] = [];
-  let unreadable = 0;
-  let unclear = 0;
+  const found: ShopLogin[] = [];
   for (const login of shopify) {
-    let credentials: unknown;
+    let credentials: ShopLogin["credentials"];
     try {
       const opened = await vault.decrypt(tx, login.sealed, credentialsContext(login.id));
-      credentials = JSON.parse(opened.reveal());
+      credentials = (JSON.parse(opened.reveal()) ?? {}) as NonNullable<ShopLogin["credentials"]>;
     } catch {
-      // Can't tell whose it is, so it's kept, and so is anything it serves: a person checks.
-      unreadable += 1;
-      theirs.push(login.id);
+      // Can't tell whose it is: kept, with what it serves, for a person to check.
+      found.push({ id: login.id, createdAt: login.createdAt, credentials: null });
       continue;
     }
-    const c = (credentials ?? {}) as { shop?: unknown; clientId?: unknown };
-    if (c.shop !== shopDomain) continue;
-    if (c.clientId === PASTED_SHOPIFY_APP) {
-      theirs.push(login.id); // the store's own custom app
+    if (credentials.shop === shopDomain) {
+      found.push({ id: login.id, createdAt: login.createdAt, credentials });
+    }
+  }
+  return found;
+}
+
+/**
+ * Step two, outside any transaction: which logins are this app's to erase. Only one that records
+ * `app.clientId`, was made before the uninstall, and whose token Shopify refuses. A pasted login
+ * (the store's own custom app) is someone else's; anything else can't be judged, and stays.
+ */
+export async function judgeShopifyLogins(
+  found: readonly ShopLogin[],
+  app: {
+    /** The app the store uninstalled: the one whose secret signed the request. */
+    clientId: string;
+    /** No later than the uninstall: logins made after it are the store's new consent. */
+    uninstalledBy: Date;
+    /**
+     * Asks Shopify whether a login's token still works. Only "revoked" is erased: a live token
+     * means the store is installed (again), so the login is its consent, whatever the request says.
+     */
+    grant: (credentials: unknown) => Promise<"revoked" | "live" | "unknown">;
+  },
+): Promise<{ ours: string[]; unreadable: number; unclear: number }> {
+  const ours: string[] = [];
+  let unreadable = 0;
+  let unclear = 0;
+  for (const login of found) {
+    if (login.credentials === null) {
+      unreadable += 1;
+    } else if (login.credentials.clientId === PASTED_SHOPIFY_APP) {
+      // The store's own custom app: kept, and not reported.
     } else if (
-      c.clientId === app.clientId &&
+      login.credentials.clientId === app.clientId &&
       login.createdAt <= app.uninstalledBy &&
-      (await app.grant(credentials)) === "revoked"
+      (await app.grant(login.credentials)) === "revoked"
     ) {
       ours.push(login.id);
     } else {
-      // No app recorded, another app, signed in again since, or Shopify still honours (or
-      // couldn't say about) its token: kept for a person to judge.
       unclear += 1;
-      theirs.push(login.id);
     }
   }
+  return { ours, unreadable, unclear };
+}
 
-  // The store's connections our logins serve, unless another login serves them too: those stay,
-  // and only lose ours (their links go with them).
+/**
+ * Step three, in a transaction: erases the logins judged ours, with their sealed credentials, and
+ * the store's connections only they serve, which take all their data with them (raw, wh and agg
+ * rows, sync state and effort links cascade). A connection another login also serves stays and
+ * only loses ours. A connection to the store with no login at all is counted, not erased.
+ */
+export async function eraseShopifyLogins(
+  tx: ScopedTx,
+  shopDomain: string,
+  ours: readonly string[],
+): Promise<{ connections: number; logins: number; loose: number }> {
+  if (!SHOP_DOMAIN.test(shopDomain)) throw new Error("not a myshopify.com domain");
+  const mine = ours.length > 0 ? [...ours] : [NONE];
+  const ofStore = and(
+    eq(connections.provider, "shopify"),
+    eq(connections.externalAccountId, shopDomain),
+  );
   const servedByOurs = tx
     .select({ id: connectionLogins.connectionId })
     .from(connectionLogins)
-    .where(inArray(connectionLogins.loginId, ours.length > 0 ? ours : [NONE]));
-  const keptByOthers = tx
+    .where(inArray(connectionLogins.loginId, mine));
+  // Any other login, judged or not (even one made since the judging), keeps a connection.
+  const servedByOthers = tx
     .select({ id: connectionLogins.connectionId })
     .from(connectionLogins)
-    .where(inArray(connectionLogins.loginId, theirs.length > 0 ? theirs : [NONE]));
+    .where(notInArray(connectionLogins.loginId, mine));
   const gone = await tx
     .delete(connections)
     .where(
       and(
-        eq(connections.provider, "shopify"),
-        eq(connections.externalAccountId, shopDomain),
+        ofStore,
         inArray(connections.id, servedByOurs),
-        notInArray(connections.id, keptByOthers),
+        notInArray(connections.id, servedByOthers),
       ),
     )
     .returning({ id: connections.id });
-  // A connection to the store with no login at all: nothing says where its data came from.
+  const erased =
+    ours.length > 0
+      ? await tx
+          .delete(logins)
+          .where(and(eq(logins.provider, "shopify"), inArray(logins.id, mine)))
+          .returning({ id: logins.id })
+      : [];
   const loose = await tx
     .select({ id: connections.id })
     .from(connections)
     .where(
       and(
-        eq(connections.provider, "shopify"),
-        eq(connections.externalAccountId, shopDomain),
+        ofStore,
         notInArray(
           connections.id,
           tx.select({ id: connectionLogins.connectionId }).from(connectionLogins),
         ),
       ),
     );
-  if (ours.length > 0) await tx.delete(logins).where(inArray(logins.id, ours));
-  return {
-    connections: gone.length,
-    logins: ours.length,
-    unreadable,
-    unclear,
-    loose: loose.length,
-  };
+  return { connections: gone.length, logins: erased.length, loose: loose.length };
 }

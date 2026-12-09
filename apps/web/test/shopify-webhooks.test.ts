@@ -85,7 +85,8 @@ describe("shopifyGrant", () => {
     expect(await shopifyGrant(creds, answer(401))).toBe("revoked");
   });
 
-  it("is unknown for anything else: an outage, no network, or credentials it can't read", async () => {
+  it("is unknown for anything else: a 403, an outage, no network, or credentials it can't read", async () => {
+    expect(await shopifyGrant(creds, answer(403))).toBe("unknown");
     expect(await shopifyGrant(creds, answer(503))).toBe("unknown");
     expect(
       await shopifyGrant(creds, async () => {
@@ -93,5 +94,16 @@ describe("shopifyGrant", () => {
       }),
     ).toBe("unknown");
     expect(await shopifyGrant({ shop: "a-shop.myshopify.com" }, answer(401))).toBe("unknown");
+  });
+
+  it("never refreshes an expiring token, and can't call its 401 a revocation", async () => {
+    const asked: string[] = [];
+    const expiring = { ...creds, refreshToken: "r", clientSecret: "s" };
+    const res = await shopifyGrant(expiring, async (request) => {
+      asked.push(new URL(request.url).pathname);
+      return answer(401)();
+    });
+    expect(res).toBe("unknown");
+    expect(asked.some((p) => p.includes("oauth"))).toBe(false);
   });
 });

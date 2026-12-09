@@ -4,7 +4,6 @@
 // store uninstalls the app, erases everything Backcast loaded from that store.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SHOP_DOMAIN } from "@backcast/db";
-import { ReauthRequiredError } from "@backcast/connectors-sdk";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { z } from "zod";
 
@@ -70,32 +69,37 @@ export function webhookStale(triggeredAt: string | null, now: Date): boolean {
 }
 
 /**
- * Whether a Shopify login's token still works, asked of Shopify itself: "revoked" when Shopify
- * refuses it (an uninstall revokes the app's tokens), "live" when the shop answers (the store is
- * still installed, or came back), "unknown" for anything else. An expiring token is refreshed
- * first, since only the refresh says whether the grant stands.
+ * Whether a Shopify login's token still works, asked of the shop itself. "revoked" only when the
+ * shop answers 401, which is what an uninstall leaves behind; "live" when it answers with the
+ * shop; "unknown" for anything else (403, an outage, no network). An expiring token is never
+ * refreshed here, since that would spend the store's refresh token: it's "unknown" unless its
+ * access token still answers.
  */
 export async function shopifyGrant(
   credentials: unknown,
   http: (request: Request) => Promise<Response> = (r) => fetch(r),
 ): Promise<"revoked" | "live" | "unknown"> {
   const parsed = shopify.credentialsSchema.safeParse(credentials);
-  if (!parsed.success) return "unknown";
-  const ctx = {
-    credentials: parsed.data,
-    http,
-    log: () => {},
-    signal: AbortSignal.timeout(15_000),
-    reportUsage: () => {},
+  if (!parsed.success || !shopify.listAccounts) return "unknown";
+  // Only the shop's own answer counts: kept to tell a plain 401 from every other refusal.
+  let status: number | undefined;
+  const watched = async (request: Request) => {
+    const res = await http(request);
+    status = res.status;
+    return res;
   };
   try {
-    const current =
-      parsed.data.refreshToken !== undefined && shopify.refresh
-        ? (await shopify.refresh({ ...ctx, loginId: "redact" })).credentials
-        : parsed.data;
-    await shopify.listAccounts?.({ ...ctx, credentials: current });
+    await shopify.listAccounts({
+      credentials: parsed.data,
+      http: watched,
+      log: () => {},
+      signal: AbortSignal.timeout(15_000),
+      reportUsage: () => {},
+    });
     return "live";
-  } catch (error) {
-    return error instanceof ReauthRequiredError ? "revoked" : "unknown";
+  } catch {
+    // An expiring access token that has lapsed also answers 401, so it can't prove a revocation.
+    if (status === 401 && parsed.data.refreshToken === undefined) return "revoked";
+    return "unknown";
   }
 }
