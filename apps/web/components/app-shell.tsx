@@ -1,4 +1,4 @@
-import { Wordmark } from "@backcast/ui";
+import { Logo } from "@backcast/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { NavItem } from "../lib/nav.ts";
@@ -40,13 +40,13 @@ export function AppShell({ nav, context, account, children }: AppShellProps) {
       </a>
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-sidebar pr-1.5 pl-4 lg:hidden">
         <Link href="/" aria-label="Backcast home">
-          <Wordmark className="text-[22px]" />
+          <Logo markSize={26} className="text-[22px]" />
         </Link>
         <MobileNav>{menu}</MobileNav>
       </header>
       <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-[22px] border-r border-border bg-sidebar px-3.5 py-5 lg:flex">
         <Link href="/" aria-label="Backcast home" className="px-1.5">
-          <Wordmark />
+          <Logo />
         </Link>
         {menu}
       </aside>

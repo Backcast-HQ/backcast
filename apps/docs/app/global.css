@@ -76,6 +76,11 @@
   gap: 0.4em;
 }
 
+.tp-mark {
+  align-self: center;
+  margin-right: 0.15em;
+}
+
 .tp-wordmark {
   font-family: var(--font-heading), var(--font-sans);
   font-weight: 700;

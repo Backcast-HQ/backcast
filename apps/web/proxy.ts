@@ -21,6 +21,8 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything but the signed-out pages, the APIs (Better Auth at /api, the query API at /v1: they
-  // answer for themselves, with API keys or their own errors) and static files.
-  matcher: ["/((?!(?:sign-in|sign-up)(?:/|$)|api/|v1/|_next/|favicon\\.ico$).*)"],
+  // answer for themselves, with API keys or their own errors) and static files, icons included.
+  matcher: [
+    "/((?!(?:sign-in|sign-up)(?:/|$)|api/|v1/|_next/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$).*)",
+  ],
 };

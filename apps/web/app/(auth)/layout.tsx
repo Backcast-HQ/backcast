@@ -1,7 +1,7 @@
-import { Wordmark } from "@backcast/ui";
+import { Logo } from "@backcast/ui";
 import type { ReactNode } from "react";
 
-/** Signed-out pages: the wordmark over one narrow card, on the kit's field contour pattern. */
+/** Signed-out pages: the logo over one narrow card, on the kit's field contour pattern. */
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex min-h-dvh flex-col items-center px-4 pt-14 pb-10 sm:justify-center sm:pt-10">
@@ -20,7 +20,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         <path d="M-10 90 C40 70 80 110 130 90 S200 70 220 90" vectorEffect="non-scaling-stroke" />
       </svg>
       <main className="relative flex w-full max-w-sm flex-col gap-6">
-        <Wordmark className="self-center text-[32px]" />
+        <Logo markSize={36} className="gap-3 self-center text-[32px]" />
         {children}
       </main>
     </div>
