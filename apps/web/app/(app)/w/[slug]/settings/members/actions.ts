@@ -1,8 +1,12 @@
 "use server";
 
+import { createLogger } from "@backcast/core";
 import {
   AlreadyMemberError,
   createInvitation,
+  INVITATION_DAYS,
+  invitationsSince,
+  setInvitationEmailed,
   LastOwnerError,
   memberRole,
   MEMBERSHIP_ROLES,
@@ -19,13 +23,38 @@ import {
   invitationLink,
   parseInvite,
 } from "../../../../../../lib/members.ts";
+import { getSystemDb } from "../../../../../../lib/db.ts";
+import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
+import { invitationEmail, sentNothing } from "../../../../../../lib/email-settings.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+
+const log = createLogger({ fields: { service: "web", task: "invite" } });
+
+/**
+ * Invitation emails allowed in an hour: per workspace, per person across workspaces, and for the
+ * whole install. Past any of them, invitations still work, with the link to send yourself, so no
+ * one can use Backcast to send mail in bulk from the install's address.
+ */
+const EMAIL_CAP = {
+  workspace: 20,
+  person: 30,
+  // An install with many workspaces (a hosted one) raises it with BACKCAST_INVITE_EMAILS_PER_HOUR.
+  get install() {
+    const set = Number(process.env.BACKCAST_INVITE_EMAILS_PER_HOUR);
+    return Number.isInteger(set) && set > 0 ? set : 100;
+  },
+};
 
 export interface InviteState {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
   link?: string;
   /** Who it's for, to say which invitation the link is. */
   invited?: string;
+  /**
+   * "sent": emailed to them. "failed": email is set up but sending failed. "limited": the
+   * workspace sent its hourly share of invitation emails. Unset: no email.
+   */
+  emailed?: "sent" | "failed" | "limited";
   error?: string;
   field?: "email" | "role";
   /** What was typed and picked, kept after an error. */
@@ -52,17 +81,41 @@ export async function inviteMember(
   form: FormData,
 ): Promise<InviteState> {
   const ctx = await requireWorkspace(slug);
+  // Decided before the invitation exists, so nothing after it can fail before the link is shown.
+  const emails = canSendEmail();
+  const hourAgo = new Date(Date.now() - 3_600_000);
   const typed = { email: text(form, "email"), role: text(form, "role") };
   const result = await inWorkspace(ctx, async (tx, role) => {
     const parsed = parseInvite(typed, role);
     if (!parsed.ok) return parsed;
     try {
+      // Counted before this one, so the cap is how many emails an hour, not one fewer.
+      let limited = false;
+      if (emails) {
+        // Takes the install's invitation lock, so the counts below can't be raced past.
+        const workspace = await invitationsSince(tx, hourAgo);
+        const install = await getSystemDb().invitationsSince(hourAgo, ctx.user.id);
+        limited =
+          workspace >= EMAIL_CAP.workspace ||
+          install.byUser >= EMAIL_CAP.person ||
+          install.all >= EMAIL_CAP.install;
+      }
       const made = await createInvitation(tx, {
         workspaceId: ctx.workspace.id,
         invitedBy: ctx.user.id,
         ...parsed.data,
       });
-      return { ok: true as const, token: made.token, email: parsed.data.email };
+      // Takes its slot under the lock; given back below if the send fails.
+      if (emails && !limited)
+        await setInvitationEmailed(tx, made.id, { at: new Date(), by: ctx.user.id });
+      return {
+        ok: true as const,
+        id: made.id,
+        token: made.token,
+        email: parsed.data.email,
+        role: parsed.data.role,
+        limited,
+      };
     } catch (error) {
       if (error instanceof AlreadyMemberError) {
         return {
@@ -77,7 +130,34 @@ export async function inviteMember(
   if (!result.ok) return { error: result.error, field: result.field, ...typed };
   revalidatePath(`/w/${slug}/settings/members`);
   const base = process.env.BACKCAST_BASE_URL ?? "";
-  return { link: invitationLink(base, result.token), invited: result.email };
+  const link = invitationLink(base, result.token);
+  if (!emails) return { link, invited: result.email };
+  if (result.limited) return { link, invited: result.email, emailed: "limited" };
+  try {
+    await sendEmail(
+      invitationEmail({
+        to: result.email,
+        workspace: ctx.workspace.name,
+        // Not their address when they have no name: an address is a domain, which is a link.
+        inviter: ctx.user.name?.trim() || "Someone",
+        role: result.role,
+        link,
+        days: INVITATION_DAYS,
+      }),
+    );
+    return { link, invited: result.email, emailed: "sent" };
+  } catch (error) {
+    // Only the error's class: an SMTP error can echo the message, which holds the link.
+    log.warn("invitation email failed", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
+    // Given back only when it surely wasn't sent: refused before the message went (login, DNS,
+    // TLS, recipients). A timeout or dropped connection may come after the server took it.
+    if (sentNothing(error)) {
+      await inWorkspace(ctx, (tx) => setInvitationEmailed(tx, result.id, null)).catch(() => {});
+    }
+    return { link, invited: result.email, emailed: "failed" };
+  }
 }
 
 /** Revokes an open invitation, so its link stops working. Owners and admins only. */

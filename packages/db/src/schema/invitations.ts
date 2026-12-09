@@ -1,7 +1,8 @@
-import { foreignKey, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { memberships, users, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0020_invitations/up.sql. The drift test fails if the two disagree.
+// Mirrors migrations/0020_invitations/up.sql and 0021_invitation_emails. The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -27,9 +28,16 @@ export const invitations = pgTable(
     acceptedAt: instant("accepted_at"),
     acceptedBy: uuid("accepted_by").references(() => users.id, { onDelete: "set null" }),
     revokedAt: instant("revoked_at"),
+    /** When it was emailed, if it was (0021). The hourly email caps count these. */
+    emailedAt: instant("emailed_at"),
+    /** Who emailed it, with no foreign key, so it outlasts their membership (0021). */
+    emailedBy: uuid("emailed_by"),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
+    index("invitations_emailed_at_idx")
+      .on(t.emailedAt)
+      .where(sql`${t.emailedAt} is not null`),
     // ON DELETE SET NULL (invited_by) in the migration, which Drizzle can't express.
     foreignKey({
       columns: [t.workspaceId, t.invitedBy],

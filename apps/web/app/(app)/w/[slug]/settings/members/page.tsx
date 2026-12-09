@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { InviteForm } from "../../../../../../components/invite-form.tsx";
+import { canSendEmail } from "../../../../../../lib/email.ts";
 import { RemoveForm, RoleForm } from "../../../../../../components/member-controls.tsx";
 import { formatKeyTime } from "../../../../../../lib/api-keys.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
@@ -38,7 +39,10 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
       {canInvite(role) ? (
         <Card className="flex max-w-xl flex-col gap-4">
           <h2 className="text-base font-semibold">Invite someone</h2>
-          <InviteForm action={inviteMember.bind(null, ctx.workspace.slug)} />
+          <InviteForm
+            action={inviteMember.bind(null, ctx.workspace.slug)}
+            emails={canSendEmail()}
+          />
         </Card>
       ) : (
         <p className="text-sm text-text-2">Only owners and admins can invite people.</p>

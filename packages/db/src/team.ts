@@ -2,7 +2,7 @@
 // inside the workspace (withMember), under RLS; the caller decides which roles may call it.
 // Accepting an invitation happens before the person is a member, so it's in system.ts.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { memberships, users, type MembershipRole } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
@@ -160,6 +160,37 @@ export async function createInvitation(
     expiresAt,
   });
   return { id, token, expiresAt };
+}
+
+/**
+ * Records when an invitation was emailed, so it counts toward the hourly email caps; null takes
+ * that back, for a send that failed. Set it in the transaction that counted (invitationsSince), so
+ * the slot is taken before the lock is let go.
+ */
+export async function setInvitationEmailed(
+  tx: ScopedTx,
+  id: string,
+  sent: { at: Date; by: string } | null,
+) {
+  await tx
+    .update(invitations)
+    .set({ emailedAt: sent?.at ?? null, emailedBy: sent?.by ?? null })
+    .where(eq(invitations.id, id));
+}
+
+/**
+ * How many of the workspace's invitations were emailed since `since`, revoked ones included. Holds the
+ * install's invitation lock until the transaction ends, so invitations made at once, in any
+ * workspace, count each other: call it before createInvitation, in the same transaction, and
+ * make any other count (SystemDatabase.invitationsBy) while the lock is held.
+ */
+export async function invitationsSince(tx: ScopedTx, since: Date): Promise<number> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('backcast:invitations'))`);
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(invitations)
+    .where(gte(invitations.emailedAt, since));
+  return row?.n ?? 0;
 }
 
 /** Invitations not yet accepted or revoked, newest first. Expired ones are marked. */

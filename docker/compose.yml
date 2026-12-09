@@ -18,6 +18,9 @@ x-app: &app
     SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
     BACKCAST_DEMO: ${BACKCAST_DEMO:-off}
     BACKCAST_FX: ${BACKCAST_FX:-on}
+    BACKCAST_SMTP_URL: ${BACKCAST_SMTP_URL:-}
+    BACKCAST_EMAIL_FROM: ${BACKCAST_EMAIL_FROM:-}
+    BACKCAST_INVITE_EMAILS_PER_HOUR: ${BACKCAST_INVITE_EMAILS_PER_HOUR:-}
   depends_on:
     migrate:
       condition: service_completed_successfully

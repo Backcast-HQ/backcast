@@ -284,3 +284,7 @@ show-trace <file>`.
 ## Sign in with Google or Microsoft
 
 On sign-in, on sign-up when it returns to an invitation, and on a signed-out invitation: **Continue with Google** and **Continue with Microsoft**, each when its app is set, above an "or with a password" divider. Each is a form posting to the `signInWith` server action, so it works without JavaScript; Better Auth sends the person to the provider and back to `next`. A refusal comes back to sign-in with `?error=`, shown in `#social-error` (`socialErrorMessage`).
+
+## Email
+
+`lib/email.ts` sends over SMTP with nodemailer, from `BACKCAST_SMTP_URL` and `BACKCAST_EMAIL_FROM` (`lib/email-settings.ts` reads them and builds messages, with no I/O). Invitations use it when it's set: the button reads **Send invitation** and the panel says **Invitation emailed to …**, with the link still shown once. Browser tests run `e2e/mail-catcher.mjs`, a local SMTP server Playwright starts beside the app, which writes each message to `.e2e-mail/`; `lastMailTo(address)` in `e2e/support.ts` reads the newest one.

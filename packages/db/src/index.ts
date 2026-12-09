@@ -113,6 +113,8 @@ export {
   setMemberRole,
   type Member,
   type OpenInvitation,
+  invitationsSince,
+  setInvitationEmailed,
 } from "./team.ts";
 export {
   PASTED_SHOPIFY_APP,
