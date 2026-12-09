@@ -13,7 +13,8 @@ export interface HostServices {
    * The keyring that wraps workspace data keys (ADR 0006), in place of the one read from
    * BACKCAST_MASTER_KEY. The web app calls it when the vault is first needed, and again after it
    * fails; the worker calls it at startup. It must settle within KEYRING_TIMEOUT_MS, or the
-   * attempt fails.
+   * attempt fails and a keyring it makes later is dropped: bound your own client's startup, or
+   * close what a late attempt opened.
    */
   masterKeyring?: () => MasterKeyring | Promise<MasterKeyring>;
   /**
@@ -57,7 +58,6 @@ export function startHostKeyring(
       () => reject(new Error(`the host's master keyring took longer than ${timeoutMs} ms`)),
       timeoutMs,
     );
-    timer.unref();
   });
   return Promise.race([Promise.resolve().then(make), timeout]).finally(() => clearTimeout(timer));
 }
