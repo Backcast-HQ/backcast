@@ -1,9 +1,16 @@
 // A brand's connections as the app shows them: the account, its switches, how many logins reach
 // it and how each stream is syncing. Run inside withMember (or withWorkspace); RLS keeps every
 // query to the workspace, and each one is also filtered by the brand.
-import { and, asc, count, eq, inArray, lt, notExists, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, lt, notExists, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { connectionLogins, connections, logins, syncState } from "./schema/connections.ts";
+import {
+  connectionLogins,
+  connections,
+  logins,
+  syncState,
+  type SyncError,
+} from "./schema/connections.ts";
+import { brands } from "./schema/tenancy.ts";
 import { effortLinks, efforts } from "./schema/goals.ts";
 import type { ScopedTx } from "./tenant.ts";
 
@@ -15,6 +22,9 @@ export interface StreamHealth {
   /** The newest reporting day clean syncs have made complete, or null. */
   completeThrough: string | null;
   consecutiveFailures: number;
+  /** Why the last run failed, as a fixed code, and when (ISO); null after a clean run. */
+  lastError: SyncError | null;
+  lastErrorAt: string | null;
 }
 
 export interface BrandConnection {
@@ -37,25 +47,71 @@ export interface BrandConnection {
   streams: StreamHealth[];
 }
 
+const connectionColumns = {
+  id: connections.id,
+  provider: connections.provider,
+  name: connections.name,
+  externalAccountId: connections.externalAccountId,
+  accountTimeZone: connections.accountTimeZone,
+  accountCurrency: connections.accountCurrency,
+  enabled: connections.enabled,
+  inReports: connections.inReports,
+};
+
 /** The brand's connections, by provider and name, with their logins and streams. */
 export async function listBrandConnections(
   tx: ScopedTx,
   brandId: string,
 ): Promise<BrandConnection[]> {
   const rows = await tx
-    .select({
-      id: connections.id,
-      provider: connections.provider,
-      name: connections.name,
-      externalAccountId: connections.externalAccountId,
-      accountTimeZone: connections.accountTimeZone,
-      accountCurrency: connections.accountCurrency,
-      enabled: connections.enabled,
-      inReports: connections.inReports,
-    })
+    .select(connectionColumns)
     .from(connections)
     .where(eq(connections.brandId, brandId))
     .orderBy(asc(connections.provider), asc(connections.name), asc(connections.id));
+  return withHealth(tx, rows);
+}
+
+export interface WorkspaceConnection extends BrandConnection {
+  brandId: string;
+  brandName: string;
+  /** The brand's reporting time zone, which its times are shown in. */
+  brandTimeZone: string;
+}
+
+/**
+ * Every connection in the workspace, across its brands, by brand name, provider and name, with
+ * their logins and streams: the Health page's list. RLS keeps it to the transaction's workspace.
+ */
+export async function listWorkspaceConnections(tx: ScopedTx): Promise<WorkspaceConnection[]> {
+  const rows = await tx
+    .select({
+      ...connectionColumns,
+      brandId: brands.id,
+      brandName: brands.name,
+      brandTimeZone: brands.reportingTimeZone,
+    })
+    .from(connections)
+    .innerJoin(
+      brands,
+      and(eq(brands.workspaceId, connections.workspaceId), eq(brands.id, connections.brandId)),
+    )
+    // An archived brand is gone from every page, its connections with it.
+    .where(isNull(brands.archivedAt))
+    .orderBy(
+      asc(brands.name),
+      asc(brands.id),
+      asc(connections.provider),
+      asc(connections.name),
+      asc(connections.id),
+    );
+  return withHealth(tx, rows);
+}
+
+/** Adds each connection's logins and streams. */
+async function withHealth<R extends { id: string }>(
+  tx: ScopedTx,
+  rows: R[],
+): Promise<(R & Pick<BrandConnection, "logins" | "streams">)[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
 
@@ -67,6 +123,8 @@ export async function listBrandConnections(
       lastSuccessAt: syncState.lastSuccessAt,
       completeThrough: syncState.completeThrough,
       consecutiveFailures: syncState.consecutiveFailures,
+      lastError: syncState.lastError,
+      lastErrorAt: syncState.lastErrorAt,
     })
     .from(syncState)
     .where(inArray(syncState.connectionId, ids))
@@ -103,6 +161,7 @@ export async function listBrandConnections(
         .map(({ connectionId: _, ...s }) => ({
           ...s,
           lastSuccessAt: s.lastSuccessAt?.toISOString() ?? null,
+          lastErrorAt: s.lastErrorAt?.toISOString() ?? null,
         })),
     };
   });

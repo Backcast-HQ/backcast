@@ -39,6 +39,7 @@ export {
 } from "./members.ts";
 export {
   listBrandConnections,
+  listWorkspaceConnections,
   batches,
   removeConnection,
   saveConnection,
@@ -48,6 +49,7 @@ export {
   type NewConnection,
   type ConnectionSwitches,
   type StreamHealth,
+  type WorkspaceConnection,
 } from "./brand-connections.ts";
 export {
   getLogin,

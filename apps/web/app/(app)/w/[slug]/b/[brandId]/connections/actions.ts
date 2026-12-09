@@ -44,6 +44,8 @@ export async function setSwitch(form: FormData): Promise<void> {
   if (outcome === "forbidden") throw new Error("Only owners and admins can change connections");
   if (outcome === "missing") notFound();
   revalidatePath(`/w/${slug}/b/${brandId}/connections`);
+  // The workspace's Health page has the same switch.
+  revalidatePath(`/w/${slug}/health`);
 }
 
 export interface SyncNowState {

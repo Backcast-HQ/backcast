@@ -54,6 +54,24 @@ export const connections = pgTable(
 
 export const SYNC_STATUSES = ["ok", "failing", "reauth_required", "quota_exhausted"] as const;
 
+/**
+ * Why a stream's last run failed, as a fixed code (migration 0031). The app words each one; the
+ * error's own message is never stored, since platform errors can quote data or tokens.
+ */
+export const SYNC_ERRORS = [
+  "no_login",
+  "access_denied",
+  "platform_unavailable",
+  "platform_refused",
+  "bad_data",
+  "held",
+  "config",
+  "no_time_zone",
+  "warehouse",
+  "unknown",
+] as const;
+export type SyncError = (typeof SYNC_ERRORS)[number];
+
 export const syncState = pgTable(
   "sync_state",
   {
@@ -69,6 +87,9 @@ export const syncState = pgTable(
     lastFullAt: instant("last_full_at"),
     /** The newest reporting day clean syncs have made complete (migration 0013). Never moves back. */
     completeThrough: date("complete_through"),
+    /** Why the last run failed (migration 0031): set by a failure, cleared by a clean run. */
+    lastError: text("last_error", { enum: SYNC_ERRORS }),
+    lastErrorAt: instant("last_error_at"),
     updatedAt: instant("updated_at").notNull().defaultNow(),
   },
   (t) => [

@@ -175,7 +175,17 @@ its owner, though only the engagement page uses it so far.
 the platform, the account's name and id, its time zone and currency, and each stream's state, last
 clean sync and the day it's complete through. A connection with no working login says "Needs a
 login", since nothing syncs without one (ADR 0010). Account names come from the platforms and are
-rendered as text only.
+rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to.
+
+**Last error.** When a stream's last run failed, the card shows the newest such error: when, which
+stream, and a fixed sentence for its code (`SyncErrorNote`, `syncErrorWords` in
+`lib/connections.ts`). The worker stores the code in `sync_state.last_error` with
+`last_error_at` (migration 0031): `syncErrorCode` in `apps/worker/src/sync.ts` maps the SDK's error
+classes, and the worker's own failures (no login left, bad config, no account time zone, a held
+restatement, a wh load) have codes of their own. The error's message is never stored: platform
+errors can quote request bodies, account data or tokens, and the column's check refuses anything
+but a code. A failed run sets it, a clean run clears it, and a run that only waited out a quota
+leaves it.
 
 Two switches per connection (ADR 0004): **Load new data** (`enabled`) pauses or resumes syncing,
 and **Use in reports** (`in_reports`) leaves its data out of queries without touching what's
@@ -236,6 +246,27 @@ back as a fixed word in `?oauth=`, never platform text.
 The e2e spec makes the e2e user an admin of the demo workspace and adds two CSV fixture connections
 to change (`e2e/fixtures.ts`; CSV feeds no metric, so the Overview specs never see them), so it
 needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
+
+## Health
+
+`/w/<slug>/health`, under "Health" in the workspace's menu, lists every connection across the
+workspace's brands (`listWorkspaceConnections` in `@backcast/db`, inside `inWorkspace`), by brand,
+platform and name. Each card shows the account's name, platform and brand (a link to the brand),
+its state word, **Last synced** (the oldest stream's last clean sync, so it never claims more than
+every stream), **Complete through** (the oldest complete day among streams that have one) and the
+last error, as on Connections. Times are in each brand's reporting zone, with the zone named,
+since one page mixes brands.
+
+`?show=failing` and `?show=login` filter to connections whose state is **Failing** or **Needs a
+login** (`connectionKind`, the same rule as the state word); anything else shows all. The filter
+is a row of links with counts, `aria-current` on the one showing, so a view is a URL and it works
+without JavaScript. A filter with nothing in it says so in an empty state.
+
+Owners and admins get **Load new data** (the same switch and server action as Connections, which
+revalidates both pages) and **Sync now** where the worker would sync it; everyone gets **Open
+connection**, to `connections#connection-<id>` on the brand's page. Signal's warehouse page showed
+the platform's raw error text and ran syncs held open in the browser; here errors are fixed
+sentences and syncs are queued jobs.
 
 ## Apps
 

@@ -9,11 +9,13 @@ import { ConnectionSwitch } from "../../../../../../../components/connection-swi
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../../../components/list.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
+import { SyncErrorNote } from "../../../../../../../components/sync-error.tsx";
 import { SyncNow } from "../../../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
   connectionState,
   formatInstant,
+  lastError,
   providerName,
   streamName,
   streamState,
@@ -77,8 +79,10 @@ export default async function ConnectionsPage({
             const state = connectionState(c);
             const id = `connection-${c.id}`;
             const target = { slug: ctx.workspace.slug, brandId: brand.id, connectionId: c.id };
+            const error = lastError(c);
             return (
-              <li key={c.id}>
+              // Health links here by this id.
+              <li key={c.id} id={id} className="scroll-mt-20">
                 <Card className="flex flex-col gap-4">
                   <div className="flex items-start gap-3">
                     <InitialsTile name={providerName(c.provider)} size={36} />
@@ -96,6 +100,7 @@ export default async function ConnectionsPage({
                     </div>
                     <Badge tone={state.tone}>{state.label}</Badge>
                   </div>
+                  {error ? <SyncErrorNote error={error} timeZone={zone} locale={locale} /> : null}
                   {c.logins.ok === 0 ? (
                     <p className="text-sm text-text-2">
                       {c.logins.linked === 0

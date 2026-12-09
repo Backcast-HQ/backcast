@@ -146,6 +146,84 @@ export async function resetFixtureConnections(): Promise<void> {
 }
 
 /**
+ * A failing connection for the Health spec, one per Playwright project: on a platform the worker
+ * runs, with a working login, one stream failing with a stored error and one fine. Out of reports,
+ * so it moves no number. Its login has no credentials: no worker runs against the e2e database.
+ */
+export const HEALTH_FIXTURES = {
+  phone: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0121",
+    loginId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0221",
+    account: "E2E-HEALTH-PHONE",
+    name: "E2E health fixture (phone)",
+  },
+  desktop: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0122",
+    loginId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0222",
+    account: "E2E-HEALTH-DESKTOP",
+    name: "E2E health fixture (desktop)",
+  },
+} as const;
+
+/** Adds one project's Health fixture if it isn't there, leaving it alone if it is. */
+export async function ensureHealthFixture(project: "phone" | "desktop"): Promise<void> {
+  let found = false;
+  await inDemo(async (c) => {
+    const rows = await c.query("select 1 from connections where id = $1", [
+      HEALTH_FIXTURES[project].id,
+    ]);
+    found = (rows.rowCount ?? 0) > 0;
+  });
+  if (!found) await resetHealthFixture(project);
+}
+
+/** Adds one project's Health fixture, or puts it back as it was. Safe to run again. */
+export async function resetHealthFixture(project: "phone" | "desktop"): Promise<void> {
+  const f = HEALTH_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query(
+      `insert into connections
+         (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports,
+          account_time_zone, account_currency)
+       values ($1, $2, $3, 'klaviyo', $4, $5, true, false, 'America/New_York', 'USD')
+       on conflict (id) do update set enabled = true, in_reports = false`,
+      [DEMO_WORKSPACE_ID, f.id, DEMO_BRAND_ID, f.account, f.name],
+    );
+    await c.query(
+      `insert into logins (workspace_id, id, provider, label, identity_key, status)
+       values ($1, $2, 'klaviyo', 'E2E fixture login', $3, 'ok')
+       on conflict (workspace_id, provider, identity_key) do update set status = 'ok'`,
+      [DEMO_WORKSPACE_ID, f.loginId, `e2e-health-${project}`],
+    );
+    await c.query(
+      `insert into connection_logins
+         (workspace_id, connection_id, login_id, provider, priority, not_before)
+       values ($1, $2, $3, 'klaviyo', 0, null)
+       on conflict (workspace_id, connection_id, login_id) do update set not_before = null`,
+      [DEMO_WORKSPACE_ID, f.id, f.loginId],
+    );
+    await c.query(
+      `insert into sync_state
+         (workspace_id, connection_id, stream, status, consecutive_failures, last_success_at,
+          complete_through, last_error, last_error_at)
+       values
+         ($1, $2, 'campaign_performance_daily', 'failing', 2, '2026-12-13T14:00:00Z',
+          '2026-12-12', 'platform_refused', '2026-12-14T14:00:00Z'),
+         ($1, $2, 'flow_performance_daily', 'ok', 0, '2026-12-14T14:00:00Z',
+          '2026-12-13', null, null)
+       on conflict (workspace_id, connection_id, stream) do update set
+         status = excluded.status,
+         consecutive_failures = excluded.consecutive_failures,
+         last_success_at = excluded.last_success_at,
+         complete_through = excluded.complete_through,
+         last_error = excluded.last_error,
+         last_error_at = excluded.last_error_at`,
+      [DEMO_WORKSPACE_ID, f.id],
+    );
+  });
+}
+
+/**
  * The prefix of every platform app one spec file adds to the demo workspace in one Playwright
  * project, so spec files running at once never clear each other's apps.
  */
