@@ -3,12 +3,7 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { APP_ROLE, ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
-import {
-  createAuth,
-  microsoftEmailVerified,
-  MICROSOFT_CONSUMER_TENANT,
-  socialSignUpAllowed,
-} from "../src/index.ts";
+import { createAuth, microsoftEmailVerified, socialSignUpAllowed } from "../src/index.ts";
 
 const adminUrl = process.env.DATABASE_URL;
 if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
@@ -18,6 +13,8 @@ if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
 // Roles are cluster-wide: use the same app password as the db package's tests.
 const APP_PASSWORD = "test-only-app-password";
 const SYSTEM_PASSWORD = "test-only-system-password";
+/** Microsoft's tenant for personal accounts: on its own it proves nothing about the address. */
+const CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const PASSWORD = "correct horse battery staple";
 
 function withRole(url: string, role: string, password: string): string {
@@ -231,20 +228,71 @@ describe.runIf(adminUrl)("auth", () => {
       expect(rows).toHaveLength(0);
     });
 
-    it("links to an existing password account Google vouches for, with its tokens encrypted", async () => {
+    it("never joins a password account, even for an address Google vouches for", async () => {
+      // Whoever made the password account may not own the address: they keep their password.
       const back = await signInAs({
         sub: "g-owner",
         email: "owner@example.com",
         email_verified: true,
       });
-      expect(back.status).toBe(302);
-      expect(back.location).toBe("/w/home");
-      const { rows } = await admin.query<{ access_token: string | null }>(
-        `select a.access_token from accounts a join users u on u.id = a.user_id
+      expect(back.location).toMatch(/^\/sign-in\?error=account_not_linked/);
+      const { rows } = await admin.query(
+        `select 1 from accounts a join users u on u.id = a.user_id
          where u.email = 'owner@example.com' and a.provider_id = 'google'`,
       );
+      expect(rows).toHaveLength(0);
+    });
+
+    it("makes an invited account, keeps no ID token, and signs it in again", async () => {
+      const ws = "00000000-0000-4000-8000-00000000a0c1";
+      await admin.query("insert into workspaces (id, name, slug) values ($1, 'G', 'g-invites')", [
+        ws,
+      ]);
+      await admin.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+         values ($1, gen_random_uuid(), 'googler@example.com', 'member', md5('g') || md5('h'),
+                 now() + interval '1 day')`,
+        [ws],
+      );
+      const profile = { sub: "g-new", email: "googler@example.com", email_verified: true };
+      expect((await signInAs(profile)).location).toBe("/w/home");
+      const { rows } = await admin.query<{ access_token: string | null; id_token: string | null }>(
+        `select a.access_token, a.id_token from accounts a join users u on u.id = a.user_id
+         where u.email = 'googler@example.com' and a.provider_id = 'google'`,
+      );
       expect(rows).toHaveLength(1);
+      expect(rows[0]?.id_token).toBeNull();
       expect(rows[0]?.access_token).not.toContain("google-access-token");
+      // Back again: the same Google account signs in, and still no ID token is kept.
+      expect((await signInAs(profile)).location).toBe("/w/home");
+      const again = await admin.query<{ id_token: string | null }>(
+        `select a.id_token from accounts a join users u on u.id = a.user_id
+         where u.email = 'googler@example.com'`,
+      );
+      expect(again.rows.map((r) => r.id_token)).toEqual([null]);
+    });
+
+    it("makes no account from Google when the install sets its own sign-up rule", async () => {
+      const custom = createAuth({
+        systemDatabaseUrl: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD),
+        secret: randomBytes(32).toString("hex"),
+        baseURL: BASE,
+        allowSignUp: async () => true,
+        socialProviders: { google: { clientId: "test-client", clientSecret: "test-secret" } },
+      });
+      const saved = google;
+      google = custom;
+      try {
+        const back = await signInAs({
+          sub: "g-custom",
+          email: "social@example.com",
+          email_verified: true,
+        });
+        expect(back.location).toMatch(/^\/sign-in\?error=unable_to_create_user/);
+      } finally {
+        google = saved;
+        await custom.close();
+      }
     });
 
     it("never links an address Google doesn't vouch for", async () => {
@@ -364,7 +412,7 @@ describe.runIf(adminUrl)("auth", () => {
       microsoftEmailVerified({
         email: "a@outlook.com",
         email_verified: false,
-        tid: MICROSOFT_CONSUMER_TENANT,
+        tid: CONSUMER_TENANT,
       }),
     ).toBe(false);
     expect(microsoftEmailVerified({ email, tid: "some-work-tenant" })).toBe(false);
@@ -375,10 +423,8 @@ describe.runIf(adminUrl)("auth", () => {
     expect(microsoftEmailVerified({ email, verified_primary_email: ["other@contoso.com"] })).toBe(
       false,
     );
-    expect(
-      microsoftEmailVerified({ email: "sam@outlook.com", tid: MICROSOFT_CONSUMER_TENANT }),
-    ).toBe(true);
-    expect(microsoftEmailVerified({ tid: MICROSOFT_CONSUMER_TENANT })).toBe(false);
+    expect(microsoftEmailVerified({ email: "sam@outlook.com", tid: CONSUMER_TENANT })).toBe(false);
+    expect(microsoftEmailVerified({ tid: CONSUMER_TENANT })).toBe(false);
   });
 
   it("refuses a short secret", () => {

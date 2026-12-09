@@ -68,7 +68,7 @@ export function socialErrorMessage(code: unknown): string | null {
     return "That account can't sign in here. Google and Microsoft sign-in work for people who already use this Backcast, or who have an invitation for that email address.";
   }
   if (code === "account_not_linked") {
-    return "An account with that email already uses this Backcast, but the provider didn't confirm the address, so it can't sign in to it. Sign in with your password.";
+    return "That email address already has an account here, made with a password. Sign in with your password.";
   }
   if (code === "access_denied") return "Sign-in was cancelled.";
   if (code.startsWith("state_") || code === "please_restart_the_process") {

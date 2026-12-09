@@ -94,18 +94,21 @@ on the sign-in page once it's set up.
 
 Who gets in doesn't change: the first account on an install is always made with a password, and
 after that people join by invitation (see [Invite your team](../how-to/members.mdx)). Someone
-invited can create their account with Google or Microsoft, and someone who already has an account
-can sign in with either when it's for the same email address.
+invited can create their account with Google or Microsoft instead of a password, and then signs in
+with it each time.
 
-Backcast trusts the email address only when the provider vouches for it. Google always does.
-Microsoft does for personal accounts, but a work or school account's address is set by its
-organisation's admin, so Backcast trusts it only when Microsoft marks it verified. To have Microsoft
-send that, add the optional claims `verified_primary_email` and `verified_secondary_email` to the ID
-token in the app registration's _Token configuration_. Without them, such an account can't make a
-new Backcast account or sign in to one made with a password.
+An account made with a password keeps signing in with its password. Backcast doesn't send email,
+so it can't confirm a password account's address, and joining Google or Microsoft to it could hand
+that sign-in to whoever made it.
 
-Sign-in asks only for the person's name and email address. Backcast keeps the tokens the provider
-returns encrypted, and never uses them.
+Backcast trusts an address only when the provider vouches for it. Google always does. Microsoft
+does only when its token says the address is verified, because a work or school account's address
+is set by its organisation's admin. To have Microsoft send that, add the optional claims
+`verified_primary_email` and `verified_secondary_email` to the ID token in the app registration's
+_Token configuration_. Without them, Microsoft sign-in can't make a new Backcast account.
+
+Sign-in asks only for the person's name and email address. Backcast never uses the tokens the
+provider returns: it keeps the access token encrypted and the ID token not at all.
 
 ## Sign in to connect accounts
 

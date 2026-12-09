@@ -17,6 +17,16 @@ export interface AuthConfig {
    */
   allowSignUp?: (email: string, db: pg.Pool, ctx: SignUpContext) => Promise<boolean>;
   /**
+   * Whether Google or Microsoft may create an account for this address. The default,
+   * socialSignUpAllowed, lets in an invited address the provider vouches for, but only when
+   * allowSignUp is the default too: with a custom allowSignUp, set this as well, or social
+   * sign-up makes no accounts.
+   */
+  allowSocialSignUp?: (
+    user: { email: string; emailVerified: boolean },
+    db: pg.Pool,
+  ) => Promise<boolean>;
+  /**
    * Sign-in with Google or Microsoft, for each one the operator has set up. Either can sign in
    * someone who already has an account with that email (Google's, or Microsoft's when verified),
    * and sign up someone with an open invitation. The first account is always made with a password.
@@ -40,30 +50,23 @@ export async function onlyFirstUser(_email: string, db: pg.Pool): Promise<boolea
   return !rows[0]?.any;
 }
 
-/** Microsoft's tenant for personal accounts (Outlook.com, Hotmail): it verifies their addresses. */
-export const MICROSOFT_CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad";
-
 /**
- * Whether Microsoft vouches for the email on a sign-in. A work or school tenant's admin can set any
- * address on an account, so its email is trusted only when the token says it's verified; a personal
- * account's is verified by Microsoft. Untrusted, it can sign in to an account it's already linked to,
- * but never link itself to another or make a new one.
+ * Whether Microsoft vouches for the email on a sign-in. Its `email` claim alone proves nothing: a
+ * work or school tenant's admin can set any address, and Microsoft documents the claim as
+ * unverified. So it counts only when the token says so, in `email_verified` or in the optional
+ * `verified_primary_email` and `verified_secondary_email` claims. Unvouched, it can sign in to an
+ * account it's already linked to, but never link itself to another or make a new one.
  */
 export function microsoftEmailVerified(profile: Record<string, unknown>): boolean {
   const email = typeof profile.email === "string" ? profile.email.toLowerCase() : "";
-  const listed = (claim: unknown) =>
-    Array.isArray(claim) && claim.some((e) => typeof e === "string" && e.toLowerCase() === email);
+  if (!email) return false;
   // An explicit claim decides, either way.
   if (profile.email_verified !== undefined) {
     return profile.email_verified === true || profile.email_verified === "true";
   }
-  if (
-    email &&
-    (listed(profile.verified_primary_email) || listed(profile.verified_secondary_email))
-  ) {
-    return true;
-  }
-  return Boolean(email) && profile.tid === MICROSOFT_CONSUMER_TENANT;
+  const listed = (claim: unknown) =>
+    Array.isArray(claim) && claim.some((e) => typeof e === "string" && e.toLowerCase() === email);
+  return listed(profile.verified_primary_email) || listed(profile.verified_secondary_email);
 }
 
 /**
@@ -135,6 +138,9 @@ export function createAuth(config: AuthConfig) {
   if (config.secret.length < 32) throw new Error("the auth secret must be at least 32 characters");
   const pool = new pg.Pool({ connectionString: config.systemDatabaseUrl, max: 5 });
   const allowSignUp = config.allowSignUp ?? firstOrInvited;
+  const allowSocialSignUp =
+    config.allowSocialSignUp ??
+    (config.allowSignUp === undefined ? socialSignUpAllowed : async () => false);
   const { google, microsoft } = config.socialProviders ?? {};
   // allowSignUp and Better Auth's insert of the user are separate statements, so two sign-ups at
   // once could both pass the check (two first users). Every sign-up holds one advisory lock from
@@ -212,14 +218,14 @@ export function createAuth(config: AuthConfig) {
     },
     account: {
       modelName: "accounts",
-      // Tokens from Google or Microsoft sign-in are never used again, but Better Auth stores them:
-      // encrypted with the auth secret, like every other credential.
+      // Tokens from Google or Microsoft sign-in are never used again, but Better Auth stores the
+      // access and refresh tokens: encrypted with the auth secret. The ID token isn't kept at all
+      // (databaseHooks.account).
       encryptOAuthTokens: true,
-      accountLinking: {
-        // A password account's address is never verified (Backcast sends no email), so Better Auth
-        // would refuse to link any provider to it. The provider must still vouch for the address.
-        requireLocalEmailVerified: false,
-      },
+      // Linking stays Better Auth's default: a provider joins an existing account only when both
+      // the provider and the account vouch for the address. A password account never does
+      // (Backcast sends no email), so whoever made it may not own the address, and joining it
+      // would hand them the provider's sign-in. People with a password keep using it.
       fields: {
         userId: "user_id",
         accountId: "account_id",
@@ -237,21 +243,28 @@ export function createAuth(config: AuthConfig) {
       fields: { expiresAt: "expires_at", ...timestamps },
     },
     databaseHooks: {
+      account: {
+        // Sign-in reads the ID token once, at the callback; nothing needs it after.
+        create: { before: async (account) => ({ data: { ...account, idToken: null } }) },
+        update: {
+          before: async (account) =>
+            "idToken" in account ? { data: { ...account, idToken: null } } : { data: account },
+        },
+      },
       user: {
         create: {
           before: async (user, context) => {
             const scope = signUpScope.getStore();
             if (!scope) {
-              // Not a password sign-up, so a Google or Microsoft one: only for an invited address
-              // the provider vouches for. It's never the first account, so it needs no lock.
+              // Not a password sign-up, so a Google or Microsoft one: by default only for an
+              // invited address the provider vouches for. It's never the first account, so it
+              // needs no lock.
               // The OAuth callback, or an ID token posted to sign-in: both are the provider's word.
               const path = context?.path ?? "";
               const social = path.startsWith("/callback/") || path === "/sign-in/social";
               if (!social) throw new Error("sign-up must run inside serializeSignUp");
               const email = user.email.toLowerCase();
-              if (
-                !(await socialSignUpAllowed({ email, emailVerified: user.emailVerified }, pool))
-              ) {
+              if (!(await allowSocialSignUp({ email, emailVerified: user.emailVerified }, pool))) {
                 // false, not an error: Better Auth then sends them back to sign-in with
                 // ?error=unable_to_create_user, which the page explains.
                 return false;
