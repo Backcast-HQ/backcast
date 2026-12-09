@@ -164,6 +164,7 @@ const SETUPS: readonly ProviderSetup[] = [
         label: "Authorization header",
         secret: true,
         optional: true,
+        requiredWith: "origin",
         help: "For files behind a login: the whole value, such as Bearer followed by a token. Never put a token in the link: everyone who sees the connection sees its link.",
       },
       {
@@ -171,6 +172,7 @@ const SETUPS: readonly ProviderSetup[] = [
         label: "File host",
         secret: false,
         optional: true,
+        requiredWith: "authorization",
         help: "With a header: the https address the files are on, such as https://reports.example.com. The header is only ever sent there.",
         normalize: fileOrigin,
       },

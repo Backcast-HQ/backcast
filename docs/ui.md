@@ -346,7 +346,7 @@ card (`CUSTOM_DATA_PROVIDERS`) says so, and that dashboards can't show them yet.
 `sheet-mapping-*`.
 
 **CSV file** (`source: "table"` too) pastes an optional Authorization header with the origin
-it's bound to (`fileOrigin`), fingerprinted as the login and named by `loginLabel` ("CSV files on
+it's bound to (`fileOrigin`; each `requiredWith` the other), fingerprinted as the login and named by `loginLabel` ("CSV files on
 <host>", or "Public CSV files": every public file shares one login). The connector sends the
 header to that origin only, and a 401 without a header is the file's AccessDeniedError, never the
 shared login's. The same wizard asks for a file link instead: `readCsv` (`lib/csv-source.ts`)

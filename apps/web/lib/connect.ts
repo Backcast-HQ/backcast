@@ -44,6 +44,8 @@ export interface CredentialField {
   help?: string;
   /** Tidies what people paste (after trimming) before the connector's schema sees it. */
   normalize?: (value: string) => string;
+  /** An optional field that must be filled in when this other one is. */
+  requiredWith?: string;
 }
 
 export interface ProviderSetup {
@@ -114,6 +116,12 @@ export function readCredentials(
     const text = trimmed && field.normalize ? field.normalize(trimmed) : trimmed;
     if (text) out[field.name] = text;
     else if (!field.optional) throw new ConnectError(`${field.label} is required.`);
+  }
+  for (const field of setup.fields) {
+    const other = setup.fields.find((f) => f.name === field.requiredWith);
+    if (other && out[other.name] && !out[field.name]) {
+      throw new ConnectError(`${field.label} is required with ${other.label.toLowerCase()}.`);
+    }
   }
   return out;
 }

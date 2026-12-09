@@ -73,7 +73,8 @@ const credentials = z
       .refine((u) => refuseUrl(u) === null && new URL(u).origin === u)
       .optional(),
   })
-  .refine((c) => !c.authorization || c.origin, { path: ["origin"], message: "required" });
+  // Each needs the other: a host with no header would name a login that reads anywhere.
+  .refine((c) => !c.authorization === !c.origin, { path: ["origin"], message: "with a header" });
 type Credentials = z.infer<typeof credentials>;
 type Ctx = ConnectorContext<Config, Credentials>;
 
@@ -93,12 +94,18 @@ async function downloadText(ctx: Fetcher, url: string, login: Credentials): Prom
     }
     headers.Authorization = login.authorization;
   }
-  const res = await guardedGet(ctx.http, url, headers, ctx.signal);
+  // Whether the request that answered carried the header: a redirect elsewhere drops it.
+  let sentHeader = false;
+  const http = (request: Request) => {
+    sentHeader = request.headers.has("authorization");
+    return ctx.http(request);
+  };
+  const res = await guardedGet(http, url, headers, ctx.signal);
   const what = `the CSV URL returned ${res.status}`;
   // A refused header is the login's to fix. Without one, a file that wants a login says nothing
   // about the other public files: that's this file's problem, never the shared login's.
   if (res.status === 401) {
-    throw login.authorization ? new ReauthRequiredError(what) : new AccessDeniedError(what);
+    throw sentHeader ? new ReauthRequiredError(what) : new AccessDeniedError(what);
   }
   if (res.status === 403) throw new AccessDeniedError(what);
   if (res.status === 429) {

@@ -231,12 +231,23 @@ describe("a CSV login", () => {
     expect(parse({})).toBe(true);
     expect(parse(login)).toBe(true);
     expect(parse({ authorization: "Bearer fixture" })).toBe(false);
+    expect(parse({ origin: "https://files.example.com" })).toBe(false);
     expect(parse({ ...login, authorization: "Bearer a\r\nX-Injected: 1" })).toBe(false);
     expect(parse({ ...login, origin: "https://files.example.com/a.csv" })).toBe(false);
     expect(parse({ ...login, origin: "https://10.0.0.5" })).toBe(false);
   });
 
-  it("blames a 401 on the login only when it sent a header", async () => {
+  it("blames a 401 on the login only when the answering request carried its header", async () => {
+    const away = async (req: Request) =>
+      req.url === file
+        ? new Response(null, {
+            status: 302,
+            headers: { location: "https://cdn.example.net/a.csv" },
+          })
+        : new Response("no", { status: 401 });
+    await expect(
+      previewCsv({ http: away, signal, credentials: login }, file),
+    ).rejects.toBeInstanceOf(AccessDeniedError);
     const http = async () => new Response("no", { status: 401 });
     await expect(previewCsv({ http, signal, credentials: {} }, file)).rejects.toBeInstanceOf(
       AccessDeniedError,

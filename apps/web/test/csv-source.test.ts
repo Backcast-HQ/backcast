@@ -14,7 +14,7 @@ import {
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addLogin, ConnectError, type ConnectDeps } from "../lib/connect.ts";
+import { addLogin, ConnectError, readCredentials, type ConnectDeps } from "../lib/connect.ts";
 import { providerSetup } from "../lib/connectors.ts";
 import { connectCsv, csvSourceId, readCsv } from "../lib/csv-source.ts";
 
@@ -28,13 +28,17 @@ if (!setup) throw new Error("no csv setup");
 let header = "Date,Channel,Spend";
 // The names resolve to public addresses, unless a test says otherwise.
 let resolved = ["203.0.113.10"];
-const dns = async () => resolved;
+const INNER = "inner.example.net";
+const dns = async (host: string) => (host === INNER ? ["10.0.0.5"] : resolved);
 const ORIGIN = "https://files.example.com";
 let status = 200;
 const seen: (string | null)[] = [];
 
 async function http(req: Request): Promise<Response> {
   seen.push(req.headers.get("authorization"));
+  if (req.url === `${ORIGIN}/moved.csv`) {
+    return new Response(null, { status: 302, headers: { location: `https://${INNER}/a.csv` } });
+  }
   if (req.url === EURO) {
     return new Response('"Datum";"Kanal";"Kosten"\n31.12.2026;"Radio";"1.234,50"\n');
   }
@@ -109,7 +113,25 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
     await expect(
       readCsv(deps, setup, tokenLogin, "https://elsewhere.example.net/a.csv", dns),
     ).rejects.toThrow("This login's header is only ever sent to https://files.example.com");
-    expect(seen.length).toBe(before);
+    // A link on a public host that redirects to one resolving privately stops at the redirect.
+    await expect(readCsv(deps, setup, publicLogin, `${ORIGIN}/moved.csv`, dns)).rejects.toThrow(
+      "That link names an address that isn't public.",
+    );
+    expect(seen.length).toBe(before + 1);
+  });
+
+  it("asks for the header and the host together", async () => {
+    expect(() => readCredentials(setup, { authorization: "Bearer fixture" })).toThrow(
+      "File host is required with authorization header.",
+    );
+    expect(() => readCredentials(setup, { origin: "files.example.com" })).toThrow(
+      "Authorization header is required with file host.",
+    );
+    expect(
+      readCredentials(setup, { authorization: "Bearer x", origin: "files.example.com/a" }),
+    ).toEqual({ authorization: "Bearer x", origin: ORIGIN });
+    // Past the form, the connector's schema still refuses a host alone.
+    await expect(addLogin(deps, setup, { origin: ORIGIN })).rejects.toThrow("File host");
   });
 
   it("refuses a public name that resolves to an address on a private network", async () => {

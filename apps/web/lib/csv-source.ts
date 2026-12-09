@@ -63,11 +63,21 @@ export async function readCsv(
   const why = refuseUrl(link);
   if (why) throw new ConnectError(`That link ${why}.`);
   const url = new URL(link).href;
-  await refuseResolved(url, lookup);
   let file: Awaited<ReturnType<typeof previewCsv>>;
   try {
     file = await withLogin(deps, setup, loginId, (ctx) =>
-      previewCsv(ctx, url, { rows: PREVIEW_ROWS }),
+      previewCsv(
+        {
+          ...ctx,
+          // Every hop, the link and each redirect, is checked before it's fetched.
+          http: async (request) => {
+            await refuseResolved(request.url, lookup);
+            return ctx.http(request);
+          },
+        },
+        url,
+        { rows: PREVIEW_ROWS },
+      ),
     );
   } catch (error) {
     if (error instanceof ReauthRequiredError) {
