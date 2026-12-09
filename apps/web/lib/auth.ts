@@ -1,7 +1,16 @@
 import { createAuth, type Auth } from "@backcast/auth";
+import { createLogger } from "@backcast/core";
 import { nextCookies } from "better-auth/next-js";
+import { verificationEmail } from "./email-settings.ts";
+import {
+  emailVerificationOn,
+  VERIFICATION_EMAILS_PER_ADDRESS_HOUR,
+  VERIFICATION_LINK_HOURS,
+  verificationEmailsPerHour,
+} from "./email-verification.ts";
 import { hostServices } from "./plugins.ts";
 import { sessionCookiePrefix, workspaceDomain } from "./workspace-hosts.ts";
+import { Throttle } from "./throttle.ts";
 
 let instance: ReturnType<typeof createAuth> | undefined;
 
@@ -25,6 +34,14 @@ function created(): ReturnType<typeof createAuth> {
     ...sharedSession(),
     socialProviders: socialProviders(),
     plugins: [nextCookies()],
+    ...(emailVerificationRequired()
+      ? {
+          emailVerification: {
+            send: sendVerification,
+            expiresIn: VERIFICATION_LINK_HOURS * 60 * 60,
+          },
+        }
+      : {}),
   });
   return instance;
 }
@@ -50,6 +67,57 @@ function sharedSession(): {
     cookiePrefix: sessionCookiePrefix(),
     trustedOrigins: [`${config.shared.protocol}//*.${config.domain}${port}`],
   };
+}
+
+const log = createLogger({ fields: { service: "web", task: "verify-email" } });
+const perAddress = new Throttle({
+  limit: VERIFICATION_EMAILS_PER_ADDRESS_HOUR,
+  windowMs: 60 * 60_000,
+});
+// So a script cycling through addresses can't send mail in bulk from the install's address.
+const install = new Throttle({
+  limit: verificationEmailsPerHour(process.env),
+  windowMs: 60 * 60_000,
+});
+
+/**
+ * Mails a verification link, without waiting for it: a sign-up that sends mail then takes as long
+ * as one for a taken address that doesn't, so the time it takes can't tell anyone which it was,
+ * and the sign-up lock isn't held through an SMTP round trip. Past the hourly limit for the
+ * address it sends nothing, and a failed send is logged: either way the form says to check email,
+ * and signing in again sends another.
+ */
+function sendVerification({ to, url }: { to: string; url: string }): Promise<void> {
+  if (perAddress.wait(to) > 0) {
+    log.warn("verification email skipped: hourly limit for the address");
+    return Promise.resolve();
+  }
+  if (install.hit("install") > 0) {
+    log.warn("verification email skipped: hourly limit for the install");
+    return Promise.resolve();
+  }
+  perAddress.hit(to);
+  void (async () => {
+    try {
+      // Loaded when first needed: the sender is server-only.
+      const { sendEmail } = await import("./email.ts");
+      await sendEmail(verificationEmail({ to, link: url, hours: VERIFICATION_LINK_HOURS }));
+    } catch (error) {
+      // The error's class only: the SMTP URL carries a password, and the link is a credential.
+      log.warn("verification email failed", {
+        error: error instanceof Error ? error.name : "unknown",
+      });
+    }
+  })();
+  return Promise.resolve();
+}
+
+/**
+ * Whether password sign-up must confirm its address by email first (BACKCAST_EMAIL_VERIFICATION).
+ * Throws when it's on and email isn't set up; instrumentation.ts checks at startup.
+ */
+export function emailVerificationRequired(): boolean {
+  return emailVerificationOn(process.env);
 }
 
 /** The auth server, created on first use so that `next build` needs no secrets. */

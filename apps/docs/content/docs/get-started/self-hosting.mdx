@@ -67,6 +67,8 @@ and worker start after it, on every start.
 | `BACKCAST_IMAGE`                                                   | `ghcr.io/backcast-hq/backcast:latest` | The published image, for Intel and Arm. Pin a release with its version, such as `ghcr.io/backcast-hq/backcast:0.4.0` or `:0.4` for its fixes. Comment it out to build from your checkout instead                                                               |
 | `BACKCAST_SMTP_URL`, `BACKCAST_EMAIL_FROM`                         | off                                   | Send email, such as invitations, through any SMTP service. See [Send email](#send-email)                                                                                                                                                                       |
 | `BACKCAST_INVITE_EMAILS_PER_HOUR`                                  | `100`                                 | Invitation emails the whole install may send in an hour. See [Send email](#send-email)                                                                                                                                                                         |
+| `BACKCAST_EMAIL_VERIFICATION`                                      | `off`                                 | Set to `on` so password sign-ups confirm their email address before they can sign in. Needs email. See [Confirm addresses at sign-up](#confirm-addresses-at-sign-up)                                                                                           |
+| `BACKCAST_VERIFICATION_EMAILS_PER_HOUR`                            | `200`                                 | Confirmation emails the whole install may send in an hour. See [Confirm addresses at sign-up](#confirm-addresses-at-sign-up)                                                                                                                                   |
 | `BACKCAST_GOOGLE_CLIENT_ID`, `BACKCAST_GOOGLE_CLIENT_SECRET`       | off                                   | Your Google Cloud OAuth client: your team signs in to Backcast with Google, and every workspace can also connect Google accounts through it. See [Sign in with Google or Microsoft](#sign-in-with-google-or-microsoft)                                         |
 | `BACKCAST_GOOGLE_SIGN_IN`                                          | `off`                                 | Set to `on` to let your team sign in with the Google client above. Add its sign-in redirect URI first                                                                                                                                                          |
 | `BACKCAST_MICROSOFT_CLIENT_ID`, `BACKCAST_MICROSOFT_CLIENT_SECRET` | off                                   | Your Microsoft Entra app registration, so your team signs in to Backcast with Microsoft                                                                                                                                                                        |
@@ -119,6 +121,35 @@ The worker uses the same settings to email owners and admins when a connection g
 when it recovers (see [Manage connections](../how-to/connections.mdx#when-a-connection-goes-down)),
 so set them on the worker too; the Compose file already does. Without them, the worker logs each
 alert instead.
+
+### Confirm addresses at sign-up
+
+Set `BACKCAST_EMAIL_VERIFICATION=on` on the web app to make anyone who signs up with a password
+confirm their email address first. It's off unless you set it, and it needs email: with it on and
+email not set up, the web app refuses to start and says what to set.
+
+With it on:
+
+- Signing up with a password makes the account but doesn't sign it in. The page says to check
+  email, and the email holds a link that works for 24 hours. Following it confirms the address and
+  opens sign-in, which says so; signing in then takes them where they were going, such as the
+  invitation that brought them. The link itself signs nobody in.
+- An account that hasn't confirmed its address can't sign in with its password. Trying, with the
+  right password, sends a new link. One address gets at most 5 links an hour, and the install 200
+  (set `BACKCAST_VERIFICATION_EMAILS_PER_HOUR` to change that).
+- Signing up with an address that already has an account, confirmed or not, looks the same as a
+  new sign-up and sends nothing. Where anyone may sign up, the form can't be used to find out who
+  has an account. With sign-up by invitation only, an address without an invitation is still told
+  so.
+- The email says to ignore it if you didn't sign up: someone may have used your address.
+- Google and Microsoft sign-in never join an account whose address hasn't been confirmed, with or
+  without this setting. Once its owner has confirmed it, signing in with Google or Microsoft for
+  the same address joins that account.
+
+Accounts made before you turn it on haven't confirmed their addresses, so each person gets a link
+the next time they sign in with a password. A self-hosted install already limits sign-up to the
+first account and invited addresses, so the setting matters most when a hosted deployment lets
+anyone sign up.
 
 ## Sign in with Google or Microsoft
 

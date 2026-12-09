@@ -3,8 +3,13 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getAuth, serializeSignUp, signInProviders } from "../../lib/auth.ts";
-import { authErrorMessage, safeNext } from "../../lib/auth-messages.ts";
+import {
+  emailVerificationRequired,
+  getAuth,
+  serializeSignUp,
+  signInProviders,
+} from "../../lib/auth.ts";
+import { authErrorMessage, confirmedUrl, safeNext } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
 import { Throttle } from "../../lib/throttle.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
@@ -18,6 +23,12 @@ export interface AuthFormState {
   /** Echoed back so a failed attempt doesn't clear what was typed (never the password). */
   email?: string;
   name?: string;
+  /**
+   * Sign-up made the account and mailed a confirmation link to this address
+   * (BACKCAST_EMAIL_VERIFICATION). Also said when the address already has an account, so the
+   * form can't be used to find out who has one.
+   */
+  checkEmail?: string;
 }
 
 const Email = z.string().trim().toLowerCase().pipe(z.email());
@@ -61,14 +72,20 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   const account = client ? `${parsed.data.email} ${client}` : parsed.data.email;
   const wait = tooMany(Math.max(failedSignIns.wait(account), client ? perClient.hit(client) : 0));
   if (wait) return { error: wait, email };
+  const next = safeNext(form.get("next"));
   try {
-    await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() });
+    // With verification on, an unconfirmed account's sign-in mails a fresh link, which lands back
+    // here on its way to `next`. Unused otherwise: this action does its own redirect.
+    const body = emailVerificationRequired()
+      ? { ...parsed.data, callbackURL: confirmedUrl(next) }
+      : parsed.data;
+    await getAuth().api.signInEmail({ body, headers: await headers() });
   } catch (error) {
     failedSignIns.hit(account);
     return { error: authErrorMessage(error, "sign-in"), email };
   }
   failedSignIns.reset(account);
-  redirect(safeNext(form.get("next")));
+  redirect(next);
 }
 
 /** An invitation page's path, and the token in it. */
@@ -92,20 +109,27 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
   const client = await requestClient();
   const wait = tooMany(client ? perClient.hit(client) : 0);
   if (wait) return { error: wait, email, name };
+  const next = safeNext(form.get("next"));
+  const verify = emailVerificationRequired();
   try {
     const requestHeaders = await headers();
-    // Signs the new account in, too. One sign-up at a time, so two can't both be the first. After
-    // the first, only an invitation's link lets someone in: its token rides along in `next`.
-    const invitationToken = INVITE_PATH.exec(safeNext(form.get("next")))?.[1];
+    // Signs the new account in, too, unless the address must be confirmed first. One sign-up at a
+    // time, so two can't both be the first. After the first, only an invitation's link lets
+    // someone in: its token rides along in `next`.
+    const invitationToken = INVITE_PATH.exec(next)?.[1];
+    // The emailed link lands on sign-in, which says the address is confirmed, goes on to `next`
+    // once they sign in, and says why when the link has expired.
+    const body = verify ? { ...parsed.data, callbackURL: confirmedUrl(next) } : parsed.data;
     await serializeSignUp(
-      () => getAuth().api.signUpEmail({ body: parsed.data, headers: requestHeaders }),
+      () => getAuth().api.signUpEmail({ body, headers: requestHeaders }),
       invitationToken ? { invitationToken } : {},
     );
   } catch (error) {
     return { error: authErrorMessage(error, "sign-up"), email, name };
   }
+  if (verify) return { checkEmail: parsed.data.email };
   // Back to the invitation that brought them, if one did.
-  redirect(safeNext(form.get("next")));
+  redirect(next);
 }
 
 // Better Auth's session cookies, plain and with the __Secure- prefix it uses over HTTPS.

@@ -67,7 +67,27 @@ that, `POST /api/auth/sign-in/email` and `/api/auth/sign-up/email`, answer 404: 
 off, its rate limiter can't tell callers apart, so they would take unlimited guesses. So do
 `/api/auth/verify-password` and `/api/auth/change-password`, which would let anyone holding a
 session cookie guess its owner's password. The rest of `/api/auth`, such as the session and
-sign-out, is unchanged.
+sign-out, is unchanged, except that with email verification on `/api/auth/send-verification-email`
+also answers 404: it would mail a link to any unconfirmed address for anyone who asked.
+
+With `BACKCAST_EMAIL_VERIFICATION=on` (off by default; `lib/email-verification.ts`, checked at
+startup in `instrumentation.ts`, which refuses to start without email), password sign-up confirms
+the address first. The sign-up form then shows **Check your email** in place of the form
+(`role="status"`, focus moves to its heading) rather than signing in; it says the same for an
+address that already has an account, confirmed or not, which gets no email. The link is mailed
+without waiting on SMTP, so a sign-up that mails and one that doesn't take as long. The email's link is Better Auth's
+`/api/auth/verify-email`, which marks the address confirmed and returns to
+`/sign-in?next=<where they were going>&confirmed=1`, which says so in `#confirmed`
+(`role="status"`); signing in goes on to `next`. The link signs nobody in, so nobody can send
+their own account's link to someone else and switch them into it. A link that's expired or been
+tampered with lands there with `?error=`, shown in `#social-error`. Signing in with the right
+password before confirming says to confirm first and sends a new link (at most 5 per address and
+200 per install an hour, `BACKCAST_VERIFICATION_EMAILS_PER_HOUR`). With verification on, a sign-up the sign-up rule refuses is a 422 with code
+`SIGN_UP_NOT_ALLOWED`, since Better Auth hides a 403 behind its "already has an account" answer.
+Google and Microsoft never join a password account until its address is confirmed
+(`requireLocalEmailVerified`, no trusted providers), whatever the setting. The e2e spec for it
+(`e2e/verification.spec.ts`) runs only with `E2E_EMAIL_VERIFICATION=on`, against an app of its
+own.
 
 For `pnpm dev`, copy `apps/web/.env.example` to `apps/web/.env.local` and fill it in.
 

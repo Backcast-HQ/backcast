@@ -115,6 +115,11 @@ jobs:
         run: pnpm --filter @backcast/demo load
       - name: Browser checks
         run: pnpm --filter @backcast/web e2e
+      # Email verification changes sign-up for the whole app, so it gets an app of its own.
+      - name: Browser checks with email verification on
+        run: pnpm --filter @backcast/web e2e
+        env:
+          E2E_EMAIL_VERIFICATION: "on"
       - name: Upload traces and screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

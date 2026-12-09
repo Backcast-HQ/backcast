@@ -9,6 +9,33 @@ export {
   type EmailSettings,
 } from "@backcast/core/email";
 
+/**
+ * The email that confirms a new account's address (BACKCAST_EMAIL_VERIFICATION). It names no
+ * workspace: anyone can start a sign-up for any address, so it says plainly what to do if it
+ * wasn't them, and its only link is the confirmation.
+ */
+export function verificationEmail(input: {
+  to: string;
+  link: string;
+  hours: number;
+}): EmailMessage {
+  const subject = "Confirm your email address for Backcast";
+  const text = [
+    "Someone, hopefully you, created a Backcast account with this email address.",
+    "",
+    `Confirm it to finish: ${input.link}`,
+    "",
+    `The link works for ${input.hours} hours. If you didn't create an account, ignore this email and don't follow the link: the account can't be used without it.`,
+  ].join("\n");
+  const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
+<p>Someone, hopefully you, created a Backcast account with this email address.</p>
+<p><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">Confirm your email address</a></p>
+<p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escapeHtml(input.link)}</p>
+<p style="font-size:13px;color:#55635d">The link works for ${input.hours} hours. If you didn't create an account, ignore this email and don't follow the link: the account can't be used without it.</p>
+</body></html>`;
+  return { to: input.to, subject, text, html };
+}
+
 /** The email that carries an invitation's link. Names come from people, so the HTML escapes them. */
 export function invitationEmail(input: {
   to: string;

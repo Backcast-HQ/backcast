@@ -11,10 +11,12 @@ import { SocialButtons } from "../social-buttons.tsx";
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next, error } = await searchParams;
+  const { next, error, confirmed } = await searchParams;
   const target = safeNext(next);
   if (await currentUser()) redirect(target);
   const refused = socialErrorMessage(error);
+  // From an emailed confirmation link that worked (BACKCAST_EMAIL_VERIFICATION).
+  const justConfirmed = !refused && confirmed === "1";
   const back = target === "/" ? {} : { next: target };
   return (
     <>
@@ -24,6 +26,11 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           <Alert tone="danger" role="alert" id="social-error">
             {refused}
           </Alert>
+        ) : null}
+        {justConfirmed ? (
+          <p role="status" id="confirmed" className="text-sm">
+            Your email address is confirmed. Sign in with your password to continue.
+          </p>
         ) : null}
         <SocialButtons providers={signInProviders()} {...back} />
         <AuthForm mode="sign-in" {...back} />

@@ -12,6 +12,10 @@ const MESSAGES: Record<string, string> = {
   USER_ALREADY_EXISTS: "There's already an account with that email. Sign in instead.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
     "There's already an account with that email. Sign in instead.",
+  // Only after the right password (BACKCAST_EMAIL_VERIFICATION). Signing in sends a fresh link
+  // unless an hourly limit is reached, so this doesn't promise one.
+  EMAIL_NOT_VERIFIED:
+    "Confirm your email address first: follow the link we emailed you, then sign in. If you can't find it, signing in again sends another, up to 5 an hour.",
 };
 
 const INVITE_ONLY =
@@ -21,6 +25,8 @@ const INVITE_ONLY =
 export function authErrorMessage(error: unknown, form: AuthForm): string {
   const { status, code } = describe(error);
   if (code && MESSAGES[code]) return MESSAGES[code];
+  // The sign-up rule refused the address: a 403, or a 422 with this code when verification is on.
+  if (form === "sign-up" && code === "SIGN_UP_NOT_ALLOWED") return INVITE_ONLY;
   // Sign-up's database hook refuses everyone after the first person (onlyFirstUser).
   if (form === "sign-up" && status === "FORBIDDEN") return INVITE_ONLY;
   if (status === "TOO_MANY_REQUESTS") return "Too many attempts. Wait a minute and try again.";
@@ -71,6 +77,15 @@ export function signInUrl(next: unknown): string {
 }
 
 /**
+ * Where an emailed confirmation link lands once it has confirmed the address: sign-in, which says
+ * so and then goes on to `next`. A link that didn't work lands here too, with `error` added.
+ */
+export function confirmedUrl(next: unknown): string {
+  const url = signInUrl(next);
+  return `${url}${url.includes("?") ? "&" : "?"}confirmed=1`;
+}
+
+/**
  * What to say when Google or Microsoft sign-in comes back refused: Better Auth adds an `error` code
  * to the sign-in page's address. Null when there's none.
  */
@@ -83,6 +98,10 @@ export function socialErrorMessage(code: unknown): string | null {
     return "That email address already has an account here, made with a password. Sign in with your password.";
   }
   if (code === "access_denied") return "Sign-in was cancelled.";
+  // From an emailed confirmation link (BACKCAST_EMAIL_VERIFICATION) that didn't work.
+  if (code === "TOKEN_EXPIRED" || code === "INVALID_TOKEN" || code === "USER_NOT_FOUND") {
+    return "That confirmation link has expired or isn't valid. Sign in with your password and we'll send a new one.";
+  }
   if (code.startsWith("state_") || code === "please_restart_the_process") {
     return "That sign-in took too long or was interrupted. Try again.";
   }
