@@ -37,6 +37,11 @@ export const connections = pgTable(
     inReports: boolean("in_reports").notNull().default(true),
     createdAt: instant("created_at").notNull().defaultNow(),
     updatedAt: instant("updated_at").notNull().defaultNow(),
+    /**
+     * When a person removed it (migration 0033): off everywhere at once, while a worker job deletes
+     * its data and then the connection. Null for every connection in use.
+     */
+    removedAt: instant("removed_at"),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),

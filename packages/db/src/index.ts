@@ -49,6 +49,8 @@ export {
   listBrandConnections,
   listWorkspaceConnections,
   batches,
+  ConnectionRemovingError,
+  lockConnectionEfforts,
   removeConnection,
   saveConnection,
   setConnectionSwitches,
@@ -59,6 +61,15 @@ export {
   type StreamHealth,
   type WorkspaceConnection,
 } from "./brand-connections.ts";
+export {
+  finishConnectionPurge,
+  monthsBetween,
+  PURGE_TABLES,
+  purgeStep,
+  purgeSteps,
+  removedConnection,
+  type PurgeStep,
+} from "./connection-purge.ts";
 export {
   getLogin,
   linkedLogins,
@@ -81,6 +92,8 @@ export {
   createSyncQueue,
   createShopRedactQueue,
   sendShopRedaction,
+  createConnectionPurgeQueue,
+  sendConnectionPurge,
   queueSync,
   sendJob,
   workJob,

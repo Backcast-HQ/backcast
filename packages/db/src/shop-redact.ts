@@ -227,6 +227,8 @@ export async function eraseShopifyLogins(
     .where(
       and(
         ofStore,
+        // A removed connection has no logins either, but its purge is already deleting it.
+        isNull(connections.removedAt),
         notInArray(
           connections.id,
           tx.select({ id: connectionLogins.connectionId }).from(connectionLogins),

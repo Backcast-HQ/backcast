@@ -82,7 +82,9 @@ waiting to retry after a failure. If a sync is already queued or running, anothe
 ## Remove a connection
 
 Owners and admins can remove a connection: open **Remove…** on it, read what goes, and choose
-**Remove connection and its data**. This can't be undone. It deletes:
+**Remove connection and its data**. This can't be undone. The connection leaves the page, every
+report and every sync at once; its data is deleted in the background, a month at a time, which can
+take a few minutes for an account with years of history. It deletes:
 
 - the connection and every row of data it synced, so its numbers leave every report and
   dashboard;
@@ -105,4 +107,5 @@ rotate its token).
 
 A connection's data can't be kept without the connection. To stop syncing an account but keep what
 it loaded, turn **Load new data** off instead. Connecting the same account again later starts it
-from scratch, with a fresh first sync.
+from scratch, with a fresh first sync. Until its old data has been deleted, Backcast asks you to try
+again in a few minutes.

@@ -11,6 +11,7 @@ import {
   brands,
   connect,
   envMasterKeyring,
+  ConnectionRemovingError,
   credentialStore,
   getLogin,
   linkedLogins,
@@ -241,6 +242,9 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(failureMessage(refused, "Fake OAuth")).toMatch(/refused these credentials/);
     expect(failureMessage(new MasterKeyError("not set"), "Fake OAuth")).toMatch(
       /BACKCAST_MASTER_KEY/,
+    );
+    expect(failureMessage(new ConnectionRemovingError(), "Fake OAuth")).toMatch(
+      /still being deleted\. Try again in a few minutes/,
     );
   });
 

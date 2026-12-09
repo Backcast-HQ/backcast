@@ -1,6 +1,11 @@
 import "server-only";
 import { createLogger } from "@backcast/core";
-import { createShopRedactQueue, createSyncQueue, jobQueue } from "@backcast/db";
+import {
+  createConnectionPurgeQueue,
+  createShopRedactQueue,
+  createSyncQueue,
+  jobQueue,
+} from "@backcast/db";
 
 type JobQueue = ReturnType<typeof jobQueue>;
 
@@ -11,6 +16,7 @@ const log = createLogger({ fields: { service: "web", task: "jobs" } });
 const holder = globalThis as typeof globalThis & {
   backcastJobQueue?: Promise<JobQueue> | undefined;
   backcastShopRedactQueue?: Promise<void> | undefined;
+  backcastConnectionPurgeQueue?: Promise<void> | undefined;
 };
 
 export function getJobQueue(): Promise<JobQueue> {
@@ -39,5 +45,18 @@ export async function getShopRedactQueue(): Promise<JobQueue> {
     throw error;
   });
   await holder.backcastShopRedactQueue;
+  return boss;
+}
+
+/** The job queue with the purge queue made, so a removal can be queued before the worker starts. */
+export async function getConnectionPurgeQueue(): Promise<JobQueue> {
+  const boss = await getJobQueue();
+  holder.backcastConnectionPurgeQueue ??= createConnectionPurgeQueue(boss).catch(
+    (error: unknown) => {
+      holder.backcastConnectionPurgeQueue = undefined;
+      throw error;
+    },
+  );
+  await holder.backcastConnectionPurgeQueue;
   return boss;
 }

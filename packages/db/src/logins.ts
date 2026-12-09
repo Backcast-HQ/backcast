@@ -66,8 +66,8 @@ export async function holdLogin(tx: ScopedTx, loginId: string): Promise<boolean>
 
 /**
  * Links a login to a connection of its provider, tried after the connection's other logins.
- * Linking it again changes nothing. A login of another provider or workspace links nothing.
- * Returns whether a link was made.
+ * Linking it again changes nothing. A login of another provider or workspace, or a removed
+ * connection, links nothing. Returns whether a link was made.
  */
 export async function linkLogin(
   tx: ScopedTx,
@@ -90,6 +90,8 @@ export async function linkLogin(
     from logins l
     join connections c
       on c.workspace_id = l.workspace_id and c.provider = l.provider and c.id = ${connectionId}
+      -- A removed connection, waiting for its purge, is never served again.
+      and c.removed_at is null
     where l.workspace_id = ${workspaceId} and l.id = ${loginId}
     on conflict (workspace_id, connection_id, login_id) do nothing`);
   return (result.rowCount ?? 0) > 0;
