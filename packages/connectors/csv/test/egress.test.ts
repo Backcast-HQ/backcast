@@ -18,6 +18,7 @@ import {
   type Resolve,
 } from "../src/egress.ts";
 import { guardedGet } from "../src/fetch.ts";
+import { previewCsv } from "../src/index.ts";
 
 describe("isPublicAddress", () => {
   it.each([
@@ -292,5 +293,45 @@ describe("csvTransport", () => {
       await (await csvTransport(replay, dispatcher)(new Request("https://x.example/"))).text(),
     ).toBe("metadata");
     await dispatcher.close();
+  });
+});
+
+describe("guardedFetch with an address in the URL", () => {
+  it("checks it itself, since a socket never looks an address up", async () => {
+    let hits = 0;
+    const server = createServer((_req, res) => {
+      hits += 1;
+      res.end("x");
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    const dns = resolver([]);
+    const dispatcher = guardedDispatcher({ resolve: dns });
+    for (const url of [`http://127.0.0.1:${port}/a.csv`, `http://[::ffff:7f00:1]:${port}/a.csv`]) {
+      const failed = await guardedFetch(dispatcher)(new Request(url)).catch((e: unknown) => e);
+      expect(failed).toBeInstanceOf(PrivateAddressError);
+    }
+    expect(hits).toBe(0);
+    expect(dns.calls).toEqual([]);
+    await dispatcher.close();
+    await new Promise<void>((done) => server.close(() => done()));
+  });
+});
+
+describe("the connector's reads", () => {
+  it("never go through an unmarked platform http", async () => {
+    // The platform's fetch: it would answer, but the connector must not send through it. The
+    // guarded fetch it uses instead fails on a name that never resolves (RFC 6761).
+    let platformCalls = 0;
+    const platform = async () => {
+      platformCalls += 1;
+      return new Response("Date,Spend\n");
+    };
+    const failed = await previewCsv(
+      { http: platform, signal: AbortSignal.timeout(10_000), credentials: {} },
+      "https://files.never-resolves.invalid/a.csv",
+    ).catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(Error);
+    expect(platformCalls).toBe(0);
   });
 });

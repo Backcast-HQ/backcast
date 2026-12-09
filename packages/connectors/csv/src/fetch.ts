@@ -64,7 +64,11 @@ export async function guardedGet(
     const location = res.headers.get("location");
     if (res.status < 300 || res.status >= 400 || !location) return res;
     await res.body?.cancel();
-    at = new URL(location, at).toString();
+    try {
+      at = new URL(location, at).toString();
+    } catch {
+      throw new PermanentError("the CSV URL redirects to an address that isn't a URL");
+    }
   }
   throw new PermanentError("the CSV URL redirects too many times");
 }

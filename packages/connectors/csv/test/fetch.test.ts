@@ -306,3 +306,13 @@ describe("guessFormat", () => {
     });
   });
 });
+
+describe("a redirect to a broken address", () => {
+  it("is the file's lasting problem, not a retry", async () => {
+    const http = async () =>
+      new Response(null, { status: 302, headers: { location: "https://[bad" } });
+    await expect(
+      guardedGet(http, "https://files.example.com/a.csv", {}, new AbortController().signal),
+    ).rejects.toThrow(new PermanentError("the CSV URL redirects to an address that isn't a URL"));
+  });
+});

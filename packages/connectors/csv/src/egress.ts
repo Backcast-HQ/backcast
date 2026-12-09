@@ -5,7 +5,7 @@
 // (DNS rebinding) never gets a second, unchecked lookup. TLS still verifies the certificate against
 // the name in the link.
 import { lookup as dnsLookup } from "node:dns";
-import type { LookupFunction } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
 import ipaddr from "ipaddr.js";
 import { Agent, type Dispatcher, fetch as undiciFetch } from "undici";
 
@@ -143,13 +143,22 @@ export type Http = (request: Request) => Promise<Response>;
  * framework may wrap that one and rebuild the request without its dispatcher (Next.js's does),
  * which would quietly drop the guard.
  */
-export function guardedFetch(dispatcher: Dispatcher = csvDispatcher()): Http {
+export function guardedFetch(
+  dispatcher: Dispatcher = csvDispatcher(),
+  allow: AddressPolicy = publicOnly,
+): Http {
   return async (request) => {
+    // A socket never looks up an address written in the URL, so the lookup can't check it: check
+    // it here, with the same policy.
+    const { hostname } = new URL(request.url);
+    const literal = hostname.replace(/^\[|\]$/g, "");
+    if (isIP(literal) && !allow(literal)) throw new PrivateAddressError(hostname, literal);
     const res = await undiciFetch(request.url, {
       method: request.method,
       headers: [...request.headers],
       signal: request.signal,
-      redirect: request.redirect,
+      // Never followed here: each hop is the caller's to check (guardedGet).
+      redirect: "manual",
       dispatcher,
     });
     // undici's Response is the platform's in all but name: same status, headers and body stream.
