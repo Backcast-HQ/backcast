@@ -105,8 +105,9 @@ The page reads through `runQuery` from `@backcast/semantic`, in process, inside 
 
 ## Client tabs
 
-Every page of one client opens with its tabs (Overview, Efforts, Connections), from the layout at
-`app/(app)/w/[slug]/c/[clientId]/layout.tsx`. Each page still checks the client itself.
+Every page of one client opens with its tabs (Overview, Efforts, Engagements, Connections), from
+the layout at `app/(app)/w/[slug]/c/[clientId]/layout.tsx`. At 375px the row scrolls sideways.
+Each page still checks the client itself.
 
 ## Efforts
 
@@ -125,6 +126,20 @@ the form's error after the transaction has rolled back. A refused edit gives bac
 The e2e spec works on fixture efforts and engagements of its own, one set per Playwright project
 (`e2e/goal-fixtures.ts`). The efforts are made by hand and rest archived, so the default views and
 their screenshots never show them.
+
+## Engagements
+
+`/w/<slug>/c/<client id>/engagements` lists the client's engagements with their dates and active
+effort counts, archived ones under their own heading, and, for owners and admins, a form to add
+one. Adding one opens its page, `/engagements/<id>`: the dates, the active efforts in it (text
+only), and for owners and admins an **Edit engagement** disclosure to rename it, set its dates and
+archive or restore it. Efforts are assigned on the Efforts page, which the engagement page links
+to twice: **Add efforts** (`?engagement=unassigned&assign=<id>`, which picks it in the bulk
+bar) and **Remove efforts** (`?engagement=<id>`). The actions go through `changeGoals`, like the efforts ones.
+
+The e2e spec makes its engagements through the app with names starting `E2E created (<project>)`
+and removes them on reset; it never resets the fixture efforts, which the efforts spec may be
+changing at the same time.
 
 ## Connections
 

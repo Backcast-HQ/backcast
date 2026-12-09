@@ -5,6 +5,7 @@
     "workspaces-and-clients",
     "connections",
     "efforts",
+    "engagements",
     "query-the-api",
     "back-up-and-restore",
     "rotate-the-master-key",

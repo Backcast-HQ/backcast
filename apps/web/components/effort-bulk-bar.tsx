@@ -17,12 +17,15 @@ export function EffortBulkBar({
   clientId,
   archived,
   engagements,
+  assignTo = "",
 }: {
   slug: string;
   clientId: string;
   /** The list shows archived efforts, so the button restores instead of archiving. */
   archived: boolean;
   engagements: readonly { id: string; name: string }[];
+  /** The engagement picked to begin with, if any. */
+  assignTo?: string;
 }) {
   const [state, action, pending] = useActionState<GoalFormState, FormData>(changeEfforts, {});
   const select = useRef<HTMLSelectElement>(null);
@@ -35,8 +38,8 @@ export function EffortBulkBar({
     )) {
       box.checked = ticked.has(box.value);
     }
-    if (select.current) select.current.value = state.values.engagement ?? "";
-  }, [state]);
+    if (select.current) select.current.value = state.values.engagement ?? assignTo;
+  }, [state, assignTo]);
   const tickAll = (on: boolean) => {
     for (const box of document.querySelectorAll<HTMLInputElement>(
       `input[type=checkbox][form=${BULK_FORM}]`,
@@ -62,7 +65,7 @@ export function EffortBulkBar({
             id="bulk-engagement"
             ref={select}
             name="engagement"
-            defaultValue=""
+            defaultValue={assignTo}
             className="h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text"
           >
             <option value="">Pick an engagement</option>
