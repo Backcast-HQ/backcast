@@ -253,6 +253,64 @@ still there after a day is logged at error level ("still not purged"). That swee
 `DATABASE_SYSTEM_URL` on the worker. Until the purge finishes, the same account can't be connected
 to that brand again.
 
+## Use managed Postgres
+
+You can run the database on a managed Postgres 16 service instead of the `postgres` service in the
+Compose file: Amazon RDS, Google Cloud SQL, Azure Database for PostgreSQL flexible server, Neon or
+Supabase. These services don't give you a superuser. Backcast doesn't need one: it migrates with the
+admin user the service creates for you.
+
+| Service                         | Migrate as                                         |
+| ------------------------------- | -------------------------------------------------- |
+| Amazon RDS for PostgreSQL       | The master user (`postgres` unless you renamed it) |
+| Google Cloud SQL for PostgreSQL | The `postgres` user, or another built-in user      |
+| Azure Database for PostgreSQL   | The server admin user                              |
+| Neon                            | The role that owns the database                    |
+| Supabase                        | The `postgres` role                                |
+
+<Steps>
+<Step>
+
+### Create the database
+
+Create an empty database named `backcast`, owned by that admin user.
+
+</Step>
+<Step>
+
+### Run the migrate step
+
+Run it once, and again on every upgrade, before web and worker start:
+
+```sh
+docker run --rm \
+  -e DATABASE_ADMIN_URL='postgres://ADMIN:ADMIN_PASSWORD@HOST:5432/backcast' \
+  -e BACKCAST_APP_DB_PASSWORD='...' \
+  -e BACKCAST_SYSTEM_DB_PASSWORD='...' \
+  ghcr.io/backcast-hq/backcast:latest migrate up
+```
+
+It creates the `backcast_app` and `backcast_system` roles with those passwords, applies the
+migrations, and makes the admin user a member of `backcast_system`, so migrations that update
+existing rows can see them. Neither role is a superuser or skips Row Level Security:
+`backcast_system` sees every workspace through a policy on each table.
+
+</Step>
+<Step>
+
+### Point web and worker at it
+
+Set `DATABASE_URL` to `postgres://backcast_app:...@HOST:5432/backcast` and `DATABASE_SYSTEM_URL` to
+`postgres://backcast_system:...@HOST:5432/backcast`, adding any SSL settings your service asks for,
+and leave the `postgres` service out of the stack. Use the service's direct connection, not a
+connection pooler.
+
+</Step>
+</Steps>
+
+Roles belong to the whole server, not one database. If one server holds several Backcast databases,
+they share one `backcast_system`, so upgrade them all together.
+
 ## Backups
 
 The `backup` service runs `pg_dump` every 24 hours into the `backups` volume and keeps the newest
