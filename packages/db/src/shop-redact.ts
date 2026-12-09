@@ -26,15 +26,19 @@ export interface ShopRedaction {
   /** Shopify logins whose credentials wouldn't open, so couldn't be checked: left alone, with
    * every connection they serve. */
   unreadable: number;
-  /** Shopify logins for the store that record no app: saved before the app was recorded, either
-   * signed in or pasted, which can't be told apart. Left alone, with every connection they serve. */
-  unmarked: number;
+  /**
+   * Shopify logins for the store this can't judge, left alone with every connection they serve:
+   * one that records no app (saved before apps were recorded, signed in or pasted), one granted
+   * to a different app, or one made after the uninstall (the store came back).
+   */
+  unclear: number;
 }
 
 /**
- * Erases what Backcast's Shopify app got from one store in this workspace. A pasted login (the
- * store's own custom app) is someone else's, and one that records no app or won't open can't be
- * judged: those stay, with what they serve. Everything else for the store goes:
+ * Erases what Backcast's Shopify app `app.clientId` got from one store in this workspace, before
+ * the uninstall. A pasted login (the store's own custom app) is someone else's; one that won't
+ * open, records no app or another, or came after the uninstall can't be judged. Those stay, with
+ * what they serve. Everything else for the store goes:
  *
  * - the Shopify logins for the store, connected or not, with their sealed credentials;
  * - the store's connections, which take all their data with them (raw, wh and agg rows, sync
@@ -47,10 +51,16 @@ export async function redactShopifyShop(
   tx: ScopedTx,
   vault: Vault,
   shopDomain: string,
+  app: {
+    /** The app the store uninstalled: the one whose secret signed the request. */
+    clientId: string;
+    /** No later than the uninstall: logins made after it are the store's new consent. */
+    uninstalledBy: Date;
+  },
 ): Promise<ShopRedaction> {
   if (!SHOP_DOMAIN.test(shopDomain)) throw new Error("not a myshopify.com domain");
   const shopify = await tx
-    .select({ id: logins.id, sealed: loginCredentials.sealed })
+    .select({ id: logins.id, createdAt: logins.createdAt, sealed: loginCredentials.sealed })
     .from(logins)
     .innerJoin(
       loginCredentials,
@@ -63,7 +73,7 @@ export async function redactShopifyShop(
   const ours: string[] = [];
   const theirs: string[] = [];
   let unreadable = 0;
-  let unmarked = 0;
+  let unclear = 0;
   for (const login of shopify) {
     let credentials: unknown;
     try {
@@ -77,15 +87,15 @@ export async function redactShopifyShop(
     }
     const c = (credentials ?? {}) as { shop?: unknown; clientId?: unknown };
     if (c.shop !== shopDomain) continue;
-    // Pasted: the store's own app, kept. Any client id: Backcast's sign-in, this app or an
-    // earlier one, erased.
-    if (typeof c.clientId !== "string") {
-      // Saved before the app was recorded: this app's sign-in or a pasted custom-app token, and
-      // nothing tells which. Kept, with what it serves, and reported for a person to decide.
-      unmarked += 1;
+    if (c.clientId === PASTED_SHOPIFY_APP) {
+      theirs.push(login.id); // the store's own custom app
+    } else if (c.clientId === app.clientId && login.createdAt <= app.uninstalledBy) {
+      ours.push(login.id);
+    } else {
+      // No app recorded, another app, or signed in again since: kept for a person to judge.
+      unclear += 1;
       theirs.push(login.id);
-    } else if (c.clientId === PASTED_SHOPIFY_APP) theirs.push(login.id);
-    else ours.push(login.id);
+    }
   }
 
   // Every connection to the store, unless another app's login (or one that wouldn't open) serves
@@ -105,5 +115,5 @@ export async function redactShopifyShop(
     )
     .returning({ id: connections.id });
   if (ours.length > 0) await tx.delete(logins).where(inArray(logins.id, ours));
-  return { connections: gone.length, logins: ours.length, unreadable, unmarked };
+  return { connections: gone.length, logins: ours.length, unreadable, unclear };
 }

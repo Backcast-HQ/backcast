@@ -90,8 +90,13 @@ export async function POST(request: Request): Promise<Response> {
     // Shopify always sends it; without it the replay check couldn't run.
     ...(request.headers.get("x-shopify-triggered-at") ? {} : { triggeredAt: "missing" }),
   });
+  // Shopify sends this 48 hours after the uninstall; an hour more allows for clock and delivery.
+  const triggered = Date.parse(request.headers.get("x-shopify-triggered-at") ?? "");
+  const uninstalledBy = new Date(
+    (Number.isFinite(triggered) ? triggered : Date.now()) - 49 * 3_600_000,
+  );
   after(async () => {
-    const totals = { connections: 0, logins: 0, unreadable: 0, unmarked: 0 };
+    const totals = { connections: 0, logins: 0, unreadable: 0, unclear: 0 };
     let workspaceIds: string[];
     try {
       workspaceIds = await getSystemDb().workspaceIds();
@@ -104,12 +109,12 @@ export async function POST(request: Request): Promise<Response> {
     for (const workspaceId of workspaceIds) {
       try {
         const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
-          redactShopifyShop(tx, getVault(), shop),
+          redactShopifyShop(tx, getVault(), shop, { clientId: app.clientId, uninstalledBy }),
         );
         totals.connections += done.connections;
         totals.logins += done.logins;
         totals.unreadable += done.unreadable;
-        totals.unmarked += done.unmarked;
+        totals.unclear += done.unclear;
       } catch (error) {
         failed += 1;
         // Shopify won't send it again: this needs a person. Running it again is safe.
@@ -120,9 +125,9 @@ export async function POST(request: Request): Promise<Response> {
         });
       }
     }
-    if (failed > 0 || totals.unreadable > 0 || totals.unmarked > 0) {
-      // Logins that wouldn't open, or that record no app, may hold this store's token and data
-      // from this app: someone must look, and delete them if they came from signing in.
+    if (failed > 0 || totals.unreadable > 0 || totals.unclear > 0) {
+      // Logins that wouldn't open or couldn't be judged may hold this store's token and data from
+      // this app: someone must look, and delete them if they came from signing in before.
       log.error("shopify shop/redact incomplete: check this store's logins by hand", {
         shop,
         ...totals,

@@ -133,15 +133,13 @@ its values are set.
   - It never loads a Shopify customer's details, so the two customer requests have nothing to
     return or erase.
   - When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
-    be erased. Backcast answers at once, then, in every workspace, deletes that store's Shopify
-    logins and connections, with all the data loaded from them. A connection made by pasting
-    the store's own custom-app token stays. A Shopify login saved before v0.5 doesn't record
-    which it was, so it stays with its connections, and the log reports it at error level ("check
-    this store's logins by hand"): remove it under the brand's **Connections** if it came from
-    signing in.
-  - Each request is logged when it arrives (`shopify shop/redact received`). If the erasure fails
-    or skips anything, the server logs an error naming the store. Check for it: Shopify doesn't
-    send the request again.
+    be erased. Backcast answers at once, then, in every workspace, deletes the Shopify logins
+    that store granted this app before it uninstalled, and the connections they serve, with all
+    the data loaded from them. A connection made by pasting the store's own custom-app token
+    stays. Logins it can't judge stay too, with their connections, and the log reports them at
+    error level ("check this store's logins by hand"): one saved before v0.5 (which doesn't
+    record its app), one granted to a different Shopify app, or one made after the uninstall.
+    Remove one under the brand's **Connections** if it should go.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.
