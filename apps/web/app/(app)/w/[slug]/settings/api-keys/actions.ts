@@ -1,5 +1,6 @@
 "use server";
 
+import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { NewKeyForm, RevokeKeyForm, type KeyField } from "../../../../../../lib/api-key-forms.ts";
@@ -37,46 +38,52 @@ function typedFields(form: FormData): Pick<NewKeyState, "name" | "scope" | "visi
  * Makes an API key. A server action can be called directly, so the role is checked here on every
  * call, not only by hiding the form.
  */
-export async function createKey(_prev: NewKeyState, form: FormData): Promise<NewKeyState> {
-  const parsed = NewKeyForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const field = issue?.path[0];
-    if (field === "slug" || field === undefined) notFound();
-    return {
-      error: issue?.message ?? "Check the form.",
-      field: field as KeyField,
-      ...typedFields(form),
-    };
-  }
-  const { slug, ...input } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const result = await inWorkspace(ctx, (tx, role) =>
-    makeApiKey(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id, role }, input),
-  );
-  if (!result.ok) {
-    return {
-      error: result.error,
-      ...(result.field ? { field: result.field } : {}),
-      ...typedFields(form),
-    };
-  }
-  revalidatePath(`/w/${slug}/settings/api-keys`);
-  return { token: result.token, made: result.name, keyId: result.keyId };
-}
+export const createKey = workspaceAction(
+  asError,
+  async function createKey(_prev: NewKeyState, form: FormData): Promise<NewKeyState> {
+    const parsed = NewKeyForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const field = issue?.path[0];
+      if (field === "slug" || field === undefined) notFound();
+      return {
+        error: issue?.message ?? "Check the form.",
+        field: field as KeyField,
+        ...typedFields(form),
+      };
+    }
+    const { slug, ...input } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const result = await inWorkspace(ctx, (tx, role) =>
+      makeApiKey(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id, role }, input),
+    );
+    if (!result.ok) {
+      return {
+        error: result.error,
+        ...(result.field ? { field: result.field } : {}),
+        ...typedFields(form),
+      };
+    }
+    revalidatePath(`/w/${slug}/settings/api-keys`);
+    return { token: result.token, made: result.name, keyId: result.keyId };
+  },
+);
 
 /**
  * Revokes an API key at once. Owners and admins only, checked here on every call. A key that's
  * already revoked, or isn't this workspace's, is left as it is: the page just shows the list again.
  */
-export async function revokeKey(form: FormData): Promise<void> {
-  const parsed = RevokeKeyForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) notFound();
-  const { slug, keyId } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const outcome = await inWorkspace(ctx, (tx, role) =>
-    revoke(tx, { workspaceId: ctx.workspace.id, role }, keyId),
-  );
-  if (outcome === "forbidden") throw new Error("Only owners and admins can revoke API keys");
-  revalidatePath(`/w/${slug}/settings/api-keys`);
-}
+export const revokeKey = workspaceAction(
+  nothing,
+  async function revokeKey(form: FormData): Promise<void> {
+    const parsed = RevokeKeyForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) notFound();
+    const { slug, keyId } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const outcome = await inWorkspace(ctx, (tx, role) =>
+      revoke(tx, { workspaceId: ctx.workspace.id, role }, keyId),
+    );
+    if (outcome === "forbidden") throw new Error("Only owners and admins can revoke API keys");
+    revalidatePath(`/w/${slug}/settings/api-keys`);
+  },
+);

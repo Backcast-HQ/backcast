@@ -4,7 +4,12 @@ import { APIError } from "better-auth/api";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { APP_ROLE, ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
-import { createAuth, microsoftEmailVerified, socialSignUpAllowed } from "../src/index.ts";
+import {
+  createAuth,
+  DISABLED_PATHS,
+  microsoftEmailVerified,
+  socialSignUpAllowed,
+} from "../src/index.ts";
 
 const adminUrl = process.env.DATABASE_URL;
 if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
@@ -523,6 +528,30 @@ describe.runIf(adminUrl)("auth", () => {
 
     const signOut = await post("/sign-out", {}, cookie);
     expect(signOut.status).not.toBe(404);
+  });
+
+  // A contract (docs: develop/plugins): a host's own pages on the shared host call this with the
+  // browser's cookie to learn who is signed in. Keep it enabled, and keep these fields.
+  it("serves GET /api/auth/get-session with the user's id and email, and null signed out", async () => {
+    expect(DISABLED_PATHS).not.toContain("/get-session");
+    const signedIn = await created.auth.api.signInEmail({
+      body: { email: "owner@example.com", password: PASSWORD },
+      asResponse: true,
+    });
+    const cookie = signedIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const get = (headers: Record<string, string>) =>
+      created.auth.handler(
+        new Request("http://localhost:3000/api/auth/get-session", { method: "GET", headers }),
+      );
+    const res = await get({ cookie });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { user: Record<string, unknown>; session: unknown };
+    expect(body.user.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.user.email).toBe("owner@example.com");
+    expect(body.session).toBeTruthy();
+    const out = await get({});
+    expect(out.status).toBe(200);
+    expect(await out.json()).toBeNull();
   });
 
   it("trusts a Microsoft email only when Microsoft verified its domain (xms_edov)", () => {

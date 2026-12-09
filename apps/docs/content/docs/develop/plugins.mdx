@@ -71,13 +71,14 @@ A host service replaces one of the core's defaults. Every service is optional, a
 by one plugin only: if two plugins set the same service, the web app and the worker refuse to start
 and name both plugins.
 
-| Service          | Replaces                                               | Used by         |
-| ---------------- | ------------------------------------------------------ | --------------- |
-| `masterKeyring`  | The master key from `BACKCAST_MASTER_KEY`              | web, worker     |
-| `auth`           | Who may create an account (first person, then invited) | web (sign-up)   |
-| `slugPolicy`     | Nothing: adds rules for workspace addresses            | web (create)    |
-| `brandAllowance` | Nothing: may refuse a new brand                        | web (add brand) |
-| `workspaceLinks` | Nothing: adds links to the workspace's menu            | web (menu)      |
+| Service           | Replaces                                               | Used by         |
+| ----------------- | ------------------------------------------------------ | --------------- |
+| `masterKeyring`   | The master key from `BACKCAST_MASTER_KEY`              | web, worker     |
+| `auth`            | Who may create an account (first person, then invited) | web (sign-up)   |
+| `slugPolicy`      | Nothing: adds rules for workspace addresses            | web (create)    |
+| `brandAllowance`  | Nothing: may refuse a new brand                        | web (add brand) |
+| `workspaceLinks`  | Nothing: adds links to the workspace's menu            | web (menu)      |
+| `workspaceAccess` | Nothing: may make a workspace read only                | web, worker     |
 
 ### masterKeyring
 
@@ -172,3 +173,60 @@ definePlugin({
   },
 });
 ```
+
+### workspaceAccess
+
+A function given the workspace (`{ id, slug }`), returning `{ mode: "full" }` or
+`{ mode: "read_only", message, action? }`, or a promise of either. In a read-only workspace:
+
+- Pages and the read API (`POST /v1/query`) work as usual.
+- Every change members can make is refused with `message`, changing nothing. That covers the app's
+  forms and buttons, adding a connection through a platform's sign-in, and starting a sync or a
+  backfill by hand. A form shows the message where it shows its errors. A switch or button with no
+  message of its own just does nothing, and the banner says why.
+- Every page of the workspace shows `message` in a banner, with `action`, if any, as a link.
+- The worker queues no scheduled syncs for it. Its connections don't take the turns of other
+  workspaces either. A sync already running finishes.
+- Members can still leave the workspace. Joining by invitation still works.
+
+The web app asks once per request, and the worker once per workspace each time it dispatches
+syncs (every five minutes). If the function throws, the error is logged and the workspace counts
+as full access, so an outage of the host's own service never locks anyone out. An answer that isn't
+`read_only` counts as `full`, and an empty message is replaced with "This workspace is read only."
+
+```ts
+definePlugin({
+  name: "@example/paused-workspaces",
+  services: {
+    workspaceAccess: async (workspace) =>
+      (await isPaused(workspace.id))
+        ? {
+            mode: "read_only",
+            message: "This workspace is paused. Its data stays readable.",
+            action: { label: "Resume it", href: `https://host.example/resume/${workspace.slug}` },
+          }
+        : { mode: "full" },
+  },
+});
+```
+
+For people building on the core: every server action that changes a workspace is wrapped in
+`workspaceAction` (`apps/web/lib/workspace-action.ts`), and every API route that changes one calls
+`readOnly` first (`apps/web/lib/workspace-access.ts`). A test reads the source and fails on any
+action or route that does neither and isn't listed as making no workspace change.
+
+## Session check for a host's pages
+
+A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).
+To learn who is signed in, those pages call Better Auth's session endpoint with the browser's
+cookie:
+
+```http
+GET /api/auth/get-session
+Cookie: <the session cookie>
+```
+
+Signed in, it answers `200` with JSON that has at least `user.id` and `user.email`, plus a
+`session` object. Signed out, it answers `200` with `null`. This endpoint is a contract: the core
+keeps it enabled and keeps those fields, and a test pins them. It reads the session only. It says
+nothing about workspaces, so check membership through the API or your own records.

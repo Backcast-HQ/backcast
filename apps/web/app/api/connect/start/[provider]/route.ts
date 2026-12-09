@@ -22,6 +22,7 @@ import {
   secureCookies,
   stateSecret,
 } from "../../../../../lib/oauth-server.ts";
+import { readOnly } from "../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
 import { workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
@@ -57,6 +58,11 @@ export async function GET(
     request.url,
   );
   back.searchParams.set("provider", provider);
+  // A read-only workspace adds no connections: back to the page, which says why.
+  if (await readOnly(ctx.workspace)) {
+    back.searchParams.set("oauth", "read_only");
+    return NextResponse.redirect(back);
+  }
   const shop = shopDomain(query.get("shop")?.trim() ?? "") || undefined;
   if (app.family === "shopify" && (!shop || !SHOP_DOMAIN.test(shop))) {
     back.searchParams.set("oauth", "shop");

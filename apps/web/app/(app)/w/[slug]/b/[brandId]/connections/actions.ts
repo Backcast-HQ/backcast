@@ -1,6 +1,12 @@
 "use server";
 
 import {
+  asError,
+  asMessage,
+  nothing,
+  workspaceAction,
+} from "../../../../../../../lib/workspace-action.ts";
+import {
   getBrand,
   listBrandConnections,
   queueBackfill,
@@ -35,24 +41,27 @@ const switchForm = z.object({
  * the role is checked here on every call, not only by hiding the switch. (The membership row isn't
  * locked: a demotion committed while this runs takes effect from the next request.)
  */
-export async function setSwitch(form: FormData): Promise<void> {
-  const parsed = switchForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) notFound();
-  const { slug, brandId, connectionId, field, value } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const outcome = await inWorkspace(ctx, async (tx, role) => {
-    if (!canManageConnections(role)) return "forbidden" as const;
-    const found = await setConnectionSwitches(tx, brandId, connectionId, {
-      [field]: value === "on",
+export const setSwitch = workspaceAction(
+  nothing,
+  async function setSwitch(form: FormData): Promise<void> {
+    const parsed = switchForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) notFound();
+    const { slug, brandId, connectionId, field, value } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageConnections(role)) return "forbidden" as const;
+      const found = await setConnectionSwitches(tx, brandId, connectionId, {
+        [field]: value === "on",
+      });
+      return found ? ("ok" as const) : ("missing" as const);
     });
-    return found ? ("ok" as const) : ("missing" as const);
-  });
-  if (outcome === "forbidden") throw new Error("Only owners and admins can change connections");
-  if (outcome === "missing") notFound();
-  revalidatePath(`/w/${slug}/b/${brandId}/connections`);
-  // The workspace's Health page has the same switch.
-  revalidatePath(`/w/${slug}/health`);
-}
+    if (outcome === "forbidden") throw new Error("Only owners and admins can change connections");
+    if (outcome === "missing") notFound();
+    revalidatePath(`/w/${slug}/b/${brandId}/connections`);
+    // The workspace's Health page has the same switch.
+    revalidatePath(`/w/${slug}/health`);
+  },
+);
 
 export interface SyncNowState {
   message?: string;
@@ -67,32 +76,35 @@ const syncForm = z.object({ slug: z.string().min(1), brandId: z.uuid(), connecti
  * once. Owners and admins only, checked here. Only where the worker would sync it: a platform it
  * runs, loading data, with a working login that isn't backing off.
  */
-export async function syncNow(_prev: SyncNowState, form: FormData): Promise<SyncNowState> {
-  const parsed = syncForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { message: "That connection wasn't found." };
-  const { slug, brandId, connectionId } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const found = await inWorkspace(ctx, async (tx, role) => {
-    if (!canManageConnections(role)) return "forbidden" as const;
-    return (await listBrandConnections(tx, brandId)).find((c) => c.id === connectionId) ?? null;
-  });
-  if (found === "forbidden") return { message: "Only owners and admins can start a sync." };
-  if (!found) return { message: "That connection wasn't found." };
-  const why = syncBlocked(found, WORKER_PROVIDERS);
-  if (why) return { message: why };
-  try {
-    const id = await queueSync(await getJobQueue(), {
-      workspaceId: ctx.workspace.id,
-      connectionId,
+export const syncNow = workspaceAction(
+  asMessage,
+  async function syncNow(_prev: SyncNowState, form: FormData): Promise<SyncNowState> {
+    const parsed = syncForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { message: "That connection wasn't found." };
+    const { slug, brandId, connectionId } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const found = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageConnections(role)) return "forbidden" as const;
+      return (await listBrandConnections(tx, brandId)).find((c) => c.id === connectionId) ?? null;
     });
-    return {
-      message: id ? "Sync queued. It starts when a worker is free." : "A sync is already queued.",
-    };
-  } catch (error) {
-    log.warn("sync now: couldn't queue", { connectionId, error });
-    return { message: "Couldn't queue a sync. Try again shortly." };
-  }
-}
+    if (found === "forbidden") return { message: "Only owners and admins can start a sync." };
+    if (!found) return { message: "That connection wasn't found." };
+    const why = syncBlocked(found, WORKER_PROVIDERS);
+    if (why) return { message: why };
+    try {
+      const id = await queueSync(await getJobQueue(), {
+        workspaceId: ctx.workspace.id,
+        connectionId,
+      });
+      return {
+        message: id ? "Sync queued. It starts when a worker is free." : "A sync is already queued.",
+      };
+    } catch (error) {
+      log.warn("sync now: couldn't queue", { connectionId, error });
+      return { message: "Couldn't queue a sync. Try again shortly." };
+    }
+  },
+);
 
 export interface BackfillState {
   /** True once the backfill is queued. */
@@ -106,40 +118,45 @@ export interface BackfillState {
  * where Sync now is offered. The range is checked against the brand's today again, since a server
  * action can be called directly; the worker then keeps each stream to its own limits.
  */
-export async function backfillAction(_prev: BackfillState, form: FormData): Promise<BackfillState> {
-  const parsed = backfillForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { message: "Pick a first and a last day." };
-  const { slug, brandId, connectionId, from, to } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const found = await inWorkspace(ctx, async (tx, role) => {
-    if (!canManageConnections(role)) return "forbidden" as const;
-    const brand = await getBrand(tx, brandId);
-    if (!brand) return null;
-    const connection = (await listBrandConnections(tx, brandId)).find((c) => c.id === connectionId);
-    return connection ? { connection, zone: brand.reportingTimeZone } : null;
-  });
-  if (found === "forbidden") return { message: "Only owners and admins can start a backfill." };
-  if (!found) return { message: "That connection wasn't found." };
-  const why = syncBlocked(found.connection, WORKER_PROVIDERS);
-  if (why) return { message: why };
-  const problem = backfillProblem(from, to, todayIn(found.zone, appNow()));
-  if (problem) return { message: problem };
-  try {
-    const id = await queueBackfill(await getJobQueue(), {
-      workspaceId: ctx.workspace.id,
-      connectionId,
-      from,
-      to,
+export const backfillAction = workspaceAction(
+  asMessage,
+  async function backfillAction(_prev: BackfillState, form: FormData): Promise<BackfillState> {
+    const parsed = backfillForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { message: "Pick a first and a last day." };
+    const { slug, brandId, connectionId, from, to } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const found = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageConnections(role)) return "forbidden" as const;
+      const brand = await getBrand(tx, brandId);
+      if (!brand) return null;
+      const connection = (await listBrandConnections(tx, brandId)).find(
+        (c) => c.id === connectionId,
+      );
+      return connection ? { connection, zone: brand.reportingTimeZone } : null;
     });
-    if (!id) {
-      return { message: "A sync or backfill is already waiting. Try again once it has started." };
+    if (found === "forbidden") return { message: "Only owners and admins can start a backfill." };
+    if (!found) return { message: "That connection wasn't found." };
+    const why = syncBlocked(found.connection, WORKER_PROVIDERS);
+    if (why) return { message: why };
+    const problem = backfillProblem(from, to, todayIn(found.zone, appNow()));
+    if (problem) return { message: problem };
+    try {
+      const id = await queueBackfill(await getJobQueue(), {
+        workspaceId: ctx.workspace.id,
+        connectionId,
+        from,
+        to,
+      });
+      if (!id) {
+        return { message: "A sync or backfill is already waiting. Try again once it has started." };
+      }
+      return { queued: true, message: "Backfill queued. It starts when a worker is free." };
+    } catch (error) {
+      log.warn("backfill: couldn't queue", { connectionId, error });
+      return { message: "Couldn't queue the backfill. Try again shortly." };
     }
-    return { queued: true, message: "Backfill queued. It starts when a worker is free." };
-  } catch (error) {
-    log.warn("backfill: couldn't queue", { connectionId, error });
-    return { message: "Couldn't queue the backfill. Try again shortly." };
-  }
-}
+  },
+);
 
 export interface RemoveConnectionState {
   error?: string;
@@ -164,59 +181,64 @@ const removeLog = createLogger({ fields: { service: "web", task: "remove-connect
  * this returns, with its efforts settled and, if asked, the logins only it used deleted; a worker
  * job deletes its data afterwards (issue #25).
  */
-export async function removeConnectionAction(
-  _prev: RemoveConnectionState,
-  form: FormData,
-): Promise<RemoveConnectionState> {
-  const parsed = removeForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: "That connection wasn't found." };
-  const { slug, brandId, connectionId, removeLogins } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const attempt = () =>
-    inWorkspace(ctx, async (tx, role) => {
-      if (!canManageConnections(role)) return "forbidden" as const;
-      const removed = await removeConnection(tx, brandId, connectionId, {
-        removeLogins: removeLogins === "on",
+export const removeConnectionAction = workspaceAction(
+  asError,
+  async function removeConnectionAction(
+    _prev: RemoveConnectionState,
+    form: FormData,
+  ): Promise<RemoveConnectionState> {
+    const parsed = removeForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { error: "That connection wasn't found." };
+    const { slug, brandId, connectionId, removeLogins } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const attempt = () =>
+      inWorkspace(ctx, async (tx, role) => {
+        if (!canManageConnections(role)) return "forbidden" as const;
+        const removed = await removeConnection(tx, brandId, connectionId, {
+          removeLogins: removeLogins === "on",
+        });
+        if (!removed) return null;
+        const efforts = await settleRemovedEfforts(tx, brandId, removed.efforts);
+        return { efforts, logins: removed.logins };
       });
-      if (!removed) return null;
-      const efforts = await settleRemovedEfforts(tx, brandId, removed.efforts);
-      return { efforts, logins: removed.logins };
-    });
-  // A sync, discovery or merge on the same rows can deadlock with the removal, and Postgres then
-  // aborts one of them. Nothing is half done: the transaction rolls back, so it's tried again.
-  let outcome: Awaited<ReturnType<typeof attempt>>;
-  for (let tries = 1; ; tries += 1) {
-    try {
-      outcome = await attempt();
-      break;
-    } catch (error) {
-      if (pgCode(error) === "40P01" && tries < 3) continue;
-      removeLog.warn("remove connection failed", { connectionId, error });
-      return { error: "Couldn't remove the connection. Try again shortly." };
+    // A sync, discovery or merge on the same rows can deadlock with the removal, and Postgres then
+    // aborts one of them. Nothing is half done: the transaction rolls back, so it's tried again.
+    let outcome: Awaited<ReturnType<typeof attempt>>;
+    for (let tries = 1; ; tries += 1) {
+      try {
+        outcome = await attempt();
+        break;
+      } catch (error) {
+        if (pgCode(error) === "40P01" && tries < 3) continue;
+        removeLog.warn("remove connection failed", { connectionId, error });
+        return { error: "Couldn't remove the connection. Try again shortly." };
+      }
     }
-  }
-  if (outcome === "forbidden") return { error: "Only owners and admins can remove a connection." };
-  if (!outcome) return { error: "That connection wasn't found. It may have been removed already." };
-  removeLog.info("connection removed", {
-    workspaceId: ctx.workspace.id,
-    connectionId,
-    ...outcome,
-  });
-  // Its data goes in the background. A send that fails is sent again by the worker's sweep.
-  try {
-    await sendConnectionPurge(await getConnectionPurgeQueue(), {
+    if (outcome === "forbidden")
+      return { error: "Only owners and admins can remove a connection." };
+    if (!outcome)
+      return { error: "That connection wasn't found. It may have been removed already." };
+    removeLog.info("connection removed", {
       workspaceId: ctx.workspace.id,
       connectionId,
+      ...outcome,
     });
-  } catch (error) {
-    removeLog.error(
-      "remove connection: couldn't queue the purge; the worker's sweep sends it if DATABASE_SYSTEM_URL is set",
-      {
+    // Its data goes in the background. A send that fails is sent again by the worker's sweep.
+    try {
+      await sendConnectionPurge(await getConnectionPurgeQueue(), {
+        workspaceId: ctx.workspace.id,
         connectionId,
-        error,
-      },
-    );
-  }
-  revalidatePath(`/w/${slug}/b/${brandId}`, "layout");
-  return {};
-}
+      });
+    } catch (error) {
+      removeLog.error(
+        "remove connection: couldn't queue the purge; the worker's sweep sends it if DATABASE_SYSTEM_URL is set",
+        {
+          connectionId,
+          error,
+        },
+      );
+    }
+    revalidatePath(`/w/${slug}/b/${brandId}`, "layout");
+    return {};
+  },
+);

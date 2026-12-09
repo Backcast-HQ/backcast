@@ -20,6 +20,7 @@ export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
   noaccounts:
     "That sign-in worked, but it reaches no accounts Backcast can connect. Try signing in as someone else.",
   forbidden: "Only owners and admins can add connections.",
+  read_only: "This workspace is read only, so nothing was added.",
 };
 
 /**

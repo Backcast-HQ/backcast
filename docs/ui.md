@@ -47,6 +47,12 @@ service, `lib/workspace-nav.ts`). They're plain links, never the current page, a
 http(s) URLs get through (`lib/host-links.ts`). A host's refusal on a form (`brandAllowance`) shows
 in the form's danger `Alert`, with the host's link after the reason.
 
+A workspace a host has made read only (`workspaceAccess`) shows the host's message as a `warning`
+`Alert` above every page (`components/read-only-banner.tsx`), with its link after the message.
+Every server action that changes a workspace is wrapped in `workspaceAction`
+(`lib/workspace-action.ts`). There it answers with that message instead of running; a new action
+that isn't wrapped fails `test/workspace-actions.test.ts`.
+
 ## Signing in
 
 Email and password, on Better Auth (ADR 0007). The first person to sign up sets up the install;
