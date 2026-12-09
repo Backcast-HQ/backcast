@@ -43,6 +43,28 @@ In the core the list is empty. A host builds the core inside its own pnpm worksp
 that exports its list. That package is the only one a host replaces. Inside the core, only
 `apps/web/lib/plugins.ts` and the worker's entry point read it, and a lint rule keeps it that way.
 
+### Building the web app from a host workspace
+
+The web app builds as a Next.js standalone server, which copies only the files the server uses.
+Next finds them by tracing from one folder, and by default that's the core's own root. In a host
+workspace the core sits in a subfolder, and the installed packages and the host's `@backcast/plugins`
+live above it, so the trace would leave them out. Set `BACKCAST_TRACING_ROOT` when you build to trace
+from the host's root instead:
+
+```sh
+BACKCAST_TRACING_ROOT=/build/host pnpm --filter @backcast/web build
+```
+
+An absolute path is used as is. A relative one is resolved against the web app's folder
+(`apps/web` in the core), not the folder you run the build from, so with the core at `core/` in the
+host's root, `BACKCAST_TRACING_ROOT=../../..` traces from the host's root. The variable is read at
+build time only. With the root moved, the server sits deeper in the output: at
+`.next/standalone/core/apps/web/server.js` in that example, rather than
+`.next/standalone/apps/web/server.js`. Copy `.next/static` and `public` to match.
+
+Without the variable, the build is the same as before it existed. A self-hosted install never needs
+it.
+
 ## Host services
 
 A host service replaces one of the core's defaults. Every service is optional, and each may be set
