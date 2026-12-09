@@ -23,7 +23,8 @@ site took, from any channel.
   reported in the last 90 days, or type names it hasn't reported yet.
 - `leads` is the sum of `key_events` in `wh.web_key_event_daily` over the chosen names, for the
   brand's GA4 accounts in reports. Each name counts once, so no event counts twice. A day GA4
-  reported with none of the chosen events is 0; a day with no rows is no data (ADR 0002).
+  reported (it has sessions for the brand's accounts) with none of the chosen events is 0; a day
+  with nothing from GA4 is no data (ADR 0002).
 - With none chosen, `leads` stays unbound and says so, as before. `cost_per_lead` follows.
 - Ad-attributed leads by conversion category, ADR 0009's binding, can come back as its own metric
   when the Google stream carries primary conversions per action. It is not summed with this one.

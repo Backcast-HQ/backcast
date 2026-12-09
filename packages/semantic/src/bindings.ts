@@ -190,7 +190,9 @@ export interface BrandChoices {
 
 /**
  * Leads are the brand's own choice of GA4 key events: a form fill of one type, a call, a sign-up.
- * The events are a re-cut by name, so only the chosen ones count and none count twice.
+ * The events are a re-cut by name, so only the chosen ones count and none count twice. GA4 writes
+ * no key event rows for a day with none, so the same accounts' sessions, counted as 0, mark the
+ * days it reported: such a day is 0 leads, and only a day with neither is no data.
  */
 function leadBindings(events: readonly string[]): Binding[] {
   return [
@@ -205,10 +207,10 @@ function leadBindings(events: readonly string[]): Binding[] {
         sql`, `,
       )})`,
     },
+    { ...web, measure: sql`0` },
   ];
 }
 
-/** The bindings for an input under a revenue scope and basis, or why it has none. */
 export function resolveInput(
   input: string,
   scope: RevenueScope,
