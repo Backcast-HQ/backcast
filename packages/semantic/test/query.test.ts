@@ -9,8 +9,10 @@ import {
   syncState,
   emailCampaignDaily,
   emailFlowDaily,
+  setLeadEvents,
   shopifyOrders,
   shopifySales,
+  webKeyEventDaily,
   webSessionsDaily,
   workspaces,
   type Connection,
@@ -165,6 +167,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
       for (const table of [
         "wh.ad_campaign_daily",
         "wh.web_sessions_daily",
+        "wh.web_key_event_daily",
         "wh.email_campaign_daily",
         "wh.email_flow_daily",
         "wh.shopify_orders",
@@ -567,6 +570,53 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     expect(
       warnings.flatMap((w) => (w.code === "unbound_metric" ? [`${w.metric}:${w.input}`] : [])),
     ).toEqual(["leads:leads", "cost_per_lead:leads", "roas:revenue"]);
+  });
+
+  it("counts as leads only the key events the brand chose, once each", async () => {
+    const keyEvent = (date: string, channelGroup: string, eventName: string, n: string) => ({
+      workspaceId: A,
+      connectionId: conn.ga4,
+      date,
+      channelGroup,
+      eventName,
+      sourceTz: "America/New_York",
+      keyEvents: n,
+      runId: run,
+    });
+    await inA((tx) =>
+      tx
+        .insert(webKeyEventDaily)
+        .values([
+          keyEvent("2026-03-02", "Direct", "form_submit_quote", "3"),
+          keyEvent("2026-03-02", "Organic Search", "form_submit_quote", "2"),
+          keyEvent("2026-03-02", "Direct", "newsletter_sign_up", "40"),
+          keyEvent("2026-03-03", "Paid Search", "call_click", "1"),
+          keyEvent("2026-03-03", "Direct", "purchase", "9"),
+        ]),
+    );
+    try {
+      await inA((tx) => setLeadEvents(tx, brand, ["form_submit_quote", "call_click"]));
+      const { rows, warnings } = await query({ metrics: ["leads", "cost_per_lead", "spend"] });
+      const values = rows[0]?.values ?? {};
+      expect(values.leads).toBe("6");
+      expect(Number(values.cost_per_lead)).toBeCloseTo(Number(values.spend) / 6, 6);
+      expect(warnings.filter((w) => w.code === "unbound_metric")).toEqual([]);
+      // By day: a day the source reported none of the chosen events is 0, not missing.
+      const days = await query({
+        metrics: ["leads"],
+        from: "2026-03-02",
+        to: "2026-03-04",
+        granularity: "day",
+      });
+      expect(days.rows.map((r) => r.values.leads)).toEqual(["5", "1", null]);
+    } finally {
+      await inA((tx) => setLeadEvents(tx, brand, []));
+    }
+    // With none chosen, leads has no source again and says why.
+    const { warnings } = await query({ metrics: ["leads"] });
+    expect(warnings).toContainEqual(
+      expect.objectContaining({ code: "unbound_metric", metric: "leads" }),
+    );
   });
 
   it("warns about an account whose days are in another zone", async () => {

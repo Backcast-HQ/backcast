@@ -3,6 +3,7 @@
 - Status: Accepted
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
+- Amended by: [0013](0013-leads-are-chosen-key-events.md): `leads` is the brand's chosen GA4 key events.
 - Date: 2026-12-07
 
 ## Context

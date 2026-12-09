@@ -9,7 +9,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -68,6 +68,8 @@ export const brands = pgTable(
     reportingCurrency: char("reporting_currency", { length: 3 }).notNull(),
     /** What kind of business it is; the Overview starts from the tiles that fit (ADR 0012). */
     businessType: text("business_type", { enum: BUSINESS_TYPES }).notNull().default("online_store"),
+    /** GA4 key event names that count as its leads; none chosen means leads has no source. */
+    leadEvents: text("lead_events").array().notNull().default([]),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -17,5 +17,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0010](0010-logins-and-connections.md)       | Logins and connections, many to many             | Accepted |
 | [0011](0011-engagements-and-efforts.md)      | Engagements, efforts and targets                 | Accepted |
 | [0012](0012-brand-not-client.md)             | Brand, not client                                | Accepted |
+| [0013](0013-leads-are-chosen-key-events.md)  | Leads are the brand's chosen key events          | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

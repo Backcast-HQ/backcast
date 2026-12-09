@@ -18,6 +18,12 @@ describe("bindings", () => {
 
   it("keeps conversion inputs unbound until Google counts primary conversions per action", () => {
     expect(resolveInput("leads", "whole_store")).toHaveProperty("unbound");
+    expect(resolveInput("leads", "whole_store", "net", { leadEvents: [] })).toHaveProperty(
+      "unbound",
+    );
+    expect(
+      resolveInput("leads", "whole_store", "net", { leadEvents: ["form_submit"] }),
+    ).toHaveProperty("bindings");
     expect(resolveInput("orders", "attributed")).toHaveProperty("unbound");
     expect(resolveInput("revenue", "attributed")).toHaveProperty("unbound");
     expect(resolveInput("orders", "whole_store")).toHaveProperty("bindings");
