@@ -281,6 +281,29 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect((await raw.query("select count(*)::int as n from connections")).rows[0]?.n).toBe(before);
   });
 
+  it("saves nothing when the login is removed while the account is checked", async () => {
+    const loginId = await addLogin(deps, keyedSetup, { apiKey: KEY });
+    // How many writes connecting takes; the login goes just before the last, the one that saves.
+    let writes = 0;
+    const counting: ConnectDeps = { ...deps, write: (fn) => ((writes += 1), deps.write(fn)) };
+    await connectAccount(counting, keyedSetup, brand, loginId, "acct-2");
+    await raw.query("delete from connections where external_account_id = 'acct-2'");
+    let seen = 0;
+    const racing: ConnectDeps = {
+      ...deps,
+      write: async (fn) => {
+        seen += 1;
+        if (seen === writes) await raw.query("delete from logins where id = $1", [loginId]);
+        return deps.write(fn);
+      },
+    };
+    const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;
+    await expect(connectAccount(racing, keyedSetup, brand, loginId, "acct-2")).rejects.toThrow(
+      "That login was removed meanwhile",
+    );
+    expect((await raw.query("select count(*)::int as n from connections")).rows[0]?.n).toBe(before);
+  });
+
   it("never uses another provider's or another workspace's login", async () => {
     const keyedLogin = await addLogin(deps, keyedSetup, { apiKey: KEY });
     await expect(loginAccounts(deps, oauthSetup, keyedLogin)).rejects.toThrow(

@@ -369,4 +369,24 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
     expect(afterMeta).toMatchObject({ name: "New", startsOn: "2026-03-10", endsOn: null });
     expect(afterKlaviyo).toMatchObject({ name: "New", startsOn: "2026-03-10", endsOn: null });
   });
+
+  it("keeps a merged effort's name once it's down to one campaign", async () => {
+    const promo = await effortFor("new");
+    // The merge marked it; then its Meta campaign went with a removed connection.
+    await inA(async (tx) => {
+      await tx
+        .update(efforts)
+        .set({ merged: true })
+        .where(eq(efforts.id, promo?.id ?? ""));
+      await tx.delete(effortLinks).where(eq(effortLinks.externalId, "new"));
+    });
+    await inA((tx) =>
+      discoverEfforts(
+        tx,
+        { workspaceId: A, brandId: brandA, id: klaviyo, provider: "klaviyo" },
+        { through },
+      ),
+    );
+    expect(await effortFor("sms-1")).toMatchObject({ id: promo?.id, name: "New" });
+  });
 });

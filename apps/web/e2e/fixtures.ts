@@ -164,3 +164,46 @@ export async function deleteFixtureApps(spec: string, project: string): Promise<
       .then(() => undefined),
   );
 }
+
+/**
+ * A connection for one project's spec to remove, with a row of synced data, out of reports so it
+ * never moves a number another spec reads. Made again on each run.
+ */
+export const REMOVE_FIXTURES = {
+  phone: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0111", account: "e2e-remove-phone.csv" },
+  desktop: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0112", account: "e2e-remove-desktop.csv" },
+} as const;
+
+export async function addRemoveFixture(project: "phone" | "desktop"): Promise<void> {
+  const { id, account } = REMOVE_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query(
+      `insert into connections
+         (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
+       values ($1, $2, $3, 'csv', $4, 'E2E removable file', false, false)
+       on conflict (id) do nothing`,
+      [DEMO_WORKSPACE_ID, id, DEMO_BRAND_ID, account],
+    );
+    await c.query(
+      `insert into wh.web_key_event_daily
+         (workspace_id, connection_id, date, channel_group, event_name, source_tz, key_events, run_id)
+       values ($1, $2, '2026-11-20', 'Direct', 'e2e_removable', 'UTC', 1, gen_random_uuid())
+       on conflict do nothing`,
+      [DEMO_WORKSPACE_ID, id],
+    );
+  });
+}
+
+/** How many rows the removable connection still has: itself plus its synced data. */
+export async function removeFixtureRows(project: "phone" | "desktop"): Promise<number> {
+  let rows = 0;
+  await inDemo(async (c) => {
+    const found = await c.query<{ n: string }>(
+      `select (select count(*) from connections where id = $1)
+            + (select count(*) from wh.web_key_event_daily where connection_id = $1) as n`,
+      [REMOVE_FIXTURES[project].id],
+    );
+    rows = Number(found.rows[0]?.n ?? 0);
+  });
+  return rows;
+}

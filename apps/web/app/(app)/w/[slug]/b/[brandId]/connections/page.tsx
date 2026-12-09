@@ -8,6 +8,7 @@ import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../../../components/connection-switch.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../../../components/list.tsx";
+import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
 import { SyncNow } from "../../../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
@@ -150,6 +151,11 @@ export default async function ConnectionsPage({
                           );
                         })}
                       </ul>
+                    </div>
+                  ) : null}
+                  {editable ? (
+                    <div className="border-t border-sunken pt-3">
+                      <RemoveConnection {...target} name={c.name} />
                     </div>
                   ) : null}
                 </Card>

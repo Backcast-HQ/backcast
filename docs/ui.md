@@ -188,6 +188,20 @@ holds a small pg-boss brand for sending only (`lib/jobs.ts`, kept on `globalThis
 the queue with the worker's options (`createSyncQueue`) so a sync can wait for a worker that hasn't
 started yet. A failure to queue is logged and said plainly.
 
+**Remove…** (owners and admins) opens an inline confirmation in the card, a `<details>` like
+removing a member, so it works without JavaScript and never uses a browser dialog. The button says
+**Remove connection and its data**, because the two can't be parted: every raw, wh and sync table
+references the connection with `on delete cascade`. `removeConnection` in `@backcast/db` deletes the
+connection (and with it its data, sync state and login links) and, when the box is ticked (the
+default), the logins no other connection uses and nobody signed in with in the last hour (one may be in the account picker), with their sealed credentials. It locks the
+connection, the efforts it fed and those logins first, so a discovery, a merge or a new link can't
+slip in. `settleRemovedEfforts` in `@backcast/goals` then, in the same transaction, deletes the
+efforts that held only that one campaign and are still as discovery left them (discovered, active,
+unassigned, no target, never renamed, merged into, dated, owned, budgeted or given a goal type), and
+redates the ones left from the campaigns they still hold unless a person set their dates. The
+server action checks the role on every call. To keep the data, the copy points to **Load new
+data**.
+
 **Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its
 credentials into a form written to match its connector's `credentialsSchema` (`lib/connectors.ts`).
 The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google

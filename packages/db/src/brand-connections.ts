@@ -1,9 +1,10 @@
 // A brand's connections as the app shows them: the account, its switches, how many logins reach
 // it and how each stream is syncing. Run inside withMember (or withWorkspace); RLS keeps every
 // query to the workspace, and each one is also filtered by the brand.
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, lt, notExists, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { connectionLogins, connections, logins, syncState } from "./schema/connections.ts";
+import { effortLinks, efforts } from "./schema/goals.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 export interface StreamHealth {
@@ -180,4 +181,126 @@ export async function saveConnection(
     .returning({ id: connections.id });
   if (!row) throw new Error("saveConnection: the connection wasn't written");
   return row.id;
+}
+
+export interface RemovedConnection {
+  /**
+   * The ids of the efforts its campaigns belonged to. They're locked until the transaction ends,
+   * so `settleRemovedEfforts` in @backcast/goals can tidy them in the same transaction with nothing
+   * moving under it.
+   */
+  efforts: string[];
+  /** Logins that served only this connection, deleted with their credentials when asked. */
+  logins: number;
+}
+
+/**
+ * Removes a brand's connection and everything it synced: its raw and wh rows, sync state and login
+ * links all go with it (their foreign keys cascade). With `removeLogins`, logins that reached no
+ * other connection go too, with their sealed credentials; otherwise every login stays for the
+ * workspace (ADR 0010). The efforts it fed are returned for the caller to settle. Returns null
+ * when the brand has no such connection. The caller checks the person may remove it.
+ */
+/** Ids in batches small enough for one statement's bind parameters. */
+export function batches<T>(items: readonly T[], size = 1000): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+export async function removeConnection(
+  tx: ScopedTx,
+  brandId: string,
+  connectionId: string,
+  opts: { removeLogins: boolean },
+): Promise<RemovedConnection | null> {
+  // The logins it may delete are locked before the connection, the order connecting an account
+  // takes them in (holdLogin, then the connection), so the two queue instead of deadlocking.
+  // No other connection can be linked to one of them while this decides to delete it. A login
+  // linked after this read is left alone.
+  let loginIds: string[] = [];
+  if (opts.removeLogins) {
+    const used = await tx
+      .select({ loginId: connectionLogins.loginId })
+      .from(connectionLogins)
+      .where(eq(connectionLogins.connectionId, connectionId));
+    loginIds = used.map((u) => u.loginId).sort();
+    if (loginIds.length > 0) {
+      await tx
+        .select({ id: logins.id })
+        .from(logins)
+        .where(inArray(logins.id, loginIds))
+        .orderBy(asc(logins.id))
+        .for("update");
+    }
+  }
+  // Then the connection: a discovery adding a link to it, or a login being linked to it (whose
+  // foreign key checks need a share lock on this row), waits until this commits, so nothing it
+  // adds meanwhile is missed below. A sync or discovery already holding some of its rows can deadlock
+  // with this instead; Postgres aborts one, and the caller tries again (a sync retries anyway).
+  const found = await tx
+    .select({ id: connections.id })
+    .from(connections)
+    .where(and(eq(connections.brandId, brandId), eq(connections.id, connectionId)))
+    .for("update");
+  if (found.length === 0) return null;
+  // The efforts its campaigns belong to, locked in id order as mergeEfforts locks them. A merge
+  // that commits while this waits can move a campaign to an effort not yet locked, so read again
+  // until the set holds still. Locks taken on a later round can be out of order with the first;
+  // a deadlock that causes is aborted by Postgres and tried again by the caller.
+  const locked = new Set<string>();
+  for (;;) {
+    const linked = await tx
+      .selectDistinct({ effortId: effortLinks.effortId })
+      .from(effortLinks)
+      .where(and(eq(effortLinks.brandId, brandId), eq(effortLinks.connectionId, connectionId)));
+    const fresh = linked
+      .map((l) => l.effortId)
+      .filter((id) => !locked.has(id))
+      .sort();
+    if (fresh.length === 0) break;
+    // In batches, so an account with tens of thousands of efforts stays under Postgres's limit on
+    // bind parameters; the batches go in id order too.
+    for (const batch of batches(fresh)) {
+      await tx
+        .select({ id: efforts.id })
+        .from(efforts)
+        .where(and(eq(efforts.brandId, brandId), inArray(efforts.id, batch)))
+        .orderBy(asc(efforts.id))
+        .for("update");
+    }
+    for (const id of fresh) locked.add(id);
+  }
+  await tx
+    .delete(connections)
+    .where(and(eq(connections.brandId, brandId), eq(connections.id, connectionId)));
+  let removedLogins = 0;
+  if (opts.removeLogins && loginIds.length > 0) {
+    const gone = await tx
+      .delete(logins)
+      .where(
+        and(
+          inArray(logins.id, loginIds),
+          // A login signed in again within the hour may be waiting in the account picker to
+          // connect another account (saved first, linked after): it stays.
+          lt(logins.updatedAt, sql`now() - interval '1 hour'`),
+          notExists(
+            tx
+              .select({ one: sql`1` })
+              .from(connectionLogins)
+              .where(
+                and(
+                  eq(connectionLogins.workspaceId, logins.workspaceId),
+                  eq(connectionLogins.loginId, logins.id),
+                ),
+              ),
+          ),
+        ),
+      )
+      .returning({ id: logins.id });
+    removedLogins = gone.length;
+  }
+  // Every effort locked, including any a merge emptied meanwhile: settling one that no longer
+  // holds a campaign from this account changes nothing it shouldn't.
+  return { efforts: [...locked].sort(), logins: removedLogins };
 }

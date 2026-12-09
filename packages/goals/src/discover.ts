@@ -348,6 +348,7 @@ async function refreshLinked(
       id: efforts.id,
       name: efforts.name,
       nameEdited: efforts.nameEdited,
+      merged: efforts.merged,
       datesEdited: efforts.datesEdited,
       startsOn: efforts.startsOn,
       endsOn: efforts.endsOn,
@@ -378,10 +379,11 @@ async function refreshLinked(
     const mine = linksOf.get(e.id) ?? [];
     if (mine.length === 0) continue;
     const next: Partial<typeof efforts.$inferInsert> = {};
-    // A merged effort keeps its own name: there's no one platform name to follow.
+    // A merged effort keeps its own name: there's no one platform name to follow, even once it's
+    // down to one campaign (a removed connection can leave it so).
     const [only] = mine;
     const object =
-      only && mine.length === 1
+      only && mine.length === 1 && !e.merged
         ? objects.get(`${only.objectType}\u0000${only.externalId}`)
         : undefined;
     if (!e.nameEdited && object) {

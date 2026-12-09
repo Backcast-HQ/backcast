@@ -232,6 +232,11 @@ describe.runIf(adminUrl)("managing goals", () => {
       endsOn: "2026-04-20",
     });
     expect(rows.find((r) => r.id === meta)).toMatchObject({ links: 0, status: "archived" });
+    // Marked, so removing a connection never deletes an effort a person built.
+    const [marked] = await inA((tx) =>
+      tx.select({ merged: efforts.merged }).from(efforts).where(eq(efforts.id, promo)),
+    );
+    expect(marked?.merged).toBe(true);
     // Into an archived effort: refused, so no live campaign ends up where nobody looks.
     const live = await discovered("Live", "promo-live");
     await expect(inA((tx) => mergeEfforts(tx, brand, meta, [live]))).rejects.toThrow(GoalRuleError);

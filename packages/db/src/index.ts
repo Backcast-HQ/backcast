@@ -39,9 +39,12 @@ export {
 } from "./members.ts";
 export {
   listBrandConnections,
+  batches,
+  removeConnection,
   saveConnection,
   setConnectionSwitches,
   type BrandConnection,
+  type RemovedConnection,
   type NewConnection,
   type ConnectionSwitches,
   type StreamHealth,
@@ -49,6 +52,7 @@ export {
 export {
   getLogin,
   linkedLogins,
+  holdLogin,
   linkLogin,
   markLoginReauth,
   recordLinkFailure,

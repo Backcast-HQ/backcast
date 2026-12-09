@@ -84,6 +84,8 @@ export const efforts = pgTable(
     name: text("name").notNull(),
     /** True once a person renames it; discovery then stops following the platform's name. */
     nameEdited: boolean("name_edited").notNull().default(false),
+    /** True once a person merges campaigns into it: removing a connection then never deletes it. */
+    merged: boolean("merged").notNull().default(false),
     channel: text("channel", { enum: EFFORT_CHANNELS }).notNull(),
     origin: text("origin", { enum: EFFORT_ORIGINS }).notNull(),
     status: text("status", { enum: GOAL_STATUSES }).notNull().default("active"),
