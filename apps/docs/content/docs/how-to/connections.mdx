@@ -135,7 +135,8 @@ Times are in each brand's own time zone, which the page names.
 
 Filter it to **Failing** to see what's broken, or to **Needs a login** to see what's waiting for
 someone to sign in to a platform again. Each filter shows how many connections it holds. From
-each connection, owners and admins can **Sync now** and turn **Load new data** off or on; anyone
+each connection, owners and admins can **Sync now**, **Backfill** a range of days, and turn
+**Load new data** off or on; anyone
 can **Open connection** to go to it on its brand's Connections page.
 
 ## When a connection goes down
@@ -173,6 +174,18 @@ them.
 Backcast syncs every connection about once an hour. To sync one sooner, owners and admins use **Sync
 now** on it. It's offered when the connection loads data and has a working login that isn't
 waiting to retry after a failure. If a sync is already queued or running, another isn't added.
+
+## Load a range of days again
+
+To read past days from the platform again, owners and admins use **Backfill…** on a connection,
+on its brand's Connections page or on Health. Pick a quick choice (the last 30 days, 3, 6 or 12
+months) or any first and last day, up to twelve months back and through yesterday in the brand's
+time zone. Backcast replaces what it stored for those days with what the platform says now.
+
+The backfill waits its turn with the connection's syncs, so the two never run at once, and only
+one sync or backfill waits per connection at a time. Each platform is read only as far back as it
+allows, and a long range is read a month at a time, so it can take a while. If the backfill fails,
+the connection's last error says why.
 
 ## Remove a connection
 

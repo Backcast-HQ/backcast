@@ -121,8 +121,16 @@ export const jobs = {
   demoLoad: defineJob("demo.load", {}),
   /** Finds connections due a sync and queues them, fairly across workspaces. Runs on a schedule. */
   syncDispatch: defineJob("sync.dispatch", {}),
-  /** Syncs one connection's streams. */
-  syncConnection: defineJob("sync.connection", { workspaceId: z.uuid(), connectionId: z.uuid() }),
+  /**
+   * Syncs one connection's streams, or, with `from` and `to`, backfills those days only (a
+   * backfill a person asked for). One queue, so a backfill and a sync never run at once.
+   */
+  syncConnection: defineJob("sync.connection", {
+    workspaceId: z.uuid(),
+    connectionId: z.uuid(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+  }),
   /** Fetches the day's FX reference rates. Runs on a schedule. */
   fxRefresh: defineJob("fx.refresh", {}),
   /** Deletes query log rows past their keeping time. Runs on a schedule. */
@@ -288,6 +296,30 @@ export function queueSync(
   return sendJob(boss, jobs.syncConnection, sync, {
     singletonKey: sync.connectionId,
     group: { id: sync.workspaceId },
+  });
+}
+
+/**
+ * How far back a backfill a person asks for may reach: twelve months, the restatement window
+ * AGENTS.md allows on backfill. Each stream also stops at its own `backfillDays`.
+ */
+export const BACKFILL_MAX_DAYS = 365;
+
+/**
+ * Queues a backfill of one connection over `from`..`to`, on the sync queue under the same key and
+ * group as its syncs: never at the same time as one, and at most one waiting. Returns the job's
+ * id, or null when a sync or backfill of the connection is already waiting.
+ */
+export async function queueBackfill(
+  boss: PgBoss,
+  backfill: { workspaceId: string; connectionId: string; from: string; to: string },
+): Promise<string | null> {
+  if (backfill.from > backfill.to) {
+    throw new Error(`backfill: ${backfill.from} is after ${backfill.to}`);
+  }
+  return sendJob(boss, jobs.syncConnection, backfill, {
+    singletonKey: backfill.connectionId,
+    group: { id: backfill.workspaceId },
   });
 }
 

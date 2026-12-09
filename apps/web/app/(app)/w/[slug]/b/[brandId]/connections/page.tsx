@@ -11,6 +11,7 @@ import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../../../components/list.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
 import { SyncErrorNote } from "../../../../../../../components/sync-error.tsx";
+import { BackfillButton } from "../../../../../../../components/backfill-button.tsx";
 import { SyncNow } from "../../../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
@@ -25,7 +26,8 @@ import {
 } from "../../../../../../../lib/connections.ts";
 import { CUSTOM_DATA_PROVIDERS, WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
-import { formatDays } from "../../../../../../../lib/overview.ts";
+import { appNow } from "../../../../../../../lib/clock.ts";
+import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
 export const metadata: Metadata = { title: "Connections" };
@@ -54,6 +56,7 @@ export default async function ConnectionsPage({
   const editable = canManageConnections(data.role);
   const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
   const zone = brand.reportingTimeZone;
+  const today = todayIn(zone, appNow());
   const add = editable ? (
     <Button asChild>
       <Link href={`${base}/connections/new`}>Add a connection</Link>
@@ -122,7 +125,10 @@ export default async function ConnectionsPage({
                     </p>
                   ) : null}
                   {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
-                    <SyncNow {...target} name={c.name} />
+                    <div className="flex flex-col gap-2">
+                      <SyncNow {...target} name={c.name} />
+                      <BackfillButton {...target} name={c.name} today={today} />
+                    </div>
                   ) : null}
                   <div className="flex flex-col gap-3 border-t border-sunken pt-3">
                     <ConnectionSwitch

@@ -253,6 +253,15 @@ holds a small pg-boss brand for sending only (`lib/jobs.ts`, kept on `globalThis
 the queue with the worker's options (`createSyncQueue`) so a sync can wait for a worker that hasn't
 started yet. A failure to queue is logged and said plainly.
 
+**Backfill…** sits under Sync now, offered to the same people in the same cases, here and on
+Health. It opens the kit's `Modal`: four
+quick choices as `aria-pressed` buttons, then First day and Last day date inputs bounded to twelve
+months back through yesterday in the brand's zone (`lib/backfill.ts`), and **Queue backfill**. The
+server action checks the role, `syncBlocked` and the range again, then calls `queueBackfill`,
+which sends a `sync.connection` job with `from` and `to` under the same singleton key and group as
+a sync. A wrong range or a job already waiting is said in a danger alert inside the dialog; once
+queued, the dialog closes, focus returns to the button, and a toast says so.
+
 **Remove…** (owners and admins) opens an inline confirmation in the card, a `<details>` like
 removing a member, so it works without JavaScript and never uses a browser dialog. The button says
 **Remove connection and its data**, because the two can't be parted: every raw, wh and sync table
@@ -368,7 +377,8 @@ is a row of links with counts, `aria-current` on the one showing, so a view is a
 without JavaScript. A filter with nothing in it says so in an empty state.
 
 Owners and admins get **Load new data** (the same switch and server action as Connections, which
-revalidates both pages) and **Sync now** where the worker would sync it; everyone gets **Open
+revalidates both pages), **Sync now** and **Backfill…** where the worker would sync it; everyone
+gets **Open
 connection**, to `connections#connection-<id>` on the brand's page. Signal's warehouse page showed
 the platform's raw error text and ran syncs held open in the browser; here errors are fixed
 sentences and syncs are queued jobs.

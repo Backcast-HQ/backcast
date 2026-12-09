@@ -89,7 +89,9 @@ test("an admin queues a sync of a connection the worker would sync", async ({ pa
   const card = cards.filter({ hasText: SYNC_FIXTURE.name });
   await card.getByRole("button", { name: `Sync now: ${SYNC_FIXTURE.name}` }).click();
   // Queued, or already queued by the other project's run: never a failure.
-  await expect(card.getByRole("status")).toHaveText(/^(Sync queued|A sync is already queued)/);
+  await expect(card.locator(`#sync-${SYNC_FIXTURE.id}`)).toHaveText(
+    /^(Sync queued|A sync is already queued)/,
+  );
   // CSV isn't a platform the worker runs, and the demo's own connections have no login, so
   // neither offers a sync.
   for (const text of [FIXTURE_CONNECTIONS.phone.account, "555-000-1234"]) {

@@ -1,7 +1,9 @@
 "use server";
 
 import {
+  getBrand,
   listBrandConnections,
+  queueBackfill,
   queueSync,
   removeConnection,
   sendConnectionPurge,
@@ -12,9 +14,12 @@ import { settleRemovedEfforts } from "@backcast/goals";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { backfillForm, backfillProblem } from "../../../../../../../lib/backfill.ts";
+import { appNow } from "../../../../../../../lib/clock.ts";
 import { canManageConnections, syncBlocked } from "../../../../../../../lib/connections.ts";
 import { WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
 import { getConnectionPurgeQueue, getJobQueue } from "../../../../../../../lib/jobs.ts";
+import { todayIn } from "../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
 const switchForm = z.object({
@@ -86,6 +91,53 @@ export async function syncNow(_prev: SyncNowState, form: FormData): Promise<Sync
   } catch (error) {
     log.warn("sync now: couldn't queue", { connectionId, error });
     return { message: "Couldn't queue a sync. Try again shortly." };
+  }
+}
+
+export interface BackfillState {
+  /** True once the backfill is queued. */
+  queued?: boolean;
+  message?: string;
+}
+
+/**
+ * Queues a backfill of the days asked for, on the connection's sync queue: it never runs beside
+ * a sync, and waits behind one already queued. Owners and admins only, checked here, and only
+ * where Sync now is offered. The range is checked against the brand's today again, since a server
+ * action can be called directly; the worker then keeps each stream to its own limits.
+ */
+export async function backfillAction(_prev: BackfillState, form: FormData): Promise<BackfillState> {
+  const parsed = backfillForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { message: "Pick a first and a last day." };
+  const { slug, brandId, connectionId, from, to } = parsed.data;
+  const ctx = await requireWorkspace(slug);
+  const found = await inWorkspace(ctx, async (tx, role) => {
+    if (!canManageConnections(role)) return "forbidden" as const;
+    const brand = await getBrand(tx, brandId);
+    if (!brand) return null;
+    const connection = (await listBrandConnections(tx, brandId)).find((c) => c.id === connectionId);
+    return connection ? { connection, zone: brand.reportingTimeZone } : null;
+  });
+  if (found === "forbidden") return { message: "Only owners and admins can start a backfill." };
+  if (!found) return { message: "That connection wasn't found." };
+  const why = syncBlocked(found.connection, WORKER_PROVIDERS);
+  if (why) return { message: why };
+  const problem = backfillProblem(from, to, todayIn(found.zone, appNow()));
+  if (problem) return { message: problem };
+  try {
+    const id = await queueBackfill(await getJobQueue(), {
+      workspaceId: ctx.workspace.id,
+      connectionId,
+      from,
+      to,
+    });
+    if (!id) {
+      return { message: "A sync or backfill is already waiting. Try again once it has started." };
+    }
+    return { queued: true, message: "Backfill queued. It starts when a worker is free." };
+  } catch (error) {
+    log.warn("backfill: couldn't queue", { connectionId, error });
+    return { message: "Couldn't queue the backfill. Try again shortly." };
   }
 }
 

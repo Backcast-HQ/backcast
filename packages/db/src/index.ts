@@ -116,6 +116,8 @@ export {
   createConnectionAlertQueue,
   sendConnectionAlertEmail,
   queueSync,
+  queueBackfill,
+  BACKFILL_MAX_DAYS,
   sendJob,
   workJob,
   type JobDefinition,

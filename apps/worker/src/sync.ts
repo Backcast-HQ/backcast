@@ -6,6 +6,7 @@ import {
   ContractViolationError,
   dayIn,
   freshCredentials,
+  initialStreamState,
   nextState,
   ReauthRequiredError,
   PermanentError,
@@ -38,6 +39,7 @@ import {
   type Vault,
 } from "@backcast/db";
 import { mappings, rawDestination } from "@backcast/warehouse";
+import { planRange } from "./backfill.ts";
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
@@ -56,6 +58,11 @@ export interface SyncRequest {
   workspaceId: string;
   connectionId: string;
   mode: "incremental" | "backfill";
+  /**
+   * With mode "backfill": read only these days, as each stream allows (`planRange`), instead of
+   * carrying on the connection's own backfill. Read through the same guard; it moves no cursor.
+   */
+  range?: DateWindow;
   /** Aborts the platform calls: the job's own signal. Defaults to DEFAULT_TIMEOUT_MS. */
   signal?: AbortSignal;
 }
@@ -358,14 +365,25 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     };
     // One day for every read of this stream, and for what the reads make complete.
     const today = dayIn(now(), zoneOf(stream));
+    // A range a person asked for: this stream's part of it, within its limits, or nothing.
+    const plan = req.range ? planRange(stream, today, req.range) : null;
+    if (req.range && plan === null) continue;
+    // runSync's own backfill, pointed at the plan: it starts the day after the window and stops
+    // at its first day, through the same chunking, retries and restatement guard as every run.
+    const planned = plan
+      ? {
+          connector: { ...connector, streams: [{ ...stream, backfillDays: plan.backfillDays }] },
+          state: { ...(previous ?? initialStreamState()), backfilledFrom: plan.before },
+        }
+      : { connector, state: previous };
     // Set when the raw table refused the rows, so the error is worded as bad data.
     let refused = false;
     const run = async (): Promise<SyncResult> => {
       try {
-        return await runSync(connector, stream.name, ctx, destination, {
+        return await runSync(planned.connector, stream.name, ctx, destination, {
           today,
           mode: req.mode,
-          state: previous,
+          state: planned.state,
           now,
           ...(deps.sleep ? { sleep: deps.sleep } : {}),
         });
@@ -438,14 +456,16 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     const rows = [...landed.values()].reduce((n, w) => n + (w.held ? 0 : w.rows), 0);
     const held = result.windows.find((w) => w.held)?.held;
     const failed = result.error !== undefined || held !== undefined;
-    let state = result.state;
+    // A requested range only reads: the stream's own state (its cursor, how far its backfill has
+    // reached, its last clean sync) moves only to record a failure or a wait.
+    let state = plan ? rangeState(previous, result.state) : result.state;
     let error =
       result.error === undefined
         ? held
         : loginError !== undefined
           ? noLoginLeft()
           : describe(result.error);
-    let code: SyncError | null =
+    let code: SyncError | null | undefined =
       result.error === undefined
         ? held === undefined
           ? null
@@ -455,6 +475,12 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
           : refused
             ? "bad_data"
             : syncErrorCode(result.error);
+    if (plan !== null && result.error !== undefined && ctx.signal.aborted) {
+      // A requested range cut off by its deadline hasn't failed: the job queues the rest again.
+      // The stream keeps its state and its last error.
+      state = previous ?? initialStreamState();
+      code = undefined;
+    }
     let warning: string | undefined;
 
     // Whatever landed in raw is mapped, even when a later window failed.
@@ -547,6 +573,23 @@ export function madeComplete(
     if (w.to >= next) next = addDays(w.to, 1);
   }
   return next > through ? through : undefined;
+}
+
+/**
+ * A stream's state after reading a requested range: as it was when the read went through, since
+ * a range doesn't move its cursor, backfill or last clean sync; a failure or a spent quota is
+ * recorded on it as any run's would be.
+ */
+export function rangeState(previous: StreamState | null, after: StreamState): StreamState {
+  if (after.status === "ok") return previous ?? initialStreamState();
+  if (after.status === "quota_exhausted") {
+    return nextState(previous, {
+      ok: false,
+      status: "quota_exhausted",
+      ...(after.notBefore === null ? {} : { notBefore: after.notBefore }),
+    });
+  }
+  return nextState(previous, { ok: false, status: "failing" });
 }
 
 function describe(error: unknown): string {
