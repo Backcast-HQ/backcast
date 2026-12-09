@@ -112,6 +112,30 @@ describe.runIf(adminUrl)("discoverAfterSync", () => {
     });
   });
 
+  it("makes no efforts for a connection a person removed", async () => {
+    const removed = randomUUID();
+    await c.tenant.withWorkspace(A, (tx) =>
+      tx.insert(connections).values({
+        workspaceId: A,
+        id: removed,
+        brandId: brand,
+        provider: "google-ads",
+        externalAccountId: removed.slice(0, 8),
+        name: "Google",
+        enabled: false,
+        inReports: false,
+        removedAt: new Date(),
+      }),
+    );
+    expect(
+      await discoverAfterSync(
+        c,
+        { workspaceId: A, connectionId: removed },
+        { through: "2026-03-20" },
+      ),
+    ).toEqual({ skipped: "connection was removed" });
+  });
+
   it("finds nothing for another workspace's connection", async () => {
     expect(
       await discoverAfterSync(

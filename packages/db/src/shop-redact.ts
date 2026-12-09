@@ -2,7 +2,7 @@
 // app got from it to be erased. Three steps for each workspace: read the store's logins (in a
 // transaction), judge them (outside one: it asks Shopify), then erase (in a transaction). RLS keeps
 // each transaction to its workspace.
-import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, notInArray, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { connectionLogins, connections, loginCredentials, logins } from "./schema/connections.ts";
 import { shopifyRedactions, type ShopRedactionOutcome } from "./schema/shopify-redactions.ts";
@@ -202,8 +202,12 @@ export async function eraseShopifyLogins(
     .where(
       and(
         ofStore,
-        inArray(connections.id, servedByOurs),
-        notInArray(connections.id, servedByOthers),
+        or(
+          and(inArray(connections.id, servedByOurs), notInArray(connections.id, servedByOthers)),
+          // A removed connection to the store whose purge hasn't finished: a person already chose
+          // to delete it, and its data may hold the store's customers. It goes now, all at once.
+          isNotNull(connections.removedAt),
+        ),
       ),
     )
     .returning({ id: connections.id });

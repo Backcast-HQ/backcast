@@ -157,10 +157,13 @@ export async function removeConnectionAction(
       connectionId,
     });
   } catch (error) {
-    removeLog.warn("remove connection: couldn't queue the purge; the sweep will", {
-      connectionId,
-      error,
-    });
+    removeLog.error(
+      "remove connection: couldn't queue the purge; the worker's sweep sends it if DATABASE_SYSTEM_URL is set",
+      {
+        connectionId,
+        error,
+      },
+    );
   }
   revalidatePath(`/w/${slug}/b/${brandId}`, "layout");
   return {};

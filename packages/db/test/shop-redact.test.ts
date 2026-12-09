@@ -362,4 +362,40 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       changed: 0,
     });
   });
+
+  it("erases a removed connection to the store whose purge hasn't finished", async () => {
+    const brandId = randomUUID();
+    const [removed, otherStore] = [randomUUID(), randomUUID()];
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.insert(brands).values({
+        workspaceId: A,
+        id: brandId,
+        name: "removed brand",
+        reportingTimeZone: "UTC",
+        reportingCurrency: "USD",
+      });
+      for (const [id, shop] of [
+        [removed, SHOP],
+        [otherStore, OTHER],
+      ] as const) {
+        await tx.insert(connections).values({
+          workspaceId: A,
+          id,
+          brandId,
+          provider: "shopify",
+          externalAccountId: shop,
+          name: shop,
+          enabled: false,
+          inReports: false,
+          removedAt: new Date(),
+        });
+      }
+    });
+    expect(await redact(A)).toMatchObject({ connections: 1, loose: 1 });
+    const left = await conn.tenant.withWorkspace(A, (tx) =>
+      tx.select({ id: connections.id }).from(connections).where(eq(connections.brandId, brandId)),
+    );
+    // Another store's removed connection waits for its own purge.
+    expect(left.map((c) => c.id)).toEqual([otherStore]);
+  });
 });
