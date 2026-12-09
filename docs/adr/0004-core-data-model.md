@@ -8,6 +8,8 @@
   or efforts and are internal or client-visible. 0011 holds those tables' columns.
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
+- Amended by: [0014](0014-custom-dimensions.md): custom dimensions have no stored `overridden`
+  flag; a brand's field overrides the template of its key, and reset deletes it.
 - Date: 2026-12-07
 
 ## Context

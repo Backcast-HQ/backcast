@@ -6,6 +6,8 @@
 - Amended by: [0013](0013-leads-are-chosen-key-events.md): `leads` is the brand's chosen GA4 key events.
 - Amended by: [0016](0016-purchases-are-chosen-conversion-actions.md): attributed `orders` and
   `revenue` are the brand's chosen conversion actions.
+- Amended by: [0014](0014-custom-dimensions.md): a query can group or filter campaign-level
+  metrics by one custom dimension.
 - Date: 2026-12-07
 
 ## Context
