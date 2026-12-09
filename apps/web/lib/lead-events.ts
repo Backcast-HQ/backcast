@@ -8,7 +8,8 @@ export const MAX_LEAD_EVENTS = 50;
 /** What saving the lead events form answers. */
 export interface LeadEventsState {
   error?: string;
-  saved?: boolean;
+  /** What a successful save says, shown as a toast. */
+  done?: string;
 }
 
 export type ParsedLeadEvents = { ok: true; events: string[] } | { ok: false; error: string };

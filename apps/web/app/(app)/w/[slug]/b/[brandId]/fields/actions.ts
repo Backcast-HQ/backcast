@@ -179,5 +179,5 @@ export async function saveLeadEvents(
   }
   if (outcome === "missing") return { error: "This brand is gone or archived." };
   revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-  return { saved: true };
+  return { done: "Leads saved. They now count these events." };
 }

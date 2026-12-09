@@ -1,8 +1,9 @@
 "use client";
 
 import { Alert, Button, Field, Icon, Input } from "@backcast/ui";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { EVENT_NAME, MAX_LEAD_EVENTS, type LeadEventsState } from "../../lib/lead-events.ts";
+import { useDone } from "../../lib/use-done.ts";
 
 type Action = (prev: LeadEventsState, form: FormData) => Promise<LeadEventsState>;
 
@@ -32,13 +33,14 @@ export function LeadEventsForm({
   locale: string | undefined;
 }) {
   const [state, formAction, pending] = useActionState<LeadEventsState, FormData>(action, {});
+  const form = useRef<HTMLFormElement>(null);
+  // A save is confirmed in a toast, never by a message left in the form.
+  useDone(state, form);
   const seenNames = new Set(seen.map((e) => e.name));
   const [ticked, setTicked] = useState<string[]>(() => chosen.filter((n) => seenNames.has(n)));
   const [added, setAdded] = useState<string[]>(() => chosen.filter((n) => !seenNames.has(n)));
   const [typing, setTyping] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  // Whether the choice changed since the last save, so "Saved" doesn't sit over unsaved changes.
-  const [dirty, setDirty] = useState(false);
   const count = new Intl.NumberFormat(locale);
 
   const add = () => {
@@ -50,19 +52,18 @@ export function LeadEventsForm({
     if (seenNames.has(name)) setTicked((t) => [...t, name]);
     else setAdded((a) => [...a, name]);
     setTyping("");
-    setDirty(true);
   };
   const error = problem ?? state.error ?? null;
 
   return (
     <form
+      ref={form}
       action={formAction}
       onSubmit={() => {
         // The typed name is in this submission already; a good one becomes a chip as it saves.
         const name = typing.trim();
         if (name !== "" && !nameProblem(name, [...ticked, ...added])) add();
         setProblem(null);
-        setDirty(false);
       }}
       className="flex flex-col gap-4"
     >
@@ -83,7 +84,6 @@ export function LeadEventsForm({
                 type="checkbox"
                 checked={ticked.includes(e.name)}
                 onChange={(ev) => {
-                  setDirty(true);
                   setTicked((t) =>
                     ev.target.checked ? [...t, e.name] : t.filter((n) => n !== e.name),
                   );
@@ -113,7 +113,6 @@ export function LeadEventsForm({
                 type="button"
                 aria-label={`Remove ${name}`}
                 onClick={() => {
-                  setDirty(true);
                   setAdded((a) => a.filter((n) => n !== name));
                 }}
                 className="flex size-7 items-center justify-center rounded-full text-text-2 hover:bg-ghost-hover"
@@ -160,10 +159,6 @@ export function LeadEventsForm({
         <Alert tone="danger" role="alert" id="lead-error">
           {error}
         </Alert>
-      ) : state.saved && !pending && !dirty ? (
-        <p role="status" className="text-sm text-text-2">
-          Saved. Leads now count these events.
-        </p>
       ) : null}
       <Button type="submit" disabled={pending} className="w-full sm:w-auto sm:self-start">
         {pending ? "Saving…" : "Save leads"}

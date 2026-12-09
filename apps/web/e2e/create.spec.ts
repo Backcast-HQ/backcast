@@ -238,11 +238,7 @@ test("a lead generation brand's Fields page offers the key events its analytics 
   // A good name typed but not added is saved with the rest.
   await page.getByLabel("Add an event name").fill("quote_call");
   await page.getByRole("button", { name: "Save leads" }).click();
-  await expect(page.getByRole("status")).toContainText("Leads now count these events");
-  // A change after saving clears "Saved", so it never sits over unsaved choices.
-  await events.getByRole("checkbox", { name: "purchase" }).check();
-  await expect(page.getByRole("status")).toHaveCount(0);
-  await events.getByRole("checkbox", { name: "purchase" }).uncheck();
+  await expect(toast(page)).toHaveText("Leads saved. They now count these events.");
   await page.reload();
   await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeChecked();
   await expect(events.getByRole("checkbox", { name: "purchase" })).not.toBeChecked();
