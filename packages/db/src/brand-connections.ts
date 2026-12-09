@@ -357,11 +357,10 @@ export async function removeConnection(
         .for("update");
     }
   }
-  // Then the connection: a discovery adding a link to it, or a login being linked to it (whose
-  // foreign key checks need a share lock on this row), waits until this commits, so nothing it
-  // adds meanwhile is missed below. A sync or discovery already holding some of its rows can deadlock
-  // with this instead; Postgres aborts one, and the caller tries again (a sync retries anyway).
-  // A link a discovery adds after this commits is settled when the purge deletes the connection.
+  // Then the connection: a discovery (which locks this row first and skips a removed connection),
+  // or a login being linked to it (whose foreign key checks need a share lock on this row), waits
+  // until this commits, or this waits for it; either way nothing it adds is missed below. Any link
+  // that still turns up later is settled when the purge deletes the connection.
   const found = await tx
     .select({ id: connections.id })
     .from(connections)
