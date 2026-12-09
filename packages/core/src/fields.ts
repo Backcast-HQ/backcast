@@ -1,6 +1,7 @@
 // Custom dimensions (ADR 0014): a brand's own fields, made of ordered if/then rules over a
 // campaign's attributes or other fields. These schemas are the stored shape and the API's, and
 // carry no database or Node code, so the browser can check a rule as it's typed.
+import { RE2JS } from "re2js";
 import { z } from "zod";
 
 /** What a rule can read from a campaign, besides other custom fields. */
@@ -53,49 +54,34 @@ const Text = z.string().min(1, "can't be empty").max(500);
 const Part = z.number().int().min(1).max(MAX_PART);
 const Delimiter = z.string().min(1, "can't be empty").max(10);
 
-/** Why a pattern can't be used, or null when it can. Matching ignores case. */
+/**
+ * Compiles a pattern for RE2, which matches in time linear in the text, so no pattern can hang
+ * the server however it's written. RE2 has no back-references or look-arounds. Matching ignores
+ * case. Throws on a pattern RE2 can't use; patternProblem says why in words.
+ */
+function compile(pattern: string): RE2JS {
+  return RE2JS.compile(pattern, RE2JS.CASE_INSENSITIVE);
+}
+
+/** Why a pattern can't be used, or null when it can. */
 export function patternProblem(pattern: string): string | null {
   if (pattern.length === 0) return "can't be empty";
   if (pattern.length > MAX_PATTERN) return `at most ${MAX_PATTERN} characters`;
   try {
-    new RegExp(pattern, "i");
+    compile(pattern);
+    return null;
   } catch (e) {
-    // "Invalid regular expression: /(/i: Unterminated group" says only "Unterminated group".
+    // "error parsing regexp: missing closing ): `(?i)(`" says "missing closing ): `(`".
     return e instanceof Error
-      ? e.message.replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/s, "")
+      ? e.message.replace(/^error parsing regexp: /, "").replace("`(?i)", "`")
       : "invalid";
   }
-  return slowPattern(pattern);
 }
 
-/**
- * Patterns that can take exponential time on a long name are refused, since rules run on the
- * server: a back-reference, or a repeated group holding a repeat or a choice, such as (a+)+ or
- * (a|a)*. A group that isn't repeated may hold either: ^br_(search|pmax)_ is fine.
- */
-function slowPattern(pattern: string): string | null {
-  if (/\\[1-9]|\\k</.test(pattern)) return "back-references (\\1) aren't supported";
-  // Escapes and character classes become one plain character: what's inside them is literal.
-  const bare = pattern.replace(/\\./g, "x").replace(/\[(?:[^\]\\]|\\.)*\]/g, "x");
-  const open: boolean[] = []; // per open group: whether it holds a repeat or a choice
-  const mark = () => {
-    if (open.length > 0) open[open.length - 1] = true;
-  };
-  for (let i = 0; i < bare.length; i++) {
-    const c = bare[i];
-    const repeated = /[*+{]/.test(bare[i + 1] ?? "");
-    if (c === "(") open.push(false);
-    else if (c === ")") {
-      const risky = open.pop() ?? false;
-      if (risky && repeated) {
-        return "a repeated group can't hold a repeat or a choice, such as (a+)+ or (a|b)*";
-      }
-      if (risky || repeated) mark();
-    } else if (c === "|" || /[*+{]/.test(c ?? "")) mark();
-    // "?" makes what's before it optional, a repeat of up to one; after "(" it opens a group kind.
-    else if (c === "?" && bare[i - 1] !== "(") mark();
-  }
-  return null;
+/** A test for whether a pattern occurs in a text. The pattern must have passed patternProblem. */
+export function patternTest(pattern: string): (text: string) => boolean {
+  const re = compile(pattern);
+  return (text) => re.matcher(text).find();
 }
 
 export const FieldCondition = z.discriminatedUnion("op", [

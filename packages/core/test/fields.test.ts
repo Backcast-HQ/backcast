@@ -6,6 +6,7 @@ import {
   FieldKey,
   fieldReads,
   patternProblem,
+  patternTest,
   referenceProblem,
 } from "../src/fields.ts";
 
@@ -39,36 +40,26 @@ describe("field schemas", () => {
 
   it("explains a broken pattern in words, and limits its length", () => {
     expect(patternProblem("^br_(search|pmax)$")).toBeNull();
-    expect(patternProblem("(")).toMatch(/group|parenthes/i);
+    expect(patternProblem("(")).toBe("missing closing ): `(`");
     expect(patternProblem("a".repeat(201))).toBe("at most 200 characters");
     expect(patternProblem("")).toBe("can't be empty");
-    expect(patternProblem("(")).not.toMatch(/^\//);
+    // RE2 has no back-references or look-arounds.
+    expect(patternProblem("(.)\\1")).not.toBeNull();
+    expect(patternProblem("(?=a)")).not.toBeNull();
   });
 
-  it("refuses patterns that can take exponential time", () => {
-    for (const slow of [
-      "^(a+)+$",
-      "(x*)*y",
-      "((ab)+)+",
-      "(a|b+){2,}",
-      "(.)\\1",
-      "(?<x>a)\\k<x>",
-      "(a|a)*",
-      "(a?)*",
-      "(\\w+\\s?)+",
-    ]) {
-      expect(patternProblem(slow), slow).not.toBeNull();
+  it("matches ignoring case, in time linear in the text, whatever the pattern", () => {
+    expect(patternTest("^SEARCH_")("search_brand")).toBe(true);
+    expect(patternTest("[a-z]+(-[a-z]+)*$")("brand-search")).toBe(true);
+    // Each of these takes a backtracking engine many seconds on a text this short.
+    const started = Date.now();
+    const slow = { "(a|a)*$": true, "^(a+)+$": false, "^(\\w|\\d)+$": false, "(.|\\s)*x": false };
+    for (const [pattern, found] of Object.entries(slow)) {
+      expect(patternProblem(pattern), pattern).toBeNull();
+      expect(patternTest(pattern)("a".repeat(30) + "!"), pattern).toBe(found);
     }
-    for (const fine of [
-      "^br_(search|pmax)_",
-      "(a+)b+",
-      "[(+)]+",
-      "\\(a+\\)+",
-      "(?:brand)?_x+",
-      "a{2}",
-    ]) {
-      expect(patternProblem(fine), fine).toBeNull();
-    }
+    expect(patternTest("(a?){25}a{25}")("a".repeat(25))).toBe(true);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("keeps keys lowercase and away from campaign fields' names", () => {

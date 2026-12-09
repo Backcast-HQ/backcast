@@ -41,8 +41,11 @@ answers when none does (no fallback: the value is empty, shown as "(not set)").
   `account_name`, or another custom dimension of the same brand. A reference cycle is refused on
   save, as is a reference to a missing field. A field another enabled field reads can't be
   disabled or removed until that one stops reading it.
-- A pattern is an ECMAScript regular expression, matched ignoring case, up to 200 characters. It
-  is checked when typed and again on save, so a broken one never reaches a report.
+- A pattern is an RE2 regular expression, matched ignoring case, up to 200 characters. It is
+  checked when typed and again on save, so a broken one never reaches a report. RE2 (through
+  `re2js`, plain JavaScript that runs in the browser too) matches in time linear in the text, so
+  no pattern can stall the server, which a backtracking engine allows with patterns as short as
+  `(a|a)*$`. The cost is no back-references or look-arounds, which campaign names don't need.
 
 **Evaluated per campaign, in TypeScript.** A campaign-level field depends only on the campaign,
 not the day, so the semantic layer evaluates rules once per campaign (`wh.ad_campaigns` joined to
