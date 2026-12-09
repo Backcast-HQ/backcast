@@ -1,5 +1,41 @@
 # @backcast/demo
 
+## 0.4.0
+
+### Minor Changes
+
+- 31fe64a: A client is now a brand everywhere (ADR 0012), so Backcast reads right for an in-house team as well as an agency. Migration 0017 renames the `clients` table to `brands` and every `client_id` column to `brand_id`, with their constraints. A target is **internal** or **shared** (with anyone the team reports to), and an engagement target that reads the whole brand says `brand`; the migration rewrites the stored values, and API keys default to shared targets only.
+
+  Breaking: `POST /v1/query` takes `brand_id` in place of `client_id`, and pages move from `/w/<slug>/c/<id>` to `/w/<slug>/b/<id>` with no redirect. Connector comments now say brand; no connector behaviour changes.
+
+- bd9baba: Loading the demo now turns its campaigns and flows into efforts, as the worker does after each sync (ADR 0011), so the goals screens have something to show. A reload makes none twice and keeps any engagements set on them. `demoLoaded` also needs those efforts, so a demo loaded before this change loads once more on the next boot.
+- bd9baba: Run the browser checks in CI. `pnpm --filter @backcast/demo load` loads the demo workspace into a migrated database in the foreground, for CI and local e2e databases. The Playwright config keeps a trace and a screenshot of each failed test, and never reuses a stray server in CI.
+
+### Patch Changes
+
+- Updated dependencies [31fe64a]
+- Updated dependencies [cca33f5]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [25a3e0f]
+- Updated dependencies [31fe64a]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [16394ba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [0fdee50]
+- Updated dependencies [fdf23e6]
+  - @backcast/db@0.4.0
+  - @backcast/goals@0.4.0
+  - @backcast/warehouse@0.4.0
+  - @backcast/connectors-sdk@0.4.0
+
 ## 0.3.0
 
 ### Patch Changes
