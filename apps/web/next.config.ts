@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
   // Workspace packages ship TypeScript source; Next compiles them.
   transpilePackages: ["@backcast/*"],
-  // `next dev` would otherwise write an AGENTS.md into the app; the repo's CLAUDE.md covers it.
+  // `next dev` would otherwise write an AGENTS.md into the app; the repo's AGENTS.md covers it.
   agentRules: false,
   // The dev-mode badge sits over the menu and the screenshots UI PRs carry.
   devIndicators: false,

@@ -1,4 +1,4 @@
-// Shopify's three privacy webhooks, which every Shopify app must answer (CLAUDE.md: they ship in
+// Shopify's three privacy webhooks, which every Shopify app must answer (AGENTS.md: they ship in
 // the core). Backcast keeps no Shopify customer data: orders are loaded without their customer,
 // so the two customer requests have nothing to return or erase. shop/redact, sent 48 hours after a
 // store uninstalls the app, erases everything Backcast loaded from that store.
