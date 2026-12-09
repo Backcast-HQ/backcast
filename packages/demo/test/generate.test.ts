@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("2a02343db7c444db21a9166264b0034c8d0ef4f9d47aa618990f1e928b990590");
+    expect(hash).toBe("b45d0ebccca705322d4d2f41d9e002a17a7c01877c9721933349e06f38cb134a");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {

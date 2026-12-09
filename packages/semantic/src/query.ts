@@ -220,7 +220,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
  * (sync_state.complete_through). A stream that has never finished a clean run has landed nothing,
  * so it holds nothing back.
  */
-async function syncedThrough(
+export async function syncedThrough(
   tx: ScopedTx,
   ids: readonly string[],
   tables: ReadonlySet<PgTable>,
@@ -356,7 +356,7 @@ async function readBinding(
 }
 
 /** Rates on each day into the brand's currency: direct, inverse, or across a shared base. */
-async function fxTable(
+export async function fxTable(
   tx: ScopedTx,
   sums: Map<string, Map<string, Map<string, Decimal>>>,
   target: string,
@@ -417,14 +417,14 @@ async function fxTable(
   };
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The calendar day it is now in a time zone. */
-function dayIn(timeZone: string, now: Date): string {
+export function dayIn(timeZone: string, now: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
 }
 
-const addDays = (day: string, n: number) => toDay(toMs(day) + n * DAY_MS);
+export const addDays = (day: string, n: number) => toDay(toMs(day) + n * DAY_MS);
 
 const isDay = (s: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);

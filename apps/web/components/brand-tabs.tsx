@@ -13,6 +13,7 @@ export function BrandTabs({ base }: { base: string }) {
     { href: `${base}/efforts`, label: "Efforts" },
     { href: `${base}/engagements`, label: "Engagements" },
     { href: `${base}/report`, label: "Report" },
+    { href: `${base}/conversions`, label: "Conversions" },
     { href: `${base}/connections`, label: "Connections" },
     { href: `${base}/settings`, label: "Settings" },
   ];
