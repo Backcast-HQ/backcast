@@ -28,8 +28,11 @@ export function getAuth(): Auth {
 }
 
 /** Runs a sign-up under the lock that keeps two sign-ups from both becoming the first account. */
-export function serializeSignUp<T>(fn: () => Promise<T>): Promise<T> {
-  return created().serializeSignUp(fn);
+export function serializeSignUp<T>(
+  fn: () => Promise<T>,
+  ctx: { invitationToken?: string } = {},
+): Promise<T> {
+  return created().serializeSignUp(fn, ctx);
 }
 
 const pair = (id: string, secret: string) => {

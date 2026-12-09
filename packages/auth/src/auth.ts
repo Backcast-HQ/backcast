@@ -1,7 +1,7 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError } from "better-auth/api";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { advisoryLock, SIGN_UP_LOCK_KEY, type HeldLock } from "@backcast/db";
+import { advisoryLock, hashInvitationToken, SIGN_UP_LOCK_KEY, type HeldLock } from "@backcast/db";
 import pg from "pg";
 
 export interface AuthConfig {
@@ -13,9 +13,9 @@ export interface AuthConfig {
   baseURL: string;
   /**
    * Whether this email may create an account. The default lets in the first person, who sets up
-   * the install, and after them only addresses with an open invitation to a workspace.
+   * the install, and after them only someone holding an open invitation's link for that address.
    */
-  allowSignUp?: (email: string, db: pg.Pool) => Promise<boolean>;
+  allowSignUp?: (email: string, db: pg.Pool, ctx: SignUpContext) => Promise<boolean>;
   /**
    * Sign-in with Google or Microsoft, for each one the operator has set up. Either can sign in
    * someone who already has an account with that email (Google's, or Microsoft's when verified),
@@ -30,14 +30,14 @@ export interface AuthConfig {
   plugins?: BetterAuthPlugin[];
 }
 
+/** What a sign-up brings with it besides the email: the invitation link's token, if any. */
+export interface SignUpContext {
+  invitationToken?: string;
+}
+
 export async function onlyFirstUser(_email: string, db: pg.Pool): Promise<boolean> {
   const { rows } = await db.query<{ any: boolean }>("select exists (select 1 from users) as any");
   return !rows[0]?.any;
-}
-
-/** The first person, or anyone invited to a workspace whose invitation is still open. */
-export async function firstOrInvited(email: string, db: pg.Pool): Promise<boolean> {
-  return (await onlyFirstUser(email, db)) || invited(email, db);
 }
 
 /** Microsoft's tenant for personal accounts (Outlook.com, Hotmail): it verifies their addresses. */
@@ -63,7 +63,10 @@ export function microsoftEmailVerified(profile: Record<string, unknown>): boolea
   return Boolean(email) && profile.tid === MICROSOFT_CONSUMER_TENANT;
 }
 
-/** Whether an address has an open invitation to any workspace. */
+/**
+ * Whether an address has an open invitation to any workspace. Enough for Google or Microsoft, which
+ * prove the person owns the address; a password sign-up must also bring the link (firstOrInvited).
+ */
 async function invited(email: string, db: pg.Pool): Promise<boolean> {
   const { rows } = await db.query<{ invited: boolean }>(
     `select exists (
@@ -71,6 +74,29 @@ async function invited(email: string, db: pg.Pool): Promise<boolean> {
        where email = $1 and accepted_at is null and revoked_at is null and expires_at > now()
      ) as invited`,
     [email.trim().toLowerCase()],
+  );
+  return rows[0]?.invited === true;
+}
+
+/**
+ * The first person, or someone with the link of an open invitation for this address. Knowing that
+ * an address was invited isn't enough: the link's token must match, so nobody can claim an invited
+ * address without the link.
+ */
+export async function firstOrInvited(
+  email: string,
+  db: pg.Pool,
+  ctx: SignUpContext = {},
+): Promise<boolean> {
+  if (await onlyFirstUser(email, db)) return true;
+  if (!ctx.invitationToken) return false;
+  const { rows } = await db.query<{ invited: boolean }>(
+    `select exists (
+       select 1 from invitations
+       where email = $1 and token_hash = $2
+         and accepted_at is null and revoked_at is null and expires_at > now()
+     ) as invited`,
+    [email.trim().toLowerCase(), hashInvitationToken(ctx.invitationToken)],
   );
   return rows[0]?.invited === true;
 }
@@ -112,15 +138,15 @@ export function createAuth(config: AuthConfig) {
   // just before the check until the sign-up is done. The user-create hook takes it (after the
   // password is hashed, so the slow part runs outside it); serializeSignUp releases it.
   const signUpLock = advisoryLock(config.systemDatabaseUrl, SIGN_UP_LOCK_KEY);
-  const signUpScope = new AsyncLocalStorage<{ lock?: HeldLock }>();
+  const signUpScope = new AsyncLocalStorage<{ lock?: HeldLock; ctx: SignUpContext }>();
 
   /**
    * Runs a sign-up (`auth.api.signUpEmail`) so that its user insert is serialized with every
    * other. Any path that creates users must go through this: the hook refuses users created
    * outside it.
    */
-  async function serializeSignUp<T>(fn: () => Promise<T>): Promise<T> {
-    const scope: { lock?: HeldLock } = {};
+  async function serializeSignUp<T>(fn: () => Promise<T>, ctx: SignUpContext = {}): Promise<T> {
+    const scope: { lock?: HeldLock; ctx: SignUpContext } = { ctx };
     try {
       return await signUpScope.run(scope, fn);
     } finally {
@@ -214,7 +240,7 @@ export function createAuth(config: AuthConfig) {
             }
             scope.lock ??= await signUpLock.acquire();
             const email = user.email.toLowerCase();
-            if (!(await allowSignUp(email, pool))) {
+            if (!(await allowSignUp(email, pool, scope.ctx))) {
               throw new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
             }
             // The lock's connection failed during the check, so another sign-up may have passed it
