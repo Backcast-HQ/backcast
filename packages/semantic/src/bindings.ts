@@ -6,6 +6,7 @@
 import {
   adCampaignDaily,
   adConversionActionDaily,
+  customDaily,
   emailCampaignDaily,
   emailFlowDaily,
   searchDeviceDaily,
@@ -17,8 +18,10 @@ import {
 import { sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import {
+  CUSTOM_METRIC_PREFIX,
   getMetric,
   inputsOf,
+  isCustomMetricKey,
   METRICS,
   isRate,
   type RevenueBasis,
@@ -51,6 +54,11 @@ export interface Binding {
   filter?: SQL;
   /** Only these connections' rows, of the brand's in reports. Absent: all of them. */
   connectionIds?: readonly string[];
+  /**
+   * Picks the rows the binding reads at all: a day with none of them is no data. For a long table
+   * holding many measures (custom data), where another measure's row says nothing of this one.
+   */
+  rows?: SQL;
 }
 
 const ads = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId };
@@ -258,12 +266,28 @@ function leadBindings(events: readonly string[]): Binding[] {
   ];
 }
 
+/**
+ * A custom metric (ADR 0015): its value in wh.custom_daily, over every kept table of the brand's
+ * that has a column making its key. A blank cell has no row, so a day without one is no data.
+ */
+function customBinding(key: string): Binding {
+  return {
+    table: customDaily,
+    connectionId: customDaily.connectionId,
+    date: customDaily.date,
+    sourceTz: customDaily.sourceTz,
+    measure: sql`${customDaily.value}`,
+    rows: sql`${customDaily.metric} = ${key.slice(CUSTOM_METRIC_PREFIX.length)}`,
+  };
+}
+
 export function resolveInput(
   input: string,
   scope: RevenueScope,
   basis: RevenueBasis = "net",
   brand: BrandChoices = {},
 ): Resolved {
+  if (isCustomMetricKey(input)) return { bindings: [customBinding(input)] };
   if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
     return { bindings: leadBindings(brand.leadEvents) };
   }

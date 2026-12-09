@@ -90,8 +90,11 @@ A sheet's days are the brand's reporting days. Connecting the same tab again upd
 Rows are read again for the last 90 days on every sync, because people correct sheets long after
 the fact.
 
-Sheet data loads on every sync and is kept, but reports don't read it yet: the connection says
-so until custom data reaches the warehouse.
+Each number column becomes a **custom metric**, named `custom.` and its header lowercased with
+punctuation and spaces made `_`: a column headed `Offline leads` is `custom.offline_leads`. It adds
+up over days and over every connected sheet of the brand with the same header, and a blank cell is
+no data, not zero. The [query API](./query-the-api.mdx) reads custom metrics; dashboards can't
+show them yet. A header renamed in the sheet makes a new metric from the next sync.
 
 ## What each connection shows
 

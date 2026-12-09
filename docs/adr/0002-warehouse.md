@@ -3,6 +3,8 @@
 - Status: Accepted
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
+- Amended by: [0015](0015-custom-data.md): `wh.custom_daily` holds mapped sheet columns, one
+  row per metric.
 - Date: 2026-12-07
 
 ## Context

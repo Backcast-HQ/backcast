@@ -2,7 +2,7 @@
 import { mappings } from "@backcast/warehouse";
 import { describe, expect, it } from "vitest";
 import { orderRowOf } from "@backcast/connector-shopify";
-import { connectors, RAW_ONLY } from "../src/connectors.ts";
+import { connectors } from "../src/connectors.ts";
 
 describe("the connector registry", () => {
   it("lists each mapped provider under its own id", () => {
@@ -12,16 +12,13 @@ describe("the connector registry", () => {
     for (const [id, connector] of connectors) expect(connector.id).toBe(id);
   });
 
-  it("has a warehouse mapping for every stream it syncs, except the raw-only providers'", () => {
+  it("has a warehouse mapping for every stream it syncs", () => {
     for (const [provider, connector] of connectors) {
       for (const stream of connector.streams) {
         const mapped =
           mappings.windowLoaderFor(provider, stream.name) ??
           mappings.groupLoaderFor(provider, stream.name);
-        // A raw-only provider that gains a mapping should leave RAW_ONLY, so its data is called
-        // ready for reports.
-        if (RAW_ONLY.has(provider)) expect(mapped, `${provider}/${stream.name}`).toBeUndefined();
-        else expect(mapped, `${provider}/${stream.name}`).toBeDefined();
+        expect(mapped, `${provider}/${stream.name}`).toBeDefined();
       }
     }
   });
