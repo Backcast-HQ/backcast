@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  DEMO_CLIENT_ID,
+  DEMO_BRAND_ID,
   deleteFixtureApiKeys,
   fixtureKeyPrefix,
   makeDemoAdmin,
@@ -68,7 +68,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await expectAccessible(page);
     await screenshot(page, info, `api-keys-form-${theme}`);
 
-    await page.getByRole("radio", { name: "Shared with the client" }).check();
+    await page.getByRole("radio", { name: "Shared targets only" }).check();
     await makeKey(page, keyName(info.project.name, `${theme} screenshot`));
     await expectAccessible(page);
     // Screenshots never carry a real key, even one from a test database.
@@ -96,8 +96,8 @@ test("a new key is shown once, then never again", async ({ page }, info) => {
   expect(await page.content()).not.toContain(secret);
 
   const listed = card(page, name);
-  await expect(listed).toContainText("All clients");
-  await expect(listed).toContainText("Shared with the client");
+  await expect(listed).toContainText("All brands");
+  await expect(listed).toContainText("Shared only");
   await expect(listed).toContainText("Never");
   await expect(listed).toContainText("Active");
 });
@@ -109,17 +109,17 @@ test("an internal key says so in the list", async ({ page }, info) => {
   await expect(card(page, name)).toContainText("Internal too");
 });
 
-test("a key for one client offers no internal targets", async ({ page }, info) => {
-  const name = keyName(info.project.name, "one client");
+test("a key for one brand offers no internal targets", async ({ page }, info) => {
+  const name = keyName(info.project.name, "one brand");
   await page.goto(PAGE);
   const form = page.getByRole("form", { name: "Make an API key" });
-  await form.getByLabel("Can read").selectOption(DEMO_CLIENT_ID);
+  await form.getByLabel("Can read").selectOption(DEMO_BRAND_ID);
   await expect(form.getByRole("radio")).toHaveCount(0);
-  await expect(form).toContainText("only sees targets shared with the client");
-  await makeKey(page, name, { scope: DEMO_CLIENT_ID });
+  await expect(form).toContainText("only sees shared targets");
+  await makeKey(page, name, { scope: DEMO_BRAND_ID });
   const listed = card(page, name);
-  await expect(listed).not.toContainText("All clients");
-  await expect(listed).toContainText("Shared with the client");
+  await expect(listed).not.toContainText("All brands");
+  await expect(listed).toContainText("Shared only");
 });
 
 test("a blank name is refused", async ({ page }) => {
@@ -136,12 +136,12 @@ test("a blank name is refused", async ({ page }) => {
 test("a refused form keeps its scope, so a retry never widens the key", async ({ page }) => {
   await page.goto(PAGE);
   const form = page.getByRole("form", { name: "Make an API key" });
-  await form.getByLabel("Can read").selectOption(DEMO_CLIENT_ID);
+  await form.getByLabel("Can read").selectOption(DEMO_BRAND_ID);
   await form.getByLabel("Name").evaluate((el) => el.removeAttribute("required"));
   await form.getByLabel("Name").fill("   ");
   await form.getByRole("button", { name: "Make key" }).click();
   await expect(form.getByRole("alert")).toHaveText("Give the key a name.");
-  await expect(form.getByLabel("Can read")).toHaveValue(DEMO_CLIENT_ID);
+  await expect(form.getByLabel("Can read")).toHaveValue(DEMO_BRAND_ID);
   await expect(form.getByRole("radio")).toHaveCount(0);
 });
 

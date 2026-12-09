@@ -55,7 +55,7 @@ test("signing out ends the session", async ({ page }, info) => {
   await page.getByLabel("Email").fill(E2E_USER.email);
   await page.getByLabel("Password").fill(E2E_USER.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Clients" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Brands" })).toBeVisible();
   await page.getByRole("complementary").getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.goto("/");
@@ -109,7 +109,7 @@ test("sign out still signs out when the session has gone bad", async ({
   await page.getByLabel("Email").fill(E2E_USER.email);
   await page.getByLabel("Password").fill(E2E_USER.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Clients" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Brands" })).toBeVisible();
   // The session breaks while the page is open.
   await context.addCookies([
     { name: "better-auth.session_token", value: "broken.token", url: baseURL ?? "" },
@@ -122,7 +122,7 @@ test("API paths answer for themselves, never with a sign-in redirect", async ({
   playwright,
   baseURL,
 }) => {
-  // A context with no session cookie, as an API client would be.
+  // A context with no session cookie, as an API brand would be.
   const api = await playwright.request.newContext(baseURL ? { baseURL } : {});
   for (const path of ["/v1/query", "/api/auth/get-session"]) {
     const response = await api.get(path, { maxRedirects: 0 });

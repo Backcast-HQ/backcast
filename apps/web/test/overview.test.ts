@@ -51,7 +51,7 @@ describe("rangeDays", () => {
 });
 
 describe("todayIn", () => {
-  it("is the date in the client's zone, not the server's", () => {
+  it("is the date in the brand's zone, not the server's", () => {
     const now = new Date("2026-12-07T03:00:00Z");
     expect(todayIn("America/New_York", now)).toBe("2026-12-06");
     expect(todayIn("Asia/Tokyo", now)).toBe("2026-12-07");

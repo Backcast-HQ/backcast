@@ -134,7 +134,7 @@ if (connectors.size === 0) {
       if (signal.aborted) return;
       // New campaigns and flows become efforts. A failure here never fails the sync.
       try {
-        // Yesterday in UTC is complete everywhere a client reports from but the far west of the
+        // Yesterday in UTC is complete everywhere a brand reports from but the far west of the
         // Pacific, where it's the day before; a day early only delays an end date by one.
         const through = addDays(new Date().toISOString().slice(0, 10), -1);
         // A backfill that landed rows may have brought older campaigns: read the whole history.

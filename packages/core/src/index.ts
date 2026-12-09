@@ -8,10 +8,10 @@ export { createLogger, type LogFields, type Logger, type LogLevel } from "./log.
 export { redact, redactText } from "./redact.ts";
 export { REDACTED, Secret } from "./secret.ts";
 export {
-  clientFreshness,
+  brandFreshness,
   DEFAULT_FRESHNESS_POLICY,
   streamFreshness,
-  type ClientFreshness,
+  type BrandFreshness,
   type FreshnessPolicy,
   type FreshnessReason,
   type FreshnessStatus,

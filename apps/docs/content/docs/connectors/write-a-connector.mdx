@@ -80,7 +80,7 @@ export const connector = defineConnector<Config, Credentials>({
 
 - A `record` stream names its `timestampColumn`, the ISO instant each record happened. The row's
   `date` is that instant's day in the stream's `timeZone`; the warehouse recomputes the reporting
-  day in the client's zone from the instant.
+  day in the brand's zone from the instant.
 - When records change after the fact (a return on a months-old order), set `restateBy` to the
   column that groups them, such as `orderId`. Read the records changed in the window (for
   Shopify: updated since the window's start and created before its end) and return every row of
@@ -147,7 +147,7 @@ contract.
 
 ## Freshness
 
-Backcast flags a client's data as late or stale per stream, from two facts the runner records: when
+Backcast flags a brand's data as late or stale per stream, from two facts the runner records: when
 the last successful sync finished, and the newest reporting day it covered. A stream is expected to
 cover yesterday, in its own `timeZone`, minus its `reportingLagDays`.
 
@@ -158,7 +158,7 @@ cover yesterday, in its own `timeZone`, minus its `reportingLagDays`.
 | `stale`        | last success 72 hours ago or more, or three or more days behind |
 | `never_synced` | no successful sync yet                                          |
 
-A client is as fresh as its worst stream, and its reports are complete through the oldest day any
+A brand is as fresh as its worst stream, and its reports are complete through the oldest day any
 stream covers. Set `reportingLagDays` honestly: too low and a healthy stream reads as late.
 
 ## From raw to the warehouse tables
@@ -195,7 +195,7 @@ only rounding.
 
 Streams that restate by group (Shopify's orders) map with `defineWhGroupMapping` instead, into a
 table keyed on `report_date`, and load with `loadWhGroups`: it replaces whole groups on every day
-they touch, with report dates in the client's reporting zone (`ctx.reportTz`). Pass the groups a
+they touch, with report dates in the brand's reporting zone (`ctx.reportTz`). Pass the groups a
 sync just landed; a change of reporting zone reloads every group.
 
 A `wh` table takes one stream per provider, because a load replaces a connection's whole window in

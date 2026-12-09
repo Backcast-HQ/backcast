@@ -3,7 +3,7 @@ import type { MemberWorkspace } from "@backcast/db";
 import { InitialsTile } from "./list.tsx";
 
 /**
- * The current workspace at the top of the menu (kit: the client tile in the sidebar). It links to
+ * The current workspace at the top of the menu (kit: the brand tile in the sidebar). It links to
  * the workspace list: to switch, with more than one, and to create another either way.
  */
 export function WorkspaceSwitcher({

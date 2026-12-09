@@ -14,17 +14,17 @@ const KEY = /^bck_([a-z0-9]{16})_([A-Za-z0-9_-]{43})$/;
 
 export interface NewApiKey {
   name: string;
-  /** Null: every client in the workspace. */
-  clientId: string | null;
+  /** Null: every brand in the workspace. */
+  brandId: string | null;
   createdBy?: string;
-  /** Which targets its queries may return. Default `client`: only targets shared with the client. */
+  /** Which targets its queries may return. Default `shared`: only shared targets. */
   targetVisibility?: TargetVisibility;
 }
 
 export interface ApiKeySummary {
   keyId: string;
   name: string;
-  clientId: string | null;
+  brandId: string | null;
   targetVisibility: TargetVisibility;
   createdAt: Date;
   lastUsedAt: Date | null;
@@ -72,9 +72,9 @@ export async function createApiKey(
   if (name.length < 1 || name.length > 200) {
     throw new RangeError("an API key's name is 1 to 200 characters");
   }
-  // A key for one client feeds something that client sees: it never gets internal targets.
-  if (key.clientId !== null && key.targetVisibility === "internal") {
-    throw new RangeError("a key scoped to one client only sees targets shared with the client");
+  // A key for one brand feeds something outside the team: it never gets internal targets.
+  if (key.brandId !== null && key.targetVisibility === "internal") {
+    throw new RangeError("a key scoped to one brand only sees shared targets");
   }
   const id = keyId();
   const secret = randomBytes(32).toString("base64url");
@@ -82,10 +82,10 @@ export async function createApiKey(
     workspaceId,
     keyId: id,
     name,
-    clientId: key.clientId,
+    brandId: key.brandId,
     secretHash: hashSecret(secret),
     createdBy: key.createdBy ?? null,
-    targetVisibility: key.targetVisibility ?? "client",
+    targetVisibility: key.targetVisibility ?? "shared",
   });
   return { keyId: id, token: `${PREFIX}_${id}_${secret}` };
 }
@@ -97,7 +97,7 @@ export async function listApiKeys(tx: ScopedTx, workspaceId: string): Promise<Ap
       targetVisibility: apiKeys.targetVisibility,
       keyId: apiKeys.keyId,
       name: apiKeys.name,
-      clientId: apiKeys.clientId,
+      brandId: apiKeys.brandId,
       createdAt: apiKeys.createdAt,
       lastUsedAt: apiKeys.lastUsedAt,
       revokedAt: apiKeys.revokedAt,

@@ -1,4 +1,4 @@
-// What the "Create a workspace" and "Add a client" forms accept, checked before anything is
+// What the "Create a workspace" and "Add a brand" forms accept, checked before anything is
 // written. The database checks the same rules again (slug pattern, tz names, currency shape).
 import type { MembershipRole } from "@backcast/db";
 import { z } from "zod";
@@ -30,8 +30,8 @@ export function currencyLabel(code: string, locale = "en"): string {
   return name && name !== code ? `${code} · ${name}` : code;
 }
 
-/** Owners and admins add clients; members only read. */
-export function canAddClients(role: MembershipRole): boolean {
+/** Owners and admins add brands; members only read. */
+export function canAddBrands(role: MembershipRole): boolean {
   return role === "owner" || role === "admin";
 }
 
@@ -61,13 +61,13 @@ export function parseNewWorkspace(input: {
   return { ok: true, data: { name: name.data, slug } };
 }
 
-export type ClientField = "name" | "timeZone" | "currency";
+export type BrandField = "name" | "timeZone" | "currency";
 
-export function parseNewClient(input: {
+export function parseNewBrand(input: {
   name: string;
   timeZone: string;
   currency: string;
-}): Parsed<{ name: string; reportingTimeZone: string; reportingCurrency: string }, ClientField> {
+}): Parsed<{ name: string; reportingTimeZone: string; reportingCurrency: string }, BrandField> {
   const name = Name.safeParse(input.name);
   if (!name.success)
     return { ok: false, field: "name", error: "Enter a name of up to 200 characters." };

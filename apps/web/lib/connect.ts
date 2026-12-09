@@ -1,4 +1,4 @@
-// Adding a login and connecting one of its accounts to a client (ADR 0010), on the server only.
+// Adding a login and connecting one of its accounts to a brand (ADR 0010), on the server only.
 // Credentials go from the form straight to the connector and into the vault: they're never
 // returned, logged or put in an error. Each step proves itself against the platform first.
 import {
@@ -233,14 +233,14 @@ export async function loginAccounts(
 }
 
 /**
- * Connects one of the login's accounts to the client: checks the login still reaches it, records
+ * Connects one of the login's accounts to the brand: checks the login still reaches it, records
  * its zone and currency, runs the connector's check, then saves the connection (or refreshes the
- * client's existing one for the account) and links the login to it. Returns the connection's id.
+ * brand's existing one for the account) and links the login to it. Returns the connection's id.
  */
 export async function connectAccount(
   deps: ConnectDeps,
   setup: ProviderSetup,
-  clientId: string,
+  brandId: string,
   loginId: string,
   accountId: string,
 ): Promise<string> {
@@ -267,7 +267,7 @@ export async function connectAccount(
   if (!checked.ok) throw new ConnectError(`${setup.name} said: ${checked.reason}`);
   return deps.write(async (tx) => {
     const connectionId = await saveConnection(tx, deps.workspaceId, {
-      clientId,
+      brandId,
       provider: setup.id,
       externalAccountId: account.id,
       name: described.name,

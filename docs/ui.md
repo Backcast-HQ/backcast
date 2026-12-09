@@ -58,10 +58,10 @@ sign-out, is unchanged.
 
 For `pnpm dev`, copy `apps/web/.env.example` to `apps/web/.env.local` and fill it in.
 
-## Workspaces and clients
+## Workspaces and brands
 
 `/` lists the workspaces the signed-in person belongs to, and opens the only one directly.
-`/w/<slug>` lists that workspace's clients. Pages read tenant data with `requireWorkspace(slug)` and
+`/w/<slug>` lists that workspace's brands. Pages read tenant data with `requireWorkspace(slug)` and
 `inWorkspace(ctx, fn)` from `lib/workspace.ts`: the first finds the workspace among the person's
 memberships, the second runs `fn` through `withMember` from `@backcast/db`, which checks membership
 again inside the same transaction before anything is read. A workspace someone doesn't belong to
@@ -77,41 +77,41 @@ Addresses are unique across the install, and a taken one says so. The creator be
 `createWorkspace` in `@backcast/db` inserts the workspace and the owner's membership in one
 transaction.
 
-**Adding a client.** Owners and admins add clients at `/w/<slug>/clients/new`, linked from the
-client list; members, as in the demo, see no link, and the page tells them it isn't theirs to do.
-A client has a name, a reporting time zone and a reporting currency.
+**Adding a brand.** Owners and admins add brands at `/w/<slug>/brands/new`, linked from the
+brand list; members, as in the demo, see no link, and the page tells them it isn't theirs to do.
+A brand has a name, a reporting time zone and a reporting currency.
 
 - **Time zone.** Chosen from the IANA list, starting at the browser's own zone. It is the
-  workspace's setting for that client: every report counts days in it, and connectors never set
+  workspace's setting for that brand: every report counts days in it, and connectors never set
   or change it. ICU's old aliases (`Asia/Calcutta`) are offered by their current names
   (`Asia/Kolkata`), which the database's check accepts.
 - **Currency.** An ISO 4217 code. Amounts in other currencies are converted to it at each day's
   rate.
 
-`createClient` in `@backcast/db` runs inside `inWorkspace`, so the role check and the insert share a
-transaction, and RLS refuses a client for any workspace but the one the transaction is in. Screens:
-`docs/screenshots/workspace-new-*`, `clients-empty-*` and `client-new-*`.
+`createBrand` in `@backcast/db` runs inside `inWorkspace`, so the role check and the insert share a
+transaction, and RLS refuses a brand for any workspace but the one the transaction is in. Screens:
+`docs/screenshots/workspace-new-*`, `brands-empty-*` and `brand-new-*`.
 
-## Client Overview
+## Brand Overview
 
-`/w/<slug>/c/<client id>` is one client's Overview. It shows eight tiles: revenue, orders, average order value, sessions, spend, ROAS, cost per order and click-through rate. Below them is a chart of one metric. Selecting a tile charts that metric.
+`/w/<slug>/b/<brand id>` is one brand's Overview. It shows eight tiles: revenue, orders, average order value, sessions, spend, ROAS, cost per order and click-through rate. Below them is a chart of one metric. Selecting a tile charts that metric.
 
-- **Dates.** Every range ends by yesterday in the client's reporting time zone, so it covers complete days only. The default is last month, because agencies report by the month.
+- **Dates.** Every range ends by yesterday in the brand's reporting time zone, so it covers complete days only. The default is last month, because agencies report by the month.
 - **Comparison.** The previous period or the same days last year, row for row, as the query API returns them. Each change shows an arrow and a word ("better", "worse"), judged by the metric's direction in the catalog, so color is never the only signal. A neutral metric (spend) says "up" or "down" in plain text instead, since more spend isn't good or bad news by itself.
 - **Honest gaps.** A metric with no source in the warehouse yet shows "No source yet". A metric with no rows shows "No data", never zero. The query's warnings appear above the tiles in plain words. The page states the currency, time zone and last complete day.
 - **Charts.** `LineChart` in `@backcast/ui` loads only the ECharts parts it uses, renders SVG, and takes its colors from the CSS variables, so dark mode follows. Every chart has a table of the same numbers under "Show as a table".
 
-The page reads through `runQuery` from `@backcast/semantic`, in process, inside `inWorkspace`. It never calls the HTTP API. Numbers are formatted by `formatValue` in `@backcast/ui`, in the reader's language (from `Accept-Language`) and the client's currency.
+The page reads through `runQuery` from `@backcast/semantic`, in process, inside `inWorkspace`. It never calls the HTTP API. Numbers are formatted by `formatValue` in `@backcast/ui`, in the reader's language (from `Accept-Language`) and the brand's currency.
 
-## Client tabs
+## Brand tabs
 
-Every page of one client opens with its tabs (Overview, Efforts, Engagements, Connections), from
-the layout at `app/(app)/w/[slug]/c/[clientId]/layout.tsx`. At 375px the row scrolls sideways.
-Each page still checks the client itself.
+Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Connections), from
+the layout at `app/(app)/w/[slug]/b/[brandId]/layout.tsx`. At 375px the row scrolls sideways.
+Each page still checks the brand itself.
 
 ## Efforts
 
-`/w/<slug>/c/<client id>/efforts` lists the client's efforts (ADR 0011): every campaign and flow
+`/w/<slug>/b/<brand id>/efforts` lists the brand's efforts (ADR 0011): every campaign and flow
 discovery found, and any made by hand. With no filter in the URL it shows the efforts not in an
 engagement when there are any, and all of them otherwise. Filters (engagement or none, channel,
 status, running between two days) are a GET form, so a view is a URL. It shows the first 500. Effort names are platform data and are rendered as text only.
@@ -120,7 +120,7 @@ Owners and admins tick efforts to assign them to an engagement (or none), archiv
 and open **Edit name and dates** on one. The tick boxes join the bulk form through its `form`
 attribute, so each row's edit form isn't nested in it. Members see the list only. Every goals
 server action goes through `changeGoals` in `lib/goal-change.ts`: it checks the role and the
-client in the same transaction as the change, and turns the goals helpers' `GoalRuleError` into
+brand in the same transaction as the change, and turns the goals helpers' `GoalRuleError` into
 the form's error after the transaction has rolled back. A refused edit gives back what was typed.
 
 The e2e spec works on fixture efforts and engagements of its own, one set per Playwright project
@@ -129,7 +129,7 @@ their screenshots never show them.
 
 ## Engagements
 
-`/w/<slug>/c/<client id>/engagements` lists the client's engagements with their dates and active
+`/w/<slug>/b/<brand id>/engagements` lists the brand's engagements with their dates and active
 effort counts, archived ones under their own heading, and, for owners and admins, a form to add
 one. Adding one opens its page, `/engagements/<id>`: the dates, the active efforts in it (text
 only), and for owners and admins an **Edit engagement** disclosure to rename it, set its dates and
@@ -145,9 +145,9 @@ changing at the same time.
 
 The engagement page has a **Targets** card (`components/targets-card.tsx`, a server component).
 Each target reads as a sentence ("Reach $25,000 revenue each month") with the value in force on
-the client's today, an **Internal** or **Client sees it** badge, and **History** from
-`listTargetVersions`. Owners and admins get **Change** (a new value from a day, show to the client
-or make internal, delete) and **Add a target**. Showing a target to the client and deleting one
+the brand's today, an **Internal** or **Shared** badge, and **History** from
+`listTargetVersions`. Owners and admins get **Change** (a new value from a day, show to the brand
+or make internal, delete) and **Add a target**. Showing a target to the brand and deleting one
 each need a ticked box, checked on the server too. The metric list is the catalog, passed in from
 the server because client components can't import `@backcast/db` or `@backcast/semantic`; the server
 action checks the metric against the catalog again. The card takes an engagement or an effort as
@@ -155,7 +155,7 @@ its owner, though only the engagement page uses it so far.
 
 ## Connections
 
-`/w/<slug>/c/<client id>/connections`, linked from the client tabs, lists the client's connections:
+`/w/<slug>/b/<brand id>/connections`, linked from the brand tabs, lists the brand's connections:
 the platform, the account's name and id, its time zone and currency, and each stream's state, last
 clean sync and the day it's complete through. A connection with no working login says "Needs a
 login", since nothing syncs without one (ADR 0010). Account names come from the platforms and are
@@ -169,10 +169,10 @@ every call.
 
 **Sync now** (owners and admins) is offered where the worker would sync the connection: a
 platform it runs, loading data, and a working login that isn't backing off after a failure
-(`syncBlocked`, from `listClientConnections`' `logins.ready`). It queues the connection's
+(`syncBlocked`, from `listBrandConnections`' `logins.ready`). It queues the connection's
 `sync.connection` job through `queueSync` in `@backcast/db`, the helper the dispatcher uses too: the
 same singleton key and workspace group, so it never piles up or runs twice at once. The web app
-holds a small pg-boss client for sending only (`lib/jobs.ts`, kept on `globalThis`), and creates
+holds a small pg-boss brand for sending only (`lib/jobs.ts`, kept on `globalThis`), and creates
 the queue with the worker's options (`createSyncQueue`) so a sync can wait for a worker that hasn't
 started yet. A failure to queue is logged and said plainly.
 
@@ -191,7 +191,7 @@ When the operator has set a platform's app (`BACKCAST_GOOGLE_CLIENT_ID` and `_SE
 `BACKCAST_META_APP_ID` and `_SECRET`, `BACKCAST_SHOPIFY_CLIENT_ID` and `_SECRET`; Google Ads also needs
 `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`), the form offers **Sign in with** that platform first
 (`lib/oauth.ts`). `GET /api/connect/start/<provider>` checks the role, signs a `state` (HMAC under a
-key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace and client with a ten
+key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace and brand with a ten
 minute expiry and a nonce, sets the nonce in an HttpOnly cookie scoped to the callbacks, and sends
 the person to the platform with the narrowest scopes it offers (read-only, except Google Ads'
 `adwords`, as Ads has no read-only scope). `GET /api/connect/callback/<google|meta|shopify>`
@@ -206,14 +206,14 @@ needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
 ## API keys
 
 `/w/<slug>/settings/api-keys`, under "API keys" in the workspace's menu, lists the workspace's query
-API keys: name, what it can read ("All clients" or the client's name), which targets it sees
-("Shared with the client" or "Internal too"), when it was made, last used and revoked. Owners and
+API keys: name, what it can read ("All brands" or the brand's name), which targets it sees
+("Shared only" or "Internal too"), when it was made, last used and revoked. Owners and
 admins make and revoke keys; members see the list read-only. The server actions check the role on
 every call, and validate their input with the Zod schemas in `lib/api-key-forms.ts`.
 
-- A key for all clients offers target visibility, client-facing by default. Picking "Internal too"
-  shows a warning that the key returns internal targets and must never feed anything a client
-  sees (ADR 0011). A key for one client offers no choice; the action refuses internal for one.
+- A key for all brands offers target visibility, shared targets only by default. Picking "Internal too"
+  shows a warning that the key returns internal targets and must never feed anything a brand
+  sees (ADR 0011). A key for one brand offers no choice; the action refuses internal for one.
 - The new key's token comes back only in the create action's answer. The form shows it once with
   a copy button and says it won't be shown again; it's never logged, and the page never renders it
   from the database, which keeps only a hash.

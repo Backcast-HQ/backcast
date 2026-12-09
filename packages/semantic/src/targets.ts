@@ -1,7 +1,7 @@
-// Targets for a query (ADR 0011): the ones set for the asked metrics on the client's engagements
+// Targets for a query (ADR 0011): the ones set for the asked metrics on the brand's engagements
 // and efforts that run during the asked days, with every value in force then. Who is reading
-// decides which targets come back, here and nowhere else: a client-facing reader only ever gets
-// targets shared with the client.
+// decides which targets come back, here and nowhere else: a reader outside the team only ever
+// gets shared targets.
 import type { QueryTarget } from "@backcast/core";
 import {
   efforts,
@@ -17,7 +17,7 @@ import { alias } from "drizzle-orm/pg-core";
 /** The engagement an effort belongs to, for an effort's target. */
 const parent = alias(engagements, "parent_engagement");
 
-/** `internal`: every target. `client`: only targets shared with the client. */
+/** `internal`: every target. `shared`: only shared targets. */
 export type TargetReader = TargetVisibility;
 
 const dayBefore = (day: string) =>
@@ -26,7 +26,7 @@ const dayBefore = (day: string) =>
 export async function queryTargets(
   tx: ScopedTx,
   query: {
-    clientId: string;
+    brandId: string;
     metrics: readonly string[];
     from: string;
     to: string;
@@ -85,9 +85,9 @@ export async function queryTargets(
     )
     .where(
       and(
-        eq(targets.clientId, query.clientId),
+        eq(targets.brandId, query.brandId),
         inArray(targets.metricKey, [...query.metrics]),
-        query.reader === "client" ? eq(targets.visibility, "client") : undefined,
+        query.reader === "shared" ? eq(targets.visibility, "shared") : undefined,
         // Archived engagements and efforts are history, not goals to report against.
         or(isNull(engagements.status), eq(engagements.status, "active")),
         or(isNull(efforts.status), eq(efforts.status, "active")),

@@ -26,13 +26,13 @@ export function OAuthSignIn({
   provider,
   family,
   slug,
-  clientId,
+  brandId,
   outcome,
 }: {
   provider: string;
   family: OAuthFamily;
   slug: string;
-  clientId: string;
+  brandId: string;
   outcome: string | undefined;
 }) {
   const message = outcome ? OAUTH_OUTCOMES[outcome] : undefined;
@@ -48,7 +48,7 @@ export function OAuthSignIn({
         </Alert>
       ) : null}
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="brandId" value={brandId} />
       {family === "shopify" ? (
         <Field id="oauth-shop" label="Shop domain" help="Such as example.myshopify.com">
           <Input

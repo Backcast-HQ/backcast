@@ -104,7 +104,7 @@ export const connector = defineConnector<Config, Credentials>({
       : { ok: false, reason: `the CSV has no column for ${missing.join(", ")}` };
   },
 
-  // A file has no zone or currency: its days are the client's reporting days.
+  // A file has no zone or currency: its days are the brand's reporting days.
   describeAccount: async (ctx) => ({
     id: ctx.config.url,
     name: fileName(ctx.config.url),

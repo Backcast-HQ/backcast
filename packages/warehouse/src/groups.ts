@@ -13,7 +13,7 @@ import type { MapContext } from "./wh.ts";
 
 /**
  * A wh fact table restated by group rather than by window (Shopify's sales lines and orders):
- * partitioned by month on `report_date`, the day in the client's reporting zone, and replaced a
+ * partitioned by month on `report_date`, the day in the brand's reporting zone, and replaced a
  * whole group (an order) at a time on every day it touches.
  */
 export type WhGroupTable = PgTable & {
@@ -22,7 +22,7 @@ export type WhGroupTable = PgTable & {
   reportDate: PgColumn;
 };
 
-/** A group mapping also knows the client's reporting zone, which its rows' report dates use. */
+/** A group mapping also knows the brand's reporting zone, which its rows' report dates use. */
 export interface GroupMapContext extends MapContext {
   reportTz: string;
 }

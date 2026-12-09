@@ -1,9 +1,9 @@
-// The Overview's reads against a real database: the right numbers for a client in the workspace,
-// and nothing at all for another workspace's client.
+// The Overview's reads against a real database: the right numbers for a brand in the workspace,
+// and nothing at all for another workspace's brand.
 import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
-  clients,
+  brands,
   connect,
   connections,
   workspaces,
@@ -17,8 +17,8 @@ import { parseView } from "../lib/overview.ts";
 
 const A = randomUUID();
 const B = randomUUID();
-const client = randomUUID();
-const clientB = randomUUID();
+const brand = randomUUID();
+const brandB = randomUUID();
 const now = new Date("2026-04-10T12:00:00Z"); // last month: March 2026
 
 describe.runIf(adminUrl)("loadOverview", () => {
@@ -48,23 +48,23 @@ describe.runIf(adminUrl)("loadOverview", () => {
     );
     await admin.end();
     for (const [ws, id, spend] of [
-      [A, client, "100.50"],
-      [B, clientB, "999.00"],
+      [A, brand, "100.50"],
+      [B, brandB, "999.00"],
     ] as const) {
       const connection = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: ws, slug: ws });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
           id,
-          name: "client",
+          name: "brand",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
         await tx.insert(connections).values({
           workspaceId: ws,
           id: connection,
-          clientId: id,
+          brandId: id,
           provider: "google-ads",
           externalAccountId: "1",
           name: "Google",
@@ -84,9 +84,9 @@ describe.runIf(adminUrl)("loadOverview", () => {
     await db?.drop();
   });
 
-  it("reads the client's last month against the month before", async () => {
+  it("reads the brand's last month against the month before", async () => {
     const data = await conn.tenant.withWorkspace(A, (tx) =>
-      loadOverview(tx, client, parseView({ metric: "spend" }), now),
+      loadOverview(tx, brand, parseView({ metric: "spend" }), now),
     );
     expect(data?.days).toEqual({ from: "2026-03-01", to: "2026-03-31" });
     expect(data?.totals.rows[0]?.values.spend).toBe("100.5");
@@ -101,15 +101,15 @@ describe.runIf(adminUrl)("loadOverview", () => {
 
   it("charts the chosen tile, revenue included", async () => {
     const data = await conn.tenant.withWorkspace(A, (tx) =>
-      loadOverview(tx, client, parseView({ metric: "revenue", compare: "none" }), now),
+      loadOverview(tx, brand, parseView({ metric: "revenue", compare: "none" }), now),
     );
     expect(data?.charted).toBe("revenue");
     expect(data?.totals.compare_rows).toBeUndefined();
   });
 
-  it("finds nothing for another workspace's client", async () => {
+  it("finds nothing for another workspace's brand", async () => {
     const data = await conn.tenant.withWorkspace(A, (tx) =>
-      loadOverview(tx, clientB, parseView({}), now),
+      loadOverview(tx, brandB, parseView({}), now),
     );
     expect(data).toBeNull();
   });

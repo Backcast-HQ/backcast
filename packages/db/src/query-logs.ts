@@ -9,7 +9,7 @@ export const QUERY_LOG_DAYS = 30;
 
 export interface QueryLogEntry {
   keyId: string;
-  clientId: string | null;
+  brandId: string | null;
   status: number;
   errorCode: string | null;
   metrics: readonly string[];
@@ -29,7 +29,7 @@ export async function recordQuery(
     workspaceId,
     id: randomUUID(),
     keyId: entry.keyId,
-    clientId: entry.clientId,
+    brandId: entry.brandId,
     status: entry.status,
     errorCode: entry.errorCode,
     metrics: [...entry.metrics],

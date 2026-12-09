@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  canAddClients,
+  canAddBrands,
   CURRENCIES,
   currencyLabel,
   currentZoneName,
-  parseNewClient,
+  parseNewBrand,
   parseNewWorkspace,
   SLUG_PATTERN,
   slugify,
@@ -48,25 +48,25 @@ describe("parseNewWorkspace", () => {
   });
 });
 
-describe("parseNewClient", () => {
+describe("parseNewBrand", () => {
   const good = { name: "Harbour Tea", timeZone: "Europe/London", currency: "gbp" };
 
   it("accepts an IANA zone and an ISO 4217 code", () => {
-    expect(parseNewClient(good)).toEqual({
+    expect(parseNewBrand(good)).toEqual({
       ok: true,
       data: { name: "Harbour Tea", reportingTimeZone: "Europe/London", reportingCurrency: "GBP" },
     });
-    expect(parseNewClient({ ...good, timeZone: "UTC" })).toMatchObject({ ok: true });
+    expect(parseNewBrand({ ...good, timeZone: "UTC" })).toMatchObject({ ok: true });
   });
 
   it("refuses anything else, by field", () => {
-    expect(parseNewClient({ ...good, name: "" })).toMatchObject({ field: "name" });
-    expect(parseNewClient({ ...good, timeZone: "Mars/Olympus" })).toMatchObject({
+    expect(parseNewBrand({ ...good, name: "" })).toMatchObject({ field: "name" });
+    expect(parseNewBrand({ ...good, timeZone: "Mars/Olympus" })).toMatchObject({
       field: "timeZone",
     });
-    expect(parseNewClient({ ...good, timeZone: "" })).toMatchObject({ field: "timeZone" });
-    expect(parseNewClient({ ...good, currency: "XYZ1" })).toMatchObject({ field: "currency" });
-    expect(parseNewClient({ ...good, currency: "ZZZ" })).toMatchObject({ field: "currency" });
+    expect(parseNewBrand({ ...good, timeZone: "" })).toMatchObject({ field: "timeZone" });
+    expect(parseNewBrand({ ...good, currency: "XYZ1" })).toMatchObject({ field: "currency" });
+    expect(parseNewBrand({ ...good, currency: "ZZZ" })).toMatchObject({ field: "currency" });
   });
 });
 
@@ -92,10 +92,10 @@ describe("the lists and labels", () => {
   });
 });
 
-describe("canAddClients", () => {
-  it("lets owners and admins add clients, not members", () => {
-    expect(canAddClients("owner")).toBe(true);
-    expect(canAddClients("admin")).toBe(true);
-    expect(canAddClients("member")).toBe(false);
+describe("canAddBrands", () => {
+  it("lets owners and admins add brands, not members", () => {
+    expect(canAddBrands("owner")).toBe(true);
+    expect(canAddBrands("admin")).toBe(true);
+    expect(canAddBrands("member")).toBe(false);
   });
 });

@@ -2,18 +2,18 @@
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
 import { useActionState } from "react";
-import { changeTargetValue } from "../app/(app)/w/[slug]/c/[clientId]/targets/actions.ts";
+import { changeTargetValue } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
 
 /** A target's new value from a day on. A refused send keeps what was typed. */
 export function TargetValueForm({
   slug,
-  clientId,
+  brandId,
   targetId,
   today,
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   targetId: string;
   today: string;
 }) {
@@ -22,7 +22,7 @@ export function TargetValueForm({
   return (
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="targetId" value={targetId} />
       <div className="grid grid-cols-2 gap-2.5 sm:max-w-md">
         <Field id={id("value")} label="New value">

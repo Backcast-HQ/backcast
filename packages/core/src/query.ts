@@ -26,7 +26,7 @@ const Id = z.guid();
 
 export const QueryRequest = z
   .object({
-    client_id: Id.meta({ description: "The client to report on." }),
+    brand_id: Id.meta({ description: "The brand to report on." }),
     /** Catalog metric keys. Unknown keys are refused. */
     metrics: z
       .array(z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "a metric key"))
@@ -34,9 +34,9 @@ export const QueryRequest = z
       .max(MAX_QUERY_METRICS)
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({ description: "Catalog metric keys, each once. Unknown keys are refused." }),
-    /** Inclusive, in the client's reporting days. */
+    /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
-      description: `The first day, inclusive, in the client's reporting time zone. Not before ${EARLIEST_QUERY_DAY}.`,
+      description: `The first day, inclusive, in the brand's reporting time zone. Not before ${EARLIEST_QUERY_DAY}.`,
     }),
     to: Day.meta({
       description: `The last day, inclusive. A query covers at most ${MAX_QUERY_DAYS} days.`,
@@ -59,7 +59,7 @@ export const QueryRequest = z
     }),
     targets: z.boolean().optional().meta({
       description:
-        "Also return the targets set for these metrics on the client's engagements and efforts that run during these days, with each value in force. A key made for client-facing use only ever receives targets shared with the client.",
+        "Also return the targets set for these metrics on the brand's engagements and efforts that run during these days, with each value in force. A key that sees shared targets only never receives internal ones.",
     }),
   })
   .strict()
@@ -97,9 +97,9 @@ export const QueryWarning = z.discriminatedUnion("code", [
     input: z.string(),
     reason: z.string(),
   }),
-  /** An amount on this day had no rate into the client's currency: values it feeds are null. */
+  /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
-  /** A connection reports days in another zone than the client's. */
+  /** A connection reports days in another zone than the brand's. */
   z.object({
     code: z.literal("time_zone_mismatch"),
     connection_id: Id,
@@ -118,7 +118,7 @@ export const QueryWarning = z.discriminatedUnion("code", [
 ]);
 export type QueryWarning = z.infer<typeof QueryWarning>;
 
-/** A target set on one of the client's engagements or efforts (ADR 0011). */
+/** A target set on one of the brand's engagements or efforts (ADR 0011). */
 export const QueryTarget = z.object({
   id: Id,
   metric: z.string(),
@@ -126,13 +126,13 @@ export const QueryTarget = z.object({
   rule: z.enum(["reach", "stay_above", "stay_below"]),
   /** The span a value applies to: each month, each quarter, or the whole engagement or effort. */
   period: z.enum(["month", "quarter", "whole"]),
-  /** internal: the team's own; client: shared with the client. */
-  visibility: z.enum(["internal", "client"]),
+  /** internal: the team's own; shared: for anyone the team reports to. */
+  visibility: z.enum(["internal", "shared"]),
   primary: z.boolean(),
   engagement_id: Id.nullable(),
   effort_id: Id.nullable(),
-  /** For an engagement's target: whether it reads the whole client or only its efforts. */
-  reads: z.enum(["client", "efforts"]).nullable(),
+  /** For an engagement's target: whether it reads the whole brand or only its efforts. */
+  reads: z.enum(["brand", "efforts"]).nullable(),
   revenue_scope: z.enum(QUERY_REVENUE_SCOPES).nullable(),
   revenue_basis: z.enum(QUERY_REVENUE_BASES).nullable(),
   /** When its engagement or effort runs, if set. */
@@ -156,7 +156,7 @@ export const QueryResponse = z.object({
     currency: z.string().regex(/^[A-Z]{3}$/),
     time_zone: z.string(),
     /**
-     * The last day reported. Earlier than `to` when `to` hasn't finished in the client's zone,
+     * The last day reported. Earlier than `to` when `to` hasn't finished in the brand's zone,
      * and earlier than `from` when nothing in range has.
      */
     complete_through: Day,

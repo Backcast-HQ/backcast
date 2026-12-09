@@ -1,5 +1,5 @@
 // How the Connections page words a connection's state. Pure, so it's tested without a database.
-import type { ClientConnection, MembershipRole, StreamHealth } from "@backcast/db";
+import type { BrandConnection, MembershipRole, StreamHealth } from "@backcast/db";
 import type { BadgeTone } from "@backcast/ui";
 
 /** Owners and admins add and change connections; members only look. Checked again on the server. */
@@ -13,7 +13,7 @@ export function canManageConnections(role: MembershipRole): boolean {
  * that isn't waiting out a failure.
  */
 export function syncBlocked(
-  c: Pick<ClientConnection, "provider" | "enabled" | "logins">,
+  c: Pick<BrandConnection, "provider" | "enabled" | "logins">,
   runs: ReadonlySet<string>,
 ): string | null {
   if (!runs.has(c.provider)) return "Backcast doesn't sync this platform itself.";
@@ -72,7 +72,7 @@ export function streamState(s: StreamHealth): StateWord {
  * working login nothing syncs (ADR 0010), whatever its streams last said.
  */
 export function connectionState(
-  c: Pick<ClientConnection, "enabled" | "logins" | "streams">,
+  c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
 ): StateWord {
   if (!c.enabled) return { label: "Paused", tone: "neutral" };
   if (c.logins.ok === 0 || c.streams.some((s) => s.status === "reauth_required")) {
@@ -88,7 +88,7 @@ export function connectionState(
   return { label: "Syncing", tone: "success" };
 }
 
-/** An instant as a short date and time in the client's zone, such as "Dec 1, 1:00 AM". */
+/** An instant as a short date and time in the brand's zone, such as "Dec 1, 1:00 AM". */
 export function formatInstant(iso: string, timeZone: string, locale?: string): string {
   return new Intl.DateTimeFormat(locale, {
     timeZone,

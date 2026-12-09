@@ -1,13 +1,13 @@
 # Backcast
 
-Backcast is an open source marketing data platform for Shopify brands and the agencies that serve them. It pulls data from the store and every marketing channel, measures each client against targets, and uses AI to build reports and find the stories worth telling clients.
+Backcast is an open source marketing data platform for Shopify brands and the agencies that serve them. It pulls data from the store and every marketing channel, measures each brand against targets, and uses AI to build reports and find the stories worth telling the people you report to.
 
 The full plan is the "Backcast build plan" Claude Doc. This file holds the rules every session in this repo follows. When the two disagree, ask EJ before acting.
 
 ## Editions
 
-- Open source core (this repo, AGPLv3): connectors you run yourself, the Postgres warehouse, metric catalog and custom fields, engagements and targets, the single-client Overview and channel dashboards, the API, MCP server and AI assistant on the user's own model and key. No client limit.
-- PRO (private repo `backcast-cloud`): white-label portal and custom domains, scheduled branded reports with AI narrative, portfolio rollups, client-scoped roles, agency templates. PRO code never lands in this repo. It plugs in through `packages/plugin-api` only.
+- Open source core (this repo, AGPLv3): connectors you run yourself, the Postgres warehouse, metric catalog and custom fields, engagements and targets, the single-brand Overview and channel dashboards, the API, MCP server and AI assistant on the user's own model and key. No brand limit.
+- PRO (private repo `backcast-cloud`): white-label portal and custom domains, scheduled branded reports with AI narrative, portfolio rollups, brand-scoped roles, agency templates. PRO code never lands in this repo. It plugs in through `packages/plugin-api` only.
 - Cloud: hosted at `<workspace>.<domain>` (the domain is backcasthq.com). Includes a model with a usage allowance per plan.
 
 ## Stack
@@ -45,13 +45,13 @@ SDKs (connector SDK, API SDKs) are Apache-2.0, with their own LICENSE file in ea
 
 ## Data model
 
-Workspace > Client > Engagement > Effort, with Targets on Engagements and Efforts. ADR 0012 (accepted) renames Client to **Brand** everywhere and a client-visible target to `shared`; one rename PR will do it. Until then the code says client: don't add new `client` names you don't need. Workspace is the tenant. Every platform campaign, email send and flow with data on a connection in reports becomes an effort after its sync, live and unassigned to an engagement until a team assigns it. Each target is internal or client-visible, and the semantic layer enforces which a reader gets (ADR 0011).
+Workspace > Brand > Engagement > Effort, with Targets on Engagements and Efforts (ADR 0012: a brand is any business reported on, an agency's client or an in-house team's own company). Workspace is the tenant. Every platform campaign, email send and flow with data on a connection in reports becomes an effort after its sync, live and unassigned to an engagement until a team assigns it. Each target is internal or shared (with anyone the team reports to), and the semantic layer enforces which a reader gets (ADR 0011, 0012).
 
 - Every table carries `workspace_id`, and RLS applies everywhere, warehouse included.
 - Warehouse schemas: `raw` (connector output as landed, kept for replay), `wh` (cleaned facts and dimensions), `agg` (rollups dashboards read).
 - Daily grain is canonical. Weeks and months are computed, never stored as the source of truth. The exception is a measure the platform can't sum by day (weekly reach, snapshots): it's stored at the platform's own period and never summed across periods (ADR 0002).
 - Fact tables are partitioned by month. Restatement is delete-and-insert over a trailing window (two months normally, twelve on backfill).
-- Each daily fact keeps its source time zone. Shopify orders are bucketed exactly into the client's reporting time zone.
+- Each daily fact keeps its source time zone. Shopify orders are bucketed exactly into the brand's reporting time zone.
 - Amounts are stored in source currency as exact decimals, never floats, and converted with a daily rate table. Ratios like ROAS are computed after conversion. Shopify uses the shop currency.
 - Derived rates (CTR, CPL, ROAS, AOV) are computed from raw counts, never stored. A ratio is a ratio of sums, never an average of daily ratios.
 - Report complete periods only. No rows means no data, not zero. Filter conversions by type.

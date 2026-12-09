@@ -247,7 +247,7 @@ export interface DiscoveryOptions {
  */
 export async function discoverEfforts(
   tx: ScopedTx,
-  connection: { workspaceId: string; clientId: string; id: string; provider: string },
+  connection: { workspaceId: string; brandId: string; id: string; provider: string },
   options: DiscoveryOptions,
 ): Promise<DiscoveryResult> {
   const linked = await tx
@@ -296,7 +296,7 @@ export async function discoverEfforts(
     await tx.insert(efforts).values({
       workspaceId: connection.workspaceId,
       id,
-      clientId: connection.clientId,
+      brandId: connection.brandId,
       name: o.name.slice(0, 500) || o.externalId,
       channel: o.channel,
       origin: "discovered",
@@ -309,7 +309,7 @@ export async function discoverEfforts(
       .insert(effortLinks)
       .values({
         workspaceId: connection.workspaceId,
-        clientId: connection.clientId,
+        brandId: connection.brandId,
         connectionId: connection.id,
         objectType: o.objectType,
         externalId: o.externalId,

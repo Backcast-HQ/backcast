@@ -1,10 +1,10 @@
 "use server";
 
-import { createClient, createWorkspace, postgresError, SlugTakenError } from "@backcast/db";
+import { createBrand, createWorkspace, postgresError, SlugTakenError } from "@backcast/db";
 import { redirect } from "next/navigation";
 import { getDb } from "../../lib/db.ts";
 import { requireUser } from "../../lib/session.ts";
-import { canAddClients, parseNewClient, parseNewWorkspace } from "../../lib/tenancy-forms.ts";
+import { canAddBrands, parseNewBrand, parseNewWorkspace } from "../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../lib/workspace.ts";
 
 export interface CreateFormState {
@@ -39,10 +39,10 @@ export async function createWorkspaceAction(
 }
 
 /**
- * Adds a client to the workspace at `slug` and opens its Overview. Only owners and admins may:
+ * Adds a brand to the workspace at `slug` and opens its Overview. Only owners and admins may:
  * the role is checked inside the same transaction as the insert.
  */
-export async function addClientAction(
+export async function addBrandAction(
   slug: string,
   _prev: CreateFormState,
   form: FormData,
@@ -53,12 +53,12 @@ export async function addClientAction(
     timeZone: text(form, "timeZone"),
     currency: text(form, "currency"),
   };
-  const parsed = parseNewClient(values);
+  const parsed = parseNewBrand(values);
   if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
-  let clientId: string | null;
+  let brandId: string | null;
   try {
-    clientId = await inWorkspace(ctx, async (tx, role) =>
-      canAddClients(role) ? (await createClient(tx, ctx.workspace.id, parsed.data)).id : null,
+    brandId = await inWorkspace(ctx, async (tx, role) =>
+      canAddBrands(role) ? (await createBrand(tx, ctx.workspace.id, parsed.data)).id : null,
     );
   } catch (error) {
     // The database knows fewer zones than the browser's list, or a different spelling.
@@ -67,8 +67,8 @@ export async function addClientAction(
     const field = pg.message.includes("time_zone") ? "timeZone" : "currency";
     return { error: "Choose another from the list.", field, values };
   }
-  if (!clientId) {
-    return { error: "Only the workspace's owners and admins can add clients.", values };
+  if (!brandId) {
+    return { error: "Only the workspace's owners and admins can add brands.", values };
   }
-  redirect(`/w/${ctx.workspace.slug}/c/${clientId}`);
+  redirect(`/w/${ctx.workspace.slug}/b/${brandId}`);
 }

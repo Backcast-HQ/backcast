@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
   connectionLogins,
   connections,
@@ -33,7 +33,7 @@ describe.runIf(adminUrl)("systemDatabase.dueSyncs", () => {
 
   const addConnection = async (
     ws: string,
-    clientId: string,
+    brandId: string,
     opts: {
       provider?: string;
       enabled?: boolean;
@@ -47,7 +47,7 @@ describe.runIf(adminUrl)("systemDatabase.dueSyncs", () => {
       await tx.insert(connections).values({
         workspaceId: ws,
         id,
-        clientId,
+        brandId,
         provider: opts.provider ?? "google-ads",
         externalAccountId: id,
         name: "c",
@@ -86,22 +86,22 @@ describe.runIf(adminUrl)("systemDatabase.dueSyncs", () => {
     db = await migratedDatabase("backcast_system_due", { jobs: true });
     app = connect(db.appUrl, { max: 2 });
     system = systemDatabase(db.systemUrl);
-    const clientOf: Record<string, string> = {};
+    const brandOf: Record<string, string> = {};
     for (const ws of [A, B]) {
-      clientOf[ws] = randomUUID();
+      brandOf[ws] = randomUUID();
       await app.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "w", slug: `w${ws.slice(0, 8)}` });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: clientOf[ws] as string,
-          name: "client",
+          id: brandOf[ws] as string,
+          name: "brand",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
       });
     }
-    const ca = clientOf[A] as string;
-    const cb = clientOf[B] as string;
+    const ca = brandOf[A] as string;
+    const cb = brandOf[B] as string;
     // A: one never synced, then three synced 3, 2 and 1.5 hours ago.
     a.push(await addConnection(A, ca));
     for (const m of [180, 120, 90]) {

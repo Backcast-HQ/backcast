@@ -1,9 +1,9 @@
-// What a signed-in person can open: their workspaces, and the clients inside one. RLS keeps
+// What a signed-in person can open: their workspaces, and the brands inside one. RLS keeps
 // workspaces apart, but `withWorkspace` trusts the id it's given; these helpers are how the app
 // checks the person is a member before it reads a workspace's data.
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { clients, memberships, workspaces, type MembershipRole } from "./schema/tenancy.ts";
+import { brands, memberships, workspaces, type MembershipRole } from "./schema/tenancy.ts";
 import { postgresError, type ScopedTx, type TenantDatabase } from "./tenant.ts";
 
 export interface MemberWorkspace {
@@ -13,7 +13,7 @@ export interface MemberWorkspace {
   role: MembershipRole;
 }
 
-export interface ClientSummary {
+export interface BrandSummary {
   id: string;
   name: string;
   reportingCurrency: string;
@@ -76,31 +76,31 @@ export async function withMember<T>(
   });
 }
 
-/** The workspace's clients that aren't archived, by name. Run inside withMember. */
-export async function listClients(tx: ScopedTx): Promise<ClientSummary[]> {
+/** The workspace's brands that aren't archived, by name. Run inside withMember. */
+export async function listBrands(tx: ScopedTx): Promise<BrandSummary[]> {
   return tx
     .select({
-      id: clients.id,
-      name: clients.name,
-      reportingCurrency: clients.reportingCurrency,
-      reportingTimeZone: clients.reportingTimeZone,
+      id: brands.id,
+      name: brands.name,
+      reportingCurrency: brands.reportingCurrency,
+      reportingTimeZone: brands.reportingTimeZone,
     })
-    .from(clients)
-    .where(isNull(clients.archivedAt))
-    .orderBy(asc(clients.name), asc(clients.id));
+    .from(brands)
+    .where(isNull(brands.archivedAt))
+    .orderBy(asc(brands.name), asc(brands.id));
 }
 
-/** One client of the workspace, or null if it has none by that id (or it's archived). */
-export async function getClient(tx: ScopedTx, clientId: string): Promise<ClientSummary | null> {
+/** One brand of the workspace, or null if it has none by that id (or it's archived). */
+export async function getBrand(tx: ScopedTx, brandId: string): Promise<BrandSummary | null> {
   const [row] = await tx
     .select({
-      id: clients.id,
-      name: clients.name,
-      reportingCurrency: clients.reportingCurrency,
-      reportingTimeZone: clients.reportingTimeZone,
+      id: brands.id,
+      name: brands.name,
+      reportingCurrency: brands.reportingCurrency,
+      reportingTimeZone: brands.reportingTimeZone,
     })
-    .from(clients)
-    .where(and(eq(clients.id, clientId), isNull(clients.archivedAt)));
+    .from(brands)
+    .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)));
   return row ?? null;
 }
 
@@ -168,7 +168,7 @@ export async function createWorkspace(
   return { id, name: input.name, slug: input.slug, role: "owner" };
 }
 
-export interface NewClient {
+export interface NewBrand {
   name: string;
   /** An IANA time zone name. The workspace sets it; connectors never do. */
   reportingTimeZone: string;
@@ -177,23 +177,23 @@ export interface NewClient {
 }
 
 /**
- * Adds a client to the workspace. Run inside withMember for that workspace; the caller decides
+ * Adds a brand to the workspace. Run inside withMember for that workspace; the caller decides
  * which roles may add one. RLS refuses a workspaceId other than the transaction's own.
  */
-export async function createClient(
+export async function createBrand(
   tx: ScopedTx,
   workspaceId: string,
-  input: NewClient,
-): Promise<ClientSummary> {
+  input: NewBrand,
+): Promise<BrandSummary> {
   const [row] = await tx
-    .insert(clients)
+    .insert(brands)
     .values({ workspaceId, id: randomUUID(), ...input })
     .returning({
-      id: clients.id,
-      name: clients.name,
-      reportingCurrency: clients.reportingCurrency,
-      reportingTimeZone: clients.reportingTimeZone,
+      id: brands.id,
+      name: brands.name,
+      reportingCurrency: brands.reportingCurrency,
+      reportingTimeZone: brands.reportingTimeZone,
     });
-  if (!row) throw new Error("the client was not saved");
+  if (!row) throw new Error("the brand was not saved");
   return row;
 }

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
   adCampaigns,
-  clients,
+  brands,
   connect,
   connections,
   efforts,
@@ -18,7 +18,7 @@ import { discoverAfterSync } from "../src/discover.ts";
 
 const A = randomUUID();
 const B = randomUUID();
-const client = randomUUID();
+const brand = randomUUID();
 const shown = randomUUID();
 const hidden = randomUUID();
 
@@ -31,9 +31,9 @@ describe.runIf(adminUrl)("discoverAfterSync", () => {
     c = connect(db.appUrl, { max: 2 });
     await c.tenant.withWorkspace(A, async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "a", slug: "wd-a" });
-      await tx.insert(clients).values({
+      await tx.insert(brands).values({
         workspaceId: A,
-        id: client,
+        id: brand,
         name: "Store",
         reportingTimeZone: "UTC",
         reportingCurrency: "USD",
@@ -45,7 +45,7 @@ describe.runIf(adminUrl)("discoverAfterSync", () => {
         await tx.insert(connections).values({
           workspaceId: A,
           id,
-          clientId: client,
+          brandId: brand,
           provider: "google-ads",
           externalAccountId: id.slice(0, 8),
           name: "Google",
@@ -95,7 +95,7 @@ describe.runIf(adminUrl)("discoverAfterSync", () => {
       refreshed: 0,
     });
     const rows = await c.tenant.withWorkspace(A, (tx) =>
-      tx.select().from(efforts).where(eq(efforts.clientId, client)),
+      tx.select().from(efforts).where(eq(efforts.brandId, brand)),
     );
     expect(rows.map((r) => [r.name, r.channel])).toEqual([["Brand", "paid_search"]]);
   });

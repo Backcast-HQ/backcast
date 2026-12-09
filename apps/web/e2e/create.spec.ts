@@ -18,7 +18,7 @@ async function createWorkspace(page: Page, name: string, slug: string): Promise<
   await expect(page).toHaveURL(new RegExp(`/w/${slug}$`));
 }
 
-test("someone creates a workspace, then adds its first client", async ({ page }, info) => {
+test("someone creates a workspace, then adds its first brand", async ({ page }, info) => {
   const slug = freshSlug(info, "flow");
   await page.goto("/?all");
   await page.getByRole("link", { name: "Create a workspace" }).click();
@@ -27,21 +27,21 @@ test("someone creates a workspace, then adds its first client", async ({ page },
   await page.getByLabel("Address").fill(slug);
   await page.getByRole("button", { name: "Create workspace" }).click();
 
-  // The new, empty workspace: its creator owns it, so they may add a client.
+  // The new, empty workspace: its creator owns it, so they may add a brand.
   await expect(page).toHaveURL(new RegExp(`/w/${slug}$`));
-  await expect(page.getByText("No clients yet")).toBeVisible();
-  await page.getByRole("link", { name: "Add a client" }).click();
-  await page.getByLabel("Client name").fill("Harbour Tea");
+  await expect(page.getByText("No brands yet")).toBeVisible();
+  await page.getByRole("link", { name: "Add a brand" }).click();
+  await page.getByLabel("Brand name").fill("Harbour Tea");
   await page.getByLabel("Reporting time zone").selectOption("Europe/London");
   await page.getByLabel("Reporting currency").selectOption("GBP");
-  await page.getByRole("button", { name: "Add client" }).click();
+  await page.getByRole("button", { name: "Add brand" }).click();
 
   // Its Overview, in the zone and currency chosen, with no data yet.
-  await expect(page).toHaveURL(new RegExp(`/w/${slug}/c/[0-9a-f-]{36}$`));
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Harbour Tea");
   await expect(page.getByText("GBP · Europe/London")).toBeVisible();
   await page.goto(`/w/${slug}`);
-  await expect(page.getByRole("list", { name: "Clients" })).toContainText("Harbour Tea");
+  await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbour Tea");
 });
 
 test("a slug already in use is refused, and what was typed stays", async ({ page }) => {
@@ -55,17 +55,17 @@ test("a slug already in use is refused, and what was typed stays", async ({ page
   await expect(page.getByLabel("Workspace name")).not.toHaveAttribute("aria-invalid", "true");
 });
 
-test("a member can't add clients", async ({ page }, info) => {
+test("a member can't add brands", async ({ page }, info) => {
   const slug = await makeMemberWorkspace(`member-${info.project.name}-${Date.now().toString(36)}`);
   test.skip(!slug, "needs DATABASE_SYSTEM_URL to make a workspace the user is only a member of");
   await page.goto(`/w/${slug}`);
-  await expect(page.getByText("No clients yet")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Add a client" })).toHaveCount(0);
-  await page.goto(`/w/${slug}/clients/new`);
+  await expect(page.getByText("No brands yet")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add a brand" })).toHaveCount(0);
+  await page.goto(`/w/${slug}/brands/new`);
   await expect(
-    page.getByText("Only the workspace's owners and admins can add clients."),
+    page.getByText("Only the workspace's owners and admins can add brands."),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add client" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add brand" })).toHaveCount(0);
 });
 
 test("the workspace switcher leads on to creating another", async ({ page }, info) => {
@@ -94,12 +94,12 @@ for (const theme of ["light", "dark"] as const) {
 
     const slug = freshSlug(info, theme);
     await createWorkspace(page, "Northwind Agency", slug);
-    await expect(page.getByText("No clients yet")).toBeVisible();
+    await expect(page.getByText("No brands yet")).toBeVisible();
     await expectAccessible(page);
-    await screenshot(page, info, `clients-empty-${theme}`);
-    await page.goto(`/w/${slug}/clients/new`);
-    await expect(page.getByRole("heading", { level: 1, name: "Add a client" })).toBeVisible();
+    await screenshot(page, info, `brands-empty-${theme}`);
+    await page.goto(`/w/${slug}/brands/new`);
+    await expect(page.getByRole("heading", { level: 1, name: "Add a brand" })).toBeVisible();
     await expectAccessible(page);
-    await screenshot(page, info, `client-new-${theme}`);
+    await screenshot(page, info, `brand-new-${theme}`);
   });
 }

@@ -3,7 +3,7 @@
   "info": {
     "title": "Backcast API",
     "version": "1.0.0",
-    "description": "Catalog metrics for a client, from Backcast's warehouse. `/v1` only gets additive changes.",
+    "description": "Catalog metrics for a brand, from Backcast's warehouse. `/v1` only gets additive changes.",
     "license": { "name": "AGPL-3.0-only", "identifier": "AGPL-3.0-only" }
   },
   "servers": [{ "url": "/", "description": "Your Backcast host" }],
@@ -12,7 +12,7 @@
     "/v1/query": {
       "post": {
         "operationId": "query",
-        "summary": "Query metrics for one client",
+        "summary": "Query metrics for one brand",
         "requestBody": {
           "required": true,
           "content": {
@@ -33,19 +33,19 @@
             }
           },
           "401": {
-            "description": "No key, or the key is unknown, revoked, or its client is archived.",
+            "description": "No key, or the key is unknown, revoked, or its brand is archived.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
             }
           },
           "403": {
-            "description": "A client-scoped key named another client.",
+            "description": "A brand-scoped key named another brand.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
             }
           },
           "404": {
-            "description": "The client isn't in the key's workspace.",
+            "description": "The brand isn't in the key's workspace.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
             }
@@ -84,11 +84,11 @@
       "QueryRequest": {
         "type": "object",
         "properties": {
-          "client_id": {
+          "brand_id": {
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
-            "description": "The client to report on."
+            "description": "The brand to report on."
           },
           "metrics": {
             "minItems": 1,
@@ -102,7 +102,7 @@
             "type": "string",
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-            "description": "The first day, inclusive, in the client's reporting time zone. Not before 2000-01-01."
+            "description": "The first day, inclusive, in the brand's reporting time zone. Not before 2000-01-01."
           },
           "to": {
             "type": "string",
@@ -131,11 +131,11 @@
             "enum": ["previous_period", "previous_year"]
           },
           "targets": {
-            "description": "Also return the targets set for these metrics on the client's engagements and efforts that run during these days, with each value in force. A key made for client-facing use only ever receives targets shared with the client.",
+            "description": "Also return the targets set for these metrics on the brand's engagements and efforts that run during these days, with each value in force. A key that sees shared targets only never receives internal ones.",
             "type": "boolean"
           }
         },
-        "required": ["client_id", "metrics", "from", "to", "granularity"],
+        "required": ["brand_id", "metrics", "from", "to", "granularity"],
         "additionalProperties": false,
         "description": "Also refused: `from` after `to`, `from` before 2000-01-01, and more than 1096 days."
       },
@@ -156,7 +156,7 @@
                 "metric": { "type": "string" },
                 "rule": { "type": "string", "enum": ["reach", "stay_above", "stay_below"] },
                 "period": { "type": "string", "enum": ["month", "quarter", "whole"] },
-                "visibility": { "type": "string", "enum": ["internal", "client"] },
+                "visibility": { "type": "string", "enum": ["internal", "shared"] },
                 "primary": { "type": "boolean" },
                 "engagement_id": {
                   "anyOf": [
@@ -179,7 +179,7 @@
                   ]
                 },
                 "reads": {
-                  "anyOf": [{ "type": "string", "enum": ["client", "efforts"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["brand", "efforts"] }, { "type": "null" }]
                 },
                 "revenue_scope": {
                   "anyOf": [

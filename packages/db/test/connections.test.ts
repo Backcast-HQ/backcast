@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
   connections,
   postgresError,
@@ -17,8 +17,8 @@ import { adminUrl, migratedDatabase } from "./support.ts";
 
 const A = randomUUID();
 const B = randomUUID();
-const clientA = randomUUID();
-const clientB = randomUUID();
+const brandA = randomUUID();
+const brandB = randomUUID();
 const connA = randomUUID();
 const connB = randomUUID();
 
@@ -31,10 +31,10 @@ async function failure(promise: Promise<unknown>) {
   );
 }
 
-const connection = (workspaceId: string, clientId: string, id = randomUUID()) => ({
+const connection = (workspaceId: string, brandId: string, id = randomUUID()) => ({
   workspaceId,
   id,
-  clientId,
+  brandId,
   provider: "shopify",
   externalAccountId: `${id}.myshopify.com`,
   name: "Store",
@@ -55,20 +55,20 @@ describe.runIf(adminUrl)("connections, credentials and sync state", () => {
     conn = connect(db.appUrl, { max: 4 });
     raw = new pg.Client({ connectionString: db.appUrl });
     await raw.connect();
-    for (const [ws, slug, client, c] of [
-      [A, "alpha", clientA, connA],
-      [B, "bravo", clientB, connB],
+    for (const [ws, slug, brand, c] of [
+      [A, "alpha", brandA, connA],
+      [B, "bravo", brandB, connB],
     ] as const) {
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: `${slug} store`,
           reportingTimeZone: "America/New_York",
           reportingCurrency: "USD",
         });
-        await tx.insert(connections).values(connection(ws, client, c));
+        await tx.insert(connections).values(connection(ws, brand, c));
         await tx
           .insert(syncState)
           .values({ workspaceId: ws, connectionId: c, stream: "orders", cursor: "abc" });
@@ -95,11 +95,11 @@ describe.runIf(adminUrl)("connections, credentials and sync state", () => {
 
   it("rejects writes into another workspace, or pointing at another workspace's rows", async () => {
     // Another workspace's id: RLS refuses the row.
-    expect((await asA((tx) => tx.insert(connections).values(connection(B, clientB))))?.code).toBe(
+    expect((await asA((tx) => tx.insert(connections).values(connection(B, brandB))))?.code).toBe(
       "42501",
     );
-    // Own workspace id, but B's client or connection: the composite foreign key refuses it.
-    expect((await asA((tx) => tx.insert(connections).values(connection(A, clientB))))?.code).toBe(
+    // Own workspace id, but B's brand or connection: the composite foreign key refuses it.
+    expect((await asA((tx) => tx.insert(connections).values(connection(A, brandB))))?.code).toBe(
       "23503",
     );
     const pointsAtB = await asA((tx) =>
@@ -146,7 +146,7 @@ describe.runIf(adminUrl)("connections, credentials and sync state", () => {
 
   it("checks currency, zone, provider and stream names", async () => {
     const insert = (over: Record<string, unknown>) =>
-      asA((tx) => tx.insert(connections).values({ ...connection(A, clientA), ...over }));
+      asA((tx) => tx.insert(connections).values({ ...connection(A, brandA), ...over }));
     for (const bad of [
       { accountCurrency: "usd" },
       { accountTimeZone: "" },
@@ -167,29 +167,29 @@ describe.runIf(adminUrl)("connections, credentials and sync state", () => {
     expect(badStream?.code).toBe("23514");
   });
 
-  it("allows one connection per account per client", async () => {
+  it("allows one connection per account per brand", async () => {
     const dup = await asA((tx) =>
       tx
         .insert(connections)
-        .values({ ...connection(A, clientA), externalAccountId: `${connA}.myshopify.com` }),
+        .values({ ...connection(A, brandA), externalAccountId: `${connA}.myshopify.com` }),
     );
     expect(dup?.code).toBe("23505");
   });
 
-  it("removes a client's connections and sync state with the client", async () => {
-    const clientId = randomUUID();
+  it("removes a brand's connections and sync state with the brand", async () => {
+    const brandId = randomUUID();
     const id = randomUUID();
     await conn.tenant.withWorkspace(A, async (tx) => {
-      await tx.insert(clients).values({
+      await tx.insert(brands).values({
         workspaceId: A,
-        id: clientId,
+        id: brandId,
         name: "Gone soon",
         reportingTimeZone: "UTC",
         reportingCurrency: "EUR",
       });
-      await tx.insert(connections).values(connection(A, clientId, id));
+      await tx.insert(connections).values(connection(A, brandId, id));
       await tx.insert(syncState).values({ workspaceId: A, connectionId: id, stream: "orders" });
-      await tx.delete(clients).where(eq(clients.id, clientId));
+      await tx.delete(brands).where(eq(brands.id, brandId));
       expect(await tx.select().from(syncState).where(eq(syncState.connectionId, id))).toEqual([]);
     });
   });

@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import {
   addEngagement,
   editEngagement,
-} from "../app/(app)/w/[slug]/c/[clientId]/engagements/actions.ts";
+} from "../app/(app)/w/[slug]/b/[brandId]/engagements/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
 
 /**
@@ -14,11 +14,11 @@ import type { GoalFormState } from "../lib/goal-change.ts";
  */
 export function EngagementForm({
   slug,
-  clientId,
+  brandId,
   engagement,
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   /** Without one, the form makes a new engagement. */
   engagement?: { id: string; name: string; startsOn: string | null; endsOn: string | null };
 }) {
@@ -37,7 +37,7 @@ export function EngagementForm({
   return (
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="brandId" value={brandId} />
       {engagement ? <input type="hidden" name="engagementId" value={engagement.id} /> : null}
       <Field id={id("name")} label="Name">
         <Input

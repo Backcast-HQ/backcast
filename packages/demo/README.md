@@ -33,7 +33,7 @@ you change the generator on purpose, update the hash in the same PR.
 
 ## Loading it
 
-`loadDemo(db)` creates the demo workspace (slug `demo`) with one client and a connection per
+`loadDemo(db)` creates the demo workspace (slug `demo`) with one brand and a connection per
 provider, then loads the year through the same path as a real sync. Each stream lands in `raw` by
 month window (Shopify by batch of orders), then loads into `wh` through the stream's mapping. It is
 idempotent: ids are fixed and every load is delete-and-insert, so running it again leaves the same

@@ -3,7 +3,7 @@
 import { Alert, Button, Field, Input } from "@backcast/ui";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createKey, type NewKeyState } from "../app/(app)/w/[slug]/settings/api-keys/actions.ts";
-import { ALL_CLIENTS } from "../lib/api-key-forms.ts";
+import { ALL_BRANDS } from "../lib/api-key-forms.ts";
 
 const SELECT =
   "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
@@ -15,10 +15,10 @@ const SELECT =
  */
 export function ApiKeyForm({
   slug,
-  clients,
+  brands,
 }: {
   slug: string;
-  clients: readonly { id: string; name: string }[];
+  brands: readonly { id: string; name: string }[];
 }) {
   const [state, action, pending] = useActionState<NewKeyState, FormData>(createKey, {});
   // Each answer starts the fields afresh (React resets the form after an action anyway).
@@ -36,7 +36,7 @@ export function ApiKeyForm({
       <KeyFields
         key={`form-${round}`}
         slug={slug}
-        clients={clients}
+        brands={brands}
         state={state}
         action={action}
         pending={pending}
@@ -47,24 +47,24 @@ export function ApiKeyForm({
 
 function KeyFields({
   slug,
-  clients,
+  brands,
   state,
   action,
   pending,
 }: {
   slug: string;
-  clients: readonly { id: string; name: string }[];
+  brands: readonly { id: string; name: string }[];
   state: NewKeyState;
   action: (form: FormData) => void;
   pending: boolean;
 }) {
-  // After an error, start from what was picked. A client no longer on offer starts at no choice,
-  // never at "All clients", so a retry can't quietly widen the key.
+  // After an error, start from what was picked. A brand no longer on offer starts at no choice,
+  // never at "All brands", so a retry can't quietly widen the key.
   const [scope, setScope] = useState<string>(() => {
-    if (state.scope === undefined || state.scope === ALL_CLIENTS) return ALL_CLIENTS;
-    return clients.some((c) => c.id === state.scope) ? state.scope : "";
+    if (state.scope === undefined || state.scope === ALL_BRANDS) return ALL_BRANDS;
+    return brands.some((c) => c.id === state.scope) ? state.scope : "";
   });
-  const [visibility, setVisibility] = useState<"client" | "internal">(state.visibility ?? "client");
+  const [visibility, setVisibility] = useState<"shared" | "internal">(state.visibility ?? "shared");
   const invalid = (field: NewKeyState["field"]) =>
     state.field === field
       ? { "aria-invalid": true as const, "aria-describedby": "key-form-error" }
@@ -89,11 +89,7 @@ function KeyFields({
           {...invalid("name")}
         />
       </Field>
-      <Field
-        id="key-scope"
-        label="Can read"
-        help="A key for one client can query only that client."
-      >
+      <Field id="key-scope" label="Can read" help="A key for one brand can query only that brand.">
         <select
           id="key-scope"
           name="scope"
@@ -109,23 +105,23 @@ function KeyFields({
               Pick what it can read
             </option>
           ) : null}
-          <option value={ALL_CLIENTS}>All clients</option>
-          {clients.map((c) => (
+          <option value={ALL_BRANDS}>All brands</option>
+          {brands.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
       </Field>
-      {scope === ALL_CLIENTS ? (
+      {scope === ALL_BRANDS ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1.5 text-[13px] font-medium">Targets it sees</legend>
           <Choice
-            value="client"
-            checked={visibility === "client"}
+            value="shared"
+            checked={visibility === "shared"}
             onPick={setVisibility}
-            label="Shared with the client"
-            help="Only the targets agreed with the client. Safe for anything a client sees."
+            label="Shared targets only"
+            help="Only targets marked Shared. Safe for anything people outside your team see."
           />
           <Choice
             value="internal"
@@ -137,14 +133,12 @@ function KeyFields({
           {visibility === "internal" ? (
             <Alert tone="warning" id="key-internal-warning">
               <strong className="font-semibold">This key returns internal targets.</strong> Never
-              use it in a dashboard, report or tool a client can see.
+              use it in a dashboard, report or tool people outside your team can see.
             </Alert>
           ) : null}
         </fieldset>
       ) : scope ? (
-        <p className="text-xs text-muted">
-          A key for one client only sees targets shared with the client.
-        </p>
+        <p className="text-xs text-muted">A key for one brand only sees shared targets.</p>
       ) : null}
       <div>
         <Button type="submit" disabled={pending} className="w-full sm:w-auto">
@@ -162,9 +156,9 @@ function Choice({
   label,
   help,
 }: {
-  value: "client" | "internal";
+  value: "shared" | "internal";
   checked: boolean;
-  onPick: (v: "client" | "internal") => void;
+  onPick: (v: "shared" | "internal") => void;
   label: string;
   help: string;
 }) {

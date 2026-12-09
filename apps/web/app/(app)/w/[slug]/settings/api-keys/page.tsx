@@ -20,7 +20,7 @@ export default async function ApiKeysPage({ params }: PageProps<"/w/[slug]/setti
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  const { keys, clients, role } = await inWorkspace(ctx, async (tx, role) => ({
+  const { keys, brands, role } = await inWorkspace(ctx, async (tx, role) => ({
     ...(await loadApiKeys(tx, ctx.workspace.id)),
     role,
   }));
@@ -42,7 +42,7 @@ export default async function ApiKeysPage({ params }: PageProps<"/w/[slug]/setti
       {editable ? (
         <Card className="flex flex-col gap-4">
           <h2 className="text-base font-semibold">Make a key</h2>
-          <ApiKeyForm slug={ctx.workspace.slug} clients={clients} />
+          <ApiKeyForm slug={ctx.workspace.slug} brands={brands} />
         </Card>
       ) : (
         <p className="text-sm text-text-2">Only owners and admins can make or revoke keys.</p>
@@ -84,7 +84,7 @@ function KeyCard({
   const id = `key-${k.keyId}`;
   const facts: [string, string][] = [
     ["Can read", k.scope],
-    ["Targets", k.internal ? "Internal too" : "Shared with the client"],
+    ["Targets", k.internal ? "Internal too" : "Shared only"],
     ["Made", formatKeyTime(k.createdAt, locale)],
     ["Last used", k.lastUsedAt ? formatKeyTime(k.lastUsedAt, locale) : "Never"],
   ];

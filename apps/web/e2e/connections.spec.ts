@@ -7,11 +7,11 @@ import {
 } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// The demo client's connections: the six accounts the demo loaded, with streams synced but no login
+// The demo brand's connections: the six accounts the demo loaded, with streams synced but no login
 // (the demo never calls a platform), so each says it needs one, plus two fixture connections the
 // switch test changes.
-const CLIENT = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
-const OVERVIEW = `/w/demo/c/${CLIENT}`;
+const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
+const OVERVIEW = `/w/demo/b/${BRAND}`;
 const CONNECTIONS = `${OVERVIEW}/connections`;
 
 test.beforeAll(async ({ request }) => {
@@ -23,7 +23,7 @@ test.afterAll(async () => {
   await resetFixtureConnections();
 });
 
-test("the Overview links to the client's connections", async ({ page }) => {
+test("the Overview links to the brand's connections", async ({ page }) => {
   await page.goto(OVERVIEW);
   await page.getByRole("link", { name: "Connections" }).click();
   await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
@@ -94,7 +94,7 @@ test("an admin queues a sync of a connection the worker would sync", async ({ pa
   }
 });
 
-test("a client that isn't in the workspace has no connections page", async ({ page }) => {
-  const missing = await page.goto("/w/demo/c/8d1c3f0e-5a7b-4c2d-9e6f-000000000000/connections");
+test("a brand that isn't in the workspace has no connections page", async ({ page }) => {
+  const missing = await page.goto("/w/demo/b/8d1c3f0e-5a7b-4c2d-9e6f-000000000000/connections");
   expect(missing?.status()).toBe(404);
 });

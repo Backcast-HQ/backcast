@@ -1,6 +1,6 @@
 ---
 title: Freshness
-description: How Backcast decides whether a client's data is up to date.
+description: How Backcast decides whether a brand's data is up to date.
 ---
 
 Every stream of every connection records two facts after each sync: when the last successful sync
@@ -14,5 +14,5 @@ own time zone, minus the platform's usual reporting delay.
 | `stale`        | Last success 72 hours ago or more, or three or more days behind |
 | `never_synced` | No successful sync yet                                          |
 
-A client is as fresh as its worst stream, and its reports are complete through the oldest day any
+A brand is as fresh as its worst stream, and its reports are complete through the oldest day any
 stream covers. That way a report never quietly mixes today's ad spend with last week's revenue.

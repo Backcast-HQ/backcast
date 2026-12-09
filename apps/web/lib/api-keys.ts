@@ -4,16 +4,16 @@
 // stored.
 import {
   createApiKey,
-  getClient,
+  getBrand,
   listApiKeys,
-  listClients,
+  listBrands,
   revokeApiKey,
   type ApiKeySummary,
-  type ClientSummary,
+  type BrandSummary,
   type MembershipRole,
   type ScopedTx,
 } from "@backcast/db";
-import { ALL_CLIENTS, canManageApiKeys, type KeyField, type NewKeyInput } from "./api-key-forms.ts";
+import { ALL_BRANDS, canManageApiKeys, type KeyField, type NewKeyInput } from "./api-key-forms.ts";
 
 export type MakeKeyResult =
   { ok: true; name: string; token: string } | { ok: false; field?: KeyField; error: string };
@@ -21,11 +21,11 @@ export type MakeKeyResult =
 export interface ApiKeyRow {
   keyId: string;
   name: string;
-  /** "All clients", the client's name, or "An archived client". */
+  /** "All brands", the brand's name, or "An archived brand". */
   scope: string;
   /** Whether its queries also return internal targets. */
   internal: boolean;
-  /** Scoped to a client that's been archived: the key no longer works, though not revoked. */
+  /** Scoped to a brand that's been archived: the key no longer works, though not revoked. */
   stopped: boolean;
   createdAt: Date;
   lastUsedAt: Date | null;
@@ -33,35 +33,35 @@ export interface ApiKeyRow {
 }
 
 /**
- * The keys as the page shows them. A key scoped to an archived client has stopped working, and the
- * client isn't in the list any more, so it says so instead of naming it.
+ * The keys as the page shows them. A key scoped to an archived brand has stopped working, and the
+ * brand isn't in the list any more, so it says so instead of naming it.
  */
-export function describeKeys(keys: ApiKeySummary[], clients: ClientSummary[]): ApiKeyRow[] {
-  const names = new Map(clients.map((c) => [c.id, c.name]));
+export function describeKeys(keys: ApiKeySummary[], brands: BrandSummary[]): ApiKeyRow[] {
+  const names = new Map(brands.map((c) => [c.id, c.name]));
   return keys.map((k) => ({
     keyId: k.keyId,
     name: k.name,
-    scope: k.clientId === null ? "All clients" : (names.get(k.clientId) ?? "An archived client"),
+    scope: k.brandId === null ? "All brands" : (names.get(k.brandId) ?? "An archived brand"),
     internal: k.targetVisibility === "internal",
-    stopped: k.clientId !== null && !names.has(k.clientId),
+    stopped: k.brandId !== null && !names.has(k.brandId),
     createdAt: k.createdAt,
     lastUsedAt: k.lastUsedAt,
     revokedAt: k.revokedAt,
   }));
 }
 
-/** What the settings page reads: the keys, and the clients a new key can be scoped to. */
+/** What the settings page reads: the keys, and the brands a new key can be scoped to. */
 export async function loadApiKeys(
   tx: ScopedTx,
   workspaceId: string,
-): Promise<{ keys: ApiKeyRow[]; clients: ClientSummary[] }> {
-  const clients = await listClients(tx);
-  return { keys: describeKeys(await listApiKeys(tx, workspaceId), clients), clients };
+): Promise<{ keys: ApiKeyRow[]; brands: BrandSummary[] }> {
+  const brands = await listBrands(tx);
+  return { keys: describeKeys(await listApiKeys(tx, workspaceId), brands), brands };
 }
 
 /**
- * Makes a key for an owner or admin. A key for one client only ever sees targets shared with the
- * client (ADR 0011), so asking for internal targets on one is refused, not quietly narrowed.
+ * Makes a key for an owner or admin. A key for one brand only ever sees targets shared with the
+ * brand (ADR 0011), so asking for internal targets on one is refused, not quietly narrowed.
  */
 export async function makeApiKey(
   tx: ScopedTx,
@@ -71,24 +71,23 @@ export async function makeApiKey(
   if (!canManageApiKeys(who.role)) {
     return { ok: false, error: "Only owners and admins can make API keys." };
   }
-  let clientId: string | null = null;
-  if (input.scope !== ALL_CLIENTS) {
+  let brandId: string | null = null;
+  if (input.scope !== ALL_BRANDS) {
     if (input.visibility === "internal") {
       return {
         ok: false,
         field: "visibility",
-        error: "A key for one client only sees targets shared with the client.",
+        error: "A key for one brand only sees shared targets.",
       };
     }
-    // RLS hides other workspaces' clients, and archived ones can't be queried.
-    const client = await getClient(tx, input.scope);
-    if (!client)
-      return { ok: false, field: "scope", error: "That client isn't in this workspace." };
-    clientId = client.id;
+    // RLS hides other workspaces' brands, and archived ones can't be queried.
+    const brand = await getBrand(tx, input.scope);
+    if (!brand) return { ok: false, field: "scope", error: "That brand isn't in this workspace." };
+    brandId = brand.id;
   }
   const { token } = await createApiKey(tx, who.workspaceId, {
     name: input.name,
-    clientId,
+    brandId,
     createdBy: who.userId,
     targetVisibility: input.visibility,
   });

@@ -10,7 +10,7 @@ import {
 } from "@backcast/core";
 import {
   adCampaignDaily,
-  clients,
+  brands,
   connect,
   connections,
   shopifySales,
@@ -64,7 +64,7 @@ describe("comparePeriods", () => {
 
 describe("QueryRequest", () => {
   const ok = {
-    client_id: randomUUID(),
+    brand_id: randomUUID(),
     metrics: ["spend"],
     from: "2026-03-01",
     to: "2026-03-31",
@@ -73,7 +73,7 @@ describe("QueryRequest", () => {
 
   it("takes the documented request, and any id Postgres stores", () => {
     expect(QueryRequest.parse({ ...ok, compare: "previous_year" })).toMatchObject(ok);
-    const seeded = { ...ok, client_id: "00000000-0000-0000-0000-000000000001" };
+    const seeded = { ...ok, brand_id: "00000000-0000-0000-0000-000000000001" };
     expect(QueryRequest.safeParse(seeded).success).toBe(true);
   });
 
@@ -89,7 +89,7 @@ describe("QueryRequest", () => {
       { ...ok, metrics: ["spend", "spend"] },
       { ...ok, from: "1999-12-31" },
       { ...ok, from: "2020-01-01", to: "2026-01-01" },
-      { ...ok, client_id: "not-an-id" },
+      { ...ok, brand_id: "not-an-id" },
     ]) {
       expect(QueryRequest.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
@@ -99,8 +99,8 @@ describe("QueryRequest", () => {
 describe.runIf(adminUrl)("runQuery", () => {
   const A = randomUUID();
   const B = randomUUID();
-  const client = randomUUID();
-  const clientB = randomUUID();
+  const brand = randomUUID();
+  const brandB = randomUUID();
   const google = randomUUID();
   const shop = randomUUID();
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -111,7 +111,7 @@ describe.runIf(adminUrl)("runQuery", () => {
       runQuery(
         tx,
         QueryRequest.parse({
-          client_id: client,
+          brand_id: brand,
           metrics: ["spend", "ctr"],
           from: "2026-03-01",
           to: "2026-03-31",
@@ -140,17 +140,17 @@ describe.runIf(adminUrl)("runQuery", () => {
     });
     await c.tenant.withWorkspace(A, async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "a", slug: "a" });
-      await tx.insert(clients).values({
+      await tx.insert(brands).values({
         workspaceId: A,
-        id: client,
-        name: "client",
+        id: brand,
+        name: "brand",
         reportingTimeZone: "UTC",
         reportingCurrency: "USD",
       });
       await tx.insert(connections).values({
         workspaceId: A,
         id: google,
-        clientId: client,
+        brandId: brand,
         provider: "google-ads",
         externalAccountId: "1",
         name: "Google",
@@ -158,7 +158,7 @@ describe.runIf(adminUrl)("runQuery", () => {
       await tx.insert(connections).values({
         workspaceId: A,
         id: shop,
-        clientId: client,
+        brandId: brand,
         provider: "shopify",
         externalAccountId: "shop",
         name: "Shop",
@@ -198,10 +198,10 @@ describe.runIf(adminUrl)("runQuery", () => {
     });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "b", slug: "b" });
-      await tx.insert(clients).values({
+      await tx.insert(brands).values({
         workspaceId: B,
-        id: clientB,
-        name: "client",
+        id: brandB,
+        name: "brand",
         reportingTimeZone: "UTC",
         reportingCurrency: "USD",
       });
@@ -255,13 +255,13 @@ describe.runIf(adminUrl)("runQuery", () => {
     }
   });
 
-  it("never answers for another workspace's client", async () => {
+  it("never answers for another workspace's brand", async () => {
     await expect(
       c.tenant.withWorkspace(B, (tx) =>
         runQuery(
           tx,
           QueryRequest.parse({
-            client_id: client,
+            brand_id: brand,
             metrics: ["spend"],
             from: "2026-03-01",
             to: "2026-03-31",
@@ -272,12 +272,12 @@ describe.runIf(adminUrl)("runQuery", () => {
         ),
       ),
     ).rejects.toThrow(/not found/);
-    // B's own client, with no data of its own, sees none of A's.
+    // B's own brand, with no data of its own, sees none of A's.
     const res = await c.tenant.withWorkspace(B, (tx) =>
       runQuery(
         tx,
         QueryRequest.parse({
-          client_id: clientB,
+          brand_id: brandB,
           metrics: ["spend"],
           from: "2026-03-01",
           to: "2026-03-31",

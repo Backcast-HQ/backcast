@@ -1,4 +1,4 @@
-// Stale-data checks. A client's dashboards are only as current as its slowest stream, so each
+// Stale-data checks. A brand's dashboards are only as current as its slowest stream, so each
 // stream is judged on two things: how long since its last successful sync, and how far the days
 // that sync covered fall short of the newest complete day the source can have.
 //
@@ -46,7 +46,7 @@ export interface StreamFreshness {
   hoursSinceSuccess: number | null;
 }
 
-export interface ClientFreshness {
+export interface BrandFreshness {
   /** The worst stream status. */
   status: FreshnessStatus;
   /** Reports are complete through this day: the oldest coverage across streams. */
@@ -93,12 +93,12 @@ export function streamFreshness(
   };
 }
 
-/** Freshness for one client across all its streams. A client with no streams is never synced. */
-export function clientFreshness(
+/** Freshness for one brand across all its streams. A brand with no streams is never synced. */
+export function brandFreshness(
   streams: readonly StreamFreshnessInput[],
   now: Date,
   policy: FreshnessPolicy = DEFAULT_FRESHNESS_POLICY,
-): ClientFreshness {
+): BrandFreshness {
   const results = streams
     .map((s) => streamFreshness(s, now, policy))
     .sort((a, b) => RANK[b.status] - RANK[a.status] || a.stream.localeCompare(b.stream));

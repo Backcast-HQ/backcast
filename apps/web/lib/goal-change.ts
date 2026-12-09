@@ -1,5 +1,5 @@
 import "server-only";
-import { getClient, type ScopedTx } from "@backcast/db";
+import { getBrand, type ScopedTx } from "@backcast/db";
 import { GoalNotFoundError, GoalRuleError } from "@backcast/goals";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
@@ -15,13 +15,13 @@ export interface GoalFormState {
 }
 
 /**
- * Runs one change to a client's goals, from a server action. A server action can be called
+ * Runs one change to a brand's goals, from a server action. A server action can be called
  * directly, so the role is checked here, in the same transaction as the change, on every call. The
- * client must be the workspace's. A rule the change breaks comes back as the form's error, after
+ * brand must be the workspace's. A rule the change breaks comes back as the form's error, after
  * the transaction has rolled back, so a refused change leaves nothing behind.
  */
 export async function changeGoals(
-  target: { slug: string; clientId: string },
+  target: { slug: string; brandId: string },
   change: (tx: ScopedTx, ctx: WorkspaceContext) => Promise<string>,
 ): Promise<GoalFormState> {
   const ctx = await requireWorkspace(target.slug);
@@ -29,7 +29,7 @@ export async function changeGoals(
   try {
     const outcome = await inWorkspace(ctx, async (tx, role) => {
       if (!canManageGoals(role)) return { forbidden: true } as const;
-      if (!(await getClient(tx, target.clientId))) return { missing: true } as const;
+      if (!(await getBrand(tx, target.brandId))) return { missing: true } as const;
       return { done: await change(tx, ctx) };
     });
     if ("forbidden" in outcome) return { error: "Only owners and admins can change goals." };
@@ -42,6 +42,6 @@ export async function changeGoals(
     }
     throw error;
   }
-  revalidatePath(`/w/${target.slug}/c/${target.clientId}`, "layout");
+  revalidatePath(`/w/${target.slug}/b/${target.brandId}`, "layout");
   return { done };
 }

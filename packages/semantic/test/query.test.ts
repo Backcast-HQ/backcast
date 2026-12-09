@@ -1,9 +1,9 @@
-// queryMetrics against a real database: picking a client's rows, FX per day, ratios of sums,
+// queryMetrics against a real database: picking a brand's rows, FX per day, ratios of sums,
 // zero versus no data, warnings, and tenant isolation.
 import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
-  clients,
+  brands,
   connect,
   connections,
   syncState,
@@ -24,9 +24,9 @@ import { queryMetrics, QueryError, type MetricQuery } from "../src/index.ts";
 
 const A = randomUUID();
 const B = randomUUID();
-const client = randomUUID(); // USD, New York
-const gbpClient = randomUUID(); // GBP, London
-const otherClient = randomUUID(); // in workspace B
+const brand = randomUUID(); // USD, New York
+const gbpBrand = randomUUID(); // GBP, London
+const otherBrand = randomUUID(); // in workspace B
 const conn = {
   google: randomUUID(),
   meta: randomUUID(),
@@ -101,7 +101,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
   const query = (q: Partial<MetricQuery> & Pick<MetricQuery, "metrics">) =>
     inA((tx) =>
       queryMetrics(tx, {
-        clientId: client,
+        brandId: brand,
         from: "2026-03-02",
         to: "2026-03-08",
         granularity: "total",
@@ -124,10 +124,10 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     } finally {
       await admin.end();
     }
-    const link = (id: string, clientId: string, provider: string, inReports = true) => ({
+    const link = (id: string, brandId: string, provider: string, inReports = true) => ({
       workspaceId: A,
       id,
-      clientId,
+      brandId,
       provider,
       externalAccountId: id,
       name: provider,
@@ -135,17 +135,17 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     });
     await inA(async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "alpha", slug: "alpha" });
-      await tx.insert(clients).values([
+      await tx.insert(brands).values([
         {
           workspaceId: A,
-          id: client,
+          id: brand,
           name: "one",
           reportingTimeZone: "America/New_York",
           reportingCurrency: "USD",
         },
         {
           workspaceId: A,
-          id: gbpClient,
+          id: gbpBrand,
           name: "two",
           reportingTimeZone: "Europe/London",
           reportingCurrency: "GBP",
@@ -154,13 +154,13 @@ describe.runIf(adminUrl)("queryMetrics", () => {
       await tx
         .insert(connections)
         .values([
-          link(conn.google, client, "google-ads"),
-          link(conn.meta, client, "meta-ads"),
-          link(conn.hidden, client, "google-ads", false),
-          link(conn.ga4, client, "ga4"),
-          link(conn.klaviyo, client, "klaviyo"),
-          link(conn.shopify, client, "shopify"),
-          link(conn.gbpGoogle, gbpClient, "google-ads"),
+          link(conn.google, brand, "google-ads"),
+          link(conn.meta, brand, "meta-ads"),
+          link(conn.hidden, brand, "google-ads", false),
+          link(conn.ga4, brand, "ga4"),
+          link(conn.klaviyo, brand, "klaviyo"),
+          link(conn.shopify, brand, "shopify"),
+          link(conn.gbpGoogle, gbpBrand, "google-ads"),
         ]);
       for (const table of [
         "wh.ad_campaign_daily",
@@ -201,7 +201,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
           tz: "Europe/Berlin",
         }),
         ad(A, conn.gbpGoogle, "2026-03-05", { spend: "10", impressions: 1, clicks: 1 }),
-        // Not in reports, and another client's account: neither counts for the client.
+        // Not in reports, and another brand's account: neither counts for the brand.
         ad(A, conn.hidden, "2026-03-02", { spend: "1000", impressions: 1, clicks: 1 }),
         ad(A, conn.gbpGoogle, "2026-03-02", { spend: "10", impressions: 1, clicks: 1 }),
       ]);
@@ -274,9 +274,9 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "bravo", slug: "bravo" });
-      await tx.insert(clients).values({
+      await tx.insert(brands).values({
         workspaceId: B,
-        id: otherClient,
+        id: otherBrand,
         name: "three",
         reportingTimeZone: "UTC",
         reportingCurrency: "USD",
@@ -289,7 +289,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     await db?.drop();
   });
 
-  it("sums the client's accounts in reports, converting each day at that day's rate", async () => {
+  it("sums the brand's accounts in reports, converting each day at that day's rate", async () => {
     const result = await query({ metrics: ["spend", "impressions", "clicks"] });
     // 10 + 20.50 USD, plus 5 EUR at 1.1 on the 2nd.
     expect(result.rows).toEqual([
@@ -311,7 +311,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
 
   it("converts through a third currency, quoted either way round", async () => {
     const { rows, currency } = await query({
-      clientId: gbpClient,
+      brandId: gbpBrand,
       metrics: ["spend"],
       granularity: "day",
       to: "2026-03-05",
@@ -331,7 +331,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     expect(warnings.some((w) => w.code === "missing_fx_rate")).toBe(false);
   });
 
-  it("stops at the last finished day in the client's zone", async () => {
+  it("stops at the last finished day in the brand's zone", async () => {
     // 03:00 UTC on the 4th is still the 3rd in New York, so the 2nd is the last whole day.
     const result = await query({ metrics: ["spend"], now: new Date("2026-03-04T03:00:00Z") });
     expect(result.completeThrough).toBe("2026-03-02");
@@ -388,7 +388,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         await tx.insert(connections).values({
           workspaceId: B,
           id: otherConnection,
-          clientId: otherClient,
+          brandId: otherBrand,
           provider: "google-ads",
           externalAccountId: "b-1",
           name: "b",
@@ -401,7 +401,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         });
       });
       expect((await query({ metrics: ["spend"] })).completeThrough).toBe("2026-03-05");
-      // A disabled connection no longer syncs, so it no longer holds the client back.
+      // A disabled connection no longer syncs, so it no longer holds the brand back.
       await inA((tx) =>
         tx.update(connections).set({ enabled: false }).where(eq(connections.id, conn.ga4)),
       );
@@ -462,13 +462,13 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     const [total] = (await query({ metrics: ["revenue", "aov"] })).rows;
     // AOV is net sales over every order, the cancelled one included (ADR 0009).
     expect(total?.values).toEqual({ revenue: "80", aov: "40" });
-    // Another workspace's sales never reach this client's revenue.
+    // Another workspace's sales never reach this brand's revenue.
     const elsewhere = randomUUID();
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(connections).values({
         workspaceId: B,
         id: elsewhere,
-        clientId: otherClient,
+        brandId: otherBrand,
         provider: "shopify",
         externalAccountId: "b-shop",
         name: "b",
@@ -501,7 +501,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
       await tx.insert(connections).values({
         workspaceId: B,
         id: shopB,
-        clientId: otherClient,
+        brandId: otherBrand,
         provider: "shopify",
         externalAccountId: "b-shop-2",
         name: "b2",
@@ -581,8 +581,8 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     ).toBe(false);
   });
 
-  it("can't see another workspace's client", async () => {
-    await expect(query({ clientId: otherClient, metrics: ["spend"] })).rejects.toThrow(QueryError);
+  it("can't see another workspace's brand", async () => {
+    await expect(query({ brandId: otherBrand, metrics: ["spend"] })).rejects.toThrow(QueryError);
   });
 
   it("refuses unknown metrics, bad dates and ranges too long", async () => {
@@ -593,6 +593,6 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     await expect(
       query({ metrics: ["orders"], revenueScope: "store" as "whole_store" }),
     ).rejects.toThrow(/revenue scope/);
-    await expect(query({ clientId: "abc", metrics: ["spend"] })).rejects.toThrow(QueryError);
+    await expect(query({ brandId: "abc", metrics: ["spend"] })).rejects.toThrow(QueryError);
   });
 });

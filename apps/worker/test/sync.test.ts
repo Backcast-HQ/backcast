@@ -17,7 +17,7 @@ import {
 } from "@backcast/connectors-sdk";
 import { createLogger } from "@backcast/core";
 import {
-  clients,
+  brands,
   connect,
   connectionLogins,
   connections,
@@ -254,15 +254,15 @@ describe.runIf(adminUrl)("syncConnection", () => {
       sleep: () => Promise.resolve(),
     };
     for (const ws of [A, B]) {
-      const clientId = randomUUID();
+      const brandId = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx
           .insert(workspaces)
           .values({ id: ws, name: ws.slice(0, 8), slug: `w${ws.slice(0, 8)}` });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: clientId,
-          name: "client",
+          id: brandId,
+          name: "brand",
           reportingTimeZone: TZ,
           reportingCurrency: "USD",
         });
@@ -271,7 +271,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
           tx.insert(connections).values({
             workspaceId: A,
             id,
-            clientId,
+            brandId,
             provider,
             externalAccountId: id,
             name: provider,
@@ -447,7 +447,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect((await stateOf(ids.google))[0]?.completeThrough).toBe(day);
   });
 
-  it("restates record streams by group into wh in the client's zone", async () => {
+  it("restates record streams by group into wh in the brand's zone", async () => {
     const outcome = await syncConnection(deps, {
       workspaceId: A,
       connectionId: ids.shopify,

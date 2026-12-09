@@ -3,7 +3,7 @@
 # Backcast
 
 Open source marketing data for Shopify brands and the agencies that serve them. Backcast pulls data
-from the store and every marketing channel, measures each client against targets, and helps build
+from the store and every marketing channel, measures each brand against targets, and helps build
 reports.
 
 Early development. Nothing here is ready to run in production yet.

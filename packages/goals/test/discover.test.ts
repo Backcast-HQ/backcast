@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
   adCampaigns,
-  clients,
+  brands,
   connect,
   connections,
   effortLinks,
@@ -27,8 +27,8 @@ const through = "2026-03-20";
 
 const A = randomUUID();
 const B = randomUUID();
-const clientA = randomUUID();
-const clientB = randomUUID();
+const brandA = randomUUID();
+const brandB = randomUUID();
 const meta = randomUUID();
 const klaviyo = randomUUID();
 const metaB = randomUUID();
@@ -58,7 +58,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
     inA((tx) =>
       discoverEfforts(
         tx,
-        { workspaceId: A, clientId: clientA, id: meta, provider: "meta-ads" },
+        { workspaceId: A, brandId: brandA, id: meta, provider: "meta-ads" },
         { through, ...opts },
       ),
     );
@@ -78,20 +78,20 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
     const setups = [
       {
         ws: A,
-        client: clientA,
+        brand: brandA,
         conns: [
           [meta, "meta-ads"],
           [klaviyo, "klaviyo"],
         ],
       },
-      { ws: B, client: clientB, conns: [[metaB, "meta-ads"]] },
+      { ws: B, brand: brandB, conns: [[metaB, "meta-ads"]] },
     ] as const;
-    for (const { ws, client, conns } of setups) {
+    for (const { ws, brand, conns } of setups) {
       await c.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "w", slug: `d-${ws.slice(0, 8)}` });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: "Store",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
@@ -100,7 +100,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
           await tx.insert(connections).values({
             workspaceId: ws,
             id,
-            clientId: client,
+            brandId: brand,
             provider,
             externalAccountId: id.slice(0, 8),
             name: provider,
@@ -225,7 +225,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
       origin: "discovered",
       status: "active",
       engagementId: null,
-      clientId: clientA,
+      brandId: brandA,
       startsOn: "2026-02-01",
       endsOn: null,
     });
@@ -247,7 +247,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
     const result = await inA((tx) =>
       discoverEfforts(
         tx,
-        { workspaceId: A, clientId: clientA, id: klaviyo, provider: "klaviyo" },
+        { workspaceId: A, brandId: brandA, id: klaviyo, provider: "klaviyo" },
         { through },
       ),
     );
@@ -322,7 +322,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
       tx
         .select()
         .from(efforts)
-        .where(and(eq(efforts.name, "New"), eq(efforts.clientId, clientA))),
+        .where(and(eq(efforts.name, "New"), eq(efforts.brandId, brandA))),
     );
     // The losing run's effort went with its failed link: none is left unlinked.
     expect(named).toHaveLength(1);
@@ -357,7 +357,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
       inA((tx) =>
         discoverEfforts(
           tx,
-          { workspaceId: A, clientId: clientA, id: klaviyo, provider: "klaviyo" },
+          { workspaceId: A, brandId: brandA, id: klaviyo, provider: "klaviyo" },
           { through },
         ),
       );

@@ -5,7 +5,7 @@ import {
   adCampaigns,
   adConversionActionDaily,
   adConversionActions,
-  clients,
+  brands,
   connect,
   connections,
   workspaces,
@@ -147,12 +147,12 @@ describe.runIf(adminUrl)("ads mappings, loaded", () => {
       ],
       [B, "bravo", [[googleB, "google-ads"]]],
     ] as const) {
-      const client = randomUUID();
+      const brand = randomUUID();
       await c.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: slug,
           reportingTimeZone: "America/Chicago",
           reportingCurrency: "USD",
@@ -161,7 +161,7 @@ describe.runIf(adminUrl)("ads mappings, loaded", () => {
           await tx.insert(connections).values({
             workspaceId: ws,
             id,
-            clientId: client,
+            brandId: brand,
             provider,
             externalAccountId: `${slug}-${provider}`,
             name: slug,

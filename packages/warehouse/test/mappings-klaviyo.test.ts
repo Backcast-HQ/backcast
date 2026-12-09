@@ -1,7 +1,7 @@
 // The Klaviyo mappings: campaigns and flows by channel, their names, and a load of real rows.
 import { randomUUID } from "node:crypto";
 import {
-  clients,
+  brands,
   connect,
   connections,
   emailCampaignDaily,
@@ -91,12 +91,12 @@ describe.runIf(adminUrl)("klaviyo mappings, loaded", () => {
       [A, "alpha", connA],
       [B, "bravo", connB],
     ] as const) {
-      const client = randomUUID();
+      const brand = randomUUID();
       await c.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: slug,
           reportingTimeZone: "America/New_York",
           reportingCurrency: "USD",
@@ -104,7 +104,7 @@ describe.runIf(adminUrl)("klaviyo mappings, loaded", () => {
         await tx.insert(connections).values({
           workspaceId: ws,
           id: conn,
-          clientId: client,
+          brandId: brand,
           provider: "klaviyo",
           externalAccountId: `${slug}-klaviyo`,
           name: slug,

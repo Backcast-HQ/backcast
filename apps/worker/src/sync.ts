@@ -21,7 +21,7 @@ import {
 } from "@backcast/connectors-sdk";
 import type { Logger } from "@backcast/core";
 import {
-  clients,
+  brands,
   connections,
   credentialStore,
   linkedLogins,
@@ -113,12 +113,12 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         config: connections.config,
         accountTimeZone: connections.accountTimeZone,
         enabled: connections.enabled,
-        reportTz: clients.reportingTimeZone,
+        reportTz: brands.reportingTimeZone,
       })
       .from(connections)
       .innerJoin(
-        clients,
-        and(eq(clients.workspaceId, connections.workspaceId), eq(clients.id, connections.clientId)),
+        brands,
+        and(eq(brands.workspaceId, connections.workspaceId), eq(brands.id, connections.brandId)),
       )
       .where(and(eq(connections.workspaceId, workspaceId), eq(connections.id, connectionId))),
   );

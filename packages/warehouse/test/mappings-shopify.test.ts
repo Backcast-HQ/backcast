@@ -1,8 +1,8 @@
-// The Shopify mappings: sale lines and orders by order, dated in the client's zone, test orders
+// The Shopify mappings: sale lines and orders by order, dated in the brand's zone, test orders
 // dropped, and a load of real rows through the group load.
 import { randomUUID } from "node:crypto";
 import {
-  clients,
+  brands,
   connect,
   connections,
   shopifyOrders,
@@ -57,7 +57,7 @@ describe("shopify mappings", () => {
     expect(() => checkWhMappings(mappings.allMappings)).not.toThrow();
   });
 
-  it("dates sale lines and orders in the client's zone, and lowercases Shopify's enums", () => {
+  it("dates sale lines and orders in the brand's zone, and lowercases Shopify's enums", () => {
     const [sale] = mappings.shopifySaleLines.map(
       mappings.saleLine.parse(line({ lineType: "GIFT_CARD" })),
       ctx,
@@ -131,12 +131,12 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
       [ws, "alpha", conn],
       [other, "bravo", otherConn],
     ] as const) {
-      const clientId = randomUUID();
+      const brandId = randomUUID();
       await c.tenant.withWorkspace(id, async (tx) => {
         await tx.insert(workspaces).values({ id, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: id,
-          id: clientId,
+          id: brandId,
           name: slug,
           reportingTimeZone: "America/New_York",
           reportingCurrency: "USD",
@@ -144,7 +144,7 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
         await tx.insert(connections).values({
           workspaceId: id,
           id: connection,
-          clientId,
+          brandId,
           provider: "shopify",
           externalAccountId: `${slug}.myshopify.com`,
           name: slug,

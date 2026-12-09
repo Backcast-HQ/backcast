@@ -1,7 +1,7 @@
 // After a connection syncs, its new campaigns and flows become efforts (ADR 0011). Runs inside the
 // sync job, which is a singleton per connection while the job holds it: the caller stops once the
 // job's signal is aborted, so discovery never runs past the job's expiry.
-import { clients, connections, type Connection } from "@backcast/db";
+import { brands, connections, type Connection } from "@backcast/db";
 import { discoverEfforts, type DiscoveryOptions, type DiscoveryResult } from "@backcast/goals";
 import { and, eq } from "drizzle-orm";
 
@@ -13,14 +13,14 @@ export async function discoverAfterSync(
   return db.tenant.withWorkspace(req.workspaceId, async (tx) => {
     const [connection] = await tx
       .select({
-        clientId: connections.clientId,
+        brandId: connections.brandId,
         provider: connections.provider,
         inReports: connections.inReports,
       })
       .from(connections)
       .innerJoin(
-        clients,
-        and(eq(clients.workspaceId, connections.workspaceId), eq(clients.id, connections.clientId)),
+        brands,
+        and(eq(brands.workspaceId, connections.workspaceId), eq(brands.id, connections.brandId)),
       )
       .where(
         and(eq(connections.workspaceId, req.workspaceId), eq(connections.id, req.connectionId)),
@@ -32,7 +32,7 @@ export async function discoverAfterSync(
       tx,
       {
         workspaceId: req.workspaceId,
-        clientId: connection.clientId,
+        brandId: connection.brandId,
         id: req.connectionId,
         provider: connection.provider,
       },

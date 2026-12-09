@@ -69,7 +69,7 @@ export const STATE_TTL_SECONDS = 600;
 export const oauthState = z.object({
   provider: z.string(),
   workspaceSlug: z.string(),
-  clientId: z.uuid(),
+  brandId: z.uuid(),
   userId: z.string().min(1),
   sessionId: z.string().min(1),
   nonce: z.string().min(16),

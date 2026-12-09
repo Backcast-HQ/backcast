@@ -58,7 +58,7 @@ export async function GET(
 
   const back = (outcome: string) => {
     const url = new URL(
-      `/w/${state.workspaceSlug}/c/${state.clientId}/connections/new`,
+      `/w/${state.workspaceSlug}/b/${state.brandId}/connections/new`,
       request.url,
     );
     url.searchParams.set("provider", state.provider);
@@ -107,5 +107,5 @@ export async function GET(
     logFailure("oauth sign-in", state.provider, error);
     return back("failed");
   }
-  return done(`/w/${state.workspaceSlug}/c/${state.clientId}/connections/new/${loginId}`);
+  return done(`/w/${state.workspaceSlug}/b/${state.brandId}/connections/new/${loginId}`);
 }

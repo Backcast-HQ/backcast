@@ -38,7 +38,7 @@ describe("authErrorMessage", () => {
 
 describe("safeNext", () => {
   it("keeps paths on this site", () => {
-    expect(safeNext("/w/demo/c/1?range=30d")).toBe("/w/demo/c/1?range=30d");
+    expect(safeNext("/w/demo/b/1?range=30d")).toBe("/w/demo/b/1?range=30d");
   });
 
   it("sends anything else home", () => {

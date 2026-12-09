@@ -19,29 +19,29 @@ export {
 export * from "./secrets/index.ts";
 export {
   addMember,
-  createClient,
+  createBrand,
   createWorkspace,
-  getClient,
-  listClients,
+  getBrand,
+  listBrands,
   NotAMemberError,
   SlugTakenError,
   withMember,
   workspaceExists,
   workspacesForUser,
-  type ClientSummary,
+  type BrandSummary,
   type MemberWorkspace,
-  type NewClient,
+  type NewBrand,
   type NewWorkspace,
 } from "./members.ts";
 export {
-  listClientConnections,
+  listBrandConnections,
   saveConnection,
   setConnectionSwitches,
-  type ClientConnection,
+  type BrandConnection,
   type NewConnection,
   type ConnectionSwitches,
   type StreamHealth,
-} from "./client-connections.ts";
+} from "./brand-connections.ts";
 export {
   getLogin,
   linkedLogins,

@@ -8,14 +8,14 @@ import { money, rng } from "./random.ts";
  * A fictional direct-to-consumer coffee roaster. Every name here is invented. Rows follow the shape
  * each connector stream lands, so the demo loads through the same path as real data.
  */
-export const DEMO_CLIENT = {
+export const DEMO_BRAND = {
   name: "Fernhill Coffee Roasters (demo)",
   reportingTimeZone: "America/New_York",
   reportingCurrency: "USD",
 } as const;
 
-const TZ = DEMO_CLIENT.reportingTimeZone;
-const CURRENCY = DEMO_CLIENT.reportingCurrency;
+const TZ = DEMO_BRAND.reportingTimeZone;
+const CURRENCY = DEMO_BRAND.reportingCurrency;
 const AOV_CENTS = 4600;
 
 // Ad rows take the shapes the warehouse's mappings accept, so the demo can't drift from them.
@@ -36,7 +36,7 @@ export type OrderRow = z.infer<typeof mappings.orderRow>;
 export type SaleRow = z.infer<typeof mappings.saleLine>;
 
 export interface DemoDataset {
-  client: typeof DEMO_CLIENT;
+  brand: typeof DEMO_BRAND;
   streams: {
     "google-ads/campaign_performance_daily": GoogleCampaignRow[];
     "google-ads/conversion_action_daily": GoogleActionRow[];
@@ -497,5 +497,5 @@ export function generateDemo(): DemoDataset {
     }
   }
   streams["shopify/sales"].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt));
-  return { client: DEMO_CLIENT, streams };
+  return { brand: DEMO_BRAND, streams };
 }

@@ -110,7 +110,7 @@ export async function googleJson(
 
 /**
  * Maps a Google API error to an SDK error. A 403 is usually this login lacking access to this
- * property or site, which must not stop the login for every other client; only a missing scope
+ * property or site, which must not stop the login for every other brand; only a missing scope
  * means the login itself is unusable. GA4's token quotas belong to the property, so no other
  * login would help.
  */

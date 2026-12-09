@@ -13,7 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { connections } from "./connections.ts";
-import { clients, memberships, workspaces } from "./tenancy.ts";
+import { brands, memberships, workspaces } from "./tenancy.ts";
 
 // Mirrors migrations/0014_goals/up.sql (ADR 0011). The drift test fails if the two disagree.
 
@@ -44,10 +44,10 @@ export const TARGET_RULES = ["reach", "stay_above", "stay_below"] as const;
 export type TargetRule = (typeof TARGET_RULES)[number];
 export const TARGET_PERIODS = ["month", "quarter", "whole"] as const;
 export type TargetPeriod = (typeof TARGET_PERIODS)[number];
-/** Internal targets are the team's own; client targets are agreed with the client (ADR 0011). */
-export const TARGET_VISIBILITIES = ["internal", "client"] as const;
+/** Internal targets are the team's own; shared ones reach anyone the team reports to (ADR 0012). */
+export const TARGET_VISIBILITIES = ["internal", "shared"] as const;
 export type TargetVisibility = (typeof TARGET_VISIBILITIES)[number];
-export const TARGET_READS = ["client", "efforts"] as const;
+export const TARGET_READS = ["brand", "efforts"] as const;
 export type TargetReads = (typeof TARGET_READS)[number];
 
 export const engagements = pgTable(
@@ -55,7 +55,7 @@ export const engagements = pgTable(
   {
     workspaceId: workspaceId(),
     id: uuid("id").notNull(),
-    clientId: uuid("client_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
     name: text("name").notNull(),
     startsOn: date("starts_on"),
     endsOn: date("ends_on"),
@@ -65,10 +65,10 @@ export const engagements = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
-    unique().on(t.workspaceId, t.clientId, t.id),
+    unique().on(t.workspaceId, t.brandId, t.id),
     foreignKey({
-      columns: [t.workspaceId, t.clientId],
-      foreignColumns: [clients.workspaceId, clients.id],
+      columns: [t.workspaceId, t.brandId],
+      foreignColumns: [brands.workspaceId, brands.id],
     }).onDelete("cascade"),
   ],
 );
@@ -78,7 +78,7 @@ export const efforts = pgTable(
   {
     workspaceId: workspaceId(),
     id: uuid("id").notNull(),
-    clientId: uuid("client_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
     /** Null: not assigned to an engagement yet. */
     engagementId: uuid("engagement_id"),
     name: text("name").notNull(),
@@ -100,15 +100,15 @@ export const efforts = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
-    unique().on(t.workspaceId, t.clientId, t.id),
+    unique().on(t.workspaceId, t.brandId, t.id),
     foreignKey({
-      columns: [t.workspaceId, t.clientId],
-      foreignColumns: [clients.workspaceId, clients.id],
+      columns: [t.workspaceId, t.brandId],
+      foreignColumns: [brands.workspaceId, brands.id],
     }).onDelete("cascade"),
     // ON DELETE SET NULL (engagement_id) in the migration, which Drizzle can't express.
     foreignKey({
-      columns: [t.workspaceId, t.clientId, t.engagementId],
-      foreignColumns: [engagements.workspaceId, engagements.clientId, engagements.id],
+      columns: [t.workspaceId, t.brandId, t.engagementId],
+      foreignColumns: [engagements.workspaceId, engagements.brandId, engagements.id],
     }),
     // ON DELETE SET NULL (owner_id) in the migration.
     foreignKey({
@@ -122,7 +122,7 @@ export const effortLinks = pgTable(
   "effort_links",
   {
     workspaceId: workspaceId(),
-    clientId: uuid("client_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
     connectionId: uuid("connection_id").notNull(),
     objectType: text("object_type", { enum: EFFORT_OBJECT_TYPES }).notNull(),
     externalId: text("external_id").notNull(),
@@ -135,12 +135,12 @@ export const effortLinks = pgTable(
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.objectType, t.externalId] }),
     foreignKey({
-      columns: [t.workspaceId, t.clientId, t.effortId],
-      foreignColumns: [efforts.workspaceId, efforts.clientId, efforts.id],
+      columns: [t.workspaceId, t.brandId, t.effortId],
+      foreignColumns: [efforts.workspaceId, efforts.brandId, efforts.id],
     }).onDelete("restrict"),
     foreignKey({
-      columns: [t.workspaceId, t.clientId, t.connectionId],
-      foreignColumns: [connections.workspaceId, connections.clientId, connections.id],
+      columns: [t.workspaceId, t.brandId, t.connectionId],
+      foreignColumns: [connections.workspaceId, connections.brandId, connections.id],
     }).onDelete("cascade"),
     index("effort_links_effort").on(t.workspaceId, t.effortId),
   ],
@@ -151,7 +151,7 @@ export const targets = pgTable(
   {
     workspaceId: workspaceId(),
     id: uuid("id").notNull(),
-    clientId: uuid("client_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
     /** Exactly one of engagementId and effortId. */
     engagementId: uuid("engagement_id"),
     effortId: uuid("effort_id"),
@@ -162,7 +162,7 @@ export const targets = pgTable(
     revenueBasis: text("revenue_basis", { enum: ["net", "gross"] }),
     visibility: text("visibility", { enum: TARGET_VISIBILITIES }).notNull().default("internal"),
     isPrimary: boolean("is_primary").notNull().default(false),
-    /** For an engagement's target: the whole client, or only the engagement's efforts. */
+    /** For an engagement's target: the whole brand, or only the engagement's efforts. */
     reads: text("reads", { enum: TARGET_READS }),
     /** When and by whom visibility last changed: an explicit, recorded change (ADR 0011). */
     visibilityChangedAt: instant("visibility_changed_at"),
@@ -173,16 +173,16 @@ export const targets = pgTable(
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
     foreignKey({
-      columns: [t.workspaceId, t.clientId],
-      foreignColumns: [clients.workspaceId, clients.id],
+      columns: [t.workspaceId, t.brandId],
+      foreignColumns: [brands.workspaceId, brands.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [t.workspaceId, t.clientId, t.engagementId],
-      foreignColumns: [engagements.workspaceId, engagements.clientId, engagements.id],
+      columns: [t.workspaceId, t.brandId, t.engagementId],
+      foreignColumns: [engagements.workspaceId, engagements.brandId, engagements.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [t.workspaceId, t.clientId, t.effortId],
-      foreignColumns: [efforts.workspaceId, efforts.clientId, efforts.id],
+      columns: [t.workspaceId, t.brandId, t.effortId],
+      foreignColumns: [efforts.workspaceId, efforts.brandId, efforts.id],
     }).onDelete("cascade"),
     // ON DELETE SET NULL (visibility_changed_by) in the migration.
     foreignKey({

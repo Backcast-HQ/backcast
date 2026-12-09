@@ -7,7 +7,7 @@ import type { QueryWarning } from "@backcast/core";
 export function warningNotices(
   warnings: readonly QueryWarning[],
   label: (key: string) => string,
-  clientZone: string,
+  brandZone: string,
 ): string[] {
   const unbound = new Map<string, string[]>(); // input -> metrics
   const notices: string[] = [];
@@ -31,7 +31,7 @@ export function warningNotices(
         break;
       case "time_zone_mismatch":
         add(
-          `A connection reports its days in ${w.time_zone.replaceAll("_", " ")}, not ${clientZone.replaceAll("_", " ")}, so its days may be a few hours off.`,
+          `A connection reports its days in ${w.time_zone.replaceAll("_", " ")}, not ${brandZone.replaceAll("_", " ")}, so its days may be a few hours off.`,
         );
         break;
     }

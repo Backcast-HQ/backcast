@@ -30,10 +30,10 @@ export interface Binding {
   date: PgColumn;
   /**
    * The zone the platform's day is in. For Shopify, the zone `report_date` was bucketed in: the
-   * client's, unless the client's zone changed since the load.
+   * brand's, unless the brand's zone changed since the load.
    */
   sourceTz?: PgColumn;
-  /** Set for amounts, which are converted to the client's currency; absent for counts. */
+  /** Set for amounts, which are converted to the brand's currency; absent for counts. */
   currency?: PgColumn;
   /** Summed per day. */
   measure: SQL;
@@ -70,7 +70,7 @@ const email = (column: "delivered" | "opens" | "clicks" | "unsubscribes"): Bindi
   }));
 
 // Shopify's sales lines (ADR 0009), in the shop's currency, on the day each happened in the
-// client's zone. Amounts are before tax. A return or cancellation is a negative sale on its own
+// brand's zone. Amounts are before tax. A return or cancellation is a negative sale on its own
 // day. Shipping, fee, duty, gift card and tip lines count nowhere. The three parts add up to net
 // sales exactly: gross + discounts + returns = net.
 const sales = {
@@ -148,7 +148,7 @@ const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Bind
         table: shopifyOrders,
         connectionId: shopifyOrders.connectionId,
         date: shopifyOrders.reportDate,
-        // The zone report_date was bucketed in: the client's, unless it changed since the load.
+        // The zone report_date was bucketed in: the brand's, unless it changed since the load.
         sourceTz: shopifyOrders.reportTz,
         // Every loaded order counts, cancelled and refunded included (ADR 0002).
         measure: sql`1`,

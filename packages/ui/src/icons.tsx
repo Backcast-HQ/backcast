@@ -12,7 +12,7 @@ const PATHS = {
   report: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5",
   trend: "M3 20h18M4 16l5-5 4 3 7-8M16 6h4v4",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
-  clients:
+  brands:
     "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 2.8 3 6",
   settings: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
   alert: "M12 3 2.5 20h19zM12 10v4M12 17v.01",

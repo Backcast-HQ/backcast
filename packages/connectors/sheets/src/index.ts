@@ -132,7 +132,7 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       : { ok: false, reason: `the sheet has no column for ${missing.join(", ")}` };
   },
 
-  // A hand-kept sheet's days are the client's reporting days, whatever zone the sheet's owner
+  // A hand-kept sheet's days are the brand's reporting days, whatever zone the sheet's owner
   // set, so the connection takes no zone from it. A sheet has no currency either.
   async describeAccount(ctx) {
     const meta = await spreadsheet(ctx);

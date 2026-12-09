@@ -14,7 +14,7 @@ Headers match without case, spaces or punctuation, so `Spend ($)` matches `spend
 carries its dimensions and measures as maps; `key` is the dimension values joined, so a date's
 rows can be told apart. Rows with the same date and dimensions are summed.
 
-Days are the client's reporting days: a file has no zone of its own. The stream re-reads the last
+Days are the brand's reporting days: a file has no zone of its own. The stream re-reads the last
 90 days on every sync, because people correct hand-kept tables for months afterwards. The rows
 land in `raw` only: there is no warehouse table for custom data yet.
 

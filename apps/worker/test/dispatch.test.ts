@@ -3,7 +3,7 @@
 // PER_WORKSPACE syncs at once.
 import { randomUUID } from "node:crypto";
 import {
-  clients,
+  brands,
   connect,
   connectionLogins,
   connections,
@@ -46,13 +46,13 @@ describe.runIf(adminUrl)("sync dispatcher", () => {
       [A, ofA, 4],
       [B, ofB, 1],
     ] as const) {
-      const clientId = randomUUID();
+      const brandId = randomUUID();
       await app.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "w", slug: `w${ws.slice(0, 8)}` });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: clientId,
-          name: "client",
+          id: brandId,
+          name: "brand",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
@@ -71,7 +71,7 @@ describe.runIf(adminUrl)("sync dispatcher", () => {
           await tx.insert(connections).values({
             workspaceId: ws,
             id,
-            clientId,
+            brandId,
             provider: "google-ads",
             externalAccountId: id,
             name: "c",

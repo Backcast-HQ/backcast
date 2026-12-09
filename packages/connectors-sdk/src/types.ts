@@ -148,7 +148,7 @@ export interface StreamDefinition<
   /**
    * Required for `record` streams: the column holding the ISO instant the record happened. The
    * row's `date` is that instant's day in `timeZone`; the warehouse recomputes each record's
-   * reporting day from the instant in the client's zone (ADR 0002).
+   * reporting day from the instant in the brand's zone (ADR 0002).
    */
   timestampColumn?: string;
   /**

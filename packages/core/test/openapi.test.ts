@@ -41,7 +41,7 @@ describe("OpenAPI document", () => {
       "QueryWarning",
     ]);
     expect(schemas.QueryRequest?.required).toEqual([
-      "client_id",
+      "brand_id",
       "metrics",
       "from",
       "to",
@@ -52,7 +52,7 @@ describe("OpenAPI document", () => {
     expect(props.metrics?.uniqueItems).toBe(true);
     // Optional fields stay optional, as the server accepts them.
     expect(schemas.QueryRequest?.required).not.toContain("revenue_scope");
-    // Responses are open: /v1 adds fields and warning codes without breaking clients.
+    // Responses are open: /v1 adds fields and warning codes without breaking brands.
     for (const id of ["QueryResponse", "QueryRow", "QueryWarning", "ApiError"]) {
       expect(JSON.stringify(schemas[id]), id).not.toContain('"additionalProperties":false');
     }

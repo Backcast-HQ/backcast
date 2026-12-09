@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
   memberships,
   postgresError,
@@ -19,8 +19,8 @@ const A = randomUUID();
 const B = randomUUID();
 const userA = randomUUID();
 const userB = randomUUID();
-const clientA = randomUUID();
-const clientB = randomUUID();
+const brandA = randomUUID();
+const brandB = randomUUID();
 
 async function failure(promise: Promise<unknown>) {
   return postgresError(
@@ -49,15 +49,15 @@ describe.runIf(adminUrl)("tenant isolation", () => {
     ] as const) {
       await conn.tenant.withUser(user, (tx) => tx.insert(users).values({ id: user, email }));
     }
-    for (const [ws, slug, client] of [
-      [A, "alpha", clientA],
-      [B, "bravo", clientB],
+    for (const [ws, slug, brand] of [
+      [A, "alpha", brandA],
+      [B, "bravo", brandB],
     ] as const) {
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: `${slug} store`,
           reportingTimeZone: "America/New_York",
           reportingCurrency: "USD",
@@ -79,14 +79,14 @@ describe.runIf(adminUrl)("tenant isolation", () => {
   it("shows a workspace only its own rows in every table", async () => {
     const seen = await conn.tenant.withWorkspace(A, async (tx) => ({
       workspaces: (await tx.select().from(workspaces)).map((r) => r.id),
-      clients: (await tx.select().from(clients)).map((r) => r.id),
+      brands: (await tx.select().from(brands)).map((r) => r.id),
       memberships: (await tx.select().from(memberships)).map((r) => r.workspaceId),
     }));
-    expect(seen).toEqual({ workspaces: [A], clients: [clientA], memberships: [A] });
+    expect(seen).toEqual({ workspaces: [A], brands: [brandA], memberships: [A] });
   });
 
   it("shows nothing when no workspace or user is set", async () => {
-    for (const table of ["workspaces", "users", "memberships", "clients"]) {
+    for (const table of ["workspaces", "users", "memberships", "brands"]) {
       const { rows } = await raw.query(`select * from ${table}`);
       expect(rows, table).toEqual([]);
     }
@@ -117,7 +117,7 @@ describe.runIf(adminUrl)("tenant isolation", () => {
       failure(conn.tenant.withWorkspace(A, fn));
     const attempts = await Promise.all([
       asA((tx) =>
-        tx.insert(clients).values({
+        tx.insert(brands).values({
           workspaceId: B,
           id: randomUUID(),
           name: "sneaky",
@@ -134,15 +134,15 @@ describe.runIf(adminUrl)("tenant isolation", () => {
   it("cannot update or delete another workspace's rows", async () => {
     await conn.tenant.withWorkspace(A, async (tx) => {
       const updated = await tx
-        .update(clients)
+        .update(brands)
         .set({ name: "renamed" })
-        .where(eq(clients.id, clientB))
+        .where(eq(brands.id, brandB))
         .returning();
-      const deleted = await tx.delete(clients).where(eq(clients.id, clientB)).returning();
+      const deleted = await tx.delete(brands).where(eq(brands.id, brandB)).returning();
       expect([updated, deleted]).toEqual([[], []]);
     });
     const still = await conn.tenant.withWorkspace(B, (tx) =>
-      tx.select().from(clients).where(eq(clients.id, clientB)),
+      tx.select().from(brands).where(eq(brands.id, brandB)),
     );
     expect(still.map((c) => c.name)).toEqual(["bravo store"]);
   });
@@ -150,7 +150,7 @@ describe.runIf(adminUrl)("tenant isolation", () => {
   it("cannot move a row into another workspace by updating workspace_id", async () => {
     const f = await failure(
       conn.tenant.withWorkspace(A, (tx) =>
-        tx.update(clients).set({ workspaceId: B }).where(eq(clients.id, clientA)),
+        tx.update(brands).set({ workspaceId: B }).where(eq(brands.id, brandA)),
       ),
     );
     expect(f?.code).toBe("42501");

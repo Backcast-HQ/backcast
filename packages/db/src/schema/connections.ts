@@ -13,7 +13,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import { clients, workspaces } from "./tenancy.ts";
+import { brands, workspaces } from "./tenancy.ts";
 
 // Mirrors migrations/0004_connections/up.sql. The drift test fails if the two disagree.
 
@@ -26,7 +26,7 @@ export const connections = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     id: uuid("id").notNull().unique(),
-    clientId: uuid("client_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
     provider: text("provider").notNull(),
     externalAccountId: text("external_account_id").notNull(),
     name: text("name").notNull(),
@@ -41,14 +41,14 @@ export const connections = pgTable(
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
     foreignKey({
-      columns: [t.workspaceId, t.clientId],
-      foreignColumns: [clients.workspaceId, clients.id],
+      columns: [t.workspaceId, t.brandId],
+      foreignColumns: [brands.workspaceId, brands.id],
     }).onDelete("cascade"),
-    unique().on(t.workspaceId, t.clientId, t.provider, t.externalAccountId),
+    unique().on(t.workspaceId, t.brandId, t.provider, t.externalAccountId),
     // The target of connection_logins' provider-checked reference (migration 0010).
     unique("connections_workspace_id_id_provider_key").on(t.workspaceId, t.id, t.provider),
-    // The target of effort_links' same-client reference (migration 0014).
-    unique("connections_workspace_id_client_id_id_key").on(t.workspaceId, t.clientId, t.id),
+    // The target of effort_links' same-brand reference (migration 0014).
+    unique("connections_workspace_id_brand_id_id_key").on(t.workspaceId, t.brandId, t.id),
   ],
 );
 

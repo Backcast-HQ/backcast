@@ -7,7 +7,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   const { slug } = await params;
   const { workspace, workspaces } = await requireWorkspace(slug);
   const nav: NavItem[] = [
-    { href: `/w/${workspace.slug}`, label: "Clients", icon: "clients" },
+    { href: `/w/${workspace.slug}`, label: "Brands", icon: "brands" },
     { href: `/w/${workspace.slug}/settings/api-keys`, label: "API keys", icon: "code" },
   ];
   return (

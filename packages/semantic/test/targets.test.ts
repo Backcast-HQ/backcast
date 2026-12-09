@@ -1,10 +1,10 @@
 // Targets in a query (ADR 0011): only the asked metrics, on engagements and efforts that run during
-// the asked days, with each value in force then; a client-facing reader never sees an internal
+// the asked days, with each value in force then; a reader outside the team never sees an internal
 // target, and another workspace sees none.
 import { randomUUID } from "node:crypto";
 import { QueryRequest, QueryResponse } from "@backcast/core";
 import {
-  clients,
+  brands,
   connect,
   efforts,
   engagements,
@@ -19,7 +19,7 @@ import { queryTargets, runQuery } from "../src/index.ts";
 
 const A = randomUUID();
 const B = randomUUID();
-const client = randomUUID();
+const brand = randomUUID();
 const spring = randomUUID();
 const winter = randomUUID();
 const search = randomUUID();
@@ -35,10 +35,10 @@ const grossTarget = randomUUID();
 describe.runIf(adminUrl)("targets in a query", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let c: Connection;
-  const ask = (reader: "internal" | "client", over: { from?: string; to?: string } = {}) =>
+  const ask = (reader: "internal" | "shared", over: { from?: string; to?: string } = {}) =>
     c.tenant.withWorkspace(A, (tx) =>
       queryTargets(tx, {
-        clientId: client,
+        brandId: brand,
         metrics: ["revenue", "spend", "roas"],
         from: over.from ?? "2026-03-01",
         to: over.to ?? "2026-03-31",
@@ -51,9 +51,9 @@ describe.runIf(adminUrl)("targets in a query", () => {
     c = connect(db.appUrl, { max: 2 });
     await c.tenant.withWorkspace(A, async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "a", slug: "st-a" });
-      await tx.insert(clients).values({
+      await tx.insert(brands).values({
         workspaceId: A,
-        id: client,
+        id: brand,
         name: "Store",
         reportingTimeZone: "UTC",
         reportingCurrency: "USD",
@@ -62,7 +62,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
         {
           workspaceId: A,
           id: spring,
-          clientId: client,
+          brandId: brand,
           name: "Spring",
           startsOn: "2026-03-01",
           endsOn: "2026-05-31",
@@ -71,7 +71,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
         {
           workspaceId: A,
           id: winter,
-          clientId: client,
+          brandId: brand,
           name: "Winter",
           startsOn: "2025-12-01",
           endsOn: "2026-02-28",
@@ -81,14 +81,14 @@ describe.runIf(adminUrl)("targets in a query", () => {
       await tx.insert(engagements).values({
         workspaceId: A,
         id: holiday,
-        clientId: client,
+        brandId: brand,
         name: "Holiday",
         status: "archived",
       });
       await tx.insert(efforts).values({
         workspaceId: A,
         id: bfSearch,
-        clientId: client,
+        brandId: brand,
         engagementId: holiday,
         name: "BF search",
         channel: "paid_search",
@@ -97,7 +97,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
       await tx.insert(efforts).values({
         workspaceId: A,
         id: search,
-        clientId: client,
+        brandId: brand,
         name: "Brand search",
         channel: "paid_search",
         origin: "discovered",
@@ -109,7 +109,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
       ): typeof targets.$inferInsert => ({
         workspaceId: A,
         id,
-        clientId: client,
+        brandId: brand,
         metricKey: "revenue",
         rule: "reach",
         period: "month",
@@ -118,24 +118,24 @@ describe.runIf(adminUrl)("targets in a query", () => {
       await tx.insert(targets).values([
         target(revenueTarget, {
           engagementId: spring,
-          reads: "client",
-          visibility: "client",
+          reads: "brand",
+          visibility: "shared",
           isPrimary: true,
         }),
         target(spendTarget, {
           engagementId: spring,
-          reads: "client",
+          reads: "brand",
           metricKey: "spend",
           rule: "stay_below",
         }),
-        target(winterTarget, { engagementId: winter, reads: "client", visibility: "client" }),
+        target(winterTarget, { engagementId: winter, reads: "brand", visibility: "shared" }),
         // On an archived effort: history, not a goal to report against.
-        target(effortTarget, { effortId: search, visibility: "client" }),
-        target(bfTarget, { effortId: bfSearch, visibility: "client", metricKey: "spend" }),
+        target(effortTarget, { effortId: search, visibility: "shared" }),
+        target(bfTarget, { effortId: bfSearch, visibility: "shared", metricKey: "spend" }),
         // Set on gross sales: it doesn't measure the default net rows.
         target(grossTarget, {
           engagementId: spring,
-          reads: "client",
+          reads: "brand",
           period: "quarter",
           revenueBasis: "gross",
         }),
@@ -173,11 +173,11 @@ describe.runIf(adminUrl)("targets in a query", () => {
         metric: "revenue",
         rule: "reach",
         period: "month",
-        visibility: "client",
+        visibility: "shared",
         primary: true,
         engagement_id: spring,
         effort_id: null,
-        reads: "client",
+        reads: "brand",
         revenue_scope: null,
         revenue_basis: null,
         starts_on: "2026-03-01",
@@ -191,8 +191,8 @@ describe.runIf(adminUrl)("targets in a query", () => {
     ]);
   });
 
-  it("never gives a client-facing reader an internal target", async () => {
-    expect((await ask("client")).map((t) => t.id)).toEqual([revenueTarget]);
+  it("never gives a reader outside the team an internal target", async () => {
+    expect((await ask("shared")).map((t) => t.id)).toEqual([revenueTarget]);
   });
 
   it("leaves out versions that ended before the days asked", async () => {
@@ -205,7 +205,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
   it("leaves out targets on another revenue choice than the query's", async () => {
     const gross = await c.tenant.withWorkspace(A, (tx) =>
       queryTargets(tx, {
-        clientId: client,
+        brandId: brand,
         metrics: ["revenue"],
         from: "2026-03-01",
         to: "2026-03-31",
@@ -220,7 +220,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
   it("shows another workspace nothing", async () => {
     const theirs = await c.tenant.withWorkspace(B, (tx) =>
       queryTargets(tx, {
-        clientId: client,
+        brandId: brand,
         metrics: ["revenue"],
         from: "2026-03-01",
         to: "2026-03-31",
@@ -230,10 +230,10 @@ describe.runIf(adminUrl)("targets in a query", () => {
     expect(theirs).toEqual([]);
   });
 
-  it("adds targets to a query response only when asked, client-only by default", async () => {
+  it("adds targets to a query response only when asked, brand-only by default", async () => {
     const request = (targets?: boolean) =>
       QueryRequest.parse({
-        client_id: client,
+        brand_id: brand,
         metrics: ["revenue", "spend"],
         from: "2026-03-01",
         to: "2026-03-31",

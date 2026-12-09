@@ -23,7 +23,7 @@ export const queryLogs = pgTable(
       .references(() => workspaces.id, { onDelete: "cascade" }),
     id: uuid("id").notNull(),
     keyId: text("key_id").notNull(),
-    clientId: uuid("client_id"),
+    brandId: uuid("brand_id"),
     status: smallint("status").notNull(),
     errorCode: text("error_code"),
     metrics: text("metrics").array().notNull().default([]),

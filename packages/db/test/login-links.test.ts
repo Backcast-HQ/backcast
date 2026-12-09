@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
   connectionLogins,
   connections,
@@ -53,13 +53,13 @@ describe.runIf(adminUrl)("login helpers", () => {
       [A, [conn1, meta]],
       [B, [connB]],
     ] as const) {
-      const clientId = randomUUID();
+      const brandId = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "w", slug: `w${ws.slice(0, 8)}` });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: clientId,
-          name: "client",
+          id: brandId,
+          name: "brand",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
@@ -67,7 +67,7 @@ describe.runIf(adminUrl)("login helpers", () => {
           await tx.insert(connections).values({
             workspaceId: ws,
             id,
-            clientId,
+            brandId,
             provider: id === meta ? "meta-ads" : "google-ads",
             externalAccountId: id,
             name: "c",

@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
   connections,
   postgresError,
@@ -63,12 +63,12 @@ describe.runIf(adminUrl)("raw warehouse schema", () => {
       [A, "alpha", connA],
       [B, "bravo", connB],
     ] as const) {
-      const client = randomUUID();
+      const brand = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: slug,
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
@@ -76,7 +76,7 @@ describe.runIf(adminUrl)("raw warehouse schema", () => {
         await tx.insert(connections).values({
           workspaceId: ws,
           id: c,
-          clientId: client,
+          brandId: brand,
           provider: "shopify",
           externalAccountId: `${slug}.myshopify.com`,
           name: slug,
@@ -120,7 +120,7 @@ describe.runIf(adminUrl)("raw warehouse schema", () => {
 
   it("refuses tables outside the warehouse, reversed ranges and far-off dates", async () => {
     const codes = await Promise.all([
-      failure(ensure("2026-01-01", "2026-01-31", "public.clients")),
+      failure(ensure("2026-01-01", "2026-01-31", "public.brands")),
       failure(ensure("2026-03-01", "2026-01-01")),
       failure(ensure("1999-12-01", "2026-01-01")),
       failure(ensure("2026-01-01", "2199-01-01")),

@@ -1,5 +1,5 @@
 // POST /v1/query (ADR 0009): an API key in, the semantic layer's answer out. Every failure is an
-// ApiError with a stable code. A key scoped to one client can only name that client.
+// ApiError with a stable code. A key scoped to one brand can only name that brand.
 import { QueryRequest, type ApiError, type QueryResponse } from "@backcast/core";
 import {
   recordQuery,
@@ -64,7 +64,7 @@ export async function handleQuery(request: Request, deps: QueryApiDeps): Promise
   const { response, logged } = await answer(request, deps, key);
   const entry: QueryLogEntry = {
     keyId: key.keyId,
-    clientId: null,
+    brandId: null,
     metrics: [],
     options: [],
     granularity: null,
@@ -110,7 +110,7 @@ async function answer(
   try {
     text = await readCapped(request);
   } catch {
-    // The client went away or the stream broke mid-upload.
+    // The brand went away or the stream broke mid-upload.
     return failed(fail(400, "invalid_request", "The body couldn't be read."), "invalid_request");
   }
   if (text === null) {
@@ -139,16 +139,16 @@ async function answer(
   }
   const q = parsed.data;
   const logged: Logged = {
-    clientId: q.client_id.toLowerCase(),
+    brandId: q.brand_id.toLowerCase(),
     metrics: q.metrics,
     options: OPTIONAL_FIELDS.filter((f) => q[f] !== undefined),
     granularity: q.granularity,
     days: Math.round((Date.parse(q.to) - Date.parse(q.from)) / 86_400_000) + 1,
   };
   // Ids compare case-blind: the schema accepts either case, Postgres returns lowercase.
-  if (key.clientId !== null && key.clientId.toLowerCase() !== q.client_id.toLowerCase()) {
+  if (key.brandId !== null && key.brandId.toLowerCase() !== q.brand_id.toLowerCase()) {
     return failed(
-      fail(403, "forbidden", "This key can only query its own client."),
+      fail(403, "forbidden", "This key can only query its own brand."),
       "forbidden",
       logged,
     );
@@ -158,10 +158,10 @@ async function answer(
     const now = deps.now?.();
     const result: QueryResponse = await deps.db.tenant.withWorkspace(key.workspaceId, (tx) =>
       // The key decides which targets the answer may carry: never more than it was made for, and
-      // never internal ones for a key scoped to one client, whatever its row says.
+      // never internal ones for a key scoped to one brand, whatever its row says.
       runQuery(tx, q, {
         ...(now ? { now } : {}),
-        reader: key.clientId === null ? key.targetVisibility : "client",
+        reader: key.brandId === null ? key.targetVisibility : "shared",
       }),
     );
     return {
@@ -171,7 +171,7 @@ async function answer(
   } catch (error) {
     if (error instanceof QueryError) {
       return error.reason === "not_found"
-        ? failed(fail(404, "not_found", "No such client for this key."), "not_found", logged)
+        ? failed(fail(404, "not_found", "No such brand for this key."), "not_found", logged)
         : failed(fail(400, "invalid_request", error.message), "invalid_request", logged);
     }
     deps.report?.(error);
