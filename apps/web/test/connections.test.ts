@@ -2,12 +2,19 @@ import type { StreamHealth } from "@backcast/db";
 import { describe, expect, it } from "vitest";
 import {
   canManageConnections,
+  completeThrough,
+  connectionKind,
   connectionState,
   formatInstant,
+  healthFilter,
+  inHealthFilter,
+  lastError,
+  lastSynced,
   providerName,
   streamName,
   streamState,
   syncBlocked,
+  syncErrorWords,
 } from "../lib/connections.ts";
 
 const stream = (over: Partial<StreamHealth> = {}): StreamHealth => ({
@@ -16,6 +23,8 @@ const stream = (over: Partial<StreamHealth> = {}): StreamHealth => ({
   lastSuccessAt: "2026-12-01T06:00:00.000Z",
   completeThrough: "2026-11-30",
   consecutiveFailures: 0,
+  lastError: null,
+  lastErrorAt: null,
   ...over,
 });
 const live = { enabled: true, logins: { linked: 1, ok: 1, ready: 1 }, streams: [stream()] };
@@ -71,6 +80,68 @@ describe("connections wording", () => {
     expect(formatInstant("2026-12-01T06:00:00.000Z", "America/New_York", "en-US")).toBe(
       "Dec 1, 1:00 AM",
     );
+  });
+});
+
+describe("health", () => {
+  const failed = (at: string, code: StreamHealth["lastError"] = "platform_refused") =>
+    stream({ status: "failing", lastError: code, lastErrorAt: at });
+
+  it("finds the newest error across a connection's streams, or none", () => {
+    expect(lastError(live)).toBeNull();
+    expect(
+      lastError({
+        streams: [
+          failed("2026-12-01T06:00:00.000Z", "access_denied"),
+          { ...failed("2026-12-02T06:00:00.000Z"), stream: "refunds" },
+        ],
+      }),
+    ).toEqual({ code: "platform_refused", at: "2026-12-02T06:00:00.000Z", stream: "refunds" });
+  });
+
+  it("words every stored error, never the platform's own text", () => {
+    expect(syncErrorWords("no_login")).toMatch(/Sign in/);
+    expect(syncErrorWords("held")).toMatch(/held back for review/);
+  });
+
+  it("says when every stream last synced, and the day all are complete through", () => {
+    const older = stream({
+      lastSuccessAt: "2026-11-30T06:00:00.000Z",
+      completeThrough: "2026-11-29",
+    });
+    expect(lastSynced({ streams: [stream(), older] })).toBe("2026-11-30T06:00:00.000Z");
+    expect(lastSynced({ streams: [stream(), stream({ lastSuccessAt: null })] })).toBeNull();
+    expect(lastSynced({ streams: [] })).toBeNull();
+    expect(completeThrough({ streams: [stream(), older] })).toBe("2026-11-29");
+    // A snapshot stream never has a complete day, and doesn't hold the others back.
+    expect(completeThrough({ streams: [stream(), stream({ completeThrough: null })] })).toBe(
+      "2026-11-30",
+    );
+    expect(completeThrough({ streams: [] })).toBeNull();
+  });
+
+  it("filters connections by what they need", () => {
+    expect(healthFilter("failing")).toBe("failing");
+    expect(healthFilter("login")).toBe("login");
+    expect(healthFilter(["failing"])).toBe("all");
+    expect(healthFilter("nonsense")).toBe("all");
+    expect(healthFilter(undefined)).toBe("all");
+    const failing = { ...live, streams: [failed("2026-12-01T06:00:00.000Z")] };
+    const noLogin = { ...live, logins: { linked: 1, ok: 0, ready: 0 } };
+    expect(inHealthFilter(failing, "failing")).toBe(true);
+    expect(inHealthFilter(failing, "login")).toBe(false);
+    expect(inHealthFilter(noLogin, "login")).toBe(true);
+    expect(inHealthFilter(noLogin, "failing")).toBe(false);
+    expect(inHealthFilter(live, "all")).toBe(true);
+    expect(inHealthFilter(live, "failing")).toBe(false);
+    // Paused comes first: a paused connection isn't asking for anything.
+    expect(connectionKind({ ...failing, enabled: false })).toBe("paused");
+  });
+
+  it("can name the zone, for pages that mix brands' zones", () => {
+    expect(
+      formatInstant("2026-12-01T06:00:00.000Z", "America/New_York", "en-US", { zone: true }),
+    ).toBe("Dec 1, 1:00 AM EST");
   });
 });
 

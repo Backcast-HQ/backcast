@@ -1,6 +1,6 @@
 ---
 title: Manage connections
-description: See how each of a brand's accounts is syncing, and pause it or leave it out of reports.
+description: See how each account is syncing across every brand, why it failed, and pause it or leave it out of reports.
 ---
 
 A connection is one platform account for one brand: a Shopify store, a Google Ads account, a GA4
@@ -47,6 +47,21 @@ as another way in.
   - **Waiting for quota**: the platform's daily allowance ran out; syncing resumes when it resets.
   - **Paused**: loading is turned off.
 - **Each stream**: when it last synced cleanly, and the last day its data is complete through.
+- **The last error**, when a stream's last sync failed: when, which stream, and why, in a short
+  sentence such as "The login no longer has access to this account." Backcast keeps only the kind
+  of failure, never the platform's own message, which can quote account data. A clean sync clears
+  it.
+
+## See every connection's health
+
+**Health**, in the workspace's menu, lists every connection across all of the workspace's brands
+on one page: its state, when it last synced, the day it's complete through and its last error.
+Times are in each brand's own time zone, which the page names.
+
+Filter it to **Failing** to see what's broken, or to **Needs a login** to see what's waiting for
+someone to sign in to a platform again. Each filter shows how many connections it holds. From
+each connection, owners and admins can **Sync now** and turn **Load new data** off or on; anyone
+can **Open connection** to go to it on its brand's Connections page.
 
 ## Pause an account, or leave it out of reports
 

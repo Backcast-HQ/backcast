@@ -124,6 +124,50 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0031 keeps a stream's last error as a fixed code with its time, and reverts", async () => {
+    const ws = "00000000-0000-4000-8000-000000000011";
+    const brand = "00000000-0000-4000-8000-000000000012";
+    const conn = "00000000-0000-4000-8000-000000000013";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0031')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'meta-ads', 'act_1', 'a')`,
+      [ws, conn, brand],
+    );
+    const insert = (stream: string, error: string | null, at: string | null) =>
+      c.query(
+        `insert into sync_state (workspace_id, connection_id, stream, last_error, last_error_at)
+         values ($1, $2, $3, $4, $5)`,
+        [ws, conn, stream, error, at],
+      );
+    try {
+      await insert("ok", null, null);
+      await insert("failed", "access_denied", "2026-12-01T00:00:00Z");
+      // Free text, such as a platform's message, is refused, as is a code without its time.
+      await expect(
+        insert("text", "Error: token abc123 rejected", "2026-12-01T00:00:00Z"),
+      ).rejects.toThrow(/check constraint/);
+      await expect(insert("untimed", "held", null)).rejects.toThrow(/sync_state_last_error_at/);
+
+      const down = loadMigrations().find((m) => m.id === "0031_sync_errors");
+      if (!down) throw new Error("0031_sync_errors is missing");
+      await c.query(down.down);
+      const { rows } = await c.query<{ name: string }>(
+        `select attname as name from pg_attribute
+         where attrelid = 'sync_state'::regclass and attname like 'last_error%' and not attisdropped`,
+      );
+      expect(rows).toEqual([]);
+      await c.query(down.up);
+    } finally {
+      await c.query("delete from workspaces where id = $1", [ws]);
+    }
+  });
+
   it("matches the Drizzle schema: same tables, columns, types and nullability", async () => {
     const tables = Object.values(allTables) as PgTable[];
     expect(await publicTables(c)).toEqual(tables.map(qualified).sort());

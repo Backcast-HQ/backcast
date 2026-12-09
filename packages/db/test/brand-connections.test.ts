@@ -10,6 +10,7 @@ import {
   connections,
   getLogin,
   listBrandConnections,
+  listWorkspaceConnections,
   logins,
   saveConnection,
   setConnectionSwitches,
@@ -118,6 +119,8 @@ describe.runIf(adminUrl)("brand connections", () => {
           stream: "ad_group_performance_daily",
           status: "failing",
           consecutiveFailures: 3,
+          lastError: "access_denied",
+          lastErrorAt: new Date("2026-12-01T07:00:00Z"),
         },
       ]);
     });
@@ -174,6 +177,8 @@ describe.runIf(adminUrl)("brand connections", () => {
         lastSuccessAt: null,
         completeThrough: null,
         consecutiveFailures: 3,
+        lastError: "access_denied",
+        lastErrorAt: "2026-12-01T07:00:00.000Z",
       },
       {
         stream: "campaign_performance_daily",
@@ -181,9 +186,27 @@ describe.runIf(adminUrl)("brand connections", () => {
         lastSuccessAt: "2026-12-01T06:00:00.000Z",
         completeThrough: "2026-11-30",
         consecutiveFailures: 0,
+        lastError: null,
+        lastErrorAt: null,
       },
     ]);
     expect(shop).toMatchObject({ logins: { linked: 0, ok: 0, ready: 0 }, streams: [] });
+  });
+
+  it("lists every connection in the workspace, across its brands, and only its own", async () => {
+    const inA = await conn.tenant.withWorkspace(A, (tx) => listWorkspaceConnections(tx));
+    expect(inA.map((c) => c.id).sort()).toEqual([ids.shop, ids.ads, ids.adsA2].sort());
+    expect(inA.find((c) => c.id === ids.adsA2)).toMatchObject({
+      brandId: ids.brandA2,
+      brandName: "brand",
+      brandTimeZone: "UTC",
+      logins: { linked: 0, ok: 0, ready: 0 },
+    });
+    const ads = inA.find((c) => c.id === ids.ads);
+    expect(ads).toMatchObject({ brandId: ids.brandA, logins: { linked: 2, ok: 1, ready: 1 } });
+    expect(ads?.streams.map((s) => s.lastError)).toEqual(["access_denied", null]);
+    const inB = await conn.tenant.withWorkspace(B, (tx) => listWorkspaceConnections(tx));
+    expect(inB.map((c) => c.id)).toEqual([ids.adsB]);
   });
 
   it("changes a connection's switches, one at a time", async () => {

@@ -6,12 +6,15 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   AccessDeniedError,
   addDays,
+  ContractViolationError,
   dayIn,
   defineConnector,
   defineStream,
   QuotaExhaustedError,
   PermanentError,
+  RateLimitedError,
   ReauthRequiredError,
+  TransientError,
   type ConnectorDefinition,
   type DateWindow,
 } from "@backcast/connectors-sdk";
@@ -39,7 +42,7 @@ import { mappings } from "@backcast/warehouse";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { madeComplete, syncConnection, type SyncDeps } from "../src/sync.ts";
+import { madeComplete, syncConnection, syncErrorCode, type SyncDeps } from "../src/sync.ts";
 
 const TZ = "America/New_York";
 const NOW = "2026-12-01T15:00:00.000Z";
@@ -226,6 +229,20 @@ describe("madeComplete", () => {
     );
     const snapshot = { grain: "snapshot", reportingLagDays: 0 } as const;
     expect(madeComplete(snapshot, today, "2026-11-20", [w(today, today)])).toBeUndefined();
+  });
+});
+
+describe("syncErrorCode", () => {
+  it("keeps a fixed code for each kind of failure, never the message", () => {
+    expect(syncErrorCode(new ReauthRequiredError("401"))).toBe("no_login");
+    expect(syncErrorCode(new AccessDeniedError("403"))).toBe("access_denied");
+    expect(syncErrorCode(new RateLimitedError("429"))).toBe("platform_unavailable");
+    expect(syncErrorCode(new TransientError("503"))).toBe("platform_unavailable");
+    expect(syncErrorCode(new ContractViolationError("bad row"))).toBe("bad_data");
+    expect(syncErrorCode(new PermanentError("400"))).toBe("platform_refused");
+    expect(syncErrorCode(new Error("boom"))).toBe("unknown");
+    // A spent quota is a wait, not a failure.
+    expect(syncErrorCode(new QuotaExhaustedError("quota"))).toBeNull();
   });
 });
 
@@ -534,6 +551,9 @@ describe.runIf(adminUrl)("syncConnection", () => {
     for (const loginId of [login.google, login.backup]) {
       expect((await linkOf(ids.fallback, loginId))?.failures).toBe(1);
     }
+    const [state] = await stateOf(ids.fallback);
+    expect(state?.lastError).toBe("no_login");
+    expect(state?.lastErrorAt?.toISOString()).toBe(NOW);
     expect(
       await syncConnection(deps, {
         workspaceId: A,
@@ -633,8 +653,38 @@ describe.runIf(adminUrl)("syncConnection", () => {
     ]);
     expect(outcome.streams[0]?.error).toMatch(/ContractViolationError/);
     // Rows that stayed in raw make no day complete: wh doesn't have them.
-    const accepted = (await stateOf(ids.csv)).find((r) => r.stream === "accepted");
+    const states = await stateOf(ids.csv);
+    const accepted = states.find((r) => r.stream === "accepted");
     expect(accepted?.completeThrough).toBeNull();
+    expect(accepted?.lastError).toBeNull();
+    expect(states.find((r) => r.stream === "refused")?.lastError).toBe("bad_data");
+  });
+
+  it("keeps why a stream last failed as a code, until a clean run clears it", async () => {
+    failWith = new PermanentError('400 Bad Request: {"token":"secret-looking"}');
+    await sync(ids.google);
+    const [failed] = await stateOf(ids.google);
+    expect(failed).toMatchObject({ status: "failing", lastError: "platform_refused" });
+    expect(failed?.lastErrorAt?.toISOString()).toBe(NOW);
+    // Only the code is kept: nothing of the platform's message reaches the row.
+    expect(JSON.stringify(failed)).not.toContain("secret-looking");
+    // A spent quota isn't a failure: the error stays as it was.
+    failWith = new QuotaExhaustedError("daily quota", "2026-12-02T00:00:00Z");
+    await sync(ids.google);
+    expect((await stateOf(ids.google))[0]).toMatchObject({
+      status: "quota_exhausted",
+      lastError: "platform_refused",
+    });
+    failWith = null;
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.update(syncState).set({ notBefore: null }).where(eq(syncState.connectionId, ids.google)),
+    );
+    await sync(ids.google);
+    expect((await stateOf(ids.google))[0]).toMatchObject({
+      status: "ok",
+      lastError: null,
+      lastErrorAt: null,
+    });
   });
 
   it("keeps each workspace's sync state to itself", async () => {

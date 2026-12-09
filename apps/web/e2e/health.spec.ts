@@ -1,0 +1,116 @@
+import { expect, test, type Page } from "@playwright/test";
+import { HEALTH_FIXTURES, makeDemoAdmin, resetHealthFixture } from "./fixtures.ts";
+import { expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
+
+// The workspace's Health page: every connection across the demo's brands. The demo's own
+// connections have no login, so they need one; each project's fixture is failing, with a stored
+// error, a working login and Sync now.
+const HEALTH = "/w/demo/health";
+const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
+
+const projectOf = (name: string) => (name === "phone" ? "phone" : "desktop");
+const cards = (page: Page) => page.getByRole("list", { name: "Connections" }).locator("> li");
+
+test.beforeAll(async ({ request }) => {
+  await makeDemoAdmin(request);
+  for (const project of ["phone", "desktop"] as const) await resetHealthFixture(project);
+});
+
+test.afterAll(async () => {
+  for (const project of ["phone", "desktop"] as const) await resetHealthFixture(project);
+});
+
+test("the workspace menu links to Health", async ({ page }, info) => {
+  await page.goto("/w/demo");
+  const nav = info.project.name === "phone" ? await openMenu(page) : page;
+  await nav.getByRole("link", { name: "Health" }).click();
+  await expect(page).toHaveURL(new RegExp(`${HEALTH}$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the Health page is accessible in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    await page.goto(HEALTH);
+    await expect(cards(page).filter({ hasText: "E2E health fixture" })).toHaveCount(2);
+    await expectAccessible(page);
+    await screenshot(page, info, `health-${theme}`);
+  });
+}
+
+test("each connection shows its state, last sync, complete day and last error", async ({
+  page,
+}, info) => {
+  await page.goto(HEALTH);
+  const card = cards(page).filter({ hasText: HEALTH_FIXTURES[projectOf(info.project.name)].name });
+  await expect(card).toContainText("Failing");
+  await expect(card).toContainText("Klaviyo");
+  // The oldest stream's last clean sync, in the brand's zone, named.
+  await expect(card).toContainText(/Last synced\s*Dec 13, 9:00 AM EST/);
+  await expect(card).toContainText(/Complete through\s*Dec 12, 2026/);
+  await expect(card).toContainText("Last error (Campaign performance daily, Dec 14, 9:00 AM EST)");
+  await expect(card).toContainText("The platform refused the request.");
+  // The demo's connections have no login.
+  await expect(cards(page).filter({ hasText: "Needs a login" }).first()).toBeVisible();
+});
+
+test("filters to the failing connections and to those needing a login", async ({ page }, info) => {
+  const fixture = HEALTH_FIXTURES[projectOf(info.project.name)].name;
+  await page.goto(HEALTH);
+  const filters = page.getByRole("navigation", { name: "Show connections" });
+  await filters.getByRole("link", { name: /^Failing/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${HEALTH}\\?show=failing$`));
+  await expect(filters.getByRole("link", { name: /^Failing/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(cards(page).filter({ hasText: fixture })).toHaveCount(1);
+  await expect(cards(page).filter({ hasText: "Needs a login" })).toHaveCount(0);
+  await screenshot(page, info, "health-failing");
+
+  await filters.getByRole("link", { name: /^Needs a login/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${HEALTH}\\?show=login$`));
+  await expect(cards(page).filter({ hasText: fixture })).toHaveCount(0);
+  await expect(cards(page).first()).toContainText("Needs a login");
+
+  await filters.getByRole("link", { name: /^All/ }).click();
+  await expect(cards(page).filter({ hasText: fixture })).toHaveCount(1);
+});
+
+test("an admin pauses and resumes loading, and queues a sync, from Health", async ({
+  page,
+}, info) => {
+  const project = projectOf(info.project.name);
+  await resetHealthFixture(project);
+  const fixture = HEALTH_FIXTURES[project].name;
+  await page.goto(HEALTH);
+  const card = cards(page).filter({ hasText: fixture });
+  const loading = card.getByRole("switch", { name: "Load new data" });
+  await loading.click();
+  await expect(loading).toHaveAttribute("aria-checked", "false");
+  await expect(card).toContainText("Paused");
+  // A paused connection isn't offered a sync.
+  await expect(card.getByRole("button", { name: /^Sync now/ })).toHaveCount(0);
+  await loading.click();
+  await expect(loading).toHaveAttribute("aria-checked", "true");
+  await expect(card).toContainText("Failing");
+  await card.getByRole("button", { name: `Sync now: ${fixture}` }).click();
+  await expect(card.getByRole("status")).toHaveText(/^(Sync queued|A sync is already queued)/);
+});
+
+test("opens a connection on its brand's page, which shows the last error too", async ({
+  page,
+}, info) => {
+  const f = HEALTH_FIXTURES[projectOf(info.project.name)];
+  await page.goto(`${HEALTH}?show=failing`);
+  await cards(page)
+    .filter({ hasText: f.name })
+    .getByRole("link", { name: `Open connection: ${f.name}` })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/w/demo/b/${BRAND}/connections#connection-${f.id}$`));
+  const card = page.locator(`#connection-${f.id}`);
+  await expect(card).toBeInViewport();
+  await expect(card).toContainText("Last error (Campaign performance daily, Dec 14, 9:00 AM)");
+  await expect(card).toContainText("The platform refused the request.");
+  await screenshot(page, info, "connections-last-error");
+});

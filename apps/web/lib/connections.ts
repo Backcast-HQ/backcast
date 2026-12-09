@@ -1,5 +1,5 @@
 // How the Connections page words a connection's state. Pure, so it's tested without a database.
-import type { BrandConnection, MembershipRole, StreamHealth } from "@backcast/db";
+import type { BrandConnection, MembershipRole, StreamHealth, SyncError } from "@backcast/db";
 import type { BadgeTone } from "@backcast/ui";
 
 /** Owners and admins add and change connections; members only look. Checked again on the server. */
@@ -67,34 +67,142 @@ export function streamState(s: StreamHealth): StateWord {
   return STREAM_STATES[s.status];
 }
 
+/** What a connection needs, most pressing first: what its state word and Health's filters read. */
+export type ConnectionKind = "paused" | "login" | "failing" | "quota" | "new" | "ok";
+
 /**
- * The connection's state, in a word: the most pressing thing a person can act on first. With no
- * working login nothing syncs (ADR 0010), whatever its streams last said.
+ * The most pressing thing about a connection that a person can act on. With no working login
+ * nothing syncs (ADR 0010), whatever its streams last said.
  */
+export function connectionKind(
+  c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
+): ConnectionKind {
+  if (!c.enabled) return "paused";
+  if (c.logins.ok === 0 || c.streams.some((s) => s.status === "reauth_required")) return "login";
+  if (c.streams.some((s) => s.status === "failing")) return "failing";
+  if (c.streams.some((s) => s.status === "quota_exhausted")) return "quota";
+  if (c.streams.every((s) => s.lastSuccessAt === null)) return "new";
+  return "ok";
+}
+
+const CONNECTION_STATES: Record<ConnectionKind, StateWord> = {
+  paused: { label: "Paused", tone: "neutral" },
+  login: { label: "Needs a login", tone: "warning" },
+  failing: { label: "Failing", tone: "danger" },
+  quota: { label: "Waiting for quota", tone: "warning" },
+  new: { label: "Not synced yet", tone: "neutral" },
+  ok: { label: "Syncing", tone: "success" },
+};
+
+/** The connection's state, in a word: the most pressing thing a person can act on first. */
 export function connectionState(
   c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
 ): StateWord {
-  if (!c.enabled) return { label: "Paused", tone: "neutral" };
-  if (c.logins.ok === 0 || c.streams.some((s) => s.status === "reauth_required")) {
-    return { label: "Needs a login", tone: "warning" };
-  }
-  if (c.streams.some((s) => s.status === "failing")) return { label: "Failing", tone: "danger" };
-  if (c.streams.some((s) => s.status === "quota_exhausted")) {
-    return { label: "Waiting for quota", tone: "warning" };
-  }
-  if (c.streams.every((s) => s.lastSuccessAt === null)) {
-    return { label: "Not synced yet", tone: "neutral" };
-  }
-  return { label: "Syncing", tone: "success" };
+  return CONNECTION_STATES[connectionKind(c)];
 }
 
-/** An instant as a short date and time in the brand's zone, such as "Dec 1, 1:00 AM". */
-export function formatInstant(iso: string, timeZone: string, locale?: string): string {
+const SYNC_ERROR_WORDS: Record<SyncError, string> = {
+  no_login: "No login could reach the account. Sign in to the platform again.",
+  access_denied: "The login no longer has access to this account.",
+  platform_unavailable: "The platform didn't answer after several tries. It's tried again later.",
+  platform_refused: "The platform refused the request.",
+  bad_data: "The platform sent data Backcast couldn't accept.",
+  held: "A re-read returned far fewer rows than are stored, so it was held back for review.",
+  config: "The connection's settings don't suit this platform.",
+  no_time_zone: "The account's time zone isn't known yet.",
+  warehouse: "The data arrived but couldn't be loaded for reports.",
+  unknown: "Something went wrong in the sync.",
+};
+
+/** A stored sync error, in a sentence. Fixed words only: platform text is never shown. */
+export function syncErrorWords(code: SyncError): string {
+  return SYNC_ERROR_WORDS[code];
+}
+
+export interface LastError {
+  code: SyncError;
+  /** ISO instant. */
+  at: string;
+  stream: string;
+}
+
+/** The newest error any of the connection's streams holds, or null when none failed last time. */
+export function lastError(c: Pick<BrandConnection, "streams">): LastError | null {
+  let newest: LastError | null = null;
+  for (const s of c.streams) {
+    if (s.lastError === null || s.lastErrorAt === null) continue;
+    if (newest === null || Date.parse(s.lastErrorAt) > Date.parse(newest.at)) {
+      newest = { code: s.lastError, at: s.lastErrorAt, stream: s.stream };
+    }
+  }
+  return newest;
+}
+
+/**
+ * When every stream last synced cleanly: the oldest stream's last clean sync, so it never claims
+ * more than all of them. Null when it has no streams or one has never synced.
+ */
+export function lastSynced(c: Pick<BrandConnection, "streams">): string | null {
+  let oldest: string | null = null;
+  for (const s of c.streams) {
+    if (s.lastSuccessAt === null) return null;
+    if (oldest === null || Date.parse(s.lastSuccessAt) < Date.parse(oldest)) {
+      oldest = s.lastSuccessAt;
+    }
+  }
+  return oldest;
+}
+
+/**
+ * The day every stream with a complete day is complete through: the oldest of them. Streams with
+ * none (snapshots, or not yet synced) don't hold it back. Null when none has one.
+ */
+export function completeThrough(c: Pick<BrandConnection, "streams">): string | null {
+  let oldest: string | null = null;
+  for (const s of c.streams) {
+    if (s.completeThrough !== null && (oldest === null || s.completeThrough < oldest)) {
+      oldest = s.completeThrough;
+    }
+  }
+  return oldest;
+}
+
+export const HEALTH_FILTERS = {
+  all: "All",
+  failing: "Failing",
+  login: "Needs a login",
+} as const;
+export type HealthFilter = keyof typeof HEALTH_FILTERS;
+
+/** The Health page's filter from its `show` parameter; anything else shows all. */
+export function healthFilter(value: string | string[] | undefined): HealthFilter {
+  return value === "failing" || value === "login" ? value : "all";
+}
+
+/** Whether a connection belongs under a Health filter. */
+export function inHealthFilter(
+  c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
+  filter: HealthFilter,
+): boolean {
+  return filter === "all" || connectionKind(c) === filter;
+}
+
+/**
+ * An instant as a short date and time in the brand's zone, such as "Dec 1, 1:00 AM", with the
+ * zone's short name when asked (pages that mix brands' zones).
+ */
+export function formatInstant(
+  iso: string,
+  timeZone: string,
+  locale?: string,
+  opts: { zone?: boolean } = {},
+): string {
   return new Intl.DateTimeFormat(locale, {
     timeZone,
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(opts.zone ? { timeZoneName: "short" as const } : {}),
   }).format(new Date(iso));
 }

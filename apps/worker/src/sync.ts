@@ -3,13 +3,16 @@
 import {
   AccessDeniedError,
   addDays,
+  ContractViolationError,
   dayIn,
   freshCredentials,
   nextState,
   ReauthRequiredError,
   PermanentError,
   QuotaExhaustedError,
+  RateLimitedError,
   runSync,
+  TransientError,
   type ConnectorContext,
   type ConnectorDefinition,
   type CredentialStore,
@@ -31,6 +34,7 @@ import {
   recordLinkOk,
   syncState,
   type Connection,
+  type SyncError,
   type Vault,
 } from "@backcast/db";
 import { mappings, rawDestination } from "@backcast/warehouse";
@@ -74,6 +78,25 @@ function failsTheLogin(error: unknown): boolean {
     error instanceof AccessDeniedError ||
     (error instanceof QuotaExhaustedError && error.scope === "login")
   );
+}
+
+/**
+ * Why a stream failed, as the fixed code sync_state keeps (migration 0031): never the message,
+ * which can quote the platform's response. Null for a spent quota, which the stream's status
+ * already says and which isn't a failure.
+ */
+export function syncErrorCode(error: unknown): SyncError | null {
+  if (error instanceof QuotaExhaustedError) return null;
+  if (error instanceof ReauthRequiredError || error instanceof MissingCredentialsError) {
+    return "no_login";
+  }
+  if (error instanceof AccessDeniedError) return "access_denied";
+  if (error instanceof RateLimitedError || error instanceof TransientError) {
+    return "platform_unavailable";
+  }
+  if (error instanceof ContractViolationError) return "bad_data";
+  if (error instanceof PermanentError) return "platform_refused";
+  return "unknown";
 }
 
 export interface StreamOutcome {
@@ -155,8 +178,13 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     state: StreamState,
     outcome: Omit<StreamOutcome, "stream" | "status">,
     completeThrough?: string,
+    // Null clears it (a clean run); undefined leaves it (a run that only waited).
+    lastError?: SyncError | null,
   ) => {
-    await saveState(db, workspaceId, connectionId, stream, state, completeThrough);
+    await saveState(db, workspaceId, connectionId, stream, state, completeThrough, {
+      code: lastError,
+      at: new Date(now()),
+    });
     streams.push({ stream, status: state.status, ...outcome });
     if (outcome.warning) log.warn(outcome.warning, { stream });
     if (outcome.error)
@@ -164,16 +192,14 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   };
 
   // Failures before any stream is read apply to every stream.
-  const failAll = async (error: string) => {
+  const failAll = async (code: SyncError, error: string) => {
     for (const s of connector.streams) {
       await record(
         s.name,
         nextState(states.get(s.name) ?? null, { ok: false, status: "failing" }),
-        {
-          rows: 0,
-          whRows: 0,
-          error,
-        },
+        { rows: 0, whRows: 0, error },
+        undefined,
+        code,
       );
     }
     return { runId, streams };
@@ -183,6 +209,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   // Never quote the config's values in the error: only where it failed.
   if (!config.success) {
     return failAll(
+      "config",
       `config fails the connector's schema at ${config.error.issues[0]?.path.join(".") || "(root)"}`,
     );
   }
@@ -190,7 +217,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     connection.accountTimeZone === null &&
     connector.streams.some((s) => s.timeZone === "account")
   ) {
-    return failAll("the connection has no account time zone yet");
+    return failAll("no_time_zone", "the connection has no account time zone yet");
   }
   const accountTimeZone = connection.accountTimeZone ?? "UTC";
   const store = credentialStore(db, deps.vault, workspaceId) satisfies CredentialStore;
@@ -266,7 +293,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   const noLoginLeft = () =>
     `no login could serve the connection${lastLoginError === undefined ? "" : `: ${describe(lastLoginError)}`}`;
 
-  if (!(await nextLogin())) return failAll(noLoginLeft());
+  if (!(await nextLogin())) return failAll("no_login", noLoginLeft());
   const servedBy = new Set<string>();
   let loginsLeft = true;
 
@@ -294,11 +321,13 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       continue;
     }
     if (!loginsLeft) {
-      await record(stream.name, nextState(previous, { ok: false, status: "failing" }), {
-        rows: 0,
-        whRows: 0,
-        error: noLoginLeft(),
-      });
+      await record(
+        stream.name,
+        nextState(previous, { ok: false, status: "failing" }),
+        { rows: 0, whRows: 0, error: noLoginLeft() },
+        undefined,
+        "no_login",
+      );
       continue;
     }
 
@@ -319,6 +348,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     };
     // One day for every read of this stream, and for what the reads make complete.
     const today = dayIn(now(), zoneOf(stream));
+    // Set when the raw table refused the rows, so the error is worded as bad data.
+    let refused = false;
     const run = async (): Promise<SyncResult> => {
       try {
         return await runSync(connector, stream.name, ctx, destination, {
@@ -332,6 +363,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         // The raw write refused the rows: recorded like any contract violation. Anything else is
         // the job's to retry.
         if (!(error instanceof PermanentError)) throw error;
+        refused = true;
         return { state: nextState(previous, { ok: false, status: "failing" }), windows: [], error };
       }
     };
@@ -403,6 +435,16 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         : loginError !== undefined
           ? noLoginLeft()
           : describe(result.error);
+    let code: SyncError | null =
+      result.error === undefined
+        ? held === undefined
+          ? null
+          : "held"
+        : loginError !== undefined
+          ? "no_login"
+          : refused
+            ? "bad_data"
+            : syncErrorCode(result.error);
     let warning: string | undefined;
 
     // Whatever landed in raw is mapped, even when a later window failed.
@@ -446,14 +488,16 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         // Keep the previous state, so the same windows are read and mapped again next run.
         state = nextState(previous, { ok: false, status: "failing" });
         error = message;
+        code = "warehouse";
       }
     }
+    const clean = error === undefined && state.status === "ok";
     await record(
       stream.name,
       state,
       { rows, whRows, ...(error ? { error } : {}), ...(warning ? { warning } : {}) },
       // Only a clean run whose rows all reached wh makes days complete.
-      error === undefined && warning === undefined && state.status === "ok"
+      clean && warning === undefined
         ? madeComplete(
             stream,
             today,
@@ -461,6 +505,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
             [...landed.values()].filter((w) => !w.held).map((w) => w.window),
           )
         : undefined,
+      // A clean run clears the last error; a spent quota (no code) leaves it.
+      clean ? null : (code ?? undefined),
     );
   }
   return { runId, streams };
@@ -516,8 +562,11 @@ async function saveState(
   stream: string,
   state: StreamState,
   completeThrough?: string,
+  // A code sets the last error, null clears it, and an undefined code leaves it as it was.
+  lastError?: { code: SyncError | null | undefined; at: Date },
 ): Promise<void> {
   const at = (iso: string | null) => (iso === null ? null : new Date(iso));
+  const code = lastError?.code;
   const values = {
     cursor: state.cursor,
     backfilledFrom: state.backfilledFrom,
@@ -526,6 +575,9 @@ async function saveState(
     consecutiveFailures: state.consecutiveFailures,
     notBefore: at(state.notBefore),
     lastFullAt: at(state.lastFullAt),
+    ...(code === undefined
+      ? {}
+      : { lastError: code, lastErrorAt: code === null ? null : (lastError?.at ?? null) }),
   };
   await db.tenant.withWorkspace(workspaceId, (tx) =>
     tx
