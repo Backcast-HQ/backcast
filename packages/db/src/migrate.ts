@@ -10,6 +10,9 @@ import type pg from "pg";
  * A stable contract: a host workspace runs its own migrations through loadMigrations, migrateUp and
  * migrateDown, in the same NNNN_name folder format, recorded in the same public.schema_migrations.
  * Its migrations are numbered from 9000 up, so they sort after the core's and roll back first.
+ * migrateDown stops with "has no files" at any applied id missing from the list it's given: the
+ * core's own rollback stops at the host's migrations until those are rolled back, and the host
+ * rolls back only its own by passing a target below 9000 (or the core's and its own together).
  * Keep those three functions' signatures, the folder format and the ledger table as they are, and
  * never number a core migration 9000 or above (test/migration-numbers.test.ts checks).
  */

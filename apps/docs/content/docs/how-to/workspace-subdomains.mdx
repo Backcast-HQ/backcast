@@ -99,7 +99,9 @@ A workspace can't take the shared host's label (`app` in `app.example.com`) as i
 one of the names mail clients, DNS and browsers look up on their own: `www`, `mail`, `smtp`,
 `imap`, `pop`, `mx`, `ns1`, `ns2`, `autodiscover`, `autoconfig`, `localhost` and `wpad`. A
 workspace holding one of those could catch traffic meant for something else. With the mode off,
-these names are allowed, since they never become hosts.
+these names are allowed. A workspace that took one before you turn the mode on keeps it, and is
+then served at that host (`www.example.com`, say): check your workspace addresses before turning
+the mode on.
 
 A workspace's address can't be changed after it's created, so links in email, bookmarks and anything shared keep
 working.
