@@ -192,7 +192,9 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     });
     // Remapped while the run read it: the next run starts over under the new config.
     if (!saved)
-      log.warn("the connection's config changed during the run; its state isn't kept", { stream });
+      log.warn("the connection changed or was removed during the run; its state isn't kept", {
+        stream,
+      });
     streams.push({ stream, status: state.status, ...outcome });
     if (outcome.warning) log.warn(outcome.warning, { stream });
     if (outcome.error)
