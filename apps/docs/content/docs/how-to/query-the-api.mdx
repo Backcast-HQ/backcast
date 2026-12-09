@@ -42,7 +42,12 @@ stops it at once.
 
 - **`metrics`**: 1 to 50 catalog keys, or custom keys such as `custom.offline_leads` for a
   connected sheet's number columns (see [Connect a Google Sheet](./connections.mdx#connect-a-google-sheet)).
-  A custom metric is a plain sum, never converted, and null where no sheet has a value.
+  A custom metric is a plain sum, never converted, and null where no sheet has a value. When the
+  query names custom metrics, `meta.custom_metrics` lists, for each, the connections in reports
+  that feed it (`id`, `name`, and the column's `header` there). The same header in two sheets is
+  one metric, added up across them, and since a sheet doesn't say what its numbers are in, a
+  metric summed from more than one connection carries a `custom_metric_mixed_sources` warning
+  naming them: check they count in the same currency or unit.
 - **`from`, `to`**: inclusive days in the brand's reporting time zone, at most 1096 days.
 - **`granularity`**: `day`, `week` (weeks start Monday), `month` or `total`.
 - **`revenue_scope`**: `whole_store` (default) or `attributed`. Attributed orders and revenue count

@@ -67,7 +67,12 @@ doesn't have is null there. An unknown or turned-off key is a 400.
 - **`meta`:** the `currency`, the `time_zone`, `complete_through`, `compare_range`, and
   `warnings` and `compare_warnings` for things like a metric that isn't bound yet, a missing
   exchange rate, a time-zone mismatch, or attributed purchases added up across ad platforms that
-  each credit themselves (`attribution_overlap`, ADR 0016).
+  each credit themselves (`attribution_overlap`, ADR 0016), or a custom metric summed over rows
+  from more than one connection (`custom_metric_mixed_sources`, naming the metric and the
+  connections: custom metrics have no unit yet, so their currencies or units may differ).
+- **`meta.custom_metrics`:** present when `metrics` names `custom.` keys (ADR 0015): each one, in
+  the request's order, with the connections in reports that have loaded rows for it on any day
+  (`id`, `name`, and the column's `header` there). An empty list means no sheet has that column.
 - **`complete_through`** is the last day reported. It's never later than yesterday in the
   brand's zone, nor later than the oldest day that the syncs feeding the answer have made
   complete. A connection that's out of reports or disabled doesn't hold the brand back, and

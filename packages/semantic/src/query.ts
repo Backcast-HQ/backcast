@@ -24,6 +24,7 @@ import { resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import {
   inputsOf,
+  isCustomMetricKey,
   metricDefinition,
   REVENUE_BASES,
   REVENUE_SCOPES,
@@ -81,7 +82,16 @@ export type QueryWarning =
   | { code: "missing_fx_rate"; currency: string; date: string }
   | { code: "time_zone_mismatch"; connectionId: string; timeZone: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
-  | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string };
+  | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
+  /**
+   * A custom metric adds up rows from more than one connection (ADR 0015). A sheet doesn't say
+   * what its numbers are in, so two sheets' currencies or units may differ.
+   */
+  | {
+      code: "custom_metric_mixed_sources";
+      metric: string;
+      connections: { id: string; name: string }[];
+    };
 
 export interface PeriodRow {
   from: string;
@@ -139,7 +149,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     .where(eq(brands.id, query.brandId));
   if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
   const accounts = await tx
-    .select({ id: connections.id, provider: connections.provider })
+    .select({ id: connections.id, provider: connections.provider, name: connections.name })
     .from(connections)
     .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)));
   const ids = accounts.map((r) => r.id);
@@ -230,12 +240,16 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const reported = new Map<string, Set<string>>(); // input -> days its source reported
   const currencies = new Set<string>();
   const zones = new Map<string, Set<string>>(); // connection -> source zones not the brand's
+  const sources = new Map<string, Set<string>>(); // custom input -> connections with rows
   for (const [input, bindings] of bound) {
     const seenDays = new Set<string>();
     reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
       for (const row of await readBinding(tx, binding, ids, query.from, to, split !== null)) {
+        if (isCustomMetricKey(input)) {
+          sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
+        }
         if (row.source_tz !== null && row.source_tz !== brand.tz) {
           const seen = zones.get(row.connection_id) ?? new Set<string>();
           zones.set(row.connection_id, seen.add(row.source_tz));
@@ -269,6 +283,16 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     for (const timeZone of [...seen].sort()) {
       warnings.push({ code: "time_zone_mismatch", connectionId, timeZone });
     }
+  }
+  // One custom key across a brand's sheets is one metric (ADR 0015), but nothing says the sheets
+  // count in the same currency or unit: say so when more than one fed the answer.
+  const names = new Map(accounts.map((a) => [a.id, a.name]));
+  for (const metric of query.metrics) {
+    const fed = sources.get(metric);
+    if (!fed || fed.size < 2) continue;
+    const named = [...fed].map((id) => ({ id, name: names.get(id) ?? "" }));
+    named.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    warnings.push({ code: "custom_metric_mixed_sources", metric, connections: named });
   }
 
   const rates = await fxTable(tx, currencies, brand.currency, query.from, to);

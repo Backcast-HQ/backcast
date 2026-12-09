@@ -481,3 +481,74 @@ export async function deleteFakeMetaConnections(accounts: readonly string[]): Pr
       .then(() => undefined),
   );
 }
+
+/**
+ * Two CSV files per project that share a custom metric (ADR 0015), so their cards say what each
+ * feeds and what it's summed with. Paused and never synced, so they hold nothing back; in reports,
+ * but custom metrics feed no dashboard number. Made again on each run.
+ */
+export const FEEDS_FIXTURES = {
+  phone: {
+    a: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0121", name: "E2E phone offline.csv" },
+    b: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0122", name: "E2E phone agency.csv" },
+    metric: "e2e_phone_spend",
+    only: "e2e_phone_calls",
+  },
+  desktop: {
+    a: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0123", name: "E2E desktop offline.csv" },
+    b: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0124", name: "E2E desktop agency.csv" },
+    metric: "e2e_desktop_spend",
+    only: "e2e_desktop_calls",
+  },
+} as const;
+
+export async function addFeedsFixture(project: "phone" | "desktop"): Promise<void> {
+  await removeFeedsFixture(project);
+  const { a, b, metric, only } = FEEDS_FIXTURES[project];
+  await inDemo(async (c) => {
+    for (const conn of [a, b]) {
+      await c.query(
+        `insert into connections
+           (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
+         values ($1, $2, $3, 'csv', $4, $5, false, true)`,
+        [
+          DEMO_WORKSPACE_ID,
+          conn.id,
+          DEMO_BRAND_ID,
+          `https://files.e2e.example/feeds/${conn.id}.csv`,
+          conn.name,
+        ],
+      );
+    }
+    await c.query(
+      "select ensure_month_partitions('wh.custom_daily'::regclass, '2026-11-01', '2026-11-30')",
+    );
+    const rows: [string, string, string][] = [
+      [a.id, metric, "Spend ($)"],
+      [b.id, metric, "spend"],
+      [a.id, only, "Calls"],
+    ];
+    for (const [id, key, label] of rows) {
+      await c.query(
+        `insert into wh.custom_daily
+           (workspace_id, connection_id, date, dims_key, metric, label, source_tz, value, run_id)
+         values ($1, $2, '2026-11-20', '', $3, $4, 'UTC', 10, gen_random_uuid())`,
+        [DEMO_WORKSPACE_ID, id, key, label],
+      );
+    }
+  });
+}
+
+export async function removeFeedsFixture(project: "phone" | "desktop"): Promise<void> {
+  const { a, b } = FEEDS_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query(
+      "delete from wh.custom_daily where workspace_id = $1 and connection_id = any($2)",
+      [DEMO_WORKSPACE_ID, [a.id, b.id]],
+    );
+    await c.query("delete from connections where workspace_id = $1 and id = any($2)", [
+      DEMO_WORKSPACE_ID,
+      [a.id, b.id],
+    ]);
+  });
+}

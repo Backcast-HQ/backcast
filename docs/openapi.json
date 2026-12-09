@@ -311,6 +311,11 @@
               "compare_warnings": {
                 "type": "array",
                 "items": { "$ref": "#/components/schemas/QueryWarning" }
+              },
+              "custom_metrics": {
+                "description": "Present when `metrics` names custom metrics: for each, in the request's order, the brand's connections in reports that have loaded rows for it, on any day.",
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/CustomMetricSources" }
               }
             },
             "required": ["currency", "time_zone", "complete_through", "warnings"]
@@ -424,8 +429,54 @@
             },
             "required": ["code", "connection_id", "stream", "complete_through"]
           },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "custom_metric_mixed_sources" },
+              "metric": { "type": "string" },
+              "connections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "name": { "type": "string" }
+                  },
+                  "required": ["id", "name"]
+                }
+              }
+            },
+            "required": ["code", "metric", "connections"]
+          },
           { "type": "object", "properties": { "code": { "type": "string" } }, "required": ["code"] }
         ]
+      },
+      "CustomMetricSources": {
+        "type": "object",
+        "properties": {
+          "metric": { "type": "string" },
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "name": { "type": "string" },
+                "header": { "type": "string" }
+              },
+              "required": ["id", "name", "header"]
+            }
+          }
+        },
+        "required": ["metric", "connections"]
       },
       "ApiError": {
         "type": "object",
