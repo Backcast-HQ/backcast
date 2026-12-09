@@ -102,13 +102,13 @@ export function invitationEmail(input: {
     "",
     `Accept the invitation: ${input.link}`,
     "",
-    `The link works once, for ${input.days} days, and only for ${input.to}. If you weren't expecting it, ignore this email.`,
+    `The link works once, for ${input.days} days, and only for this email address. If you weren't expecting it, ignore this email.`,
   ].join("\n");
   const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
 <p>${escape(input.inviter)} invited you to join <strong>${escape(input.workspace)}</strong> on Backcast as ${role}.</p>
 <p><a href="${escape(input.link)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">Accept the invitation</a></p>
 <p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escape(input.link)}</p>
-<p style="font-size:13px;color:#55635d">The link works once, for ${input.days} days, and only for ${escape(input.to)}. If you weren't expecting it, ignore this email.</p>
+<p style="font-size:13px;color:#55635d">The link works once, for ${input.days} days, and only for this email address. If you weren't expecting it, ignore this email.</p>
 </body></html>`;
   return { to: input.to, subject, text, html };
 }

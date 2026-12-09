@@ -70,6 +70,9 @@ describe("invitationEmail", () => {
   it("says who invited them where, with the link in both parts", () => {
     const m = invitationEmail(base);
     expect(m.to).toBe("sam@example.com");
+    // The address the inviter typed is the recipient, never part of the text.
+    expect(m.text).not.toContain("sam@example.com");
+    expect(m.html).not.toContain("sam@example.com");
     expect(m.subject).toBe("Jo invited you to North Agency on Backcast");
     expect(m.text).toContain("as a member");
     expect(m.text).toContain(base.link);
