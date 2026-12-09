@@ -308,7 +308,10 @@ describe("guardedFetch with an address in the URL", () => {
     const dns = resolver([]);
     const dispatcher = guardedDispatcher({ resolve: dns });
     for (const url of [`http://127.0.0.1:${port}/a.csv`, `http://[::ffff:7f00:1]:${port}/a.csv`]) {
-      const failed = await guardedFetch(dispatcher)(new Request(url)).catch((e: unknown) => e);
+      const failed = await guardedFetch(
+        dispatcher,
+        isPublicAddress,
+      )(new Request(url)).catch((e: unknown) => e);
       expect(failed).toBeInstanceOf(PrivateAddressError);
     }
     expect(hits).toBe(0);
