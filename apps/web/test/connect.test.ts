@@ -11,6 +11,7 @@ import {
   brands,
   connect,
   envMasterKeyring,
+  credentialStore,
   getLogin,
   linkedLogins,
   listBrandConnections,
@@ -104,6 +105,19 @@ const keyedSetup: ProviderSetup = {
   fields: [{ name: "apiKey", label: "API key", secret: true }],
   configFor: (a) => ({ accountId: a.id }),
 };
+// The keyed connector, but its credentials also keep the app they were granted to (as Shopify's do).
+const grantedSetup: ProviderSetup = {
+  ...keyedSetup,
+  id: "fake-granted",
+  connector: {
+    ...keyed,
+    id: "fake-granted",
+    credentialsSchema: z.object({
+      apiKey: z.string().regex(/^pk_/),
+      clientId: z.string().optional(),
+    }),
+  } as never,
+};
 const oauthSetup: ProviderSetup = {
   id: "fake-oauth",
   name: "Fake OAuth",
@@ -192,6 +206,23 @@ describe.runIf(adminUrl)("connecting an account", () => {
       expect(`${row.identity_key}${row.sealed}`).not.toContain("fake-key");
     }
     expect(logged.join("\n")).not.toContain(KEY);
+  });
+
+  it("records the app a sign-in granted, without it changing which login it is", async () => {
+    // A login saved before the app was recorded, then the same sign-in again with it.
+    const before = await addLogin(deps, grantedSetup, { apiKey: `${KEY}-granted` });
+    const after = await addLogin(
+      deps,
+      grantedSetup,
+      { apiKey: `${KEY}-granted` },
+      { grantedTo: "app-client-id" },
+    );
+    expect(after).toBe(before);
+    const credentials = await credentialStore(conn, vault, A).withLock(
+      after,
+      async (stored) => stored.credentials,
+    );
+    expect(credentials).toEqual({ apiKey: `${KEY}-granted`, clientId: "app-client-id" });
   });
 
   it("trades a refresh token for an access token first, and keys the login by identity", async () => {

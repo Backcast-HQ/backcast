@@ -99,7 +99,12 @@ export async function GET(
           : {}),
       },
     );
-    loginId = await addLogin(connectDeps(ctx), setup, pasted);
+    loginId = await addLogin(
+      connectDeps(ctx),
+      setup,
+      pasted,
+      family === "shopify" ? { grantedTo: app.clientId } : {},
+    );
   } catch (error) {
     if (error instanceof ForbiddenError) return back("forbidden");
     // The sign-in worked but the account reaches nothing Backcast can connect.

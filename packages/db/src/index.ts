@@ -114,3 +114,12 @@ export {
   type Member,
   type OpenInvitation,
 } from "./team.ts";
+export {
+  PASTED_SHOPIFY_APP,
+  eraseShopifyLogins,
+  judgeShopifyLogins,
+  shopifyLoginsFor,
+  type ShopLogin,
+  SHOP_DOMAIN,
+  type ShopRedaction,
+} from "./shop-redact.ts";
