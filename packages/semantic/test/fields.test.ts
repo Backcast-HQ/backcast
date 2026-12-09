@@ -1,0 +1,127 @@
+import type { FieldCondition } from "@backcast/core";
+import { describe, expect, it } from "vitest";
+import { fieldValues, type Campaign, type FieldRules, type FieldSet } from "../src/fields.ts";
+
+const campaign = (name: string | null, more: Partial<Campaign> = {}): Campaign => ({
+  campaign_name: name,
+  campaign_type: null,
+  platform: "google-ads",
+  account_name: "Main account",
+  ...more,
+});
+
+/** Whether one condition matches, as the only rule of a field. */
+const matches = (when: FieldCondition, c: Campaign) =>
+  fieldValues(
+    new Map([["f", { rules: [{ when: [when], then: { value: "yes" } }], fallback: null }]]),
+    c,
+  )("f") === "yes";
+
+describe("fieldValues", () => {
+  const name = "BR_Search_Brand_US";
+
+  it("tests each operator, ignoring case", () => {
+    const f = "campaign_name";
+    const cases: [FieldCondition, boolean][] = [
+      [{ field: f, op: "is", value: "br_search_brand_us" }, true],
+      [{ field: f, op: "is", value: "BR_Search" }, false],
+      [{ field: f, op: "is_not", value: "x" }, true],
+      [{ field: f, op: "is_one_of", values: ["a", "BR_SEARCH_BRAND_US"] }, true],
+      [{ field: f, op: "is_none_of", values: ["a", "b"] }, true],
+      [{ field: f, op: "contains", value: "search" }, true],
+      [{ field: f, op: "starts_with", value: "br_" }, true],
+      [{ field: f, op: "ends_with", value: "_us" }, true],
+      [{ field: f, op: "ends_with", value: "_uk" }, false],
+      [{ field: f, op: "is_empty" }, false],
+      [{ field: f, op: "is_set" }, true],
+      [{ field: f, op: "has_parts", delimiter: "_", parts: 4 }, true],
+      [{ field: f, op: "has_parts", delimiter: "_", parts: 5 }, false],
+      [{ field: f, op: "matches", pattern: "^br_(search|pmax)_" }, true],
+      [{ field: f, op: "matches", pattern: "^pmax" }, false],
+    ];
+    for (const [when, expected] of cases) {
+      expect(matches(when, campaign(name)), JSON.stringify(when)).toBe(expected);
+    }
+  });
+
+  it("treats a missing or blank field as empty: only is not, none of and is empty match it", () => {
+    for (const c of [campaign(null), campaign("  ")]) {
+      expect(matches({ field: "campaign_name", op: "is_empty" }, c)).toBe(true);
+      expect(matches({ field: "campaign_name", op: "is_not", value: "x" }, c)).toBe(true);
+      expect(matches({ field: "campaign_name", op: "is_none_of", values: ["x"] }, c)).toBe(true);
+      expect(matches({ field: "campaign_name", op: "contains", value: "x" }, c)).toBe(false);
+      expect(matches({ field: "campaign_name", op: "matches", pattern: ".*" }, c)).toBe(false);
+    }
+  });
+
+  it("takes the first matching rule, then the fallback, else null", () => {
+    const channel: FieldRules = {
+      rules: [
+        { when: [{ field: "platform", op: "is", value: "meta-ads" }], then: { value: "Social" } },
+        {
+          when: [{ field: "campaign_name", op: "contains", value: "search" }],
+          then: { value: "Search" },
+        },
+        {
+          when: [{ field: "campaign_name", op: "contains", value: "brand" }],
+          then: { value: "Brand" },
+        },
+      ],
+      fallback: { value: "Other" },
+    };
+    const fields: FieldSet = new Map([["channel", channel]]);
+    expect(fieldValues(fields, campaign(name))("channel")).toBe("Search");
+    expect(fieldValues(fields, campaign(name, { platform: "meta-ads" }))("channel")).toBe("Social");
+    expect(fieldValues(fields, campaign("Retargeting"))("channel")).toBe("Other");
+    const noFallback: FieldSet = new Map([["channel", { ...channel, fallback: null }]]);
+    expect(fieldValues(noFallback, campaign("Retargeting"))("channel")).toBeNull();
+  });
+
+  it("splits out a part, trimmed, and moves on when the part is missing", () => {
+    const market: FieldSet = new Map([
+      [
+        "market",
+        {
+          rules: [{ when: [], then: { field: "campaign_name", delimiter: "_", part: 4 } }],
+          fallback: { value: "Global" },
+        },
+      ],
+    ]);
+    expect(fieldValues(market, campaign("BR_Search_Brand_ US "))("market")).toBe("US");
+    expect(fieldValues(market, campaign("BR_Search_Brand"))("market")).toBe("Global");
+    expect(fieldValues(market, campaign("BR_Search_Brand_"))("market")).toBe("Global");
+  });
+
+  it("reads other fields, and refuses a field that reads itself", () => {
+    const fields: FieldSet = new Map<string, FieldRules>([
+      [
+        "media",
+        {
+          rules: [{ when: [], then: { field: "campaign_name", delimiter: "_", part: 2 } }],
+          fallback: null,
+        },
+      ],
+      [
+        "paid",
+        {
+          rules: [
+            {
+              when: [{ field: "media", op: "is_one_of", values: ["search", "pmax"] }],
+              then: { value: "Paid" },
+            },
+          ],
+          fallback: { field: "media", delimiter: "|", part: 1 },
+        },
+      ],
+    ]);
+    expect(fieldValues(fields, campaign(name))("paid")).toBe("Paid");
+    expect(fieldValues(fields, campaign("BR_Email_X"))("paid")).toBe("Email");
+    const loop: FieldSet = new Map([
+      [
+        "a",
+        { rules: [{ when: [{ field: "a", op: "is_set" }], then: { value: "x" } }], fallback: null },
+      ],
+    ]);
+    expect(() => fieldValues(loop, campaign(name))("a")).toThrow(/reads itself/);
+  });
+});

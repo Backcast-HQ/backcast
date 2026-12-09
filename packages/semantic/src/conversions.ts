@@ -176,12 +176,8 @@ export async function conversionBreakdown(
   );
 
   // Exchange rates for every currency and day an amount is in.
-  const byDay = new Map<string, Map<string, Decimal>>();
-  for (const r of [...actionRows, ...headlineRows]) {
-    const days = byDay.get(r.day) ?? new Map<string, Decimal>();
-    byDay.set(r.day, days.set(r.currency, new D(0)));
-  }
-  const rates = await fxTable(tx, new Map([["value", byDay]]), brand.currency, q.from, to);
+  const currencies = new Set([...actionRows, ...headlineRows].map((r) => r.currency));
+  const rates = await fxTable(tx, currencies, brand.currency, q.from, to);
   const missing = new Map<string, string>();
   /** Sums conversions, and values converted on each row's day; null value once a rate is missing. */
   const sum = (rows: readonly Row[]) => {

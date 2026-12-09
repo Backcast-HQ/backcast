@@ -130,6 +130,26 @@
             "type": "string",
             "enum": ["previous_period", "previous_year"]
           },
+          "group_by": {
+            "description": "Split each period by one of the brand's custom dimensions, by its key. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) can be split; others answer null with a not_by_dimension warning.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$"
+          },
+          "filter": {
+            "description": "Count only campaigns whose custom dimension has one of these values (null: no value). Metrics that can't be split answer null with a not_by_dimension warning.",
+            "type": "object",
+            "properties": {
+              "dimension": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
+              "values": {
+                "minItems": 1,
+                "maxItems": 200,
+                "type": "array",
+                "items": { "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }] }
+              }
+            },
+            "required": ["dimension", "values"],
+            "additionalProperties": false
+          },
           "targets": {
             "description": "Also return the targets set for these metrics on the brand's engagements and efforts that run during these days, with each value in force. A key that sees shared targets only never receives internal ones.",
             "type": "boolean"
@@ -308,6 +328,12 @@
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
           },
+          "dimensions": {
+            "description": "With group_by: the row's group. Null where no rule gave a value.",
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": ["string", "null"] }
+          },
           "values": {
             "type": "object",
             "propertyNames": { "type": "string" },
@@ -340,6 +366,16 @@
               "providers": { "type": "array", "items": { "type": "string" } }
             },
             "required": ["code", "metric", "providers"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "not_by_dimension" },
+              "metric": { "type": "string" },
+              "input": { "type": "string" },
+              "dimension": { "type": "string" }
+            },
+            "required": ["code", "metric", "input", "dimension"]
           },
           {
             "type": "object",

@@ -42,6 +42,15 @@ one brand only ever returns shared targets.
 | `revenue_basis` | no       | `net` (default): net sales, after discounts with returns netted. `gross`: Shopify's gross sales, before discounts and returns. For whole-store revenue and every rate built on it. Rejected with `revenue_scope: attributed`, since an ad platform's value has no basis to choose |
 | `compare`       | no       | `previous_period` or `previous_year`                                                                                                                                                                                                                                              |
 | `targets`       | no       | `true` to also return the targets set for these metrics (see below)                                                                                                                                                                                                               |
+| `group_by`      | no       | A custom dimension's key (ADR 0014): each period gets a row per value, with `dimensions: { <key>: value }`. Null is "(not set)", and comes last                                                                                                                                   |
+| `filter`        | no       | `{ "dimension": <key>, "values": [...] }`: count only campaigns whose dimension has one of the values (`null` for none)                                                                                                                                                           |
+
+Custom dimensions read campaigns, so `group_by` and `filter` split only metrics read per
+campaign: spend, impressions, clicks and their rates. Others answer null with a
+`not_by_dimension` warning. Rates are a ratio of sums within each group. A group with no rows on
+a day its source reported is 0 that day. With `compare`, both `rows` and `compare_rows` list
+every group either side has, so `compare_rows[i]` still matches `rows[i]`; a group one side
+doesn't have is null there. An unknown or turned-off key is a 400.
 
 ## The response
 

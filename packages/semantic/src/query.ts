@@ -5,10 +5,12 @@
  * Runs inside withWorkspace, so RLS keeps it to one workspace.
  */
 import {
+  adCampaigns,
   brands,
   connections,
   fxRates,
   getPurchaseActions,
+  listBrandFields,
   syncState,
   type ScopedTx,
 } from "@backcast/db";
@@ -19,6 +21,7 @@ import { and, between, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
 import { resolveInput, type Binding } from "./bindings.ts";
+import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import {
   getMetric,
   inputsOf,
@@ -54,6 +57,10 @@ export interface MetricQuery {
    * comparison uses this to answer the main query's own periods, shifted, so its rows line up.
    */
   periods?: readonly { from: string; to: string }[];
+  /** Split each period by one of the brand's enabled custom dimensions (ADR 0014). */
+  groupBy?: string;
+  /** Count only campaigns whose custom dimension has one of these values (null: no value). */
+  filter?: { dimension: string; values: readonly (string | null)[] };
 }
 
 export type QueryWarning =
@@ -64,6 +71,8 @@ export type QueryWarning =
    * itself, so one purchase two platforms claim counts twice (ADR 0009). Read it by provider.
    */
   | { code: "attribution_overlap"; metric: string; providers: string[] }
+  /** A requested metric reads an input that can't be split by a custom dimension. */
+  | { code: "not_by_dimension"; metric: string; input: string; dimension: string }
   | { code: "missing_fx_rate"; currency: string; date: string }
   | { code: "time_zone_mismatch"; connectionId: string; timeZone: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
@@ -72,6 +81,8 @@ export type QueryWarning =
 export interface PeriodRow {
   from: string;
   to: string;
+  /** With `groupBy`: the group this row is for. Null is "(not set)". */
+  dimensions?: Record<string, string | null>;
   /** Exact decimal strings; null where there is no data or a rate's denominator is zero. */
   values: Record<string, string | null>;
 }
@@ -82,6 +93,8 @@ export interface MetricResult {
    * months; each says its own range.
    */
   rows: PeriodRow[];
+  /** The periods answered, in order. With `groupBy`, each has a row per group. */
+  periods: { from: string; to: string }[];
   /**
    * The last day reported: the earliest of `to`, yesterday in the brand's zone, and the oldest day
    * the streams feeding the answer have synced through (each one that holds it back is a
@@ -166,6 +179,22 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     }
   }
 
+  // A custom dimension splits or filters only inputs read per campaign (ADR 0014). The others
+  // answer null rather than an unsplit total.
+  const split = await campaignSplit(tx, query, ids);
+  if (split) {
+    for (const [input, bindings] of bound) {
+      if (bindings.every((b) => b.campaignId)) continue;
+      bound.delete(input);
+      unbound.add(input);
+      for (const metric of query.metrics) {
+        if (inputsOf(metricOf(metric)).includes(input)) {
+          warnings.push({ code: "not_by_dimension", metric, input, dimension: split.dimension });
+        }
+      }
+    }
+  }
+
   // Complete periods only: through yesterday in the brand's zone, and no further than every
   // stream feeding the answer has synced.
   const yesterday = addDays(dayIn(brand.tz, query.now ?? new Date()), -1);
@@ -179,24 +208,54 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     if (w.code === "sync_behind" && w.completeThrough < to) to = w.completeThrough;
   }
   const empty = { currency: brand.currency, timeZone: brand.tz, completeThrough: to };
-  if (to < query.from) return { ...empty, rows: [], warnings };
+  if (to < query.from) return { ...empty, rows: [], periods: [], warnings };
 
-  const sums = new Map<string, Map<string, Map<string, Decimal>>>(); // input -> day -> currency
+  // group -> input -> day -> currency. Without a group_by, one group holds everything.
+  const groups = new Map<string, Map<string, Map<string, Map<string, Decimal>>>>();
+  const groupOf = (key: string) => {
+    let sums = groups.get(key);
+    if (!sums) {
+      sums = new Map([...bound.keys()].map((input) => [input, new Map()]));
+      groups.set(key, sums);
+    }
+    return sums;
+  };
+  if (!split?.groupBy) groupOf(ALL);
+  const reported = new Map<string, Set<string>>(); // input -> days its source reported
+  const currencies = new Set<string>();
   const zones = new Map<string, Set<string>>(); // connection -> source zones not the brand's
   for (const [input, bindings] of bound) {
-    const days = new Map<string, Map<string, Decimal>>();
-    sums.set(input, days);
+    const seenDays = new Set<string>();
+    reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
-      for (const row of await readBinding(tx, binding, ids, query.from, to)) {
+      for (const row of await readBinding(tx, binding, ids, query.from, to, split !== null)) {
         if (row.source_tz !== null && row.source_tz !== brand.tz) {
           const seen = zones.get(row.connection_id) ?? new Set<string>();
           zones.set(row.connection_id, seen.add(row.source_tz));
         }
+        seenDays.add(row.day);
+        let group = ALL;
+        if (split) {
+          const placed = split.place(row.connection_id, row.campaign_id ?? "");
+          if (!placed.kept) continue;
+          if (split.groupBy) group = groupKey(placed.group);
+        }
+        const days = groupOf(group).get(input) ?? new Map<string, Map<string, Decimal>>();
         const byCurrency = days.get(row.day) ?? new Map<string, Decimal>();
         days.set(row.day, byCurrency);
         const currency = row.currency ?? brand.currency; // counts need no conversion
+        currencies.add(currency);
         byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value));
+      }
+    }
+  }
+  // A day the source reported with no rows in a group (or none left by the filter) is 0 there,
+  // not missing (ADR 0009).
+  for (const sums of groups.values()) {
+    for (const [input, days] of sums) {
+      for (const day of reported.get(input) ?? []) {
+        if (!days.has(day)) days.set(day, new Map());
       }
     }
   }
@@ -206,26 +265,30 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     }
   }
 
-  const rates = await fxTable(tx, sums, brand.currency, query.from, to);
+  const rates = await fxTable(tx, currencies, brand.currency, query.from, to);
   const missing = new Map<string, string>(); // currency -> first day without a rate
-  const daily = new Map<string, Map<string, DayValue>>();
-  for (const [input, days] of sums) {
-    const converted = new Map<string, DayValue>();
-    daily.set(input, converted);
-    for (const [day, byCurrency] of days) {
-      let total: DayValue = new D(0);
-      for (const [currency, amount] of byCurrency) {
-        if (amount.isZero()) continue; // nothing to convert
-        const rate = rates.convert(day, currency);
-        if (rate === null) {
-          const first = missing.get(currency);
-          if (first === undefined || day < first) missing.set(currency, day);
-          total = "no_fx";
-        } else if (total !== "no_fx") {
-          total = total.plus(amount.times(rate));
+  const dailyByGroup = new Map<string, Map<string, Map<string, DayValue>>>();
+  for (const [group, sums] of groups) {
+    const daily = new Map<string, Map<string, DayValue>>();
+    dailyByGroup.set(group, daily);
+    for (const [input, days] of sums) {
+      const converted = new Map<string, DayValue>();
+      daily.set(input, converted);
+      for (const [day, byCurrency] of days) {
+        let total: DayValue = new D(0);
+        for (const [currency, amount] of byCurrency) {
+          if (amount.isZero()) continue; // nothing to convert
+          const rate = rates.convert(day, currency);
+          if (rate === null) {
+            const first = missing.get(currency);
+            if (first === undefined || day < first) missing.set(currency, day);
+            total = "no_fx";
+          } else if (total !== "no_fx") {
+            total = total.plus(amount.times(rate));
+          }
         }
+        converted.set(day, total);
       }
-      converted.set(day, total);
     }
   }
   for (const [currency, date] of missing) {
@@ -237,14 +300,210 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         .filter((p) => p.from <= to)
         .map((p) => ({ from: p.from, to: p.to < to ? p.to : to }))
     : periods(query.from, to, query.granularity);
-  const rows = asked.map((period) => ({
-    ...period,
-    values: Object.fromEntries(
-      query.metrics.map((key) => [key, valueFor(key, period, daily, unbound)]),
-    ),
-  }));
-  return { ...empty, rows, warnings };
+  const groupKeys = [...dailyByGroup.keys()].sort(compareGroups);
+  const rows = asked.flatMap((period) =>
+    groupKeys.map((group) => ({
+      ...period,
+      ...(split?.groupBy ? { dimensions: { [split.groupBy]: groupValue(group) } } : {}),
+      values: Object.fromEntries(
+        query.metrics.map((key) => [
+          key,
+          valueFor(key, period, dailyByGroup.get(group) ?? new Map(), unbound),
+        ]),
+      ),
+    })),
+  );
+  return { ...empty, rows, periods: asked, warnings };
 }
+
+/** The single group of an ungrouped query. */
+const ALL = "all";
+const groupKey = (value: string | null) => (value === null ? "none" : `=${value}`);
+const groupValue = (key: string) => (key.startsWith("=") ? key.slice(1) : null);
+/** Groups by value, "(not set)" last. */
+export function compareGroups(a: string, b: string): number {
+  const [x, y] = [groupValue(a), groupValue(b)];
+  if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+  return x.localeCompare(y);
+}
+
+interface Split {
+  /** The dimension named in warnings: the group_by, or else the filter's. */
+  dimension: string;
+  groupBy: string | undefined;
+  /** Where a campaign's rows go: its group, and whether the filter keeps it. */
+  place(connectionId: string, campaignId: string): { group: string | null; kept: boolean };
+}
+
+/**
+ * Reads the brand's custom dimensions and campaigns when the query groups or filters by one, so
+ * each fact row can be placed by its campaign. Null when it does neither.
+ */
+async function campaignSplit(
+  tx: ScopedTx,
+  query: MetricQuery,
+  ids: readonly string[],
+): Promise<Split | null> {
+  const { groupBy, filter } = query;
+  if (groupBy === undefined && filter === undefined) return null;
+  const all = await listBrandFields(tx, query.brandId);
+  const fields: FieldSet = new Map(all.map((f) => [f.key, f] as const));
+  const enabled = new Set(all.filter((f) => f.enabled).map((f) => f.key));
+  for (const key of [groupBy, filter?.dimension]) {
+    if (key !== undefined && !enabled.has(key)) {
+      throw new QueryError(`${key} is not one of the brand's custom dimensions`);
+    }
+  }
+  const campaigns = await campaignsOf(tx, ids);
+  const wanted = filter ? new Set(filter.values) : null;
+  const placed = new Map<string, { group: string | null; kept: boolean }>();
+  return {
+    dimension: groupBy ?? filter?.dimension ?? "",
+    groupBy,
+    place(connectionId, campaignId) {
+      const id = `${connectionId}/${campaignId}`;
+      let p = placed.get(id);
+      if (!p) {
+        const values = fieldValues(fields, campaigns(connectionId, campaignId));
+        p = {
+          group: groupBy === undefined ? null : values(groupBy),
+          kept: !filter || (wanted?.has(values(filter.dimension)) ?? true),
+        };
+        placed.set(id, p);
+      }
+      return p;
+    },
+  };
+}
+
+/** A lookup of each campaign's attributes on the brand's connections. */
+async function campaignsOf(
+  tx: ScopedTx,
+  ids: readonly string[],
+): Promise<(connectionId: string, campaignId: string) => Campaign> {
+  if (ids.length === 0) return () => NO_CAMPAIGN;
+  const accounts = new Map(
+    (
+      await tx
+        .select({ id: connections.id, provider: connections.provider, name: connections.name })
+        .from(connections)
+        .where(inArray(connections.id, [...ids]))
+    ).map((c) => [c.id, c]),
+  );
+  const named = new Map(
+    (
+      await tx
+        .select({
+          connectionId: adCampaigns.connectionId,
+          campaignId: adCampaigns.campaignId,
+          name: adCampaigns.name,
+          type: adCampaigns.campaignType,
+        })
+        .from(adCampaigns)
+        .where(inArray(adCampaigns.connectionId, [...ids]))
+    ).map((c) => [`${c.connectionId}/${c.campaignId}`, c]),
+  );
+  return (connectionId, campaignId) => {
+    const account = accounts.get(connectionId);
+    const campaign = named.get(`${connectionId}/${campaignId}`);
+    return {
+      campaign_name: campaign?.name ?? null,
+      campaign_type: campaign?.type ?? null,
+      platform: account?.provider ?? null,
+      account_name: account?.name ?? null,
+    };
+  };
+}
+
+export interface CampaignTotal {
+  campaign: Campaign;
+  /** In the brand's currency; null when a day had no FX rate. */
+  spend: string | null;
+  clicks: string;
+}
+
+/**
+ * Each of the brand's campaigns with spend or clicks over `from`..`to`, with what rules read, so
+ * the Fields page can preview a field as it's edited (ADR 0014). Read through the same bindings
+ * and FX as queries, biggest spend first.
+ */
+export async function campaignTotals(
+  tx: ScopedTx,
+  brandId: string,
+  from: string,
+  to: string,
+): Promise<{ currency: string; campaigns: CampaignTotal[] }> {
+  const [brand] = await tx
+    .select({ currency: brands.reportingCurrency })
+    .from(brands)
+    .where(eq(brands.id, brandId));
+  if (!brand) throw new QueryError(`brand ${brandId} not found`, "not_found");
+  const ids = (
+    await tx
+      .select({ id: connections.id })
+      .from(connections)
+      .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)))
+  ).map((r) => r.id);
+  const totals = new Map<string, { spend: Map<string, Map<string, Decimal>>; clicks: Decimal }>();
+  const currencies = new Set<string>();
+  const entry = (id: string) => {
+    let t = totals.get(id);
+    if (!t) totals.set(id, (t = { spend: new Map(), clicks: new D(0) }));
+    return t;
+  };
+  for (const input of ["spend", "clicks"] as const) {
+    const resolved = resolveInput(input, "whole_store");
+    if ("unbound" in resolved || ids.length === 0) continue;
+    for (const b of resolved.bindings) {
+      for (const row of await readBinding(tx, b, ids, from, to, true)) {
+        const t = entry(`${row.connection_id}/${row.campaign_id ?? ""}`);
+        if (input === "clicks") {
+          t.clicks = t.clicks.plus(row.value);
+          continue;
+        }
+        const currency = row.currency ?? brand.currency;
+        currencies.add(currency);
+        const day = t.spend.get(row.day) ?? new Map<string, Decimal>();
+        t.spend.set(row.day, day);
+        day.set(currency, (day.get(currency) ?? new D(0)).plus(row.value));
+      }
+    }
+  }
+  const rates = await fxTable(tx, currencies, brand.currency, from, to);
+  const lookup = await campaignsOf(tx, ids);
+  const campaigns: CampaignTotal[] = [];
+  for (const [id, t] of totals) {
+    // The connection id is a UUID; the campaign id is the platform's and may hold anything.
+    const slash = id.indexOf("/");
+    const [connectionId, campaignId] = [id.slice(0, slash), id.slice(slash + 1)];
+    let spend: Decimal | null = new D(0);
+    for (const [day, byCurrency] of t.spend) {
+      for (const [currency, amount] of byCurrency) {
+        if (amount.isZero() || spend === null) continue;
+        const rate = rates.convert(day, currency);
+        spend = rate === null ? null : spend.plus(amount.times(rate));
+      }
+    }
+    campaigns.push({
+      campaign: lookup(connectionId, campaignId),
+      spend: spend === null ? null : spend.toFixed(),
+      clicks: t.clicks.toFixed(),
+    });
+  }
+  campaigns.sort(
+    (a, b) =>
+      new D(b.spend ?? 0).cmp(a.spend ?? 0) ||
+      (a.campaign.campaign_name ?? "￿").localeCompare(b.campaign.campaign_name ?? "￿"),
+  );
+  return { currency: brand.currency, campaigns };
+}
+
+const NO_CAMPAIGN: Campaign = {
+  campaign_name: null,
+  campaign_type: null,
+  platform: null,
+  account_name: null,
+};
 
 /**
  * How far each stream landing these tables has synced, across the brand's enabled connections
@@ -358,6 +617,8 @@ interface BindingRow extends Record<string, unknown> {
   currency: string | null;
   connection_id: string;
   source_tz: string | null;
+  /** Set when the read is per campaign. */
+  campaign_id: string | null;
   value: string;
 }
 
@@ -367,6 +628,7 @@ async function readBinding(
   ids: string[],
   from: string,
   to: string,
+  perCampaign = false,
 ): Promise<BindingRow[]> {
   // Every row of the table counts toward which days were reported; only filtered rows count
   // toward the value, so a reported day with no matching rows is 0.
@@ -377,32 +639,29 @@ async function readBinding(
   const value = b.filter
     ? sql`coalesce(sum(${b.measure}) filter (where ${b.filter}), 0)`
     : sql`sum(${b.measure})`;
+  const campaign = perCampaign && b.campaignId ? b.campaignId : null;
   const result = await tx.execute<BindingRow>(sql`
     select ${b.date}::text as day,
            ${b.currency ?? sql`null`}::text as currency,
            ${b.connectionId}::text as connection_id,
            ${b.sourceTz ?? sql`null`}::text as source_tz,
+           ${campaign ?? sql`null`}::text as campaign_id,
            (${value})::text as value
       from ${b.table}
      where ${where}
-     group by 1, 2, 3, 4`);
+     group by 1, 2, 3, 4, 5`);
   return result.rows;
 }
 
 /** Rates on each day into the brand's currency: direct, inverse, or across a shared base. */
 export async function fxTable(
   tx: ScopedTx,
-  sums: Map<string, Map<string, Map<string, Decimal>>>,
+  seen: ReadonlySet<string>,
   target: string,
   from: string,
   to: string,
 ) {
-  const currencies = new Set<string>();
-  for (const days of sums.values()) {
-    for (const byCurrency of days.values()) {
-      for (const c of byCurrency.keys()) if (c !== target) currencies.add(c);
-    }
-  }
+  const currencies = new Set([...seen].filter((c) => c !== target));
   const table = new Map<string, Map<string, Decimal>>(); // day -> "BASE/QUOTE" -> rate
   if (currencies.size > 0) {
     const wanted = [...currencies, target];
