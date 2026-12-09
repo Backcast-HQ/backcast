@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { describeTarget, newTargetForm, targetValue, targetValueField } from "../lib/targets.ts";
+import {
+  describeProgress,
+  describeTarget,
+  newTargetForm,
+  targetValue,
+  targetValueField,
+} from "../lib/targets.ts";
 
 const ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de0aa";
 const form = (over: Record<string, string> = {}) => ({
@@ -82,5 +88,80 @@ describe("the new-target form", () => {
     for (const v of ["2,5", "1.234,5", "12,50", "1,2345"]) {
       expect(targetValueField.safeParse(v).success).toBe(false);
     }
+  });
+});
+
+describe("describeProgress", () => {
+  const span = { from: "2026-11-01", to: "2026-11-30" };
+  const t = { metricKey: "revenue" };
+
+  it("says the value so far, the days, and where pace would put it", () => {
+    expect(
+      describeProgress(
+        {
+          kind: "measured",
+          span,
+          measured: { from: "2026-11-01", to: "2026-11-15" },
+          actual: "13000",
+          value: "25000",
+          cumulative: true,
+          progress: { status: "on_track", expected: 12500 },
+        },
+        t,
+        "USD",
+        "en-US",
+      ),
+    ).toMatch(/^\$13,000 of \$25,000 so far, Nov 1\s–\s15\. \$12,500 by now is on pace\.$/);
+  });
+
+  it("gives a finished period's total, and a rate against its target", () => {
+    const done = {
+      kind: "measured",
+      span,
+      measured: span,
+      actual: "26100.5",
+      value: "25000",
+      cumulative: true,
+      progress: { status: "met", expected: 25000 },
+    } as const;
+    expect(describeProgress(done, t, "USD", "en-US")).toMatch(
+      /^\$26,101 of \$25,000, Nov 1\s–\s30\.$/,
+    );
+    expect(
+      describeProgress(
+        {
+          ...done,
+          actual: "3.9",
+          value: "4",
+          cumulative: false,
+          progress: { status: "missed", expected: null },
+        },
+        { metricKey: "roas" },
+        "USD",
+        "en-US",
+      ),
+    ).toMatch(/^3\.90× against 4\.00×, Nov 1\s–\s30\.$/);
+  });
+
+  it("says why there's nothing to judge", () => {
+    expect(describeProgress({ kind: "unmeasured", reason: "efforts" }, t, "USD")).toBe(
+      "Progress on efforts isn't measured yet.",
+    );
+    expect(
+      describeProgress(
+        {
+          kind: "measured",
+          span,
+          measured: null,
+          actual: null,
+          value: "25000",
+          cumulative: true,
+          progress: { status: "no_data", expected: 0 },
+        },
+        t,
+        "USD",
+        "en-US",
+      ),
+    ).toBe("Starts Nov 1.");
   });
 });

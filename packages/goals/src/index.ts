@@ -11,3 +11,4 @@ export {
   type PlatformObject,
 } from "./discover.ts";
 export * from "./manage.ts";
+export * from "./progress.ts";
