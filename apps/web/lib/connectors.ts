@@ -49,6 +49,8 @@ const SETUPS: readonly ProviderSetup[] = [
       { name: "accessToken", label: "Admin API access token", secret: true },
     ],
     configFor: (a) => ({ shop: a.id }),
+    emptyHelp:
+      "A Shopify token belongs to one store. If the store isn't listed, the app may have been uninstalled: sign in or paste a new token.",
   },
   {
     id: "google-ads",
@@ -62,6 +64,13 @@ const SETUPS: readonly ProviderSetup[] = [
       customerId: a.id,
       ...(a.parentId ? { loginCustomerId: a.parentId } : {}),
     }),
+    emptyHelp:
+      "Google Ads lists the accounts the signed-in Google user can open, directly or through a manager account. Add the user to the account, or to its manager, in Google Ads' Access and security, or type the customer ID.",
+    typedId: {
+      label: "Customer ID",
+      help: "Ten digits, such as 123-456-7890, from the top of the Google Ads screen.",
+      normalize: (v) => v.replace(/[\s-]/g, ""),
+    },
   },
   {
     id: "meta-ads",
@@ -79,6 +88,13 @@ const SETUPS: readonly ProviderSetup[] = [
       },
     ],
     configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "Meta lists the ad accounts the token's user or system user is assigned to. In Meta's Business Settings, assign them to the ad account (viewing performance is enough), or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "Such as act_1234567890, or just its digits, from Ads Manager's account menu.",
+      normalize: (v) => (/^\d+$/.test(v) ? `act_${v}` : v),
+    },
   },
   {
     id: "ga4",
@@ -89,6 +105,13 @@ const SETUPS: readonly ProviderSetup[] = [
     fields: googleFields,
     refreshFirst: true,
     configFor: (a) => ({ propertyId: a.id }),
+    emptyHelp:
+      "Google Analytics lists the GA4 properties the signed-in Google user has at least the Viewer role on; Universal Analytics properties are never listed. If the Google Analytics Admin API is off in the OAuth client's Cloud project, nothing is listed: turn it on, or type the property ID.",
+    typedId: {
+      label: "Property ID",
+      help: "The number in Admin, Property details, such as 123456789.",
+      normalize: (v) => v.replace(/^properties\//, ""),
+    },
   },
   {
     id: "gsc",
@@ -99,6 +122,12 @@ const SETUPS: readonly ProviderSetup[] = [
     fields: googleFields,
     refreshFirst: true,
     configFor: (a) => ({ siteUrl: a.id }),
+    emptyHelp:
+      "Search Console lists the properties the signed-in Google user is an owner or user of. Add the user in the property's Settings, Users and permissions, or type the property.",
+    typedId: {
+      label: "Property",
+      help: "As Search Console names it: sc-domain:example.com for a domain property, or a URL prefix such as https://www.example.com/.",
+    },
   },
   {
     id: "sheets",
@@ -111,6 +140,7 @@ const SETUPS: readonly ProviderSetup[] = [
     source: "table",
     // A sheet is named by its link, not picked from a list.
     configFor: () => ({}),
+    emptyHelp: "A sheet is connected by pasting its link, not picked from a list.",
   },
   {
     id: "klaviyo",
@@ -120,6 +150,8 @@ const SETUPS: readonly ProviderSetup[] = [
       "In Klaviyo, create a private API key with read-only access, and paste it here. It starts with pk_.",
     fields: [{ name: "apiKey", label: "Private API key", secret: true }],
     configFor: (a) => ({ accountId: a.id }),
+    emptyHelp:
+      "A Klaviyo key belongs to one account. If none is listed, the key may have been deleted in Klaviyo: paste a new one.",
   },
 ];
 

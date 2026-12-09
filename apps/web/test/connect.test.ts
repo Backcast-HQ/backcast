@@ -3,6 +3,7 @@
 // saves nothing.
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  AccessDeniedError,
   ReauthRequiredError,
   type AccountInfo,
   type ConnectorDefinition,
@@ -28,12 +29,15 @@ import { z } from "zod";
 import {
   addLogin,
   connectAccount,
+  connectAccounts,
   ConnectError,
   connectSource,
   withLogin,
   failureMessage,
   loginAccounts,
+  MAX_ACCOUNTS,
   readCredentials,
+  typedAccountId,
   type ConnectDeps,
   type ProviderSetup,
 } from "../lib/connect.ts";
@@ -43,6 +47,12 @@ const B = randomUUID();
 const brand = randomUUID();
 const KEY = "pk_fake-key-not-real-0001";
 let revoked = false;
+/** What the fakes' account lists do: list, list nothing, or refuse to list. */
+let listing: "ok" | "empty" | "refused" = "ok";
+const list = (accounts: AccountInfo[]) => {
+  if (listing === "refused") throw new AccessDeniedError("listing is off");
+  return listing === "empty" ? [] : accounts;
+};
 let brokenRefresh = false;
 
 const ACCOUNTS: AccountInfo[] = [
@@ -59,20 +69,25 @@ const keyed = define<{ accountId: string }, { apiKey: string }>({
   name: "Fake keyed",
   sdkVersion: 1,
   api: { version: "v1", sunsetsOn: null, docsUrl: "https://example.com" },
-  configSchema: z.object({ accountId: z.string().min(1) }),
+  configSchema: z.object({ accountId: z.string().regex(/^[a-z0-9-]+$/) }),
   credentialsSchema: z.object({ apiKey: z.string().regex(/^pk_/) }),
   rateLimit: { concurrency: 1 },
   streams: [],
   listAccounts: async () => {
     if (revoked) throw new ReauthRequiredError("key revoked");
-    return ACCOUNTS;
+    return list(ACCOUNTS);
   },
-  describeAccount: async (ctx) => ({
-    ...(ACCOUNTS.find((a) => a.id === ctx.config.accountId) as AccountInfo),
-    name: `Described ${ctx.config.accountId}`,
-    timeZone: "America/Chicago",
-    currency: "USD",
-  }),
+  // Every listed account, and one the list leaves out ("unlisted"), as a platform's can.
+  describeAccount: async (ctx) => {
+    // "alias-1" is another way to write acct-1; "unauthorised" is refused in words that blame
+    // the login, as Meta's ads_read errors do.
+    if (ctx.config.accountId === "unauthorised") throw new ReauthRequiredError("no ads_read");
+    const id = ctx.config.accountId === "alias-1" ? "acct-1" : ctx.config.accountId;
+    if (id !== "unlisted" && !ACCOUNTS.some((a) => a.id === id)) {
+      throw new AccessDeniedError("no such account");
+    }
+    return { id, name: `Described ${id}`, timeZone: "America/Chicago", currency: "USD" };
+  },
   check: async (ctx) =>
     ctx.config.accountId === "denied" ? { ok: false, reason: "no read scope" } : { ok: true },
 });
@@ -96,7 +111,7 @@ const oauth = define<{ accountId: string }, { refreshToken: string; accessToken:
     };
   },
   identityKey: async () => "user-42",
-  listAccounts: async () => [ACCOUNTS[1] as AccountInfo],
+  listAccounts: async () => list([ACCOUNTS[1] as AccountInfo]),
   check: async () => ({ ok: true }),
 });
 
@@ -107,6 +122,8 @@ const keyedSetup: ProviderSetup = {
   pasteHelp: "",
   fields: [{ name: "apiKey", label: "API key", secret: true }],
   configFor: (a) => ({ accountId: a.id }),
+  emptyHelp: "",
+  typedId: { label: "Account ID", help: "Lower case.", normalize: (v) => v.replace(/^id:/, "") },
 };
 // The keyed connector, but its credentials also keep the app they were granted to (as Shopify's do).
 const grantedSetup: ProviderSetup = {
@@ -129,6 +146,7 @@ const oauthSetup: ProviderSetup = {
   fields: [{ name: "refreshToken", label: "Refresh token", secret: true }],
   refreshFirst: true,
   configFor: (a) => ({ accountId: a.id }),
+  emptyHelp: "",
 };
 
 // A source the person names (as a sheet's link) instead of picking: listing accounts must never
@@ -459,5 +477,128 @@ describe.runIf(adminUrl)("connecting an account", () => {
         }),
       ).rejects.toThrow("That login wasn't found.");
     });
+  });
+
+  it("saves a login that lists nothing only when its accounts can be typed", async () => {
+    const typedOauth: ProviderSetup = { ...oauthSetup, typedId: { label: "ID", help: "" } };
+    try {
+      listing = "empty";
+      await expect(addLogin(deps, oauthSetup, { refreshToken: "r-empty" })).rejects.toThrow(
+        "These credentials work, but reach no Fake OAuth accounts.",
+      );
+      const id = await addLogin(deps, typedOauth, { refreshToken: "r-empty" });
+      expect((await conn.tenant.withWorkspace(A, (tx) => getLogin(tx, id)))?.label).toBe(
+        "Fake OAuth login",
+      );
+      // A list the platform refuses, once it has said whose credentials these are.
+      listing = "refused";
+      expect(await addLogin(deps, typedOauth, { refreshToken: "r-empty" })).toBe(id);
+      await expect(addLogin(deps, oauthSetup, { refreshToken: "r-empty" })).rejects.toThrow(
+        AccessDeniedError,
+      );
+      // A key that names no one proves nothing until it lists something.
+      await expect(addLogin(deps, keyedSetup, { apiKey: `${KEY}-unproven` })).rejects.toThrow(
+        AccessDeniedError,
+      );
+    } finally {
+      listing = "ok";
+    }
+  });
+
+  it("connects every ticked account as its own connection, and one failing stops none", async () => {
+    const loginId = await addLogin(deps, keyedSetup, { apiKey: `${KEY}-many` });
+    const other = randomUUID();
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.insert(brands).values({
+        workspaceId: A,
+        id: other,
+        name: "many",
+        reportingTimeZone: "UTC",
+        reportingCurrency: "USD",
+      }),
+    );
+    const outcomes = await connectAccounts(deps, keyedSetup, other, loginId, [
+      "acct-1",
+      "denied",
+      "acct-2",
+      "acct-1",
+      "gone",
+    ]);
+    expect(outcomes.map((o) => [o.accountId, "connectionId" in o])).toEqual([
+      ["acct-1", true],
+      ["denied", false],
+      ["acct-2", true],
+      ["gone", false],
+    ]);
+    const failed = outcomes.filter((o) => "error" in o);
+    expect(failed.map((o) => ("error" in o ? failureMessage(o.error, "Fake keyed") : ""))).toEqual([
+      "Fake keyed said: no read scope",
+      "This login doesn't reach that account any more.",
+    ]);
+    const saved = await conn.tenant.withWorkspace(A, (tx) => listBrandConnections(tx, other));
+    expect(saved.map((c) => [c.externalAccountId, c.name, c.logins.linked]).sort()).toEqual([
+      ["acct-1", "Described acct-1", 1],
+      ["acct-2", "Described acct-2", 1],
+    ]);
+    await expect(connectAccounts(deps, keyedSetup, other, loginId, [])).rejects.toThrow(
+      ConnectError,
+    );
+    const tooMany = Array.from({ length: MAX_ACCOUNTS + 1 }, (_, i) => `acct-${i}`);
+    await expect(connectAccounts(deps, keyedSetup, other, loginId, tooMany)).rejects.toThrow(
+      `at most ${MAX_ACCOUNTS}`,
+    );
+  });
+
+  it("connects a typed ID the list leaves out, once the connector's account check passes", async () => {
+    const loginId = await addLogin(deps, keyedSetup, { apiKey: `${KEY}-typed` });
+    expect(typedAccountId(keyedSetup, " id:unlisted ")).toBe("unlisted");
+    expect(() => typedAccountId(keyedSetup, "  ")).toThrow("Account ID is required.");
+    expect(() => typedAccountId(oauthSetup, "acct-2")).toThrow("can't be typed in");
+    const typed = (ids: string[]) =>
+      connectAccounts(deps, keyedSetup, brand, loginId, ids, { typed: true });
+    const [ok] = await typed(["unlisted"]);
+    expect(ok).toMatchObject({ accountId: "unlisted", name: "Described unlisted" });
+    const [found] = (
+      await conn.tenant.withWorkspace(A, (tx) => listBrandConnections(tx, brand))
+    ).filter((c) => c.externalAccountId === "unlisted");
+    expect(found).toMatchObject({ accountTimeZone: "America/Chicago", accountCurrency: "USD" });
+    const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;
+    const [missing] = await typed(["nowhere"]);
+    expect(missing && "error" in missing && missing.error).toBeInstanceOf(AccessDeniedError);
+    const [malformed] = await typed(["Not An ID"]);
+    expect(malformed && "error" in malformed && failureMessage(malformed.error, "x")).toBe(
+      "That isn't a Fake keyed account id. Lower case.",
+    );
+    const [refused] = await typed(["denied"]);
+    expect(refused && "error" in refused && failureMessage(refused.error, "x")).toBe(
+      "Fake keyed said: no read scope",
+    );
+    expect((await raw.query("select count(*)::int as n from connections")).rows[0]?.n).toBe(before);
+    // Typed another way, the account is saved as the platform names it: no second connection.
+    const [alias] = await typed(["alias-1"]);
+    expect(alias).toMatchObject({ accountId: "alias-1", name: "Described acct-1" });
+    // One account refused in words that blame the login doesn't mark the login dead.
+    const [blamed] = await typed(["unauthorised"]);
+    expect(blamed && "error" in blamed && blamed.error).toBeInstanceOf(ReauthRequiredError);
+    expect((await conn.tenant.withWorkspace(A, (tx) => getLogin(tx, loginId)))?.status).toBe("ok");
+    const accounts = await raw.query(
+      "select external_account_id from connections where brand_id = $1 and external_account_id like 'alias%'",
+      [brand],
+    );
+    expect(accounts.rows).toEqual([]);
+  });
+
+  it("never connects through another workspace's login", async () => {
+    const keyedLogin = await addLogin(deps, keyedSetup, { apiKey: KEY });
+    const inB: ConnectDeps = {
+      ...deps,
+      workspaceId: B,
+      write: (fn) => conn.tenant.withWorkspace(B, fn),
+    };
+    for (const typed of [false, true]) {
+      await expect(
+        connectAccounts(inB, keyedSetup, brand, keyedLogin, ["acct-1"], { typed }),
+      ).rejects.toThrow("That login wasn't found.");
+    }
   });
 });

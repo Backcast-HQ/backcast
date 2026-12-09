@@ -1,11 +1,12 @@
 "use client";
 
-import { Alert, Button } from "@backcast/ui";
-import { useActionState } from "react";
+import { Alert, Badge, Button, Field, Input } from "@backcast/ui";
+import { useActionState, useState } from "react";
 import {
-  connectAccountAction,
-  type ConnectFormState,
+  connectAccountsAction,
+  type PickFormState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
+import { matchesAccount, SEARCH_FROM } from "../lib/account-search.ts";
 
 export interface PickableAccount {
   id: string;
@@ -16,24 +17,67 @@ export interface PickableAccount {
   connected: boolean;
 }
 
-/** The accounts a login reaches, one to pick. A radio group that works without JavaScript. */
-export function AccountPicker({
-  slug,
-  brandId,
-  provider,
-  loginId,
-  accounts,
-}: {
+interface Target {
   slug: string;
   brandId: string;
   provider: string;
   loginId: string;
-  accounts: readonly PickableAccount[];
-}) {
-  const [state, action, pending] = useActionState<ConnectFormState, FormData>(
-    connectAccountAction,
+}
+
+function Hidden({ target }: { target: Target }) {
+  return Object.entries(target).map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
+}
+
+const plural = (n: number) => (n === 1 ? "account" : "accounts");
+
+/**
+ * The accounts a login reaches, to tick as many as belong to the brand: each becomes its own
+ * connection. Long lists get a search box, which narrows the list without unticking anything
+ * hidden. Checkboxes in a form, so it works without JavaScript too.
+ */
+export function AccountPicker({
+  accounts,
+  ...target
+}: Target & { accounts: readonly PickableAccount[] }) {
+  const [state, action, pending] = useActionState<PickFormState, FormData>(
+    connectAccountsAction,
     {},
   );
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(
+    () => new Set(accounts.length === 1 && accounts[0] ? [accounts[0].id] : []),
+  );
+  // After a submission, only the accounts that failed stay ticked. React resets the form after
+  // an action, so the checkboxes are drawn afresh (`round`) to show what's ticked again.
+  const [seen, setSeen] = useState(state);
+  const [round, setRound] = useState(0);
+  if (seen !== state) {
+    setSeen(state);
+    setRound(round + 1);
+    if (state.accountIds) setSelected(new Set(state.accountIds));
+  }
+  const shown = accounts.filter((a) => matchesAccount(a, query));
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const allShownTicked = shown.length > 0 && shown.every((a) => selected.has(a.id));
+  const tickShown = () =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const a of shown) {
+        if (allShownTicked) next.delete(a.id);
+        else next.add(a.id);
+      }
+      return next;
+    });
+  const count = selected.size;
+
   return (
     <form action={action} className="flex flex-col gap-4">
       {state.error ? (
@@ -41,28 +85,78 @@ export function AccountPicker({
           {state.error}
         </Alert>
       ) : null}
-      {Object.entries({ slug, brandId, provider, loginId }).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Account</legend>
-        <ul className="divide-y divide-sunken overflow-hidden rounded-lg border border-border bg-surface">
-          {accounts.map((a, i) => (
-            <li key={a.id}>
+      {state.results ? (
+        <div role="status" className="flex flex-col gap-2">
+          <p className="text-sm font-medium">
+            {state.results.filter((r) => r.ok).length} of {state.results.length}{" "}
+            {plural(state.results.length)} connected.
+          </p>
+          <ul aria-label="What happened" className="flex flex-col gap-2">
+            {state.results.map((r) => (
+              <li key={r.accountId} className="flex flex-col gap-1 text-sm">
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge tone={r.ok ? "success" : "danger"}>
+                    {r.ok ? "Connected" : "Not connected"}
+                  </Badge>
+                  <span className="break-words">{r.name}</span>
+                </span>
+                {r.message ? <span className="text-xs text-text-2">{r.message}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <Hidden target={target} />
+      <fieldset className="flex min-w-0 flex-col gap-3">
+        <legend className="mb-2 text-sm font-medium">Accounts</legend>
+        {accounts.length >= SEARCH_FROM ? (
+          <Field id="account-search" label="Search accounts" help="By name or ID.">
+            <Input
+              // Names no form, so it isn't sent, and React's reset after an action leaves it (and
+              // the focus in it) alone.
+              form="account-search-only"
+              id="account-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby="account-search-help"
+              aria-controls="account-list"
+            />
+          </Field>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p aria-live="polite" className="text-xs text-muted">
+            {count} of {accounts.length} ticked
+            {query.trim() ? ` · ${shown.length} shown` : ""}
+          </p>
+          {accounts.length > 1 && shown.length > 0 ? (
+            <Button type="button" variant="ghost" size="sm" onClick={tickShown}>
+              {allShownTicked ? "Untick" : "Tick"} {query.trim() ? "these" : "all"}
+            </Button>
+          ) : null}
+        </div>
+        <ul
+          key={round}
+          id="account-list"
+          className="max-h-[28rem] divide-y divide-sunken overflow-y-auto rounded-lg border border-border bg-surface"
+        >
+          {accounts.map((a) => (
+            // Hidden, not removed, so a ticked account the search hides is still sent.
+            <li key={a.id} hidden={!shown.includes(a)}>
               <label className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-canvas">
                 <input
-                  type="radio"
+                  type="checkbox"
                   name="accountId"
                   value={a.id}
-                  required
-                  defaultChecked={
-                    state.accountId ? state.accountId === a.id : accounts.length === 1 && i === 0
-                  }
+                  checked={selected.has(a.id)}
+                  onChange={(e) => toggle(a.id, e.target.checked)}
                   className="size-4 shrink-0 accent-(--action)"
                 />
                 <span className="flex min-w-0 flex-1 flex-col gap-px">
                   <span className="text-sm font-medium break-words">{a.name}</span>
-                  <span className="text-xs break-all text-muted">{a.detail}</span>
+                  <span className="text-xs wrap-anywhere text-muted">{a.detail}</span>
                   {a.connected ? (
                     <span className="text-xs text-text-2">
                       Already connected: this login is added to it.
@@ -73,10 +167,73 @@ export function AccountPicker({
             </li>
           ))}
         </ul>
+        {shown.length === 0 ? (
+          <p className="text-sm text-text-2">
+            No account matches that search. Clear it to see them all, or type the ID below.
+          </p>
+        ) : null}
       </fieldset>
       <Button type="submit" disabled={pending} className="sm:self-start">
-        {pending ? "Connecting…" : "Connect account"}
+        {pending
+          ? `Connecting ${count} ${plural(count)}…`
+          : count > 0
+            ? `Connect ${count} ${plural(count)}`
+            : "Connect accounts"}
       </Button>
     </form>
+  );
+}
+
+/**
+ * Connect an account by its ID, for one the platform doesn't list. The connector's own account
+ * check proves it before anything is saved.
+ */
+export function TypedAccountForm({
+  label,
+  help,
+  open,
+  ...target
+}: Target & { label: string; help: string; open: boolean }) {
+  const [state, action, pending] = useActionState<PickFormState, FormData>(
+    connectAccountsAction,
+    {},
+  );
+  const failed = Boolean(state.error);
+  // React resets the form after an action: the field is drawn afresh to keep what was typed.
+  const [seen, setSeen] = useState(state);
+  const [round, setRound] = useState(0);
+  if (seen !== state) {
+    setSeen(state);
+    setRound(round + 1);
+  }
+  return (
+    <details open={open || failed} className="group rounded-lg border border-border">
+      <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium hover:bg-canvas">
+        {open ? "Type an account ID" : "Type an account ID instead"}
+      </summary>
+      <form action={action} className="flex flex-col gap-3 border-t border-sunken px-4 py-4">
+        <p className="text-sm text-text-2">
+          For an account this login can read that isn&apos;t listed. Backcast checks it with the
+          platform before connecting it.
+        </p>
+        <Hidden target={target} />
+        <Field id="typed-id" label={label} help={failed ? undefined : help} error={state.error}>
+          <Input
+            id="typed-id"
+            name="typedId"
+            required
+            autoComplete="off"
+            spellCheck={false}
+            defaultValue={state.typed ?? ""}
+            key={round}
+            aria-invalid={failed || undefined}
+            aria-describedby={failed ? "typed-id-error" : "typed-id-help"}
+          />
+        </Field>
+        <Button type="submit" variant="secondary" disabled={pending} className="sm:self-start">
+          {pending ? "Checking…" : "Check and connect"}
+        </Button>
+      </form>
+    </details>
   );
 }

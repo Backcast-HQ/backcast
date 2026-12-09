@@ -27,9 +27,35 @@ clients, or the server's own if it has one. Otherwise, or if you prefer, paste w
 
 Backcast checks the credentials with the platform, lists the accounts they reach, and stores them
 encrypted as a **login** of the workspace. They're never shown again, not even after a mistake:
-paste them again to retry. Then pick the account that belongs to the brand. Backcast checks it can
-read that account, records its time zone and currency, and adds the connection. Syncing starts on
-the worker's next round.
+paste them again to retry. Syncing starts on the worker's next round.
+
+## Pick the accounts
+
+Then tick every account that belongs to the brand, as many as you like (up to 50 at a time): each
+becomes its own connection. A long list has a search box that matches names and IDs, with or
+without dashes; ticked accounts stay ticked while the search hides them. For each one, Backcast
+checks it can read the account, records its time zone and currency, and adds the connection. If
+one fails, the rest still connect, and the page says which didn't and why, with those left ticked
+to try again.
+
+**Type an account ID** connects an account the list leaves out, such as one shared with the
+login in a way the platform doesn't list. Backcast asks the platform to describe the account and
+runs the same check before it saves anything, so a mistyped or unreachable ID connects nothing.
+
+| Platform              | What to type                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| Google Ads            | The customer ID, such as `123-456-7890`                                                   |
+| Google Analytics 4    | The property ID, such as `123456789` (or `properties/123456789`)                          |
+| Google Search Console | The property: `sc-domain:example.com`, or a URL prefix such as `https://www.example.com/` |
+| Meta Ads              | The ad account ID, such as `act_1234567890` or just its digits                            |
+
+Shopify tokens and Klaviyo keys each belong to one account, so there's nothing to type.
+
+If the login lists no accounts, the page says why that usually happens on that platform (for
+example, a Meta system user not assigned to any ad account, or the Google Analytics Admin API
+turned off in your Cloud project) and offers typing the ID. A Google or Meta login whose account
+list the platform refuses is still saved, so you can type the ID; for Shopify and Klaviyo, a
+login that reaches nothing isn't saved.
 
 The same login added again is updated, not duplicated, and one login can serve accounts for many
 brands. If the brand already has a connection to the account you pick, the login is added to it
