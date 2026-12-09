@@ -64,6 +64,11 @@ export async function openMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
+/** The toast that says something was done (`useToast`). */
+export function toast(page: Page): Locator {
+  return page.getByTestId("toast");
+}
+
 /** Fails on any WCAG 2.1 A or AA violation axe finds on the page as it stands. */
 export async function expectAccessible(page: Page): Promise<void> {
   // Next streams the title in after the content, so right after a server action re-renders the
@@ -125,9 +130,7 @@ export async function addPlatformApp(
   await form.getByRole("button", { name: `Add ${noun}` }).click();
   // Added: the dialog closes and says so.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: `Added “${app.label}”.` })).toHaveCount(
-    1,
-  );
+  await expect(toast(page)).toHaveText(`Added “${app.label}”.`);
   return page
     .locator("li")
     .filter({ has: page.getByRole("heading", { name: app.label, exact: true }) });

@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } from "./cleanup.ts";
-import { lastMailTo, expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
+import { lastMailTo, expectAccessible, openMenu, screenshot, toast, useTheme } from "./support.ts";
 
 // Runs after the other specs (its own projects), since it gives the e2e user more workspaces than
 // the demo; the setup step removes them again on the next run.
@@ -75,7 +75,7 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(page.getByRole("button", { name: "Add online sales" })).toHaveCount(0);
   await page.getByLabel("Brand name").fill("BLKDG");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved.");
+  await expect(toast(page)).toHaveText("Brand name saved.");
 
   await page.goto(overview);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BLKDG");
@@ -95,7 +95,7 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(page.locator("#lead-error")).toContainText(`"form-submit" isn't a GA4 event name`);
   await page.getByLabel("Other event names").fill("form_submit_quote, call_click");
   await page.getByRole("button", { name: "Save leads" }).click();
-  await expect(page.getByRole("status")).toContainText("Leads now count these events");
+  await expect(toast(page)).toHaveText("Leads saved. They now count these events.");
   await page.goto(overview);
   await expect(leads).not.toContainText("No source yet");
 
@@ -232,22 +232,34 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   await expect(people.getByText("Leave…")).toHaveCount(0);
 
   const invitee = `${slug}@example.com`;
-  await page.getByLabel("Email", { exact: true }).fill(invitee.toUpperCase());
-  await page.getByLabel("Role", { exact: true }).selectOption("admin");
-  await page.getByRole("button", { name: "Send invitation" }).click();
-  await expect(
-    page.getByRole("heading", { name: `Invitation emailed to ${invitee}` }),
-  ).toBeVisible();
-  const link = await page.getByTestId("invite-link").textContent();
+  // The button needs JavaScript; a click before hydration does nothing, so it tries again.
+  const dialog = page.getByRole("dialog", { name: "Invite someone" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Invite someone" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await dialog.getByLabel("Email", { exact: true }).fill(invitee.toUpperCase());
+  await dialog.getByLabel("Role", { exact: true }).selectOption("admin");
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  const sent = page.getByRole("dialog", { name: `Invitation emailed to ${invitee}` });
+  await expect(sent).toBeVisible();
+  await expect(sent.getByRole("button", { name: "Copy link" })).toBeFocused();
+  const link = await sent.getByTestId("invite-link").textContent();
   expect(link).toMatch(new RegExp(`/invite/[A-Za-z0-9_-]{43}$`));
   // The email that arrived carries the same link, and names the workspace.
   const mail = await lastMailTo(invitee);
   expect(mail).toContain("Subject: ");
   expect(mail).toContain("Team Test");
   expect(mail).toContain(link ?? "missing");
-  await expect(page.getByRole("list", { name: "Invitations" })).toContainText(invitee);
   await expectAccessible(page);
   await screenshot(page, info, "members-invited");
+  // Done puts the link away and lands on the invitation, marked New.
+  await sent.getByRole("button", { name: "Done" }).click();
+  const invitations = page.getByRole("list", { name: "Invitations" });
+  await expect(invitations.getByText(invitee, { exact: true })).toBeFocused();
+  await expect(invitations.getByRole("listitem").filter({ hasText: invitee })).toContainText("New");
+  await expectAccessible(page);
+  await screenshot(page, info, "members-waiting");
 
   // The invited person, signed out, in a browser of their own.
   const theirs = await browser.newContext({ storageState: { cookies: [], origins: [] } });

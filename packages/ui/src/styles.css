@@ -52,8 +52,10 @@
   --info-text: #16302a;
   --hit: #a84b2f;
   --hit-bg: #fdf1ec;
+  /* Tooltips and toasts: ink, inverted in dark. The check in a toast is --tip-icon. */
   --tip: #16302a;
   --tip-text: #f4f6f3;
+  --tip-icon: #8dbb72;
   --shadow-color: 22 48 42;
   /* Data viz: categorical, in order. The current value's dot is --target. */
   --chart-line: #2f6b5a;
@@ -116,6 +118,7 @@
   --hit-bg: #3d221a;
   --tip: #e8eeea;
   --tip-text: #0d1a17;
+  --tip-icon: #3d6630;
   --shadow-color: 0 0 0;
   --chart-line: #7fb3a1;
   --chart-area: rgb(127 179 161 / 0.12);
@@ -172,6 +175,7 @@
   --color-hit-bg: var(--hit-bg);
   --color-tip: var(--tip);
   --color-tip-text: var(--tip-text);
+  --color-tip-icon: var(--tip-icon);
 
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   --font-display: "Schibsted Grotesk", "Inter Variable", system-ui, sans-serif;

@@ -4,7 +4,6 @@ import type { Metadata } from "next";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import {
   AddAppButton,
-  AppsAnnouncer,
   EditAppButton,
   RemoveAppButton,
 } from "../../../../../../components/platform-app-dialogs.tsx";
@@ -49,21 +48,19 @@ export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings
       {editable ? null : (
         <p className="text-sm text-text-2">Only owners and admins can add or change apps.</p>
       )}
-      <AppsAnnouncer>
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          {KIND_ORDER.map((kind) => (
-            <PlatformCard
-              key={kind}
-              kind={kind}
-              apps={apps.filter((a) => a.kind === kind)}
-              retired={kind === "google" ? apps.filter((a) => a.kind === "google-ads") : []}
-              slug={ctx.workspace.slug}
-              workspaceId={workspaceId}
-              editable={editable}
-            />
-          ))}
-        </div>
-      </AppsAnnouncer>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        {KIND_ORDER.map((kind) => (
+          <PlatformCard
+            key={kind}
+            kind={kind}
+            apps={apps.filter((a) => a.kind === kind)}
+            retired={kind === "google" ? apps.filter((a) => a.kind === "google-ads") : []}
+            slug={ctx.workspace.slug}
+            workspaceId={workspaceId}
+            editable={editable}
+          />
+        ))}
+      </div>
     </>
   );
 }

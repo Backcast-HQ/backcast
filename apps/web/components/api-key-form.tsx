@@ -1,43 +1,13 @@
 "use client";
 
-import { Alert, Badge, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
-import {
-  createContext,
-  useActionState,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { createKey, type NewKeyState } from "../app/(app)/w/[slug]/settings/api-keys/actions.ts";
 import { ALL_BRANDS } from "../lib/api-key-forms.ts";
+import { useMarkNew } from "./new-marks.tsx";
 
 const SELECT =
   "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
-
-interface NewKeys {
-  ids: ReadonlySet<string>;
-  add: (keyId: string) => void;
-}
-
-const NewKeysContext = createContext<NewKeys>({ ids: new Set(), add: () => {} });
-
-/**
- * Remembers the keys made since the page was opened, so the list can mark them "New". Client
- * state only: a reload forgets them, as it should.
- */
-export function NewKeysProvider({ children }: { children: ReactNode }) {
-  const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
-  const add = (keyId: string) => setIds((prev) => new Set(prev).add(keyId));
-  return <NewKeysContext value={{ ids, add }}>{children}</NewKeysContext>;
-}
-
-/** "New", on a key made since the page was opened. */
-export function NewKeyBadge({ keyId }: { keyId: string }) {
-  const { ids } = useContext(NewKeysContext);
-  return ids.has(keyId) ? <Badge tone="info">New</Badge> : null;
-}
 
 interface Made {
   name: string;
@@ -57,7 +27,7 @@ export function MakeKeyButton({
   slug: string;
   brands: readonly { id: string; name: string }[];
 }) {
-  const newKeys = useContext(NewKeysContext);
+  const markNew = useMarkNew();
   const [made, setMade] = useState<Made | null>(null);
   const [sending, setSending] = useState(false);
   return (
@@ -91,7 +61,7 @@ export function MakeKeyButton({
             onCancel={close}
             onSending={setSending}
             onMade={(m) => {
-              newKeys.add(m.keyId);
+              markNew(m.keyId);
               setMade(m);
             }}
           />

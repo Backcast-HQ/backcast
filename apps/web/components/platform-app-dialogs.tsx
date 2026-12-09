@@ -1,18 +1,8 @@
 "use client";
 
 import type { PlatformAppKind } from "@backcast/db";
-import { Alert, Button, Field, Input } from "@backcast/ui";
-import {
-  createContext,
-  useActionState,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Alert, Button, Field, Input, Modal, ModalButtons, useToast } from "@backcast/ui";
+import { useActionState, useEffect, useId } from "react";
 import {
   addApp,
   editApp,
@@ -21,75 +11,6 @@ import {
   type NewAppState,
 } from "../app/(app)/w/[slug]/settings/apps/actions.ts";
 import { APP_KINDS, type AppField } from "../lib/platform-app-forms.ts";
-
-const Announce = createContext<(message: string) => void>(() => {});
-
-/**
- * One polite status region for the whole Apps page, so what happened is read out even when the
- * row it happened to is gone (a removed app). Saying the same thing twice is read twice.
- */
-export function AppsAnnouncer({ children }: { children: ReactNode }) {
-  const [message, setMessage] = useState("");
-  const announce = useCallback((next: string) => {
-    setMessage("");
-    requestAnimationFrame(() => setMessage(next));
-  }, []);
-  return (
-    <Announce value={announce}>
-      {children}
-      <p role="status" className="sr-only">
-        {message}
-      </p>
-    </Announce>
-  );
-}
-
-/**
- * A modal <dialog> opened by a button: focus stays inside, Escape closes it, and closing returns
- * focus to the button. `children` gets a function that closes it.
- */
-function Modal({
-  trigger,
-  title,
-  children,
-}: {
-  trigger: (open: () => void) => ReactNode;
-  title: string;
-  children: (close: () => void) => ReactNode;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  // Mounted only while open, so each opening starts with a fresh form.
-  const [open, setOpen] = useState(false);
-  const close = () => dialog.current?.close();
-  useEffect(() => {
-    if (open) dialog.current?.showModal();
-  }, [open]);
-  return (
-    <>
-      {trigger(() => setOpen(true))}
-      {open ? (
-        <dialog
-          ref={dialog}
-          aria-labelledby={titleId}
-          onClose={() => setOpen(false)}
-          onClick={(e) => {
-            // A click on the backdrop (the dialog itself, outside the panel) closes it.
-            if (e.target === dialog.current) close();
-          }}
-          className="m-auto w-[min(480px,calc(100vw-32px))] max-w-none rounded-lg border border-border bg-surface p-0 text-text backdrop:bg-black/50"
-        >
-          <div className="flex flex-col gap-4 p-5">
-            <h2 id={titleId} className="font-display text-lg font-bold">
-              {title}
-            </h2>
-            {children(close)}
-          </div>
-        </dialog>
-      ) : null}
-    </>
-  );
-}
 
 function useFieldIds(prefix: string, errorField: AppField | undefined) {
   const id = (field: string) => `${prefix}-${field}`;
@@ -108,7 +29,7 @@ function useFieldIds(prefix: string, errorField: AppField | undefined) {
 /** Adds one kind of app, in a dialog that closes once it's added. */
 export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKind }) {
   const copy = APP_KINDS[kind];
-  const announce = useContext(Announce);
+  const toast = useToast();
   return (
     <>
       <Modal
@@ -124,7 +45,7 @@ export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKi
             slug={slug}
             kind={kind}
             onAdded={(label) => {
-              announce(`Added “${label}”.`);
+              toast(`Added “${label}”.`);
               close();
             }}
             onCancel={close}
@@ -202,11 +123,11 @@ function AddForm({
           {...invalid("secret")}
         />
       </Field>
-      <DialogButtons onCancel={onCancel}>
+      <ModalButtons onCancel={onCancel}>
         <Button type="submit" disabled={pending}>
           {pending ? "Adding…" : `Add ${copy.noun}`}
         </Button>
-      </DialogButtons>
+      </ModalButtons>
     </form>
   );
 }
@@ -219,7 +140,7 @@ export function EditAppButton({
   slug: string;
   app: { id: string; kind: PlatformAppKind; label: string; clientId: string | null };
 }) {
-  const announce = useContext(Announce);
+  const toast = useToast();
   return (
     <>
       <Modal
@@ -235,7 +156,7 @@ export function EditAppButton({
             slug={slug}
             app={app}
             onSaved={(label) => {
-              announce(`Saved “${label}”.`);
+              toast(`Saved “${label}”.`);
               close();
             }}
             onCancel={close}
@@ -309,11 +230,11 @@ function EditForm({
           {...invalid("secret")}
         />
       </Field>
-      <DialogButtons onCancel={onCancel}>
+      <ModalButtons onCancel={onCancel}>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save"}
         </Button>
-      </DialogButtons>
+      </ModalButtons>
     </form>
   );
 }
@@ -327,13 +248,13 @@ export function RemoveAppButton({
   app: { id: string; kind: PlatformAppKind; label: string };
 }) {
   const descId = useId();
-  const announce = useContext(Announce);
+  const toast = useToast();
   // The row goes once it's removed, dialog and button with it: close the dialog, say so, and put
   // focus on the card once the row has gone.
   const remove = (close: () => void) => async (form: FormData) => {
     await removeApp(form);
     close();
-    announce(`Removed “${app.label}”.`);
+    toast(`Removed “${app.label}”.`);
     // A retired developer token is listed on the Google card.
     const card = app.kind === "google-ads" ? "google" : app.kind;
     setTimeout(() => document.getElementById(`${card}-heading`)?.focus(), 50);
@@ -364,24 +285,13 @@ export function RemoveAppButton({
               ? " Its privacy webhooks address stops working, so remove it only once no store in this workspace uses it."
               : ""}
           </p>
-          <DialogButtons onCancel={close}>
+          <ModalButtons onCancel={close}>
             <Button type="submit" variant="danger" aria-describedby={descId}>
               Remove app
             </Button>
-          </DialogButtons>
+          </ModalButtons>
         </form>
       )}
     </Modal>
-  );
-}
-
-function DialogButtons({ onCancel, children }: { onCancel: () => void; children: ReactNode }) {
-  return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      <Button type="button" variant="secondary" onClick={onCancel}>
-        Cancel
-      </Button>
-      {children}
-    </div>
   );
 }

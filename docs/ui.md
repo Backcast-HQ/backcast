@@ -22,7 +22,13 @@ those names, never raw hex, so dark mode follows.
   know that isn't a problem; `warning` for a problem; `danger` for an error.
 - Focused create and edit tasks open in a `Modal` (a native `<dialog>`: focus stays inside,
   Escape closes it, focus returns to the button). Show a result where it belongs, such as a new
-  item in its list, not as a message left in a form that stays open.
+  item in its list (`NewBadge` from `components/new-marks.tsx` marks it **New**), not as a message
+  left in a form that stays open.
+- A confirmation ("Target added.", "Saved.") is the kit's ink toast: `useToast()` from
+  `@backcast/ui`, under the `ToastProvider` in `app/(app)/layout.tsx`. It sits at the foot of the
+  screen for six seconds (longer while the pointer is on it) in a polite live region. Forms in a
+  `<details>` use `useDone` (`lib/use-done.ts`): on success it shows the toast, closes the
+  disclosure and puts focus back on its summary. Errors stay in the form, as a danger `Alert`.
 - Charts read `--chart-line`, `--chart-area`, `--chart-grid` and `--viz-1` to `--viz-6`.
 
 ## Theme
@@ -282,7 +288,8 @@ sentences and syncs are queued jobs.
 `/w/<slug>/settings/apps`, under "Apps" in the workspace's menu, lists the workspace's own platform
 apps as one card per platform (Google clients, Meta apps, Shopify apps; two columns
 from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
-admins add, edit and remove them in modal dialogs; members see the list. Editing renames an app or
+admins add, edit and remove them in modal dialogs, each confirmed by a toast; members see the
+list. Editing renames an app or
 replaces its secret (blank keeps it); the client ID can't change. The
 server actions check the role on every call and validate with `lib/platform-app-forms.ts`.
 
@@ -360,7 +367,7 @@ show-trace <file>`.
 
 ## Members
 
-`/w/<slug>/settings/members`, in the workspace menu. Owners and admins invite by email and role (member or admin; owners are made by changing a role), and get the link once, with **Copy link**, as API keys show a key. Members are listed owners first, each with **Change role** (owners only) and **Remove…** or **Leave…** (owners anyone, admins members, anyone themselves; never the only owner). Open invitations are under **Waiting to join** with **Revoke**.
+`/w/<slug>/settings/members`, in the workspace menu. Owners and admins select **Invite someone** beside the People heading, which opens a dialog for the email and role (member or admin; owners are made by changing a role). The same dialog then shows the link once, with **Copy link** and **Done**, locked as the API key dialog is; Done puts focus on the invitation under **Waiting to join**, marked **New**. Members are listed owners first, each with **Change role** (owners only) and **Remove…** or **Leave…** (owners anyone, admins members, anyone themselves; never the only owner). Open invitations are under **Waiting to join** with **Revoke**.
 
 ## Invitation
 

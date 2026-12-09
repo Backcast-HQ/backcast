@@ -1,7 +1,7 @@
 "use client";
 
-import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState } from "react";
+import { Alert, Button, Field, Input, useToast } from "@backcast/ui";
+import { useActionState, useEffect } from "react";
 import type { BrandSettingsState } from "../app/(app)/w/[slug]/b/[brandId]/settings/actions.ts";
 
 type Action = (prev: BrandSettingsState, form: FormData) => Promise<BrandSettingsState>;
@@ -22,6 +22,10 @@ export function LeadEventsForm({
   locale: string | undefined;
 }) {
   const [state, formAction, pending] = useActionState<BrandSettingsState, FormData>(action, {});
+  const toast = useToast();
+  useEffect(() => {
+    if (state.saved && !state.error) toast("Leads saved. They now count these events.");
+  }, [state]);
   // After a failed save, what was ticked then; otherwise what's saved.
   const ticked =
     state.values?.event !== undefined ? state.values.event.split(",").filter(Boolean) : chosen;
@@ -33,10 +37,6 @@ export function LeadEventsForm({
       {state.error ? (
         <Alert tone="danger" role="alert" id="lead-error">
           {state.error}
-        </Alert>
-      ) : state.saved ? (
-        <Alert tone="info" role="status">
-          Saved. Leads now count these events.
         </Alert>
       ) : null}
       {seen.length > 0 ? (

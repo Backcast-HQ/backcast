@@ -4,13 +4,14 @@ import { Alert, Button } from "@backcast/ui";
 import { useActionState, useEffect, useRef } from "react";
 import { changeEfforts } from "../app/(app)/w/[slug]/b/[brandId]/efforts/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
+import { useDone } from "../lib/use-done.ts";
 
 /** The id of the bulk form; each row's tick box joins it through its `form` attribute. */
 export const BULK_FORM = "effort-bulk";
 
 /**
  * What to do with the ticked efforts: assign them to an engagement (or to none), or archive or
- * restore them. A server action, so it works without JavaScript; with it, the result shows in place.
+ * restore them. A server action, so it works without JavaScript; with it, success is a toast.
  */
 export function EffortBulkBar({
   slug,
@@ -28,6 +29,8 @@ export function EffortBulkBar({
   assignTo?: string;
 }) {
   const [state, action, pending] = useActionState<GoalFormState, FormData>(changeEfforts, {});
+  const form = useRef<HTMLFormElement>(null);
+  useDone(state, form);
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     // A refused change: tick what was ticked again (React's form reset cleared it).
@@ -49,6 +52,7 @@ export function EffortBulkBar({
   };
   return (
     <form
+      ref={form}
       id={BULK_FORM}
       action={action}
       aria-label="Change the ticked efforts"
@@ -97,9 +101,6 @@ export function EffortBulkBar({
         <Button size="sm" variant="ghost" onClick={() => tickAll(false)}>
           Clear ticks
         </Button>
-        <p aria-live="polite" className="px-2 text-sm text-text-2">
-          {state.done && !state.error ? state.done : null}
-        </p>
       </div>
       {engagements.length === 0 ? (
         <p className="text-xs text-muted">
