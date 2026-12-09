@@ -345,12 +345,15 @@ number column loads into `wh.custom_daily` as a `custom.` metric (ADR 0015), and
 card (`CUSTOM_DATA_PROVIDERS`) says so, and that dashboards can't show them yet. Screens: `sheet-link-*`,
 `sheet-mapping-*`.
 
-**CSV file** (`source: "table"` too) pastes an optional Authorization header, fingerprinted as
-the login, so every public file shares one login. The same wizard asks for a file link instead:
-`readCsv` (`lib/csv-source.ts`) refuses a link `refuseUrl` refuses, reads the file through
-`previewCsv` in the CSV connector, and reads a semicolon file as day-first with decimal commas,
-which `connectCsv` saves in the config with the columns. A 401 there is a ConnectError, not a
-login marked for sign-in, since one file refusing a header says nothing about the others. The
+**CSV file** (`source: "table"` too) pastes an optional Authorization header with the origin
+it's bound to (`fileOrigin`), fingerprinted as the login and named by `loginLabel` ("CSV files on
+<host>", or "Public CSV files": every public file shares one login). The connector sends the
+header to that origin only, and a 401 without a header is the file's AccessDeniedError, never the
+shared login's. The same wizard asks for a file link instead: `readCsv` (`lib/csv-source.ts`)
+refuses a link `refuseUrl` refuses or whose name resolves to a private address, reads the file
+through `previewCsv` in the CSV connector, whose `guessFormat` reads the date order and decimal
+mark from the cells (falling back on the delimiter), and `connectCsv` saves those in the config
+with the columns. `readId` is the sheet's only. The
 connection is the URL (hashed past 200 characters), named after the file. The wizard's words come
 from the provider; the actions branch on it through `SourceRead` (`lib/table-mapping.ts`).
 

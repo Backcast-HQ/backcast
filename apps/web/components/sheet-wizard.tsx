@@ -75,7 +75,7 @@ export function SheetWizard(target: Target) {
         className="flex flex-col gap-4"
         aria-label={words.noun === "file" ? "File" : "Sheet"}
       >
-        <Hidden values={{ ...target, ...(read ? { readId: read.id } : {}) }} />
+        <Hidden values={{ ...target, ...(read && words === SHEET ? { readId: read.id } : {}) }} />
         {state.error ? (
           <Alert tone="danger" role="alert" id="sheet-error">
             {state.error}

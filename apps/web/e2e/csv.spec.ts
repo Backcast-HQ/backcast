@@ -27,6 +27,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(`${CONNECTIONS}/new?provider=csv`);
     const paste = page.locator("form").filter({ has: page.getByLabel("Authorization header") });
     await paste.getByLabel("Authorization header").fill(fixture.authorization);
+    // Any link on the host will do: the login keeps its origin.
+    await paste.getByLabel("File host").fill(`${fixture.folder}anything.csv`);
     await paste.getByRole("button", { name: "Check and continue" }).click();
 
     // The login is saved; the wizard asks for the file, refusing a link it mustn't fetch.

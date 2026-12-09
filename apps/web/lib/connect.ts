@@ -62,6 +62,8 @@ export interface ProviderSetup {
    * columns after signing in, instead of picking from a list.
    */
   source?: "table";
+  /** The saved login's name, from what was pasted (never a secret), for a source-named login. */
+  loginLabel?: (pasted: Record<string, string>) => string;
   /** Why a login can list no accounts here, and what to do about it, in a sentence or two. */
   emptyHelp: string;
   /**
@@ -224,7 +226,7 @@ export async function addLogin(
   );
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
-  let label = `${setup.name} login`;
+  let label = setup.loginLabel?.(pasted) ?? `${setup.name} login`;
   if (!setup.source) {
     const accounts = await listOrTypeLater(deps, setup, ctx, identity);
     if (accounts.length === 0 && !setup.typedId) {

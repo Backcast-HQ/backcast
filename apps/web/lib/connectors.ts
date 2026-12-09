@@ -24,6 +24,15 @@ const googleFields: CredentialField[] = [
   },
 ];
 
+/** A file host as people paste it: a bare host, or any link on it. */
+export function fileOrigin(value: string): string {
+  try {
+    return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`).origin;
+  } catch {
+    return value; // the connector's schema says what's wrong with it
+  }
+}
+
 /** A shop domain as people copy it: any case, with a scheme or a trailing slash. */
 export function shopDomain(value: string): string {
   return value
@@ -148,16 +157,28 @@ const SETUPS: readonly ProviderSetup[] = [
     name: "CSV file",
     connector: as(csv),
     pasteHelp:
-      "A CSV file at an https link, such as a report your tools export on a schedule. Leave the header blank for a public file. Then paste the file's link and choose what each column holds.",
+      "A CSV file at an https link, such as a report your tools export on a schedule. Leave both fields blank for public files. Then paste the file's link and choose what each column holds.",
     fields: [
       {
         name: "authorization",
         label: "Authorization header",
         secret: true,
         optional: true,
-        help: "For a file behind a login: the whole value, such as Bearer followed by a token. Sent only to the file's own host. Never put a token in the link: everyone who sees the connection sees its link.",
+        help: "For files behind a login: the whole value, such as Bearer followed by a token. Never put a token in the link: everyone who sees the connection sees its link.",
+      },
+      {
+        name: "origin",
+        label: "File host",
+        secret: false,
+        optional: true,
+        help: "With a header: the https address the files are on, such as https://reports.example.com. The header is only ever sent there.",
+        normalize: fileOrigin,
       },
     ],
+    loginLabel: (pasted) =>
+      pasted.origin
+        ? `CSV files on ${pasted.origin.replace(/^https:\/\//, "")}`
+        : "Public CSV files",
     source: "table",
     // A file is named by its link, not picked from a list.
     configFor: () => ({}),

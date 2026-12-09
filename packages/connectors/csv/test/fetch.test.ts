@@ -1,8 +1,15 @@
-import { AccessDeniedError, PermanentError } from "@backcast/connectors-sdk";
+import { AccessDeniedError, PermanentError, ReauthRequiredError } from "@backcast/connectors-sdk";
 import { testContext } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { guardedGet, readText } from "../src/fetch.ts";
-import { connector, parseDate, previewCsv, refuseUrl, tableColumns } from "../src/index.ts";
+import {
+  connector,
+  guessFormat,
+  parseDate,
+  previewCsv,
+  refuseUrl,
+  tableColumns,
+} from "../src/index.ts";
 import { z } from "zod";
 
 describe("refuseUrl", () => {
@@ -157,7 +164,10 @@ describe("previewCsv", () => {
     const body = ["Date,Spend", ...Array.from({ length: 9 }, (_, i) => `2026-12-0${i + 1},${i}`)];
     const ctx = at(body.join("\n"));
     const preview = await previewCsv(
-      { ...ctx, credentials: { authorization: "Bearer fixture" } },
+      {
+        ...ctx,
+        credentials: { authorization: "Bearer fixture", origin: "https://files.example.com" },
+      },
       file,
       { rows: 3 },
     );
@@ -194,5 +204,71 @@ describe("previewCsv", () => {
     await expect(previewCsv({ ...ctx, credentials: {} }, file)).rejects.toBeInstanceOf(
       AccessDeniedError,
     );
+  });
+});
+
+describe("a CSV login", () => {
+  const signal = new AbortController().signal;
+  const file = "https://files.example.com/a.csv";
+  const login = { authorization: "Bearer fixture", origin: "https://files.example.com" };
+
+  it("sends its header only to its own origin, never to a link elsewhere", async () => {
+    const seen: string[] = [];
+    const http = async (req: Request) => {
+      seen.push(req.url);
+      return new Response("Date,Spend\n");
+    };
+    await expect(
+      previewCsv({ http, signal, credentials: login }, "https://elsewhere.example.net/a.csv"),
+    ).rejects.toThrow("the CSV URL isn't on https://files.example.com");
+    expect(seen).toEqual([]);
+    await previewCsv({ http, signal, credentials: login }, file);
+    expect(seen).toEqual([file]);
+  });
+
+  it("needs an origin with a header, and a header a request can carry", () => {
+    const parse = (c: unknown) => connector.credentialsSchema.safeParse(c).success;
+    expect(parse({})).toBe(true);
+    expect(parse(login)).toBe(true);
+    expect(parse({ authorization: "Bearer fixture" })).toBe(false);
+    expect(parse({ ...login, authorization: "Bearer a\r\nX-Injected: 1" })).toBe(false);
+    expect(parse({ ...login, origin: "https://files.example.com/a.csv" })).toBe(false);
+    expect(parse({ ...login, origin: "https://10.0.0.5" })).toBe(false);
+  });
+
+  it("blames a 401 on the login only when it sent a header", async () => {
+    const http = async () => new Response("no", { status: 401 });
+    await expect(previewCsv({ http, signal, credentials: {} }, file)).rejects.toBeInstanceOf(
+      AccessDeniedError,
+    );
+    await expect(previewCsv({ http, signal, credentials: login }, file)).rejects.toBeInstanceOf(
+      ReauthRequiredError,
+    );
+  });
+});
+
+describe("guessFormat", () => {
+  const rows = (...cells: string[]) => [["Date", "Value"], ...cells.map((c) => ["", c])];
+
+  it("reads the date order from a day or month over 12", () => {
+    expect(guessFormat(rows("01/12/2026", "13/12/2026"), ",").dateOrder).toBe("dmy");
+    expect(guessFormat(rows("12/01/2026", "12/13/2026"), ";").dateOrder).toBe("mdy");
+  });
+
+  it("reads the decimal mark from a number whose last mark isn't a thousands one", () => {
+    expect(guessFormat(rows("1.234", "12.5"), ";").decimalSeparator).toBe(".");
+    expect(guessFormat(rows("1,234", "12,50 €"), ",").decimalSeparator).toBe(",");
+    expect(guessFormat(rows("1.234,56 €"), ",").decimalSeparator).toBe(",");
+  });
+
+  it("falls back on the delimiter when the cells don't say", () => {
+    expect(guessFormat(rows("01/02/2026", "1.234"), ";")).toEqual({
+      dateOrder: "dmy",
+      decimalSeparator: ",",
+    });
+    expect(guessFormat(rows("2026-12-01", "1,234"), ",")).toEqual({
+      dateOrder: "mdy",
+      decimalSeparator: ".",
+    });
   });
 });

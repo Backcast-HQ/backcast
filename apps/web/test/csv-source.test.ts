@@ -26,6 +26,10 @@ const setup = providerSetup("csv");
 if (!setup) throw new Error("no csv setup");
 
 let header = "Date,Channel,Spend";
+// The names resolve to public addresses, unless a test says otherwise.
+let resolved = ["203.0.113.10"];
+const dns = async () => resolved;
+const ORIGIN = "https://files.example.com";
 let status = 200;
 const seen: (string | null)[] = [];
 
@@ -77,7 +81,10 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
       now: () => new Date("2026-12-07T12:00:00Z"),
     };
     publicLogin = await addLogin(deps, setup, {});
-    tokenLogin = await addLogin(deps, setup, { authorization: "Bearer fixture-file-token" });
+    tokenLogin = await addLogin(deps, setup, {
+      authorization: "Bearer fixture-file-token",
+      origin: ORIGIN,
+    });
   });
 
   afterAll(async () => {
@@ -90,10 +97,38 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
     expect(publicLogin).not.toBe(tokenLogin);
     expect(await addLogin(deps, setup, {})).toBe(publicLogin);
     expect(seen).toEqual([]);
+    const labels = await raw.query("select id, label from logins where provider = 'csv'");
+    expect(Object.fromEntries(labels.rows.map((r) => [r.id, r.label]))).toEqual({
+      [publicLogin]: "Public CSV files",
+      [tokenLogin]: "CSV files on files.example.com",
+    });
+  });
+
+  it("never sends a login's header to a link on another host", async () => {
+    const before = seen.length;
+    await expect(
+      readCsv(deps, setup, tokenLogin, "https://elsewhere.example.net/a.csv", dns),
+    ).rejects.toThrow("This login's header is only ever sent to https://files.example.com");
+    expect(seen.length).toBe(before);
+  });
+
+  it("refuses a public name that resolves to an address on a private network", async () => {
+    const before = seen.length;
+    for (const address of ["10.0.0.5", "169.254.169.254", "::1", "fd00::5"]) {
+      resolved = ["203.0.113.10", address];
+      try {
+        await expect(readCsv(deps, setup, publicLogin, LINK, dns)).rejects.toThrow(
+          "That link names an address that isn't public.",
+        );
+      } finally {
+        resolved = ["203.0.113.10"];
+      }
+    }
+    expect(seen.length).toBe(before);
   });
 
   it("reads the file's columns and samples, sending the login's header", async () => {
-    const read = await readCsv(deps, setup, tokenLogin, LINK);
+    const read = await readCsv(deps, setup, tokenLogin, LINK, dns);
     expect(read).toMatchObject({
       url: LINK,
       name: "Daily spend.csv",
@@ -110,24 +145,24 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
 
   it("says plainly what's wrong with a link, or a file the server refuses", async () => {
     await expect(
-      readCsv(deps, setup, publicLogin, "http://files.example.com/a.csv"),
+      readCsv(deps, setup, publicLogin, "http://files.example.com/a.csv", dns),
     ).rejects.toThrow("That link must use https.");
-    await expect(readCsv(deps, setup, publicLogin, "https://10.0.0.5/a.csv")).rejects.toThrow(
+    await expect(readCsv(deps, setup, publicLogin, "https://10.0.0.5/a.csv", dns)).rejects.toThrow(
       "That link names an address that isn't public.",
     );
     await expect(
-      readCsv(deps, setup, publicLogin, "https://files.example.com/missing.csv"),
+      readCsv(deps, setup, publicLogin, "https://files.example.com/missing.csv", dns),
     ).rejects.toThrow("Backcast can't read that file: the link returned 404.");
     status = 401;
     try {
-      await expect(readCsv(deps, setup, publicLogin, LINK)).rejects.toThrow(
+      await expect(readCsv(deps, setup, publicLogin, LINK, dns)).rejects.toThrow(
         "That file needs a login",
       );
-      // One file refusing it doesn't mark the login for sign-in: it still opens other files.
+      // A public file wanting a login doesn't mark the shared login: it still opens other files.
       const login = await raw.query("select status from logins where id = $1", [publicLogin]);
       expect(login.rows[0]?.status).not.toBe("reauth_required");
       status = 403;
-      await expect(readCsv(deps, setup, tokenLogin, LINK)).rejects.toThrow(
+      await expect(readCsv(deps, setup, tokenLogin, LINK, dns)).rejects.toThrow(
         "The server won't let this login read that file",
       );
     } finally {
@@ -136,11 +171,18 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
   });
 
   it("connects the mapped file, keeping how it writes dates and numbers", async () => {
-    const id = await connectCsv(deps, setup, brand, tokenLogin, {
-      link: LINK,
-      headers: header.split(","),
-      mapping: { dateColumn: "Date", roles: { Channel: "text", Spend: "number" } },
-    });
+    const id = await connectCsv(
+      deps,
+      setup,
+      brand,
+      tokenLogin,
+      {
+        link: LINK,
+        headers: header.split(","),
+        mapping: { dateColumn: "Date", roles: { Channel: "text", Spend: "number" } },
+      },
+      dns,
+    );
     const found = await raw.query(
       "select provider, external_account_id, name, config, account_time_zone from connections where id = $1",
       [id],
@@ -164,14 +206,21 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
   });
 
   it("reads a semicolon file as European and saves that with its mapping", async () => {
-    const read = await readCsv(deps, setup, publicLogin, EURO);
+    const read = await readCsv(deps, setup, publicLogin, EURO, dns);
     expect(read.options).toEqual({ dateOrder: "dmy", decimalSeparator: "," });
     expect(read.preview.suggestedDate).toBe("Datum");
-    const id = await connectCsv(deps, setup, brand, publicLogin, {
-      link: EURO,
-      headers: ["Datum", "Kanal", "Kosten"],
-      mapping: { dateColumn: "Datum", roles: { Kanal: "text", Kosten: "number" } },
-    });
+    const id = await connectCsv(
+      deps,
+      setup,
+      brand,
+      publicLogin,
+      {
+        link: EURO,
+        headers: ["Datum", "Kanal", "Kosten"],
+        mapping: { dateColumn: "Datum", roles: { Kanal: "text", Kosten: "number" } },
+      },
+      dns,
+    );
     const found = await raw.query("select config from connections where id = $1", [id]);
     expect(found.rows[0]?.config).toMatchObject({ dateOrder: "dmy", decimalSeparator: "," });
   });
@@ -180,11 +229,18 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
     const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;
     header = "Date,Channel,Cost";
     try {
-      const error = await connectCsv(deps, setup, brand, publicLogin, {
-        link: LINK,
-        headers: ["Date", "Channel", "Spend"],
-        mapping: { dateColumn: "Date", roles: { Channel: "text", Spend: "number" } },
-      }).catch((e: unknown) => e);
+      const error = await connectCsv(
+        deps,
+        setup,
+        brand,
+        publicLogin,
+        {
+          link: LINK,
+          headers: ["Date", "Channel", "Spend"],
+          mapping: { dateColumn: "Date", roles: { Channel: "text", Spend: "number" } },
+        },
+        dns,
+      ).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(ConnectError);
       expect((error as Error).message).toMatch(/The file's columns changed since you read them/);
     } finally {

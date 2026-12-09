@@ -24,7 +24,7 @@ clients, or the server's own if it has one. Otherwise, or if you prefer, paste w
 | Google Sheets         | The OAuth client's ID and secret, and a refresh token with the `openid` and `spreadsheets.readonly` scopes                                                          |
 | Meta Ads              | A system user token or long-lived user token with `ads_read`, and the app secret if your app requires `appsecret_proof`                                             |
 | Klaviyo               | A private API key with read-only access (it starts with `pk_`)                                                                                                      |
-| CSV file              | Nothing for a public file; for a file behind a login, the `Authorization` header that opens it, such as `Bearer` and a token                                        |
+| CSV file              | Nothing for public files; for files behind a login, the `Authorization` header that opens them, such as `Bearer` and a token, and the host they're on               |
 
 Backcast checks the credentials with the platform, lists the accounts they reach, and stores them
 encrypted as a **login** of the workspace. They're never shown again, not even after a mistake:
@@ -113,19 +113,29 @@ so Backcast reads the sheet's whole history again under it.
 ## Connect a CSV file
 
 A CSV file at an `https` link works the same way, for numbers another tool exports on a schedule
-or a file kept on a server. Pick **CSV file**, leave the header blank for a public file (or paste
-the `Authorization` header a private one needs; it's sent only to the file's own host), then:
+or a file kept on a server. Pick **CSV file** and leave both fields blank for public files, or
+paste the `Authorization` header private ones need with the **File host** they're on, such as
+`https://reports.example.com`: the header is only ever sent to that host, so a saved login can't
+send it anywhere else. Then:
 
 1. **Paste the file's link** and choose **Read columns**. The first line must name the columns,
    and one column must hold dates. Links to addresses on a private network, or that aren't
    `https`, are refused. Don't put a token in the link: everyone who can see the connection sees
    its link.
-2. **Say what each column holds**, as for a sheet. A file separated by semicolons is read the
-   European way (`31.12.2026`, `1.234,50`); any other file month first, with a decimal point.
+2. **Say what each column holds**, as for a sheet. A CSV file has no locale, so Backcast reads
+   the date order and the decimal mark from its cells: a date such as `13/12/2026` is day first,
+   a number such as `12,5` has a decimal comma. When the cells don't say, a file separated by
+   semicolons is read the European way (`31.12.2026`, `1.234,50`), any other month first, with a
+   decimal point.
 3. **Connect file.** Backcast reads the file again and checks the mapping against it first.
 
 Each file is its own connection, named after the file, and its number columns are custom metrics
-as a sheet's are. Files up to 50 MB are read in full on every sync.
+as a sheet's are. Files up to 50 MB are read in full on every sync. A public file that starts
+asking for a login stops only its own connection.
+
+Backcast refuses a link to a host whose name resolves to a private address when you connect it,
+but it can't stop a name that changes address later. If people you don't trust can add
+connections, limit what the web and worker containers can reach on your network.
 
 ## What each connection shows
 

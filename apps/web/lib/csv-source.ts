@@ -1,6 +1,7 @@
 // Connecting a CSV file by its URL: read its top lines with a saved login so the person can map its
 // columns, then save the mapping as the connection's config. Server only: it uses the login.
 import { createHash } from "node:crypto";
+import { lookup as dnsLookup } from "node:dns/promises";
 import { previewCsv, refuseUrl } from "@backcast/connector-csv";
 import { AccessDeniedError, PermanentError, ReauthRequiredError } from "@backcast/connectors-sdk";
 import {
@@ -24,35 +25,70 @@ export interface CsvRead {
   preview: TablePreview;
 }
 
+/** The addresses a host name resolves to; the system resolver unless a test gives its own. */
+export type Lookup = (host: string) => Promise<string[]>;
+
+const systemLookup: Lookup = async (host) =>
+  (await dnsLookup(host, { all: true })).map((a) => a.address);
+
+/**
+ * Refuses a host whose name resolves to an address that isn't public, which `refuseUrl` can't see
+ * from the name. A name that doesn't resolve is left to the fetch to fail. This checks the name
+ * once: a name that resolves differently by the time of the fetch needs a guard on the server's
+ * egress, for the web process as for the worker.
+ */
+async function refuseResolved(url: string, lookup: Lookup): Promise<void> {
+  const host = new URL(url).hostname;
+  if (host.startsWith("[") || /^[\d.]+$/.test(host)) return; // an address: refuseUrl checked it
+  let addresses: string[];
+  try {
+    addresses = await lookup(host);
+  } catch {
+    return;
+  }
+  for (const address of addresses) {
+    const why = refuseUrl(`https://${address.includes(":") ? `[${address}]` : address}/`);
+    if (why) throw new ConnectError(`That link ${why}.`);
+  }
+}
+
 /** Reads a file's header and top lines. Errors the person can fix are ConnectErrors. */
 export async function readCsv(
   deps: ConnectDeps,
   setup: ProviderSetup,
   loginId: string,
   link: string,
+  lookup: Lookup = systemLookup,
 ): Promise<CsvRead> {
   const why = refuseUrl(link);
   if (why) throw new ConnectError(`That link ${why}.`);
   const url = new URL(link).href;
+  await refuseResolved(url, lookup);
   let file: Awaited<ReturnType<typeof previewCsv>>;
   try {
-    file = await withLogin(deps, setup, loginId, async (ctx) => {
-      try {
-        return await previewCsv(ctx, url, { rows: PREVIEW_ROWS });
-      } catch (error) {
-        // One file refusing the login says nothing about the other files it opens: don't mark
-        // the login for sign-in over it.
-        if (error instanceof ReauthRequiredError) {
-          throw new ConnectError(
-            "That file needs a login. Add one with an Authorization header that opens it, or check the link.",
-          );
-        }
-        throw error;
-      }
-    });
+    file = await withLogin(deps, setup, loginId, (ctx) =>
+      previewCsv(ctx, url, { rows: PREVIEW_ROWS }),
+    );
   } catch (error) {
+    if (error instanceof ReauthRequiredError) {
+      throw new ConnectError(
+        "The file's server refused this login's Authorization header. Paste a new one, or check the link.",
+      );
+    }
     if (error instanceof AccessDeniedError) {
-      throw new ConnectError("The server won't let this login read that file. Check the link.");
+      throw new ConnectError(
+        / 401$/.test(error.message)
+          ? "That file needs a login. Add one with an Authorization header that opens it, or check the link."
+          : "The server won't let this login read that file. Check the link.",
+      );
+    }
+    const elsewhere = /^the CSV URL isn't on (.+)$/.exec(
+      error instanceof PermanentError ? error.message : "",
+    );
+    if (elsewhere) {
+      throw new ConnectError(
+        `This login's header is only ever sent to ${elsewhere[1]}, and that link is elsewhere. Use another login, or paste one for the link's host.`,
+      );
     }
     if (error instanceof PermanentError && /^the CSV /.test(error.message)) {
       // The connector's own words: a status, a size, a redirect, a quote that never closes.
@@ -86,8 +122,9 @@ export async function connectCsv(
   brandId: string,
   loginId: string,
   pick: { link: string; mapping: Mapping; headers: readonly string[] },
+  lookup: Lookup = systemLookup,
 ): Promise<string> {
-  const read = await readCsv(deps, setup, loginId, pick.link);
+  const read = await readCsv(deps, setup, loginId, pick.link, lookup);
   const now = read.preview.columns.map((c) => c.header);
   if (now.length !== pick.headers.length || now.some((h, i) => h !== pick.headers[i])) {
     throw new ConnectError("The file's columns changed since you read them. Read them again.");

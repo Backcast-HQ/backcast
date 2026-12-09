@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readCredentials, typedAccountId } from "../lib/connect.ts";
-import { PROVIDERS, providerSetup, shopDomain } from "../lib/connectors.ts";
+import { fileOrigin, PROVIDERS, providerSetup, shopDomain } from "../lib/connectors.ts";
 
 describe("provider setups", () => {
   it("take a shop domain the way people copy it", () => {
@@ -61,6 +61,15 @@ describe("provider setups", () => {
       expect(() => typedAccountId(setup, "anything")).toThrow("can't be typed in");
     }
     for (const p of PROVIDERS) expect(p.emptyHelp.length).toBeGreaterThan(40);
+  });
+
+  it("keep a CSV login's file host as an origin, however it's pasted", () => {
+    expect(fileOrigin("reports.example.com")).toBe("https://reports.example.com");
+    expect(fileOrigin("https://Reports.example.com/exports/a.csv?x=1")).toBe(
+      "https://reports.example.com",
+    );
+    // An http host stays http, for the connector's schema to refuse.
+    expect(fileOrigin("http://reports.example.com")).toBe("http://reports.example.com");
   });
 
   it("are listed alphabetically by name", () => {

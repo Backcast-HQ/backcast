@@ -21,7 +21,10 @@ const context = (body = fixture("daily-spend.csv"), status = 200) =>
       dimensions: ["Channel", "Region"],
       measures: ["Spend", "Leads"],
     },
-    credentials: { authorization: "Bearer fixture-file-token" },
+    credentials: {
+      authorization: "Bearer fixture-file-token",
+      origin: "https://files.example.com",
+    },
     http: recordedHttp([{ url: URL_, status, body }]),
   });
 
