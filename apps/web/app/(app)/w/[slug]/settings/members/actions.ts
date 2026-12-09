@@ -35,6 +35,13 @@ const log = createLogger({ fields: { service: "web", task: "invite" } });
  * whole install. Past any of them, invitations still work, with the link to send yourself, so no
  * one can use Backcast to send mail in bulk from the install's address.
  */
+/** Nodemailer's codes for a failure before any message was handed over. */
+const BEFORE_SENDING = new Set(["EAUTH", "EDNS", "ETLS", "EENVELOPE", "ECONFIG"]);
+function sentNothing(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && BEFORE_SENDING.has(code);
+}
+
 const EMAIL_CAP = {
   workspace: 20,
   person: 30,
@@ -151,8 +158,11 @@ export async function inviteMember(
     log.warn("invitation email failed", {
       error: error instanceof Error ? error.name : "unknown",
     });
-    // Not sent, so it doesn't count toward the caps.
-    await inWorkspace(ctx, (tx) => setInvitationEmailed(tx, result.id, null)).catch(() => {});
+    // Given back only when it surely wasn't sent: refused before the message went (login, DNS,
+    // TLS, recipients). A timeout or dropped connection may come after the server took it.
+    if (sentNothing(error)) {
+      await inWorkspace(ctx, (tx) => setInvitationEmailed(tx, result.id, null)).catch(() => {});
+    }
     return { link, invited: result.email, emailed: "failed" };
   }
 }
