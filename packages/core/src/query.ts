@@ -2,6 +2,7 @@
 // contract; the OpenAPI spec, docs, SDKs and MCP tools are generated from them. Once /v1 is
 // published they only get additive changes.
 import { z } from "zod";
+import { FieldKey } from "./fields.ts";
 
 /** A calendar day, YYYY-MM-DD, that exists. */
 export const Day = z.iso.date();
@@ -57,6 +58,21 @@ export const QueryRequest = z
       description:
         "Also answer for the period before (as many days) or the same days a year earlier.",
     }),
+    group_by: FieldKey.optional().meta({
+      description:
+        "Split each period by one of the brand's custom dimensions, by its key. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) can be split; others answer null with a not_by_dimension warning.",
+    }),
+    filter: z
+      .object({
+        dimension: FieldKey,
+        values: z.array(z.string().max(200).nullable()).min(1).max(200),
+      })
+      .strict()
+      .optional()
+      .meta({
+        description:
+          "Count only campaigns whose custom dimension has one of these values (null: no value). Metrics that can't be split answer null with a not_by_dimension warning.",
+      }),
     targets: z.boolean().optional().meta({
       description:
         "Also return the targets set for these metrics on the brand's engagements and efforts that run during these days, with each value in force. A key that sees shared targets only never receives internal ones.",
@@ -81,6 +97,11 @@ export const QueryRow = z.object({
   /** The period's own days: a partial first or last week or month says so here. */
   from: Day,
   to: Day,
+  /** With `group_by`: the group this row is for, by dimension key. Null is "(not set)". */
+  dimensions: z
+    .record(z.string(), z.string().nullable())
+    .optional()
+    .meta({ description: "With group_by: the row's group. Null where no rule gave a value." }),
   /** Null where there is no data, or a rate's denominator is zero. */
   values: z.record(z.string(), DecimalString.nullable()).meta({
     description:
@@ -105,6 +126,13 @@ export const QueryWarning = z.discriminatedUnion("code", [
     code: z.literal("attribution_overlap"),
     metric: z.string(),
     providers: z.array(z.string()),
+  }),
+  /** The metric reads an input that can't be split by a custom dimension: its values are null. */
+  z.object({
+    code: z.literal("not_by_dimension"),
+    metric: z.string(),
+    input: z.string(),
+    dimension: z.string(),
   }),
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),

@@ -4,7 +4,7 @@
  */
 import type { QueryRequest, QueryResponse, QueryWarning as WireWarning } from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
-import { queryMetrics, type QueryWarning } from "./query.ts";
+import { queryMetrics, type PeriodRow, type QueryWarning } from "./query.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
@@ -49,6 +49,8 @@ export async function runQuery(
     ...(request.revenue_scope ? { revenueScope: request.revenue_scope } : {}),
     ...(request.revenue_basis ? { revenueBasis: request.revenue_basis } : {}),
     ...(opts.now ? { now: opts.now } : {}),
+    ...(request.group_by ? { groupBy: request.group_by } : {}),
+    ...(request.filter ? { filter: request.filter } : {}),
   };
   const main = await queryMetrics(tx, { ...base, from: request.from, to: request.to });
   const response: QueryResponse = {
@@ -61,14 +63,36 @@ export async function runQuery(
     },
   };
   if (request.compare) {
-    const shifted = comparePeriods(main.rows, request.compare);
+    const shifted = comparePeriods(main.periods, request.compare);
     const first = shifted[0];
     const last = shifted.at(-1);
     // Nothing in range has finished, so there's nothing to compare it with.
     response.compare_rows = [];
     if (first && last) {
       const range = { from: first.from, to: last.to };
-      const compared = await queryMetrics(tx, { ...base, ...range, periods: shifted });
+      let compared = await queryMetrics(tx, { ...base, ...range, periods: shifted });
+      if (request.group_by) {
+        // Both sides answer every group either has, so compare_rows[i] still matches rows[i]. A
+        // side is asked again for the groups it lacked, so they get 0 on days their source
+        // reported, as they would in their own range, not null.
+        const key = request.group_by;
+        const groups = groupsOf([...main.rows, ...compared.rows], key);
+        const lacks = (rows: readonly PeriodRow[]) => groupsOf(rows, key).length < groups.length;
+        if (lacks(main.rows)) {
+          const again = await queryMetrics(tx, {
+            ...base,
+            from: request.from,
+            to: request.to,
+            // The same periods as the first answer, even if a day completed in between.
+            periods: main.periods,
+            groups,
+          });
+          response.rows = again.rows;
+        }
+        if (lacks(compared.rows)) {
+          compared = await queryMetrics(tx, { ...base, ...range, periods: shifted, groups });
+        }
+      }
       response.compare_rows = compared.rows;
       response.meta.compare_range = range;
       response.meta.compare_warnings = dedupe(compared.warnings.map(toWire));
@@ -87,6 +111,14 @@ export async function runQuery(
     });
   }
   return response;
+}
+
+/** The groups the rows hold, in the query's order: by value, "(not set)" last. */
+function groupsOf(rows: readonly PeriodRow[], key: string): (string | null)[] {
+  const values = new Set(rows.map((r) => r.dimensions?.[key] ?? null));
+  return [...values].sort((a, b) =>
+    a === null || b === null ? (a === b ? 0 : a === null ? 1 : -1) : a.localeCompare(b),
+  );
 }
 
 function dedupe(warnings: WireWarning[]): WireWarning[] {

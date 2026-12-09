@@ -35,6 +35,11 @@ export interface Binding {
    * brand's, unless the brand's zone changed since the load.
    */
   sourceTz?: PgColumn;
+  /**
+   * The platform campaign each row is for. Only a binding with one can be split or filtered by a
+   * custom dimension (ADR 0014).
+   */
+  campaignId?: PgColumn;
   /** Set for amounts, which are converted to the brand's currency; absent for counts. */
   currency?: PgColumn;
   /** Summed per day. */
@@ -49,7 +54,12 @@ export interface Binding {
 }
 
 const ads = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId };
-const adDay = { ...ads, date: adCampaignDaily.date, sourceTz: adCampaignDaily.sourceTz };
+const adDay = {
+  ...ads,
+  date: adCampaignDaily.date,
+  sourceTz: adCampaignDaily.sourceTz,
+  campaignId: adCampaignDaily.campaignId,
+};
 const web = {
   table: webSessionsDaily,
   connectionId: webSessionsDaily.connectionId,

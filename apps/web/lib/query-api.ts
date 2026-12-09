@@ -180,7 +180,14 @@ async function answer(
 }
 
 /** The request's optional fields, logged by name when set. */
-const OPTIONAL_FIELDS = ["revenue_scope", "revenue_basis", "compare", "targets"] as const;
+const OPTIONAL_FIELDS = [
+  "revenue_scope",
+  "revenue_basis",
+  "compare",
+  "targets",
+  "group_by",
+  "filter",
+] as const;
 
 /** The body as text, or null once it passes MAX_BODY_BYTES. */
 async function readCapped(request: Request): Promise<string | null> {

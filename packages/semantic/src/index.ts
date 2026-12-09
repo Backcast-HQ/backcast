@@ -1,7 +1,10 @@
 export * from "./catalog.ts";
 export { aggregate, type DailyValues } from "./aggregate.ts";
 export { catalogInputs, resolveInput, UNBOUND, type Binding } from "./bindings.ts";
+export { fieldValues, type Campaign, type FieldRules, type FieldSet } from "./fields.ts";
 export {
+  campaignTotals,
+  type CampaignTotal,
   GRANULARITIES,
   MAX_QUERY_DAYS,
   periods,
