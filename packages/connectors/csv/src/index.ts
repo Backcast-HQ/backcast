@@ -12,6 +12,7 @@ import {
 } from "@backcast/connectors-sdk";
 import { z } from "zod";
 import { DELIMITERS, detectDelimiter, parseCsv } from "./csv.ts";
+import { csvTransport } from "./egress.ts";
 import { guardedGet, readText, refuseUrl } from "./fetch.ts";
 import {
   mapColumns,
@@ -25,6 +26,7 @@ import {
 
 export { detectDelimiter, parseCsv } from "./csv.ts";
 export { refuseUrl } from "./fetch.ts";
+export { isPublicAddress, PrivateAddressError, privateAllowed, replayHttp } from "./egress.ts";
 export {
   addDecimal,
   mapColumns,
@@ -94,11 +96,14 @@ async function downloadText(ctx: Fetcher, url: string, login: Credentials): Prom
     }
     headers.Authorization = login.authorization;
   }
+  // On the network, never the platform's fetch as given: the guarded fetch, which checks the
+  // address each connection goes to. A test's replay is used as it is.
+  const send = csvTransport(ctx.http);
   // Whether the request that answered carried the header: a redirect elsewhere drops it.
   let sentHeader = false;
   const http = (request: Request) => {
     sentHeader = request.headers.has("authorization");
-    return ctx.http(request);
+    return send(request);
   };
   const res = await guardedGet(http, url, headers, ctx.signal);
   const what = `the CSV URL returned ${res.status}`;

@@ -370,7 +370,7 @@ it's bound to (`fileOrigin`; each `requiredWith` the other), fingerprinted as th
 <host>", or "Public CSV files": every public file shares one login). The connector sends the
 header to that origin only, and a 401 without a header is the file's AccessDeniedError, never the
 shared login's. The same wizard asks for a file link instead: `readCsv` (`lib/csv-source.ts`)
-refuses a link `refuseUrl` refuses or whose name resolves to a private address, reads the file
+refuses a link `refuseUrl` refuses, reads the file (every read, and the worker's syncs, through the connector's guarded dispatcher, which checks the address each connection goes to)
 through `previewCsv` in the CSV connector, whose `guessFormat` reads the date order and decimal
 mark from the cells (falling back on the delimiter), and `connectCsv` saves those in the config
 with the columns. `readId` is the sheet's only. The

@@ -119,8 +119,8 @@ paste the `Authorization` header private ones need with the **File host** they'r
 send it anywhere else. Then:
 
 1. **Paste the file's link** and choose **Read columns**. The first line must name the columns,
-   and one column must hold dates. Links to addresses on a private network, or that aren't
-   `https`, are refused. Don't put a token in the link: everyone who can see the connection sees
+   and one column must hold dates. Links that aren't `https`, or that lead to an address on a
+   private network, are refused. Don't put a token in the link: everyone who can see the connection sees
    its link.
 2. **Say what each column holds**, as for a sheet. A CSV file has no locale, so Backcast reads
    the date order and the decimal mark from its cells: a date such as `13/12/2026` is day first,
@@ -133,9 +133,16 @@ Each file is its own connection, named after the file, and its number columns ar
 as a sheet's are. Files up to 50 MB are read in full on every sync. A public file that starts
 asking for a login stops only its own connection.
 
-Backcast refuses a link to a host whose name resolves to a private address when you connect it,
-but it can't stop a name that changes address later. If people you don't trust can add
-connections, limit what the web and worker containers can reach on your network.
+Backcast checks the address it actually connects to, every time it reads a file: when you read
+the columns, when you connect it, and on every scheduled sync. A link, or any of up to five
+redirects, whose host resolves to a private, loopback, link-local (such as a cloud's metadata
+service at `169.254.169.254`) or otherwise non-public address is refused before anything is sent
+to it, including IPv6 forms that carry such an address. A name that resolves to a public address
+when it's checked and a private one later is caught too: the connection goes only to the address
+that was checked.
+
+To read files from your own network on a server you host yourself, see
+[Read CSV files from your own network](../get-started/self-hosting.mdx#read-csv-files-from-your-own-network).
 
 ## What each connection shows
 
