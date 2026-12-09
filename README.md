@@ -50,9 +50,11 @@ pnpm test
 To try Backcast, run everything (Postgres, the web app and the worker) in one container:
 
 ```sh
-docker build --target quickstart -t backcast:quickstart .
-docker run -d --name backcast -p 3000:3000 -v backcast:/data --restart unless-stopped backcast:quickstart
+docker run -d --name backcast -p 3000:3000 -v backcast:/data --restart unless-stopped \
+  ghcr.io/backcast-hq/backcast:quickstart
 ```
+
+Or build it from this checkout with `docker build --target quickstart -t backcast:quickstart .`.
 
 Then open http://localhost:3000. On first start it generates database passwords and a master key
 into `/data/secrets.env`, in the same volume as the data. That suits trying Backcast out, not
