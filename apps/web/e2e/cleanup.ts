@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -67,6 +67,56 @@ export async function makeMemberBrand(
     ),
   );
   return done ? { slug, brandId } : null;
+}
+
+// New for each run: the app counts verification emails per address for an hour, so a run that
+// reused an address against the same app would find its emails used up.
+const VERIFY_RUN = randomBytes(4).toString("hex");
+
+/** The address and workspace the email verification spec signs up with, one per project and run. */
+export function verifyFixture(project: string) {
+  return {
+    email: `e2e-verify-${project}-${VERIFY_RUN}@example.com`,
+    slug: `${CREATED_PREFIX}verify-${project}-${VERIFY_RUN}`,
+  };
+}
+
+/**
+ * Clears what an earlier run of the verification spec left (its account and its workspace), then
+ * makes the workspace again with an open invitation for the project's address. Returns the
+ * invitation's token, or null when there's no DATABASE_SYSTEM_URL to write with.
+ */
+export async function addVerifyInvitation(project: string): Promise<string | null> {
+  await removeVerifyFixture(project);
+  const { email, slug } = verifyFixture(project);
+  const token = randomBytes(32).toString("base64url");
+  const done = await asSystem(async (client) => {
+    const id = randomUUID();
+    await client.query("begin");
+    await client.query("insert into workspaces (id, name, slug) values ($1, 'Verify', $2)", [
+      id,
+      slug,
+    ]);
+    await client.query(
+      `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+       values ($1, gen_random_uuid(), $2, 'member', $3, now() + interval '1 day')`,
+      [id, email, createHash("sha256").update(token).digest("hex")],
+    );
+    await client.query("commit");
+  });
+  return done ? token : null;
+}
+
+/**
+ * Deletes this run's verification account and workspace. Only this run's: another run against
+ * the same database may be using its own.
+ */
+export async function removeVerifyFixture(project: string): Promise<void> {
+  const { email, slug } = verifyFixture(project);
+  await asSystem(async (client) => {
+    await client.query("delete from workspaces where slug = $1", [slug]);
+    await client.query("delete from users where email = $1", [email]);
+  });
 }
 
 /**

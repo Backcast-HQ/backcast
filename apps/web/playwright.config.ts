@@ -17,6 +17,12 @@ const signedIn = { storageState: STORAGE_STATE };
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 900 };
 const CREATE = /create\.spec\.ts$/;
+// Email verification changes sign-up for the whole app, so its spec runs on its own, against an app
+// started with BACKCAST_EMAIL_VERIFICATION=on: E2E_EMAIL_VERIFICATION=on runs only that spec, and
+// starts `next dev` with the setting. Without it, every other spec runs and that one doesn't.
+const VERIFY = /verification\.spec\.ts$/;
+const verifying = process.env.E2E_EMAIL_VERIFICATION === "on";
+const signedOut = { storageState: { cookies: [], origins: [] } };
 const FAKE_META = new URL("./e2e/fake-meta.mjs", import.meta.url).href;
 
 export default defineConfig({
@@ -38,33 +44,46 @@ export default defineConfig({
   },
   // The create specs give the e2e user more workspaces than the demo, which the others expect to
   // be alone, so they run last, in projects of their own.
-  projects: [
-    { name: "setup", testMatch: /\.setup\.ts$/, use: devices["Desktop Chrome"] },
-    {
-      name: "phone",
-      dependencies: ["setup"],
-      testIgnore: CREATE,
-      use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
-    },
-    {
-      name: "desktop",
-      dependencies: ["setup"],
-      testIgnore: CREATE,
-      use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
-    },
-    {
-      name: "create-phone",
-      dependencies: ["phone", "desktop"],
-      testMatch: CREATE,
-      use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
-    },
-    {
-      name: "create-desktop",
-      dependencies: ["phone", "desktop"],
-      testMatch: CREATE,
-      use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
-    },
-  ],
+  projects: verifying
+    ? [
+        {
+          name: "verify-phone",
+          testMatch: VERIFY,
+          use: { ...devices["Desktop Chrome"], ...signedOut, viewport: PHONE },
+        },
+        {
+          name: "verify-desktop",
+          testMatch: VERIFY,
+          use: { ...devices["Desktop Chrome"], ...signedOut, viewport: DESKTOP },
+        },
+      ]
+    : [
+        { name: "setup", testMatch: /\.setup\.ts$/, use: devices["Desktop Chrome"] },
+        {
+          name: "phone",
+          dependencies: ["setup"],
+          testIgnore: [CREATE, VERIFY],
+          use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
+        },
+        {
+          name: "desktop",
+          dependencies: ["setup"],
+          testIgnore: [CREATE, VERIFY],
+          use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
+        },
+        {
+          name: "create-phone",
+          dependencies: ["phone", "desktop"],
+          testMatch: CREATE,
+          use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
+        },
+        {
+          name: "create-desktop",
+          dependencies: ["phone", "desktop"],
+          testMatch: CREATE,
+          use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
+        },
+      ],
   ...(process.env.E2E_BASE_URL
     ? {}
     : {
@@ -90,6 +109,7 @@ export default defineConfig({
               // A stand-in for Meta's Graph API that answers only its own fake token, so the
               // connect specs can list and pick ad accounts. A running app needs the same flag.
               NODE_OPTIONS: `--import ${FAKE_META}`,
+              ...(verifying ? { BACKCAST_EMAIL_VERIFICATION: "on" } : {}),
             },
           },
           {

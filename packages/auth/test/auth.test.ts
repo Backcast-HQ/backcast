@@ -1,5 +1,6 @@
 // Sign-up and sign-in against a real database, connected as backcast_system the way the web app is.
 import { randomBytes } from "node:crypto";
+import { APIError } from "better-auth/api";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { APP_ROLE, ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
@@ -80,6 +81,23 @@ describe.runIf(adminUrl)("auth", () => {
 
   it("turns everyone after the first away", async () => {
     await expect(signUp("second@example.com")).rejects.toMatchObject({ status: "FORBIDDEN" });
+    // Without email verification, the refusal is exactly what it was before verification existed:
+    // a 403 with this body, and no SIGN_UP_NOT_ALLOWED code.
+    const refusal = await signUp("second@example.com").catch((e: unknown) => e);
+    const before = new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
+    expect(refusal).toBeInstanceOf(APIError);
+    expect((refusal as APIError).statusCode).toBe(403);
+    expect((refusal as APIError).body).toEqual(before.body);
+    expect(JSON.stringify((refusal as APIError).body)).not.toContain("SIGN_UP_NOT_ALLOWED");
+    // And over HTTP, through the handler, the same status and body.
+    const response = await created.serializeSignUp(() =>
+      created.auth.api.signUpEmail({
+        body: { email: "second@example.com", password: PASSWORD, name: "Owner" },
+        asResponse: true,
+      }),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual(before.body);
     const { rows } = await admin.query("select 1 from users where email = 'second@example.com'");
     expect(rows).toHaveLength(0);
   });

@@ -13,11 +13,14 @@ export async function register(): Promise<void> {
   // can't work a setup one: refuse to start, not to serve.
   const { hostServices } = await import("./lib/plugins.ts");
   const { checkServerHostname, workspaceDomain } = await import("./lib/workspace-hosts.ts");
+  const { emailVerificationOn } = await import("./lib/email-verification.ts");
   try {
     hostServices();
     // A workspace domain that can't work (see lib/workspace-hosts.ts) stops startup too.
     workspaceDomain();
     checkServerHostname();
+    // So does email verification without email, which would lock out every new account.
+    emailVerificationOn(process.env);
   } catch (error) {
     Sentry?.captureException(error);
     await Sentry?.flush(2000);

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -41,6 +41,22 @@ export async function lastMailTo(to: string, timeoutMs = 15_000): Promise<string
     if (Date.now() > until) throw new Error(`no email to ${to}`);
     await new Promise((r) => setTimeout(r, 250));
   }
+}
+
+const addressedTo = (raw: string, to: string) =>
+  new RegExp(`^To: .*${to.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "im").test(raw);
+
+/** The files of every message the app has sent to `to` so far, oldest first. */
+export function mailFilesTo(to: string): string[] {
+  if (!existsSync(E2E_MAIL_DIR)) return [];
+  return readdirSync(E2E_MAIL_DIR)
+    .sort()
+    .filter((f) => addressedTo(unQuote(readFileSync(join(E2E_MAIL_DIR, f), "utf8")), to));
+}
+
+/** Forgets what was sent to `to`, so a spec that reuses an address reads only its own mail. */
+export function clearMailTo(to: string): void {
+  for (const f of mailFilesTo(to)) rmSync(join(E2E_MAIL_DIR, f), { force: true });
 }
 
 /** Where the setup project saves the signed-in session. */

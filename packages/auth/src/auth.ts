@@ -51,7 +51,38 @@ export interface AuthConfig {
    * "https://*.example.com". Patterns as in Better Auth's trustedOrigins.
    */
   trustedOrigins?: string[];
+  /**
+   * Email verification for password sign-up, off when unset. When set, a password sign-up makes
+   * the account but no session, and `send` mails a link to the address; the account can't sign in
+   * with its password until the link is followed. Signing in before then sends a fresh link.
+   * Google and Microsoft never join an account whose address isn't verified, whether this is set
+   * or not.
+   */
+  emailVerification?: EmailVerificationConfig;
 }
+
+export interface EmailVerificationConfig {
+  /**
+   * Sends the link. `url` is absolute, on `baseURL`. Better Auth logs an error thrown at sign-up,
+   * and fails a sign-in with it, so a caller that wants sign-in to say "check your email" anyway
+   * handles its own errors.
+   */
+  send: (message: { to: string; name: string; url: string }) => Promise<void>;
+  /** How long a link works, in seconds. Default: a day. */
+  expiresIn?: number;
+}
+
+/** How long an emailed verification link works by default: a day. */
+export const VERIFICATION_LINK_SECONDS = 60 * 60 * 24;
+
+/**
+ * The error code sign-up refuses with when the address may not make an account (allowSignUp).
+ * With email verification on, Better Auth answers a 403 from sign-up as if the address already had
+ * an account (so sign-up can't reveal who has one), which would hide the refusal: so with
+ * verification on the refusal is a 422 with this code instead. Without it, it stays the 403 it
+ * always was, with no code.
+ */
+export const SIGN_UP_NOT_ALLOWED = "SIGN_UP_NOT_ALLOWED";
 
 /** What a sign-up brings with it besides the email: the invitation link's token, if any. */
 export interface SignUpContext {
@@ -139,6 +170,10 @@ export const DISABLED_PATHS = [
   "/sign-up/email",
   "/verify-password",
   "/change-password",
+  // Mails a verification link to any unverified account's address, for anyone who asks. With
+  // email verification on, signing in with the right password sends a fresh link instead, behind
+  // the sign-in form's throttle.
+  "/send-verification-email",
 ] as const;
 
 export function createAuth(config: AuthConfig) {
@@ -149,6 +184,7 @@ export function createAuth(config: AuthConfig) {
     config.allowSocialSignUp ??
     (config.allowSignUp === undefined ? socialSignUpAllowed : async () => false);
   const { google, microsoft } = config.socialProviders ?? {};
+  const verification = config.emailVerification;
   // allowSignUp and Better Auth's insert of the user are separate statements, so two sign-ups at
   // once could both pass the check (two first users). Every sign-up holds one advisory lock from
   // just before the check until the sign-up is done. The user-create hook takes it (after the
@@ -202,7 +238,35 @@ export function createAuth(config: AuthConfig) {
           }
         : {}),
     },
-    emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+      // Also skips the session at sign-up, and answers a sign-up for an address that already has
+      // an account as if it were new, so the form can't be used to find out who has one.
+      requireEmailVerification: verification !== undefined,
+    },
+    ...(verification
+      ? {
+          emailVerification: {
+            sendVerificationEmail: async ({
+              user,
+              url,
+            }: {
+              user: { email: string; name: string };
+              url: string;
+            }) => verification.send({ to: user.email, name: user.name, url }),
+            sendOnSignUp: true,
+            // An unverified account signing in with the right password gets a fresh link.
+            sendOnSignIn: true,
+            // Following the link confirms the address but doesn't sign anyone in: the person then
+            // signs in with their password. Signing in whoever opens a link would let someone send
+            // their own account's link to another person and switch them into it.
+            autoSignInAfterVerification: false,
+            expiresIn: verification.expiresIn ?? VERIFICATION_LINK_SECONDS,
+          },
+        }
+      : {}),
     // A sign-in that fails before Backcast knows where to return to (lost or stale state) lands on
     // the sign-in page, which says what happened, not on Better Auth's own error page.
     onAPIError: { errorURL: `${config.baseURL.replace(/\/$/, "")}/sign-in` },
@@ -238,10 +302,13 @@ export function createAuth(config: AuthConfig) {
       // access and refresh tokens: encrypted with the auth secret. The ID token isn't kept at all
       // (databaseHooks.account).
       encryptOAuthTokens: true,
-      // Linking stays Better Auth's default: a provider joins an existing account only when both
-      // the provider and the account vouch for the address. A password account never does
-      // (Backcast sends no email), so whoever made it may not own the address, and joining it
-      // would hand them the provider's sign-in. People with a password keep using it.
+      // A provider joins an existing account only when both the provider and the account vouch
+      // for the address. A password account vouches only once its owner has followed an emailed
+      // link (emailVerification); until then, and always with verification off, whoever made it
+      // may not own the address, and joining it would hand them the provider's sign-in. People
+      // with a password keep using it. These are Better Auth's defaults, spelled out so they
+      // can't drift: no provider is trusted to skip the check.
+      accountLinking: { requireLocalEmailVerified: true, trustedProviders: [] },
       fields: {
         userId: "user_id",
         accountId: "account_id",
@@ -289,7 +356,14 @@ export function createAuth(config: AuthConfig) {
             scope.lock ??= await signUpLock.acquire();
             const email = user.email.toLowerCase();
             if (!(await allowSignUp(email, pool, scope.ctx))) {
-              throw new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
+              // Without verification, exactly the refusal sign-up has always given.
+              if (!verification) {
+                throw new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
+              }
+              throw new APIError("UNPROCESSABLE_ENTITY", {
+                code: SIGN_UP_NOT_ALLOWED,
+                message: "Sign-up is by invitation only",
+              });
             }
             // The lock's connection failed during the check, so another sign-up may have passed it
             // too. Refuse rather than risk a second first account.
