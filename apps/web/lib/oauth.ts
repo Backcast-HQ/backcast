@@ -19,8 +19,10 @@ export interface OAuthApp {
 export type SignInApp = OAuthApp & {
   family: OAuthFamily;
   scopes: readonly string[];
-  /** The workspace app it came from; null for the operator's Google client. */
+  /** The workspace app it came from; null for the server's own Google client. */
   appId: string | null;
+  /** Google Ads: the workspace developer token's id, and the token. */
+  tokenId?: string;
   developerToken?: string;
 };
 
@@ -72,8 +74,10 @@ export const oauthState = z.object({
   /** Unix seconds. */
   expires: z.number().int(),
   shop: z.string().optional(),
-  /** The workspace app signed in through; absent for the operator's Google client. */
+  /** The workspace app signed in through; absent for the server's own Google client. */
   app: z.uuid().optional(),
+  /** Google Ads: the workspace developer token the login makes requests under. */
+  token: z.uuid().optional(),
 });
 export type OAuthState = z.infer<typeof oauthState>;
 

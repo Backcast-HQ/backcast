@@ -20,6 +20,15 @@ export interface AppKindCopy {
 }
 
 export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
+  google: {
+    title: "Google",
+    description:
+      "OAuth clients people sign in to Google through, for Google Ads, Analytics and Search Console.",
+    noun: "Google client",
+    clientIdLabel: "Client ID",
+    secretLabel: "Client secret",
+    help: "From Google Cloud console → APIs & Services → Credentials: an OAuth client ID of type Web application. Any client works with any developer token.",
+  },
   shopify: {
     title: "Shopify",
     description: "Apps stores install, so people connect a store by signing in.",
@@ -45,7 +54,7 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
   },
 };
 
-export const KIND_ORDER: readonly PlatformAppKind[] = ["google-ads", "meta", "shopify"];
+export const KIND_ORDER: readonly PlatformAppKind[] = ["google", "google-ads", "meta", "shopify"];
 
 const text = (label: string, max: number) =>
   z
@@ -57,7 +66,7 @@ const text = (label: string, max: number) =>
 export const NewAppForm = z
   .object({
     slug: z.string().min(1).max(200),
-    kind: z.enum(["shopify", "meta", "google-ads"]),
+    kind: z.enum(["google", "shopify", "meta", "google-ads"]),
     label: text("name", 100),
     clientId: z.string().trim().max(200).optional(),
     secret: text("secret", 2000),

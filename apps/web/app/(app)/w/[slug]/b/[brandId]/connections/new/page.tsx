@@ -9,8 +9,12 @@ import { LinkList, LinkListItem } from "../../../../../../../../components/list.
 import { OAuthSignIn } from "../../../../../../../../components/oauth-sign-in.tsx";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { PROVIDERS, providerSetup } from "../../../../../../../../lib/connectors.ts";
-import { googleClient, OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
-import { signInChoices, type SignInChoice } from "../../../../../../../../lib/sign-in-apps.ts";
+import { OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
+import {
+  canSignIn,
+  signInChoices,
+  type SignInOptions,
+} from "../../../../../../../../lib/sign-in-apps.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 
 export const metadata: Metadata = { title: "Add a connection" };
@@ -36,7 +40,7 @@ export default async function NewConnectionPage({
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     // One query at a time: they share the transaction's connection.
-    const choices: Record<string, SignInChoice[]> = {};
+    const choices: Record<string, SignInOptions> = {};
     for (const p of setup ? [setup] : PROVIDERS) choices[p.id] = await signInChoices(tx, p.id);
     return { brand, choices };
   });
@@ -45,7 +49,7 @@ export default async function NewConnectionPage({
   const base = `/w/${ctx.workspace.slug}/b/${brand.id}/connections`;
   const apps = `/w/${ctx.workspace.slug}/settings/apps`;
   const family = setup ? OAUTH_PROVIDERS[setup.id]?.family : undefined;
-  const offered = setup ? (choices[setup.id] ?? []) : [];
+  const offered = setup ? choices[setup.id] : undefined;
 
   return (
     <>
@@ -59,7 +63,7 @@ export default async function NewConnectionPage({
       />
       {setup ? (
         <Card className="flex max-w-xl flex-col gap-4">
-          {family && offered.length > 0 ? (
+          {family && offered && canSignIn(offered) ? (
             <OAuthSignIn
               choices={offered}
               provider={setup.id}
@@ -68,17 +72,9 @@ export default async function NewConnectionPage({
               brandId={brand.id}
               outcome={typeof oauth === "string" ? oauth : undefined}
             />
-          ) : family && family !== "google" ? (
+          ) : family ? (
             <p className="border-b border-sunken pb-4 text-sm text-text-2">
-              To sign in with {setup.name} instead of pasting, add your {setup.name} app in{" "}
-              <Link href={apps} className="text-action underline underline-offset-2">
-                Apps
-              </Link>
-              .
-            </p>
-          ) : setup.id === "google-ads" && googleClient() ? (
-            <p className="border-b border-sunken pb-4 text-sm text-text-2">
-              To sign in with Google instead of pasting, add a Google Ads developer token in{" "}
+              {signInMissing(setup.id, setup.name, offered)}{" "}
               <Link href={apps} className="text-action underline underline-offset-2">
                 Apps
               </Link>
@@ -105,9 +101,7 @@ export default async function NewConnectionPage({
               href={`${base}/new?provider=${p.id}`}
               name={p.name}
               detail={
-                (choices[p.id]?.length ?? 0) > 0
-                  ? "Sign in or paste credentials"
-                  : "Paste credentials"
+                canSignIn(choices[p.id]) ? "Sign in or paste credentials" : "Paste credentials"
               }
             />
           ))}
@@ -115,4 +109,20 @@ export default async function NewConnectionPage({
       )}
     </>
   );
+}
+
+/** What to add in Apps before people can sign in to this platform instead of pasting. */
+function signInMissing(provider: string, name: string, offered: SignInOptions | undefined): string {
+  const family = OAUTH_PROVIDERS[provider]?.family;
+  if (family !== "google")
+    return `To sign in with ${name} instead of pasting, add your ${name} app in`;
+  const noClient = (offered?.apps.length ?? 0) === 0;
+  const noToken = provider === "google-ads" && (offered?.tokens?.length ?? 0) === 0;
+  const missing =
+    noClient && noToken
+      ? "a Google client and a Google Ads developer token"
+      : noClient
+        ? "a Google client"
+        : "a Google Ads developer token";
+  return `To sign in with Google instead of pasting, add ${missing} in`;
 }

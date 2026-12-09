@@ -52,6 +52,12 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       clientId: `e2e-meta-${p}-${theme}`,
       secret,
     });
+    // Any number of Google clients and developer tokens, at the workspace level.
+    await addPlatformApp(page, "Google client", {
+      label: label(p, `google ${theme}`),
+      clientId: `e2e-google-${p}-${theme}.apps.example`,
+      secret,
+    });
     // Any number of developer tokens: one per manager account.
     for (const n of ["one", "two"]) {
       await addPlatformApp(page, "developer token", {

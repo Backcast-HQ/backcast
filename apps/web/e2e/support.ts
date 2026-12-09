@@ -110,7 +110,7 @@ export const APPS_PAGE = "/w/demo/settings/apps";
  */
 export async function addPlatformApp(
   page: Page,
-  noun: "Shopify app" | "Meta app" | "developer token",
+  noun: "Google client" | "Shopify app" | "Meta app" | "developer token",
   app: { label: string; clientId?: string; secret: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
@@ -125,9 +125,9 @@ export async function addPlatformApp(
     .getByLabel(
       noun === "Meta app"
         ? "App secret"
-        : noun === "Shopify app"
-          ? "Client secret"
-          : "Developer token",
+        : noun === "developer token"
+          ? "Developer token"
+          : "Client secret",
       { exact: true },
     )
     .fill(app.secret);

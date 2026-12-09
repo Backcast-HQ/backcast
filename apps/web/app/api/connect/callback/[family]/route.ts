@@ -79,7 +79,9 @@ export async function GET(
     return done("/");
   }
   // The same app the sign-in started with; gone if it was removed meanwhile.
-  const app = await inWorkspace(ctx, (tx) => signInApp(tx, getVault(), state.provider, state.app));
+  const app = await inWorkspace(ctx, (tx) =>
+    signInApp(tx, getVault(), state.provider, state.app, state.token),
+  );
   if (!app) return back("failed");
   if (
     app.family === "shopify" &&

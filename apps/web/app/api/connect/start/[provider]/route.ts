@@ -37,16 +37,19 @@ export async function GET(
   const query = request.nextUrl.searchParams;
   const slug = query.get("slug") ?? "";
   const brandId = query.get("brandId") ?? "";
-  // The workspace app to sign in through: required except for Google's own client.
+  // The workspace app to sign in through (absent: the server's own Google client), and for
+  // Google Ads the developer token.
   const appId = query.get("app") || undefined;
+  const tokenId = query.get("token") || undefined;
   if (!OAUTH_PROVIDERS[provider] || !slug || !UUID.test(brandId)) return notFound();
   if (appId !== undefined && !UUID.test(appId)) return notFound();
+  if (tokenId !== undefined && !UUID.test(tokenId)) return notFound();
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return NextResponse.redirect(new URL("/sign-in", request.url));
   const ctx = await requireWorkspace(slug);
   const app = await inWorkspace(ctx, async (tx, role) =>
     canManageConnections(role) && (await getBrand(tx, brandId)) !== null
-      ? signInApp(tx, getVault(), provider, appId)
+      ? signInApp(tx, getVault(), provider, appId, tokenId)
       : null,
   );
   if (!app) return notFound();
@@ -71,6 +74,7 @@ export async function GET(
       expires: Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS,
       ...(shop ? { shop } : {}),
       ...(app.appId ? { app: app.appId } : {}),
+      ...(app.tokenId ? { token: app.tokenId } : {}),
     },
     stateSecret(),
   );

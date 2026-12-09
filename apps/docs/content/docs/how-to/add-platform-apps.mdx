@@ -1,6 +1,6 @@
 ---
 title: Add platform apps
-description: Let people connect Shopify, Meta and Google Ads by signing in, through your own apps.
+description: Let people connect Google, Meta and Shopify accounts by signing in, through your own apps.
 ---
 
 People can always connect an account by pasting its credentials (see
@@ -25,7 +25,7 @@ connected through an app keep syncing if you remove it; nobody can sign in throu
    stores, or a custom app for one store.
 2. Give it the `read_orders` and `read_all_orders` scopes, and allow the redirect URL the Apps page
    shows, `https://<your domain>/api/connect/callback/shopify`.
-3. On the Apps page, under **Shopify apps**, select **Add a Shopify app**. Name it, and paste its
+3. On the Apps page, under **Shopify**, select **Add a Shopify app**. Name it, and paste its
    **Client ID** and **Client secret**.
 4. The app's card then shows its **compliance webhooks URL**. In the app's configuration, set it as
    the URL for all three privacy webhooks (customer data request, customer data erasure and shop
@@ -39,22 +39,39 @@ workspace answers only for the stores connected in it.
 
 1. Create an app in Meta for Developers with Facebook Login for Business and the Marketing API.
 2. Allow the redirect URL the Apps page shows, `https://<your domain>/api/connect/callback/meta`.
-3. Under **Meta apps**, select **Add a Meta app**, and paste its **App ID** and **App secret** from
+3. Under **Meta**, select **Add a Meta app**, and paste its **App ID** and **App secret** from
    the app's **Settings → Basic**.
 
 People who sign in grant `ads_read` only.
 
+## Google clients
+
+A Google client lets people sign in to Google to connect Google Ads, Google Analytics (GA4) and
+Search Console. Add as many as you need: any client works with any brand, and with any developer
+token.
+
+1. In Google Cloud console, open **APIs & Services → Credentials** and create an **OAuth client ID**
+   of type **Web application**.
+2. Add the redirect URL the Apps page shows, `https://<your domain>/api/connect/callback/google`.
+3. Enable the APIs for what you'll connect: Google Ads API, Google Analytics Data and Admin APIs,
+   Search Console API.
+4. Under **Google**, select **Add a Google client**, name it, and paste its **Client ID** and
+   **Client secret**.
+
+When there's more than one, **Add a connection** asks which client to sign in through. If whoever
+runs Backcast set a Google client for the server (see
+[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)), it's offered too,
+after the workspace's own.
+
 ## Google Ads developer tokens
 
-Signing in with Google uses the server's Google OAuth client, which whoever runs Backcast sets up
-(see [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Google Ads also
-needs a developer token, which belongs to a Google Ads manager account.
+Google Ads also needs a developer token, which belongs to a Google Ads manager account.
 
 1. In the manager account, open **API Center** and copy the developer token.
-2. Under **Google Ads developer tokens**, select **Add a developer token**, name it after the
-   manager account, and paste the token.
+2. Under **Google Ads**, select **Add a developer token**, name it after the manager account, and
+   paste the token.
 
 Add one for each manager account your team works through. An agency whose brands aren't all under
 one manager account adds a token for each, and signs in with as many Google logins as it needs:
-each login reaches the brands its Google account can see, and when you sign in you pick which
-token to make requests under.
+each login reaches the brands its Google account can see. Connecting Google Ads asks for a Google
+client and a developer token: any client with any token.

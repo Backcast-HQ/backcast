@@ -100,10 +100,15 @@ function PlatformCard({
             {apps.length ? `${apps.length} added` : "None yet"}
           </Badge>
         </div>
-        {kind === "google-ads" && !googleClient() ? (
+        {kind === "google" && googleClient() ? (
           <p className="text-xs text-muted">
-            Signing in with Google also needs the server&apos;s Google OAuth client, which whoever
-            runs Backcast sets up.
+            This server&apos;s own Google client is offered too, after these.
+          </p>
+        ) : null}
+        {kind === "google-ads" ? (
+          <p className="text-xs text-muted">
+            Connecting Google Ads takes a Google client and a developer token: any client with any
+            token.
           </p>
         ) : null}
         {apps.length ? (
@@ -143,11 +148,10 @@ function PlatformCard({
         )}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           {kind !== "google-ads" ? (
+            // The redirect URL each app must allow: Google's clients share one.
             <p className="min-w-0 text-xs text-muted">
               Redirect URL to allow:{" "}
-              <code className="font-mono break-all">
-                {redirectUri(kind === "shopify" ? "shopify" : "meta")}
-              </code>
+              <code className="font-mono break-all">{redirectUri(kind)}</code>
             </p>
           ) : (
             <span />
