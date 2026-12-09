@@ -105,6 +105,11 @@ export interface SystemDatabase {
   ): Promise<AcceptOutcome>;
   /** Deletes query log rows made before this time, in every workspace. Returns how many. */
   sweepQueryLogs(before: Date): Promise<number>;
+  /**
+   * Every workspace's id, for the rare task that must look in each one, such as a Shopify store
+   * asking for its data to be erased. The task itself runs inside each workspace, under RLS.
+   */
+  workspaceIds(): Promise<string[]>;
   close(): Promise<void>;
 }
 
@@ -320,6 +325,11 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
       });
       return rows.length;
     },
+    async workspaceIds() {
+      const rows = await db.select({ id: workspaces.id }).from(workspaces);
+      return rows.map((r) => r.id);
+    },
+
     async sweepQueryLogs(before) {
       // In batches, each its own short statement, so a busy install's day of rows never holds
       // one long transaction; a run cut short resumes where it stopped.

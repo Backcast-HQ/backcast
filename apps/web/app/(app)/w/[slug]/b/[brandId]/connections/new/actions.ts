@@ -16,6 +16,7 @@ import {
 } from "../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../lib/connectors.ts";
+import { PASTED_SHOPIFY_APP } from "../../../../../../../../lib/shopify-webhooks.ts";
 import {
   inWorkspace,
   requireWorkspace,
@@ -74,6 +75,9 @@ export async function addLoginAction(
       connectDeps(ctx),
       setup,
       readCredentials(setup, Object.fromEntries(form)),
+      // A pasted Shopify token is the store's own custom app's, not the sign-in app's: marked so
+      // the sign-in app's shop/redact leaves it alone (lib/shopify-webhooks.ts).
+      setup.id === "shopify" ? { grantedTo: PASTED_SHOPIFY_APP } : {},
     );
   } catch (error) {
     // A 404 or redirect from the role check is Next's to handle, not a platform failure.

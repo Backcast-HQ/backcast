@@ -22,7 +22,8 @@ export class MissingCredentialsError extends Error {
 }
 
 // The vault binds each ciphertext to this, so credentials only open for their own login.
-const context = (loginId: string) => `login:${loginId}:credentials`;
+export const credentialsContext = (loginId: string) => `login:${loginId}:credentials`;
+const context = credentialsContext;
 
 const storedSchema = z.object({
   credentials: z.custom<unknown>((v) => v !== undefined, "credentials are missing"),
