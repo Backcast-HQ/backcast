@@ -202,7 +202,12 @@ describe("trading the code", () => {
       await exchangeCode(http, "shopify", app, "c", "https://t.example/cb", {
         shop: "example.myshopify.com",
       }),
-    ).toEqual({ shop: "example.myshopify.com", accessToken: "shop-token-not-real" });
+    ).toEqual({
+      shop: "example.myshopify.com",
+      accessToken: "shop-token-not-real",
+      // The app it was granted to, for shop/redact.
+      clientId: ENV.BACKCAST_SHOPIFY_CLIENT_ID,
+    });
     const refused = replies({ status: 400, body: { error: "invalid_grant", secret: "x" } });
     const error = await exchangeCode(
       refused.http,

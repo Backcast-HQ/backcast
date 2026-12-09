@@ -1,7 +1,6 @@
-// Shopify's shop/redact: a store's connections, their data and their now-unused logins go, in each
-// workspace that had them, and nothing else does.
+// Shopify's shop/redact: what the app got from a store goes, in each workspace, and nothing else
+// does: not other stores, not connections another app's token made, not other workspaces.
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   brands,
@@ -9,6 +8,7 @@ import {
   connectionLogins,
   connections,
   envMasterKeyring,
+  loginCredentials,
   logins,
   putCredentials,
   redactShopifyShop,
@@ -23,22 +23,29 @@ const A = randomUUID();
 const B = randomUUID();
 const SHOP = "gone-store.myshopify.com";
 const OTHER = "staying-store.myshopify.com";
+const APP = "our-app-client-id";
 
 describe.runIf(adminUrl)("redacting a Shopify store", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
   let vault: Vault;
   const ids = {
-    shopA: randomUUID(),
-    otherA: randomUUID(),
-    metaA: randomUUID(),
+    shopA: randomUUID(), // SHOP, through our app
+    customA: randomUUID(), // SHOP again, through the store's own custom app
+    otherA: randomUUID(), // OTHER, through our app
+    metaA: randomUUID(), // a Meta account whose id happens to be SHOP
     shopB: randomUUID(),
-    loginA: randomUUID(), // signs in to SHOP only
-    sharedA: randomUUID(), // a login that also serves OTHER
+    loginA: randomUUID(), // our app, SHOP
+    customLoginA: randomUUID(), // a pasted custom-app token for SHOP
+    otherLoginA: randomUUID(), // our app, OTHER
+    pendingA: randomUUID(), // our app, SHOP, signed in but never connected
+    brokenA: randomUUID(), // credentials that won't open
     loginB: randomUUID(),
-    pendingA: randomUUID(), // signed in to SHOP, never connected
-    pendingOtherA: randomUUID(), // signed in to OTHER, never connected
   };
+  const creds = (shop: string, clientId?: string) => ({
+    credentials: { shop, accessToken: "shpat_test", ...(clientId ? { clientId } : {}) },
+    expiresAt: null,
+  });
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_shop_redact");
@@ -48,6 +55,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     );
     for (const ws of [A, B]) {
       const brandId = randomUUID();
+      const brand2 = randomUUID(); // a second brand, for the custom app's connection
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "ws", slug: `ws-${ws.slice(0, 8)}` });
         await tx.insert(brands).values({
@@ -57,10 +65,22 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
-        const shop = (id: string, externalAccountId: string, provider = "shopify") => ({
+        await tx.insert(brands).values({
+          workspaceId: ws,
+          id: brand2,
+          name: "brand 2",
+          reportingTimeZone: "UTC",
+          reportingCurrency: "USD",
+        });
+        const connection = (
+          id: string,
+          externalAccountId: string,
+          provider = "shopify",
+          brand = brandId,
+        ) => ({
           workspaceId: ws,
           id,
-          brandId,
+          brandId: brand,
           provider,
           externalAccountId,
           name: externalAccountId,
@@ -72,54 +92,47 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
           label: "Shopify",
           identityKey: id,
         });
-        const link = (connectionId: string, loginId: string, priority = 0) => ({
+        const link = (connectionId: string, loginId: string) => ({
           workspaceId: ws,
           connectionId,
           loginId,
           provider: "shopify",
-          priority,
+          priority: 0,
         });
         if (ws === A) {
           await tx
             .insert(connections)
             .values([
-              shop(ids.shopA, SHOP),
-              shop(ids.otherA, OTHER),
-              shop(ids.metaA, SHOP, "meta-ads"),
+              connection(ids.shopA, SHOP),
+              connection(ids.customA, SHOP, "shopify", brand2),
+              connection(ids.otherA, OTHER),
+              connection(ids.metaA, SHOP, "meta-ads"),
             ]);
           await tx
             .insert(logins)
-            .values([
-              login(ids.loginA),
-              login(ids.sharedA),
-              login(ids.pendingA),
-              login(ids.pendingOtherA),
-            ]);
-          for (const [id, shopDomain] of [
-            [ids.loginA, SHOP],
-            [ids.sharedA, OTHER],
-            [ids.pendingA, SHOP],
-            [ids.pendingOtherA, OTHER],
-          ] as const) {
-            await putCredentials(tx, vault, ws, id, {
-              credentials: { shop: shopDomain, accessToken: "shpat_test" },
-              expiresAt: null,
-            });
-          }
+            .values(
+              [ids.loginA, ids.customLoginA, ids.otherLoginA, ids.pendingA, ids.brokenA].map(login),
+            );
+          await putCredentials(tx, vault, ws, ids.loginA, creds(SHOP, APP));
+          await putCredentials(tx, vault, ws, ids.customLoginA, creds(SHOP));
+          await putCredentials(tx, vault, ws, ids.otherLoginA, creds(OTHER, APP));
+          await putCredentials(tx, vault, ws, ids.pendingA, creds(SHOP, APP));
+          await tx.insert(loginCredentials).values({
+            workspaceId: ws,
+            loginId: ids.brokenA,
+            sealed: "tv1.1.bm90LXJlYWw",
+          });
           await tx
             .insert(connectionLogins)
             .values([
               link(ids.shopA, ids.loginA),
-              link(ids.shopA, ids.sharedA, 1),
-              link(ids.otherA, ids.sharedA),
+              link(ids.customA, ids.customLoginA),
+              link(ids.otherA, ids.otherLoginA),
             ]);
         } else {
-          await tx.insert(connections).values(shop(ids.shopB, SHOP));
+          await tx.insert(connections).values(connection(ids.shopB, SHOP));
           await tx.insert(logins).values(login(ids.loginB));
-          await putCredentials(tx, vault, ws, ids.loginB, {
-            credentials: { shop: SHOP, accessToken: "shpat_test" },
-            expiresAt: null,
-          });
+          await putCredentials(tx, vault, ws, ids.loginB, creds(SHOP, APP));
           await tx.insert(connectionLogins).values(link(ids.shopB, ids.loginB));
         }
       });
@@ -131,6 +144,9 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     await db?.drop();
   });
 
+  const redact = (ws: string, shop = SHOP) =>
+    conn.tenant.withWorkspace(ws, (tx) => redactShopifyShop(tx, vault, shop, APP));
+
   it("lists every workspace for the system role", async () => {
     const system = systemDatabase(db.systemUrl);
     try {
@@ -141,42 +157,28 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
   });
 
   it("refuses anything but a myshopify.com domain", async () => {
-    await expect(
-      conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, vault, "evil.example.com")),
-    ).rejects.toThrow("myshopify.com");
+    await expect(redact(A, "evil.example.com")).rejects.toThrow("myshopify.com");
   });
 
-  it("removes the store's connections and its unused logins, one workspace at a time", async () => {
-    // Its connection; the login only it used; the login signed in to it but never connected.
-    expect(await conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, vault, SHOP))).toEqual({
-      connections: 1,
-      logins: 2,
-    });
+  it("erases what the app got from the store, one workspace at a time", async () => {
+    // The connection our app serves, and our app's two logins for the store (one never
+    // connected). The broken login is counted and skipped, not fatal.
+    expect(await redact(A)).toEqual({ connections: 1, logins: 2, unreadable: 1 });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
-      // The other store and the Meta account that happens to share the name stay.
-      expect(left.map((c) => c.id).sort()).toEqual([ids.otherA, ids.metaA].sort());
+      // The custom app's connection to the same store, the other store and the Meta account stay.
+      expect(left.map((c) => c.id).sort()).toEqual([ids.customA, ids.otherA, ids.metaA].sort());
       const kept = await tx.select({ id: logins.id }).from(logins);
-      // The login that still serves the other store stays, and so does one pending for it.
-      expect(kept.map((l) => l.id).sort()).toEqual([ids.sharedA, ids.pendingOtherA].sort());
-      const links = await tx
-        .select()
-        .from(connectionLogins)
-        .where(eq(connectionLogins.connectionId, ids.shopA));
-      expect(links).toEqual([]);
+      expect(kept.map((l) => l.id).sort()).toEqual(
+        [ids.customLoginA, ids.otherLoginA, ids.brokenA].sort(),
+      );
     });
-    // B's connection to the same store is untouched until B's own turn.
+    // B's connection to the store is untouched until B's own turn.
     await conn.tenant.withWorkspace(B, async (tx) => {
       expect(await tx.select({ id: connections.id }).from(connections)).toHaveLength(1);
     });
-    expect(await conn.tenant.withWorkspace(B, (tx) => redactShopifyShop(tx, vault, SHOP))).toEqual({
-      connections: 1,
-      logins: 1,
-    });
+    expect(await redact(B)).toEqual({ connections: 1, logins: 1, unreadable: 0 });
     // Again: nothing left to do.
-    expect(await conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, vault, SHOP))).toEqual({
-      connections: 0,
-      logins: 0,
-    });
+    expect(await redact(A)).toEqual({ connections: 0, logins: 0, unreadable: 1 });
   });
 });

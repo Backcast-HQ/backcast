@@ -36,21 +36,33 @@ export async function POST(request: Request): Promise<Response> {
   // (A job can't carry the shop: job payloads hold only ids and dates, ADR 0008.)
   const shop = req.shop;
   after(async () => {
-    let connections = 0;
-    let logins = 0;
+    const totals = { connections: 0, logins: 0, unreadable: 0 };
+    let workspaceIds: string[];
     try {
-      for (const workspaceId of await getSystemDb().workspaceIds()) {
-        const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
-          redactShopifyShop(tx, getVault(), shop),
-        );
-        connections += done.connections;
-        logins += done.logins;
-      }
-      log.info("shopify shop/redact: store data erased", { shop, connections, logins });
+      workspaceIds = await getSystemDb().workspaceIds();
     } catch (error) {
-      // Shopify won't send it again: this needs a person. Running it again is safe.
       log.error("shopify shop/redact failed: erase this store's data by hand", { shop, error });
+      return;
     }
+    // Each workspace on its own: one that fails doesn't stop the rest.
+    for (const workspaceId of workspaceIds) {
+      try {
+        const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
+          redactShopifyShop(tx, getVault(), shop, app.clientId),
+        );
+        totals.connections += done.connections;
+        totals.logins += done.logins;
+        totals.unreadable += done.unreadable;
+      } catch (error) {
+        // Shopify won't send it again: this needs a person. Running it again is safe.
+        log.error("shopify shop/redact failed in a workspace: erase this store's data by hand", {
+          shop,
+          workspaceId,
+          error,
+        });
+      }
+    }
+    log.info("shopify shop/redact: store data erased", { shop, ...totals });
   });
   return new Response(null, { status: 200 });
 }

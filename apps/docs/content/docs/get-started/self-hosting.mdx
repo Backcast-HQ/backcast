@@ -96,11 +96,12 @@ its values are set.
   data erasure and shop data erasure) to `https://<your domain>/api/shopify/webhooks`. Backcast
   checks each one's signature with the app's secret. It never loads a Shopify customer's details,
   so the two customer requests have nothing to return or erase. When a store uninstalls the app,
-  Shopify asks 48 hours later for its data to be erased, and Backcast deletes every connection to
-  that store in every workspace, with all the data loaded from it and the Shopify logins for it.
-  That includes connections made by pasting a custom app's token. If the erasure fails, the
-  server logs `shopify shop/redact failed` with the store; check for it, because Shopify doesn't
-  send the request again.
+  Shopify asks 48 hours later for what the app got from it to be erased. Backcast answers at
+  once, then, in every workspace, deletes the app's logins for that store and the connections they
+  serve, with all the data loaded from them. A connection made by pasting the store's own custom
+  app token isn't this app's, and stays. If the erasure fails, the server logs
+  `shopify shop/redact failed` with the store; check for it, because Shopify doesn't send the
+  request again.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.
