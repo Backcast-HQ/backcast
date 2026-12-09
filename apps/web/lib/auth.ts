@@ -1,7 +1,7 @@
 import { createAuth, type Auth } from "@backcast/auth";
 import { nextCookies } from "better-auth/next-js";
 import { hostServices } from "./plugins.ts";
-import { workspaceDomain } from "./workspace-hosts.ts";
+import { sessionCookiePrefix, workspaceDomain } from "./workspace-hosts.ts";
 
 let instance: ReturnType<typeof createAuth> | undefined;
 
@@ -37,12 +37,17 @@ function created(): ReturnType<typeof createAuth> {
  * on every request (requireWorkspace). A workspace on a domain of its own can't share this cookie
  * and would need a sign-in handoff from the shared host instead; nothing here rules that out.
  */
-function sharedSession(): { cookieDomain?: string; trustedOrigins?: string[] } {
+function sharedSession(): {
+  cookieDomain?: string;
+  cookiePrefix?: string;
+  trustedOrigins?: string[];
+} {
   const config = workspaceDomain();
   if (!config) return {};
   const port = config.shared.port ? `:${config.shared.port}` : "";
   return {
     cookieDomain: config.domain,
+    cookiePrefix: sessionCookiePrefix(),
     trustedOrigins: [`${config.shared.protocol}//*.${config.domain}${port}`],
   };
 }

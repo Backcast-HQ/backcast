@@ -4,10 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { proxy } from "../proxy.ts";
 
 const SESSION = "better-auth.session_token=abc.def";
+// With workspace subdomains the session cookie has a name of its own.
+const SHARED_SESSION = "backcast-shared.session_token=abc.def";
 
 function request(url: string, { session = false, method = "GET" } = {}) {
   const headers = new Headers({ host: new URL(url).host });
-  if (session) headers.set("cookie", SESSION);
+  if (session)
+    headers.set("cookie", process.env.BACKCAST_WORKSPACE_DOMAIN ? SHARED_SESSION : SESSION);
   return new NextRequest(url, { headers, method });
 }
 
@@ -64,6 +67,18 @@ describe("with workspace subdomains", () => {
     const page = proxy(request(`${ACME}/b/1/report?period=last-month`, { session: true }));
     expect(rewrite(page)).toBe(`${ACME}/w/acme/b/1/report?period=last-month`);
     expect(forwardedPath(page)).toBe(`${ACME}/b/1/report?period=last-month`);
+  });
+
+  it("ignores a session cookie from before the setting, rather than loop on it", () => {
+    on();
+    // A host-only cookie under Better Auth's own name: signed out here, so to sign-in, where it
+    // counts for nothing either, rather than back and forth.
+    const home = proxy(
+      new NextRequest(`${ACME}/`, {
+        headers: new Headers({ host: "acme.backcast.test:3461", cookie: SESSION }),
+      }),
+    );
+    expect(location(home)).toMatch(/^http:\/\/app\.backcast\.test:3461\/sign-in\?next=/);
   });
 
   it("keeps the query when it serves a workspace's root", () => {

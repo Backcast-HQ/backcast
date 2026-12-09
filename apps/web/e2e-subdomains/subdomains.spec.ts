@@ -157,3 +157,38 @@ test("signed out, a workspace's page goes to sign-in on the shared host, and bac
   await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in`));
   await context.close();
 });
+
+test("an old session cookie doesn't loop, and sign-in won't send anyone off the domain", async ({
+  browser,
+  baseURL,
+}, info) => {
+  const { shared, workspace } = hosts(baseURL);
+  // Make sure the account exists.
+  const setupContext = await browser.newContext({ baseURL: shared });
+  await signUpOrIn(await setupContext.newPage());
+  await setupContext.close();
+  const context = await browser.newContext({
+    baseURL: shared,
+    viewport: info.project.use.viewport ?? { width: 1280, height: 900 },
+  });
+  // A host-only cookie under Better Auth's own name, as from before the setting was turned on.
+  await context.addCookies([
+    { name: "better-auth.session_token", value: "from.before", url: shared },
+  ]);
+  const page = await context.newPage();
+  await page.goto(`${workspace("acme")}/`);
+  await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in\\?next=`));
+  await expect(page.getByLabel("Password")).toBeVisible();
+
+  // Return targets off the domain, or dressed up as one of its hosts, go home instead.
+  for (const next of ["http://evil.example/", `http://acme.backcast.test.evil.example/`]) {
+    await page.context().clearCookies();
+    await page.goto(`/sign-in?next=${encodeURIComponent(next)}`);
+    await page.getByLabel("Email").fill(OWNER.email);
+    await page.getByLabel("Password").fill(OWNER.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(new URL(page.url()).hostname, next).toMatch(/^[a-z0-9-]+\.backcast\.test$/);
+  }
+  await context.close();
+});

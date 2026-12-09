@@ -7,7 +7,7 @@ import { getAuth, serializeSignUp, signInProviders } from "../../lib/auth.ts";
 import { authErrorMessage, safeNext } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
 import { Throttle } from "../../lib/throttle.ts";
-import { sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
+import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password";
 
@@ -109,10 +109,11 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
 }
 
 // Better Auth's session cookies, plain and with the __Secure- prefix it uses over HTTPS.
-const SESSION_COOKIES = ["session_token", "session_data", "dont_remember"].flatMap((name) => [
-  `better-auth.${name}`,
-  `__Secure-better-auth.${name}`,
-]);
+const sessionCookies = (prefix: string) =>
+  ["session_token", "session_data", "dont_remember"].flatMap((name) => [
+    `${prefix}.${name}`,
+    `__Secure-${prefix}.${name}`,
+  ]);
 
 export async function signOut(): Promise<void> {
   try {
@@ -122,7 +123,7 @@ export async function signOut(): Promise<void> {
     const jar = await cookies();
     // With workspace subdomains the session cookie is on the parent domain, so it's deleted there.
     const domain = workspaceDomain()?.domain;
-    for (const name of SESSION_COOKIES) {
+    for (const name of sessionCookies(sessionCookiePrefix())) {
       if (!jar.has(name)) continue;
       if (domain) jar.delete({ name, domain, path: "/" });
       else jar.delete(name);

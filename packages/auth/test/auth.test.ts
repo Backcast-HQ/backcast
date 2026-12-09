@@ -343,6 +343,7 @@ describe.runIf(adminUrl)("auth", () => {
         secret: randomBytes(32).toString("hex"),
         baseURL: SHARED,
         cookieDomain: "backcast.test",
+        cookiePrefix: "backcast-shared",
         trustedOrigins: ["http://*.backcast.test:3461"],
         allowSocialSignUp: async () => true,
         socialProviders: { google: { clientId: "test-client", clientSecret: "test-secret" } },
@@ -403,7 +404,7 @@ describe.runIf(adminUrl)("auth", () => {
         expect(back.headers.get("location")).toBe(`${ACME}/b/1`);
         const session = back.headers
           .getSetCookie()
-          .find((c) => c.startsWith("better-auth.session_token="));
+          .find((c) => c.startsWith("backcast-shared.session_token="));
         // On the parent domain, so the workspace's host gets it too.
         expect(session).toMatch(/Domain=backcast\.test/i);
       } finally {
@@ -411,8 +412,8 @@ describe.runIf(adminUrl)("auth", () => {
       }
     });
 
-    // Better Auth skips its origin checks under test (NODE_ENV=test), so refusing a return target
-    // outside the domain is tested in the browser checks, against a built app.
+    // Better Auth skips its origin checks under test (NODE_ENV=test). The guard on a return
+    // target is the web app's safeNext, tested there and in the subdomain browser checks.
   });
 
   it("signs in with the right password only, and resolves the session from its cookie", async () => {

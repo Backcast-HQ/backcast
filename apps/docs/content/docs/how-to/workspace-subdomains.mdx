@@ -44,11 +44,20 @@ else, such as customer-written pages, from them.
 ## One sign-in for every workspace
 
 People sign in on the shared host, and stay signed in on every workspace's host: the session cookie
-is set on the parent domain (`example.com`), and workspace hosts are trusted as places to return to
-after sign-in. That's safe only because every subdomain is served by Backcast itself.
+is set on the parent domain, and workspace hosts are trusted as places to return to
+after sign-in.
+
+<Callout type="warn" title="Give Backcast a domain of its own">
+  Every host under the domain gets the session cookie, and Backcast treats any one-label subdomain
+  as a workspace's when deciding where sign-in may return to. Use a domain that serves nothing else,
+  such as `example-reports.com` or `reports.example.com`, not the one your website, docs or mail run
+  on.
+</Callout>
 
 - Signing in from a workspace's page returns there afterwards, on the workspace's host.
 - Signing out on any host signs out everywhere.
+- Turning the setting on or off signs everyone out once: the shared session cookie has a name of its
+  own, so a cookie from before is ignored.
 - A session never opens a workspace on its own: membership is checked on every request, so someone
   signed in who isn't a member gets a 404 on that workspace's host.
 

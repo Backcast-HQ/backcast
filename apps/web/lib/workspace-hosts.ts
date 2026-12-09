@@ -45,6 +45,16 @@ export function workspaceDomain(env: Env = process.env): WorkspaceDomain | null 
   return { domain: raw, shared };
 }
 
+/**
+ * The session cookies' name prefix. With workspace subdomains the cookie is on the parent domain,
+ * under a name of its own: a host-only cookie from before the setting was turned on (or after it
+ * was turned off) is then ignored, signing people out once, instead of shadowing the shared one
+ * and sending them round between the shared host and a workspace's.
+ */
+export function sessionCookiePrefix(env: Env = process.env): string {
+  return workspaceDomain(env) ? "backcast-shared" : "better-auth";
+}
+
 const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|::1|\[::1\])$/i;
 
 /**

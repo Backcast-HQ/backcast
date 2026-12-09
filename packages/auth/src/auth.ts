@@ -44,6 +44,8 @@ export interface AuthConfig {
    * domain whose every subdomain this app serves. Unset, the cookie stays on the one host.
    */
   cookieDomain?: string;
+  /** The session cookies' name prefix. Unset, Better Auth's own ("better-auth"). */
+  cookiePrefix?: string;
   /**
    * Origins besides baseURL that may send requests and be returned to after sign-in, such as
    * "https://*.example.com". Patterns as in Better Auth's trustedOrigins.
@@ -208,6 +210,7 @@ export function createAuth(config: AuthConfig) {
       database: { generateId: "uuid" },
       ipAddress: { disableIpTracking: true },
       useSecureCookies: config.baseURL.startsWith("https://"),
+      ...(config.cookiePrefix ? { cookiePrefix: config.cookiePrefix } : {}),
       ...(config.cookieDomain
         ? { crossSubDomainCookies: { enabled: true, domain: config.cookieDomain } }
         : {}),

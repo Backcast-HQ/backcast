@@ -21,7 +21,9 @@ export async function register(): Promise<void> {
   } catch (error) {
     Sentry?.captureException(error);
     await Sentry?.flush(2000);
-    throw error;
+    // Next logs a throw from here but keeps the server up, failing every request: exit instead.
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
   }
 }
 

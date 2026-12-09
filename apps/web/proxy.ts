@@ -5,6 +5,7 @@ import { PATH_HEADER } from "./lib/path-header.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
 import {
   classifyHost,
+  sessionCookiePrefix,
   workspaceDomain,
   workspaceOrigin,
   type WorkspaceDomain,
@@ -51,7 +52,7 @@ function signedIn(
   rewrite: URL | null,
   signInHost: string | URL,
 ) {
-  if (!getSessionCookie(request)) {
+  if (!getSessionCookie(request, { cookiePrefix: sessionCookiePrefix() })) {
     return NextResponse.redirect(new URL(signInUrl(asked), signInHost));
   }
   const forwarded = new Headers(request.headers);

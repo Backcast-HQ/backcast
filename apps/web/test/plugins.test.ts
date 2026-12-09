@@ -108,8 +108,19 @@ describe("with a plugin", () => {
       definePlugin({ name: "two", services: { masterKeyring: () => keyring } }),
     );
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    const { register } = await import("../instrumentation.ts");
-    await expect(register()).rejects.toThrow(/"one" and "two" both set the host service/);
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { register } = await import("../instrumentation.ts");
+      await register();
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringMatching(/"one" and "two" both set the host service/),
+      );
+      expect(exit).toHaveBeenCalledWith(1);
+    } finally {
+      exit.mockRestore();
+      logged.mockRestore();
+    }
   });
 });
 
@@ -120,6 +131,8 @@ describe("with workspace subdomains", () => {
     const { getAuth } = await import("../lib/auth.ts");
     getAuth();
     expect(authConfigs[0]?.cookieDomain).toBe("example.com");
+    // Under a name of its own, so a host-only cookie from before is ignored, not looped on.
+    expect(authConfigs[0]?.cookiePrefix).toBe("backcast-shared");
     expect(authConfigs[0]?.trustedOrigins).toEqual(["https://*.example.com"]);
   });
 
@@ -127,6 +140,7 @@ describe("with workspace subdomains", () => {
     const { getAuth } = await import("../lib/auth.ts");
     getAuth();
     expect(authConfigs[0]).not.toHaveProperty("cookieDomain");
+    expect(authConfigs[0]).not.toHaveProperty("cookiePrefix");
     expect(authConfigs[0]).not.toHaveProperty("trustedOrigins");
   });
 });
