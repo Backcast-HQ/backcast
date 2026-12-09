@@ -22,6 +22,7 @@ import {
   invitationLink,
   parseInvite,
 } from "../../../../../../lib/members.ts";
+import { getSystemDb } from "../../../../../../lib/db.ts";
 import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
 import { invitationEmail } from "../../../../../../lib/email-settings.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
@@ -33,6 +34,8 @@ const log = createLogger({ fields: { service: "web", task: "invite" } });
  * link to send yourself: so no one can use a workspace to send mail in bulk from this install.
  */
 const EMAILED_INVITATIONS_PER_HOUR = 20;
+/** And that one person may send, across all their workspaces. */
+const EMAILED_INVITATIONS_PER_PERSON_HOUR = 30;
 
 export interface InviteState {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
@@ -72,13 +75,16 @@ export async function inviteMember(
   const ctx = await requireWorkspace(slug);
   // Decided before the invitation exists, so nothing after it can fail before the link is shown.
   const emails = canSendEmail();
+  const hourAgo = new Date(Date.now() - 3_600_000);
+  // Theirs in every workspace, so making more workspaces doesn't raise the cap.
+  const byThem = emails ? await getSystemDb().invitationsBy(ctx.user.id, hourAgo) : 0;
   const typed = { email: text(form, "email"), role: text(form, "role") };
   const result = await inWorkspace(ctx, async (tx, role) => {
     const parsed = parseInvite(typed, role);
     if (!parsed.ok) return parsed;
     try {
       // Counted before this one, so the cap is how many emails an hour, not one fewer.
-      const recent = emails ? await invitationsSince(tx, new Date(Date.now() - 3_600_000)) : 0;
+      const recent = emails ? await invitationsSince(tx, hourAgo) : 0;
       const made = await createInvitation(tx, {
         workspaceId: ctx.workspace.id,
         invitedBy: ctx.user.id,
@@ -89,7 +95,8 @@ export async function inviteMember(
         token: made.token,
         email: parsed.data.email,
         role: parsed.data.role,
-        limited: recent >= EMAILED_INVITATIONS_PER_HOUR,
+        limited:
+          recent >= EMAILED_INVITATIONS_PER_HOUR || byThem >= EMAILED_INVITATIONS_PER_PERSON_HOUR,
       };
     } catch (error) {
       if (error instanceof AlreadyMemberError) {

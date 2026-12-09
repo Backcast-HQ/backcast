@@ -1,7 +1,7 @@
 // Named tasks that must see every workspace, run as backcast_system (BYPASSRLS, ADR 0001). Each is a
 // method here, never a general query, so what crosses the tenant boundary is easy to review.
 import type { TargetVisibility } from "./schema/goals.ts";
-import { and, eq, isNull, lt, max, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, max, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
@@ -88,6 +88,8 @@ export interface SystemDatabase {
    * what the invitation page shows: whose workspace, for which address, and whether it still works.
    */
   invitationByToken(token: string, now?: Date): Promise<InvitationView | null>;
+  /** How many invitations a person has made since `since`, in every workspace. */
+  invitationsBy(userId: string, since: Date): Promise<number>;
   /**
    * Accepts an open invitation for the signed-in user, whose email must be the one invited: adds
    * them to the workspace with its role (or leaves their role alone if they're in it already) and
@@ -152,6 +154,13 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         brandId: row.brandId,
         targetVisibility: row.targetVisibility,
       };
+    },
+    async invitationsBy(userId, since) {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(invitations)
+        .where(and(eq(invitations.invitedBy, userId), gte(invitations.createdAt, since)));
+      return row?.n ?? 0;
     },
     async invitationByToken(token, now = new Date()) {
       const [row] = await db

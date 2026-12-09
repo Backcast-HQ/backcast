@@ -132,8 +132,40 @@ describe.runIf(adminUrl)("team", () => {
     expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(2);
     expect(await inA((tx) => invitationsSince(tx, new Date(Date.now() + 60_000)))).toBe(0);
     expect(await conn.tenant.withWorkspace(B, (tx) => invitationsSince(tx, hourAgo))).toBe(0);
+    // By person, across workspaces: one each from owner and admin.
+    expect(await system.invitationsBy(owner, hourAgo)).toBe(1);
+    expect(await system.invitationsBy(admin, hourAgo)).toBe(1);
+    expect(await system.invitationsBy(outsider, hourAgo)).toBe(0);
     expect(await inA((tx) => revokeInvitation(tx, second.id))).toBe(true);
     expect(await inA((tx) => revokeInvitation(tx, second.id))).toBe(false);
+  });
+
+  it("counts an invitation being made at the same time, so a cap can't be raced past", async () => {
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const before = await inA((tx) => invitationsSince(tx, hourAgo));
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let counted!: () => void;
+    const first = new Promise<void>((r) => (counted = r));
+    const one = inA(async (tx) => {
+      await invitationsSince(tx, hourAgo);
+      counted();
+      await held; // still inside the transaction, lock held
+      return createInvitation(tx, {
+        workspaceId: A,
+        email: "race-1@example.com",
+        role: "member",
+        invitedBy: owner,
+      });
+    });
+    await first;
+    // The second waits for the first to commit, then sees its invitation.
+    const two = inA((tx) => invitationsSince(tx, hourAgo));
+    await new Promise((r) => setTimeout(r, 100));
+    release();
+    const made = await one;
+    expect(await two).toBe(before + 1);
+    await inA((tx) => revokeInvitation(tx, made.id));
   });
 
   it("joins only the invited address, once, before the link expires", async () => {

@@ -114,8 +114,8 @@ function NewLink({
       ) : null}
       {emailed === "limited" ? (
         <p className="text-sm font-medium">
-          This workspace has sent its 20 invitation emails for the hour, so this one wasn&apos;t
-          emailed. Send them this link yourself.
+          The hourly limit on invitation emails is reached, so this one wasn&apos;t emailed. Send
+          them this link yourself.
         </p>
       ) : null}
       <p className="text-sm">
