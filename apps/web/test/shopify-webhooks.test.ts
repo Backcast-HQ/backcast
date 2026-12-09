@@ -87,6 +87,7 @@ describe("shopifyGrant", () => {
 
   it("is unknown for anything else: a 403, an outage, no network, or credentials it can't read", async () => {
     expect(await shopifyGrant(creds, answer(403))).toBe("unknown");
+    expect(await shopifyGrant(creds, answer(404))).toBe("unknown");
     expect(await shopifyGrant(creds, answer(503))).toBe("unknown");
     expect(
       await shopifyGrant(creds, async () => {

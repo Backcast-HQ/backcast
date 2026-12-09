@@ -70,9 +70,9 @@ export function webhookStale(triggeredAt: string | null, now: Date): boolean {
 
 /**
  * Whether a Shopify login's token still works, asked of the shop itself. "revoked" only when the
- * shop answers 401, which is what an uninstall leaves behind, or 404, a store that's closed for
- * good; "live" when it answers with the shop; "unknown" for anything else (403, a frozen or
- * locked store, an outage, no network). An expiring token is never
+ * shop answers 401, which is what an uninstall leaves behind; "live" when it answers with the
+ * shop; "unknown" for anything else (403, 404, a frozen or closed store, an outage, no network),
+ * left for a person. An expiring token is never
  * refreshed here, since that would spend the store's refresh token: it's "unknown" unless its
  * access token still answers.
  */
@@ -100,7 +100,6 @@ export async function shopifyGrant(
     return "live";
   } catch {
     // An expiring access token that has lapsed also answers 401, so it can't prove a revocation.
-    if (status === 404) return "revoked";
     if (status === 401 && parsed.data.refreshToken === undefined) return "revoked";
     return "unknown";
   }

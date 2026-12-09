@@ -107,6 +107,7 @@ export async function POST(request: Request): Promise<Response> {
       unclear: 0,
       loose: 0,
       shared: 0,
+      changed: 0,
     };
     let workspaceIds: string[];
     try {
@@ -123,8 +124,8 @@ export async function POST(request: Request): Promise<Response> {
         const found = await tenant.withWorkspace(workspaceId, (tx) =>
           shopifyLoginsFor(tx, getVault(), shop),
         );
-        if (found.length === 0) continue;
-        // Outside any transaction: this asks Shopify about each candidate login.
+        // Outside any transaction: this asks Shopify about each candidate login. The erase step
+        // runs even with none, to count connections to the store that have no login.
         const judged = await judgeShopifyLogins(found, {
           clientId: app.clientId,
           uninstalledBy,
@@ -139,6 +140,7 @@ export async function POST(request: Request): Promise<Response> {
         totals.unclear += judged.unclear;
         totals.loose += done.loose;
         totals.shared += done.shared;
+        totals.changed += done.changed;
       } catch (error) {
         failed += 1;
         // Shopify won't send it again: this needs a person. Running it again is safe.

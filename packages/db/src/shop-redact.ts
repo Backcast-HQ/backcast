@@ -29,13 +29,16 @@ export interface ShopRedaction {
   unreadable: number;
   /**
    * Shopify logins for the store this can't judge, left alone with every connection they serve:
-   * one that records no app (saved before apps were recorded, signed in or pasted), one granted
-   * to a different app, one made after the uninstall, or one whose token Shopify didn't plainly
-   * refuse (the store came back, or it couldn't say).
+   * one granted to a different app, one made after the uninstall, or one whose token Shopify
+   * didn't plainly refuse (the store came back, or it couldn't say). A login that records no app
+   * (saved before apps were recorded) is judged like this app's: erased only once Shopify refuses
+   * its token, when the grant behind it is gone whichever app it was.
    */
   unclear: number;
   /** Connections to the store with no login, so no telling which app loaded them. Left alone. */
   loose: number;
+  /** Logins judged ours whose credentials changed before erasing (signed in again): left alone. */
+  changed: number;
   /**
    * Connections one of our erased logins served alongside another login: they stay, with the data
    * both loaded, since the other login still reaches the store. Reported for a person to check.
@@ -151,7 +154,13 @@ export async function eraseShopifyLogins(
   tx: ScopedTx,
   shopDomain: string,
   judged: readonly ShopLogin[],
-): Promise<{ connections: number; logins: number; loose: number; shared: number }> {
+): Promise<{
+  connections: number;
+  logins: number;
+  loose: number;
+  shared: number;
+  changed: number;
+}> {
   if (!SHOP_DOMAIN.test(shopDomain)) throw new Error("not a myshopify.com domain");
   // Only logins unchanged since they were judged: one signed in again meanwhile holds a new grant.
   // The credentials lock keeps a sign-in or refresh from landing between this check and the delete.
@@ -169,6 +178,7 @@ export async function eraseShopifyLogins(
       .where(eq(loginCredentials.loginId, login.id));
     if (now?.sealed === login.sealed) ours.push(login.id);
   }
+  const changed = judged.length - ours.length;
   const mine = ours.length > 0 ? ours : [NONE];
   const ofStore = and(
     eq(connections.provider, "shopify"),
@@ -224,5 +234,6 @@ export async function eraseShopifyLogins(
     logins: erased.length,
     loose: loose.length,
     shared: shared.length,
+    changed,
   };
 }

@@ -247,7 +247,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     );
     expect(
       await conn.tenant.withWorkspace(B, (tx) => eraseShopifyLogins(tx, SHOP, judged.ours)),
-    ).toMatchObject({ connections: 0, logins: 0 });
+    ).toMatchObject({ connections: 0, logins: 0, changed: 1 });
   });
 
   it("erases what the app got from the store, one workspace at a time", async () => {
@@ -261,6 +261,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       unclear: 2,
       loose: 1,
       shared: 1,
+      changed: 0,
     });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
@@ -294,6 +295,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       unclear: 1,
       loose: 0,
       shared: 0,
+      changed: 0,
     });
     uninstalledBy = new Date(Date.now() + 3_600_000);
     expect(await redact(B)).toEqual({
@@ -303,6 +305,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       unclear: 0,
       loose: 0,
       shared: 0,
+      changed: 0,
     });
     // Again: nothing left to do.
     expect(await redact(A)).toEqual({
@@ -312,6 +315,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       unclear: 2,
       loose: 1,
       shared: 0,
+      changed: 0,
     });
   });
 });
