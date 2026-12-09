@@ -30,7 +30,7 @@ export function shopDomain(value: string): string {
     .replace(/\/+$/, "");
 }
 
-export const PROVIDERS: readonly ProviderSetup[] = [
+const SETUPS: readonly ProviderSetup[] = [
   {
     id: "shopify",
     name: "Shopify",
@@ -109,6 +109,11 @@ export const PROVIDERS: readonly ProviderSetup[] = [
     configFor: (a) => ({ accountId: a.id }),
   },
 ];
+
+/** Every provider, in alphabetical order by name, as the connection picker lists them. */
+export const PROVIDERS: readonly ProviderSetup[] = [...SETUPS].sort((a, b) =>
+  a.name.localeCompare(b.name, "en"),
+);
 
 export function providerSetup(id: string): ProviderSetup | undefined {
   return PROVIDERS.find((p) => p.id === id);
