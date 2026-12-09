@@ -16,6 +16,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0009](0009-semantic-layer-and-query-api.md) | Semantic layer bindings and the query API        | Accepted |
 | [0010](0010-logins-and-connections.md)       | Logins and connections, many to many             | Accepted |
 | [0011](0011-engagements-and-efforts.md)      | Engagements, efforts and targets                 | Accepted |
-| [0012](0012-brand-not-client.md)             | Brand, not client                                | Proposed |
+| [0012](0012-brand-not-client.md)             | Brand, not client                                | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

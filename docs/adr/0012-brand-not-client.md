@@ -1,6 +1,6 @@
 # 0012. Brand, not client
 
-- Status: Proposed
+- Status: Accepted
 - Amends: [0001](0001-tenancy-and-rls.md), [0004](0004-core-data-model.md),
   [0009](0009-semantic-layer-and-query-api.md), [0011](0011-engagements-and-efforts.md): the entity
   they call a client is a brand.
@@ -46,8 +46,11 @@ breaking anyone. After the first public release this would be a breaking change,
 entity: OAuth clients (`BACKCAST_GOOGLE_CLIENT_ID`), database and HTTP clients, React client
 components, and API client SDKs.
 
-**The audience a report goes to** is the open question below. Until it's decided, target
-visibility (`internal` or `client`) and API key target visibility keep their current values.
+**The audience a report goes to is "shared".** Target visibility was `internal` or `client`, but
+that `client` was the audience, not the entity: an agency's client, or an in-house team's
+leadership or board. It becomes `shared`. The app says "Internal: your team only" or "Shared:
+anyone you report to". API key target visibility follows: a key receives `shared` targets by
+default, and internal ones only when made with `internal`. EJ chose this on December 8, 2026.
 
 ## Consequences
 
@@ -60,10 +63,4 @@ visibility (`internal` or `client`) and API key target visibility keep their cur
 
 ## Open questions
 
-1. **What is a target shown to, if not "the client"?** Target visibility is `internal` or `client`,
-   and that `client` is the audience a report goes to, not the entity. For an agency, that's the
-   client; for an in-house team, it's leadership or the board. The options are:
-   - **`shared`**: "Internal: your team only" or "Shared: anyone you report to". It's neutral and
-     reads well for both kinds of team. (Recommended.)
-   - **`external`**: precise, but colder, and reads oddly for an in-house team reporting upward.
-   - **Keep `client`**: no change, but it keeps the agency word in the in-house team's UI.
+None.
