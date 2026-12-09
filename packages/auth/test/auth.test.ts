@@ -1,7 +1,7 @@
 // Sign-up and sign-in against a real database, connected as backcast_system the way the web app is.
 import { randomBytes } from "node:crypto";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { APP_ROLE, ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
 import {
   createAuth,
@@ -151,6 +151,121 @@ describe.runIf(adminUrl)("auth", () => {
     }
   });
 
+  describe("Google sign-in, through Better Auth's own callback", () => {
+    // Google's side is stubbed: its token endpoint answers with an ID token for `profile`.
+    const BASE = "http://localhost:3000";
+    let google: ReturnType<typeof createAuth>;
+    beforeAll(() => {
+      google = createAuth({
+        systemDatabaseUrl: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD),
+        secret: randomBytes(32).toString("hex"),
+        baseURL: BASE,
+        socialProviders: { google: { clientId: "test-client", clientSecret: "test-secret" } },
+      });
+    });
+    afterAll(async () => {
+      vi.restoreAllMocks();
+      await google?.close();
+    });
+
+    const idToken = (claims: object) =>
+      [
+        { alg: "none", typ: "JWT" },
+        { iss: "https://accounts.google.com", ...claims },
+      ]
+        .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+        .join(".") + ".";
+
+    /** Starts Continue with Google, then comes back from Google as `profile`. */
+    async function signInAs(profile: { sub: string; email: string; email_verified: boolean }) {
+      const start = await google.auth.handler(
+        new Request(`${BASE}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: BASE },
+          body: JSON.stringify({
+            provider: "google",
+            callbackURL: "/w/home",
+            errorCallbackURL: "/sign-in",
+          }),
+        }),
+      );
+      const { url } = (await start.json()) as { url: string };
+      const state = new URL(url).searchParams.get("state") ?? "";
+      const cookie = start.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const realFetch = globalThis.fetch;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const target = input instanceof Request ? input.url : String(input);
+        if (!target.startsWith("https://oauth2.googleapis.com/token"))
+          return realFetch(input, init);
+        return Response.json({
+          access_token: "google-access-token",
+          token_type: "Bearer",
+          expires_in: 3600,
+          id_token: idToken({ aud: "test-client", name: "Someone", ...profile }),
+        });
+      });
+      try {
+        const back = await google.auth.handler(
+          new Request(`${BASE}/api/auth/callback/google?code=c&state=${state}`, {
+            headers: { cookie },
+          }),
+        );
+        return { status: back.status, location: back.headers.get("location") ?? "" };
+      } finally {
+        vi.restoreAllMocks();
+      }
+    }
+
+    it("sends someone without an invitation back to sign-in with a reason", async () => {
+      const back = await signInAs({
+        sub: "g-stranger",
+        email: "nobody@example.com",
+        email_verified: true,
+      });
+      expect(back.status).toBe(302);
+      expect(back.location).toMatch(/^\/sign-in\?error=unable_to_create_user/);
+      const { rows } = await admin.query("select 1 from users where email = 'nobody@example.com'");
+      expect(rows).toHaveLength(0);
+    });
+
+    it("links to an existing password account Google vouches for, with its tokens encrypted", async () => {
+      const back = await signInAs({
+        sub: "g-owner",
+        email: "owner@example.com",
+        email_verified: true,
+      });
+      expect(back.status).toBe(302);
+      expect(back.location).toBe("/w/home");
+      const { rows } = await admin.query<{ access_token: string | null }>(
+        `select a.access_token from accounts a join users u on u.id = a.user_id
+         where u.email = 'owner@example.com' and a.provider_id = 'google'`,
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.access_token).not.toContain("google-access-token");
+    });
+
+    it("never links an address Google doesn't vouch for", async () => {
+      const back = await signInAs({
+        sub: "g-unverified",
+        email: "invited@example.com",
+        email_verified: false,
+      });
+      expect(back.location).toMatch(/^\/sign-in\?error=account_not_linked/);
+    });
+
+    it("sends a callback with no matching sign-in to the sign-in page", async () => {
+      const back = await google.auth.handler(
+        new Request(`${BASE}/api/auth/callback/google?code=c&state=made-up`),
+      );
+      expect(back.headers.get("location") ?? "").toMatch(
+        /^http:\/\/localhost:3000\/sign-in\?error=/,
+      );
+    });
+  });
+
   it("signs in with the right password only, and resolves the session from its cookie", async () => {
     await expect(
       created.auth.api.signInEmail({
@@ -244,6 +359,14 @@ describe.runIf(adminUrl)("auth", () => {
 
   it("trusts a Microsoft email only when Microsoft verified it", () => {
     const email = "sam@contoso.com";
+    // An explicit "not verified" wins, even from the personal-account tenant.
+    expect(
+      microsoftEmailVerified({
+        email: "a@outlook.com",
+        email_verified: false,
+        tid: MICROSOFT_CONSUMER_TENANT,
+      }),
+    ).toBe(false);
     expect(microsoftEmailVerified({ email, tid: "some-work-tenant" })).toBe(false);
     expect(microsoftEmailVerified({ email, email_verified: true })).toBe(true);
     expect(microsoftEmailVerified({ email, verified_primary_email: ["SAM@contoso.com"] })).toBe(

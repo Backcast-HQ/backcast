@@ -53,7 +53,10 @@ export function microsoftEmailVerified(profile: Record<string, unknown>): boolea
   const email = typeof profile.email === "string" ? profile.email.toLowerCase() : "";
   const listed = (claim: unknown) =>
     Array.isArray(claim) && claim.some((e) => typeof e === "string" && e.toLowerCase() === email);
-  if (profile.email_verified === true || profile.email_verified === "true") return true;
+  // An explicit claim decides, either way.
+  if (profile.email_verified !== undefined) {
+    return profile.email_verified === true || profile.email_verified === "true";
+  }
   if (
     email &&
     (listed(profile.verified_primary_email) || listed(profile.verified_secondary_email))
@@ -170,6 +173,10 @@ export function createAuth(config: AuthConfig) {
               ...microsoft,
               tenantId: microsoft.tenantId || "common",
               prompt: "select_account" as const,
+              // Sign-in only: no refresh token (offline_access) and no Graph calls for a photo.
+              disableDefaultScope: true,
+              scope: ["openid", "profile", "email"],
+              disableProfilePhoto: true,
               mapProfileToUser: (profile: Record<string, unknown>) => ({
                 emailVerified: microsoftEmailVerified(profile),
               }),
@@ -178,6 +185,9 @@ export function createAuth(config: AuthConfig) {
         : {}),
     },
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
+    // A sign-in that fails before Backcast knows where to return to (lost or stale state) lands on
+    // the sign-in page, which says what happened, not on Better Auth's own error page.
+    onAPIError: { errorURL: `${config.baseURL.replace(/\/$/, "")}/sign-in` },
     advanced: {
       database: { generateId: "uuid" },
       ipAddress: { disableIpTracking: true },
@@ -202,6 +212,14 @@ export function createAuth(config: AuthConfig) {
     },
     account: {
       modelName: "accounts",
+      // Tokens from Google or Microsoft sign-in are never used again, but Better Auth stores them:
+      // encrypted with the auth secret, like every other credential.
+      encryptOAuthTokens: true,
+      accountLinking: {
+        // A password account's address is never verified (Backcast sends no email), so Better Auth
+        // would refuse to link any provider to it. The provider must still vouch for the address.
+        requireLocalEmailVerified: false,
+      },
       fields: {
         userId: "user_id",
         accountId: "account_id",
@@ -234,7 +252,9 @@ export function createAuth(config: AuthConfig) {
               if (
                 !(await socialSignUpAllowed({ email, emailVerified: user.emailVerified }, pool))
               ) {
-                throw new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
+                // false, not an error: Better Auth then sends them back to sign-in with
+                // ?error=unable_to_create_user, which the page explains.
+                return false;
               }
               return { data: { ...user, email } };
             }

@@ -43,10 +43,16 @@ const pair = (id: string, secret: string) => {
 
 /**
  * Google and Microsoft sign-in, each when the operator has set its app. Google's is the same OAuth
- * client that connects Google accounts; Microsoft's is an app registration in Microsoft Entra.
+ * client that connects Google accounts, turned on with BACKCAST_GOOGLE_SIGN_IN=on; Microsoft's is
+ * an app registration in Microsoft Entra.
  */
 function socialProviders(): NonNullable<Parameters<typeof createAuth>[0]["socialProviders"]> {
-  const google = pair("BACKCAST_GOOGLE_CLIENT_ID", "BACKCAST_GOOGLE_CLIENT_SECRET");
+  // The Google client may be set only to connect Google accounts, without the sign-in redirect URI
+  // registered: Google sign-in is its own choice.
+  const google =
+    process.env.BACKCAST_GOOGLE_SIGN_IN === "on"
+      ? pair("BACKCAST_GOOGLE_CLIENT_ID", "BACKCAST_GOOGLE_CLIENT_SECRET")
+      : undefined;
   const microsoft = pair("BACKCAST_MICROSOFT_CLIENT_ID", "BACKCAST_MICROSOFT_CLIENT_SECRET");
   const tenantId = process.env.BACKCAST_MICROSOFT_TENANT_ID;
   return {

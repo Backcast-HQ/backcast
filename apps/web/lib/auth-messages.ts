@@ -64,9 +64,15 @@ export function signInUrl(next: unknown): string {
  */
 export function socialErrorMessage(code: unknown): string | null {
   if (typeof code !== "string" || code === "") return null;
+  if (code === "unable_to_create_user") {
+    return "That account can't sign in here. Google and Microsoft sign-in work for people who already use this Backcast, or who have an invitation for that email address.";
+  }
   if (code === "account_not_linked") {
-    return "An account with that email already signs in with a password here, and the provider didn't confirm the address. Sign in with your password.";
+    return "An account with that email already uses this Backcast, but the provider didn't confirm the address, so it can't sign in to it. Sign in with your password.";
   }
   if (code === "access_denied") return "Sign-in was cancelled.";
-  return "That account can't sign in here. Google and Microsoft sign-in work for people who already use this Backcast, or who have an invitation for that email address.";
+  if (code.startsWith("state_") || code === "please_restart_the_process") {
+    return "That sign-in took too long or was interrupted. Try again.";
+  }
+  return "Sign-in didn't work. Try again, or sign in with your password.";
 }
