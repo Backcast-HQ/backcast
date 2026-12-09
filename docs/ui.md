@@ -274,6 +274,11 @@ redates the ones left from the campaigns they still hold unless a person set the
 server action checks the role on every call. To keep the data, the copy points to **Load new
 data**.
 
+With a platform picked, `connections/new?provider=<id>` lists the workspace's saved logins for it
+first (`listLogins` in `@backcast/db`, working ones first, then most recently changed; never their credentials): a working one links
+straight to its picker, one needing a sign-in is shown without a link. Screens:
+`docs/screenshots/connect-saved-login-*`.
+
 **Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its
 credentials into a form written to match its connector's `credentialsSchema` (`lib/connectors.ts`).
 The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google

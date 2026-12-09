@@ -138,3 +138,21 @@ test("a login that lists no accounts says why, and offers typing the ID", async 
   await expectAccessible(page);
   await screenshot(page, info, "connect-pick-empty");
 });
+
+test("a saved login is offered before signing in again", async ({ page }, info) => {
+  await addFakeLogin(page);
+  const picker = new URL(page.url()).pathname;
+  await page.goto(`${CONNECTIONS}/new?provider=meta-ads`);
+  const saved = page.getByRole("list", { name: "Saved logins" });
+  await expect(saved).toBeVisible();
+  // Signing in or pasting stays available below.
+  await expect(page.getByRole("heading", { level: 2, name: "Or add another login" })).toBeVisible();
+  await expect(page.getByLabel("Access token")).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "connect-saved-login");
+  await saved.locator(`a[href="${picker}"]`).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Pick Meta Ads accounts" }),
+  ).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(8);
+});
