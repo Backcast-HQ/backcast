@@ -124,9 +124,10 @@ test("a new key is shown once, then never again", async ({ page }, info) => {
   await expect(page.getByText("This is the only time its key is shown")).toBeVisible();
   // Copy is where focus starts, and neither a click outside the dialog nor Escape loses the key.
   await expect(page.getByRole("button", { name: "Copy key" })).toBeFocused();
-  await page.mouse.click(5, 5);
-  await expect(page.getByTestId("new-key-token")).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("new-key-token")).toBeVisible();
+  await page.mouse.click(5, 5);
   await expect(page.getByTestId("new-key-token")).toBeVisible();
 
   // Done puts it away and lands on the new key, marked New; a reload doesn't bring the token

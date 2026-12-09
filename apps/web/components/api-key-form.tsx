@@ -119,7 +119,9 @@ function KeyForm({
   onMade: (made: Made) => void;
 }) {
   const [state, action, pending] = useActionState<NewKeyState, FormData>(createKey, {});
-  useEffect(() => onSending(pending), [pending]);
+  useEffect(() => {
+    onSending(pending);
+  }, [pending]);
   // Each answer starts the fields afresh from it (React resets the form after an action anyway).
   const [seen, setSeen] = useState(state);
   const [round, setRound] = useState(0);

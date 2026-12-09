@@ -40,7 +40,12 @@ export function Modal({
   const titleId = useId();
   const descId = useId();
   const [open, setOpen] = useState(false);
-  const close = () => dialog.current?.close();
+  // Set by `close()`, the only way a locked dialog may close.
+  const closing = useRef(false);
+  const close = () => {
+    closing.current = true;
+    dialog.current?.close();
+  };
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
   }, [open]);
@@ -52,10 +57,23 @@ export function Modal({
           ref={dialog}
           aria-labelledby={titleId}
           aria-describedby={description ? descId : undefined}
+          onKeyDown={(e) => {
+            // A cancelled Escape sends no close request. (The browser lets a page refuse only
+            // one close request per user activation, so refusing `cancel` alone isn't enough.)
+            if (locked && e.key === "Escape") e.preventDefault();
+          }}
           onCancel={(e) => {
             if (locked) e.preventDefault();
           }}
           onClose={() => {
+            const meant = closing.current;
+            closing.current = false;
+            // A close request the browser wouldn't let us refuse, such as a second back gesture:
+            // open it again, as it was.
+            if (locked && !meant) {
+              dialog.current?.showModal();
+              return;
+            }
             setOpen(false);
             onClosed?.();
           }}
