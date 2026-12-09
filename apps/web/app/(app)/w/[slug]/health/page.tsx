@@ -8,6 +8,7 @@ import { ConnectionSwitch } from "../../../../../components/connection-switch.ts
 import { EmptyState } from "../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../components/list.tsx";
 import { SyncErrorNote } from "../../../../../components/sync-error.tsx";
+import { BackfillButton } from "../../../../../components/backfill-button.tsx";
 import { SyncNow } from "../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
@@ -25,7 +26,8 @@ import {
 } from "../../../../../lib/connections.ts";
 import { WORKER_PROVIDERS } from "../../../../../lib/connectors.ts";
 import { pickLocale } from "../../../../../lib/locale.ts";
-import { formatDays } from "../../../../../lib/overview.ts";
+import { formatDays, todayIn } from "../../../../../lib/overview.ts";
+import { appNow } from "../../../../../lib/clock.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
 
 export const metadata: Metadata = { title: "Health" };
@@ -191,7 +193,14 @@ function HealthCard({
         />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
-            <SyncNow {...target} name={c.name} />
+            <>
+              <SyncNow {...target} name={c.name} />
+              <BackfillButton
+                {...target}
+                name={c.name}
+                today={todayIn(c.brandTimeZone, appNow())}
+              />
+            </>
           ) : null}
           <Link
             href={`${brandPage}/connections#connection-${c.id}`}

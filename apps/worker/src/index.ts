@@ -8,6 +8,7 @@ import {
   envMasterKeyring,
   jobQueue,
   ping,
+  queueBackfill,
   systemDatabase,
   Vault,
   type SystemDatabase,
@@ -22,6 +23,7 @@ import { startConnectionAlerts } from "./connection-alerts.ts";
 import { addDays, RECENT_DAYS } from "@backcast/goals";
 import { discoverAfterSync } from "./discover.ts";
 import { demoEnabled, startDemo } from "./demo.ts";
+import { runBackfill } from "./backfill-job.ts";
 import { startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
 import { startQueryLogSweep } from "./query-logs.ts";
@@ -168,23 +170,39 @@ if (connectors.size === 0) {
     system,
     providers: [...connectors.keys()],
     log,
-    sync: async ({ signal: jobSignal, ...req }) => {
+    sync: async ({ signal: jobSignal, from, to, ...req }) => {
       const deps = { db, vault, connectors, log };
       // One deadline for the whole job, inside its pg-boss expiry; pg-boss aborts the job's
       // signal itself when the job expires or the worker stops.
       const signal = AbortSignal.any([jobSignal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]);
-      // Recent days first, then a chunk of history until the backfill is done.
-      const incremental = await syncConnection(deps, { ...req, mode: "incremental", signal });
-      if (incremental.skipped !== undefined) {
-        log.info("sync skipped", { ...req, reason: incremental.skipped });
-        await checkAlerts(req);
-        return;
-      }
-      // A failing connection isn't read twice, nor its failures counted twice.
       let history = false;
-      if (incremental.streams.every((s) => s.status === "ok")) {
-        const backfill = await syncConnection(deps, { ...req, mode: "backfill", signal });
-        history = backfill.skipped === undefined && backfill.streams.some((s) => s.rows > 0);
+      if (from !== undefined && to !== undefined) {
+        // A range a person asked for, in pieces; what time cut off is queued again.
+        const done = await runBackfill({ from, to }, signal, (range) =>
+          syncConnection(deps, { ...req, mode: "backfill", range, signal }),
+        );
+        log.info("backfill finished", { ...req, from, to, ...done });
+        if (done.left) {
+          try {
+            await queueBackfill(boss, { ...req, ...done.left });
+          } catch (error) {
+            log.warn("could not queue the rest of a backfill", { ...req, ...done.left, error });
+          }
+        }
+        history = done.rows > 0;
+      } else {
+        // Recent days first, then a chunk of history until the backfill is done.
+        const incremental = await syncConnection(deps, { ...req, mode: "incremental", signal });
+        if (incremental.skipped !== undefined) {
+          log.info("sync skipped", { ...req, reason: incremental.skipped });
+          await checkAlerts(req);
+          return;
+        }
+        // A failing connection isn't read twice, nor its failures counted twice.
+        if (incremental.streams.every((s) => s.status === "ok")) {
+          const backfill = await syncConnection(deps, { ...req, mode: "backfill", signal });
+          history = backfill.skipped === undefined && backfill.streams.some((s) => s.rows > 0);
+        }
       }
       await checkAlerts(req);
       // Past the job's deadline its singleton is gone: another sync of this connection may start.

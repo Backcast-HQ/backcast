@@ -56,6 +56,8 @@ const failFor = new Map<string, Error>();
 /** Refreshing this token gets a response the connector can't use. */
 let brokenRefreshOf: string | null = null;
 const tokensSeen: string[] = [];
+/** Every window the Google stream was asked for. */
+const windowsRead: DateWindow[] = [];
 let refreshes = 0;
 let refreshFailsWith: Error | null = null;
 
@@ -91,6 +93,7 @@ const google = defineConnector({
       read: (ctx, { window }) => {
         const { token } = ctx.credentials as { token: string };
         tokensSeen.push(token);
+        windowsRead.push(window);
         if (failWith) return Promise.reject(failWith);
         const own = failFor.get(token);
         if (own) return Promise.reject(own);
@@ -354,6 +357,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
     failWith = null;
     rejectToken = null;
     tokensSeen.length = 0;
+    windowsRead.length = 0;
     refreshes = 0;
     refreshFailsWith = null;
     failFor.clear();
@@ -728,6 +732,62 @@ describe.runIf(adminUrl)("syncConnection", () => {
     }
     await sync(ids.google);
     expect(await stateOf(ids.google)).toHaveLength(1);
+  });
+
+  it("backfills only the days asked for, and leaves the stream's own state alone", async () => {
+    await sync(ids.google);
+    const [before] = await stateOf(ids.google);
+    windowsRead.length = 0;
+    const today = dayIn(NOW, TZ);
+    const range = { from: addDays(today, -120), to: addDays(today, -100) };
+    const outcome = await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "backfill",
+      range,
+    });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    expect(outcome.streams[0]).toMatchObject({ status: "ok" });
+    expect(outcome.streams[0]?.rows).toBeGreaterThan(0);
+    expect(windowsRead).toEqual([range]);
+    const [after] = await stateOf(ids.google);
+    expect(after).toMatchObject({
+      cursor: before?.cursor,
+      backfilledFrom: before?.backfilledFrom,
+      lastSuccessAt: before?.lastSuccessAt,
+      completeThrough: before?.completeThrough,
+      status: "ok",
+    });
+    // Older than twelve months: nothing to read, and nothing recorded.
+    windowsRead.length = 0;
+    const old = await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "backfill",
+      range: { from: addDays(today, -800), to: addDays(today, -700) },
+    });
+    expect(old).toMatchObject({ streams: [] });
+    expect(windowsRead).toEqual([]);
+  });
+
+  it("records a failed backfill on the stream, without moving its backfill", async () => {
+    await sync(ids.google);
+    const [before] = await stateOf(ids.google);
+    failWith = new PermanentError("400");
+    const today = dayIn(NOW, TZ);
+    await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "backfill",
+      range: { from: addDays(today, -40), to: addDays(today, -35) },
+    });
+    const [after] = await stateOf(ids.google);
+    expect(after).toMatchObject({
+      status: "failing",
+      consecutiveFailures: 1,
+      lastError: "platform_refused",
+      backfilledFrom: before?.backfilledFrom,
+    });
   });
 
   it("stops before the next stream once its signal is aborted", async () => {

@@ -21,7 +21,14 @@ export interface SyncRunnerDeps {
   /** Providers this worker has a connector for. */
   providers: readonly string[];
   /** Runs one connection's sync. Throw to have the job retried. */
-  sync: (req: { workspaceId: string; connectionId: string; signal: AbortSignal }) => Promise<void>;
+  sync: (req: {
+    workspaceId: string;
+    connectionId: string;
+    /** A backfill a person asked for: these days only. */
+    from?: string | undefined;
+    to?: string | undefined;
+    signal: AbortSignal;
+  }) => Promise<void>;
   log: {
     info: (msg: string, fields?: Record<string, unknown>) => void;
     warn: (msg: string, fields?: Record<string, unknown>) => void;

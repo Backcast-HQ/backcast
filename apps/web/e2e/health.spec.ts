@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  clearWaitingSyncs,
   ensureHealthFixture,
   HEALTH_FIXTURES,
   makeDemoAdmin,
   resetHealthFixture,
 } from "./fixtures.ts";
-import { expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, openMenu, screenshot, toast, useTheme } from "./support.ts";
 
 // The workspace's Health page: every connection across the demo's brands. The demo's own
 // connections have no login, so they need one; each project's fixture is failing, with a stored
@@ -103,7 +104,9 @@ test("an admin pauses and resumes loading, and queues a sync, from Health", asyn
   await expect(loading).toHaveAttribute("aria-checked", "true");
   await expect(card).toContainText("Failing");
   await card.getByRole("button", { name: `Sync now: ${fixture}` }).click();
-  await expect(card.getByRole("status")).toHaveText(/^(Sync queued|A sync is already queued)/);
+  await expect(card.locator(`#sync-${HEALTH_FIXTURES[project].id}`)).toHaveText(
+    /^(Sync queued|A sync is already queued)/,
+  );
 });
 
 test("opens a connection on its brand's page, which shows the last error too", async ({
@@ -122,3 +125,62 @@ test("opens a connection on its brand's page, which shows the last error too", a
   await expect(card).toContainText("The platform refused the request.");
   await screenshot(page, info, "connections-last-error");
 });
+
+test("an admin queues a backfill of a date range from Health", async ({ page }, info) => {
+  const f = HEALTH_FIXTURES[projectOf(info.project.name)];
+  await page.goto(`${HEALTH}?show=failing`);
+  const card = cards(page).filter({ hasText: f.name });
+  await card.getByRole("button", { name: `Backfill: ${f.name}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Load days again" });
+  await expect(dialog).toBeVisible();
+  // The latest day is yesterday in the brand's zone; the default is the 30 days ending then,
+  // and the earliest day twelve months back.
+  const first = dialog.getByLabel("First day");
+  const last = dialog.getByLabel("Last day");
+  const yesterday = (await last.getAttribute("max")) ?? "";
+  expect(yesterday).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(last).toHaveValue(yesterday);
+  await expect(first).toHaveValue(shiftDay(yesterday, -29));
+  await expect(first).toHaveAttribute("min", shiftDay(yesterday, -364));
+  await dialog.getByRole("button", { name: "Last 3 months" }).click();
+  await expect(first).toHaveValue(shiftDay(yesterday, -90));
+  await expect(dialog.getByRole("button", { name: "Last 3 months" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expectAccessible(page);
+  await screenshot(page, info, "backfill-dialog");
+  // A range the wrong way round is refused, and the dialog stays open to fix it.
+  await first.fill(shiftDay(yesterday, -1));
+  await last.fill(shiftDay(yesterday, -9));
+  await dialog.getByRole("button", { name: "Queue backfill" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(/before the last/);
+  // Nothing else waiting for this connection (no worker runs against the e2e database).
+  await clearWaitingSyncs(f.id);
+  await dialog.getByRole("button", { name: "Last 30 days" }).click();
+  await dialog.getByRole("button", { name: "Queue backfill" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(toast(page)).toHaveText(/^Backfill queued/);
+  await expect(card.getByRole("button", { name: `Backfill: ${f.name}` })).toBeFocused();
+  // Another waits its turn: one sync or backfill waits per connection.
+  await card.getByRole("button", { name: `Backfill: ${f.name}` }).click();
+  await dialog.getByRole("button", { name: "Queue backfill" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(/already waiting/);
+  await clearWaitingSyncs(f.id);
+});
+
+test("Cancel closes the backfill dialog without queuing anything", async ({ page }, info) => {
+  const f = HEALTH_FIXTURES[projectOf(info.project.name)];
+  await page.goto(`/w/demo/b/${BRAND}/connections`);
+  const card = page.locator(`#connection-${f.id}`);
+  await card.getByRole("button", { name: `Backfill: ${f.name}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Load days again" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(toast(page)).toHaveCount(0);
+});
+
+/** The calendar day `n` days from `day`. */
+function shiftDay(day: string, n: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}

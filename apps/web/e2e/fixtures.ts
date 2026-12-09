@@ -174,6 +174,21 @@ export const HEALTH_FIXTURES = {
   },
 } as const;
 
+/**
+ * Deletes the sync and backfill jobs waiting for one fixture connection. No worker runs against
+ * the e2e database, so a queued job would otherwise wait for ever.
+ */
+export async function clearWaitingSyncs(connectionId: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        "delete from pgboss.job where name = 'sync.connection' and singleton_key = $1 and state = 'created'",
+        [connectionId],
+      )
+      .then(() => undefined),
+  );
+}
+
 /** Adds one project's Health fixture if it isn't there, leaving it alone if it is. */
 export async function ensureHealthFixture(project: "phone" | "desktop"): Promise<void> {
   let found = false;
