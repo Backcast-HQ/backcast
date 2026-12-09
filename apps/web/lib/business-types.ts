@@ -26,3 +26,23 @@ export const BUSINESS_TYPE_COPY: Record<BusinessType, { label: string; help: str
 export function isBusinessType(value: string): value is BusinessType {
   return (BUSINESS_TYPE_OPTIONS as readonly string[]).includes(value);
 }
+
+/** The two halves a brand can have. Settings add or remove each; a brand keeps at least one. */
+export type BrandPart = "sales" | "leads";
+
+export const hasSales = (t: BusinessType) => t !== "lead_generation";
+export const hasLeads = (t: BusinessType) => t !== "online_store";
+
+/** The business type with a part added or removed; null when that would leave the brand empty. */
+export function withPart(t: BusinessType, part: BrandPart, on: boolean): BusinessType | null {
+  const sales = part === "sales" ? on : hasSales(t);
+  const leads = part === "leads" ? on : hasLeads(t);
+  if (sales && leads) return "both";
+  if (sales) return "online_store";
+  if (leads) return "lead_generation";
+  return null;
+}
+
+export function isBrandPart(value: string): value is BrandPart {
+  return value === "sales" || value === "leads";
+}

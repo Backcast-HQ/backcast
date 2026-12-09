@@ -8,19 +8,13 @@ test.beforeEach(async ({ request }) => {
   await makeDemoAdmin(request);
 });
 
-test("the demo brand's settings offer the key events its analytics reported", async ({ page }) => {
+test("a store's settings show its sales, and leads one button away", async ({ page }) => {
   await page.goto(SETTINGS);
-  const events = page.getByRole("group", { name: /Key events from Google Analytics/ });
-  await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeVisible();
-  await expect(events.getByRole("checkbox", { name: "purchase" })).toBeVisible();
-
-  // A failed save keeps what was ticked and typed; nothing is saved.
-  await events.getByRole("checkbox", { name: "sign_up" }).check();
-  await page.getByLabel("Other event names").fill("not-a-name");
-  await page.getByRole("button", { name: "Save leads" }).click();
-  await expect(page.locator("#lead-error")).toContainText(`"not-a-name" isn't a GA4 event name`);
-  await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeChecked();
-  await expect(page.getByLabel("Other event names")).toHaveValue("not-a-name");
+  await expect(page.getByRole("heading", { name: "Online sales" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Leads" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add leads" })).toBeVisible();
+  // The only half it has can't be removed.
+  await expect(page.getByRole("button", { name: "Remove online sales" })).toHaveCount(0);
 });
 
 for (const theme of ["light", "dark"] as const) {

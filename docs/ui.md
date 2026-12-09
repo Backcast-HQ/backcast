@@ -94,7 +94,7 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 ## Brand settings
 
-`/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name and kind of business (online store, lead generation or both), and tick which GA4 key events count as leads (from those its GA4 reported in the last 90 days, or typed); members read them. The reporting time zone and currency are shown, not editable.
+`/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name. The brand's halves show as sections only when it has them: **Online sales** for a store, **Leads** for lead generation, both for both. A missing half is a dashed **Add online sales** / **Add leads** button (`changeBrandPart`, `withPart` in `lib/business-types.ts`); a present half has **Remove** only when the other half exists, so a brand keeps one. In the Leads section they tick which GA4 key events count as leads (from those its GA4 reported in the last 90 days, or typed); members read them. The reporting time zone and currency are shown, not editable.
 
 ## Brand Overview
 
@@ -150,8 +150,12 @@ changing at the same time.
 The engagement page has a **Targets** card (`components/targets-card.tsx`, a server component).
 Each target reads as a sentence ("Reach $25,000 revenue each month") with the value in force on
 the brand's today, an **Internal** or **Shared** badge, and **History** from
-`listTargetVersions`. Owners and admins get **Change** (a new value from a day, show to the brand
-or make internal, delete) and **Add a target**. Showing a target to the brand and deleting one
+`listTargetVersions`. Below the sentence, its progress (`lib/target-progress.ts`, pure rules in
+`@backcast/goals` `progress.ts`): a status badge (On track, Off track, Met, Missed, No data yet:
+icon and word), the numbers in words ("$13,000 of $25,000 so far, Nov 1 – 15. $12,500 by now is on
+pace."), and for metrics that add up over days a bar with a tick where pace is (decorative: the
+words carry it). Owners and admins get **Change** (a new value from a day, share it
+or make it internal, delete) and **Add a target**. Showing a target to the brand and deleting one
 each need a ticked box, checked on the server too. The metric list is the catalog, passed in from
 the server because client components can't import `@backcast/db` or `@backcast/semantic`; the server
 action checks the metric against the catalog again. The card takes an engagement or an effort as

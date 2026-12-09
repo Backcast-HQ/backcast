@@ -16,6 +16,7 @@ import { EmptyState } from "../../../../../../../../components/empty-state.tsx";
 import { EngagementForm } from "../../../../../../../../components/engagement-form.tsx";
 import { EngagementStatusButton } from "../../../../../../../../components/engagement-status-button.tsx";
 import { TargetsCard } from "../../../../../../../../components/targets-card.tsx";
+import { loadTargetProgress } from "../../../../../../../../lib/target-progress.ts";
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import {
   campaignCount,
@@ -63,7 +64,16 @@ export default async function EngagementPage({
     const history = new Map<string, TargetVersion[]>();
     for (const t of targets)
       history.set(t.id, await listTargetVersions(tx, brandId, t.id, { reader: "internal" }));
-    return { brand, role, engagement, efforts, today, targets, history };
+    const progress = await loadTargetProgress(
+      tx,
+      brandId,
+      targets,
+      engagement,
+      history,
+      today,
+      appNow(),
+    );
+    return { brand, role, engagement, efforts, today, targets, history, progress };
   });
   if (!data) notFound();
   const { brand, engagement } = data;
@@ -115,6 +125,7 @@ export default async function EngagementPage({
         owner={{ engagementId: engagement.id }}
         targets={data.targets}
         history={data.history}
+        progress={data.progress}
         editable={editable && !archived}
         today={data.today}
         currency={brand.reportingCurrency}

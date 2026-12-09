@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace } from "./cleanup.ts";
+import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } from "./cleanup.ts";
 import { expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
 
 // Runs after the other specs (its own projects), since it gives the e2e user more workspaces than
@@ -63,10 +63,16 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(tiles(page)).toContainText("Cost per lead");
   await expect(tiles(page)).not.toContainText("Revenue");
 
+  // Its settings have leads, and don't assume a store: that's one button away.
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: /Lead generation/ })).toBeChecked();
-  await page.getByRole("radio", { name: /^Both/ }).check();
+  await expect(page.getByRole("heading", { name: "Leads" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Online sales" })).toHaveCount(0);
+  // With only leads, leads can't be removed.
+  await expect(page.getByRole("button", { name: "Remove leads" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add online sales" }).click();
+  await expect(page.getByRole("heading", { name: "Online sales" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add online sales" })).toHaveCount(0);
   await page.getByLabel("Brand name").fill("BLKDG");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Saved.");
@@ -92,6 +98,19 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(page.getByRole("status")).toContainText("Leads now count these events");
   await page.goto(overview);
   await expect(leads).not.toContainText("No source yet");
+
+  // Removing leads leaves a store, and the leads section becomes a button again.
+  await page.goto(`${overview}/settings`);
+  await page.getByRole("button", { name: "Remove leads" }).click();
+  await expect(page.getByRole("button", { name: "Add leads" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Leads" })).toHaveCount(0);
+  // The events chosen are kept: adding leads back brings them back.
+  await page.getByRole("button", { name: "Add leads" }).click();
+  await expect(page.getByLabel("Other event names")).toHaveValue(/call_click/);
+  await page.getByRole("button", { name: "Remove leads" }).click();
+  await expect(page.getByRole("button", { name: "Remove online sales" })).toHaveCount(0);
+  await page.goto(overview);
+  await expect(tiles(page)).not.toContainText("Leads");
 });
 
 test("a member reads a brand's settings but can't change them", async ({ page }, info) => {
@@ -170,3 +189,30 @@ for (const theme of ["light", "dark"] as const) {
     await screenshot(page, info, `brand-settings-${theme}`);
   });
 }
+
+test("a lead generation brand's settings offer the key events its analytics reported", async ({
+  page,
+}, info) => {
+  const slug = freshSlug(info, "events");
+  await createWorkspace(page, "Events Test", slug);
+  await page.goto(`/w/${slug}/brands/new`);
+  await page.getByLabel("Brand name").fill("Quotes Test");
+  await page.getByRole("radio", { name: /Lead generation/ }).check();
+  await page.getByRole("button", { name: "Add brand" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
+  const brandId = page.url().split("/").at(-1) ?? "";
+  test.skip(!(await seedKeyEvents(brandId, ["sign_up", "purchase"])), "needs DATABASE_SYSTEM_URL");
+
+  await page.goto(`/w/${slug}/b/${brandId}/settings`);
+  const events = page.getByRole("group", { name: /Key events from Google Analytics/ });
+  await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeVisible();
+  await expect(events.getByRole("checkbox", { name: "purchase" })).toBeVisible();
+
+  // A failed save keeps what was ticked and typed; nothing is saved.
+  await events.getByRole("checkbox", { name: "sign_up" }).check();
+  await page.getByLabel("Other event names").fill("not-a-name");
+  await page.getByRole("button", { name: "Save leads" }).click();
+  await expect(page.locator("#lead-error")).toContainText(`"not-a-name" isn't a GA4 event name`);
+  await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeChecked();
+  await expect(page.getByLabel("Other event names")).toHaveValue("not-a-name");
+});

@@ -9,7 +9,8 @@ import {
   type TargetRule,
 } from "@backcast/db";
 import { getMetric, METRICS } from "@backcast/semantic";
-import { formatValue } from "@backcast/ui";
+import type { TargetStatus } from "@backcast/goals";
+import { formatValue, type BadgeTone } from "@backcast/ui";
 import { z } from "zod";
 
 export const RULE_LABELS: Record<TargetRule, string> = {
@@ -117,4 +118,64 @@ export const newTargetForm = z
 /** The first problem with a form, in words. */
 export function firstProblem(error: z.ZodError): string {
   return error.issues[0]?.message ?? "That request wasn't understood. Reload the page.";
+}
+
+export const STATUS_LABELS: Record<TargetStatus, { label: string; tone: BadgeTone }> = {
+  met: { label: "Met", tone: "success" },
+  missed: { label: "Missed", tone: "danger" },
+  on_track: { label: "On track", tone: "success" },
+  off_track: { label: "Off track", tone: "warning" },
+  no_data: { label: "No data yet", tone: "neutral" },
+};
+
+const UNMEASURED: Record<
+  "efforts" | "no_value" | "no_span" | "no_source" | "unanswerable",
+  string
+> = {
+  efforts: "Progress on efforts isn't measured yet.",
+  no_value: "No value in force for this period.",
+  no_span: "Not running today.",
+  no_source: "This metric has no source yet.",
+  unanswerable: "Backcast can't measure this target, for its metric or its dates.",
+};
+
+const spanText = (from: string, to: string, locale?: string) =>
+  new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "short", day: "numeric" }).formatRange(
+    new Date(`${from}T00:00:00Z`),
+    new Date(`${to}T00:00:00Z`),
+  );
+
+/**
+ * A target's progress in words: "34 of 50 so far, Nov 1 – 15. 30 by now keeps it on pace." The
+ * status itself is the badge; this says the numbers behind it.
+ */
+export function describeProgress(
+  view:
+    | {
+        kind: "measured";
+        span: { from: string; to: string; ongoing?: boolean };
+        measured: { from: string; to: string } | null;
+        actual: string | null;
+        value: string;
+        cumulative: boolean;
+        progress: { status: TargetStatus; expected: number | null };
+      }
+    | { kind: "unmeasured"; reason: keyof typeof UNMEASURED },
+  t: { metricKey: string },
+  currency: string,
+  locale?: string,
+): string {
+  if (view.kind === "unmeasured") return UNMEASURED[view.reason];
+  const unit = getMetric(t.metricKey)?.unit ?? "count";
+  const fmt = (v: string | number) => formatValue(v, { unit, currency, locale }) ?? String(v);
+  if (!view.measured) return `Starts ${spanText(view.span.from, view.span.from, locale)}.`;
+  const days = spanText(view.measured.from, view.measured.to, locale);
+  if (view.actual === null) return `No data for ${days}.`;
+  const target = targetValue(t.metricKey, view.value, currency, locale);
+  const finished = view.measured.to === view.span.to && !view.span.ongoing;
+  if (!view.cumulative) return `${fmt(view.actual)} against ${target}, ${days}.`;
+  if (finished) return `${fmt(view.actual)} of ${target}, ${days}.`;
+  const pace =
+    view.progress.expected === null ? "" : ` ${fmt(view.progress.expected)} by now is on pace.`;
+  return `${fmt(view.actual)} of ${target} so far, ${days}.${pace}`;
 }
