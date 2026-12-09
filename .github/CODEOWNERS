@@ -21,3 +21,6 @@ LICENSE               @eju1
 packages/connectors-sdk/  @eju1
 packages/warehouse/       @eju1
 packages/semantic/        @eju1
+
+# Contributor License Agreements and the check that enforces them.
+CLA/                  @eju1
