@@ -1,5 +1,18 @@
 # @backcast/plugin-api
 
+## 0.8.0
+
+### Minor Changes
+
+- f465b38: With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address. A new optional `slugPolicy` host service lets a host add its own rules for workspace addresses. Without the setting or a plugin nothing changes.
+
+### Patch Changes
+
+- Updated dependencies [23d77e4]
+- Updated dependencies [3203efd]
+  - @backcast/auth@0.8.0
+  - @backcast/db@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

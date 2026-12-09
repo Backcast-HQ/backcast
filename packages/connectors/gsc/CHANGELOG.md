@@ -1,5 +1,11 @@
 # @backcast/connector-gsc
 
+## 0.8.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @backcast/semantic
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [85964db]
+- Updated dependencies [f465b38]
+  - @backcast/warehouse@0.8.0
+  - @backcast/core@0.8.0
+  - @backcast/db@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

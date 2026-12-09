@@ -1,5 +1,33 @@
 # @backcast/worker
 
+## 0.8.0
+
+### Minor Changes
+
+- 85964db: Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.
+- f465b38: With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address. A new optional `slugPolicy` host service lets a host add its own rules for workspace addresses. Without the setting or a plugin nothing changes.
+
+### Patch Changes
+
+- Updated dependencies [85964db]
+- Updated dependencies [f465b38]
+  - @backcast/connector-csv@0.8.0
+  - @backcast/warehouse@0.8.0
+  - @backcast/plugin-api@0.8.0
+  - @backcast/core@0.8.0
+  - @backcast/connector-sheets@0.8.0
+  - @backcast/connector-ga4@0.8.0
+  - @backcast/connector-gsc@0.8.0
+  - @backcast/connector-klaviyo@0.8.0
+  - @backcast/demo@0.8.0
+  - @backcast/plugins@0.8.0
+  - @backcast/db@0.8.0
+  - @backcast/goals@0.8.0
+  - @backcast/connectors-sdk@0.8.0
+  - @backcast/connector-google-ads@0.8.0
+  - @backcast/connector-meta-ads@0.8.0
+  - @backcast/connector-shopify@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

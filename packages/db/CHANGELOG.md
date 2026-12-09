@@ -1,5 +1,12 @@
 # @backcast/db
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [f465b38]
+  - @backcast/core@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

@@ -1,5 +1,41 @@
 # @backcast/web
 
+## 0.8.0
+
+### Minor Changes
+
+- 85964db: Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.
+- 23d77e4: Optional email verification for password sign-up. Set `BACKCAST_EMAIL_VERIFICATION=on`, with email set up, and a password sign-up gets a confirmation link by email and can't sign in until it follows it; signing in before then sends a new link. Google and Microsoft sign-in never join an account whose address isn't confirmed. Off by default: without the setting, sign-up works as before. `createAuth` in `@backcast/auth` takes an `emailVerification` option with the sender.
+- 87cdc40: A host deployment that builds the core inside its own workspace can set `BACKCAST_TRACING_ROOT` at build time, so the web app's standalone server traces its files from the host's root and includes the host's installed packages and plugins. A relative value resolves against the web app's folder. Without it, the build is unchanged.
+- f465b38: With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address. A new optional `slugPolicy` host service lets a host add its own rules for workspace addresses. Without the setting or a plugin nothing changes.
+- 8dbbdf1: An optional mode serves each workspace on its own subdomain. Set `BACKCAST_WORKSPACE_DOMAIN` (with `BACKCAST_BASE_URL` directly under it), and `acme.<domain>` serves the workspace `acme` at `/`, while the shared host keeps sign-in, invitations, the workspace list, the APIs, OAuth callbacks and webhooks. `/w/<slug>` addresses move to the workspace's host. Without the setting nothing changes.
+- 3203efd: With workspace subdomains on, one sign-in on the shared host covers every workspace's host: the session cookie is shared across the domain, signing in from a workspace's page returns there, and signing out anywhere signs out everywhere. Membership is still checked on every request. Without the setting nothing changes.
+
+### Patch Changes
+
+- Updated dependencies [85964db]
+- Updated dependencies [23d77e4]
+- Updated dependencies [f465b38]
+- Updated dependencies [3203efd]
+  - @backcast/connector-csv@0.8.0
+  - @backcast/auth@0.8.0
+  - @backcast/plugin-api@0.8.0
+  - @backcast/core@0.8.0
+  - @backcast/connector-sheets@0.8.0
+  - @backcast/connector-ga4@0.8.0
+  - @backcast/connector-gsc@0.8.0
+  - @backcast/connector-klaviyo@0.8.0
+  - @backcast/demo@0.8.0
+  - @backcast/semantic@0.8.0
+  - @backcast/plugins@0.8.0
+  - @backcast/db@0.8.0
+  - @backcast/goals@0.8.0
+  - @backcast/connectors-sdk@0.8.0
+  - @backcast/connector-google-ads@0.8.0
+  - @backcast/connector-meta-ads@0.8.0
+  - @backcast/connector-shopify@0.8.0
+  - @backcast/ui@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
