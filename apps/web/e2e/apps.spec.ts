@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
+import { addRetiredToken, deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
 import {
   addPlatformApp,
   APPS_PAGE,
@@ -98,4 +98,20 @@ test("refuses the same app twice, renames one, and removes it", async ({ page },
     1,
   );
   await expect(page.getByRole("heading", { name: "Meta", exact: true })).toBeFocused();
+});
+
+test("lists a retired developer token on the Google card, only to remove it", async ({
+  page,
+}, info) => {
+  const token = label(info.project.name, "retired token");
+  await addRetiredToken(token);
+  await page.goto(APPS_PAGE);
+  const retired = page.getByRole("list", { name: "Retired developer tokens" });
+  await expect(retired.getByText(token)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Edit ${token}` })).toHaveCount(0);
+  await page.getByRole("button", { name: `Remove ${token}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
+  // Gone from the card (the "Removed" announcement still names it).
+  await expect(page.getByRole("button", { name: `Remove ${token}` })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Google", exact: true })).toBeFocused();
 });

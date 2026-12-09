@@ -1,6 +1,6 @@
-// Signing in with Google, Meta or Shopify to add a login: the authorization code flow. Google's
-// OAuth client is the operator's, from the environment; Meta and Shopify apps and Google Ads
-// developer tokens are the workspace's own (lib/sign-in-apps.ts). Shown only where one is set up.
+// Signing in with Google, Meta or Shopify to add a login: the authorization code flow, through one
+// of the workspace's own apps or, for Google, the server's client from the environment
+// (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
 // client, and pairs with a one-time nonce in a cookie, so it works once, in the browser that
 // started it. Scopes are read-only.

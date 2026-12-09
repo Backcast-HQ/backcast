@@ -334,7 +334,9 @@ export function RemoveAppButton({
     await removeApp(form);
     close();
     announce(`Removed “${app.label}”.`);
-    setTimeout(() => document.getElementById(`${app.kind}-heading`)?.focus(), 50);
+    // A retired developer token is listed on the Google card.
+    const card = app.kind === "google-ads" ? "google" : app.kind;
+    setTimeout(() => document.getElementById(`${card}-heading`)?.focus(), 50);
   };
   return (
     <Modal

@@ -17,9 +17,10 @@ import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.t
 export const metadata: Metadata = { title: "Apps" };
 
 /**
- * The workspace's own platform apps: the Shopify and Meta apps people sign in through, and Google
- * Ads developer tokens. Any number of each, so one app can serve every brand, or each brand its
- * own. Owners and admins add and remove them; secrets are never shown again.
+ * The workspace's own platform apps: the Google clients, Meta apps and Shopify apps people sign in
+ * through. Any number of each, so one app can serve every brand, or each brand its own. Owners and
+ * admins add and remove them; secrets are never shown again. Google Ads developer tokens added
+ * before Google retired them are listed only so they can be removed.
  */
 export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings/apps">) {
   const { slug } = await params;
@@ -55,6 +56,7 @@ export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings
               key={kind}
               kind={kind}
               apps={apps.filter((a) => a.kind === kind)}
+              retired={kind === "google" ? apps.filter((a) => a.kind === "google-ads") : []}
               slug={ctx.workspace.slug}
               workspaceId={workspaceId}
               editable={editable}
@@ -70,12 +72,15 @@ export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings
 function PlatformCard({
   kind,
   apps,
+  retired,
   slug,
   workspaceId,
   editable,
 }: {
   kind: PlatformAppKind;
   apps: PlatformApp[];
+  /** Google Ads developer tokens added before Google retired them: listed only to remove. */
+  retired: PlatformApp[];
   slug: string;
   workspaceId: string;
   editable: boolean;
@@ -140,6 +145,27 @@ function PlatformCard({
         ) : (
           <p className="text-sm text-text-2">{copy.help}</p>
         )}
+        {retired.length ? (
+          <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+            <h3 className="text-sm font-semibold">Retired developer tokens</h3>
+            <p className="text-xs text-muted">
+              Google retired Google Ads developer tokens on September 9, 2026: access now belongs to
+              the Google client&apos;s Cloud project. These aren&apos;t used; remove them when you
+              like.
+            </p>
+            <ul
+              aria-label="Retired developer tokens"
+              className="flex flex-col divide-y divide-border"
+            >
+              {retired.map((token) => (
+                <li key={token.id} className="flex items-center justify-between gap-2 py-1.5">
+                  <span className="min-w-0 text-sm break-words">{token.label}</span>
+                  {editable ? <RemoveAppButton slug={slug} app={token} /> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="min-w-0 text-xs text-muted">
             Redirect URL to allow:{" "}
