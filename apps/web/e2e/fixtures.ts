@@ -333,3 +333,31 @@ export async function removeFixtureRows(project: "phone" | "desktop"): Promise<n
   });
   return rows;
 }
+
+/**
+ * What the sheet spec uses in one project: the refresh token it pastes (the fake Google in
+ * lib/e2e-google.ts makes the login's identity from it) and the spreadsheet it links.
+ */
+export function sheetFixture(project: string) {
+  const name = project.replace(/[^a-z]/gi, "");
+  return {
+    refreshToken: `sheets-${name}`,
+    identity: `e2e-sheets-${name}`,
+    spreadsheetId: `1E2eSheet${name}0000000000000000`,
+  };
+}
+
+/** Deletes the sheet connection and login one project's spec made, with their data. */
+export async function deleteFixtureSheets(project: string): Promise<void> {
+  const { identity, spreadsheetId } = sheetFixture(project);
+  await inDemo(async (c) => {
+    await c.query(
+      "delete from connections where workspace_id = $1 and provider = 'sheets' and starts_with(external_account_id, $2)",
+      [DEMO_WORKSPACE_ID, spreadsheetId],
+    );
+    await c.query(
+      "delete from logins where workspace_id = $1 and provider = 'sheets' and identity_key = $2",
+      [DEMO_WORKSPACE_ID, identity],
+    );
+  });
+}

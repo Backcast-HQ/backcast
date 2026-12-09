@@ -700,6 +700,36 @@ describe.runIf(adminUrl)("syncConnection", () => {
     ).rejects.toThrow();
   });
 
+  it("keeps no state from a run whose connection was remapped meanwhile", async () => {
+    const remap = (account: string) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx.update(connections).set({ config: { account } }).where(eq(connections.id, ids.google)),
+      );
+    const remapping = {
+      ...google,
+      streams: google.streams.map((s) => ({
+        ...s,
+        read: async (...args: Parameters<typeof s.read>) => {
+          await remap("2");
+          return s.read(...args);
+        },
+      })),
+    } as ConnectorDefinition<unknown, unknown>;
+    try {
+      const outcome = await syncConnection(
+        { ...deps, connectors: new Map([["google-ads", remapping]]) },
+        { workspaceId: A, connectionId: ids.google, mode: "incremental" },
+      );
+      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+      // Nothing says the old mapping's backfill happened: the next run starts over.
+      expect(await stateOf(ids.google)).toEqual([]);
+    } finally {
+      await remap("1");
+    }
+    await sync(ids.google);
+    expect(await stateOf(ids.google)).toHaveLength(1);
+  });
+
   it("stops before the next stream once its signal is aborted", async () => {
     await expect(
       syncConnection(deps, {

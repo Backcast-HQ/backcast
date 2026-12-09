@@ -25,7 +25,15 @@ describe("provider setups", () => {
   it("cover each connector the worker runs, once", () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.sort()).toEqual(["ga4", "google-ads", "gsc", "klaviyo", "meta-ads", "shopify"]);
+    expect(ids.sort()).toEqual([
+      "ga4",
+      "google-ads",
+      "gsc",
+      "klaviyo",
+      "meta-ads",
+      "sheets",
+      "shopify",
+    ]);
   });
 
   it("are listed alphabetically by name", () => {
@@ -33,6 +41,7 @@ describe("provider setups", () => {
       "Google Ads",
       "Google Analytics 4",
       "Google Search Console",
+      "Google Sheets",
       "Klaviyo",
       "Meta Ads",
       "Shopify",

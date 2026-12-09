@@ -12,7 +12,7 @@ Owners and admins add connections. Open the brand's **Connections**, then **Add 
 and pick the platform. If the workspace has an app for that platform (see
 [Add platform apps](./add-platform-apps.mdx)), **Sign in with Shopify**, **Meta** or **Google** is
 offered first: pick the app if there's more than one, approve access, and you come back to pick
-the account. Google Ads, Analytics and Search Console sign in through one of the workspace's Google
+the account. Google Ads, Analytics, Search Console and Sheets sign in through one of the workspace's Google
 clients, or the server's own if it has one. Otherwise, or if you prefer, paste what it asks for:
 
 | Platform              | What to paste                                                                                                                                                       |
@@ -21,6 +21,7 @@ clients, or the server's own if it has one. Otherwise, or if you prefer, paste w
 | Google Ads            | Your Google Cloud OAuth client's ID and secret, from a project with Google Ads API access, and a refresh token granted to it with the `openid` and `adwords` scopes |
 | Google Analytics 4    | The OAuth client's ID and secret, and a refresh token with the `openid` and `analytics.readonly` scopes                                                             |
 | Google Search Console | The OAuth client's ID and secret, and a refresh token with the `openid` and `webmasters.readonly` scopes                                                            |
+| Google Sheets         | The OAuth client's ID and secret, and a refresh token with the `openid` and `spreadsheets.readonly` scopes                                                          |
 | Meta Ads              | A system user token or long-lived user token with `ads_read`, and the app secret if your app requires `appsecret_proof`                                             |
 | Klaviyo               | A private API key with read-only access (it starts with `pk_`)                                                                                                      |
 
@@ -33,6 +34,38 @@ the worker's next round.
 The same login added again is updated, not duplicated, and one login can serve accounts for many
 brands. If the brand already has a connection to the account you pick, the login is added to it
 as another way in.
+
+## Connect a Google Sheet
+
+A sheet holds what no platform reports: offline spend, events, numbers kept by hand. After you
+sign in with Google (or paste a login), Backcast asks for the sheet instead of listing accounts:
+
+1. **Paste the sheet's link**, as it is in the browser's address bar, and choose **Read columns**.
+   Row 1 must name the columns, and one column must hold dates. A "published to the web" link
+   won't work, and the Google account you signed in with must be able to open the sheet.
+2. **Pick the tab**, if the spreadsheet has more than one. Each tab is its own connection.
+3. **Say what each column holds.** Backcast reads the first 50 rows and shows a few values from
+   each column, then suggests a mapping:
+   - **Date column**: the day each row counts on. Dates can be real sheet dates or typed as text
+     (`2026-12-01`, `12/1/2026`, `Dec 1, 2026`); the spreadsheet's locale settles whether
+     `1/12/2026` is January or December.
+   - **Text** columns break rows down, such as by campaign or channel.
+   - **Number** columns are added up. Currency signs, thousands separators and percent signs are
+     fine; a blank cell is no data, not zero.
+   - **Skip** leaves a column out.
+4. **Connect sheet.** Backcast checks the mapping as you make it, and once more against the sheet
+   before saving. It says how many rows have no readable date (those are left out, such as a
+   totals row) and how many cells in a number column aren't numbers (those read as blank). It
+   won't save without a date column and at least one number column, or if the sheet's columns
+   changed since you read them. A column with no header, or the same header as one before it,
+   can't be mapped.
+
+A sheet's days are the brand's reporting days. Connecting the same tab again updates its mapping.
+Rows are read again for the last 90 days on every sync, because people correct sheets long after
+the fact.
+
+Sheet data loads on every sync and is kept, but reports don't read it yet: the connection says
+so until custom data reaches the warehouse.
 
 ## What each connection shows
 

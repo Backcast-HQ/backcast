@@ -1,5 +1,6 @@
 "use server";
 
+import { parseSpreadsheetId } from "@backcast/connector-sheets";
 import { getBrand } from "@backcast/db";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
@@ -16,7 +17,13 @@ import {
 } from "../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../lib/connectors.ts";
+import {
+  connectSheet,
+  readSheet,
+  type SheetRead,
+} from "../../../../../../../../lib/sheet-source.ts";
 import { PASTED_SHOPIFY_APP } from "../../../../../../../../lib/shopify-webhooks.ts";
+import { postedMapping } from "../../../../../../../../lib/table-mapping.ts";
 import {
   inWorkspace,
   requireWorkspace,
@@ -87,6 +94,89 @@ export async function addLoginAction(
     return { error: failureMessage(error, setup.name), values };
   }
   redirect(`/w/${slug}/b/${brandId}/connections/new/${loginId}`);
+}
+
+export interface SheetFormState {
+  error?: string;
+  /** The link as typed, to fill it in again. */
+  link?: string;
+  /** The tab read, its columns and samples: the mapping step. */
+  read?: SheetRead;
+}
+
+const sheetTarget = target.extend({
+  loginId: z.uuid(),
+  link: z.string().trim().min(1).max(2000),
+  tab: z.string().max(200).optional(),
+  /** The spreadsheet the tab list came from: a tab only means something with its own sheet. */
+  readId: z.string().max(200).optional(),
+});
+
+/**
+ * The sheet wizard's first step: read the linked tab's header and top rows with the saved login,
+ * for the person to say what each column holds. Saves nothing.
+ */
+export async function readSheetAction(
+  _prev: SheetFormState,
+  form: FormData,
+): Promise<SheetFormState> {
+  const raw = Object.fromEntries(form);
+  const link = typeof raw.link === "string" ? raw.link : "";
+  const parsed = sheetTarget.safeParse(raw);
+  if (!parsed.success) return { error: "Paste the sheet's link.", link };
+  const { slug, brandId, provider, loginId, tab, readId } = parsed.data;
+  const setup = providerSetup(provider);
+  if (setup?.source !== "table") return { error: "That platform can't be connected." };
+  const ctx = await managing(slug, brandId);
+  if (!ctx) return { error: FORBIDDEN };
+  // A new link starts on its own first tab, not the tab picked from the last one.
+  const sameSheet = readId !== undefined && readId === parseSpreadsheetId(link);
+  try {
+    return {
+      link,
+      read: await readSheet(
+        connectDeps(ctx),
+        setup,
+        loginId,
+        link,
+        sameSheet && tab ? tab : undefined,
+      ),
+    };
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+    logFailure("read sheet", setup.id, error);
+    return { error: failureMessage(error, setup.name), link };
+  }
+}
+
+/** The wizard's last step: checks the mapping against the sheet as it is now, then connects. */
+export async function connectSheetAction(
+  prev: SheetFormState,
+  form: FormData,
+): Promise<SheetFormState> {
+  const parsed = sheetTarget
+    .extend({ tab: z.string().min(1).max(200) })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { ...prev, error: "Read the sheet's columns first." };
+  const { slug, brandId, provider, loginId, link, tab } = parsed.data;
+  const setup = providerSetup(provider);
+  if (setup?.source !== "table") return { error: "That platform can't be connected." };
+  const ctx = await managing(slug, brandId);
+  if (!ctx) return { error: FORBIDDEN };
+  try {
+    await connectSheet(connectDeps(ctx), setup, brandId, loginId, {
+      link,
+      tab,
+      ...postedMapping(form),
+    });
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof ForbiddenError) return { ...prev, error: FORBIDDEN };
+    logFailure("connect sheet", setup.id, error);
+    return { ...prev, error: failureMessage(error, setup.name) };
+  }
+  redirect(`/w/${slug}/b/${brandId}/connections`);
 }
 
 const picked = target.extend({ loginId: z.uuid(), accountId: z.string().min(1) });

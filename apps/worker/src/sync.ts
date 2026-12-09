@@ -38,7 +38,7 @@ import {
   type Vault,
 } from "@backcast/db";
 import { mappings, rawDestination } from "@backcast/warehouse";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 export interface SyncDeps {
@@ -181,10 +181,20 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     // Null clears it (a clean run); undefined leaves it (a run that only waited).
     lastError?: SyncError | null,
   ) => {
-    await saveState(db, workspaceId, connectionId, stream, state, completeThrough, {
-      code: lastError,
-      at: new Date(now()),
+    const saved = await saveState(db, {
+      workspaceId,
+      connectionId,
+      config: connection.config,
+      stream,
+      state,
+      ...(completeThrough === undefined ? {} : { completeThrough }),
+      lastError: { code: lastError, at: new Date(now()) },
     });
+    // Remapped while the run read it: the next run starts over under the new config.
+    if (!saved)
+      log.warn("the connection changed or was removed during the run; its state isn't kept", {
+        stream,
+      });
     streams.push({ stream, status: state.status, ...outcome });
     if (outcome.warning) log.warn(outcome.warning, { stream });
     if (outcome.error)
@@ -555,16 +565,25 @@ function toStreamState(row: typeof syncState.$inferSelect): StreamState {
   };
 }
 
+/**
+ * Saves a stream's state, unless the connection's config is no longer the one the run read: a
+ * remapped source (a sheet's columns) has its state reset by the save, and this run's state
+ * describes the old mapping. The connection row is held while saving, so a remap waits or wins.
+ */
 async function saveState(
   db: Connection,
-  workspaceId: string,
-  connectionId: string,
-  stream: string,
-  state: StreamState,
-  completeThrough?: string,
-  // A code sets the last error, null clears it, and an undefined code leaves it as it was.
-  lastError?: { code: SyncError | null | undefined; at: Date },
-): Promise<void> {
+  s: {
+    workspaceId: string;
+    connectionId: string;
+    config: unknown;
+    stream: string;
+    state: StreamState;
+    completeThrough?: string;
+    // A code sets the last error, null clears it, and an undefined code leaves it as it was.
+    lastError?: { code: SyncError | null | undefined; at: Date };
+  },
+): Promise<boolean> {
+  const { workspaceId, connectionId, stream, state, completeThrough, lastError } = s;
   const at = (iso: string | null) => (iso === null ? null : new Date(iso));
   const code = lastError?.code;
   const values = {
@@ -579,8 +598,20 @@ async function saveState(
       ? {}
       : { lastError: code, lastErrorAt: code === null ? null : (lastError?.at ?? null) }),
   };
-  await db.tenant.withWorkspace(workspaceId, (tx) =>
-    tx
+  return db.tenant.withWorkspace(workspaceId, async (tx) => {
+    const [same] = await tx
+      .select({ id: connections.id })
+      .from(connections)
+      .where(
+        and(
+          eq(connections.workspaceId, workspaceId),
+          eq(connections.id, connectionId),
+          sql`${connections.config} = ${JSON.stringify(s.config)}::jsonb`,
+        ),
+      )
+      .for("share");
+    if (!same) return false;
+    await tx
       .insert(syncState)
       .values({
         workspaceId,
@@ -597,6 +628,7 @@ async function saveState(
           ...(completeThrough === undefined ? {} : { completeThrough }),
           updatedAt: new Date(),
         },
-      }),
-  );
+      });
+    return true;
+  });
 }

@@ -286,6 +286,40 @@ describe.runIf(adminUrl)("brand connections", () => {
     });
   });
 
+  it("syncs a remapped source again from the start, and leaves an unchanged one alone", async () => {
+    const sheet = {
+      brandId: ids.brandA,
+      provider: "sheets",
+      externalAccountId: "1Sheet!Spend",
+      name: "Plan",
+      config: { range: "'Spend'", measures: ["Spend"] },
+      accountTimeZone: "Europe/London",
+      accountCurrency: null,
+      resyncOnConfigChange: true,
+    };
+    const id = await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, sheet));
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.insert(syncState).values({
+        workspaceId: A,
+        connectionId: id,
+        stream: "table_daily",
+        backfilledFrom: "2025-01-01",
+        completeThrough: "2026-03-01",
+      }),
+    );
+    const state = () =>
+      conn.tenant.withWorkspace(A, async (tx) => {
+        const [s] = await tx.select().from(syncState).where(eq(syncState.connectionId, id));
+        return s?.backfilledFrom;
+      });
+    await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, { ...sheet, name: "Again" }));
+    expect(await state()).toBe("2025-01-01");
+    await conn.tenant.withWorkspace(A, (tx) =>
+      saveConnection(tx, A, { ...sheet, config: { range: "'Spend'", measures: ["Leads"] } }),
+    );
+    expect(await state()).toBeNull();
+  });
+
   it("never adds a connection to another workspace or reads its logins", async () => {
     const row = {
       brandId: ids.brandB,

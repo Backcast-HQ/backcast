@@ -93,6 +93,9 @@ importers:
       '@backcast/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@backcast/connector-csv':
+        specifier: workspace:*
+        version: link:../../packages/connectors/csv
       '@backcast/connector-ga4':
         specifier: workspace:*
         version: link:../../packages/connectors/ga4
@@ -108,6 +111,9 @@ importers:
       '@backcast/connector-meta-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/meta-ads
+      '@backcast/connector-sheets':
+        specifier: workspace:*
+        version: link:../../packages/connectors/sheets
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify
@@ -214,6 +220,9 @@ importers:
       '@backcast/connector-meta-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/meta-ads
+      '@backcast/connector-sheets':
+        specifier: workspace:*
+        version: link:../../packages/connectors/sheets
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify

@@ -29,6 +29,8 @@ import {
   addLogin,
   connectAccount,
   ConnectError,
+  connectSource,
+  withLogin,
   failureMessage,
   loginAccounts,
   readCredentials,
@@ -127,6 +129,38 @@ const oauthSetup: ProviderSetup = {
   fields: [{ name: "refreshToken", label: "Refresh token", secret: true }],
   refreshFirst: true,
   configFor: (a) => ({ accountId: a.id }),
+};
+
+// A source the person names (as a sheet's link) instead of picking: listing accounts must never
+// be called for it.
+const table = define<{ sheet: string; cols: string[] }, { apiKey: string }>({
+  id: "fake-table",
+  name: "Fake table",
+  sdkVersion: 1,
+  api: { version: "v1", sunsetsOn: null, docsUrl: "https://example.com" },
+  credentialsSchema: z.object({ apiKey: z.string().regex(/^pk_/) }),
+  rateLimit: { concurrency: 1 },
+  streams: [],
+  configSchema: z.object({ sheet: z.string().min(1), cols: z.array(z.string()).min(1) }),
+  listAccounts: async () => {
+    throw new Error("a named source lists no accounts");
+  },
+  describeAccount: async (ctx) => ({
+    id: ctx.config.sheet,
+    name: "The platform's own name",
+    timeZone: null,
+    currency: null,
+  }),
+  check: async (ctx) =>
+    ctx.config.sheet === "bad" ? { ok: false, reason: "no such column" } : { ok: true },
+});
+const tableSetup: ProviderSetup = {
+  ...keyedSetup,
+  id: "fake-table",
+  name: "Fake table",
+  connector: table as never,
+  source: "table",
+  configFor: () => ({}),
 };
 
 describe.runIf(adminUrl)("connecting an account", () => {
@@ -347,5 +381,83 @@ describe.runIf(adminUrl)("connecting an account", () => {
     // Adding it again revives it.
     await addLogin(deps, keyedSetup, { apiKey: `${KEY}-revoked` });
     expect((await conn.tenant.withWorkspace(A, (tx) => getLogin(tx, loginId)))?.status).toBe("ok");
+  });
+
+  describe("a named source (a spreadsheet tab)", () => {
+    it("saves a login without listing accounts: there are none to list", async () => {
+      const loginId = await addLogin(deps, tableSetup, { apiKey: `${KEY}-table` });
+      const login = await conn.tenant.withWorkspace(A, (tx) => getLogin(tx, loginId));
+      expect(login).toMatchObject({ provider: "fake-table", label: "Fake table login" });
+    });
+
+    it("connects the named source under the name the person saw, and remaps it in place", async () => {
+      const loginId = await addLogin(deps, tableSetup, { apiKey: `${KEY}-table` });
+      const source = {
+        id: "sheet-1!Tab",
+        name: "Budget: Tab",
+        config: { sheet: "s1", cols: ["a"] },
+      };
+      const id = await connectSource(deps, tableSetup, brand, loginId, source);
+      const again = await connectSource(deps, tableSetup, brand, loginId, {
+        ...source,
+        config: { sheet: "s1", cols: ["a", "b"] },
+      });
+      expect(again).toBe(id);
+      const rows = await raw.query(
+        "select external_account_id, name, config, account_time_zone from connections where id = $1",
+        [id],
+      );
+      expect(rows.rows).toEqual([
+        {
+          external_account_id: "sheet-1!Tab",
+          name: "Budget: Tab",
+          config: { sheet: "s1", cols: ["a", "b"] },
+          // The brand's reporting zone: the source names none, and syncs need one.
+          account_time_zone: "UTC",
+        },
+      ]);
+      const linked = await conn.tenant.withWorkspace(A, (tx) => linkedLogins(tx, A, id));
+      expect(linked.map((l) => l.loginId)).toEqual([loginId]);
+      expect(await withLogin(deps, tableSetup, loginId, async (ctx) => ctx.credentials)).toEqual({
+        apiKey: `${KEY}-table`,
+      });
+    });
+
+    it("saves nothing for a config the connector refuses or a source its check fails", async () => {
+      const loginId = await addLogin(deps, tableSetup, { apiKey: `${KEY}-table` });
+      const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;
+      await expect(
+        connectSource(deps, tableSetup, brand, loginId, { id: "x", name: "x", config: {} }),
+      ).rejects.toThrow("Backcast can't read that Fake table mapping.");
+      await expect(
+        connectSource(deps, tableSetup, brand, loginId, {
+          id: "x",
+          name: "x",
+          config: { sheet: "bad", cols: ["a"] },
+        }),
+      ).rejects.toThrow("Fake table said: no such column");
+      expect((await raw.query("select count(*)::int as n from connections")).rows[0]?.n).toBe(
+        before,
+      );
+    });
+
+    it("never reads with another workspace's login", async () => {
+      const loginId = await addLogin(deps, tableSetup, { apiKey: `${KEY}-table` });
+      const inB: ConnectDeps = {
+        ...deps,
+        workspaceId: B,
+        write: (fn) => conn.tenant.withWorkspace(B, fn),
+      };
+      await expect(withLogin(inB, tableSetup, loginId, async () => "read")).rejects.toThrow(
+        "That login wasn't found.",
+      );
+      await expect(
+        connectSource(inB, tableSetup, brand, loginId, {
+          id: "x",
+          name: "x",
+          config: { sheet: "s1", cols: ["a"] },
+        }),
+      ).rejects.toThrow("That login wasn't found.");
+    });
   });
 });

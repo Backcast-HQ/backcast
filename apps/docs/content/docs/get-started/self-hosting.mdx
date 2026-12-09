@@ -154,14 +154,17 @@ Without any platform app, people connect accounts by pasting credentials (see
   can serve every brand or each brand its own. Nothing to set on the server. See
   [Add platform apps](../how-to/add-platform-apps.mdx).
 - **The server's Google client** (`BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET`)
-  is optional for connecting: when it's set, every workspace is offered it for GA4, Search Console
-  and Google Ads, after its own clients. Register
+  is optional for connecting: when it's set, every workspace is offered it for GA4, Search Console,
+  Google Sheets and Google Ads, after its own clients. Register
   `https://<your domain>/api/connect/callback/google` as a redirect URI.
 - **Scopes.** Backcast asks for the narrowest access each platform offers, and only ever reads:
-  `openid` plus `analytics.readonly` or `webmasters.readonly` from Google; `ads_read` from Meta;
-  `read_orders` and `read_all_orders` from Shopify. Google Ads has no read-only scope, so it asks
-  for `adwords`, which also allows changes; Backcast never makes any. Google's consent screen must
-  list the ones you use.
+  `openid` plus `analytics.readonly`, `webmasters.readonly` or `spreadsheets.readonly` from
+  Google; `ads_read` from Meta; `read_orders` and `read_all_orders` from Shopify. Google Ads has
+  no read-only scope, so it asks for `adwords`, which also allows changes; Backcast never makes
+  any. Google's consent screen must list the ones you use, and the client's project must have the
+  APIs turned on (for Sheets, the Google Sheets API). Google counts `spreadsheets.readonly` as a
+  sensitive scope: a client for people outside your own Google Workspace organisation needs
+  Google's verification before they can sign in without a warning.
 
 Before v0.5, Meta and Shopify apps and the developer token were set with `BACKCAST_META_APP_*`,
 `BACKCAST_SHOPIFY_CLIENT_*` and `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`. Those are no longer read: add

@@ -4,6 +4,7 @@ import {
   defineConnector,
   defineStream,
   PermanentError,
+  type AccountContext,
   type ConnectorContext,
 } from "@backcast/connectors-sdk";
 import {
@@ -57,10 +58,25 @@ const metadata = z.object({
   sheets: z.array(z.object({ properties: z.object({ title: z.string() }) })).optional(),
 });
 
-async function spreadsheet(ctx: Ctx) {
+type Reader = Pick<AccountContext<GoogleCredentials>, "credentials" | "http" | "signal">;
+
+async function spreadsheet(ctx: Reader, spreadsheetId: string) {
   const fields = "spreadsheetId,properties(title,locale),sheets.properties.title";
-  const url = `${API}/${ctx.config.spreadsheetId}?fields=${encodeURIComponent(fields)}`;
+  const url = `${API}/${spreadsheetId}?fields=${encodeURIComponent(fields)}`;
   return metadata.parse(await googleJson(ctx, new Request(url), "Sheets spreadsheet"));
+}
+
+/** A tab's name as an A1 range: quoted, with any quote inside it doubled. */
+export function tabRange(tab: string): string {
+  return `'${tab.replace(/'/g, "''")}'`;
+}
+
+function valuesUrl(spreadsheetId: string, range: string): string {
+  return (
+    `${API}/${spreadsheetId}/values/${encodeURIComponent(range)}` +
+    // Numbers and dates as Sheets holds them, not as the locale displays them.
+    "?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS"
+  );
 }
 
 /**
@@ -89,21 +105,59 @@ const valuesResponse = z.object({
 
 /** The tab's cells, with the options its locale implies unless the config sets them. */
 async function readTable(ctx: Ctx): Promise<{ values: unknown[][]; options: TableOptions }> {
-  const meta = await spreadsheet(ctx);
+  const meta = await spreadsheet(ctx, ctx.config.spreadsheetId);
   const first = meta.sheets?.[0]?.properties.title;
   if (!ctx.config.range && first === undefined) {
     throw new PermanentError("the spreadsheet has no tabs");
   }
-  // A1 notation quotes a tab name, doubling any quote inside it.
-  const range = ctx.config.range ?? `'${(first ?? "").replace(/'/g, "''")}'`;
-  const url =
-    `${API}/${ctx.config.spreadsheetId}/values/${encodeURIComponent(range)}` +
-    // Numbers and dates as Sheets holds them, not as the locale displays them.
-    "?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS";
+  const range = ctx.config.range ?? tabRange(first ?? "");
+  const url = valuesUrl(ctx.config.spreadsheetId, range);
   const body = valuesResponse.parse(await googleJson(ctx, new Request(url), "Sheets values"));
   return {
     values: body.values ?? [],
     options: tableOptions(ctx.config, localeDefaults(meta.properties.locale)),
+  };
+}
+
+/** The top of one tab, for a person choosing what each column holds before connecting. */
+export interface SheetPreview {
+  spreadsheetId: string;
+  title: string;
+  /** Every tab, in the spreadsheet's order. */
+  tabs: string[];
+  /** The tab read: the one asked for, or the first. */
+  tab: string;
+  /** The header row and the rows under it, as the stream reads them. */
+  values: unknown[][];
+  /** How the spreadsheet's locale writes numbers and dates typed as text. */
+  defaults: Pick<TableOptions, "dateOrder" | "decimalSeparator">;
+}
+
+/**
+ * Reads a tab's header row and up to `rows` rows under it (50 by default), with a login's
+ * credentials. A tab the spreadsheet doesn't have is a PermanentError; access problems are the
+ * usual SDK errors.
+ */
+export async function previewSheet(
+  ctx: Reader,
+  spreadsheetId: string,
+  opts: { tab?: string | undefined; rows?: number } = {},
+): Promise<SheetPreview> {
+  const meta = await spreadsheet(ctx, spreadsheetId);
+  const tabs = (meta.sheets ?? []).map((s) => s.properties.title);
+  const tab = opts.tab ?? tabs[0];
+  if (tab === undefined) throw new PermanentError("the spreadsheet has no tabs");
+  if (!tabs.includes(tab)) throw new PermanentError("the spreadsheet has no such tab");
+  const last = 1 + Math.max(1, Math.min(opts.rows ?? 50, 500));
+  const url = valuesUrl(spreadsheetId, `${tabRange(tab)}!1:${last}`);
+  const body = valuesResponse.parse(await googleJson(ctx, new Request(url), "Sheets values"));
+  return {
+    spreadsheetId: meta.spreadsheetId,
+    title: meta.properties.title,
+    tabs,
+    tab,
+    values: body.values ?? [],
+    defaults: localeDefaults(meta.properties.locale),
   };
 }
 
@@ -135,7 +189,7 @@ export const connector = defineConnector<Config, GoogleCredentials>({
   // A hand-kept sheet's days are the brand's reporting days, whatever zone the sheet's owner
   // set, so the connection takes no zone from it. A sheet has no currency either.
   async describeAccount(ctx) {
-    const meta = await spreadsheet(ctx);
+    const meta = await spreadsheet(ctx, ctx.config.spreadsheetId);
     return {
       id: meta.spreadsheetId,
       name: meta.properties.title,

@@ -1,0 +1,56 @@
+// A stand-in for Google's token, userinfo and Sheets endpoints, so the browser checks can walk
+// the sheet wizard to the end without reaching Google. Only with BACKCAST_E2E_FAKE_GOOGLE=on and
+// outside production, as lib/clock.ts pins time; every other request goes to the network.
+// Spreadsheet ids starting "1E2eSheet" are answered; any other id is a 404.
+
+type Http = (request: Request) => Promise<Response>;
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+/** The fake sheet: a header row and a month of hand-kept rows, with the mistakes people make. */
+export function e2eSheetValues(): unknown[][] {
+  const rows: unknown[][] = [["Date", "Channel", "Spend", "Leads", "Notes"]];
+  for (let day = 1; day <= 12; day++) {
+    // Sheets sends dates as serial numbers: 46357 is 2026-12-01.
+    rows.push([46356 + day, day % 2 ? "Radio" : "Print", 100 + day * 12.5, day % 4 ? day : "n/a"]);
+  }
+  rows.push(["Total", "", 1000, 70, "checked"]);
+  return rows;
+}
+
+async function fakeGoogle(request: Request): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (url.origin === "https://oauth2.googleapis.com" && url.pathname === "/token") {
+    // The access token carries the refresh token, so each spec's login is its own Google user.
+    const refresh = new URLSearchParams(await request.clone().text()).get("refresh_token") ?? "";
+    return json({ access_token: `e2e-${refresh}`, expires_in: 3599 });
+  }
+  if (url.origin === "https://openidconnect.googleapis.com") {
+    const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+    return json({ sub: token.slice(0, 100) || "e2e" });
+  }
+  if (url.origin !== "https://sheets.googleapis.com") return null;
+  const m = /^\/v4\/spreadsheets\/([^/]+)(\/values\/.+)?$/.exec(url.pathname);
+  const id = m?.[1] ?? "";
+  if (!id.startsWith("1E2eSheet")) {
+    return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
+  }
+  if (!m?.[2]) {
+    return json({
+      spreadsheetId: id,
+      properties: { title: "E2E media plan", locale: "en_US" },
+      sheets: [{ properties: { title: "Spend" } }, { properties: { title: "Notes" } }],
+    });
+  }
+  const range = decodeURIComponent(m[2].slice("/values/".length));
+  return json({ values: range.startsWith("'Spend'") ? e2eSheetValues() : [] });
+}
+
+/** The connect flow's HTTP: the fake in e2e runs, the network otherwise. */
+export function connectHttp(env: Record<string, string | undefined> = process.env): Http {
+  if (env.BACKCAST_E2E_FAKE_GOOGLE !== "on" || env.NODE_ENV === "production") {
+    return (request) => fetch(request);
+  }
+  return async (request) => (await fakeGoogle(request)) ?? fetch(request);
+}

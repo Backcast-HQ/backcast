@@ -46,6 +46,10 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
     family: "google",
     scopes: ["openid", "https://www.googleapis.com/auth/webmasters.readonly"],
   },
+  sheets: {
+    family: "google",
+    scopes: ["openid", "https://www.googleapis.com/auth/spreadsheets.readonly"],
+  },
   "meta-ads": { family: "meta", scopes: ["ads_read"] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
 };
