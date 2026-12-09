@@ -9,7 +9,8 @@ import { LinkList, LinkListItem } from "../../../../../../../../components/list.
 import { OAuthSignIn } from "../../../../../../../../components/oauth-sign-in.tsx";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { PROVIDERS, providerSetup } from "../../../../../../../../lib/connectors.ts";
-import { oauthApp } from "../../../../../../../../lib/oauth.ts";
+import { googleClient, OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
+import { signInChoices, type SignInChoice } from "../../../../../../../../lib/sign-in-apps.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 
 export const metadata: Metadata = { title: "Add a connection" };
@@ -30,12 +31,21 @@ export default async function NewConnectionPage({
   const setup = typeof provider === "string" ? providerSetup(provider) : undefined;
   if (provider !== undefined && !setup) notFound();
   const ctx = await requireWorkspace(slug);
-  const brand = await inWorkspace(ctx, async (tx, role) =>
-    canManageConnections(role) ? getBrand(tx, brandId) : null,
-  );
-  if (!brand) notFound();
+  const found = await inWorkspace(ctx, async (tx, role) => {
+    if (!canManageConnections(role)) return null;
+    const brand = await getBrand(tx, brandId);
+    if (!brand) return null;
+    // One query at a time: they share the transaction's connection.
+    const choices: Record<string, SignInChoice[]> = {};
+    for (const p of setup ? [setup] : PROVIDERS) choices[p.id] = await signInChoices(tx, p.id);
+    return { brand, choices };
+  });
+  if (!found) notFound();
+  const { brand, choices } = found;
   const base = `/w/${ctx.workspace.slug}/b/${brand.id}/connections`;
-  const app = setup ? oauthApp(setup.id) : null;
+  const apps = `/w/${ctx.workspace.slug}/settings/apps`;
+  const family = setup ? OAUTH_PROVIDERS[setup.id]?.family : undefined;
+  const offered = setup ? (choices[setup.id] ?? []) : [];
 
   return (
     <>
@@ -49,14 +59,31 @@ export default async function NewConnectionPage({
       />
       {setup ? (
         <Card className="flex max-w-xl flex-col gap-4">
-          {app ? (
+          {family && offered.length > 0 ? (
             <OAuthSignIn
+              choices={offered}
               provider={setup.id}
-              family={app.family}
+              family={family}
               slug={ctx.workspace.slug}
               brandId={brand.id}
               outcome={typeof oauth === "string" ? oauth : undefined}
             />
+          ) : family && family !== "google" ? (
+            <p className="border-b border-sunken pb-4 text-sm text-text-2">
+              To sign in with {setup.name} instead of pasting, add your {setup.name} app in{" "}
+              <Link href={apps} className="text-action underline underline-offset-2">
+                Apps
+              </Link>
+              .
+            </p>
+          ) : setup.id === "google-ads" && googleClient() ? (
+            <p className="border-b border-sunken pb-4 text-sm text-text-2">
+              To sign in with Google instead of pasting, add a Google Ads developer token in{" "}
+              <Link href={apps} className="text-action underline underline-offset-2">
+                Apps
+              </Link>
+              .
+            </p>
           ) : null}
           <p className="text-sm text-text-2">{setup.pasteHelp}</p>
           <p className="text-xs text-muted">
@@ -77,7 +104,11 @@ export default async function NewConnectionPage({
               key={p.id}
               href={`${base}/new?provider=${p.id}`}
               name={p.name}
-              detail={oauthApp(p.id) ? "Sign in or paste credentials" : "Paste credentials"}
+              detail={
+                (choices[p.id]?.length ?? 0) > 0
+                  ? "Sign in or paste credentials"
+                  : "Paste credentials"
+              }
             />
           ))}
         </LinkList>

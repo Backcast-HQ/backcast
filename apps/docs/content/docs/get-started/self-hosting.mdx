@@ -71,9 +71,6 @@ and worker start after it, on every start.
 | `BACKCAST_GOOGLE_SIGN_IN`                                          | `off`                                 | Set to `on` to let your team sign in with the Google client above. Add its sign-in redirect URI first                                                                                                      |
 | `BACKCAST_MICROSOFT_CLIENT_ID`, `BACKCAST_MICROSOFT_CLIENT_SECRET` | off                                   | Your Microsoft Entra app registration, so your team signs in to Backcast with Microsoft                                                                                                                    |
 | `BACKCAST_MICROSOFT_TENANT_ID`                                     | `common`                              | Limit Microsoft sign-in to your own tenant's accounts by setting its ID. `common` allows any work, school or personal account                                                                              |
-| `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`                              | off                                   | Your Google Ads API developer token, needed to offer Google Ads sign-in                                                                                                                                    |
-| `BACKCAST_META_APP_ID`, `BACKCAST_META_APP_SECRET`                 | off                                   | Your Meta app, for signing in with Meta to connect ad accounts                                                                                                                                             |
-| `BACKCAST_SHOPIFY_CLIENT_ID`, `BACKCAST_SHOPIFY_CLIENT_SECRET`     | off                                   | Your Shopify app, for signing in to a store to connect it                                                                                                                                                  |
 
 <Callout type="warn" title="Keep a copy of the master key">
   Backups don't contain `BACKCAST_MASTER_KEY`. A backup restored without it has no usable
@@ -150,39 +147,52 @@ provider returns: it keeps the access token encrypted and the ID token not at al
 
 ## Sign in to connect accounts
 
-Without any platform app set, people connect accounts by pasting credentials (see
-[Manage connections](../how-to/connections.mdx)). To let them sign in with the platform instead,
-create an app with each platform and set its values above. A platform is offered only when both of
-its values are set.
+Without any platform app, people connect accounts by pasting credentials (see
+[Manage connections](../how-to/connections.mdx)). To let them sign in with the platform instead:
 
-- **Redirect URLs.** Register `https://<your domain>/api/connect/callback/google`, `.../meta` and
-  `.../shopify` in each app's settings.
+- **Google** (GA4, Search Console, Google Ads) uses your Google Cloud OAuth client from
+  `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET`, the same one your team can sign
+  in to Backcast with. Register `https://<your domain>/api/connect/callback/google` as a redirect
+  URI. Google Ads also needs a developer token, which each workspace adds under **Apps**.
+- **Shopify and Meta** apps, and Google Ads developer tokens, are added by each workspace's owners
+  and admins under **Apps**, any number of each, so one app can serve every brand or each brand
+  its own. Nothing to set on the server. See [Add platform apps](../how-to/add-platform-apps.mdx).
 - **Scopes.** Backcast asks for the narrowest access each platform offers, and only ever reads:
   `openid` plus `analytics.readonly` or `webmasters.readonly` from Google; `ads_read` from Meta;
   `read_orders` and `read_all_orders` from Shopify. Google Ads has no read-only scope, so it asks
   for `adwords`, which also allows changes; Backcast never makes any. Google's consent screen must
   list the ones you use.
-- **Google Ads** also needs your API developer token in `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`.
-- **Shopify's privacy webhooks.** Every Shopify app must answer them. In your Shopify app's
-  configuration, set the URL for all three compliance webhooks (customer data request, customer
-  data erasure and shop data erasure) to `https://<your domain>/api/shopify/webhooks`.
-  - Backcast checks each one's signature with the app's secret, and ignores one more than three
-    days old.
-  - It never loads a Shopify customer's details, so the two customer requests have nothing to
-    return or erase.
-  - When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
-    be erased. Backcast answers at once, then, in every workspace, deletes the Shopify logins
-    that store granted this app before it uninstalled, once Shopify refuses their tokens, and the connections they serve, with all
-    the data loaded from them. A connection made by pasting the store's own custom-app token
-    stays. Logins it can't judge stay too, with their connections, and the log reports them at
-    error level ("check this store's logins by hand"): one granted to a different Shopify app, one made after the uninstall, or one whose token
-    Shopify still accepts (the store is installed again) or didn't plainly refuse, such as a
-    closed store. A login saved before v0.5 doesn't record its app, and goes once Shopify refuses
-    its token, since the grant behind it is gone. A connection to the
-    store with no login is reported and kept too, and so is one another login also serves, with
-    its data, since that login still reaches the store. Remove one under the brand's **Connections** if
-    it should go. A request without Shopify's trigger time isn't acted on, and is logged at error
-    level.
+
+Before v0.5, Meta and Shopify apps and the developer token were set with `BACKCAST_META_APP_*`,
+`BACKCAST_SHOPIFY_CLIENT_*` and `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`. Those are no longer read: add
+them under **Apps** instead, and point your Shopify app's compliance webhooks at the address its
+card shows. Logins already made keep working.
+
+### Shopify's privacy webhooks
+
+Every Shopify app must answer them. Each Shopify app on the **Apps** page shows its own address,
+`https://<your domain>/api/shopify/webhooks/<workspace>/<app>`, to set in the app's configuration
+for all three compliance webhooks (customer data request, customer data erasure and shop data
+erasure). Add each Shopify app in one workspace only: Shopify calls one address per app, so a
+copy of the app in a second workspace would never hear about its stores.
+
+- Backcast checks each one's signature with the app's secret, and ignores one more than three
+  days old.
+- It never loads a Shopify customer's details, so the two customer requests have nothing to
+  return or erase.
+- When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
+  be erased. Backcast answers at once, then, in the workspace the app belongs to, deletes the
+  Shopify logins that store granted this app (by its client ID) before it uninstalled, once Shopify refuses their tokens, and the connections they serve, with all
+  the data loaded from them. A connection made by pasting the store's own custom-app token
+  stays. Logins it can't judge stay too, with their connections, and the log reports them at
+  error level ("check this store's logins by hand"): one granted to a different Shopify app, one made after the uninstall, or one whose token
+  Shopify still accepts (the store is installed again) or didn't plainly refuse, such as a
+  closed store. A login saved before v0.5 doesn't record its app, and goes once Shopify refuses
+  its token, since the grant behind it is gone. A connection to the
+  store with no login is reported and kept too, and so is one another login also serves, with
+  its data, since that login still reaches the store. Remove one under the brand's **Connections** if
+  it should go. A request without Shopify's trigger time isn't acted on, and is logged at error
+  level.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.

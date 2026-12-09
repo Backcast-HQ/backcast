@@ -7,10 +7,11 @@ import { getAuth } from "../../../../../lib/auth.ts";
 import { addLogin, ConnectError } from "../../../../../lib/connect.ts";
 import { connectDeps, ForbiddenError, logFailure } from "../../../../../lib/connect-server.ts";
 import { providerSetup } from "../../../../../lib/connectors.ts";
+import { getVault } from "../../../../../lib/db.ts";
+import { signInApp } from "../../../../../lib/sign-in-apps.ts";
 import {
   claimedNonce,
   exchangeCode,
-  oauthApp,
   OAUTH_PROVIDERS,
   shopifyCallbackValid,
   verifyState,
@@ -23,7 +24,7 @@ import {
   stateSecret,
   useNonce,
 } from "../../../../../lib/oauth-server.ts";
-import { requireWorkspace } from "../../../../../lib/workspace.ts";
+import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -65,17 +66,10 @@ export async function GET(
     url.searchParams.set("oauth", outcome);
     return done(url);
   };
-  const app = oauthApp(state.provider);
   const setup = providerSetup(state.provider);
   const code = query.get("code");
-  if (!app || !setup) return back("failed");
+  if (!setup) return back("failed");
   if (query.get("error") || !code) return back("denied");
-  if (
-    app.family === "shopify" &&
-    (!shopifyCallbackValid(query, app.clientSecret) || query.get("shop") !== state.shop)
-  ) {
-    return back("failed");
-  }
 
   let ctx: Awaited<ReturnType<typeof requireWorkspace>>;
   try {
@@ -84,6 +78,16 @@ export async function GET(
     // No longer a member (Next's 404 or sign-in redirect): leave, clearing the cookie.
     return done("/");
   }
+  // The same app the sign-in started with; gone if it was removed meanwhile.
+  const app = await inWorkspace(ctx, (tx) => signInApp(tx, getVault(), state.provider, state.app));
+  if (!app) return back("failed");
+  if (
+    app.family === "shopify" &&
+    (!shopifyCallbackValid(query, app.clientSecret) || query.get("shop") !== state.shop)
+  ) {
+    return back("failed");
+  }
+
   let loginId: string;
   try {
     const pasted = await exchangeCode(
@@ -92,12 +96,7 @@ export async function GET(
       app,
       code,
       redirectUri(family as OAuthFamily),
-      {
-        ...(state.shop ? { shop: state.shop } : {}),
-        ...(process.env.BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN
-          ? { developerToken: process.env.BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN.trim() }
-          : {}),
-      },
+      state.shop ? { shop: state.shop } : {},
     );
     loginId = await addLogin(
       connectDeps(ctx),

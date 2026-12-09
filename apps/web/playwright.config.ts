@@ -79,6 +79,9 @@ export default defineConfig({
               // Email goes to the catcher below, which keeps each message for the specs to read.
               BACKCAST_SMTP_URL: `smtp://e2e:e2e@127.0.0.1:${E2E_SMTP_PORT}`,
               BACKCAST_EMAIL_FROM: "Backcast <backcast@e2e.test>",
+              // A test-only master key, so the Apps specs can seal their fake secrets.
+              BACKCAST_MASTER_KEY:
+                process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
             },
           },
           {

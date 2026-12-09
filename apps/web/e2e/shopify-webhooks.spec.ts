@@ -1,11 +1,39 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
+import { addPlatformApp, STORAGE_STATE } from "./support.ts";
 
-// Shopify's privacy webhooks against the running app, signed with the fake Shopify app's secret
-// that CI sets (BACKCAST_SHOPIFY_CLIENT_SECRET). Erasing a store's data is covered by the database
-// tests; here the route checks the signature and answers each topic, with no session needed.
+// Shopify's privacy webhooks against the running app, signed with the secret of a fake Shopify app
+// this spec adds to the demo workspace, at the address the Apps page shows for it. Erasing a
+// store's data is covered by the database tests; here the route checks the signature and answers
+// each topic, with no session needed.
 const SECRET = "e2e-only-shopify-secret";
-const URL = "/api/shopify/webhooks";
+let URL = "";
+
+test.beforeAll(async ({ browser }, info) => {
+  const context = await browser.newContext({
+    ...(info.project.use.baseURL ? { baseURL: info.project.use.baseURL } : {}),
+    storageState: STORAGE_STATE,
+  });
+  try {
+    await makeDemoAdmin(context.request);
+    await deleteFixtureApps("webhooks", info.project.name);
+    const page = await context.newPage();
+    const card = await addPlatformApp(page, "Shopify app", {
+      label: `${fixtureAppPrefix("webhooks", info.project.name)} webhooks`,
+      clientId: `e2e-webhooks-${info.project.name}`,
+      secret: SECRET,
+    });
+    URL = new globalThis.URL((await card.locator("code").textContent()) ?? "").pathname;
+  } finally {
+    await context.close();
+  }
+});
+
+// eslint-disable-next-line no-empty-pattern
+test.afterAll(async ({}, info) => {
+  await deleteFixtureApps("webhooks", info.project.name);
+});
 
 const send = (request: APIRequestContext, topic: string, payload: object, secret = SECRET) => {
   const body = JSON.stringify(payload);
@@ -64,6 +92,20 @@ test("refuses a body far bigger than any privacy request, before checking it", a
     data: JSON.stringify({ padding: "x".repeat(200_000) }),
   });
   expect(res.status()).toBe(413);
+});
+
+test("knows no app at an address that names none", async ({ request }) => {
+  const res = await request.post(
+    "/api/shopify/webhooks/00000000-0000-4000-8000-000000000000/00000000-0000-4000-8000-000000000000",
+    {
+      headers: {
+        "x-shopify-topic": "shop/redact",
+        "x-shopify-hmac-sha256": createHmac("sha256", SECRET).update("{}").digest("base64"),
+      },
+      data: "{}",
+    },
+  );
+  expect(res.status()).toBe(404);
 });
 
 test("refuses an oversized body sent with no length, part way through reading it", async () => {

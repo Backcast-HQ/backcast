@@ -1,0 +1,106 @@
+// A workspace's own platform apps (migration 0022), through the RLS-scoped transaction. Run each
+// inside withWorkspace. Listing never reads the secret; only openPlatformApp does, for the server
+// to sign in with the app or check a webhook it signed.
+import { and, asc, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { platformApps, type PlatformAppKind } from "./schema/platform-apps.ts";
+import type { Vault } from "./secrets/vault.ts";
+import type { ScopedTx } from "./tenant.ts";
+
+// The vault binds each ciphertext to this, so a secret only opens for its own app.
+const context = (id: string) => `platform_app:${id}:secret`;
+
+export interface PlatformApp {
+  id: string;
+  kind: PlatformAppKind;
+  label: string;
+  /** Meta's app ID or Shopify's client ID; null for a Google Ads developer token. */
+  clientId: string | null;
+  createdAt: Date;
+}
+
+export interface NewPlatformApp {
+  kind: PlatformAppKind;
+  label: string;
+  clientId: string | null;
+  secret: string;
+  /** A member of the workspace. */
+  createdBy: string;
+}
+
+const columns = {
+  id: platformApps.id,
+  kind: platformApps.kind,
+  label: platformApps.label,
+  clientId: platformApps.clientId,
+  createdAt: platformApps.createdAt,
+};
+
+/** Adds an app. The same Meta or Shopify app twice in a workspace is refused, not duplicated. */
+export async function addPlatformApp(
+  tx: ScopedTx,
+  vault: Vault,
+  workspaceId: string,
+  app: NewPlatformApp,
+): Promise<{ ok: true; id: string } | { ok: false; reason: "duplicate" }> {
+  const id = randomUUID();
+  const sealed = await vault.encrypt(tx, app.secret, context(id));
+  const rows = await tx
+    .insert(platformApps)
+    .values({
+      workspaceId,
+      id,
+      kind: app.kind,
+      label: app.label,
+      clientId: app.clientId,
+      sealed,
+      createdBy: app.createdBy,
+    })
+    .onConflictDoNothing({
+      target: [platformApps.workspaceId, platformApps.kind, platformApps.clientId],
+    })
+    .returning({ id: platformApps.id });
+  if (rows.length === 0) return { ok: false, reason: "duplicate" };
+  return { ok: true, id };
+}
+
+/** The workspace's apps, oldest first, optionally of one kind. Never their secrets. */
+export async function listPlatformApps(
+  tx: ScopedTx,
+  kind?: PlatformAppKind,
+): Promise<PlatformApp[]> {
+  return tx
+    .select(columns)
+    .from(platformApps)
+    .where(kind ? eq(platformApps.kind, kind) : undefined)
+    .orderBy(asc(platformApps.createdAt), asc(platformApps.id));
+}
+
+/** One app with its secret opened, or null when the workspace has no such app of that kind. */
+export async function openPlatformApp(
+  tx: ScopedTx,
+  vault: Vault,
+  id: string,
+  kind: PlatformAppKind,
+): Promise<(PlatformApp & { secret: string }) | null> {
+  const [row] = await tx
+    .select({ ...columns, sealed: platformApps.sealed })
+    .from(platformApps)
+    .where(and(eq(platformApps.id, id), eq(platformApps.kind, kind)));
+  if (!row) return null;
+  const { sealed, ...app } = row;
+  const secret = (await vault.decrypt(tx, sealed, context(id))).reveal();
+  return { ...app, secret };
+}
+
+/**
+ * Removes an app. Logins made through it keep working: each holds its own copy of what it needs
+ * to refresh. Returns whether an app was removed.
+ */
+export async function removePlatformApp(tx: ScopedTx, id: string): Promise<boolean> {
+  const rows = await tx
+    .delete(platformApps)
+    .where(eq(platformApps.id, id))
+    .returning({ id: platformApps.id });
+  return rows.length > 0;
+}

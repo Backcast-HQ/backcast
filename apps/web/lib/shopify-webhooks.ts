@@ -105,3 +105,16 @@ export async function shopifyGrant(
     return "unknown";
   }
 }
+
+/**
+ * Where Shopify sends a workspace app's privacy webhooks. The path names the app, so the route
+ * knows which secret signed the request; what it erases is found by the app's client ID.
+ */
+export function shopifyWebhookUrl(
+  workspaceId: string,
+  appId: string,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const base = env.BACKCAST_BASE_URL ?? "http://localhost:3000";
+  return new URL(`/api/shopify/webhooks/${workspaceId}/${appId}`, base).toString();
+}

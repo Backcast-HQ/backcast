@@ -1,5 +1,6 @@
-// Signing in with Google, Meta or Shopify to add a login: the authorization code flow, with the
-// operator's own app credentials from the environment. Shown only for platforms whose app is set.
+// Signing in with Google, Meta or Shopify to add a login: the authorization code flow. Google's
+// OAuth client is the operator's, from the environment; Meta and Shopify apps and Google Ads
+// developer tokens are the workspace's own (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
 // client, and pairs with a one-time nonce in a cookie, so it works once, in the browser that
 // started it. Scopes are read-only.
@@ -13,6 +14,15 @@ export interface OAuthApp {
   clientId: string;
   clientSecret: string;
 }
+
+/** An app ready to sign in with: its credentials, the platform's scopes, and for Google Ads the developer token. */
+export type SignInApp = OAuthApp & {
+  family: OAuthFamily;
+  scopes: readonly string[];
+  /** The workspace app it came from; null for the operator's Google client. */
+  appId: string | null;
+  developerToken?: string;
+};
 
 interface ProviderOAuth {
   family: OAuthFamily;
@@ -41,28 +51,13 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
 };
 
-const ENV: Record<OAuthFamily, [string, string]> = {
-  google: ["BACKCAST_GOOGLE_CLIENT_ID", "BACKCAST_GOOGLE_CLIENT_SECRET"],
-  meta: ["BACKCAST_META_APP_ID", "BACKCAST_META_APP_SECRET"],
-  shopify: ["BACKCAST_SHOPIFY_CLIENT_ID", "BACKCAST_SHOPIFY_CLIENT_SECRET"],
-};
-
-/**
- * The operator's app for a provider, or null when it isn't set (or, for Google Ads, when there's
- * no developer token to make requests under), so the sign-in button isn't offered.
- */
-export function oauthApp(
-  provider: string,
+/** The operator's Google OAuth client, from the environment, or null when it isn't set. */
+export function googleClient(
   env: Record<string, string | undefined> = process.env,
-): (OAuthApp & { family: OAuthFamily; scopes: readonly string[] }) | null {
-  const spec = OAUTH_PROVIDERS[provider];
-  if (!spec) return null;
-  const [idVar, secretVar] = ENV[spec.family];
-  const clientId = env[idVar]?.trim();
-  const clientSecret = env[secretVar]?.trim();
-  if (!clientId || !clientSecret) return null;
-  if (provider === "google-ads" && !env.BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN?.trim()) return null;
-  return { clientId, clientSecret, ...spec };
+): OAuthApp | null {
+  const clientId = env.BACKCAST_GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.BACKCAST_GOOGLE_CLIENT_SECRET?.trim();
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
 export const STATE_TTL_SECONDS = 600;
@@ -77,6 +72,8 @@ export const oauthState = z.object({
   /** Unix seconds. */
   expires: z.number().int(),
   shop: z.string().optional(),
+  /** The workspace app signed in through; absent for the operator's Google client. */
+  app: z.uuid().optional(),
 });
 export type OAuthState = z.infer<typeof oauthState>;
 
@@ -166,7 +163,7 @@ export { SHOP_DOMAIN };
 /** Where to send the person to approve access. */
 export function authorizeUrl(
   provider: string,
-  app: OAuthApp & { family: OAuthFamily; scopes: readonly string[] },
+  app: Pick<SignInApp, "clientId" | "family" | "scopes">,
   redirectUri: string,
   state: string,
   shop?: string,
@@ -249,10 +246,10 @@ async function postForm(http: Http, url: string, body: Record<string, string>): 
 export async function exchangeCode(
   http: Http,
   provider: string,
-  app: OAuthApp & { family: OAuthFamily },
+  app: Pick<SignInApp, "clientId" | "clientSecret" | "family" | "developerToken">,
   code: string,
   redirectUri: string,
-  extra: { shop?: string; developerToken?: string },
+  extra: { shop?: string },
 ): Promise<Record<string, string>> {
   const app_ = { client_id: app.clientId, client_secret: app.clientSecret };
   if (app.family === "google") {
@@ -269,8 +266,8 @@ export async function exchangeCode(
       clientId: app.clientId,
       clientSecret: app.clientSecret,
       refreshToken: body.data.refresh_token,
-      ...(provider === "google-ads" && extra.developerToken
-        ? { developerToken: extra.developerToken }
+      ...(provider === "google-ads" && app.developerToken
+        ? { developerToken: app.developerToken }
         : {}),
     };
   }
