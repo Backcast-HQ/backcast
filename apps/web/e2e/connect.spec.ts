@@ -29,6 +29,29 @@ test("an admin opens the platform list from the Connections page", async ({ page
   await expect(page.getByRole("heading", { level: 1, name: "Connect Klaviyo" })).toBeVisible();
 });
 
+test("each platform shows its logo next to its name, or initials without one", async ({ page }) => {
+  await page.goto(`${CONNECTIONS}/new`);
+  const platforms = page.getByRole("list", { name: "Platforms" });
+  for (const [id, name] of [
+    ["shopify", "Shopify"],
+    ["google-ads", "Google Ads"],
+    ["meta-ads", "Meta Ads"],
+    ["ga4", "Google Analytics 4"],
+    ["gsc", "Google Search Console"],
+  ] as const) {
+    const row = platforms.getByRole("link", { name: new RegExp(`^${name}`) });
+    await expect(row.locator(`[data-platform-logo="${id}"] svg`)).toBeVisible();
+  }
+  // Klaviyo has no mark to use yet, so it keeps the neutral initials tile.
+  const klaviyo = platforms.getByRole("link", { name: /^Klaviyo/ });
+  await expect(klaviyo.locator("[data-platform-logo]")).toHaveCount(0);
+  await expect(klaviyo).toContainText("KL");
+  // The logo is decorative: the link's name is still the platform's name.
+  await page.goto(`${CONNECTIONS}/new?provider=shopify`);
+  const heading = page.getByRole("heading", { level: 1, name: "Connect Shopify" });
+  await expect(heading.locator('[data-platform-logo="shopify"]')).toBeVisible();
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`the platform list and a credentials form are accessible in ${theme} mode`, async ({
     page,

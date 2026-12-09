@@ -31,6 +31,15 @@ test("the workspace's menu links to its apps", async ({ page }, info) => {
   await nav.getByRole("link", { name: "Apps" }).click();
   await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
+  // Each platform's card carries its logo beside the heading, which keeps its name.
+  for (const [kind, name] of [
+    ["shopify", "Shopify"],
+    ["meta", "Meta"],
+    ["google-ads", "Google Ads"],
+  ] as const) {
+    const card = page.locator("section", { has: page.getByRole("heading", { name, exact: true }) });
+    await expect(card.locator(`[data-platform-logo="${kind}"] svg`)).toBeVisible();
+  }
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {

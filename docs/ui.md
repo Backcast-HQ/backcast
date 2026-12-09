@@ -233,6 +233,26 @@ The e2e spec makes the e2e user an admin of the demo workspace and adds two CSV 
 to change (`e2e/fixtures.ts`; CSV feeds no metric, so the Overview specs never see them), so it
 needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
 
+## Platform logos
+
+Wherever a platform is named next to a tile (the platform picker, each connection card, the
+connect and account picker headers, and the Apps sections), `PlatformLogo`
+(`components/platform-logo.tsx`) draws its mark. The marks are single-colour paths from
+[Simple Icons](https://simpleicons.org) (CC0-1.0), copied into `lib/platform-marks.ts` with their
+brand colour; `NOTICE` at the repo root credits them and says whose trademarks they are.
+
+- The tile is the initials tile's size and radius. A mark sits on a white tile with a border in
+  both themes, so no mark has to be recoloured or vanishes on the dark surface.
+- CSV gets the kit's neutral file icon on a sunken tile; it's a format, not a brand.
+- The Apps page's Google clients (`google` kind) get a neutral "G" initials tile, not Google's
+  "G" logo, which Google keeps for partners and its own sign-in button.
+- Any platform without a mark (Klaviyo, as Simple Icons has none, or an unknown id) keeps the
+  neutral initials tile.
+- The logo is always `aria-hidden`: the platform's name is shown next to it, so the name is the
+  accessible name. Never show a logo without its name.
+- To drop a mark (for example, if a platform declines its use), delete its entry in `MARKS`; the
+  tile falls back to initials.
+
 ## Apps
 
 `/w/<slug>/settings/apps`, under "Apps" in the workspace's menu, lists the workspace's own platform

@@ -9,6 +9,7 @@ import {
   type PickableAccount,
 } from "../../../../../../../../../components/account-picker.tsx";
 import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
+import { PlatformLogo } from "../../../../../../../../../components/platform-logo.tsx";
 import { failureMessage, loginAccounts } from "../../../../../../../../../lib/connect.ts";
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
@@ -67,7 +68,12 @@ export default async function PickAccountPage({
             {brand.name}: connections
           </Link>
         }
-        title={`Pick a ${setup.name} account`}
+        title={
+          <span className="flex items-center gap-3">
+            <PlatformLogo platform={setup.id} name={setup.name} size={36} />
+            <span className="min-w-0">Pick a {setup.name} account</span>
+          </span>
+        }
       />
       <Card className="flex max-w-xl flex-col gap-4">
         {error ? (
