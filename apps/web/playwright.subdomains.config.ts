@@ -1,0 +1,71 @@
+import { defineConfig, devices } from "@playwright/test";
+import { E2E_MAIL_DIR, E2E_NOW, E2E_SMTP_PORT } from "./e2e/support.ts";
+
+// Browser checks for workspace subdomains (BACKCAST_WORKSPACE_DOMAIN), against an app of their own:
+// the mode changes every address, so it can't share the main checks' server. The app needs a
+// database of its own too, empty at first: the spec signs up its first account.
+//
+// Workspaces live under backcast.test. Chromium maps every *.backcast.test name to this machine
+// (--host-resolver-rules below), so no DNS is involved; Node-side requests can't resolve those
+// names, so the spec drives everything through the browser. Point E2E_BASE_URL at a running app's
+// shared host (http://app.backcast.test:<port>), or let Playwright start `next dev` on 3418.
+const PORT = Number(process.env.E2E_SUBDOMAIN_PORT ?? 3418);
+export const E2E_DOMAIN = "backcast.test";
+const baseURL = process.env.E2E_BASE_URL ?? `http://app.${E2E_DOMAIN}:${PORT}`;
+const channel = process.env.E2E_CHANNEL ?? "chrome";
+const PHONE = { width: 375, height: 812 };
+const DESKTOP = { width: 1280, height: 900 };
+
+export default defineConfig({
+  testDir: "./e2e-subdomains",
+  fullyParallel: false,
+  workers: 1,
+  timeout: 120_000,
+  expect: { timeout: 20_000 },
+  reporter: "list",
+  forbidOnly: Boolean(process.env.CI),
+  use: {
+    baseURL,
+    channel,
+    contextOptions: { reducedMotion: "reduce" },
+    launchOptions: { args: [`--host-resolver-rules=MAP *.${E2E_DOMAIN} 127.0.0.1`] },
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [
+    { name: "subdomains-desktop", use: { ...devices["Desktop Chrome"], viewport: DESKTOP } },
+    {
+      name: "subdomains-phone",
+      dependencies: ["subdomains-desktop"],
+      use: { ...devices["Desktop Chrome"], viewport: PHONE },
+    },
+  ],
+  ...(process.env.E2E_BASE_URL
+    ? {}
+    : {
+        webServer: [
+          {
+            command: `pnpm dev --port ${PORT}`,
+            // Hosts outside the domain are served as the shared host, so Node can check this one.
+            url: `http://localhost:${PORT}/api/health`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 120_000,
+            env: {
+              BACKCAST_WORKSPACE_DOMAIN: E2E_DOMAIN,
+              BACKCAST_BASE_URL: baseURL,
+              BACKCAST_E2E_NOW: process.env.BACKCAST_E2E_NOW ?? E2E_NOW,
+              BACKCAST_SMTP_URL: `smtp://e2e:e2e@127.0.0.1:${E2E_SMTP_PORT}`,
+              BACKCAST_EMAIL_FROM: "Backcast <backcast@e2e.test>",
+              BACKCAST_MASTER_KEY:
+                process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
+            },
+          },
+          {
+            command: "node e2e/mail-catcher.mjs",
+            port: E2E_SMTP_PORT,
+            reuseExistingServer: !process.env.CI,
+            env: { E2E_MAIL_DIR, E2E_SMTP_PORT: String(E2E_SMTP_PORT) },
+          },
+        ],
+      }),
+});

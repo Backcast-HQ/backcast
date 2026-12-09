@@ -7,6 +7,7 @@ import { getAuth, serializeSignUp, signInProviders } from "../../lib/auth.ts";
 import { authErrorMessage, safeNext } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
 import { Throttle } from "../../lib/throttle.ts";
+import { sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password";
 
@@ -119,9 +120,15 @@ export async function signOut(): Promise<void> {
   } catch {
     // A broken or expired session is when people press this most: clear the cookies anyway.
     const jar = await cookies();
-    for (const name of SESSION_COOKIES) if (jar.has(name)) jar.delete(name);
+    // With workspace subdomains the session cookie is on the parent domain, so it's deleted there.
+    const domain = workspaceDomain()?.domain;
+    for (const name of SESSION_COOKIES) {
+      if (!jar.has(name)) continue;
+      if (domain) jar.delete({ name, domain, path: "/" });
+      else jar.delete(name);
+    }
   }
-  redirect("/sign-in");
+  redirect(sharedUrl("/sign-in"));
 }
 
 /**

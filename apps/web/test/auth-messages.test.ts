@@ -55,6 +55,32 @@ describe("safeNext", () => {
       expect(safeNext(next)).toBe("/");
     }
   });
+
+  it("keeps a page on a workspace's host, with workspace subdomains only", () => {
+    const on = {
+      BACKCAST_BASE_URL: "https://app.example.com",
+      BACKCAST_WORKSPACE_DOMAIN: "example.com",
+    };
+    const off = { BACKCAST_BASE_URL: "https://app.example.com" };
+    expect(safeNext("https://acme.example.com/b/1?x=1", on)).toBe(
+      "https://acme.example.com/b/1?x=1",
+    );
+    expect(safeNext("https://app.example.com/?all", on)).toBe("https://app.example.com/?all");
+    expect(safeNext("https://acme.example.com/b/1", off)).toBe("/");
+    expect(safeNext("/w/demo", on)).toBe("/w/demo");
+    for (const next of [
+      "https://evil.example/",
+      "https://acme.example.com.evil.example/",
+      "http://acme.example.com/",
+      "https://a.b.example.com/",
+      "https://user:pw@acme.example.com/",
+      "https://acme.example.com/\nx",
+      "https://acme.example.com/\\x",
+      "javascript:alert(1)",
+    ]) {
+      expect(safeNext(next, on), next).toBe("/");
+    }
+  });
 });
 
 describe("signInUrl", () => {

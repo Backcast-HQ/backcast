@@ -124,6 +124,75 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  e2e-subdomains:
+    name: Browser checks, workspace subdomains (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: backcast
+          POSTGRES_PASSWORD: backcast
+          POSTGRES_DB: backcast_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U backcast"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Test-only values for a database that lives as long as this job. Never real secrets. The app
+    # runs with BACKCAST_WORKSPACE_DOMAIN (set in playwright.subdomains.config.ts), on an empty
+    # database, so the spec signs up its first account.
+    env:
+      DATABASE_ADMIN_URL: postgres://backcast:backcast@localhost:5432/backcast_e2e
+      BACKCAST_APP_DB_PASSWORD: e2e-only-app-password
+      BACKCAST_SYSTEM_DB_PASSWORD: e2e-only-system-password
+      DATABASE_URL: postgres://backcast_app:e2e-only-app-password@localhost:5432/backcast_e2e
+      DATABASE_SYSTEM_URL: postgres://backcast_system:e2e-only-system-password@localhost:5432/backcast_e2e
+      BACKCAST_AUTH_SECRET: e2e-only-auth-secret-not-a-real-one-0123456789
+      BACKCAST_GOOGLE_CLIENT_ID: e2e-only-google-client
+      BACKCAST_GOOGLE_CLIENT_SECRET: e2e-only-google-secret
+      BACKCAST_GOOGLE_SIGN_IN: "on"
+      E2E_CHANNEL: chromium
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @backcast/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter @backcast/web exec playwright install-deps chromium
+      - name: Migrate
+        run: pnpm --filter @backcast/db migrate up
+      - name: Browser checks
+        run: pnpm --filter @backcast/web e2e:subdomains
+      - name: Upload traces and screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results-subdomains
+          path: apps/web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   docker:
     name: Docker image and compose smoke test
     runs-on: ubuntu-latest

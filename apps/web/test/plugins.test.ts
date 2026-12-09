@@ -40,6 +40,7 @@ const ENV = {
 };
 
 beforeEach(() => {
+  vi.unstubAllEnvs();
   vi.resetModules();
   registered.length = 0;
   vaults.length = 0;
@@ -109,5 +110,23 @@ describe("with a plugin", () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     const { register } = await import("../instrumentation.ts");
     await expect(register()).rejects.toThrow(/"one" and "two" both set the host service/);
+  });
+});
+
+describe("with workspace subdomains", () => {
+  it("shares the session cookie across the domain and trusts its workspace hosts", async () => {
+    vi.stubEnv("BACKCAST_BASE_URL", "https://app.example.com");
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+    const { getAuth } = await import("../lib/auth.ts");
+    getAuth();
+    expect(authConfigs[0]?.cookieDomain).toBe("example.com");
+    expect(authConfigs[0]?.trustedOrigins).toEqual(["https://*.example.com"]);
+  });
+
+  it("keeps the cookie on the one host without them", async () => {
+    const { getAuth } = await import("../lib/auth.ts");
+    getAuth();
+    expect(authConfigs[0]).not.toHaveProperty("cookieDomain");
+    expect(authConfigs[0]).not.toHaveProperty("trustedOrigins");
   });
 });

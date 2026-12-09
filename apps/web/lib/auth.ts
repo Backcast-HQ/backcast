@@ -1,6 +1,7 @@
 import { createAuth, type Auth } from "@backcast/auth";
 import { nextCookies } from "better-auth/next-js";
 import { hostServices } from "./plugins.ts";
+import { workspaceDomain } from "./workspace-hosts.ts";
 
 let instance: ReturnType<typeof createAuth> | undefined;
 
@@ -21,10 +22,29 @@ function created(): ReturnType<typeof createAuth> {
     baseURL,
     ...(allowSignUp ? { allowSignUp } : {}),
     ...(allowSocialSignUp ? { allowSocialSignUp } : {}),
+    ...sharedSession(),
     socialProviders: socialProviders(),
     plugins: [nextCookies()],
   });
   return instance;
+}
+
+/**
+ * With workspace subdomains, one sign-in on the shared host covers every workspace's host: the
+ * session cookie is set on the parent domain, and workspace origins are trusted as places to
+ * return to. Every subdomain is this app's own, and no customer-written HTML or script is served
+ * from any of them, so sharing the cookie hands it to nothing else. Membership is still checked
+ * on every request (requireWorkspace). A workspace on a domain of its own can't share this cookie
+ * and would need a sign-in handoff from the shared host instead; nothing here rules that out.
+ */
+function sharedSession(): { cookieDomain?: string; trustedOrigins?: string[] } {
+  const config = workspaceDomain();
+  if (!config) return {};
+  const port = config.shared.port ? `:${config.shared.port}` : "";
+  return {
+    cookieDomain: config.domain,
+    trustedOrigins: [`${config.shared.protocol}//*.${config.domain}${port}`],
+  };
 }
 
 /** The auth server, created on first use so that `next build` needs no secrets. */

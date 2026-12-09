@@ -40,3 +40,22 @@ else, such as customer-written pages, from them.
 - Someone signed out who opens a workspace's host goes to sign-in on the shared host, whether or not
   that workspace exists; signed in, a workspace they don't belong to is a 404, the same as one that
   doesn't exist.
+
+## One sign-in for every workspace
+
+People sign in on the shared host, and stay signed in on every workspace's host: the session cookie
+is set on the parent domain (`example.com`), and workspace hosts are trusted as places to return to
+after sign-in. That's safe only because every subdomain is served by Backcast itself.
+
+- Signing in from a workspace's page returns there afterwards, on the workspace's host.
+- Signing out on any host signs out everywhere.
+- A session never opens a workspace on its own: membership is checked on every request, so someone
+  signed in who isn't a member gets a 404 on that workspace's host.
+
+A workspace on a domain of its own (rather than a subdomain) couldn't share this cookie, and would
+need a sign-in handoff from the shared host. That isn't built.
+
+## Behind a reverse proxy
+
+Pass the original `Host` header through to the web app (Caddy and most proxies do by default): it's
+how Backcast tells the shared host from a workspace's.

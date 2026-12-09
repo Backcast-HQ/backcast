@@ -5,6 +5,7 @@ import { cache } from "react";
 import { getAuth } from "./auth.ts";
 import { signInUrl } from "./auth-messages.ts";
 import { PATH_HEADER } from "./path-header.ts";
+import { sharedUrl } from "./workspace-hosts.ts";
 
 export interface SignedInUser {
   id: string;
@@ -31,6 +32,7 @@ export const currentUser = cache(async (): Promise<SignedInUser | null> => {
  */
 export async function requireUser(next?: string): Promise<SignedInUser> {
   const user = await currentUser();
-  if (!user) redirect(signInUrl(next ?? (await headers()).get(PATH_HEADER) ?? "/"));
+  // Sign-in is on the shared host, which with workspace subdomains isn't this one.
+  if (!user) redirect(sharedUrl(signInUrl(next ?? (await headers()).get(PATH_HEADER) ?? "/")));
   return user;
 }

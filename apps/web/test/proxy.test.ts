@@ -78,6 +78,8 @@ describe("with workspace subdomains", () => {
     const res = proxy(request(`${ACME}/b/1`));
     expect(new URL(location(res) ?? "").origin).toBe(SHARED);
     expect(new URL(location(res) ?? "").pathname).toBe("/sign-in");
+    // And back to the page asked for, on the workspace's host, after.
+    expect(new URL(location(res) ?? "").searchParams.get("next")).toBe(`${ACME}/b/1`);
   });
 
   it("lets a signed-out server action through, for its own check to answer", () => {
