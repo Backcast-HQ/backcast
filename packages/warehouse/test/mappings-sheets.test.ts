@@ -45,7 +45,7 @@ describe("customMetricSlug", () => {
     // Cut by characters, never inside one.
     const astral = mappings.customMetricSlug("𠀀".repeat(70));
     expect(Array.from(astral)).toHaveLength(64);
-    expect(astral.isWellFormed()).toBe(true);
+    expect(astral).not.toMatch(/[\uD800-\uDFFF]/u);
   });
 
   it("makes keys the query API accepts", () => {
