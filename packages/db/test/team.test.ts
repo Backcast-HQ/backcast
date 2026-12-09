@@ -6,6 +6,7 @@ import {
   AlreadyMemberError,
   connect,
   createInvitation,
+  invitationsSince,
   LastOwnerError,
   listInvitations,
   listMembers,
@@ -126,6 +127,11 @@ describe.runIf(adminUrl)("team", () => {
     expect(await system.invitationByToken(first.token)).toMatchObject({ state: "revoked" });
     // Workspace B sees none of A's invitations.
     expect(await conn.tenant.withWorkspace(B, (tx) => listInvitations(tx))).toEqual([]);
+    // Both count toward A's recent invitations, revoked one included; none toward B's.
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(2);
+    expect(await inA((tx) => invitationsSince(tx, new Date(Date.now() + 60_000)))).toBe(0);
+    expect(await conn.tenant.withWorkspace(B, (tx) => invitationsSince(tx, hourAgo))).toBe(0);
     expect(await inA((tx) => revokeInvitation(tx, second.id))).toBe(true);
     expect(await inA((tx) => revokeInvitation(tx, second.id))).toBe(false);
   });

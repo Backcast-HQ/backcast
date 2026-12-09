@@ -5,6 +5,7 @@ import {
   AlreadyMemberError,
   createInvitation,
   INVITATION_DAYS,
+  invitationsSince,
   LastOwnerError,
   memberRole,
   MEMBERSHIP_ROLES,
@@ -27,13 +28,22 @@ import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.t
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
 
+/**
+ * Invitation emails a workspace may send in an hour. Past it, invitations still work, with the
+ * link to send yourself: so no one can use a workspace to send mail in bulk from this install.
+ */
+const EMAILED_INVITATIONS_PER_HOUR = 20;
+
 export interface InviteState {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
   link?: string;
   /** Who it's for, to say which invitation the link is. */
   invited?: string;
-  /** "sent": emailed to them. "failed": email is set up but sending failed. Unset: no email. */
-  emailed?: "sent" | "failed";
+  /**
+   * "sent": emailed to them. "failed": email is set up but sending failed. "limited": the
+   * workspace sent its hourly share of invitation emails. Unset: no email.
+   */
+  emailed?: "sent" | "failed" | "limited";
   error?: string;
   field?: "email" | "role";
   /** What was typed and picked, kept after an error. */
@@ -67,6 +77,8 @@ export async function inviteMember(
     const parsed = parseInvite(typed, role);
     if (!parsed.ok) return parsed;
     try {
+      // Counted before this one, so the cap is how many emails an hour, not one fewer.
+      const recent = emails ? await invitationsSince(tx, new Date(Date.now() - 3_600_000)) : 0;
       const made = await createInvitation(tx, {
         workspaceId: ctx.workspace.id,
         invitedBy: ctx.user.id,
@@ -77,6 +89,7 @@ export async function inviteMember(
         token: made.token,
         email: parsed.data.email,
         role: parsed.data.role,
+        limited: recent >= EMAILED_INVITATIONS_PER_HOUR,
       };
     } catch (error) {
       if (error instanceof AlreadyMemberError) {
@@ -94,6 +107,7 @@ export async function inviteMember(
   const base = process.env.BACKCAST_BASE_URL ?? "";
   const link = invitationLink(base, result.token);
   if (!emails) return { link, invited: result.email };
+  if (result.limited) return { link, invited: result.email, emailed: "limited" };
   try {
     await sendEmail(
       invitationEmail({

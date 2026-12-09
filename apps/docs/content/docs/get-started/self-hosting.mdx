@@ -87,8 +87,9 @@ Amazon SES, Postmark, SendGrid, Resend, Microsoft 365, Google Workspace or your 
 values:
 
 - `BACKCAST_SMTP_URL`: the service's SMTP server, with its username and password, such as
-  `smtp://username:password@smtp.example.com:587`. Use `smtp://` for port 587 (STARTTLS) and
-  `smtps://` for port 465 (TLS). URL-encode any special character in the username or password:
+  `smtp://username:password@smtp.example.com:587`. Use `smtp://` for port 587 (STARTTLS, which
+  Backcast requires before it logs in, except to a server on the same machine) and `smtps://` for
+  port 465 (TLS). URL-encode any special character in the username or password:
   `@` is `%40`, `:` is `%3A`, `/` is `%2F`.
 - `BACKCAST_EMAIL_FROM`: the sender, such as `Backcast <backcast@example.com>`. Use an address on a
   domain you've verified with the service, or it may refuse the message or land it in spam.
@@ -105,7 +106,8 @@ Some examples of the URL:
 
 For Amazon SES, use the SMTP credentials SES creates, not your AWS access key.
 
-With email set up, inviting someone emails them the link. The link is still shown once on the
+With email set up, inviting someone emails them the link, up to 20 invitation emails per
+workspace an hour; past that, the link is shown for you to send. The link is still shown once on the
 Members page, so you can send it yourself if the email doesn't arrive. Without email, Backcast
 shows the link for you to send.
 

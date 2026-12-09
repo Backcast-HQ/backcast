@@ -39,6 +39,12 @@ const escape = (s: string) =>
   );
 
 /** The email that carries an invitation's link. Names come from people, so the HTML escapes them. */
+/** One line of at most `max` characters, cut with an ellipsis. */
+function clip(value: string, max = 60): string {
+  const line = value.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+
 export function invitationEmail(input: {
   to: string;
   workspace: string;
@@ -47,6 +53,8 @@ export function invitationEmail(input: {
   link: string;
   days: number;
 }): EmailMessage {
+  // Names come from people: kept to one short line, so they can't carry a message of their own.
+  input = { ...input, workspace: clip(input.workspace), inviter: clip(input.inviter) };
   const role = input.role === "admin" ? "an admin" : "a member";
   const subject = `${input.inviter} invited you to ${input.workspace} on Backcast`;
   const text = [

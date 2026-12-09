@@ -83,7 +83,7 @@ function NewLink({
 }: {
   link: string;
   email: string;
-  emailed?: "sent" | "failed";
+  emailed?: "sent" | "failed" | "limited";
 }) {
   const [copied, setCopied] = useState(false);
   const [done, setDone] = useState(false);
@@ -110,6 +110,12 @@ function NewLink({
         <p className="text-sm font-medium">
           The email didn&apos;t send. Check the server&apos;s email settings, and send this link
           yourself for now.
+        </p>
+      ) : null}
+      {emailed === "limited" ? (
+        <p className="text-sm font-medium">
+          This workspace has sent its 20 invitation emails for the hour, so this one wasn&apos;t
+          emailed. Send them this link yourself.
         </p>
       ) : null}
       <p className="text-sm">

@@ -62,6 +62,13 @@ describe("invitationEmail", () => {
     expect(invitationEmail({ ...base, role: "admin" }).text).toContain("as an admin");
   });
 
+  it("keeps names to one short line", () => {
+    const m = invitationEmail({ ...base, workspace: `North\n\nURGENT: ${"x".repeat(200)}` });
+    expect(m.subject).not.toContain("\n");
+    expect(m.subject.length).toBeLessThan(110);
+    expect(m.subject).toContain("…");
+  });
+
   it("escapes names in the HTML", () => {
     const m = invitationEmail({
       ...base,

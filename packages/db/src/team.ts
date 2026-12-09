@@ -2,7 +2,7 @@
 // inside the workspace (withMember), under RLS; the caller decides which roles may call it.
 // Accepting an invitation happens before the person is a member, so it's in system.ts.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { memberships, users, type MembershipRole } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
@@ -160,6 +160,15 @@ export async function createInvitation(
     expiresAt,
   });
   return { id, token, expiresAt };
+}
+
+/** How many invitations the workspace has made since `since`, revoked ones included. */
+export async function invitationsSince(tx: ScopedTx, since: Date): Promise<number> {
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(invitations)
+    .where(gte(invitations.createdAt, since));
+  return row?.n ?? 0;
 }
 
 /** Invitations not yet accepted or revoked, newest first. Expired ones are marked. */

@@ -36,6 +36,12 @@ export function canSendEmail(): boolean {
   return settings() !== null;
 }
 
+/** Whether the SMTP server is on this machine, where there's no network to protect. */
+function loopback(url: string): boolean {
+  const host = new URL(url).hostname;
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+}
+
 /** Short limits, so an unreachable server fails a request in seconds, not minutes. */
 const TIMEOUTS = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
 
@@ -49,7 +55,13 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
   if (transport?.url !== current.url) {
     transport = {
       url: current.url,
-      mailer: nodemailer.createTransport({ url: current.url, ...TIMEOUTS }),
+      mailer: nodemailer.createTransport({
+        url: current.url,
+        ...TIMEOUTS,
+        // smtp:// must upgrade with STARTTLS before logging in, so a stripped offer fails instead
+        // of sending the password in the clear. A relay on this machine may skip it.
+        requireTLS: new URL(current.url).protocol === "smtp:" && !loopback(current.url),
+      }),
     };
   }
   await transport.mailer.sendMail({ from: current.from, ...message });
