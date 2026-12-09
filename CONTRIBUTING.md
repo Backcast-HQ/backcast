@@ -75,7 +75,8 @@ the pull request with exactly this text:
 I have read the Backcast CLA and I hereby sign it
 ```
 
-The check records your GitHub username and the time, then passes. You only sign once. Your
+The check records your GitHub username and the time, then re-runs. If it stays red, push a commit
+or comment `recheck`. You only sign once. Your
 commits need to be linked to your GitHub account (commit with an email that's on your account) for
 the check to recognise you. If you contribute as part of your job, your employer may need to sign
 the [Entity CLA](CLA/entity-cla.md): ask a maintainer on your pull request.

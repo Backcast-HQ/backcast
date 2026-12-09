@@ -20,6 +20,15 @@ request. It lists the GitHub accounts that wrote the pull request's commits, ski
 who hasn't signed to post the signing phrase. When they do, it records the signature and re-runs
 the check.
 
+Two limits of the action to know before making the check required:
+
+- It finds the run to re-run by the pull request's branch name, so if two open pull requests come
+  from branches with the same name (say, two forks' `main`), signing may re-run the other one. The
+  contributor can push a commit, or a maintainer can re-run the check, to turn it green.
+- It matches the allowlist against each commit's GitHub login, or the git author name when the
+  commit email isn't linked to an account. A commit can claim an allowlisted name, so check the
+  commit authors on outside pull requests when reviewing.
+
 Signatures are stored in a JSON file in a separate private repository, `Backcast-HQ/cla-signatures`,
 not in this repository. That keeps this repository's branch and tag rulesets intact with no bypass,
 and the workflow's own `GITHUB_TOKEN` only needs to comment on pull requests and re-run the check.

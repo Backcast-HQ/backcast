@@ -20,21 +20,21 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: cla-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: false
+# No concurrency group: GitHub keeps only one pending run per group and cancels the rest, which
+# could leave a pull request's check cancelled, and a cancelled check isn't re-run on signing.
 
 jobs:
   cla:
     name: CLA signed
     # Pull request events, except closing without merging. Comments only on pull requests, and only
-    # the signing phrase or "recheck".
+    # ones mentioning the signing phrase or "recheck" (contains, so stray whitespace still counts;
+    # the action itself matches the trimmed phrase exactly).
     if: >-
       (github.event_name == 'pull_request_target' &&
         (github.event.action != 'closed' || github.event.pull_request.merged)) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-        (github.event.comment.body == 'recheck' ||
-          github.event.comment.body == 'I have read the Backcast CLA and I hereby sign it'))
+        (contains(github.event.comment.body, 'recheck') ||
+          contains(github.event.comment.body, 'I have read the Backcast CLA and I hereby sign it')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
