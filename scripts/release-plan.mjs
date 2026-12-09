@@ -5,7 +5,9 @@ import { execFileSync } from "node:child_process";
 
 export const VERSION_FILE = "apps/web/package.json";
 
-const git = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+// stderr ignored: a commit where the file is missing is expected, and caught.
+const git = (cwd, args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 
