@@ -2,11 +2,36 @@
 
 # Backcast
 
-Open source marketing data for Shopify brands and the agencies that serve them. Backcast pulls data
-from the store and every marketing channel, measures each brand against targets, and helps build
-reports.
+Open source marketing reporting for brands and the teams behind them: in-house marketing teams and
+the agencies that serve them. Backcast pulls data from the store, the site and every marketing
+channel into your own Postgres, measures each brand against its targets, and builds the monthly
+report.
 
-Early development. Nothing here is ready to run in production yet.
+![A brand's monthly report](docs/screenshots/report-print-desktop.png)
+
+**Public beta.** Expect changes before 1.0: the `/v1` API only gets additive changes from here,
+but the app and its settings will keep moving.
+
+## What it does
+
+- **Every channel in one place.** Shopify, Google Ads, Meta Ads, Google Analytics 4, Search
+  Console, Klaviyo, Google Sheets and CSV, synced into a warehouse in your Postgres, daily and
+  restated as platforms revise their numbers.
+- **Numbers you can defend.** Each metric is defined once and every view reads it the same way.
+  Rates are ratios of sums, currencies are converted at each day's rate, days are counted in the
+  brand's own time zone, and a day with no data is never shown as zero.
+- **Stores and lead generation.** Each brand is an online store, a lead generation business or
+  both, and its Overview starts from the metrics that fit. You choose which Google Analytics key
+  events count as a lead.
+- **Engagements and targets.** Group campaigns into efforts and engagements, set monthly,
+  quarterly or whole-run targets, and see whether each is on track, met or missed. Targets are
+  internal or shared, and shared reports never show internal ones.
+- **Monthly reports.** A report for any finished month, against the month before and the year
+  before, ready to print or save as a PDF.
+- **An API.** Query any metric for any brand with a scoped key, from Looker Studio, a spreadsheet
+  or your own code.
+
+Documentation: [docs.backcasthq.com](https://docs.backcasthq.com).
 
 ## Develop
 

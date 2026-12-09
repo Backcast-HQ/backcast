@@ -89,7 +89,7 @@ EJ runs several agents in parallel. To keep that safe:
 
 ## Never
 
-- Client names, client data, tokens or credentials in code, commits, PRs, issues or fixtures. Secret scanning and push protection are off while the repos are private (they're paid add-ons until then), so check every diff yourself.
+- Client names, client data, tokens or credentials in code, commits, PRs, issues or fixtures. This repo is public, with secret scanning and push protection on; private repos don't have them, so check every diff yourself anyway.
 - PRO code or agency-specific integrations (time tracking, accounting, CRM, billing) in this repo.
 - Skipping or disabling a test to get CI green.
 - Force pushes to main or tags made by hand.
