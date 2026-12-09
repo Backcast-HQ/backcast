@@ -161,6 +161,59 @@ describe("workspace addresses", () => {
     expect(await workspaceSlugAllowed("acme")).toEqual({ ok: true });
   });
 
+  it("keeps the names mail, DNS and browsers look up, before asking a host's policy", async () => {
+    vi.stubEnv("BACKCAST_BASE_URL", "https://app.example.com");
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+    const asked: string[] = [];
+    registered.push(
+      definePlugin({
+        name: "policy",
+        services: {
+          slugPolicy: (slug) => {
+            asked.push(slug);
+            return { ok: true };
+          },
+        },
+      }),
+    );
+    const { workspaceSlugAllowed } = await import("../lib/plugins.ts");
+    const { RESERVED_WORKSPACE_LABELS } = await import("../lib/workspace-hosts.ts");
+    expect([...RESERVED_WORKSPACE_LABELS].sort()).toEqual(
+      [
+        "autoconfig",
+        "autodiscover",
+        "imap",
+        "localhost",
+        "mail",
+        "mx",
+        "ns1",
+        "ns2",
+        "pop",
+        "smtp",
+        "wpad",
+        "www",
+      ].sort(),
+    );
+    for (const slug of RESERVED_WORKSPACE_LABELS) {
+      expect(await workspaceSlugAllowed(slug)).toEqual({
+        ok: false,
+        reason: "That address is reserved for email and web services. Try another.",
+      });
+    }
+    expect(asked).toEqual([]);
+    expect(await workspaceSlugAllowed("acme")).toEqual({ ok: true });
+    expect(asked).toEqual(["acme"]);
+  });
+
+  it("leaves those names alone with workspace subdomains off", async () => {
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "");
+    const { workspaceSlugAllowed } = await import("../lib/plugins.ts");
+    const { RESERVED_WORKSPACE_LABELS } = await import("../lib/workspace-hosts.ts");
+    for (const slug of RESERVED_WORKSPACE_LABELS) {
+      expect(await workspaceSlugAllowed(slug)).toEqual({ ok: true });
+    }
+  });
+
   it("asks a host's slug policy, and fails closed when it throws", async () => {
     registered.push(
       definePlugin({

@@ -416,3 +416,22 @@ test("the shared host's address can't be taken by a workspace", async ({ page, b
   await expect(page.locator("#form-error")).toContainText("kept for signing in");
   await expect(page).toHaveURL(`${shared}/workspaces/new`);
 });
+
+test("names mail, DNS and browsers look up can't be taken by a workspace", async ({
+  page,
+  baseURL,
+}, info) => {
+  const { shared } = hosts(baseURL);
+  await signUpOrIn(page);
+  await page.goto("/workspaces/new");
+  await page.getByLabel("Workspace name").fill("World Wide Web");
+  await page.getByLabel("Address").fill("www");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.locator("#form-error")).toContainText(
+    "That address is reserved for email and web services. Try another.",
+  );
+  await expect(page).toHaveURL(`${shared}/workspaces/new`);
+  await expect(page.getByLabel("Address")).toHaveValue("www");
+  await expectAccessible(page);
+  await screenshot(page, info, "subdomains-reserved-address");
+});
