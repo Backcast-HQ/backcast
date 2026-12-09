@@ -40,6 +40,7 @@ const ENV = {
 };
 
 beforeEach(() => {
+  vi.unstubAllEnvs();
   vi.resetModules();
   registered.length = 0;
   vaults.length = 0;
@@ -107,7 +108,39 @@ describe("with a plugin", () => {
       definePlugin({ name: "two", services: { masterKeyring: () => keyring } }),
     );
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
-    const { register } = await import("../instrumentation.ts");
-    await expect(register()).rejects.toThrow(/"one" and "two" both set the host service/);
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { register } = await import("../instrumentation.ts");
+      await register();
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringMatching(/"one" and "two" both set the host service/),
+      );
+      expect(exit).toHaveBeenCalledWith(1);
+    } finally {
+      exit.mockRestore();
+      logged.mockRestore();
+    }
+  });
+});
+
+describe("with workspace subdomains", () => {
+  it("shares the session cookie across the domain and trusts its workspace hosts", async () => {
+    vi.stubEnv("BACKCAST_BASE_URL", "https://app.example.com");
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+    const { getAuth } = await import("../lib/auth.ts");
+    getAuth();
+    expect(authConfigs[0]?.cookieDomain).toBe("example.com");
+    // Under a name of its own, so a host-only cookie from before is ignored, not looped on.
+    expect(authConfigs[0]?.cookiePrefix).toBe("backcast-shared");
+    expect(authConfigs[0]?.trustedOrigins).toEqual(["https://*.example.com"]);
+  });
+
+  it("keeps the cookie on the one host without them", async () => {
+    const { getAuth } = await import("../lib/auth.ts");
+    getAuth();
+    expect(authConfigs[0]).not.toHaveProperty("cookieDomain");
+    expect(authConfigs[0]).not.toHaveProperty("cookiePrefix");
+    expect(authConfigs[0]).not.toHaveProperty("trustedOrigins");
   });
 });

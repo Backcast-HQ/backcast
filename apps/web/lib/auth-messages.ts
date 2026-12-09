@@ -1,5 +1,6 @@
 // What the sign-in and sign-up forms say when Better Auth refuses. Plain and calm (kit voice): say
 // what happened and what to do, never echo the server's own wording.
+import { isOwnOrigin, workspaceDomain } from "./workspace-hosts.ts";
 
 export type AuthForm = "sign-in" | "sign-up";
 
@@ -39,16 +40,27 @@ function describe(error: unknown): { status?: string; code?: string } {
 
 /**
  * Where to go after signing in: the page that sent the person here, if it's a path on this site.
- * Anything else (another origin, `//host`, a backslash trick) goes home.
+ * With workspace subdomains, also a full address on one of this install's hosts (a workspace's
+ * page, which is on another host than sign-in). Anything else (another origin, `//host`, a
+ * backslash trick) goes home.
  */
-export function safeNext(next: unknown): string {
+export function safeNext(
+  next: unknown,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
   if (typeof next !== "string") return "/";
-  if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
-  // Control characters (a newline, say) have no place in a path.
+  // Control characters (a newline, say) have no place in a path or an address.
   for (const char of next) {
     const code = char.charCodeAt(0);
     if (code < 0x20 || code === 0x7f) return "/";
   }
+  if (next.includes("\\")) return "/";
+  const config = /^https?:\/\//i.test(next) ? workspaceDomain(env) : null;
+  if (config) {
+    const url = URL.parse(next);
+    return url && isOwnOrigin(config, url) ? url.toString() : "/";
+  }
+  if (!next.startsWith("/") || next.startsWith("//")) return "/";
   return next;
 }
 

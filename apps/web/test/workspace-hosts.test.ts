@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkServerHostname,
   classifyHost,
   isOwnOrigin,
   sharedUrl,
@@ -137,5 +138,29 @@ describe("isOwnOrigin", () => {
     ]) {
       expect(isOwnOrigin(config, new URL(url)), url).toBe(false);
     }
+  });
+});
+
+describe("checkServerHostname", () => {
+  const PROD = { ...ON, NODE_ENV: "production" };
+
+  it("refuses a built server bound to a loopback name with the mode on", () => {
+    for (const HOSTNAME of ["127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "127.1.2.3"]) {
+      expect(() => checkServerHostname({ ...PROD, HOSTNAME }), HOSTNAME).toThrow(
+        /HOSTNAME=0\.0\.0\.0/,
+      );
+    }
+  });
+
+  it("allows every other case", () => {
+    expect(() => checkServerHostname({ ...PROD, HOSTNAME: "0.0.0.0" })).not.toThrow();
+    // Next calls the server "localhost" on both sides then, so nothing loops.
+    expect(() => checkServerHostname({ ...PROD, HOSTNAME: "localhost" })).not.toThrow();
+    expect(() => checkServerHostname({ ...PROD, HOSTNAME: "::" })).not.toThrow();
+    expect(() => checkServerHostname({ ...PROD })).not.toThrow();
+    expect(() => checkServerHostname({ ...ON, HOSTNAME: "localhost" })).not.toThrow();
+    expect(() =>
+      checkServerHostname({ ...OFF, NODE_ENV: "production", HOSTNAME: "127.0.0.1" }),
+    ).not.toThrow();
   });
 });

@@ -332,6 +332,90 @@ describe.runIf(adminUrl)("auth", () => {
     });
   });
 
+  describe("one sign-in across workspace subdomains", () => {
+    // The shared host signs in; each workspace has its own subdomain under the same domain.
+    const SHARED = "http://app.backcast.test:3461";
+    const ACME = "http://acme.backcast.test:3461";
+    let shared: ReturnType<typeof createAuth>;
+    beforeAll(() => {
+      shared = createAuth({
+        systemDatabaseUrl: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD),
+        secret: randomBytes(32).toString("hex"),
+        baseURL: SHARED,
+        cookieDomain: "backcast.test",
+        cookiePrefix: "backcast-shared",
+        trustedOrigins: ["http://*.backcast.test:3461"],
+        allowSocialSignUp: async () => true,
+        socialProviders: { google: { clientId: "test-client", clientSecret: "test-secret" } },
+      });
+    });
+    afterAll(async () => {
+      vi.restoreAllMocks();
+      await shared?.close();
+    });
+
+    const startGoogle = (callbackURL: string) =>
+      shared.auth.handler(
+        new Request(`${SHARED}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: SHARED },
+          body: JSON.stringify({ provider: "google", callbackURL, errorCallbackURL: "/sign-in" }),
+        }),
+      );
+
+    it("returns Google sign-in to the workspace it started from, signed in on every subdomain", async () => {
+      const start = await startGoogle(`${ACME}/b/1`);
+      expect(start.status).toBe(200);
+      const { url } = (await start.json()) as { url: string };
+      const state = new URL(url).searchParams.get("state") ?? "";
+      const cookie = start.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const realFetch = globalThis.fetch;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const target = input instanceof Request ? input.url : String(input);
+        if (!target.startsWith("https://oauth2.googleapis.com/token"))
+          return realFetch(input, init);
+        const claims = {
+          iss: "https://accounts.google.com",
+          aud: "test-client",
+          sub: "g-subdomains",
+          email: "subdomains@example.com",
+          email_verified: true,
+        };
+        const token =
+          [{ alg: "none", typ: "JWT" }, claims]
+            .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+            .join(".") + ".";
+        return Response.json({
+          access_token: "google-access-token",
+          token_type: "Bearer",
+          expires_in: 3600,
+          id_token: token,
+        });
+      });
+      try {
+        const back = await shared.auth.handler(
+          new Request(`${SHARED}/api/auth/callback/google?code=c&state=${state}`, {
+            headers: { cookie },
+          }),
+        );
+        expect(back.headers.get("location")).toBe(`${ACME}/b/1`);
+        const session = back.headers
+          .getSetCookie()
+          .find((c) => c.startsWith("backcast-shared.session_token="));
+        // On the parent domain, so the workspace's host gets it too.
+        expect(session).toMatch(/Domain=backcast\.test/i);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    // Better Auth skips its origin checks under test (NODE_ENV=test). The guard on a return
+    // target is the web app's safeNext, tested there and in the subdomain browser checks.
+  });
+
   it("signs in with the right password only, and resolves the session from its cookie", async () => {
     await expect(
       created.auth.api.signInEmail({

@@ -7,6 +7,7 @@ import { getAuth, serializeSignUp, signInProviders } from "../../lib/auth.ts";
 import { authErrorMessage, safeNext } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
 import { Throttle } from "../../lib/throttle.ts";
+import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password";
 
@@ -108,10 +109,11 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
 }
 
 // Better Auth's session cookies, plain and with the __Secure- prefix it uses over HTTPS.
-const SESSION_COOKIES = ["session_token", "session_data", "dont_remember"].flatMap((name) => [
-  `better-auth.${name}`,
-  `__Secure-better-auth.${name}`,
-]);
+const sessionCookies = (prefix: string) =>
+  ["session_token", "session_data", "dont_remember"].flatMap((name) => [
+    `${prefix}.${name}`,
+    `__Secure-${prefix}.${name}`,
+  ]);
 
 export async function signOut(): Promise<void> {
   try {
@@ -119,9 +121,18 @@ export async function signOut(): Promise<void> {
   } catch {
     // A broken or expired session is when people press this most: clear the cookies anyway.
     const jar = await cookies();
-    for (const name of SESSION_COOKIES) if (jar.has(name)) jar.delete(name);
+    // With workspace subdomains the session cookie is on the parent domain, so it's deleted there.
+    const domain = workspaceDomain()?.domain;
+    for (const name of sessionCookies(sessionCookiePrefix())) {
+      if (!jar.has(name)) continue;
+      // A __Secure- cookie can only be replaced by one marked Secure, expired ones included.
+      const secure = name.startsWith("__Secure-");
+      if (domain) jar.delete({ name, domain, path: "/", secure });
+      else if (secure) jar.delete({ name, path: "/", secure });
+      else jar.delete(name);
+    }
   }
-  redirect("/sign-in");
+  redirect(sharedUrl("/sign-in"));
 }
 
 /**

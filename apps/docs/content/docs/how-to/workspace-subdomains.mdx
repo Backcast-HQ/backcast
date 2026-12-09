@@ -40,3 +40,35 @@ else, such as customer-written pages, from them.
 - Someone signed out who opens a workspace's host goes to sign-in on the shared host, whether or not
   that workspace exists; signed in, a workspace they don't belong to is a 404, the same as one that
   doesn't exist.
+
+## One sign-in for every workspace
+
+People sign in on the shared host, and stay signed in on every workspace's host: the session cookie
+is set on the parent domain, and workspace hosts are trusted as places to return to
+after sign-in.
+
+<Callout type="warn" title="Give Backcast a domain of its own">
+  Every host under the domain gets the session cookie, and Backcast treats any one-label subdomain
+  as a workspace's when deciding where sign-in may return to. Use a domain that serves nothing else,
+  such as `example-reports.com` or `reports.example.com`, not the one your website, docs or mail run
+  on.
+</Callout>
+
+- Signing in from a workspace's page returns there afterwards, on the workspace's host.
+- Signing out on any host signs out everywhere.
+- Turning the setting on or off signs everyone out once: the shared session cookie has a name of its
+  own, so a cookie from before is ignored.
+- A session never opens a workspace on its own: membership is checked on every request, so someone
+  signed in who isn't a member gets a 404 on that workspace's host.
+
+A workspace on a domain of its own (rather than a subdomain) couldn't share this cookie, and would
+need a sign-in handoff from the shared host. That isn't built.
+
+## Behind a reverse proxy
+
+Pass the original `Host` header through to the web app (Caddy and most proxies do by default): it's
+how Backcast tells the shared host from a workspace's.
+
+Bind the web server to `0.0.0.0`, as the Docker image does (`HOSTNAME=0.0.0.0`), and keep it private
+with your firewall or proxy. With this mode on, a server bound to a loopback address such as `127.0.0.1` refuses
+to start, because Next.js would loop on every workspace's page.

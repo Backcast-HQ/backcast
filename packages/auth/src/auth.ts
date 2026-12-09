@@ -38,6 +38,19 @@ export interface AuthConfig {
   };
   /** Framework glue, such as Better Auth's `nextCookies()` so Next server actions set cookies. */
   plugins?: BetterAuthPlugin[];
+  /**
+   * Shares the session across subdomains: the session cookie is set on this domain (for example
+   * "example.com"), so signing in on app.example.com signs in on acme.example.com too. Only for a
+   * domain whose every subdomain this app serves. Unset, the cookie stays on the one host.
+   */
+  cookieDomain?: string;
+  /** The session cookies' name prefix. Unset, Better Auth's own ("better-auth"). */
+  cookiePrefix?: string;
+  /**
+   * Origins besides baseURL that may send requests and be returned to after sign-in, such as
+   * "https://*.example.com". Patterns as in Better Auth's trustedOrigins.
+   */
+  trustedOrigins?: string[];
 }
 
 /** What a sign-up brings with it besides the email: the invitation link's token, if any. */
@@ -164,6 +177,7 @@ export function createAuth(config: AuthConfig) {
     database: pool,
     telemetry: { enabled: false },
     disabledPaths: [...DISABLED_PATHS],
+    ...(config.trustedOrigins ? { trustedOrigins: config.trustedOrigins } : {}),
     plugins: config.plugins ?? [],
     socialProviders: {
       // Redirect sign-in only: a posted ID token (`/sign-in/social` with idToken) is refused.
@@ -196,6 +210,10 @@ export function createAuth(config: AuthConfig) {
       database: { generateId: "uuid" },
       ipAddress: { disableIpTracking: true },
       useSecureCookies: config.baseURL.startsWith("https://"),
+      ...(config.cookiePrefix ? { cookiePrefix: config.cookiePrefix } : {}),
+      ...(config.cookieDomain
+        ? { crossSubDomainCookies: { enabled: true, domain: config.cookieDomain } }
+        : {}),
     },
     user: {
       modelName: "users",

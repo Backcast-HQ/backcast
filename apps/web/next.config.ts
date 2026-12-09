@@ -20,6 +20,8 @@ export function tracingRoot(value: string | undefined, dir?: string): string {
   return resolve(dir ?? appDir, set);
 }
 
+const workspaceDomain = process.env.BACKCAST_WORKSPACE_DOMAIN?.trim().replace(/^\.+|\.+$/g, "");
+
 const nextConfig: NextConfig = {
   // A self-contained server for the Docker image; tracing from the repo root picks up workspace packages.
   output: "standalone",
@@ -30,6 +32,9 @@ const nextConfig: NextConfig = {
   agentRules: false,
   // The dev-mode badge sits over the menu and the screenshots UI PRs carry.
   devIndicators: false,
+  // `next dev` with workspace subdomains: let each workspace's host load the dev server's assets.
+  // Only `next dev` reads this, and only with the setting.
+  ...(workspaceDomain ? { allowedDevOrigins: [workspaceDomain, `*.${workspaceDomain}`] } : {}),
   experimental: { agentUpgrade: false },
 };
 
