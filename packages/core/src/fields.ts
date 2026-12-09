@@ -70,22 +70,30 @@ export function patternProblem(pattern: string): string | null {
 
 /**
  * Patterns that can take exponential time on a long name are refused, since rules run on the
- * server: a back-reference, or a repeated group that itself repeats something, such as (a+)+.
+ * server: a back-reference, or a repeated group holding a repeat or a choice, such as (a+)+ or
+ * (a|a)*. A group that isn't repeated may hold either: ^br_(search|pmax)_ is fine.
  */
 function slowPattern(pattern: string): string | null {
   if (/\\[1-9]|\\k</.test(pattern)) return "back-references (\\1) aren't supported";
-  // Strip escapes and character classes, whose quantifier characters are literal.
+  // Escapes and character classes become one plain character: what's inside them is literal.
   const bare = pattern.replace(/\\./g, "x").replace(/\[(?:[^\]\\]|\\.)*\]/g, "x");
-  const open: boolean[] = []; // per open group: whether it holds a quantifier
+  const open: boolean[] = []; // per open group: whether it holds a repeat or a choice
+  const mark = () => {
+    if (open.length > 0) open[open.length - 1] = true;
+  };
   for (let i = 0; i < bare.length; i++) {
     const c = bare[i];
-    const quantified = /[*+{]/.test(bare[i + 1] ?? "");
+    const repeated = /[*+{]/.test(bare[i + 1] ?? "");
     if (c === "(") open.push(false);
     else if (c === ")") {
-      const inner = open.pop() ?? false;
-      if (inner && quantified) return "a repeated group can't repeat inside, such as (a+)+";
-      if ((inner || quantified) && open.length > 0) open[open.length - 1] = true;
-    } else if (/[*+{]/.test(c ?? "") && open.length > 0) open[open.length - 1] = true;
+      const risky = open.pop() ?? false;
+      if (risky && repeated) {
+        return "a repeated group can't hold a repeat or a choice, such as (a+)+ or (a|b)*";
+      }
+      if (risky || repeated) mark();
+    } else if (c === "|" || /[*+{]/.test(c ?? "")) mark();
+    // "?" makes what's before it optional, a repeat of up to one; after "(" it opens a group kind.
+    else if (c === "?" && bare[i - 1] !== "(") mark();
   }
   return null;
 }

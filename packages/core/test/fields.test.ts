@@ -46,7 +46,17 @@ describe("field schemas", () => {
   });
 
   it("refuses patterns that can take exponential time", () => {
-    for (const slow of ["^(a+)+$", "(x*)*y", "((ab)+)+", "(a|b+){2,}", "(.)\\1", "(?<x>a)\\k<x>"]) {
+    for (const slow of [
+      "^(a+)+$",
+      "(x*)*y",
+      "((ab)+)+",
+      "(a|b+){2,}",
+      "(.)\\1",
+      "(?<x>a)\\k<x>",
+      "(a|a)*",
+      "(a?)*",
+      "(\\w+\\s?)+",
+    ]) {
       expect(patternProblem(slow), slow).not.toBeNull();
     }
     for (const fine of [
