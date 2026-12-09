@@ -46,8 +46,8 @@ answers when none does (no fallback: the value is empty, shown as "(not set)").
   `re2js`, plain JavaScript that runs in the browser too) matches in time linear in the text, so
   no pattern can stall the server, which a backtracking engine allows with patterns as short as
   `(a|a)*$`. The cost is no back-references or look-arounds, which campaign names don't need.
-  Repeat counts go up to 100 and a pattern reads the first 500 characters of a value, which bound
-  the compiled pattern and the text it runs on.
+  RE2's time also grows with the compiled pattern, so repeat counts go up to 100, a pattern
+  compiles to at most 1000 steps, and it reads the first 255 characters of a value.
 
 **Evaluated per campaign, in TypeScript.** A campaign-level field depends only on the campaign,
 not the day, so the semantic layer evaluates rules once per campaign (`wh.ad_campaigns` joined to

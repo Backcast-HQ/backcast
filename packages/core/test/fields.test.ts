@@ -63,8 +63,11 @@ describe("field schemas", () => {
     expect(patternProblem("[^z]{1,999}z")).toBe("repeat counts go up to 100");
     expect(patternProblem("x{101,}")).toBe("repeat counts go up to 100");
     expect(patternProblem("a{2,100}\\{1000}")).toBeNull();
-    // A pattern reads at most the first 500 characters of a value.
-    expect(patternTest("z$")("a".repeat(600) + "z")).toBe(false);
+    // Counts that are each allowed but multiply into a large program are refused too.
+    expect(patternProblem("((.?){10}){100}")).toMatch(/too complex/);
+    expect(patternProblem("^br_(search|shopping)_.*$")).toBeNull();
+    // A pattern reads at most the first 255 characters of a value.
+    expect(patternTest("z$")("a".repeat(300) + "z")).toBe(false);
     expect(Date.now() - started).toBeLessThan(2000);
   });
 

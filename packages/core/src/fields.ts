@@ -68,8 +68,10 @@ function compile(pattern: string): RE2JS {
  * grows with the compiled pattern too, which a large count inflates.
  */
 export const MAX_REPEAT = 100;
+/** The most steps a compiled pattern may have. */
+const MAX_PROGRAM = 1000;
 /** The most of a value a pattern reads. Campaign names are far shorter. */
-const MAX_TESTED = 500;
+const MAX_TESTED = 255;
 
 /** Why a pattern can't be used, or null when it can. */
 export function patternProblem(pattern: string): string | null {
@@ -82,7 +84,11 @@ export function patternProblem(pattern: string): string | null {
     }
   }
   try {
-    compile(pattern);
+    // Matching time grows with the compiled program as well as the text, so its size is capped.
+    // A pattern such as ^br_(search|shopping)_ compiles to about 30 steps.
+    if (compile(pattern).programSize() > MAX_PROGRAM) {
+      return "too complex: use fewer or smaller repeat counts";
+    }
     return null;
   } catch (e) {
     // "error parsing regexp: missing closing ): `(?i)(`" says "missing closing ): `(`".
