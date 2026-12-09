@@ -11,6 +11,7 @@ export function ClientTabs({ base }: { base: string }) {
   const tabs = [
     { href: base, label: "Overview", exact: true },
     { href: `${base}/efforts`, label: "Efforts" },
+    { href: `${base}/engagements`, label: "Engagements" },
     { href: `${base}/connections`, label: "Connections" },
   ];
   return (

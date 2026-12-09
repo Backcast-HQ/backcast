@@ -1,3 +1,4 @@
+import type pg from "pg";
 import { DEMO_CLIENT_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
 
 // Engagements and efforts that exist only for the goals specs to change, one set per Playwright
@@ -25,34 +26,54 @@ export function fixtureGoals(project: string) {
   };
 }
 
+function upsertEngagement(c: pg.Client, project: string) {
+  const f = fixtureGoals(project);
+  return c.query(
+    `insert into engagements (workspace_id, id, client_id, name, starts_on, ends_on)
+     values ($1, $2, $3, $4, '2026-11-01', '2026-11-30')
+     on conflict (workspace_id, id) do update
+       set name = excluded.name, starts_on = excluded.starts_on, ends_on = excluded.ends_on,
+           status = 'active'`,
+    [DEMO_WORKSPACE_ID, f.engagement.id, DEMO_CLIENT_ID, f.engagement.name],
+  );
+}
+
 /**
- * Puts one project's fixtures back as they started. Only its own: the other project may be running.
- * Safe to run again.
+ * Puts one project's fixture engagement and efforts back as they started. Only its own: the other
+ * project may be running. Safe to run again.
  */
 export async function resetFixtureGoals(project: string): Promise<void> {
   await inDemo(async (c) => {
-    {
-      const f = fixtureGoals(project);
+    await upsertEngagement(c, project);
+    for (const e of fixtureGoals(project).efforts) {
       await c.query(
-        `insert into engagements (workspace_id, id, client_id, name, starts_on, ends_on)
-         values ($1, $2, $3, $4, '2026-11-01', '2026-11-30')
+        `insert into efforts
+           (workspace_id, id, client_id, name, name_edited, channel, origin, status,
+            starts_on, ends_on)
+         values ($1, $2, $3, $4, true, 'other', 'manual', 'archived', '2026-11-02', '2026-11-20')
          on conflict (workspace_id, id) do update
-           set name = excluded.name, starts_on = excluded.starts_on, ends_on = excluded.ends_on,
-               status = 'active'`,
-        [DEMO_WORKSPACE_ID, f.engagement.id, DEMO_CLIENT_ID, f.engagement.name],
+           set name = excluded.name, status = 'archived', engagement_id = null,
+               starts_on = excluded.starts_on, ends_on = excluded.ends_on`,
+        [DEMO_WORKSPACE_ID, e.id, DEMO_CLIENT_ID, e.name],
       );
-      for (const e of f.efforts) {
-        await c.query(
-          `insert into efforts
-             (workspace_id, id, client_id, name, name_edited, channel, origin, status,
-              starts_on, ends_on)
-           values ($1, $2, $3, $4, true, 'other', 'manual', 'archived', '2026-11-02', '2026-11-20')
-           on conflict (workspace_id, id) do update
-             set name = excluded.name, status = 'archived', engagement_id = null,
-                 starts_on = excluded.starts_on, ends_on = excluded.ends_on`,
-          [DEMO_WORKSPACE_ID, e.id, DEMO_CLIENT_ID, e.name],
-        );
-      }
     }
+  });
+}
+
+/** Engagements a spec makes through the app start with this, so they can be removed after. */
+export const CREATED_PREFIX = "E2E created";
+
+/**
+ * For the engagements spec: makes sure the project's fixture engagement is there, and removes the
+ * engagements the spec made in that project. It leaves the fixture efforts alone, since the efforts
+ * spec may be changing them at the same time.
+ */
+export async function resetEngagementFixtures(project: string): Promise<void> {
+  await inDemo(async (c) => {
+    await upsertEngagement(c, project);
+    await c.query(`delete from engagements where client_id = $1 and name like $2`, [
+      DEMO_CLIENT_ID,
+      `${CREATED_PREFIX} (${project})%`,
+    ]);
   });
 }

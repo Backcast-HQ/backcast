@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   campaignCount,
   canManageGoals,
+  effortCount,
   formatSpan,
   parseEffortView,
   sentence,
@@ -60,9 +61,11 @@ describe("wording", () => {
     expect(formatSpan(null, null, "en-US")).toBe("No dates");
   });
 
-  it("counts campaigns", () => {
+  it("counts campaigns and efforts", () => {
     expect(campaignCount(0)).toBe("0 campaigns");
     expect(campaignCount(1)).toBe("1 campaign");
+    expect(effortCount(1)).toBe("1 effort");
+    expect(effortCount(2)).toBe("2 efforts");
   });
 
   it("makes a helper's message a sentence", () => {

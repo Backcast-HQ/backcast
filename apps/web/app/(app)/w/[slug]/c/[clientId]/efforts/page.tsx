@@ -40,7 +40,8 @@ export default async function EffortsPage({
   const { slug, clientId } = await params;
   if (!UUID.test(clientId)) notFound();
   const ctx = await requireWorkspace(slug);
-  const view = parseEffortView(await searchParams);
+  const query = await searchParams;
+  const view = parseEffortView(query);
   const locale = pickLocale((await headers()).get("accept-language"));
 
   const data = await inWorkspace(ctx, async (tx, role) => {
@@ -114,6 +115,8 @@ export default async function EffortsPage({
           clientId={client.id}
           archived={view.status === "archived"}
           engagements={active}
+          // From an engagement's "Add efforts": that engagement is picked to assign to.
+          assignTo={active.find((e) => e.id === query.assign)?.id ?? ""}
         />
       ) : null}
       {efforts.length === 0 ? (

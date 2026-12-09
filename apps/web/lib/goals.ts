@@ -81,6 +81,11 @@ export function scopeValue(scope: EffortScope): string {
   return typeof scope === "string" ? scope : scope.engagementId;
 }
 
+/** "1 effort", "3 efforts". */
+export function effortCount(n: number): string {
+  return n === 1 ? "1 effort" : `${n} efforts`;
+}
+
 /** "1 campaign", "3 campaigns": an effort's links, in words. */
 export function campaignCount(n: number): string {
   return n === 1 ? "1 campaign" : `${n} campaigns`;
