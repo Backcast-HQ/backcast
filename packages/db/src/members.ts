@@ -3,7 +3,13 @@
 // checks the person is a member before it reads a workspace's data.
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { brands, memberships, workspaces, type MembershipRole } from "./schema/tenancy.ts";
+import {
+  brands,
+  memberships,
+  workspaces,
+  type BusinessType,
+  type MembershipRole,
+} from "./schema/tenancy.ts";
 import { postgresError, type ScopedTx, type TenantDatabase } from "./tenant.ts";
 
 export interface MemberWorkspace {
@@ -18,6 +24,7 @@ export interface BrandSummary {
   name: string;
   reportingCurrency: string;
   reportingTimeZone: string;
+  businessType: BusinessType;
 }
 
 /** Thrown when someone opens a workspace they don't belong to. Treat it as not found. */
@@ -84,6 +91,7 @@ export async function listBrands(tx: ScopedTx): Promise<BrandSummary[]> {
       name: brands.name,
       reportingCurrency: brands.reportingCurrency,
       reportingTimeZone: brands.reportingTimeZone,
+      businessType: brands.businessType,
     })
     .from(brands)
     .where(isNull(brands.archivedAt))
@@ -98,6 +106,7 @@ export async function getBrand(tx: ScopedTx, brandId: string): Promise<BrandSumm
       name: brands.name,
       reportingCurrency: brands.reportingCurrency,
       reportingTimeZone: brands.reportingTimeZone,
+      businessType: brands.businessType,
     })
     .from(brands)
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)));
@@ -174,6 +183,8 @@ export interface NewBrand {
   reportingTimeZone: string;
   /** An ISO 4217 code, upper case. */
   reportingCurrency: string;
+  /** Default: an online store. */
+  businessType?: BusinessType;
 }
 
 /**
@@ -193,7 +204,38 @@ export async function createBrand(
       name: brands.name,
       reportingCurrency: brands.reportingCurrency,
       reportingTimeZone: brands.reportingTimeZone,
+      businessType: brands.businessType,
     });
   if (!row) throw new Error("the brand was not saved");
   return row;
+}
+
+export interface BrandChanges {
+  name?: string;
+  businessType?: BusinessType;
+}
+
+/**
+ * Changes a brand's name or business type. Run inside withMember; the caller decides which roles
+ * may. Null when the workspace has no such brand, or it's archived.
+ */
+export async function updateBrand(
+  tx: ScopedTx,
+  brandId: string,
+  changes: BrandChanges,
+): Promise<BrandSummary | null> {
+  if (changes.name === undefined && changes.businessType === undefined)
+    return getBrand(tx, brandId);
+  const [row] = await tx
+    .update(brands)
+    .set(changes)
+    .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
+    .returning({
+      id: brands.id,
+      name: brands.name,
+      reportingCurrency: brands.reportingCurrency,
+      reportingTimeZone: brands.reportingTimeZone,
+      businessType: brands.businessType,
+    });
+  return row ?? null;
 }

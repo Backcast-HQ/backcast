@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { CREATED_PREFIX, makeMemberWorkspace } from "./cleanup.ts";
+import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace } from "./cleanup.ts";
 import { expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
 
 // Runs after the other specs (its own projects), since it gives the e2e user more workspaces than
@@ -42,6 +42,48 @@ test("someone creates a workspace, then adds its first brand", async ({ page }, 
   await expect(page.getByText("GBP · Europe/London")).toBeVisible();
   await page.goto(`/w/${slug}`);
   await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbour Tea");
+});
+
+const tiles = (page: Page) => page.getByRole("region", { name: "Totals" });
+
+test("a brand's kind of business picks its Overview tiles, and its settings change it", async ({
+  page,
+}, info) => {
+  const slug = freshSlug(info, "kind");
+  await createWorkspace(page, "Kind Test", slug);
+  await page.goto(`/w/${slug}/brands/new`);
+  await page.getByLabel("Brand name").fill("BLKDG Test");
+  await page.getByRole("radio", { name: /Lead generation/ }).check();
+  await page.getByRole("button", { name: "Add brand" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
+  const overview = page.url();
+
+  // A lead generation business starts from leads, with no store tiles.
+  await expect(tiles(page)).toContainText("Leads");
+  await expect(tiles(page)).toContainText("Cost per lead");
+  await expect(tiles(page)).not.toContainText("Revenue");
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Lead generation/ })).toBeChecked();
+  await page.getByRole("radio", { name: /^Both/ }).check();
+  await page.getByLabel("Brand name").fill("BLKDG");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved.");
+
+  await page.goto(overview);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("BLKDG");
+  await expect(tiles(page)).toContainText("Revenue");
+  await expect(tiles(page)).toContainText("Leads");
+});
+
+test("a member reads a brand's settings but can't change them", async ({ page }, info) => {
+  const made = await makeMemberBrand(`kind-member-${info.project.name}-${Date.now().toString(36)}`);
+  test.skip(!made, "needs DATABASE_SYSTEM_URL to make a workspace the user is only a member of");
+  if (!made) return;
+  await page.goto(`/w/${made.slug}/b/${made.brandId}/settings`);
+  await expect(page.getByText("Only owners and admins can change a brand.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
 });
 
 test("a slug already in use is refused, and what was typed stays", async ({ page }) => {
@@ -101,5 +143,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { level: 1, name: "Add a brand" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `brand-new-${theme}`);
+
+    await page.getByLabel("Brand name").fill("Harbour Tea");
+    await page.getByRole("button", { name: "Add brand" }).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `brand-settings-${theme}`);
   });
 }

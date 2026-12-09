@@ -1,8 +1,11 @@
+import { getMetric } from "@backcast/semantic";
 import { describe, expect, it } from "vitest";
 import {
   changeTone,
   chartGranularity,
   formatDays,
+  OVERVIEW_TILES,
+  overviewTiles,
   parseView,
   rangeDays,
   todayIn,
@@ -32,6 +35,27 @@ describe("parseView", () => {
     const view = parseView({ range: "last-90", compare: "none", metric: "roas" });
     expect(viewQuery(view)).toBe("?range=last-90&compare=none&metric=roas");
     expect(parseView(Object.fromEntries(new URLSearchParams(viewQuery(view))))).toEqual(view);
+  });
+});
+
+describe("overviewTiles", () => {
+  it("starts a store from sales, a lead generation business from leads, and both from each", () => {
+    expect(overviewTiles("online_store").slice(0, 2)).toEqual(["revenue", "orders"]);
+    expect(overviewTiles("lead_generation").slice(0, 2)).toEqual(["leads", "cost_per_lead"]);
+    expect(overviewTiles("both")).toEqual(expect.arrayContaining(["revenue", "leads"]));
+    expect(overviewTiles("lead_generation")).not.toContain("revenue");
+  });
+
+  it("shows eight catalog metrics for every kind, each once", () => {
+    for (const tiles of Object.values(OVERVIEW_TILES)) {
+      expect(tiles).toHaveLength(8);
+      expect(new Set(tiles).size).toBe(8);
+      for (const key of tiles) expect(getMetric(key), key).toBeDefined();
+    }
+  });
+
+  it("charts any tile's metric from a shared link", () => {
+    expect(parseView({ metric: "cost_per_lead" }).metric).toBe("cost_per_lead");
   });
 });
 

@@ -79,7 +79,15 @@ describe("describeKeys", () => {
         { ...key, brandId: "c1", targetVisibility: "internal" },
         { ...key, brandId: "gone" },
       ],
-      [{ id: "c1", name: "Store", reportingCurrency: "USD", reportingTimeZone: "UTC" }],
+      [
+        {
+          id: "c1",
+          name: "Store",
+          reportingCurrency: "USD",
+          reportingTimeZone: "UTC",
+          businessType: "online_store",
+        },
+      ],
     );
     expect(rows.map((r) => [r.scope, r.internal, r.stopped])).toEqual([
       ["All brands", false, false],

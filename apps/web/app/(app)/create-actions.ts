@@ -52,6 +52,7 @@ export async function addBrandAction(
     name: text(form, "name"),
     timeZone: text(form, "timeZone"),
     currency: text(form, "currency"),
+    businessType: text(form, "businessType"),
   };
   const parsed = parseNewBrand(values);
   if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };

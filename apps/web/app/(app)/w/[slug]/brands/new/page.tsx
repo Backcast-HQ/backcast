@@ -41,8 +41,9 @@ export default async function NewBrandPage({ params }: PageProps<"/w/[slug]/bran
       {header}
       <Card className="flex max-w-xl flex-col gap-5 p-5 sm:p-6">
         <p className="text-sm text-muted">
-          A brand is one brand you report on. Its time zone and currency are this workspace&apos;s
-          choice: they don&apos;t come from any connected source.
+          A brand is a business you report on: your own company, one of its brands, or a client. Its
+          time zone and currency are this workspace&apos;s choice: they don&apos;t come from any
+          connected source.
         </p>
         <BrandForm
           action={addBrandAction.bind(null, ctx.workspace.slug)}

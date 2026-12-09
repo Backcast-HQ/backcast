@@ -50,6 +50,26 @@ export async function makeMemberWorkspace(name: string): Promise<string | null> 
 }
 
 /**
+ * Like makeMemberWorkspace, with one brand in it. The e2e user is only a member. Null when there's
+ * no system database URL to write with.
+ */
+export async function makeMemberBrand(
+  name: string,
+): Promise<{ slug: string; brandId: string } | null> {
+  const slug = await makeMemberWorkspace(name);
+  if (!slug) return null;
+  const brandId = randomUUID();
+  const done = await asSystem((client) =>
+    client.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       select id, $2, 'Member brand', 'UTC', 'USD' from workspaces where slug = $1`,
+      [slug, brandId],
+    ),
+  );
+  return done ? { slug, brandId } : null;
+}
+
+/**
  * Runs `fn` as backcast_system, with DATABASE_SYSTEM_URL: from the environment (CI), else
  * apps/web/.env.local when the app under test is on this machine (a server elsewhere has a
  * database .env.local doesn't describe). False, without running `fn`, when there's no URL.

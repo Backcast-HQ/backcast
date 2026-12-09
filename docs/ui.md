@@ -92,9 +92,13 @@ A brand has a name, a reporting time zone and a reporting currency.
 transaction, and RLS refuses a brand for any workspace but the one the transaction is in. Screens:
 `docs/screenshots/workspace-new-*`, `brands-empty-*` and `brand-new-*`.
 
+## Brand settings
+
+`/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name and kind of business (online store, lead generation or both); members read them. The reporting time zone and currency are shown, not editable.
+
 ## Brand Overview
 
-`/w/<slug>/b/<brand id>` is one brand's Overview. It shows eight tiles: revenue, orders, average order value, sessions, spend, ROAS, cost per order and click-through rate. Below them is a chart of one metric. Selecting a tile charts that metric.
+`/w/<slug>/b/<brand id>` is one brand's Overview. It shows eight tiles, chosen by the brand's kind of business (`OVERVIEW_TILES` in `apps/web/lib/overview.ts`). An online store gets revenue, orders, average order value, sessions, spend, ROAS, cost per order and click-through rate. Lead generation gets leads, cost per lead, sessions, spend, clicks, click-through rate, organic sessions and search clicks. Both gets revenue, orders, ROAS, leads, cost per lead, sessions, spend and click-through rate. Below them is a chart of one metric. Selecting a tile charts that metric.
 
 - **Dates.** Every range ends by yesterday in the brand's reporting time zone, so it covers complete days only. The default is last month, because agencies report by the month.
 - **Comparison.** The previous period or the same days last year, row for row, as the query API returns them. Each change shows an arrow and a word ("better", "worse"), judged by the metric's direction in the catalog, so color is never the only signal. A neutral metric (spend) says "up" or "down" in plain text instead, since more spend isn't good or bad news by itself.
@@ -105,7 +109,7 @@ The page reads through `runQuery` from `@backcast/semantic`, in process, inside 
 
 ## Brand tabs
 
-Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Connections), from
+Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Connections, Settings), from
 the layout at `app/(app)/w/[slug]/b/[brandId]/layout.tsx`. At 375px the row scrolls sideways.
 Each page still checks the brand itself.
 

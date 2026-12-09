@@ -1,0 +1,46 @@
+"use server";
+
+import { updateBrand } from "@backcast/db";
+import { revalidatePath } from "next/cache";
+import { canAddBrands, parseBrandSettings } from "../../../../../../../lib/tenancy-forms.ts";
+import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+
+export interface BrandSettingsState {
+  error?: string;
+  field?: string;
+  saved?: boolean;
+  values?: Record<string, string>;
+}
+
+const text = (form: FormData, key: string) => {
+  const value = form.get(key);
+  return typeof value === "string" ? value : "";
+};
+
+/**
+ * Saves a brand's name and kind of business. Only owners and admins may: the role is checked in
+ * the same transaction as the update.
+ */
+export async function saveBrandSettings(
+  slug: string,
+  brandId: string,
+  _prev: BrandSettingsState,
+  form: FormData,
+): Promise<BrandSettingsState> {
+  const ctx = await requireWorkspace(slug);
+  const values = { name: text(form, "name"), businessType: text(form, "businessType") };
+  const parsed = parseBrandSettings(values);
+  if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
+  const outcome = await inWorkspace(ctx, async (tx, role) => {
+    if (!canAddBrands(role)) return "forbidden" as const;
+    return (await updateBrand(tx, brandId, parsed.data))
+      ? ("saved" as const)
+      : ("missing" as const);
+  });
+  if (outcome === "forbidden") {
+    return { error: "Only the workspace's owners and admins can change a brand.", values };
+  }
+  if (outcome === "missing") return { error: "This brand is gone or archived.", values };
+  revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
+  return { saved: true, values };
+}

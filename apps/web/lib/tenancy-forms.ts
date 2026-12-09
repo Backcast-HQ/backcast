@@ -2,6 +2,7 @@
 // written. The database checks the same rules again (slug pattern, tz names, currency shape).
 import type { MembershipRole } from "@backcast/db";
 import { z } from "zod";
+import { isBusinessType, type BusinessType } from "./business-types.ts";
 import { currentZoneName, SLUG_PATTERN, slugify } from "./tenancy-names.ts";
 
 export { currentZoneName, SLUG_PATTERN, slugify };
@@ -61,13 +62,24 @@ export function parseNewWorkspace(input: {
   return { ok: true, data: { name: name.data, slug } };
 }
 
-export type BrandField = "name" | "timeZone" | "currency";
+export type BrandField = "name" | "timeZone" | "currency" | "businessType";
+
+const TYPE_ERROR = "Choose what kind of business it is.";
 
 export function parseNewBrand(input: {
   name: string;
   timeZone: string;
   currency: string;
-}): Parsed<{ name: string; reportingTimeZone: string; reportingCurrency: string }, BrandField> {
+  businessType: string;
+}): Parsed<
+  {
+    name: string;
+    reportingTimeZone: string;
+    reportingCurrency: string;
+    businessType: BusinessType;
+  },
+  BrandField
+> {
   const name = Name.safeParse(input.name);
   if (!name.success)
     return { ok: false, field: "name", error: "Enter a name of up to 200 characters." };
@@ -78,8 +90,30 @@ export function parseNewBrand(input: {
   if (!CURRENCIES.includes(currency)) {
     return { ok: false, field: "currency", error: "Choose a currency from the list." };
   }
+  if (!isBusinessType(input.businessType)) {
+    return { ok: false, field: "businessType", error: TYPE_ERROR };
+  }
   return {
     ok: true,
-    data: { name: name.data, reportingTimeZone: input.timeZone, reportingCurrency: currency },
+    data: {
+      name: name.data,
+      reportingTimeZone: input.timeZone,
+      reportingCurrency: currency,
+      businessType: input.businessType,
+    },
   };
+}
+
+/** The brand settings form: its name and kind of business. */
+export function parseBrandSettings(input: {
+  name: string;
+  businessType: string;
+}): Parsed<{ name: string; businessType: BusinessType }, "name" | "businessType"> {
+  const name = Name.safeParse(input.name);
+  if (!name.success)
+    return { ok: false, field: "name", error: "Enter a name of up to 200 characters." };
+  if (!isBusinessType(input.businessType)) {
+    return { ok: false, field: "businessType", error: TYPE_ERROR };
+  }
+  return { ok: true, data: { name: name.data, businessType: input.businessType } };
 }
