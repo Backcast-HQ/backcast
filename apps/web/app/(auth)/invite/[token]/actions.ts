@@ -4,6 +4,7 @@ import type { AcceptOutcome } from "@backcast/db";
 import { redirect } from "next/navigation";
 import { getSystemDb } from "../../../../lib/db.ts";
 import { requireUser } from "../../../../lib/session.ts";
+import { workspaceUrl } from "../../../../lib/workspace-hosts.ts";
 
 export interface AcceptState {
   error?: string;
@@ -22,5 +23,5 @@ export async function acceptInvite(token: string, _prev: AcceptState): Promise<A
   const user = await requireUser(`/invite/${token}`);
   const outcome = await getSystemDb().acceptInvitation(token, user);
   if (!outcome.ok) return { error: REASONS[outcome.reason] };
-  redirect(`/w/${outcome.workspaceSlug}`);
+  redirect(workspaceUrl(outcome.workspaceSlug));
 }

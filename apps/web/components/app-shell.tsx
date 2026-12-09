@@ -12,6 +12,8 @@ export interface AppShellProps {
   context?: ReactNode;
   /** Below the nav, above the theme toggle: the account menu. */
   account?: ReactNode;
+  /** Where the logo goes: "/", or the shared host's workspace list with workspace subdomains. */
+  home?: string;
   children: ReactNode;
 }
 
@@ -19,7 +21,7 @@ export interface AppShellProps {
  * The signed-in layout (kit: Dashboard). Phones get a top bar with a menu; from 1024 px the menu
  * becomes a 232 px sidebar.
  */
-export function AppShell({ nav, context, account, children }: AppShellProps) {
+export function AppShell({ nav, context, account, home = "/", children }: AppShellProps) {
   const menu = (
     <>
       {context}
@@ -39,13 +41,13 @@ export function AppShell({ nav, context, account, children }: AppShellProps) {
         Skip to content
       </a>
       <header className="sticky top-0 z-30 flex h-14 print:hidden items-center justify-between border-b border-border bg-sidebar pr-1.5 pl-4 lg:hidden">
-        <Link href="/" aria-label="Backcast home">
+        <Link href={home} aria-label="Backcast home">
           <Logo markSize={26} className="text-[22px]" />
         </Link>
         <MobileNav>{menu}</MobileNav>
       </header>
       <aside className="sticky top-0 hidden h-dvh print:hidden w-[232px] shrink-0 flex-col gap-[22px] border-r border-border bg-sidebar px-3.5 py-5 lg:flex">
-        <Link href="/" aria-label="Backcast home" className="px-1.5">
+        <Link href={home} aria-label="Backcast home" className="px-1.5">
           <Logo />
         </Link>
         {menu}

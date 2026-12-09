@@ -9,13 +9,16 @@ import { InitialsTile } from "./list.tsx";
 export function WorkspaceSwitcher({
   workspace,
   count,
+  href,
 }: {
   workspace: MemberWorkspace;
   count: number;
+  /** The workspace list, on the shared host. */
+  href: string;
 }) {
   return (
     <Link
-      href="/?all"
+      href={href}
       className="flex min-h-11 items-center gap-2.5 rounded-md border border-border bg-surface px-2.5 py-1.5 hover:bg-ghost-hover"
     >
       <InitialsTile name={workspace.name} size={28} />

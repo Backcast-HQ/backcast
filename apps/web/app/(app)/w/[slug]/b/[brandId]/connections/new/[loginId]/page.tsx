@@ -20,6 +20,7 @@ import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Pick accounts" };
 
@@ -45,7 +46,7 @@ export default async function PickAccountPage({
   const setup = found ? providerSetup(found.login.provider) : undefined;
   if (!found || !setup) notFound();
   const { brand, login, connections } = found;
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}/connections`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
   const target = { slug: ctx.workspace.slug, brandId: brand.id, provider: setup.id, loginId };
 
   if (setup.source === "table") {

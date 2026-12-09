@@ -28,6 +28,7 @@ import {
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { todayIn } from "../../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Engagement" };
 
@@ -74,7 +75,7 @@ export default async function EngagementPage({
   const { brand, engagement } = data;
   const editable = canManageGoals(data.role);
   const efforts = data.efforts.slice(0, LIMIT);
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const archived = engagement.status === "archived";
 
   return (

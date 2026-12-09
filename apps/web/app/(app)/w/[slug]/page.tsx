@@ -7,6 +7,7 @@ import { EmptyState } from "../../../../components/empty-state.tsx";
 import { LinkList, LinkListItem } from "../../../../components/list.tsx";
 import { canAddBrands } from "../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Brands" };
 
@@ -17,7 +18,7 @@ export default async function BrandsPage({ params }: PageProps<"/w/[slug]">) {
   const brands = await inWorkspace(ctx, (tx) => listBrands(tx));
   const addBrand = canAddBrands(ctx.workspace.role) ? (
     <Button asChild size="sm" variant={brands.length > 0 ? "secondary" : "primary"}>
-      <Link href={`/w/${ctx.workspace.slug}/brands/new`}>Add a brand</Link>
+      <Link href={workspacePath(ctx.workspace.slug, `/brands/new`)}>Add a brand</Link>
     </Button>
   ) : null;
   return (
@@ -32,7 +33,7 @@ export default async function BrandsPage({ params }: PageProps<"/w/[slug]">) {
           {brands.map((c) => (
             <LinkListItem
               key={c.id}
-              href={`/w/${ctx.workspace.slug}/b/${c.id}`}
+              href={workspacePath(ctx.workspace.slug, `/b/${c.id}`)}
               name={c.name}
               detail={`${c.reportingCurrency} · ${c.reportingTimeZone.replaceAll("_", " ")}`}
             />

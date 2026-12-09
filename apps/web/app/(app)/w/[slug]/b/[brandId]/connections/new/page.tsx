@@ -18,6 +18,7 @@ import {
 } from "../../../../../../../../lib/sign-in-apps.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Add a connection" };
 
@@ -63,8 +64,8 @@ export default async function NewConnectionPage({
   });
   if (!found) notFound();
   const { brand, choices, saved } = found;
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}/connections`;
-  const apps = `/w/${ctx.workspace.slug}/settings/apps`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
+  const apps = workspacePath(ctx.workspace.slug, `/settings/apps`);
   const family = setup ? OAUTH_PROVIDERS[setup.id]?.family : undefined;
   const offered = setup ? choices[setup.id] : undefined;
 

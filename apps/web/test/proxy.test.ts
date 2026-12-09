@@ -1,0 +1,143 @@
+// proxy.ts, with workspace subdomains off (as every install is unless it sets them) and on.
+import { NextRequest } from "next/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { proxy } from "../proxy.ts";
+
+const SESSION = "better-auth.session_token=abc.def";
+
+function request(url: string, { session = false, method = "GET" } = {}) {
+  const headers = new Headers({ host: new URL(url).host });
+  if (session) headers.set("cookie", SESSION);
+  return new NextRequest(url, { headers, method });
+}
+
+const location = (res: Response) => res.headers.get("location");
+const rewrite = (res: Response) => res.headers.get("x-middleware-rewrite");
+const passed = (res: Response) => res.headers.get("x-middleware-next") === "1";
+const forwardedPath = (res: Response) => res.headers.get("x-middleware-request-x-backcast-path");
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("without workspace subdomains", () => {
+  const BASE = "http://localhost:3000";
+
+  it("passes the open pages and APIs straight on", () => {
+    for (const path of ["/sign-in", "/sign-up", "/invite/abc", "/api/auth/x", "/v1/query"]) {
+      const res = proxy(request(`${BASE}${path}`));
+      expect(passed(res), path).toBe(true);
+      expect(forwardedPath(res), path).toBeNull();
+    }
+  });
+
+  it("sends someone signed out to sign-in, and back after", () => {
+    const res = proxy(request(`${BASE}/w/acme/b/1?x=1`));
+    expect(location(res)).toBe(`${BASE}/sign-in?next=%2Fw%2Facme%2Fb%2F1%3Fx%3D1`);
+    // Not open: /v1 without a slash, /api without one.
+    expect(location(proxy(request(`${BASE}/v1`)))).toBe(`${BASE}/sign-in?next=%2Fv1`);
+  });
+
+  it("lets a session through on the same path, saying what was asked for", () => {
+    const res = proxy(request(`${BASE}/w/acme/b/1`, { session: true }));
+    expect(passed(res)).toBe(true);
+    expect(rewrite(res)).toBeNull();
+    expect(forwardedPath(res)).toBe("/w/acme/b/1");
+  });
+
+  it("ignores the Host header's subdomain", () => {
+    const res = proxy(request("http://acme.example.com/w/acme", { session: true }));
+    expect(passed(res)).toBe(true);
+  });
+});
+
+describe("with workspace subdomains", () => {
+  const SHARED = "http://app.backcast.test:3461";
+  const ACME = "http://acme.backcast.test:3461";
+  const on = () => {
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "backcast.test");
+    vi.stubEnv("BACKCAST_BASE_URL", SHARED);
+  };
+
+  it("serves a workspace's host from its /w/<slug> routes", () => {
+    on();
+    const home = proxy(request(`${ACME}/`, { session: true }));
+    expect(rewrite(home)).toBe(`${ACME}/w/acme`);
+    const page = proxy(request(`${ACME}/b/1/report?period=last-month`, { session: true }));
+    expect(rewrite(page)).toBe(`${ACME}/w/acme/b/1/report?period=last-month`);
+    expect(forwardedPath(page)).toBe(`${ACME}/b/1/report?period=last-month`);
+  });
+
+  it("keeps the query when it serves a workspace's root", () => {
+    on();
+    const res = proxy(request(`${ACME}/?range=30d`, { session: true }));
+    const to = new URL(rewrite(res) ?? "");
+    expect(to.pathname + to.search).toBe("/w/acme?range=30d");
+  });
+
+  it("sends someone signed out to sign-in on the shared host", () => {
+    on();
+    const res = proxy(request(`${ACME}/b/1`));
+    expect(new URL(location(res) ?? "").origin).toBe(SHARED);
+    expect(new URL(location(res) ?? "").pathname).toBe("/sign-in");
+  });
+
+  it("lets a signed-out server action through, for its own check to answer", () => {
+    on();
+    const res = proxy(request(`${ACME}/b/1/settings`, { method: "POST" }));
+    expect(rewrite(res)).toBe(`${ACME}/w/acme/b/1/settings`);
+    expect(location(res)).toBeNull();
+  });
+
+  it("answers the same for a slug that may not be a workspace", () => {
+    on();
+    const res = proxy(request("http://nobody-here.backcast.test:3461/"));
+    expect(new URL(location(res) ?? "").origin).toBe(SHARED);
+  });
+
+  it("sends sign-in, invitations, the APIs and the workspace list to the shared host", () => {
+    on();
+    for (const path of [
+      "/sign-in?next=%2F",
+      "/sign-up",
+      "/invite/abc",
+      "/api/auth/get-session",
+      "/api/connect/start/ga4?slug=acme",
+      "/v1/query",
+      "/workspaces/new",
+    ]) {
+      const res = proxy(request(`${ACME}${path}`, { session: true, method: "POST" }));
+      expect(res.status, path).toBe(307);
+      expect(location(res), path).toBe(`${SHARED}${path}`);
+    }
+  });
+
+  it("drops /w/<slug> on its own host, and moves another workspace's to its host", () => {
+    on();
+    const own = proxy(request(`${ACME}/w/acme/b/1?x=1`, { session: true }));
+    expect(own.status).toBe(308);
+    expect(location(own)).toBe(`${ACME}/b/1?x=1`);
+    const other = proxy(request(`${ACME}/w/beta/b/2`, { session: true }));
+    expect(location(other)).toBe("http://beta.backcast.test:3461/b/2");
+    const shared = proxy(request(`${SHARED}/w/acme`, { session: true }));
+    expect(location(shared)).toBe(`${ACME}/`);
+  });
+
+  it("gives a plain 404 for a host no workspace could have", () => {
+    on();
+    for (const host of ["a.b.backcast.test:3461", "x_y.backcast.test:3461"]) {
+      const res = proxy(request(`http://${host}/`, { session: true }));
+      expect(res.status, host).toBe(404);
+      expect(res.headers.get("content-type")).toMatch(/text\/plain/);
+    }
+    const bad = proxy(request(`${SHARED}/w/Not_A_Slug/x`, { session: true }));
+    expect(bad.status).toBe(404);
+  });
+
+  it("keeps the shared host's own pages where they are", () => {
+    on();
+    expect(passed(proxy(request(`${SHARED}/sign-in`)))).toBe(true);
+    expect(passed(proxy(request(`${SHARED}/api/auth/get-session`)))).toBe(true);
+    const picker = proxy(request(`${SHARED}/?all`, { session: true }));
+    expect(passed(picker)).toBe(true);
+    expect(rewrite(picker)).toBeNull();
+  });
+});

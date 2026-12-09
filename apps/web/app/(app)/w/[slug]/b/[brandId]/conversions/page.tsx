@@ -42,6 +42,7 @@ import {
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { savePurchaseActions } from "./actions.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Conversions" };
 
@@ -101,7 +102,7 @@ export default async function ConversionsPage({
   const doubles = doubleCounts(breakdown.sources, chosen);
   const values = attributed?.rows[0]?.values ?? {};
   const overlap = attributed?.warnings.some((w) => w.code === "attribution_overlap") ?? false;
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const shown = breakdown.completeThrough < span.to ? breakdown.completeThrough : span.to;
   const window =
     shown >= span.from ? formatDays(span.from, shown, locale) : monthLabel(month, locale);

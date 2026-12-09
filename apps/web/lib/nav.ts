@@ -6,15 +6,24 @@ export interface NavItem {
   icon: IconName;
   /** Active only on this exact path, not the pages under it. */
   exact?: boolean;
+  /**
+   * For an item at "/": active on the pages under it too, where no other item is. A workspace's
+   * home is "/" on its own host (workspace subdomains), and its brands' pages are under it.
+   */
+  root?: boolean;
 }
 
 /** Whether a nav item is the current page: its path, or (unless exact) a page under it. */
-export function isActive(pathname: string, item: Pick<NavItem, "href" | "exact">): boolean {
+export function isActive(
+  pathname: string,
+  item: Pick<NavItem, "href" | "exact" | "root">,
+): boolean {
   const path = trimSlash(pathname);
   const href = trimSlash(item.href);
   if (path === href) return true;
-  // Every page is under "/", so the root is only ever active exactly.
-  if (item.exact || href === "/") return false;
+  if (item.exact) return false;
+  // Every page is under "/", so the root is active exactly, unless it's marked as a root item.
+  if (href === "/") return item.root === true;
   return path.startsWith(`${href}/`);
 }
 

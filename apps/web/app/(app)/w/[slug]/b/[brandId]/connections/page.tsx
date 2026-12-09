@@ -29,6 +29,7 @@ import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Connections" };
 
@@ -54,7 +55,7 @@ export default async function ConnectionsPage({
   if (!data) notFound();
   const { brand, connections } = data;
   const editable = canManageConnections(data.role);
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const zone = brand.reportingTimeZone;
   const today = todayIn(zone, appNow());
   const add = editable ? (

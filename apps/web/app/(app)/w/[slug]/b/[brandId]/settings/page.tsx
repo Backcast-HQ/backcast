@@ -9,6 +9,7 @@ import { hasLeads, hasSales } from "../../../../../../../lib/business-types.ts";
 import { canAddBrands, timeZoneLabel } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { changeBrandPart, saveBrandSettings } from "./actions.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Brand settings" };
 
@@ -37,7 +38,7 @@ export default async function BrandSettingsPage({
   const leads = hasLeads(brand.businessType);
   const part = (name: "sales" | "leads", on: boolean) =>
     changeBrandPart.bind(null, ctx.workspace.slug, brand.id, name, on);
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   return (
     <>
       <PageHeader eyebrow={brand.name} title="Settings" />

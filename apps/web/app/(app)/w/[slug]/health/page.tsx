@@ -29,6 +29,7 @@ import { pickLocale } from "../../../../../lib/locale.ts";
 import { formatDays, todayIn } from "../../../../../lib/overview.ts";
 import { appNow } from "../../../../../lib/clock.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Health" };
 
@@ -56,7 +57,7 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
     connections: await listWorkspaceConnections(tx),
   }));
   const editable = canManageConnections(role);
-  const base = `/w/${ctx.workspace.slug}`;
+  const base = workspacePath(ctx.workspace.slug);
   const counts: Record<HealthFilter, number> = {
     all: connections.length,
     failing: connections.filter((c) => inHealthFilter(c, "failing")).length,
@@ -141,7 +142,7 @@ function HealthCard({
   const synced = lastSynced(c);
   const complete = completeThrough(c);
   const id = `health-${c.id}`;
-  const brandPage = `/w/${slug}/b/${c.brandId}`;
+  const brandPage = workspacePath(slug, `/b/${c.brandId}`);
   const target = { slug, brandId: c.brandId, connectionId: c.id };
   return (
     <Card className="flex h-full flex-col gap-3">

@@ -25,6 +25,7 @@ import {
   useNonce,
 } from "../../../../../lib/oauth-server.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
+import { workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,7 @@ export async function GET(
 
   const back = (outcome: string) => {
     const url = new URL(
-      `/w/${state.workspaceSlug}/b/${state.brandId}/connections/new`,
+      workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new`),
       request.url,
     );
     url.searchParams.set("provider", state.provider);
@@ -111,5 +112,5 @@ export async function GET(
     logFailure("oauth sign-in", state.provider, error);
     return back("failed");
   }
-  return done(`/w/${state.workspaceSlug}/b/${state.brandId}/connections/new/${loginId}`);
+  return done(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new/${loginId}`));
 }

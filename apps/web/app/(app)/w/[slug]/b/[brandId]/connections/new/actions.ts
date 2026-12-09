@@ -32,6 +32,7 @@ import {
   requireWorkspace,
   type WorkspaceContext,
 } from "../../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
 export interface ConnectFormState {
   error?: string;
@@ -94,7 +95,7 @@ export async function addLoginAction(
     logFailure("add login", setup.id, error);
     return { error: failureMessage(error, setup.name), values };
   }
-  redirect(`/w/${slug}/b/${brandId}/connections/new/${loginId}`);
+  redirect(workspacePath(slug, `/b/${brandId}/connections/new/${loginId}`));
 }
 
 export interface SheetFormState {
@@ -177,7 +178,7 @@ export async function connectSheetAction(
     logFailure("connect sheet", setup.id, error);
     return { ...prev, error: failureMessage(error, setup.name) };
   }
-  redirect(`/w/${slug}/b/${brandId}/connections`);
+  redirect(workspacePath(slug, `/b/${brandId}/connections`));
 }
 
 export interface PickFormState {
@@ -232,7 +233,7 @@ export async function connectAccountsAction(
     return { error: failureMessage(error, setup.name), accountIds: ids, ...keep };
   }
   const failed = outcomes.filter((o): o is Failed => "error" in o);
-  if (failed.length === 0) redirect(`/w/${slug}/b/${brandId}/connections`);
+  if (failed.length === 0) redirect(workspacePath(slug, `/b/${brandId}/connections`));
   if (failed.some((o) => o.error instanceof ForbiddenError)) return { error: FORBIDDEN };
   for (const o of failed) logFailure("connect account", setup.id, o.error);
   // Some connected: the page lists them as connected now.

@@ -21,6 +21,7 @@ import {
 } from "../../../../../../../lib/goals.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Efforts" };
 
@@ -75,7 +76,7 @@ export default async function EffortsPage({
   const efforts = data.efforts.slice(0, LIMIT);
   const active = engagements.filter((e) => e.status === "active");
   const engagementName = new Map(engagements.map((e) => [e.id, e.name]));
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const filtered =
     view.channel !== null || view.from !== null || view.to !== null || view.status !== "active";
   const scopeWords =
