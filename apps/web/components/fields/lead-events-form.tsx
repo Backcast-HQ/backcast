@@ -37,6 +37,8 @@ export function LeadEventsForm({
   const [added, setAdded] = useState<string[]>(() => chosen.filter((n) => !seenNames.has(n)));
   const [typing, setTyping] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  // Whether the choice changed since the last save, so "Saved" doesn't sit over unsaved changes.
+  const [dirty, setDirty] = useState(false);
   const count = new Intl.NumberFormat(locale);
 
   const add = () => {
@@ -48,11 +50,22 @@ export function LeadEventsForm({
     if (seenNames.has(name)) setTicked((t) => [...t, name]);
     else setAdded((a) => [...a, name]);
     setTyping("");
+    setDirty(true);
   };
   const error = problem ?? state.error ?? null;
 
   return (
-    <form action={formAction} onSubmit={() => setProblem(null)} className="flex flex-col gap-4">
+    <form
+      action={formAction}
+      onSubmit={() => {
+        // The typed name is in this submission already; a good one becomes a chip as it saves.
+        const name = typing.trim();
+        if (name !== "" && !nameProblem(name, [...ticked, ...added])) add();
+        setProblem(null);
+        setDirty(false);
+      }}
+      className="flex flex-col gap-4"
+    >
       {ticked.map((name) => (
         <input key={`t-${name}`} type="hidden" name="event" value={name} />
       ))}
@@ -69,11 +82,12 @@ export function LeadEventsForm({
               <input
                 type="checkbox"
                 checked={ticked.includes(e.name)}
-                onChange={(ev) =>
+                onChange={(ev) => {
+                  setDirty(true);
                   setTicked((t) =>
                     ev.target.checked ? [...t, e.name] : t.filter((n) => n !== e.name),
-                  )
-                }
+                  );
+                }}
                 className="size-5 shrink-0 accent-(--action)"
               />
               <span className="font-mono">{e.name}</span>
@@ -98,7 +112,10 @@ export function LeadEventsForm({
               <button
                 type="button"
                 aria-label={`Remove ${name}`}
-                onClick={() => setAdded((a) => a.filter((n) => n !== name))}
+                onClick={() => {
+                  setDirty(true);
+                  setAdded((a) => a.filter((n) => n !== name));
+                }}
                 className="flex size-7 items-center justify-center rounded-full text-text-2 hover:bg-ghost-hover"
               >
                 <Icon name="close" size={14} strokeWidth={2} />
@@ -115,6 +132,8 @@ export function LeadEventsForm({
         <div className="flex gap-2">
           <Input
             id="otherEvent"
+            // A name typed but not added yet is saved too; the server checks it like the rest.
+            name="event"
             value={typing}
             onChange={(e) => {
               setTyping(e.target.value);
@@ -141,7 +160,7 @@ export function LeadEventsForm({
         <Alert tone="danger" role="alert" id="lead-error">
           {error}
         </Alert>
-      ) : state.saved && !pending ? (
+      ) : state.saved && !pending && !dirty ? (
         <p role="status" className="text-sm text-text-2">
           Saved. Leads now count these events.
         </p>

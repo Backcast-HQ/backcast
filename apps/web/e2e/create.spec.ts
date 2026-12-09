@@ -231,12 +231,22 @@ test("a lead generation brand's Fields page offers the key events its analytics 
   await page.getByLabel("Add an event name").press("Enter");
   await expect(page.locator("#lead-error")).toContainText(`"not-a-name" isn't a GA4 event name`);
   await expect(page.getByLabel("Add an event name")).toHaveValue("not-a-name");
+  // Saving with it still typed refuses it there too, rather than dropping it.
+  await page.getByRole("button", { name: "Save leads" }).click();
+  await expect(page.locator("#lead-error")).toContainText(`"not-a-name" isn't a GA4 event name`);
 
+  // A good name typed but not added is saved with the rest.
+  await page.getByLabel("Add an event name").fill("quote_call");
   await page.getByRole("button", { name: "Save leads" }).click();
   await expect(page.getByRole("status")).toContainText("Leads now count these events");
+  // A change after saving clears "Saved", so it never sits over unsaved choices.
+  await events.getByRole("checkbox", { name: "purchase" }).check();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await events.getByRole("checkbox", { name: "purchase" }).uncheck();
   await page.reload();
   await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeChecked();
   await expect(events.getByRole("checkbox", { name: "purchase" })).not.toBeChecked();
+  await expect(page.getByRole("list", { name: "Other events" })).toContainText("quote_call");
 });
 
 test("an owner invites someone, who opens the link, makes an account and joins", async ({

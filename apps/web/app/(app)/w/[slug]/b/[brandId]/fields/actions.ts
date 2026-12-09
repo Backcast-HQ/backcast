@@ -164,6 +164,7 @@ export async function saveLeadEvents(
   form: FormData,
 ): Promise<LeadEventsState> {
   const ctx = await requireWorkspace(slug);
+  if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
   const names = form.getAll("event").filter((v): v is string => typeof v === "string");
   const parsed = parseLeadEvents(names, "");
   if (!parsed.ok) return { error: parsed.error };
