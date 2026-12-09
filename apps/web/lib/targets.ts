@@ -73,10 +73,18 @@ export function describeTarget(
   return `${RULE_LABELS[t.rule]} ${value} ${metric} ${PERIOD_LABELS[t.period]}`;
 }
 
-/** A target's value as typed: a plain decimal, commas and spaces dropped. */
+/**
+ * A target's value as typed: a plain decimal with a point. Spaces are dropped, and commas only
+ * where they group thousands ("25,000"): a decimal comma ("2,5") is refused rather than read as 25.
+ */
 export const targetValueField = z
   .string()
-  .transform((v) => v.replace(/[,\s]/g, ""))
+  .transform((v) => v.replace(/\s/g, ""))
+  .refine(
+    (v) => !v.includes(",") || /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(v),
+    "Use a point for decimals, such as 2.5.",
+  )
+  .transform((v) => v.replace(/,/g, ""))
   .pipe(
     z.string().regex(/^-?\d{1,18}(\.\d{1,6})?$/, "Enter the value as a number, such as 25000."),
   );

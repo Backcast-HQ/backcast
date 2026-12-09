@@ -310,6 +310,88 @@ describe.runIf(adminUrl)("managing goals", () => {
     await expect(inA((tx) => setTargetValue(tx, client, first, "1", "2026-02-30"))).rejects.toThrow(
       GoalRuleError,
     );
+    // No such effort, or another client's: not found. An archived one is closed to new targets.
+    await expect(
+      inA((tx) =>
+        createTarget(tx, {
+          workspaceId: A,
+          clientId: client,
+          effortId: randomUUID(),
+          metricKey: "clicks",
+          rule: "reach",
+          period: "quarter",
+          value: "10",
+          validFrom: "2026-01-01",
+        }),
+      ),
+    ).rejects.toThrow(GoalNotFoundError);
+    await expect(
+      inA((tx) =>
+        createTarget(tx, {
+          workspaceId: A,
+          clientId: other,
+          effortId: e,
+          metricKey: "clicks",
+          rule: "reach",
+          period: "quarter",
+          value: "10",
+          validFrom: "2026-01-01",
+        }),
+      ),
+    ).rejects.toThrow(GoalNotFoundError);
+    const engagement = await inA((tx) =>
+      createEngagement(tx, { workspaceId: A, clientId: client, name: "Closed" }),
+    );
+    await inA((tx) => updateEngagement(tx, client, engagement, { status: "archived" }));
+    await expect(
+      inA((tx) =>
+        createTarget(tx, {
+          workspaceId: A,
+          clientId: client,
+          engagementId: engagement,
+          metricKey: "clicks",
+          rule: "reach",
+          period: "month",
+          value: "10",
+          validFrom: "2026-01-01",
+        }),
+      ),
+    ).rejects.toThrow("archived engagement");
+    await inA((tx) => setEffortStatus(tx, client, [e], "archived"));
+    await expect(target({ period: "quarter" })).rejects.toThrow("archived effort");
+    await inA((tx) => setEffortStatus(tx, client, [e], "active"));
+    // Shown to the client from the start: only with who did it, which is recorded.
+    const shown = { period: "quarter" as const, visibility: "client" as const };
+    await expect(
+      inA((tx) =>
+        createTarget(tx, {
+          workspaceId: A,
+          clientId: client,
+          effortId: e,
+          metricKey: "clicks",
+          rule: "reach",
+          value: "10",
+          validFrom: "2026-01-01",
+          ...shown,
+        }),
+      ),
+    ).rejects.toThrow("records who shared it");
+    const sharedNow = await inA((tx) =>
+      createTarget(tx, {
+        workspaceId: A,
+        clientId: client,
+        effortId: e,
+        metricKey: "clicks",
+        rule: "reach",
+        value: "10",
+        validFrom: "2026-01-01",
+        createdBy: user,
+        ...shown,
+      }),
+    );
+    const [row] = await inA((tx) => tx.select().from(targets).where(eq(targets.id, sharedNow)));
+    expect(row).toMatchObject({ visibility: "client", visibilityChangedBy: user });
+    expect(row?.visibilityChangedAt).toBeInstanceOf(Date);
   });
 
   it("holds every change to its client and workspace", async () => {
@@ -370,6 +452,7 @@ describe.runIf(adminUrl)("managing goals", () => {
         value: "20000",
         validFrom: "2026-01-01",
         visibility: "client",
+        createdBy: user,
         isPrimary: true,
       }),
     );

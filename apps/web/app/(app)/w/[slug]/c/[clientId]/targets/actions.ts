@@ -1,14 +1,6 @@
 "use server";
 
-import {
-  createTarget,
-  deleteTarget,
-  GoalNotFoundError,
-  listEfforts,
-  listEngagements,
-  setTargetValue,
-  setTargetVisibility,
-} from "@backcast/goals";
+import { createTarget, deleteTarget, setTargetValue, setTargetVisibility } from "@backcast/goals";
 import { z } from "zod";
 import { changeGoals, type GoalFormState } from "../../../../../../../lib/goal-change.ts";
 import { firstProblem, newTargetForm, targetValueField } from "../../../../../../../lib/targets.ts";
@@ -25,14 +17,6 @@ export async function addTarget(_: GoalFormState, form: FormData): Promise<GoalF
   if (!parsed.success) return { error: firstProblem(parsed.error), values };
   const f = parsed.data;
   const result = await changeGoals(f, async (tx, ctx) => {
-    // The engagement or effort must be this client's and still there; otherwise the database's
-    // own check would fail the request with an error page instead of a message.
-    const found = f.engagementId
-      ? (await listEngagements(tx, f.clientId)).some((e) => e.id === f.engagementId)
-      : (await listEfforts(tx, f.clientId, { status: "active", limit: 10_000 })).some(
-          (e) => e.id === f.effortId,
-        );
-    if (!found) throw new GoalNotFoundError("no such engagement or effort");
     await createTarget(tx, {
       workspaceId: ctx.workspace.id,
       clientId: f.clientId,
@@ -44,6 +28,7 @@ export async function addTarget(_: GoalFormState, form: FormData): Promise<GoalF
       value: f.value,
       validFrom: f.validFrom,
       visibility: f.visibility,
+      createdBy: ctx.user.id,
       isPrimary: f.isPrimary === "yes",
     });
     return "Target added.";

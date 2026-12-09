@@ -497,6 +497,8 @@ export interface NewTarget {
   value: string;
   validFrom: string;
   visibility?: TargetVisibility;
+  /** The member making it; required for a target the client sees from the start (ADR 0011). */
+  createdBy?: string;
   reads?: TargetReads;
   isPrimary?: boolean;
   revenueScope?: "whole_store" | "attributed";
@@ -511,6 +513,31 @@ export async function createTarget(tx: ScopedTx, input: NewTarget): Promise<stri
   }
   if (!DECIMAL.test(input.value)) throw new GoalRuleError(`${input.value} is not a number`);
   checkDates(input.validFrom, null);
+  const shared = input.visibility === "client";
+  if (shared && input.createdBy === undefined) {
+    throw new GoalRuleError("a target the client sees records who shared it");
+  }
+  // The engagement or effort must be this client's and still active: an archived one is closed.
+  const { engagementId, effortId } = input;
+  const [owner] =
+    engagementId !== undefined
+      ? await tx
+          .select({ status: engagements.status })
+          .from(engagements)
+          .where(and(eq(engagements.clientId, input.clientId), eq(engagements.id, engagementId)))
+      : effortId !== undefined
+        ? await tx
+            .select({ status: efforts.status })
+            .from(efforts)
+            .where(and(eq(efforts.clientId, input.clientId), eq(efforts.id, effortId)))
+        : [];
+  if (!owner) throw new GoalNotFoundError("no such engagement or effort");
+  if (owner.status === "archived") {
+    throw new GoalRuleError(
+      `an archived ${input.engagementId ? "engagement" : "effort"} takes no new targets`,
+    );
+  }
+  const now = new Date();
   const id = randomUUID();
   await uniquely(
     "this already has a target for that metric, period and revenue choice, or already has a primary target",
@@ -525,6 +552,7 @@ export async function createTarget(tx: ScopedTx, input: NewTarget): Promise<stri
         rule: input.rule,
         period: input.period,
         visibility: input.visibility ?? "internal",
+        ...(shared ? { visibilityChangedAt: now, visibilityChangedBy: input.createdBy } : {}),
         reads: input.engagementId === undefined ? null : (input.reads ?? "client"),
         isPrimary: input.isPrimary ?? false,
         revenueScope: input.revenueScope ?? null,

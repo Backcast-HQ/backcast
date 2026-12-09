@@ -61,7 +61,8 @@ export default async function EngagementPage({
       engagementId,
     });
     const history = new Map<string, TargetVersion[]>();
-    for (const t of targets) history.set(t.id, await listTargetVersions(tx, clientId, t.id));
+    for (const t of targets)
+      history.set(t.id, await listTargetVersions(tx, clientId, t.id, { reader: "internal" }));
     return { client, role, engagement, efforts, today, targets, history };
   });
   if (!data) notFound();
@@ -118,7 +119,7 @@ export default async function EngagementPage({
         owner={{ engagementId: engagement.id }}
         targets={data.targets}
         history={data.history}
-        editable={editable}
+        editable={editable && !archived}
         today={data.today}
         currency={client.reportingCurrency}
         locale={locale}

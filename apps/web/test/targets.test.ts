@@ -75,4 +75,12 @@ describe("the new-target form", () => {
     expect(targetValueField.safeParse("1e5").success).toBe(false);
     expect(targetValueField.safeParse("12 500.5").data).toBe("12500.5");
   });
+
+  it("takes commas that group thousands, never a decimal comma", () => {
+    expect(targetValueField.safeParse("25,000").data).toBe("25000");
+    expect(targetValueField.safeParse("1,234,567.89").data).toBe("1234567.89");
+    for (const v of ["2,5", "1.234,5", "12,50", "1,2345"]) {
+      expect(targetValueField.safeParse(v).success).toBe(false);
+    }
+  });
 });
