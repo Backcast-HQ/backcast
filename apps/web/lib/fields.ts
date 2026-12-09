@@ -5,6 +5,7 @@ import {
   customReads,
   FieldDefinition,
   FieldKey,
+  MAX_PART,
   patternProblem,
   referenceProblem,
   type CampaignField,
@@ -135,8 +136,15 @@ export function draftProblems(
   const parsed = FieldDefinition.safeParse(draft);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      const path = issue.path.join(".");
-      if (!problems.has(path)) problems.set(path, issue.message);
+      let path = issue.path.join(".");
+      let message = issue.message;
+      // An output is a union, so a part that isn't a whole number fails both branches and is
+      // reported on the output; the part number is the only control that can cause that.
+      if (issue.code === "invalid_union" && /^(fallback|rules\.\d+\.then)$/.test(path)) {
+        path = `${path}.part`;
+        message = `a whole number from 1 to ${MAX_PART}`;
+      }
+      if (!problems.has(path)) problems.set(path, message);
     }
   }
   // A pattern's problem in its own words, as typed.

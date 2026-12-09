@@ -74,6 +74,19 @@ describe("the Fields page's helpers", () => {
     expect(problems.get("rules.0.when.0.pattern")).toMatch(/missing closing \)/);
   });
 
+  it("puts a part that isn't a whole number on the part number, where it was typed", () => {
+    const problems = draftProblems(
+      "channel",
+      {
+        label: "Channel",
+        rules: [],
+        fallback: { field: "campaign_name", delimiter: "_", part: 1.5 },
+      },
+      new Map(),
+    );
+    expect([...problems]).toEqual([["fallback.part", "a whole number from 1 to 64"]]);
+  });
+
   it("flags a field that reads a missing one", () => {
     const problems = draftProblems(
       "channel",
