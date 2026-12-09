@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { emailSettings, invitationEmail, sentNothing } from "../lib/email-settings.ts";
 
+const BASE = "https://backcast.example.com";
+
 describe("emailSettings", () => {
   it("is off without an SMTP URL", () => {
     expect(emailSettings({})).toBeNull();
@@ -14,12 +16,25 @@ describe("emailSettings", () => {
       "smtps://apikey:secret@smtp.sendgrid.net:465",
     ]) {
       expect(
-        emailSettings({ BACKCAST_SMTP_URL: url, BACKCAST_EMAIL_FROM: "Backcast <r@x.com>" }),
+        emailSettings({
+          BACKCAST_SMTP_URL: url,
+          BACKCAST_EMAIL_FROM: "Backcast <r@x.com>",
+          BACKCAST_BASE_URL: BASE,
+        }),
       ).toEqual({
         url,
         from: "Backcast <r@x.com>",
       });
     }
+  });
+
+  it("needs the app's full address, so emailed links open", () => {
+    const smtp = { BACKCAST_SMTP_URL: "smtp://u:p@h:587", BACKCAST_EMAIL_FROM: "a@b.c" };
+    expect(() => emailSettings(smtp)).toThrow("BACKCAST_BASE_URL");
+    expect(() => emailSettings({ ...smtp, BACKCAST_BASE_URL: "/app" })).toThrow(
+      "BACKCAST_BASE_URL",
+    );
+    expect(emailSettings({ ...smtp, BACKCAST_BASE_URL: BASE })).not.toBeNull();
   });
 
   it("names the variable that's wrong, without echoing the URL", () => {

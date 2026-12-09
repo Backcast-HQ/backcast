@@ -95,6 +95,9 @@ values:
 - `BACKCAST_EMAIL_FROM`: the sender, such as `Backcast <backcast@example.com>`. Use an address on a
   domain you've verified with the service, or it may refuse the message or land it in spam.
 
+Email also needs `BACKCAST_BASE_URL` set to the app's full address, such as
+`https://backcast.example.com`, so links in emails open. Without it, email stays off.
+
 Some examples of the URL:
 
 | Service    | `BACKCAST_SMTP_URL`                                                            |

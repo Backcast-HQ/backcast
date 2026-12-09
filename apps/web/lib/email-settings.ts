@@ -29,6 +29,16 @@ export function emailSettings(env: Record<string, string | undefined>): EmailSet
   }
   const from = env.BACKCAST_EMAIL_FROM?.trim();
   if (!from) throw new Error("BACKCAST_EMAIL_FROM must be set with BACKCAST_SMTP_URL");
+  // Emailed links must open from someone else's inbox: an absolute address, not a path.
+  let base: URL | undefined;
+  try {
+    base = new URL(env.BACKCAST_BASE_URL ?? "");
+  } catch {
+    base = undefined;
+  }
+  if (!base || (base.protocol !== "https:" && base.protocol !== "http:")) {
+    throw new Error("BACKCAST_BASE_URL must be the app's full address (https://…) to send email");
+  }
   return { url, from };
 }
 
