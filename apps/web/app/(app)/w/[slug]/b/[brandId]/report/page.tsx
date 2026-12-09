@@ -65,8 +65,9 @@ export default async function ReportPage({
   const { brand, month, previous, lastYear, tiles, unbound, charted, series } = report;
   const currency = month.meta.currency;
   const values = month.rows[0]?.values ?? {};
-  const before = previous.rows[0]?.values ?? {};
-  const yearAgo = lastYear.rows[0]?.values ?? {};
+  // A comparison month that hasn't synced through its end isn't compared: it would read as a fall.
+  const before = report.previousComplete ? (previous.rows[0]?.values ?? {}) : {};
+  const yearAgo = report.lastYearComplete ? (lastYear.rows[0]?.values ?? {}) : {};
   const notices = warningNotices(
     month.meta.warnings,
     (key) => getMetric(key)?.label ?? key,

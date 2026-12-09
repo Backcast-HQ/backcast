@@ -67,13 +67,18 @@ export async function loadTargetProgress(
       continue;
     }
     const owner = ownerOf(t);
-    const span = owner ? targetSpan(t.period, asOf ?? today, owner) : null;
+    // As of a past day, a run with no end ran through that day: targetSpan ends it the day before
+    // the day it's given, so it's given the day after.
+    const ref = asOf ? (t.period === "whole" ? addDays(asOf, 1) : asOf) : today;
+    const span = owner ? targetSpan(t.period, ref, owner) : null;
     if (!span) {
       out.set(t.id, { kind: "unmeasured", reason: "no_span" });
       continue;
     }
-    // Judged on the value in force at the span's end, which may not be today's.
-    const value = valueForSpan(history.get(t.id) ?? [], span, today);
+    // Judged on the value in force at the span's end, which may not be today's; as of a past day,
+    // never on a value set after it.
+    const valueSpan = asOf && span.to > asOf ? { ...span, to: asOf } : span;
+    const value = valueForSpan(history.get(t.id) ?? [], valueSpan, asOf ?? today);
     if (value === null) {
       out.set(t.id, { kind: "unmeasured", reason: "no_value" });
       continue;

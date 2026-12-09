@@ -23,6 +23,9 @@ export interface ReportData {
   month: QueryResponse;
   previous: QueryResponse;
   lastYear: QueryResponse;
+  /** Whether each comparison month has synced through its last day; if not, it isn't compared. */
+  previousComplete: boolean;
+  lastYearComplete: boolean;
   /** Tiles whose metric has no source yet. */
   unbound: Set<string>;
   /** The first tile with a source, by day. */
@@ -62,8 +65,10 @@ export async function loadReport(
       { now, reader },
     );
   const month = await totals(span);
-  const previous = await totals(monthSpan(previousMonth(view.month)));
-  const lastYear = await totals(monthSpan(monthLastYear(view.month)));
+  const previousSpan = monthSpan(previousMonth(view.month));
+  const lastYearSpan = monthSpan(monthLastYear(view.month));
+  const previous = await totals(previousSpan);
+  const lastYear = await totals(lastYearSpan);
   const unbound = new Set(
     month.meta.warnings.flatMap((w) => (w.code === "unbound_metric" ? [w.metric] : [])),
   );
@@ -76,12 +81,12 @@ export async function loadReport(
       )
     : null;
 
-  const running = (await listEngagements(tx, brandId)).filter(
-    (e) => e.status !== "archived" && overlaps(e, span),
-  );
+  // Every engagement that ran in the month, archived since or not: a past report doesn't change.
+  const running = (await listEngagements(tx, brandId)).filter((e) => overlaps(e, span));
   const byId = new Map(running.map((e) => [e.id, e]));
+  // Only targets that had a value by the month's end: one set later never applied to it.
   const targets = (await listTargets(tx, brandId, { reader, day: span.to })).filter(
-    (t) => t.engagementId !== null && byId.has(t.engagementId),
+    (t) => t.engagementId !== null && byId.has(t.engagementId) && t.value !== null,
   );
   const history = new Map<string, TargetVersion[]>();
   for (const t of targets)
@@ -108,6 +113,8 @@ export async function loadReport(
     month,
     previous,
     lastYear,
+    previousComplete: previous.meta.complete_through >= previousSpan.to,
+    lastYearComplete: lastYear.meta.complete_through >= lastYearSpan.to,
     unbound,
     charted,
     series,
