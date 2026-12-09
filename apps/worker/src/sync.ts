@@ -465,7 +465,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         : loginError !== undefined
           ? noLoginLeft()
           : describe(result.error);
-    let code: SyncError | null =
+    let code: SyncError | null | undefined =
       result.error === undefined
         ? held === undefined
           ? null
@@ -475,6 +475,12 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
           : refused
             ? "bad_data"
             : syncErrorCode(result.error);
+    if (plan !== null && result.error !== undefined && ctx.signal.aborted) {
+      // A requested range cut off by its deadline hasn't failed: the job queues the rest again.
+      // The stream keeps its state and its last error.
+      state = previous ?? initialStreamState();
+      code = undefined;
+    }
     let warning: string | undefined;
 
     // Whatever landed in raw is mapped, even when a later window failed.

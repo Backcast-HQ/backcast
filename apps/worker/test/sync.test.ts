@@ -50,6 +50,8 @@ const data = generateDemo();
 const inWindow = (w: DateWindow) => (r: { date: string }) => r.date >= w.from && r.date <= w.to;
 
 let failWith: Error | null = null;
+/** Called as the Google stream starts a read. */
+let onRead: (() => void) | null = null;
 let rejectToken: string | null = null;
 /** Reads with this token fail with this error: one login's trouble, not another's. */
 const failFor = new Map<string, Error>();
@@ -94,6 +96,7 @@ const google = defineConnector({
         const { token } = ctx.credentials as { token: string };
         tokensSeen.push(token);
         windowsRead.push(window);
+        onRead?.();
         if (failWith) return Promise.reject(failWith);
         const own = failFor.get(token);
         if (own) return Promise.reject(own);
@@ -355,6 +358,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
   // Each test starts from a never-synced connection with expired credentials.
   beforeEach(async () => {
     failWith = null;
+    onRead = null;
     rejectToken = null;
     tokensSeen.length = 0;
     windowsRead.length = 0;
@@ -494,6 +498,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect(state?.lastSuccessAt?.toISOString()).toBe(NOW);
     // The login's other connection falls back to its second login; the first isn't tried again.
     failWith = null;
+    onRead = null;
     tokensSeen.length = 0;
     expect((await sync(ids.fallback)).streams[0]).toMatchObject({ status: "ok" });
     expect(tokensSeen).toEqual(["backup"]);
@@ -680,6 +685,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
       lastError: "platform_refused",
     });
     failWith = null;
+    onRead = null;
     await conn.tenant.withWorkspace(A, (tx) =>
       tx.update(syncState).set({ notBefore: null }).where(eq(syncState.connectionId, ids.google)),
     );
@@ -768,6 +774,30 @@ describe.runIf(adminUrl)("syncConnection", () => {
     });
     expect(old).toMatchObject({ streams: [] });
     expect(windowsRead).toEqual([]);
+  });
+
+  it("doesn't count a backfill cut off by its deadline as a failure", async () => {
+    await sync(ids.google);
+    const [before] = await stateOf(ids.google);
+    const deadline = new AbortController();
+    onRead = () => deadline.abort();
+    failWith = new TransientError("aborted");
+    const today = dayIn(NOW, TZ);
+    const outcome = await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "backfill",
+      range: { from: addDays(today, -40), to: addDays(today, -35) },
+      signal: deadline.signal,
+    });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    const [after] = await stateOf(ids.google);
+    expect(after).toMatchObject({
+      status: "ok",
+      consecutiveFailures: 0,
+      lastError: before?.lastError ?? null,
+      backfilledFrom: before?.backfilledFrom,
+    });
   });
 
   it("records a failed backfill on the stream, without moving its backfill", async () => {

@@ -35,6 +35,11 @@ export async function runBackfill(
     }
     if (outcome.skipped !== undefined) return { stopped: "skipped", rows };
     rows += outcome.streams.reduce((n, s) => n + s.rows, 0);
+    // Cut off inside the piece's last stream: the sync returns, but its read stopped short, so
+    // the piece is read again with the rest.
+    if (signal.aborted) {
+      return { stopped: "out_of_time", left: { from: range.from, to: piece.to }, rows };
+    }
     if (outcome.streams.some((s) => s.status !== "ok")) return { stopped: "failed", rows };
   }
   return { rows };

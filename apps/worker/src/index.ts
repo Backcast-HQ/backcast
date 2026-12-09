@@ -184,7 +184,15 @@ if (connectors.size === 0) {
         log.info("backfill finished", { ...req, from, to, ...done });
         if (done.left) {
           try {
-            await queueBackfill(boss, { ...req, ...done.left });
+            const queued = await queueBackfill(boss, { ...req, ...done.left });
+            // One sync or backfill waits per connection; when a sync already holds that place,
+            // the rest isn't queued, and is said here so it can be asked for again.
+            if (!queued) {
+              log.warn("rest of a backfill not queued: a sync is waiting", {
+                ...req,
+                ...done.left,
+              });
+            }
           } catch (error) {
             log.warn("could not queue the rest of a backfill", { ...req, ...done.left, error });
           }

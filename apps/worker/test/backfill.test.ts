@@ -145,16 +145,23 @@ describe("runBackfill", () => {
     expect(skipped).toEqual({ stopped: "skipped", rows: 0 });
   });
 
-  it("hands back the days left when time runs out, between pieces or during one", async () => {
-    const between = new AbortController();
-    const done = await runBackfill(range, between.signal, () => {
-      between.abort();
-      return Promise.resolve(ok(1));
+  it("hands back the days left when time runs out, with the piece it cut short", async () => {
+    // Cut off in a piece's last stream: the sync returns, failing or not, and isn't thrown.
+    const second = new AbortController();
+    let calls = 0;
+    const done = await runBackfill(range, second.signal, () => {
+      calls++;
+      if (calls === 1) return Promise.resolve(ok(2));
+      second.abort();
+      return Promise.resolve({
+        runId: "r",
+        streams: [{ stream: "s", status: "failing", rows: 1, whRows: 1, error: "aborted" }],
+      });
     });
     expect(done).toEqual({
       stopped: "out_of_time",
       left: { from: "2026-01-01", to: "2026-03-01" },
-      rows: 1,
+      rows: 3,
     });
     const during = new AbortController();
     const cut = await runBackfill(range, during.signal, () => {
