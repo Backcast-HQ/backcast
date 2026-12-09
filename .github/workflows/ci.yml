@@ -316,3 +316,5 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/check-pr-size.mjs "$BASE_SHA" "$HEAD_SHA"
+      - name: Releases the next push to main would make (dry run)
+        run: node scripts/release.mjs --dry-run

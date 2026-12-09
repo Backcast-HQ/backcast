@@ -6,3 +6,9 @@ Backcast as a whole.
 
 On merge to main, the release workflow keeps a "Version Packages" PR up to date. Merging that PR
 tags `v<version>` and creates the GitHub release. Only the workflow creates tags.
+
+If a release's own run never runs (GitHub cancels a run that's still waiting when a newer push
+queues behind it), the next push to main makes it: every run first tags each version that has no
+tag yet, at the commit that set it, with its CHANGELOG section. Versions older than the oldest tag
+are left alone. To see what the next run would release, run `node scripts/release.mjs --dry-run`;
+CI runs it on every pull request.
