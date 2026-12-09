@@ -71,6 +71,23 @@ export {
   type PurgeStep,
 } from "./connection-purge.ts";
 export {
+  alertRecipient,
+  checkConnectionAlert,
+  alertRecipients,
+  connectionAlertDetails,
+  connectionAlertsOn,
+  connectionDown,
+  FAILING_AFTER,
+  markConnectionAlertSent,
+  recordAlertEmail,
+  setConnectionAlerts,
+  type AlertRecipient,
+  type ConnectionAlertDetails,
+  type ConnectionAlertKind,
+  type ConnectionHealthInput,
+  type DueConnectionAlert,
+} from "./connection-alerts.ts";
+export {
   getLogin,
   linkedLogins,
   holdLogin,
@@ -94,6 +111,8 @@ export {
   sendShopRedaction,
   createConnectionPurgeQueue,
   sendConnectionPurge,
+  createConnectionAlertQueue,
+  sendConnectionAlertEmail,
   queueSync,
   sendJob,
   workJob,

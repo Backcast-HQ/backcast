@@ -114,6 +114,11 @@ word that looks like a web address cut to its first part, so a name can't carry 
 Members page, so you can send it yourself if the email doesn't arrive. Without email, Backcast
 shows the link for you to send.
 
+The worker uses the same settings to email owners and admins when a connection goes down and
+when it recovers (see [Manage connections](../how-to/connections.mdx#when-a-connection-goes-down)),
+so set them on the worker too; the Compose file already does. Without them, the worker logs each
+alert instead.
+
 ## Sign in with Google or Microsoft
 
 Your team can sign in to Backcast with Google or Microsoft instead of a password. Each is offered

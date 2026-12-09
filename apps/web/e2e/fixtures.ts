@@ -233,6 +233,63 @@ export async function resetHealthFixture(project: "phone" | "desktop"): Promise<
 }
 
 /**
+ * A connection that's down, one per project, for the alerts spec: its only login needs signing in
+ * again. Out of reports, so it moves no number. Added for one test and removed after it, since it
+ * puts a banner on the demo brand's pages.
+ */
+export const ALERT_FIXTURES = {
+  phone: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2ea1e70001",
+    loginId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2ea1e70101",
+    name: "E2E alerts (phone)",
+  },
+  desktop: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2ea1e70002",
+    loginId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2ea1e70102",
+    name: "E2E alerts (desktop)",
+  },
+} as const;
+
+export async function addAlertFixture(project: "phone" | "desktop"): Promise<void> {
+  const { id, loginId, name } = ALERT_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query(
+      `insert into connections
+         (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
+       values ($1, $2, $3, 'csv', $4, $5, true, false)
+       on conflict (id) do update set enabled = true`,
+      [DEMO_WORKSPACE_ID, id, DEMO_BRAND_ID, `e2e-alerts-${project}.csv`, name],
+    );
+    await c.query(
+      `insert into logins (workspace_id, id, provider, label, identity_key, status)
+       values ($1, $2, 'csv', 'E2E alerts login', $3, 'reauth_required')
+       on conflict (workspace_id, provider, identity_key) do update set status = 'reauth_required'`,
+      [DEMO_WORKSPACE_ID, loginId, `e2e-alerts-${project}`],
+    );
+    await c.query(
+      `insert into connection_logins (workspace_id, connection_id, login_id, provider, priority)
+       values ($1, $2, $3, 'csv', 0)
+       on conflict (workspace_id, connection_id, login_id) do nothing`,
+      [DEMO_WORKSPACE_ID, id, loginId],
+    );
+  });
+}
+
+export async function removeAlertFixture(project: "phone" | "desktop"): Promise<void> {
+  const { id, loginId } = ALERT_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query("delete from connections where workspace_id = $1 and id = $2", [
+      DEMO_WORKSPACE_ID,
+      id,
+    ]);
+    await c.query("delete from logins where workspace_id = $1 and id = $2", [
+      DEMO_WORKSPACE_ID,
+      loginId,
+    ]);
+  });
+}
+
+/**
  * The prefix of every platform app one spec file adds to the demo workspace in one Playwright
  * project, so spec files running at once never clear each other's apps.
  */

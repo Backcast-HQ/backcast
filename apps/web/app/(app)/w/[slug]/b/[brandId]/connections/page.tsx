@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../../../components/connection-switch.tsx";
+import { ConnectionsDown } from "../../../../../../../components/connections-down.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../../../components/list.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
@@ -14,6 +15,7 @@ import { SyncNow } from "../../../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
   connectionState,
+  downConnections,
   formatInstant,
   lastError,
   providerName,
@@ -68,6 +70,10 @@ export default async function ConnectionsPage({
         }
         title="Connections"
         actions={add}
+      />
+      <ConnectionsDown
+        down={downConnections(connections)}
+        connectionsHref={`${base}/connections`}
       />
       {connections.length === 0 ? (
         <EmptyState title="No connections yet" action={add}>

@@ -13,8 +13,10 @@ import {
   type SystemDatabase,
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
+import { canSendEmail, sendEmail } from "@backcast/core/email";
 import { connectors } from "./connectors.ts";
 import { startConnectionPurges } from "./connection-purge.ts";
+import { startConnectionAlerts } from "./connection-alerts.ts";
 import { addDays, RECENT_DAYS } from "@backcast/goals";
 import { discoverAfterSync } from "./discover.ts";
 import { demoEnabled, startDemo } from "./demo.ts";
@@ -128,6 +130,32 @@ if (connectors.size === 0) {
   // Development without the system role: the worker still runs the demo and its other jobs.
   log.warn("DATABASE_SYSTEM_URL is not set; syncs are off");
 } else {
+  // Owners and admins hear when a connection goes down and when it recovers. A failure here never
+  // fails a sync.
+  let checkConnection:
+    ((ids: { workspaceId: string; connectionId: string }) => Promise<number>) | null = null;
+  try {
+    checkConnection = await startConnectionAlerts({
+      boss,
+      db,
+      system,
+      log,
+      canSend: canSendEmail,
+      mail: sendEmail,
+      platform: (provider) => connectors.get(provider)?.name ?? provider,
+    });
+  } catch (error) {
+    log.error("could not start connection alerts", { error });
+    Sentry.captureException(error);
+  }
+  const checkAlerts = async (ids: { workspaceId: string; connectionId: string }) => {
+    try {
+      await checkConnection?.(ids);
+    } catch (error) {
+      log.error("connection alert check failed", { ...ids, error });
+      Sentry.captureException(error);
+    }
+  };
   await startSyncs({
     boss,
     system,
@@ -142,6 +170,7 @@ if (connectors.size === 0) {
       const incremental = await syncConnection(deps, { ...req, mode: "incremental", signal });
       if (incremental.skipped !== undefined) {
         log.info("sync skipped", { ...req, reason: incremental.skipped });
+        await checkAlerts(req);
         return;
       }
       // A failing connection isn't read twice, nor its failures counted twice.
@@ -150,6 +179,7 @@ if (connectors.size === 0) {
         const backfill = await syncConnection(deps, { ...req, mode: "backfill", signal });
         history = backfill.skipped === undefined && backfill.streams.some((s) => s.rows > 0);
       }
+      await checkAlerts(req);
       // Past the job's deadline its singleton is gone: another sync of this connection may start.
       if (signal.aborted) return;
       // New campaigns and flows become efforts. A failure here never fails the sync.

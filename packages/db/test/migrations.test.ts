@@ -206,6 +206,37 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0030 adds connection alerts, on for every member, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0030");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000030";
+    const user = "00000000-0000-4000-8000-000000000031";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0030')", [ws]);
+    await c.query("insert into users (id, email) values ($1, 'm0030@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'admin')",
+      [ws, user],
+    );
+    expect(await migrateUp(c)).toContain("0030_connection_alerts");
+    const { rows } = await c.query<{ connection_alerts: boolean }>(
+      "select connection_alerts from memberships where user_id = $1",
+      [user],
+    );
+    expect(rows).toEqual([{ connection_alerts: true }]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.connection_alerts");
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'memberships' and column_name = 'connection_alerts'",
+    );
+    expect(columns).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = $1", [user]);
+    await migrateUp(c);
+  });
+
   it("matches the Drizzle schema: same tables, columns, types and nullability", async () => {
     const tables = Object.values(allTables) as PgTable[];
     expect(await publicTables(c)).toEqual(tables.map(qualified).sort());

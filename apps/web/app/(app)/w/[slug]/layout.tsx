@@ -12,6 +12,11 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
     { href: `/w/${workspace.slug}/settings/members`, label: "Members", icon: "members" },
     { href: `/w/${workspace.slug}/settings/apps`, label: "Apps", icon: "connect" },
     { href: `/w/${workspace.slug}/settings/api-keys`, label: "API keys", icon: "code" },
+    {
+      href: `/w/${workspace.slug}/settings/notifications`,
+      label: "Notifications",
+      icon: "bell",
+    },
   ];
   return (
     <SignedInShell
