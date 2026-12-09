@@ -5,7 +5,7 @@ import { brands } from "./tenancy.ts";
 // Mirrors migrations/0029_purchase_actions/up.sql. The drift test fails if the two disagree.
 
 /**
- * The conversion actions a brand counts as its purchases (ADR 0014), each by the connection that
+ * The conversion actions a brand counts as its purchases (ADR 0016), each by the connection that
  * lands it. None means the brand hasn't chosen.
  */
 export const brandPurchaseActions = pgTable(

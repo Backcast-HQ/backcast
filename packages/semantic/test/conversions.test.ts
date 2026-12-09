@@ -159,12 +159,12 @@ describe.runIf(adminUrl)("conversionBreakdown", () => {
         // Yesterday or later: not complete yet.
         action(A, conn.google, "2026-03-09", "g/101", "PURCHASE", "7", "700"),
       ]);
-      await tx
-        .insert(adCampaignDaily)
-        .values([
-          campaign(A, conn.google, "2026-03-02", "3"),
-          campaign(A, conn.google, "2026-03-03", "2.5"),
-        ]);
+      await tx.insert(adCampaignDaily).values([
+        campaign(A, conn.google, "2026-03-02", "3"),
+        campaign(A, conn.google, "2026-03-03", "2.5"),
+        // Google spent and recorded no conversion.
+        campaign(A, conn.google, "2026-03-04", "0"),
+      ]);
     });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "bravo", slug: "bravo" });
@@ -264,7 +264,7 @@ describe.runIf(adminUrl)("conversionBreakdown", () => {
     await expect(read("2026-03-02", "2026-03-03", "nope")).rejects.toBeInstanceOf(QueryError);
   });
 
-  describe("attributed orders and revenue (ADR 0014)", () => {
+  describe("attributed orders and revenue (ADR 0016)", () => {
     const choose = (actions: { connectionId: string; actionId: string }[]) =>
       inA((tx) => setPurchaseActions(tx, brand, actions));
     const attributed = (granularity: "total" | "day" = "total", to = "2026-03-03") =>
@@ -310,13 +310,23 @@ describe.runIf(adminUrl)("conversionBreakdown", () => {
       );
     });
 
-    it("are 0 on a day the platforms reported without a chosen action, and no data without one", async () => {
+    it("are 0 on a day the chosen accounts reported without a chosen action, and no data without one", async () => {
+      await choose([{ connectionId: conn.google, actionId: "g/101" }]);
+      const google = await attributed("day", "2026-03-05");
+      expect(google.rows.map((r) => [r.from, r.values.orders])).toEqual([
+        ["2026-03-02", "3"],
+        ["2026-03-03", "2.5"],
+        // Google spent and recorded no purchase.
+        ["2026-03-04", "0"],
+        // Only Meta has rows, and none of its actions is chosen.
+        ["2026-03-05", null],
+      ]);
       await choose([{ connectionId: conn.meta, actionId: "omni_purchase" }]);
-      const days = await attributed("day", "2026-03-06");
-      expect(days.rows.map((r) => [r.from, r.values.orders])).toEqual([
+      const meta = await attributed("day", "2026-03-06");
+      expect(meta.rows.map((r) => [r.from, r.values.orders])).toEqual([
         ["2026-03-02", "4"],
-        // Google spent; Meta recorded no purchase.
-        ["2026-03-03", "0"],
+        // Google spent, but no Meta action was chosen from Google: no data from Meta.
+        ["2026-03-03", null],
         ["2026-03-04", "1"],
         ["2026-03-05", "1"],
         ["2026-03-06", null],
@@ -331,6 +341,13 @@ describe.runIf(adminUrl)("conversionBreakdown", () => {
       const result = await attributed();
       expect(result.rows[0]?.values).toMatchObject({ orders: "5.5" });
       expect(result.warnings).toEqual([]);
+      // Chosen only out of reports: no source, not 0.
+      await choose([{ connectionId: conn.hidden, actionId: "g/101" }]);
+      const hidden = await attributed();
+      expect(hidden.rows[0]?.values).toMatchObject({ orders: null, revenue: null });
+      expect(hidden.warnings).toContainEqual(
+        expect.objectContaining({ code: "unbound_metric", metric: "orders" }),
+      );
     });
   });
 });

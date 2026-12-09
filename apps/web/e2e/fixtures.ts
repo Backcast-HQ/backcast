@@ -97,7 +97,7 @@ export async function deleteFixtureApiKeys(project: string): Promise<void> {
   );
 }
 
-/** Clears the demo brand's purchase actions, so it starts with none chosen (ADR 0014). */
+/** Clears the demo brand's purchase actions, so it starts with none chosen (ADR 0016). */
 export async function clearDemoPurchaseActions(): Promise<void> {
   await inDemo((c) =>
     c

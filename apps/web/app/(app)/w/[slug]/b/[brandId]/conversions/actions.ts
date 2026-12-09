@@ -1,6 +1,6 @@
 "use server";
 
-import { getPurchaseActions, setPurchaseActions } from "@backcast/db";
+import { setPurchaseActions } from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { nextPurchaseActions } from "../../../../../../../lib/conversions.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
@@ -11,11 +11,13 @@ export interface PurchaseActionsState {
   saved?: "chosen" | "cleared";
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const values = (form: FormData, key: string) =>
   form.getAll(key).filter((v): v is string => typeof v === "string");
 
 /**
- * Saves which conversion actions count as the brand's purchases (ADR 0014): what's ticked on the
+ * Saves which conversion actions count as the brand's purchases (ADR 0016): what's ticked on the
  * page, keeping saved actions the page didn't show. **Clear** goes back to none. Owners and admins
  * only, checked in the same transaction as the change.
  */
@@ -25,19 +27,14 @@ export async function savePurchaseActions(
   _prev: PurchaseActionsState,
   form: FormData,
 ): Promise<PurchaseActionsState> {
+  if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
   const ctx = await requireWorkspace(slug);
   const clear = form.get("intent") === "clear";
   const outcome = await inWorkspace(ctx, async (tx, role) => {
     if (!canAddBrands(role)) return "forbidden" as const;
-    const next = clear
-      ? []
-      : nextPurchaseActions(
-          values(form, "action"),
-          values(form, "shown"),
-          await getPurchaseActions(tx, brandId),
-        );
-    if (next === null) return "invalid" as const;
-    return setPurchaseActions(tx, brandId, next);
+    return setPurchaseActions(tx, brandId, (saved) =>
+      clear ? [] : nextPurchaseActions(values(form, "action"), values(form, "shown"), saved),
+    );
   });
   switch (outcome) {
     case "forbidden":

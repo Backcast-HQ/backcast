@@ -1,4 +1,4 @@
-# 0014. Purchases are the brand's chosen conversion actions
+# 0016. Purchases are the brand's chosen conversion actions
 
 - Status: Proposed
 - Amends: [0009](0009-semantic-layer-and-query-api.md): attributed `orders` and `revenue` bind to the

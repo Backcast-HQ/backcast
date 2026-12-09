@@ -125,8 +125,12 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     .from(connections)
     .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)));
   const ids = accounts.map((r) => r.id);
-  // Only an attributed query reads the brand's purchase actions (ADR 0014).
-  const purchaseActions = scope === "attributed" ? await getPurchaseActions(tx, query.brandId) : [];
+  // Only an attributed query reads them, and only actions on connections in reports count: with
+  // none of those, attributed values have no source rather than reading 0.
+  const purchaseActions =
+    scope === "attributed"
+      ? (await getPurchaseActions(tx, query.brandId)).filter((p) => ids.includes(p.connectionId))
+      : [];
 
   const warnings: QueryWarning[] = [];
   const inputs = new Set(query.metrics.flatMap((key) => inputsOf(metricOf(key))));
@@ -366,7 +370,10 @@ async function readBinding(
 ): Promise<BindingRow[]> {
   // Every row of the table counts toward which days were reported; only filtered rows count
   // toward the value, so a reported day with no matching rows is 0.
-  const where = and(inArray(b.connectionId, ids), between(b.date, from, to));
+  const only = b.connectionIds;
+  const reading = only ? ids.filter((id) => only.includes(id)) : ids;
+  if (reading.length === 0) return [];
+  const where = and(inArray(b.connectionId, reading), between(b.date, from, to));
   const value = b.filter
     ? sql`coalesce(sum(${b.measure}) filter (where ${b.filter}), 0)`
     : sql`sum(${b.measure})`;

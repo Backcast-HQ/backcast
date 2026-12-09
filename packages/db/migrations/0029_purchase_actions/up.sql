@@ -1,4 +1,4 @@
--- Which ad platform conversion actions count as a brand's purchases (ADR 0014): attributed orders
+-- Which ad platform conversion actions count as a brand's purchases (ADR 0016): attributed orders
 -- and revenue. One row per action, keyed by the connection that lands it, since an action id is
 -- only unique within its account (Meta's types repeat across accounts). None means the brand
 -- hasn't chosen, and the default rule applies. The connection must be the brand's own, and

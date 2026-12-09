@@ -4,7 +4,7 @@
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
 - Amended by: [0013](0013-leads-are-chosen-key-events.md): `leads` is the brand's chosen GA4 key events.
-- Amended by: [0014](0014-purchases-are-chosen-conversion-actions.md): attributed `orders` and
+- Amended by: [0016](0016-purchases-are-chosen-conversion-actions.md): attributed `orders` and
   `revenue` are the brand's chosen conversion actions.
 - Date: 2026-12-07
 

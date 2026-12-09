@@ -52,7 +52,7 @@ const SELECT =
 /**
  * What a brand's ad platform conversions are made of, for one complete month: every Google Ads and
  * Meta conversion action, its category, count, share and value, and whether Google's actions add
- * up to its own total. Owners and admins tick which actions count as purchases (ADR 0014); the page
+ * up to its own total. Owners and admins tick which actions count as purchases (ADR 0016); the page
  * says what that choice adds up to, and where it would count the same purchases twice. Action and
  * account names are platform data, rendered as text only.
  */
@@ -210,7 +210,7 @@ export default async function ConversionsPage({
                 <p className="text-xs text-muted">
                   {chosen.length} {chosen.length === 1 ? "action" : "actions"} chosen
                   {offPage > 0
-                    ? `, ${offPage} of them with no conversions in ${window}, so not listed below`
+                    ? `, ${offPage} of them not listed below (no conversions in ${window}, or on an account out of reports)`
                     : ""}
                   .
                   {overlap

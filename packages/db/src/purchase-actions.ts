@@ -1,4 +1,4 @@
-// Which ad platform conversion actions a brand counts as its purchases (ADR 0014). Run inside
+// Which ad platform conversion actions a brand counts as its purchases (ADR 0016). Run inside
 // withMember or withWorkspace: RLS keeps both to one workspace, and the caller decides which roles
 // may change them.
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
@@ -34,14 +34,15 @@ export async function getPurchaseActions(tx: ScopedTx, brandId: string): Promise
 export type SetPurchaseActionsResult = "saved" | "missing" | "invalid" | "too_many";
 
 /**
- * Replaces the brand's purchase actions with `actions`, once each. An empty list goes back to the
+ * Replaces the brand's purchase actions with `next`, once each: a list, or a function of what's
+ * saved, called under a lock on the brand (null from it is "invalid"). An empty list goes back to the
  * default rule. Every action must be on one of the brand's own Google Ads or Meta connections.
  * "missing" when the brand is gone or archived.
  */
 export async function setPurchaseActions(
   tx: ScopedTx,
   brandId: string,
-  actions: readonly PurchaseAction[],
+  next: readonly PurchaseAction[] | ((saved: PurchaseAction[]) => readonly PurchaseAction[] | null),
 ): Promise<SetPurchaseActionsResult> {
   const [brand] = await tx
     .select({ workspaceId: brands.workspaceId })
@@ -49,6 +50,9 @@ export async function setPurchaseActions(
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
     .for("update");
   if (!brand) return "missing";
+  // Read under the brand's lock, so a choice built on what's saved can't undo a save that won.
+  const actions = typeof next === "function" ? next(await getPurchaseActions(tx, brandId)) : next;
+  if (actions === null) return "invalid";
   const unique = new Map(actions.map((a) => [`${a.connectionId}\u0000${a.actionId}`, a]));
   if (unique.size > MAX_PURCHASE_ACTIONS) return "too_many";
   const ids = [...new Set(actions.map((a) => a.connectionId))];

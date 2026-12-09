@@ -1,4 +1,4 @@
-// A brand's purchase actions (ADR 0014): replaced as a set, only on the brand's own ad accounts,
+// A brand's purchase actions (ADR 0016): replaced as a set, only on the brand's own ad accounts,
 // gone with their connection, and never seen or written from another workspace.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -109,6 +109,24 @@ describe.runIf(adminUrl)("purchase actions", () => {
       ]);
       expect(await setPurchaseActions(tx, ids.brand, [])).toBe("saved");
       expect(await getPurchaseActions(tx, ids.brand)).toEqual([]);
+    });
+  });
+
+  it("builds a choice from what's saved, under the brand's lock", async () => {
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await setPurchaseActions(tx, ids.brand, [
+        { connectionId: ids.meta, actionId: "omni_purchase" },
+      ]);
+      expect(
+        await setPurchaseActions(tx, ids.brand, (saved) => [
+          ...saved,
+          { connectionId: ids.google, actionId: "g/1" },
+        ]),
+      ).toBe("saved");
+      expect(await getPurchaseActions(tx, ids.brand)).toHaveLength(2);
+      expect(await setPurchaseActions(tx, ids.brand, () => null)).toBe("invalid");
+      expect(await getPurchaseActions(tx, ids.brand)).toHaveLength(2);
+      await setPurchaseActions(tx, ids.brand, []);
     });
   });
 
