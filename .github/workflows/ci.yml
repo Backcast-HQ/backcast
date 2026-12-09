@@ -79,6 +79,8 @@ jobs:
       # Fake platform apps, so the sign-in buttons and start routes render. Nothing calls a platform.
       BACKCAST_GOOGLE_CLIENT_ID: e2e-only-google-client
       BACKCAST_GOOGLE_CLIENT_SECRET: e2e-only-google-secret
+      BACKCAST_MICROSOFT_CLIENT_ID: e2e-only-microsoft-client
+      BACKCAST_MICROSOFT_CLIENT_SECRET: e2e-only-microsoft-secret
       BACKCAST_SHOPIFY_CLIENT_ID: e2e-only-shopify-client
       BACKCAST_SHOPIFY_CLIENT_SECRET: e2e-only-shopify-secret
       # Playwright's bundled Chromium: the runner has no Google Chrome channel installed.

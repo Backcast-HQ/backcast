@@ -21,7 +21,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
       <Card className="flex flex-col gap-5 p-5 sm:p-6">
         <h1 className="font-display text-2xl font-bold tracking-[-0.02em]">Sign in</h1>
         {refused ? (
-          <Alert tone="danger" role="alert">
+          <Alert tone="danger" role="alert" id="social-error">
             {refused}
           </Alert>
         ) : null}
