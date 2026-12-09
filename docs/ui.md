@@ -141,6 +141,18 @@ The e2e spec makes its engagements through the app with names starting `E2E crea
 and removes them on reset; it never resets the fixture efforts, which the efforts spec may be
 changing at the same time.
 
+## Targets
+
+The engagement page has a **Targets** card (`components/targets-card.tsx`, a server component).
+Each target reads as a sentence ("Reach $25,000 revenue each month") with the value in force on
+the client's today, an **Internal** or **Client sees it** badge, and **History** from
+`listTargetVersions`. Owners and admins get **Change** (a new value from a day, show to the client
+or make internal, delete) and **Add a target**. Showing a target to the client and deleting one
+each need a ticked box, checked on the server too. The metric list is the catalog, passed in from
+the server because client components can't import `@backcast/db` or `@backcast/semantic`; the server
+action checks the metric against the catalog again. The card takes an engagement or an effort as
+its owner, though only the engagement page uses it so far.
+
 ## Connections
 
 `/w/<slug>/c/<client id>/connections`, linked from the client tabs, lists the client's connections:

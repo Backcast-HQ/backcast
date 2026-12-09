@@ -1,5 +1,11 @@
 import { getClient } from "@backcast/db";
-import { listEfforts, listEngagements } from "@backcast/goals";
+import {
+  listEfforts,
+  listEngagements,
+  listTargets,
+  listTargetVersions,
+  type TargetVersion,
+} from "@backcast/goals";
 import { Badge, Card, CardTitle } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -9,6 +15,8 @@ import { PageHeader } from "../../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../../components/empty-state.tsx";
 import { EngagementForm } from "../../../../../../../../components/engagement-form.tsx";
 import { EngagementStatusButton } from "../../../../../../../../components/engagement-status-button.tsx";
+import { TargetsCard } from "../../../../../../../../components/targets-card.tsx";
+import { appNow } from "../../../../../../../../lib/clock.ts";
 import {
   campaignCount,
   canManageGoals,
@@ -17,6 +25,7 @@ import {
   formatSpan,
 } from "../../../../../../../../lib/goals.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
+import { todayIn } from "../../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 
 export const metadata: Metadata = { title: "Engagement" };
@@ -45,7 +54,15 @@ export default async function EngagementPage({
       status: "active",
       limit: LIMIT + 1,
     });
-    return { client, role, engagement, efforts };
+    const today = todayIn(client.reportingTimeZone, appNow());
+    const targets = await listTargets(tx, clientId, {
+      reader: "internal",
+      day: today,
+      engagementId,
+    });
+    const history = new Map<string, TargetVersion[]>();
+    for (const t of targets) history.set(t.id, await listTargetVersions(tx, clientId, t.id));
+    return { client, role, engagement, efforts, today, targets, history };
   });
   if (!data) notFound();
   const { client, engagement } = data;
@@ -95,6 +112,17 @@ export default async function EngagementPage({
           </div>
         </details>
       ) : null}
+      <TargetsCard
+        slug={ctx.workspace.slug}
+        clientId={client.id}
+        owner={{ engagementId: engagement.id }}
+        targets={data.targets}
+        history={data.history}
+        editable={editable}
+        today={data.today}
+        currency={client.reportingCurrency}
+        locale={locale}
+      />
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <CardTitle>Efforts</CardTitle>

@@ -36,13 +36,17 @@ export function EffortFilters({
   view,
   scope,
   engagements,
+  assignTo,
 }: {
   view: EffortView;
   scope: EffortScope;
   engagements: readonly { id: string; name: string; status: "active" | "archived" }[];
+  /** The engagement picked in the bulk bar, kept when the filters change. */
+  assignTo?: string | undefined;
 }) {
   return (
     <form method="get" className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap">
+      {assignTo ? <input type="hidden" name="assign" value={assignTo} /> : null}
       <Filter id="filter-engagement" label="Engagement" wide>
         <select
           id="filter-engagement"

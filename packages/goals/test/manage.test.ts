@@ -29,6 +29,7 @@ import {
   listEfforts,
   listEngagements,
   listTargets,
+  listTargetVersions,
   mergeEfforts,
   renameEffort,
   setEffortDates,
@@ -373,6 +374,18 @@ describe.runIf(adminUrl)("managing goals", () => {
       }),
     );
     await inA((tx) => setTargetValue(tx, client, shared, "25000", "2026-03-01"));
+    // The history, latest first, each value with the days it held.
+    expect(await inA((tx) => listTargetVersions(tx, client, shared))).toEqual([
+      { value: "25000.000000", validFrom: "2026-03-01", validTo: null },
+      { value: "20000.000000", validFrom: "2026-01-01", validTo: "2026-03-01" },
+    ]);
+    // Another client's or workspace's reader gets no history, and no hint that it exists.
+    await expect(inA((tx) => listTargetVersions(tx, other, shared))).rejects.toThrow(
+      GoalNotFoundError,
+    );
+    await expect(inB((tx) => listTargetVersions(tx, client, shared))).rejects.toThrow(
+      GoalNotFoundError,
+    );
     const on = (day: string, reader: "internal" | "client") =>
       inA((tx) => listTargets(tx, client, { reader, day, effortId: e }));
     expect((await on("2026-02-15", "internal")).map((t) => [t.metricKey, t.value])).toEqual([

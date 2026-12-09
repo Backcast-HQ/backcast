@@ -100,7 +100,13 @@ export default async function EffortsPage({
         engagements, and set targets on them.
       </p>
       {/* Keyed on the scope: when a change flips the default view, the uncontrolled select follows. */}
-      <EffortFilters key={scopeValue(scope)} view={view} scope={scope} engagements={engagements} />
+      <EffortFilters
+        key={scopeValue(scope)}
+        view={view}
+        scope={scope}
+        engagements={engagements}
+        assignTo={active.find((e) => e.id === query.assign)?.id}
+      />
       <p className="text-sm text-text-2" role="status">
         {data.efforts.length > LIMIT ? `The first ${LIMIT} ` : `${efforts.length} `}
         {view.status === "archived" ? "archived " : ""}
