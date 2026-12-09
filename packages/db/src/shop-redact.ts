@@ -36,6 +36,11 @@ export interface ShopRedaction {
   unclear: number;
   /** Connections to the store with no login, so no telling which app loaded them. Left alone. */
   loose: number;
+  /**
+   * Connections one of our erased logins served alongside another login: they stay, with the data
+   * both loaded, since the other login still reaches the store. Reported for a person to check.
+   */
+  shared: number;
 }
 
 /** One of the store's Shopify logins, opened; credentials null when they wouldn't open. */
@@ -124,14 +129,15 @@ export async function judgeShopifyLogins(
 /**
  * Step three, in a transaction: erases the logins judged ours, with their sealed credentials, and
  * the store's connections only they serve, which take all their data with them (raw, wh and agg
- * rows, sync state and effort links cascade). A connection another login also serves stays and
- * only loses ours. A connection to the store with no login at all is counted, not erased.
+ * rows, sync state and effort links cascade). A connection another login also serves stays, with
+ * its data, and only loses ours: it's counted (shared) for a person to check. A connection to the
+ * store with no login at all is counted (loose), not erased.
  */
 export async function eraseShopifyLogins(
   tx: ScopedTx,
   shopDomain: string,
   ours: readonly string[],
-): Promise<{ connections: number; logins: number; loose: number }> {
+): Promise<{ connections: number; logins: number; loose: number; shared: number }> {
   if (!SHOP_DOMAIN.test(shopDomain)) throw new Error("not a myshopify.com domain");
   const mine = ours.length > 0 ? [...ours] : [NONE];
   const ofStore = and(
@@ -157,6 +163,13 @@ export async function eraseShopifyLogins(
       ),
     )
     .returning({ id: connections.id });
+  // Counted before our logins (and their links) go.
+  const shared = await tx
+    .select({ id: connections.id })
+    .from(connections)
+    .where(
+      and(ofStore, inArray(connections.id, servedByOurs), inArray(connections.id, servedByOthers)),
+    );
   const erased =
     ours.length > 0
       ? await tx
@@ -176,5 +189,10 @@ export async function eraseShopifyLogins(
         ),
       ),
     );
-  return { connections: gone.length, logins: erased.length, loose: loose.length };
+  return {
+    connections: gone.length,
+    logins: erased.length,
+    loose: loose.length,
+    shared: shared.length,
+  };
 }

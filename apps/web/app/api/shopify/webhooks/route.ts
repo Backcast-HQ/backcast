@@ -100,7 +100,14 @@ export async function POST(request: Request): Promise<Response> {
   // An hour more than Shopify's 48 allows for clocks and delivery.
   const uninstalledBy = new Date(triggered - 49 * 3_600_000);
   after(async () => {
-    const totals = { connections: 0, logins: 0, unreadable: 0, unclear: 0, loose: 0 };
+    const totals = {
+      connections: 0,
+      logins: 0,
+      unreadable: 0,
+      unclear: 0,
+      loose: 0,
+      shared: 0,
+    };
     let workspaceIds: string[];
     try {
       workspaceIds = await getSystemDb().workspaceIds();
@@ -131,6 +138,7 @@ export async function POST(request: Request): Promise<Response> {
         totals.unreadable += judged.unreadable;
         totals.unclear += judged.unclear;
         totals.loose += done.loose;
+        totals.shared += done.shared;
       } catch (error) {
         failed += 1;
         // Shopify won't send it again: this needs a person. Running it again is safe.
@@ -141,7 +149,13 @@ export async function POST(request: Request): Promise<Response> {
         });
       }
     }
-    if (failed > 0 || totals.unreadable > 0 || totals.unclear > 0 || totals.loose > 0) {
+    if (
+      failed > 0 ||
+      totals.unreadable > 0 ||
+      totals.unclear > 0 ||
+      totals.loose > 0 ||
+      totals.shared > 0
+    ) {
       // Logins that wouldn't open or couldn't be judged may hold this store's token and data from
       // this app: someone must look, and delete them if they came from signing in before.
       log.error("shopify shop/redact incomplete: check this store's logins by hand", {

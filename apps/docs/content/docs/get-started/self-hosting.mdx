@@ -141,7 +141,8 @@ its values are set.
     error level ("check this store's logins by hand"): one saved before v0.5 (which doesn't
     record its app), one granted to a different Shopify app, one made after the uninstall, or one whose token
     Shopify still accepts (the store is installed again) or couldn't be asked about. A connection to the
-    store with no login is reported and kept too. Remove one under the brand's **Connections** if
+    store with no login is reported and kept too, and so is one another login also serves, with
+    its data, since that login still reaches the store. Remove one under the brand's **Connections** if
     it should go. A request without Shopify's trigger time isn't acted on, and is logged at error
     level.
 

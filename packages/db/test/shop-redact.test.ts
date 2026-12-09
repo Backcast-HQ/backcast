@@ -236,6 +236,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       unreadable: 1,
       unclear: 3,
       loose: 1,
+      shared: 1,
     });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
@@ -275,6 +276,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       unreadable: 0,
       unclear: 1,
       loose: 0,
+      shared: 0,
     });
     uninstalledBy = new Date(Date.now() + 3_600_000);
     expect(await redact(B)).toEqual({
@@ -283,6 +285,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       unreadable: 0,
       unclear: 0,
       loose: 0,
+      shared: 0,
     });
     // Again: nothing left to do.
     expect(await redact(A)).toEqual({
@@ -291,6 +294,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       unreadable: 1,
       unclear: 3,
       loose: 1,
+      shared: 0,
     });
   });
 });
