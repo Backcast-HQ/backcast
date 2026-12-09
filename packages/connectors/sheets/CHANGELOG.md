@@ -1,5 +1,12 @@
 # @backcast/connector-sheets
 
+## 0.5.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.5.0
+  - @backcast/connector-csv@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes
