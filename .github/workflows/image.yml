@@ -8,6 +8,7 @@ name: Image
 # Tags, for release v1.2.3:
 #   ghcr.io/backcast-hq/backcast:1.2.3, :1.2, :latest
 #   ghcr.io/backcast-hq/backcast:1.2.3-quickstart, :quickstart
+# :1.2, :latest and :quickstart only when it's the newest release.
 on:
   release:
     types: [published]
@@ -48,7 +49,11 @@ jobs:
             echo "::error::$TAG isn't a release tag like v1.2.3"; exit 1
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null
+          # The floating tags (:latest, :quickstart, :X.Y) move only for the newest release, so
+          # publishing an older one by hand never moves anyone back.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
           {
+            echo "newest=$([[ "$TAG" == "$latest" ]] && echo true || echo false)"
             echo "tag=$TAG"
             echo "version=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
             echo "minor=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
@@ -71,14 +76,15 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-args: BACKCAST_VERSION=${{ steps.tag.outputs.version }}
           platforms: linux/amd64,linux/arm64
           push: true
           provenance: mode=max
           sbom: true
           tags: |
             ${{ env.IMAGE }}:${{ steps.tag.outputs.version }}
-            ${{ env.IMAGE }}:${{ steps.tag.outputs.minor }}
-            ${{ env.IMAGE }}:latest
+            ${{ steps.tag.outputs.newest == 'true' && format('{0}:{1}', env.IMAGE, steps.tag.outputs.minor) || '' }}
+            ${{ steps.tag.outputs.newest == 'true' && format('{0}:latest', env.IMAGE) || '' }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.tag.outputs.version }}
@@ -93,13 +99,14 @@ jobs:
         with:
           context: .
           target: quickstart
+          build-args: BACKCAST_VERSION=${{ steps.tag.outputs.version }}
           platforms: linux/amd64,linux/arm64
           push: true
           provenance: mode=max
           sbom: true
           tags: |
             ${{ env.IMAGE }}:${{ steps.tag.outputs.version }}-quickstart
-            ${{ env.IMAGE }}:quickstart
+            ${{ steps.tag.outputs.newest == 'true' && format('{0}:quickstart', env.IMAGE) || '' }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.tag.outputs.version }}
