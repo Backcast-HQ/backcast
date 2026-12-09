@@ -42,6 +42,8 @@ const escape = (s: string) =>
 /** Any dot a mail client might read as one in an address. */
 const DOT = "[.\u3002\uFF0E\uFF61]";
 const HOSTLIKE = new RegExp(`${DOT}[\\p{L}\\p{N}]*\\p{L}`, "u");
+/** A dotted address of numbers: 192.0.2.10, which mail clients link too. */
+const IPV4 = /\d+\.\d+\.\d+\.\d+/;
 const CUT = new RegExp(`[:/@\\\\]|${DOT}`, "u");
 
 /**
@@ -56,7 +58,9 @@ function clip(value: string, max = 60): string {
     .map((word) => {
       // A scheme goes first, so "https://evil.example" leaves "evil", not "https".
       const bare = word.replace(/^[^:]*:\/\//, "");
-      return bare !== word || HOSTLIKE.test(word) ? (bare.split(CUT)[0] ?? "") : word;
+      return bare !== word || HOSTLIKE.test(word) || IPV4.test(word)
+        ? (bare.split(CUT)[0] ?? "")
+        : word;
     })
     .filter((word) => word !== "")
     .join(" ")

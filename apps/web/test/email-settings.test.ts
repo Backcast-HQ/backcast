@@ -97,10 +97,11 @@ describe("invitationEmail", () => {
       "Sign in at evil。com",
       "Sign in at evil．com/login",
       "Sign in at hxxp://evil",
+      "Sign in at 192.0.2.10/evil",
     ]) {
       const m = invitationEmail({ ...base, workspace });
       for (const part of [m.subject, m.text, m.html])
-        expect(part, workspace).not.toMatch(/evil[.。．]|hxxp/);
+        expect(part, workspace).not.toMatch(/evil[.。．]|hxxp|192\.0|\/evil/);
     }
     expect(invitationEmail({ ...base, workspace: "Acme 2.0" }).subject).toBe(
       "Jo invited you to Acme 2.0 on Backcast",
