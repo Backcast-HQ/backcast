@@ -1,5 +1,38 @@
 # @backcast/semantic
 
+## 0.4.0
+
+### Minor Changes
+
+- 31fe64a: A client is now a brand everywhere (ADR 0012), so Backcast reads right for an in-house team as well as an agency. Migration 0017 renames the `clients` table to `brands` and every `client_id` column to `brand_id`, with their constraints. A target is **internal** or **shared** (with anyone the team reports to), and an engagement target that reads the whole brand says `brand`; the migration rewrites the stored values, and API keys default to shared targets only.
+
+  Breaking: `POST /v1/query` takes `brand_id` in place of `client_id`, and pages move from `/w/<slug>/c/<id>` to `/w/<slug>/b/<id>` with no redirect. Connector comments now say brand; no connector behaviour changes.
+
+- bd9baba: Report Shopify revenue as net or gross. A new `revenue_basis` (`net` by default, or `gross` for Shopify's gross sales, before discounts and returns) applies to whole-store revenue and every rate built on it, such as AOV and ROAS. New catalog inputs `gross_sales`, `discounts` and `returns` are signed as Shopify reports them, so gross + discounts + returns = net.
+- 16394ba: Each brand chooses which Google Analytics key events count as its leads, on its Settings page: tick the ones its GA4 reported in the last 90 days, or type names it hasn't reported yet. Leads, and cost per lead, are then the sum of those key events everywhere (ADR 0013, amending 0009). With none chosen, leads still has no source and says so. Migration 0019 adds `brands.lead_events`; `listKeyEvents` lists the key events a brand's GA4 reported.
+- bd9baba: Metric direction is now `up`, `down` or `neutral` (it was `gte` or `lte`), and spend is neutral: whether more spend is good depends on the brand. Overview tiles show a neutral metric's change as "up" or "down", without calling it better or worse. The catalog's direction is a default; views, reports and targets will be able to choose their own.
+- bd9baba: Bind whole-store revenue to Shopify net sales: product sale lines, after discounts and before tax, with returns and cancellations netted on the day they happen. Revenue, AOV, ROAS and every rate built on whole-store revenue now have a source.
+- bd9baba: `POST /v1/query` takes `targets: true` and returns the targets set for the asked metrics on the brand's engagements and efforts that run during the asked days, with every value in force then. What an API key may see is fixed when it's made: shared targets only by default, so its answers never carry internal ones; a key made for internal use also gets internal targets (ADR 0011).
+
+### Patch Changes
+
+- Updated dependencies [31fe64a]
+- Updated dependencies [cca33f5]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [31fe64a]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [16394ba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+  - @backcast/core@0.4.0
+  - @backcast/db@0.4.0
+  - @backcast/warehouse@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
