@@ -278,14 +278,13 @@ test("fields copy from one brand to another, and one becomes the workspace's", a
   await expect(copy.getByLabel("Brand", { exact: true })).toHaveValue(first);
   await screenshot(page, info, "fields-copy");
   await copy.getByRole("button", { name: "Copy fields" }).click();
-  await expect(copy.getByRole("status")).toHaveText("Copied 1 field.");
-  // Copying again keeps what's there unless asked to replace it.
-  await copy.getByRole("button", { name: "Copy fields" }).click();
-  await expect(copy.getByRole("status")).toHaveText(
-    "Copied 0 fields. Kept 1 field this brand already had.",
-  );
-  await copy.getByRole("button", { name: "Done" }).click();
+  await expect(toast(page)).toHaveText("Copied 1 field.");
+  await expect(copy).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Channel" })).toBeVisible();
+  // Copying again keeps what's there unless asked to replace it.
+  await page.getByRole("button", { name: "Copy from a brand" }).click();
+  await copy.getByRole("button", { name: "Copy fields" }).click();
+  await expect(toast(page)).toHaveText("Copied 0 fields. Kept 1 field this brand already had.");
 
   // The first makes its field the workspace's: it inherits it now, and the second's own copy
   // overrides it, with a way back to the workspace's.

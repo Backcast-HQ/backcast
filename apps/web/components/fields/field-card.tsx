@@ -1,7 +1,7 @@
 "use client";
 
 import type { FieldCondition } from "@backcast/core/fields";
-import { Alert, Badge, Button, Card, cn } from "@backcast/ui";
+import { Alert, Badge, Button, Card, cn, useToast } from "@backcast/ui";
 import { useState, useTransition } from "react";
 import {
   removeField,
@@ -37,11 +37,14 @@ export function FieldCard({
   const others = new Map(context.fields.filter((f) => f.key !== field.key).map((f) => [f.key, f]));
   const reads = fieldReads(field).map((f) => fieldLabel(f, labels));
   const readBy = context.fields.filter((f) => customReads(f).includes(field.key));
-  const run = (change: () => Promise<{ error?: string }>) => {
+  const toast = useToast();
+  /** Runs a change; a success says `done` in a toast, a failure stays on the card. */
+  const run = (change: () => Promise<{ error?: string }>, done?: string) => {
     setError(null);
     startTransition(async () => {
       const result = await change();
       if (result.error) setError(result.error);
+      else if (done) toast(done);
       setConfirming(null);
     });
   };
@@ -173,7 +176,12 @@ export function FieldCard({
               <Button
                 size="sm"
                 disabled={pending}
-                onClick={() => run(() => shareField(target.slug, target.brandId, field.key))}
+                onClick={() =>
+                  run(
+                    () => shareField(target.slug, target.brandId, field.key),
+                    `${field.label} is now the workspace's, for every brand.`,
+                  )
+                }
               >
                 Use for every brand
               </Button>
