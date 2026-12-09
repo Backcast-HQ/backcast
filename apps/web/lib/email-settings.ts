@@ -87,7 +87,12 @@ export function invitationEmail(input: {
   days: number;
 }): EmailMessage {
   // Names come from people: kept to one short line, so they can't carry a message of their own.
-  input = { ...input, workspace: clip(input.workspace), inviter: clip(input.inviter) };
+  // A name that was nothing but an address is left empty: say who in plain words instead.
+  input = {
+    ...input,
+    workspace: clip(input.workspace) || "a workspace",
+    inviter: clip(input.inviter) || "Someone",
+  };
   const role = input.role === "admin" ? "an admin" : "a member";
   const subject = `${input.inviter} invited you to ${input.workspace} on Backcast`;
   const text = [
