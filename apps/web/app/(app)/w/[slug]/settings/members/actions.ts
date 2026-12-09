@@ -138,7 +138,8 @@ export async function inviteMember(
       invitationEmail({
         to: result.email,
         workspace: ctx.workspace.name,
-        inviter: ctx.user.name?.trim() || ctx.user.email,
+        // Not their address when they have no name: an address is a domain, which is a link.
+        inviter: ctx.user.name?.trim() || "Someone",
         role: result.role,
         link,
         days: INVITATION_DAYS,

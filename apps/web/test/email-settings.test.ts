@@ -90,9 +90,21 @@ describe("invitationEmail", () => {
     expect(idn.subject).toContain("Verify at пример ");
   });
 
-  it("leaves email addresses and version numbers alone", () => {
-    const m = invitationEmail({ ...base, inviter: "jo.smith@acme.com", workspace: "Acme 2.0" });
-    expect(m.subject).toBe("jo.smith@acme.com invited you to Acme 2.0 on Backcast");
+  it("cuts addresses however they're dressed, and leaves version numbers alone", () => {
+    for (const workspace of [
+      "Sign in at .evil.com/login",
+      "Sign in at x@evil.com/login",
+      "Sign in at evil。com",
+      "Sign in at evil．com/login",
+      "Sign in at hxxp://evil",
+    ]) {
+      const m = invitationEmail({ ...base, workspace });
+      for (const part of [m.subject, m.text, m.html])
+        expect(part, workspace).not.toMatch(/evil[.。．]|hxxp/);
+    }
+    expect(invitationEmail({ ...base, workspace: "Acme 2.0" }).subject).toBe(
+      "Jo invited you to Acme 2.0 on Backcast",
+    );
   });
 
   it("escapes names in the HTML", () => {

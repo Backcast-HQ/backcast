@@ -39,21 +39,27 @@ const escape = (s: string) =>
   );
 
 /** The email that carries an invitation's link. Names come from people, so the HTML escapes them. */
+/** Any dot a mail client might read as one in an address. */
+const DOT = "[.\u3002\uFF0E\uFF61]";
+const HOSTLIKE = new RegExp(`${DOT}[\\p{L}\\p{N}]*\\p{L}`, "u");
+const CUT = new RegExp(`[:/@\\\\]|${DOT}`, "u");
+
 /**
- * A name from a person, made safe to mail: one line of at most `max` characters, with anything
- * shaped like a web address cut to its first part ("evil.example/login" becomes "evil"), so a name
- * can't put a link in front of someone from the install's own address.
+ * A name from a person, made safe to mail: one line of at most `max` characters, and any word in
+ * it that could be a web address (a dot followed by a letter, in any script) cut before its first
+ * dot, colon, slash or at sign: "evil.example/login" becomes "evil", ".evil.com" goes. So a name
+ * can't put a link in front of someone from the install's own address. "Acme 2.0" stays.
  */
 function clip(value: string, max = 60): string {
   const line = value
-    // A host: labels joined by dots, ending in a label of letters (so not "2.0"), not part of an
-    // email address. Any script, since mail clients link those too.
-    .replace(
-      /(?<![\p{L}\p{N}@.-])(?:[a-z][a-z0-9+.-]*:\/\/)?([\p{L}\p{N}-]+)(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?![\p{L}\p{N}@-])(?:[/?#:]\S*)?/giu,
-      "$1",
-    )
-    .replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, "")
-    .replace(/\s+/g, " ")
+    .split(/\s+/)
+    .map((word) => {
+      // A scheme goes first, so "https://evil.example" leaves "evil", not "https".
+      const bare = word.replace(/^[^:]*:\/\//, "");
+      return bare !== word || HOSTLIKE.test(word) ? (bare.split(CUT)[0] ?? "") : word;
+    })
+    .filter((word) => word !== "")
+    .join(" ")
     .trim();
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
