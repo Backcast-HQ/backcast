@@ -59,3 +59,7 @@ need a sign-in handoff from the shared host. That isn't built.
 
 Pass the original `Host` header through to the web app (Caddy and most proxies do by default): it's
 how Backcast tells the shared host from a workspace's.
+
+Bind the web server to `0.0.0.0`, as the Docker image does (`HOSTNAME=0.0.0.0`), and keep it private
+with your firewall or proxy. With this mode on, a server bound to `127.0.0.1` or `localhost` refuses
+to start, because Next.js would loop on every workspace's page.
