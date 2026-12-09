@@ -623,16 +623,26 @@ export interface TargetVersion {
   validTo: string | null;
 }
 
-/** A target's values over time, latest first: what it was, from when, until when. */
+/**
+ * A target's values over time, latest first: what it was, from when, until when. A `client` reader
+ * never receives an internal target's history: it gets GoalNotFoundError, as for no target at all.
+ */
 export async function listTargetVersions(
   tx: ScopedTx,
   clientId: string,
   targetId: string,
+  opts: { reader: TargetReader },
 ): Promise<TargetVersion[]> {
   const [target] = await tx
     .select({ id: targets.id })
     .from(targets)
-    .where(and(eq(targets.clientId, clientId), eq(targets.id, targetId)));
+    .where(
+      and(
+        eq(targets.clientId, clientId),
+        eq(targets.id, targetId),
+        opts.reader === "client" ? eq(targets.visibility, "client") : undefined,
+      ),
+    );
   if (!target) throw new GoalNotFoundError("no such target");
   return tx
     .select({
