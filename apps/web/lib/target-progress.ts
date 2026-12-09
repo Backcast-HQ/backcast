@@ -41,35 +41,52 @@ export function isCumulative(metricKey: string): boolean {
   return m !== undefined && !isRate(m) && m.aggregation === "sum" && m.additive;
 }
 
+export interface OwnerDates {
+  startsOn: string | null;
+  endsOn: string | null;
+}
+
+/**
+ * How each target is doing. `today` is in the brand's zone; `asOf`, when given, judges each target
+ * as of that day instead (a report for a past month), counting no day after it.
+ */
 export async function loadTargetProgress(
   tx: ScopedTx,
   brandId: string,
   targets: readonly TargetSummary[],
-  owner: { startsOn: string | null; endsOn: string | null },
+  ownerOf: (t: TargetSummary) => OwnerDates | undefined,
   history: ReadonlyMap<string, readonly TargetVersion[]>,
-  today: string,
-  now: Date,
+  opts: { today: string; now: Date; asOf?: string },
 ): Promise<Map<string, ProgressView>> {
+  const { today, now } = opts;
+  const asOf = opts.asOf && opts.asOf < today ? opts.asOf : undefined;
   const out = new Map<string, ProgressView>();
   for (const t of targets) {
     if (t.effortId !== null || t.reads === "efforts") {
       out.set(t.id, { kind: "unmeasured", reason: "efforts" });
       continue;
     }
-    const span = targetSpan(t.period, today, owner);
+    const owner = ownerOf(t);
+    // As of a past day, a run with no end ran through that day: targetSpan ends it the day before
+    // the day it's given, so it's given the day after.
+    const ref = asOf ? (t.period === "whole" ? addDays(asOf, 1) : asOf) : today;
+    const span = owner ? targetSpan(t.period, ref, owner) : null;
     if (!span) {
       out.set(t.id, { kind: "unmeasured", reason: "no_span" });
       continue;
     }
-    // Judged on the value in force at the span's end, which may not be today's.
-    const value = valueForSpan(history.get(t.id) ?? [], span, today);
+    // Judged on the value in force at the span's end, which may not be today's; as of a past day,
+    // never on a value set after it.
+    const valueSpan = asOf && span.to > asOf ? { ...span, to: asOf } : span;
+    const value = valueForSpan(history.get(t.id) ?? [], valueSpan, asOf ?? today);
     if (value === null) {
       out.set(t.id, { kind: "unmeasured", reason: "no_value" });
       continue;
     }
     const cumulative = isCumulative(t.metricKey);
     const target = Number(value);
-    const yesterday = addDays(today, -1);
+    // The last day that may count: yesterday, or the day asked about if that's earlier.
+    const yesterday = asOf ?? addDays(today, -1);
     let actual: string | null = null;
     let measured: Span | null = null;
     if (!getMetric(t.metricKey)) {

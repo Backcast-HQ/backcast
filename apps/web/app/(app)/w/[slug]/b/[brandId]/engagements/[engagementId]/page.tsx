@@ -64,15 +64,10 @@ export default async function EngagementPage({
     const history = new Map<string, TargetVersion[]>();
     for (const t of targets)
       history.set(t.id, await listTargetVersions(tx, brandId, t.id, { reader: "internal" }));
-    const progress = await loadTargetProgress(
-      tx,
-      brandId,
-      targets,
-      engagement,
-      history,
+    const progress = await loadTargetProgress(tx, brandId, targets, () => engagement, history, {
       today,
-      appNow(),
-    );
+      now: appNow(),
+    });
     return { brand, role, engagement, efforts, today, targets, history, progress };
   });
   if (!data) notFound();
