@@ -239,3 +239,30 @@ export async function updateBrand(
     });
   return row ?? null;
 }
+
+/** The GA4 key event names that count as a brand's leads, or null if it's gone or archived. */
+export async function getLeadEvents(tx: ScopedTx, brandId: string): Promise<string[] | null> {
+  const [row] = await tx
+    .select({ leadEvents: brands.leadEvents })
+    .from(brands)
+    .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)));
+  return row ? row.leadEvents : null;
+}
+
+/**
+ * Sets which GA4 key events count as a brand's leads, sorted and without repeats. Run inside
+ * withMember; the caller decides which roles may. False when the brand is gone or archived.
+ */
+export async function setLeadEvents(
+  tx: ScopedTx,
+  brandId: string,
+  events: readonly string[],
+): Promise<boolean> {
+  const leadEvents = [...new Set(events)].sort();
+  const rows = await tx
+    .update(brands)
+    .set({ leadEvents })
+    .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
+    .returning({ id: brands.id });
+  return rows.length > 0;
+}

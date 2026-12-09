@@ -94,7 +94,7 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 ## Brand settings
 
-`/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name and kind of business (online store, lead generation or both); members read them. The reporting time zone and currency are shown, not editable.
+`/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name and kind of business (online store, lead generation or both), and tick which GA4 key events count as leads (from those its GA4 reported in the last 90 days, or typed); members read them. The reporting time zone and currency are shown, not editable.
 
 ## Brand Overview
 

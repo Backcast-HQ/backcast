@@ -100,7 +100,11 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const scope = query.revenueScope ?? "whole_store";
   checkQuery(query);
   const [brand] = await tx
-    .select({ tz: brands.reportingTimeZone, currency: brands.reportingCurrency })
+    .select({
+      tz: brands.reportingTimeZone,
+      currency: brands.reportingCurrency,
+      leadEvents: brands.leadEvents,
+    })
     .from(brands)
     .where(eq(brands.id, query.brandId));
   if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
@@ -116,7 +120,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const unbound = new Set<string>();
   const bound = new Map<string, readonly Binding[]>();
   for (const input of inputs) {
-    const resolved = resolveInput(input, scope, query.revenueBasis ?? "net");
+    const resolved = resolveInput(input, scope, query.revenueBasis ?? "net", {
+      leadEvents: brand.leadEvents,
+    });
     if ("unbound" in resolved) {
       unbound.add(input);
       for (const metric of query.metrics) {

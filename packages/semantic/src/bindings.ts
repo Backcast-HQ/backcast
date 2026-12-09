@@ -10,6 +10,7 @@ import {
   searchDeviceDaily,
   shopifyOrders,
   shopifySales,
+  webKeyEventDaily,
   webSessionsDaily,
 } from "@backcast/db";
 import { sql, type SQL } from "drizzle-orm";
@@ -162,7 +163,7 @@ const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Bind
  * Inputs with no binding yet, and why. A query for one answers null with a warning, never zero.
  */
 export const UNBOUND: Readonly<Record<string, string>> = {
-  leads: "waits on primary Google conversions per action (ADR 0009)",
+  leads: "no lead events chosen: pick which key events count as leads in the brand's settings",
   organic_conversions: "organic key event binding not built yet (ADR 0009)",
   keywords_top_10: "no warehouse table yet",
   keywords_top_3: "no warehouse table yet",
@@ -181,12 +182,44 @@ const UNBOUND_SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, strin
 
 export type Resolved = { bindings: readonly Binding[] } | { unbound: string };
 
-/** The bindings for an input under a revenue scope and basis, or why it has none. */
+/** What a brand has chosen that changes how an input is bound. */
+export interface BrandChoices {
+  /** GA4 key event names that count as its leads. */
+  leadEvents?: readonly string[];
+}
+
+/**
+ * Leads are the brand's own choice of GA4 key events: a form fill of one type, a call, a sign-up.
+ * The events are a re-cut by name, so only the chosen ones count and none count twice. GA4 writes
+ * no key event rows for a day with none, so the same accounts' sessions, counted as 0, mark the
+ * days it reported: such a day is 0 leads, and only a day with neither is no data.
+ */
+function leadBindings(events: readonly string[]): Binding[] {
+  return [
+    {
+      table: webKeyEventDaily,
+      connectionId: webKeyEventDaily.connectionId,
+      date: webKeyEventDaily.date,
+      sourceTz: webKeyEventDaily.sourceTz,
+      measure: sql`${webKeyEventDaily.keyEvents}`,
+      filter: sql`${webKeyEventDaily.eventName} in (${sql.join(
+        events.map((e) => sql`${e}`),
+        sql`, `,
+      )})`,
+    },
+    { ...web, measure: sql`0` },
+  ];
+}
+
 export function resolveInput(
   input: string,
   scope: RevenueScope,
   basis: RevenueBasis = "net",
+  brand: BrandChoices = {},
 ): Resolved {
+  if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
+    return { bindings: leadBindings(brand.leadEvents) };
+  }
   if (input === "revenue" && scope === "whole_store" && basis === "gross") {
     return { bindings: [grossSales] };
   }

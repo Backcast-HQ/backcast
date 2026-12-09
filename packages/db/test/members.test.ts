@@ -7,9 +7,11 @@ import {
   brands,
   connect,
   getBrand,
+  getLeadEvents,
   listBrands,
   memberships,
   NotAMemberError,
+  setLeadEvents,
   updateBrand,
   users,
   withMember,
@@ -167,6 +169,30 @@ describe.runIf(adminUrl)("members", () => {
         updateBrand(tx, brandA1, { businessType: "marketplace" }),
       ),
     ).rejects.toThrow();
+  });
+
+  it("keeps a brand's lead events sorted and once each, only in its own workspace", async () => {
+    const inA = <T>(fn: Parameters<typeof withMember<T>>[3]) =>
+      withMember(conn.tenant, owner, A, fn);
+    expect(await inA((tx) => getLeadEvents(tx, brandA1))).toEqual([]);
+    expect(
+      await inA((tx) => setLeadEvents(tx, brandA1, ["form_submit", "call_click", "form_submit"])),
+    ).toBe(true);
+    expect(await inA((tx) => getLeadEvents(tx, brandA1))).toEqual(["call_click", "form_submit"]);
+    // Another workspace's brand can't be read or changed from A.
+    expect(await inA((tx) => setLeadEvents(tx, brandB, ["form_submit"]))).toBe(false);
+    expect(await inA((tx) => getLeadEvents(tx, brandB))).toBeNull();
+    expect(await withMember(conn.tenant, other, B, (tx) => getLeadEvents(tx, brandB))).toEqual([]);
+    await inA((tx) => setLeadEvents(tx, brandA1, []));
+  });
+
+  it("refuses a lead event GA4 couldn't have named", async () => {
+    for (const bad of ["form submit", "1st_event", "a".repeat(41), ""]) {
+      await expect(
+        withMember(conn.tenant, owner, A, (tx) => setLeadEvents(tx, brandA1, [bad])),
+        bad,
+      ).rejects.toThrow();
+    }
   });
 
   it("tells whether a workspace exists", async () => {

@@ -68,13 +68,30 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(page.getByRole("radio", { name: /Lead generation/ })).toBeChecked();
   await page.getByRole("radio", { name: /^Both/ }).check();
   await page.getByLabel("Brand name").fill("BLKDG");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Saved.");
 
   await page.goto(overview);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BLKDG");
   await expect(tiles(page)).toContainText("Revenue");
   await expect(tiles(page)).toContainText("Leads");
+  const leads = tiles(page)
+    .locator("> *")
+    .filter({ hasText: /^Leads/ })
+    .first();
+  await expect(leads).toContainText("No source yet");
+
+  // Choosing which key events count gives leads a source, though this brand has no data yet.
+  await page.goto(`${overview}/settings`);
+  await expect(page.getByText("No key events from Google Analytics yet")).toBeVisible();
+  await page.getByLabel("Other event names").fill("form-submit");
+  await page.getByRole("button", { name: "Save leads" }).click();
+  await expect(page.locator("#lead-error")).toContainText(`"form-submit" isn't a GA4 event name`);
+  await page.getByLabel("Other event names").fill("form_submit_quote, call_click");
+  await page.getByRole("button", { name: "Save leads" }).click();
+  await expect(page.getByRole("status")).toContainText("Leads now count these events");
+  await page.goto(overview);
+  await expect(leads).not.toContainText("No source yet");
 });
 
 test("a member reads a brand's settings but can't change them", async ({ page }, info) => {
@@ -83,7 +100,7 @@ test("a member reads a brand's settings but can't change them", async ({ page },
   if (!made) return;
   await page.goto(`/w/${made.slug}/b/${made.brandId}/settings`);
   await expect(page.getByText("Only owners and admins can change a brand.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
 });
 
 test("a slug already in use is refused, and what was typed stays", async ({ page }) => {
