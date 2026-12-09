@@ -91,6 +91,13 @@ its values are set.
   for `adwords`, which also allows changes; Backcast never makes any. Google's consent screen must
   list the ones you use.
 - **Google Ads** also needs your API developer token in `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`.
+- **Shopify's privacy webhooks.** Every Shopify app must answer them. In your Shopify app's
+  configuration, set the URL for all three compliance webhooks (customer data request, customer
+  data erasure and shop data erasure) to `https://<your domain>/api/shopify/webhooks`. Backcast
+  checks each one's signature with the app's secret. It never loads a Shopify customer's details,
+  so the two customer requests have nothing to return or erase. When a store uninstalls the app,
+  Shopify asks 48 hours later for its data to be erased, and Backcast deletes every connection to
+  that store, in every workspace, with all the data loaded from it.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.

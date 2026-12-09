@@ -4,6 +4,7 @@
 // client, and pairs with a one-time nonce in a cookie, so it works once, in the browser that
 // started it. Scopes are read-only.
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
 export type OAuthFamily = "google" | "meta" | "shopify";
@@ -160,7 +161,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 const META_VERSION = "v26.0";
-export const SHOP_DOMAIN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
+export { SHOP_DOMAIN };
 
 /** Where to send the person to approve access. */
 export function authorizeUrl(
