@@ -72,7 +72,10 @@ async function coverMigrator(admin: pg.ClientBase): Promise<void> {
       ) and not pg_catalog.pg_has_role(current_user, '${SYSTEM_ROLE}', 'usage') then
         begin
           execute format('grant ${SYSTEM_ROLE} to %I', current_user);
-        exception when insufficient_privilege then
+        exception
+          -- Another session made the same grant at the same moment.
+          when unique_violation then null;
+          when insufficient_privilege then
           raise notice '% is not a member of ${SYSTEM_ROLE} and may not make itself one, so migrations that change existing rows will not see them. Grant ${SYSTEM_ROLE} to % as a role that may.', current_user, current_user;
         end;
       end if;

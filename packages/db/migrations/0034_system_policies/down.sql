@@ -3,15 +3,23 @@
 -- workspaces until it is given BYPASSRLS some other way, as it was before 0034.
 do $$
 begin
-  if exists (
-    select 1 from pg_catalog.pg_roles where rolname = 'backcast_system' and not rolbypassrls
-  ) then
+  for attempt in 1..20 loop
+    exit when not exists (
+      select 1 from pg_catalog.pg_roles where rolname = 'backcast_system' and not rolbypassrls
+    );
     begin
       alter role backcast_system bypassrls;
-    exception when insufficient_privilege then
-      raise notice 'backcast_system was not given BYPASSRLS: % may not grant it. System tasks see no workspace until a role that may grants it.', current_user;
+      exit;
+    exception
+      when insufficient_privilege then
+        raise notice 'backcast_system was not given BYPASSRLS: % may not grant it. System tasks see no workspace until a role that may grants it.', current_user;
+        exit;
+      -- "tuple concurrently updated", from another database in the cluster changing it at once.
+      when internal_error then
+        if attempt = 20 then raise; end if;
+        perform pg_catalog.pg_sleep(0.02 * attempt);
     end;
-  end if;
+  end loop;
 end $$;
 
 do $$

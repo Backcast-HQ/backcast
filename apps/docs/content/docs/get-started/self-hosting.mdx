@@ -300,10 +300,18 @@ existing rows can see them. Neither role is a superuser or skips Row Level Secur
 
 ### Point web and worker at it
 
-Set `DATABASE_URL` to `postgres://backcast_app:...@HOST:5432/backcast` and `DATABASE_SYSTEM_URL` to
-`postgres://backcast_system:...@HOST:5432/backcast`, adding any SSL settings your service asks for,
-and leave the `postgres` service out of the stack. Use the service's direct connection, not a
-connection pooler.
+In your copy of `docker/compose.yml`:
+
+- Set `DATABASE_URL` to `postgres://backcast_app:...@HOST:5432/backcast` (under `x-app`'s `environment`) and
+  `DATABASE_SYSTEM_URL` to `postgres://backcast_system:...@HOST:5432/backcast` (on `web` and
+  `worker`), adding any SSL settings your service asks for. Use the service's direct connection, not
+  a connection pooler.
+- Set the `migrate` service's `DATABASE_ADMIN_URL` to the admin user's URL, so upgrades migrate the
+  same way, or remove that service and run the step above before each upgrade (then also drop the
+  `migrate` entries under `depends_on` in `x-app`).
+- Remove the `postgres` and `backup` services, and `migrate`'s `depends_on: postgres`. Compose
+  refuses to start while anything depends on a service that isn't there. Back up with your service's
+  own snapshots instead.
 
 </Step>
 </Steps>

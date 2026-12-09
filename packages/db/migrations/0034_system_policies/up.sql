@@ -26,14 +26,24 @@ end $$;
 
 -- Roles are cluster-wide. Where the migrating role may not change the attribute (managed Postgres,
 -- where backcast_system never had it), say so and carry on: the policies above are what count.
+-- Several databases in one cluster migrating at once may change the role at the same moment, which
+-- fails with "tuple concurrently updated"; the change is the same either way, so try again.
 do $$
 begin
-  if exists (select 1 from pg_catalog.pg_roles where rolname = 'backcast_system' and rolbypassrls)
-  then
+  for attempt in 1..20 loop
+    exit when not exists (
+      select 1 from pg_catalog.pg_roles where rolname = 'backcast_system' and rolbypassrls
+    );
     begin
       alter role backcast_system nobypassrls;
-    exception when insufficient_privilege then
-      raise notice 'backcast_system keeps BYPASSRLS: % may not change it. Its access now comes from the system_all policies, so nothing else is needed.', current_user;
+      exit;
+    exception
+      when insufficient_privilege then
+        raise notice 'backcast_system keeps BYPASSRLS: % may not change it. Its access now comes from the system_all policies, so nothing else is needed.', current_user;
+        exit;
+      when internal_error then
+        if attempt = 20 then raise; end if;
+        perform pg_catalog.pg_sleep(0.02 * attempt);
     end;
-  end if;
+  end loop;
 end $$;
