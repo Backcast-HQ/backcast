@@ -1,5 +1,16 @@
 # @backcast/warehouse
 
+## 0.8.0
+
+### Minor Changes
+
+- 85964db: Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.
+
+### Patch Changes
+
+- @backcast/db@0.8.0
+  - @backcast/connectors-sdk@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

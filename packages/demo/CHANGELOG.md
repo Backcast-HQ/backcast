@@ -1,5 +1,15 @@
 # @backcast/demo
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [85964db]
+  - @backcast/warehouse@0.8.0
+  - @backcast/db@0.8.0
+  - @backcast/goals@0.8.0
+  - @backcast/connectors-sdk@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

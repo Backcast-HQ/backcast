@@ -1,5 +1,11 @@
 # @backcast/goals
 
+## 0.8.0
+
+### Patch Changes
+
+- @backcast/db@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes
