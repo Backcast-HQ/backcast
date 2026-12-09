@@ -2,7 +2,17 @@
 
 import type { PlatformAppKind } from "@backcast/db";
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useActionState,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   addApp,
   editApp,
@@ -11,6 +21,28 @@ import {
   type NewAppState,
 } from "../app/(app)/w/[slug]/settings/apps/actions.ts";
 import { APP_KINDS, type AppField } from "../lib/platform-app-forms.ts";
+
+const Announce = createContext<(message: string) => void>(() => {});
+
+/**
+ * One polite status region for the whole Apps page, so what happened is read out even when the
+ * row it happened to is gone (a removed app). Saying the same thing twice is read twice.
+ */
+export function AppsAnnouncer({ children }: { children: ReactNode }) {
+  const [message, setMessage] = useState("");
+  const announce = useCallback((next: string) => {
+    setMessage("");
+    requestAnimationFrame(() => setMessage(next));
+  }, []);
+  return (
+    <Announce value={announce}>
+      {children}
+      <p role="status" className="sr-only">
+        {message}
+      </p>
+    </Announce>
+  );
+}
 
 /**
  * A modal <dialog> opened by a button: focus stays inside, Escape closes it, and closing returns
@@ -76,7 +108,7 @@ function useFieldIds(prefix: string, errorField: AppField | undefined) {
 /** Adds one kind of app, in a dialog that closes once it's added. */
 export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKind }) {
   const copy = APP_KINDS[kind];
-  const [announce, setAnnounce] = useState("");
+  const announce = useContext(Announce);
   return (
     <>
       <Modal
@@ -92,16 +124,13 @@ export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKi
             slug={slug}
             kind={kind}
             onAdded={(label) => {
-              setAnnounce(`Added “${label}”.`);
+              announce(`Added “${label}”.`);
               close();
             }}
             onCancel={close}
           />
         )}
       </Modal>
-      <p role="status" className="sr-only">
-        {announce}
-      </p>
     </>
   );
 }
@@ -190,7 +219,7 @@ export function EditAppButton({
   slug: string;
   app: { id: string; kind: PlatformAppKind; label: string; clientId: string | null };
 }) {
-  const [announce, setAnnounce] = useState("");
+  const announce = useContext(Announce);
   return (
     <>
       <Modal
@@ -206,16 +235,13 @@ export function EditAppButton({
             slug={slug}
             app={app}
             onSaved={(label) => {
-              setAnnounce(`Saved “${label}”.`);
+              announce(`Saved “${label}”.`);
               close();
             }}
             onCancel={close}
           />
         )}
       </Modal>
-      <p role="status" className="sr-only">
-        {announce}
-      </p>
     </>
   );
 }
@@ -253,7 +279,7 @@ function EditForm({
           required
           maxLength={100}
           autoComplete="off"
-          defaultValue={app.label}
+          defaultValue={state.error && state.label !== undefined ? state.label : app.label}
           aria-describedby={described("label")}
           {...invalid("label")}
         />
@@ -301,6 +327,15 @@ export function RemoveAppButton({
   app: { id: string; kind: PlatformAppKind; label: string };
 }) {
   const descId = useId();
+  const announce = useContext(Announce);
+  // The row goes once it's removed, dialog and button with it: close the dialog, say so, and put
+  // focus on the card once the row has gone.
+  const remove = (close: () => void) => async (form: FormData) => {
+    await removeApp(form);
+    close();
+    announce(`Removed “${app.label}”.`);
+    setTimeout(() => document.getElementById(`${app.kind}-heading`)?.focus(), 50);
+  };
   return (
     <Modal
       title={`Remove “${app.label}”?`}
@@ -317,7 +352,7 @@ export function RemoveAppButton({
       )}
     >
       {(close) => (
-        <form action={removeApp} className="flex flex-col gap-4">
+        <form action={remove(close)} className="flex flex-col gap-4">
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="appId" value={app.id} />
           <p id={descId} className="text-sm text-text-2">

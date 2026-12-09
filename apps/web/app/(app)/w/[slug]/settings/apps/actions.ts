@@ -73,6 +73,8 @@ export interface EditAppState {
   saved?: string;
   error?: string;
   field?: AppField;
+  /** The name typed, kept after an error. Never the secret. */
+  label?: string;
 }
 
 /** Renames an app, or replaces its secret. Owners and admins only, checked here on every call. */
@@ -82,7 +84,12 @@ export async function editApp(_prev: EditAppState, form: FormData): Promise<Edit
     const issue = parsed.error.issues[0];
     const field = issue?.path[0];
     if (field !== "label" && field !== "secret") notFound();
-    return { error: issue?.message ?? "Check the form.", field };
+    const label = form.get("label");
+    return {
+      error: issue?.message ?? "Check the form.",
+      field,
+      ...(typeof label === "string" ? { label } : {}),
+    };
   }
   const { slug, appId, label, secret } = parsed.data;
   const ctx = await requireWorkspace(slug);

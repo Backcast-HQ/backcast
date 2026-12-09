@@ -94,4 +94,9 @@ test("refuses the same app twice, renames one, and removes it", async ({ page },
   await page.getByRole("button", { name: `Remove ${renamed}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
   await expect(page.getByRole("heading", { name: renamed, exact: true })).toHaveCount(0);
+  // Said out loud, with focus on the card rather than lost.
+  await expect(page.getByRole("status").filter({ hasText: `Removed “${renamed}”.` })).toHaveCount(
+    1,
+  );
+  await expect(page.getByRole("heading", { name: "Meta", exact: true })).toBeFocused();
 });

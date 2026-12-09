@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import {
   AddAppButton,
+  AppsAnnouncer,
   EditAppButton,
   RemoveAppButton,
 } from "../../../../../../components/platform-app-dialogs.tsx";
@@ -47,18 +48,20 @@ export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings
       {editable ? null : (
         <p className="text-sm text-text-2">Only owners and admins can add or change apps.</p>
       )}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        {KIND_ORDER.map((kind) => (
-          <PlatformCard
-            key={kind}
-            kind={kind}
-            apps={apps.filter((a) => a.kind === kind)}
-            slug={ctx.workspace.slug}
-            workspaceId={workspaceId}
-            editable={editable}
-          />
-        ))}
-      </div>
+      <AppsAnnouncer>
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          {KIND_ORDER.map((kind) => (
+            <PlatformCard
+              key={kind}
+              kind={kind}
+              apps={apps.filter((a) => a.kind === kind)}
+              slug={ctx.workspace.slug}
+              workspaceId={workspaceId}
+              editable={editable}
+            />
+          ))}
+        </div>
+      </AppsAnnouncer>
     </>
   );
 }
@@ -84,7 +87,11 @@ function PlatformCard({
       <section aria-labelledby={heading} className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h2 id={heading} className="font-display text-lg font-bold">
+            <h2
+              id={heading}
+              tabIndex={-1}
+              className="font-display text-lg font-bold focus:outline-none"
+            >
               {copy.title}
             </h2>
             <p className="text-sm text-text-2">{copy.description}</p>
