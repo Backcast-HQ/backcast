@@ -11,6 +11,7 @@ import {
   connectionLogins,
   connections,
   holdLogin,
+  listLogins,
   loginCredentials,
   logins,
   postgresError,
@@ -166,6 +167,32 @@ describe.runIf(adminUrl)("logins and connection links", () => {
       const { rows } = await raw.query(`select * from ${table}`);
       expect(rows, table).toEqual([]);
     }
+  });
+
+  it("lists a workspace's own logins for one provider, newest first, without credentials", async () => {
+    // Signed in again (a trigger stamps updated_at): it comes first.
+    await inA((tx) => tx.update(logins).set({ status: "ok" }).where(eq(logins.id, ids.loginA2)));
+    const inAList = await inA((tx) => listLogins(tx, "google-ads"));
+    expect(inAList.map((l) => l.id)).toEqual([ids.loginA2, ids.loginA]);
+    expect(inAList[0]).toMatchObject({
+      id: ids.loginA2,
+      provider: "google-ads",
+      label: "Google",
+      status: "ok",
+      connections: 1,
+    });
+    expect(inAList[1]?.connections).toBe(2);
+    expect(Object.keys(inAList[0] ?? {}).sort()).toEqual([
+      "connections",
+      "id",
+      "label",
+      "provider",
+      "status",
+      "updatedAt",
+    ]);
+    expect(await inA((tx) => listLogins(tx, "meta-ads"))).toEqual([]);
+    const inB = await conn.tenant.withWorkspace(B, (tx) => listLogins(tx, "google-ads"));
+    expect(inB.map((l) => l.id)).toEqual([ids.loginB]);
   });
 
   it("holds only its own workspace's login", async () => {

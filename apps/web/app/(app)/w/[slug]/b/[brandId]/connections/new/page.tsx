@@ -1,6 +1,7 @@
-import { getBrand } from "@backcast/db";
+import { getBrand, listLogins, type SavedLogin } from "@backcast/db";
 import { Card } from "@backcast/ui";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../../components/app-shell.tsx";
@@ -15,6 +16,7 @@ import {
   signInChoices,
   type SignInOptions,
 } from "../../../../../../../../lib/sign-in-apps.ts";
+import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 
 export const metadata: Metadata = { title: "Add a connection" };
@@ -25,6 +27,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Add a connection: pick the platform, then paste its credentials. Owners and admins only; anyone
  * else gets a 404, as for a brand they can't see.
  */
+/** Enough to tell saved logins apart, as their labels can match. */
+function savedDetail(login: SavedLogin, zone: string, locale: string | undefined): string {
+  // Short, so it fits one line at 375 px.
+  const when = new Intl.DateTimeFormat(locale, {
+    timeZone: zone,
+    month: "short",
+    day: "numeric",
+  }).format(new Date(login.updatedAt));
+  const serves = login.connections === 1 ? "1 connection" : `${login.connections} connections`;
+  if (login.status !== "ok") return `Sign in again below · ${serves}`;
+  return `${when} · ${serves}`;
+}
+
 export default async function NewConnectionPage({
   params,
   searchParams,
@@ -35,6 +50,7 @@ export default async function NewConnectionPage({
   const setup = typeof provider === "string" ? providerSetup(provider) : undefined;
   if (provider !== undefined && !setup) notFound();
   const ctx = await requireWorkspace(slug);
+  const locale = pickLocale((await headers()).get("accept-language"));
   const found = await inWorkspace(ctx, async (tx, role) => {
     if (!canManageConnections(role)) return null;
     const brand = await getBrand(tx, brandId);
@@ -42,10 +58,11 @@ export default async function NewConnectionPage({
     // One query at a time: they share the transaction's connection.
     const choices: Record<string, SignInOptions> = {};
     for (const p of setup ? [setup] : PROVIDERS) choices[p.id] = await signInChoices(tx, p.id);
-    return { brand, choices };
+    const saved: SavedLogin[] = setup ? await listLogins(tx, setup.id) : [];
+    return { brand, choices, saved };
   });
   if (!found) notFound();
-  const { brand, choices } = found;
+  const { brand, choices, saved } = found;
   const base = `/w/${ctx.workspace.slug}/b/${brand.id}/connections`;
   const apps = `/w/${ctx.workspace.slug}/settings/apps`;
   const family = setup ? OAUTH_PROVIDERS[setup.id]?.family : undefined;
@@ -62,37 +79,61 @@ export default async function NewConnectionPage({
         title={setup ? `Connect ${setup.name}` : "Add a connection"}
       />
       {setup ? (
-        <Card className="flex max-w-xl flex-col gap-4">
-          {family && offered && canSignIn(offered) ? (
-            <OAuthSignIn
-              choices={offered}
-              provider={setup.id}
-              family={family}
+        <div className="flex max-w-xl flex-col gap-4">
+          {saved.length > 0 ? (
+            <Card className="flex flex-col gap-3">
+              <h2 className="font-display text-base font-semibold">Use a saved login</h2>
+              <p className="text-sm text-text-2">
+                The workspace already has {saved.length === 1 ? "a login" : "logins"} for{" "}
+                {setup.name}. Pick accounts for {brand.name} with one, without signing in again.
+              </p>
+              <LinkList label="Saved logins">
+                {saved.map((l) => (
+                  <LinkListItem
+                    key={l.id}
+                    {...(l.status === "ok" ? { href: `${base}/new/${l.id}` } : {})}
+                    name={l.label}
+                    detail={savedDetail(l, brand.reportingTimeZone, locale)}
+                  />
+                ))}
+              </LinkList>
+            </Card>
+          ) : null}
+          <Card className="flex flex-col gap-4">
+            {saved.length > 0 ? (
+              <h2 className="font-display text-base font-semibold">Or add another login</h2>
+            ) : null}
+            {family && offered && canSignIn(offered) ? (
+              <OAuthSignIn
+                choices={offered}
+                provider={setup.id}
+                family={family}
+                slug={ctx.workspace.slug}
+                brandId={brand.id}
+                outcome={typeof oauth === "string" ? oauth : undefined}
+              />
+            ) : family ? (
+              <p className="border-b border-sunken pb-4 text-sm text-text-2">
+                {signInMissing(setup.id, setup.name)}{" "}
+                <Link href={apps} className="text-action underline underline-offset-2">
+                  Apps
+                </Link>
+                .
+              </p>
+            ) : null}
+            <p className="text-sm text-text-2">{setup.pasteHelp}</p>
+            <p className="text-xs text-muted">
+              Backcast checks the credentials with {setup.name}, then stores them encrypted.
+              They&apos;re never shown again.
+            </p>
+            <CredentialsForm
               slug={ctx.workspace.slug}
               brandId={brand.id}
-              outcome={typeof oauth === "string" ? oauth : undefined}
+              provider={setup.id}
+              fields={setup.fields.map(({ normalize: _server, ...field }) => field)}
             />
-          ) : family ? (
-            <p className="border-b border-sunken pb-4 text-sm text-text-2">
-              {signInMissing(setup.id, setup.name)}{" "}
-              <Link href={apps} className="text-action underline underline-offset-2">
-                Apps
-              </Link>
-              .
-            </p>
-          ) : null}
-          <p className="text-sm text-text-2">{setup.pasteHelp}</p>
-          <p className="text-xs text-muted">
-            Backcast checks the credentials with {setup.name}, then stores them encrypted.
-            They&apos;re never shown again.
-          </p>
-          <CredentialsForm
-            slug={ctx.workspace.slug}
-            brandId={brand.id}
-            provider={setup.id}
-            fields={setup.fields.map(({ normalize: _server, ...field }) => field)}
-          />
-        </Card>
+          </Card>
+        </div>
       ) : (
         <LinkList label="Platforms">
           {PROVIDERS.map((p) => (

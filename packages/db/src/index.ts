@@ -92,6 +92,7 @@ export {
   linkedLogins,
   holdLogin,
   linkLogin,
+  listLogins,
   markLoginReauth,
   recordLinkFailure,
   recordLinkOk,
@@ -99,6 +100,7 @@ export {
   type LinkedLogin,
   type LoginSummary,
   type NewLogin,
+  type SavedLogin,
 } from "./logins.ts";
 export {
   defineJob,
