@@ -122,7 +122,7 @@ export async function resetFixtureConnections(): Promise<void> {
       );
     }
     // One working login for both, so the page shows them as able to sync. It has no credentials:
-    // CSV isn't a platform the worker runs, so nothing ever reads them.
+    // no worker runs against the e2e database, so nothing ever reads them.
     const login = async (id: string, provider: string, identity: string) =>
       c.query(
         `insert into logins (workspace_id, id, provider, label, identity_key, status)
@@ -431,6 +431,37 @@ export async function deleteFixtureSheets(project: string): Promise<void> {
       "delete from logins where workspace_id = $1 and provider = 'sheets' and identity_key = $2",
       [DEMO_WORKSPACE_ID, identity],
     );
+  });
+}
+
+/** The file link one project's CSV spec connects, on the fake file host in lib/e2e-google.ts. */
+export function csvFixture(project: string) {
+  const name = project.replace(/[^a-z]/gi, "");
+  return {
+    folder: `https://files.e2e.example/${name}/`,
+    link: `https://files.e2e.example/${name}/kosten.csv`,
+    authorization: `Bearer e2e-csv-${name}`,
+  };
+}
+
+/** Deletes the CSV connection one project's spec made, its login, and their data. */
+export async function deleteFixtureFiles(project: string): Promise<void> {
+  const { folder } = csvFixture(project);
+  await inDemo(async (c) => {
+    const mine = await c.query<{ id: string }>(
+      "select id from connections where workspace_id = $1 and provider = 'csv' and starts_with(external_account_id, $2)",
+      [DEMO_WORKSPACE_ID, folder],
+    );
+    const ids = mine.rows.map((r) => r.id);
+    await c.query(
+      `delete from logins where workspace_id = $1 and provider = 'csv'
+         and id in (select login_id from connection_logins where connection_id = any($2))`,
+      [DEMO_WORKSPACE_ID, ids],
+    );
+    await c.query("delete from connections where workspace_id = $1 and id = any($2)", [
+      DEMO_WORKSPACE_ID,
+      ids,
+    ]);
   });
 }
 

@@ -58,7 +58,7 @@ export default async function PickAccountPage({
               {brand.name}: connections
             </Link>
           }
-          title={`Connect a ${setup.name} tab`}
+          title={setup.id === "csv" ? "Connect a CSV file" : `Connect a ${setup.name} tab`}
         />
         <Card className="flex max-w-3xl flex-col gap-4">
           <SheetWizard

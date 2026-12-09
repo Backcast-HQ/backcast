@@ -1,5 +1,6 @@
 // The platforms a person can connect from the app, and what each one asks for. The fields match
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
+import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
@@ -22,6 +23,15 @@ const googleFields: CredentialField[] = [
     help: "Granted to that client with the openid scope and the platform's read-only scope.",
   },
 ];
+
+/** A file host as people paste it: a bare host, or any link on it. */
+export function fileOrigin(value: string): string {
+  try {
+    return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`).origin;
+  } catch {
+    return value; // the connector's schema says what's wrong with it
+  }
+}
 
 /** A shop domain as people copy it: any case, with a scheme or a trailing slash. */
 export function shopDomain(value: string): string {
@@ -143,6 +153,40 @@ const SETUPS: readonly ProviderSetup[] = [
     emptyHelp: "A sheet is connected by pasting its link, not picked from a list.",
   },
   {
+    id: "csv",
+    name: "CSV file",
+    connector: as(csv),
+    pasteHelp:
+      "A CSV file at an https link, such as a report your tools export on a schedule. Leave both fields blank for public files. Then paste the file's link and choose what each column holds.",
+    fields: [
+      {
+        name: "authorization",
+        label: "Authorization header",
+        secret: true,
+        optional: true,
+        requiredWith: "origin",
+        help: "For files behind a login: the whole value, such as Bearer followed by a token. Never put a token in the link: everyone who sees the connection sees its link.",
+      },
+      {
+        name: "origin",
+        label: "File host",
+        secret: false,
+        optional: true,
+        requiredWith: "authorization",
+        help: "With a header: the https address the files are on, such as https://reports.example.com. The header is only ever sent there.",
+        normalize: fileOrigin,
+      },
+    ],
+    loginLabel: (pasted) =>
+      pasted.origin
+        ? `CSV files on ${pasted.origin.replace(/^https:\/\//, "")}`
+        : "Public CSV files",
+    source: "table",
+    // A file is named by its link, not picked from a list.
+    configFor: () => ({}),
+    emptyHelp: "A file is connected by pasting its link, not picked from a list.",
+  },
+  {
     id: "klaviyo",
     name: "Klaviyo",
     connector: as(klaviyo),
@@ -171,4 +215,4 @@ export const WORKER_PROVIDERS: ReadonlySet<string> = new Set(PROVIDERS.map((p) =
  * Platforms whose data is custom (ADR 0015): each number column is a `custom.` metric the query
  * API reads, which dashboards can't pick yet.
  */
-export const CUSTOM_DATA_PROVIDERS: ReadonlySet<string> = new Set(["sheets"]);
+export const CUSTOM_DATA_PROVIDERS: ReadonlySet<string> = new Set(["csv", "sheets"]);

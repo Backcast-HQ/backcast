@@ -90,6 +90,17 @@ describe("sheets mapping", () => {
     ]);
   });
 
+  it("loads a CSV file's table the same way, as the csv provider's stream", () => {
+    const r = row({ "Spend ($)": "12.50", Leads: "3" });
+    expect(mappings.csvTableDaily).toMatchObject({
+      provider: "csv",
+      stream: "table_daily",
+      table: mappings.sheetsTableDaily.table,
+    });
+    expect(mappings.csvTableDaily.map(r, ctx)).toEqual(mappings.sheetsTableDaily.map(r, ctx));
+    expect(mappings.windowLoaderFor("csv", "table_daily")).toBeDefined();
+  });
+
   it("gives every column of a clash, and a header that makes no key, a key of its own", () => {
     const out = mappings.sheetsTableDaily.map(
       row({ Spend: "0.1", "spend!": "2", ℝevenue: "3", Revenue: "4", $$: "5", Leads: "6" }),

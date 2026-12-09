@@ -1,7 +1,6 @@
-// Connectors the worker runs, by provider id. Google Sheets has no warehouse mapping yet: its rows
-// land in raw on every sync, kept for replay, and reach reports once custom data has a wh table.
-// CSV waits for a way to connect it from the app.
+// Connectors the worker runs, by provider id. Every stream of each has a warehouse mapping.
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
+import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
@@ -31,5 +30,6 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(gsc),
     register(klaviyo),
     register(sheets),
+    register(csv),
   ].map((c) => [c.id, c]),
 );

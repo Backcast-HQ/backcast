@@ -37,6 +37,18 @@ export interface TablePreview {
   suggestedDate: string | null;
 }
 
+/** A kept table read for the wizard: a spreadsheet's tab, or a file. */
+export interface SourceRead {
+  /** The spreadsheet's ID or the file's URL: a new one starts a new mapping. */
+  id: string;
+  /** The spreadsheet's title or the file's name. */
+  title: string;
+  /** A spreadsheet's tabs and the one read; none for a file. */
+  tabs: string[];
+  tab: string | null;
+  preview: TablePreview;
+}
+
 export interface Mapping {
   dateColumn: string;
   /** By header. A column left out is skipped. */

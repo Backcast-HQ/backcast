@@ -1,5 +1,5 @@
-// A CSV file at a URL, read into daily rows. The rows land in raw: there is no warehouse table
-// for custom data yet.
+// A CSV file at a URL, read into daily rows. Its number columns load into wh.custom_daily as
+// custom metrics (ADR 0015).
 import {
   AccessDeniedError,
   defineConnector,
@@ -11,7 +11,7 @@ import {
   type ConnectorContext,
 } from "@backcast/connectors-sdk";
 import { z } from "zod";
-import { DELIMITERS, parseCsv } from "./csv.ts";
+import { DELIMITERS, detectDelimiter, parseCsv } from "./csv.ts";
 import { guardedGet, readText, refuseUrl } from "./fetch.ts";
 import {
   mapColumns,
@@ -19,6 +19,7 @@ import {
   tableOptions,
   tableRow,
   tableRows,
+  type TableOptions,
   type TableRow,
 } from "./table.ts";
 
@@ -51,20 +52,61 @@ const config = z.object({
 });
 type Config = z.infer<typeof config>;
 
-/** An Authorization header for a file behind a login, or nothing for a public one. */
-const credentials = z.object({ authorization: z.string().min(1).optional() });
+/**
+ * An Authorization header for files behind a login, with the one origin it may be sent to, or
+ * nothing for public files. Without the origin, whoever picks the saved login could send its
+ * header to a host of their own.
+ */
+const credentials = z
+  .object({
+    // Visible ASCII and spaces only: anything else isn't a header value, and would fail later
+    // inside a request with the value in the error.
+    authorization: z
+      .string()
+      .min(1)
+      .max(4000)
+      .regex(/^[\x20-\x7e]+$/)
+      .optional(),
+    /** Where the header goes, such as https://reports.example.com. */
+    origin: z
+      .url()
+      .refine((u) => refuseUrl(u) === null && new URL(u).origin === u)
+      .optional(),
+  })
+  // Each needs the other: a host with no header would name a login that reads anywhere.
+  .refine((c) => !c.authorization === !c.origin, { path: ["origin"], message: "with a header" });
 type Credentials = z.infer<typeof credentials>;
 type Ctx = ConnectorContext<Config, Credentials>;
 
 /** Larger than this and the file is a data dump, not a table a person keeps. */
 const MAX_BYTES = 50 * 1024 * 1024;
 
-async function download(ctx: Ctx): Promise<string[][]> {
+interface Fetcher {
+  http: (request: Request) => Promise<Response>;
+  signal: AbortSignal;
+}
+
+async function downloadText(ctx: Fetcher, url: string, login: Credentials): Promise<string> {
   const headers: Record<string, string> = { Accept: "text/csv, text/plain;q=0.9, */*;q=0.1" };
-  if (ctx.credentials.authorization) headers.Authorization = ctx.credentials.authorization;
-  const res = await guardedGet(ctx.http, ctx.config.url, headers, ctx.signal);
+  if (login.authorization) {
+    if (new URL(url).origin !== login.origin) {
+      throw new PermanentError(`the CSV URL isn't on ${login.origin ?? "the login's host"}`);
+    }
+    headers.Authorization = login.authorization;
+  }
+  // Whether the request that answered carried the header: a redirect elsewhere drops it.
+  let sentHeader = false;
+  const http = (request: Request) => {
+    sentHeader = request.headers.has("authorization");
+    return ctx.http(request);
+  };
+  const res = await guardedGet(http, url, headers, ctx.signal);
   const what = `the CSV URL returned ${res.status}`;
-  if (res.status === 401) throw new ReauthRequiredError(what);
+  // A refused header is the login's to fix. Without one, a file that wants a login says nothing
+  // about the other public files: that's this file's problem, never the shared login's.
+  if (res.status === 401) {
+    throw sentHeader ? new ReauthRequiredError(what) : new AccessDeniedError(what);
+  }
   if (res.status === 403) throw new AccessDeniedError(what);
   if (res.status === 429) {
     const after = res.headers.get("retry-after")?.trim() ?? "";
@@ -72,7 +114,78 @@ async function download(ctx: Ctx): Promise<string[][]> {
   }
   if (res.status === 408 || res.status >= 500) throw new TransientError(what);
   if (!res.ok) throw new PermanentError(what);
-  return parseCsv(await readText(res, MAX_BYTES), ctx.config.delimiter);
+  return readText(res, MAX_BYTES);
+}
+
+const downloadConfigured = async (ctx: Ctx) =>
+  parseCsv(await downloadText(ctx, ctx.config.url, ctx.credentials), ctx.config.delimiter);
+
+export interface CsvPreview {
+  /** The file's name, from its URL. */
+  name: string;
+  /** The header line and up to `rows` lines under it, as parsed. */
+  values: string[][];
+  /** How the file most likely writes dates and numbers (see `guessFormat`). Saved in the config. */
+  defaults: Pick<TableOptions, "dateOrder" | "decimalSeparator">;
+}
+
+/**
+ * The top of a CSV file, read the way a sync reads it, for connecting it: the person sees its
+ * columns and maps them before there is a config.
+ */
+export async function previewCsv(
+  ctx: Fetcher & { credentials: unknown },
+  url: string,
+  opts: { rows?: number } = {},
+): Promise<CsvPreview> {
+  const why = refuseUrl(url);
+  if (why) throw new PermanentError(`the CSV URL ${why}`);
+  const login = credentials.parse(ctx.credentials);
+  const rows = Math.max(1, Math.min(opts.rows ?? 50, 500));
+  const text = await downloadText(ctx, url, login);
+  const values = parseCsv(text);
+  return {
+    name: fileName(url),
+    values: values.slice(0, 1 + rows),
+    defaults: guessFormat(values, detectDelimiter(text)),
+  };
+}
+
+const SLASHED_DATE = /^(\d{1,2})[./-](\d{1,2})[./-]\d{2,4}$/;
+
+/**
+ * How a file writes dates and numbers, from its cells, since a CSV has no locale. A date whose
+ * first part is over 12 is day first, one whose second part is, month first. A number whose last
+ * `.` or `,` is followed by other than three digits shows which is the decimal mark. Otherwise a
+ * semicolon-separated file is European (31.12.2026, 1.234,5) and any other American.
+ */
+export function guessFormat(
+  values: readonly (readonly string[])[],
+  delimiter: string,
+): Pick<TableOptions, "dateOrder" | "decimalSeparator"> {
+  const european = delimiter === ";";
+  let dateOrder: TableOptions["dateOrder"] | null = null;
+  let decimalSeparator: TableOptions["decimalSeparator"] | null = null;
+  for (const row of values.slice(1)) {
+    for (const raw of row) {
+      const cell = raw.trim();
+      const date = SLASHED_DATE.exec(cell);
+      if (date) {
+        if (!dateOrder && Number(date[1]) > 12) dateOrder = "dmy";
+        else if (!dateOrder && Number(date[2]) > 12) dateOrder = "mdy";
+        continue;
+      }
+      const mark = /^[^\d]{0,3}[\d.,\s]*\d([.,])(\d+)[^\d]{0,3}$/.exec(cell);
+      if (!decimalSeparator && mark && mark[2]?.length !== 3) {
+        decimalSeparator = mark[1] === "," ? "," : ".";
+      }
+    }
+    if (dateOrder && decimalSeparator) break;
+  }
+  return {
+    dateOrder: dateOrder ?? (european ? "dmy" : "mdy"),
+    decimalSeparator: decimalSeparator ?? (european ? "," : "."),
+  };
 }
 
 /** The file's name from its URL, for the connection's label. */
@@ -96,7 +209,7 @@ export const connector = defineConnector<Config, Credentials>({
   rateLimit: { concurrency: 1 },
 
   async check(ctx) {
-    const [header = []] = await download(ctx);
+    const [header = []] = await downloadConfigured(ctx);
     const c = ctx.config;
     const { missing } = mapColumns(header, [c.dateColumn, ...c.dimensions, ...c.measures]);
     return missing.length === 0
@@ -122,7 +235,7 @@ export const connector = defineConnector<Config, Credentials>({
       rowSchema: tableRow,
       key: ["key"],
       async read(ctx, { window }) {
-        const read = tableRows(await download(ctx), tableOptions(ctx.config), window);
+        const read = tableRows(await downloadConfigured(ctx), tableOptions(ctx.config), window);
         if (read.undated > 0)
           ctx.log("csv rows without a readable date left out", { rows: read.undated });
         if (read.unreadable > 0) {

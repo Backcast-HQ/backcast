@@ -92,13 +92,10 @@ test("an admin queues a sync of a connection the worker would sync", async ({ pa
   await expect(card.locator(`#sync-${SYNC_FIXTURE.id}`)).toHaveText(
     /^(Sync queued|A sync is already queued)/,
   );
-  // CSV isn't a platform the worker runs, and the demo's own connections have no login, so
-  // neither offers a sync.
-  for (const text of [FIXTURE_CONNECTIONS.phone.account, "555-000-1234"]) {
-    await expect(
-      cards.filter({ hasText: text }).getByRole("button", { name: /^Sync now/ }),
-    ).toHaveCount(0);
-  }
+  // The demo's own connections have no login, so they offer no sync.
+  await expect(
+    cards.filter({ hasText: "555-000-1234" }).getByRole("button", { name: /^Sync now/ }),
+  ).toHaveCount(0);
 });
 
 test("an admin removes a connection and its data, after confirming", async ({ page }, info) => {

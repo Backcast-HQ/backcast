@@ -14,6 +14,8 @@ import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
+export { csvTableDaily } from "./csv.ts";
+import { csvTableDaily } from "./csv.ts";
 
 export {
   CUSTOM_METRIC_MAX,
@@ -77,6 +79,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(klaviyoCampaigns),
   entry(klaviyoFlows),
   entry(sheetsTableDaily),
+  entry(csvTableDaily),
 ];
 
 /** The loader for a provider's stream, if it has a window mapping. */
