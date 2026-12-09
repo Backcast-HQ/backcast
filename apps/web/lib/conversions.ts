@@ -133,11 +133,13 @@ export function reconciliation(
   locale?: string,
 ): Reconciliation | null {
   if (!source.headline) return null;
-  const headline = Number(source.headline.conversions);
-  const total = Number(source.total.conversions);
-  const gap = total - headline;
+  // Compared as printed, to one decimal, so the words never contradict the numbers shown.
+  const tenth = (v: number) => Math.round(v * 10) / 10;
+  const headline = tenth(Number(source.headline.conversions));
+  const total = tenth(Number(source.total.conversions));
+  const gap = tenth(total - headline);
   const n = (v: number) => formatCount(v, locale);
-  if (Math.abs(gap) < 0.05) {
+  if (gap === 0) {
     return {
       text: `Accounts for all ${n(headline)} Google Ads conversions in ${window}.`,
       flagged: false,

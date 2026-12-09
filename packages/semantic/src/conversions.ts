@@ -128,7 +128,9 @@ export async function conversionBreakdown(
   for (const behind of await syncedThrough(tx, ids, tables)) {
     if (behind.completeThrough >= to) continue;
     warnings.push({ code: "sync_behind", ...behind });
-    if (behind.completeThrough < to) to = behind.completeThrough;
+  }
+  for (const w of warnings) {
+    if (w.code === "sync_behind" && w.completeThrough < to) to = w.completeThrough;
   }
   const empty = { from: q.from, completeThrough: to, currency: brand.currency, timeZone: brand.tz };
   if (ids.length === 0 || to < q.from) return { ...empty, sources: [], warnings };
@@ -188,13 +190,14 @@ export async function conversionBreakdown(
     for (const r of rows) {
       conversions = conversions.plus(r.conversions);
       const amount = new D(r.value);
-      if (amount.isZero() || value === null) continue;
+      if (amount.isZero()) continue;
+      // Every day's rate is looked up, so the first day without one is the one named.
       const rate = rates.convert(r.day, r.currency);
       if (rate === null) {
         const first = missing.get(r.currency);
         if (first === undefined || r.day < first) missing.set(r.currency, r.day);
         value = null;
-      } else value = value.plus(amount.times(rate));
+      } else if (value !== null) value = value.plus(amount.times(rate));
     }
     return { conversions, value };
   };

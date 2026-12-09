@@ -132,6 +132,17 @@ describe("reconciliation", () => {
     });
   });
 
+  it("compares at the printed precision, one decimal", () => {
+    // Print as 10 and 10.1: not the same.
+    expect(reconciliation(google("10.04", ["10.08"]), window, "en-US")?.text).not.toContain(
+      "Accounts for all",
+    );
+    // Both print as 10.1: the same.
+    expect(reconciliation(google("10.06", ["10.11"]), window, "en-US")?.text).toBe(
+      "Accounts for all 10.1 Google Ads conversions in Nov 1 – 30.",
+    );
+  });
+
   it("explains parts above the total as secondary actions", () => {
     const r = reconciliation(google("100", ["100", "250"]), window, "en-US");
     expect(r?.flagged).toBe(false);

@@ -151,6 +151,8 @@ describe.runIf(adminUrl)("conversionBreakdown", () => {
         ),
         // No EUR rate on this day.
         action(A, conn.meta, "2026-03-04", "omni_purchase", "PURCHASE", "1", "10", "EUR"),
+        // Nor on this one: the warning still names the first.
+        action(A, conn.meta, "2026-03-05", "omni_purchase", "PURCHASE", "1", "10", "EUR"),
         // Not in reports: never counted.
         action(A, conn.hidden, "2026-03-02", "g/101", "PURCHASE", "999", "999"),
         // Yesterday or later: not complete yet.
@@ -228,7 +230,7 @@ describe.runIf(adminUrl)("conversionBreakdown", () => {
       { code: "missing_fx_rate", currency: "EUR", date: "2026-03-04" },
     ]);
     const meta = result.sources[1];
-    expect(meta?.actions[0]).toMatchObject({ conversions: "5", value: null });
+    expect(meta?.actions[0]).toMatchObject({ conversions: "6", value: null });
     expect(meta?.total.value).toBeNull();
   });
 
