@@ -90,22 +90,37 @@ describe("sheets mapping", () => {
     ]);
   });
 
-  it("gives a column whose header makes no key, or a taken one, a key of its own", () => {
+  it("gives every column of a clash, and a header that makes no key, a key of its own", () => {
     const out = mappings.sheetsTableDaily.map(
-      row({ Spend: "0.1", "spend!": "2", ℝevenue: "3", Revenue: "4", $$: "5" }),
+      row({ Spend: "0.1", "spend!": "2", ℝevenue: "3", Revenue: "4", $$: "5", Leads: "6" }),
       ctx,
     );
-    const keys = out.map((r) => r.metric);
-    expect(keys[0]).toBe("spend");
-    expect(keys[1]).toMatch(/^spend_[0-9a-f]{8}$/);
-    expect(keys[2]).toBe("revenue");
-    expect(keys[3]).toMatch(/^revenue_[0-9a-f]{8}$/);
-    expect(keys[4]).toMatch(/^column_[0-9a-f]{8}$/);
-    expect(new Set(keys).size).toBe(5);
-    // The same header always makes the same key, run after run.
-    expect(mappings.sheetsTableDaily.map(row({ Spend: "1", "spend!": "1" }), ctx)[1]?.metric).toBe(
-      keys[1],
-    );
+    const key = (label: string) => out.find((r) => r.label === label)?.metric;
+    expect(key("Leads")).toBe("leads");
+    for (const [label, base] of [
+      ["Spend", "spend"],
+      ["spend!", "spend"],
+      ["ℝevenue", "revenue"],
+      ["Revenue", "revenue"],
+      ["$$", "column"],
+    ]) {
+      expect(key(label as string)).toMatch(new RegExp(`^${base}_[0-9a-f]{8}$`));
+    }
+    expect(new Set(out.map((r) => r.metric)).size).toBe(6);
+  });
+
+  it("makes the same keys whatever order the headers come in", () => {
+    const headers = ["Revenue", "ℝevenue", "Spend", "2024", "$$"];
+    const forward = mappings.customMetricKeys(headers);
+    const backward = mappings.customMetricKeys([...headers].reverse());
+    expect(Object.fromEntries(backward)).toEqual(Object.fromEntries(forward));
+  });
+
+  it("never gives a hashed key to two columns", () => {
+    const first = mappings.customMetricKeys(["Revenue", "Revenue!"]).get("Revenue") ?? "";
+    // A header spelled like that hashed key, beside the two that clash.
+    const keys = mappings.customMetricKeys(["Revenue", "Revenue!", first]);
+    expect(new Set(keys.values()).size).toBe(3);
     expect(mappings.customMetricSlug("𝐒𝐀𝐋𝐄𝐒")).toBe("sales");
   });
 

@@ -43,24 +43,36 @@ export function customMetricSlug(header: string): string {
 }
 
 /**
- * Each number column's metric, in the sheet's order. A column whose header makes no key, or the
- * key of a column before it, gets its own: the key (or `column`) and a hash of its header. Two
- * columns are never added up as one, and no column is left out.
+ * Each number column's metric. A column keeps its plain key only when no other column of the sheet
+ * makes the same one; every column of a clash, and a header that makes no key, gets the key (or
+ * `column`) and a hash of its header instead. So two columns are never added up as one, no column
+ * is left out, and the answer doesn't depend on the order the headers come in (raw's jsonb
+ * doesn't keep it).
  */
 export function customMetricKeys(headers: readonly string[]): Map<string, string> {
+  const sorted = [...new Set(headers)].sort();
+  const slugs = new Map(sorted.map((h) => [h, customMetricSlug(h)]));
+  const uses = new Map<string, number>();
+  for (const slug of slugs.values()) uses.set(slug, (uses.get(slug) ?? 0) + 1);
   const keys = new Map<string, string>();
   const taken = new Set<string>();
-  for (const header of headers) {
-    let key = customMetricSlug(header);
-    if (key === "" || taken.has(key)) {
-      const base = Array.from(key === "" ? "column" : key)
-        .slice(0, KEPT)
-        .join("")
-        .replace(/_+$/, "");
-      key = `${base}_${hash8(header)}`;
+  for (const [header, slug] of slugs) {
+    if (slug !== "" && uses.get(slug) === 1) {
+      keys.set(header, slug);
+      taken.add(slug);
     }
-    taken.add(key);
+  }
+  for (const [header, slug] of slugs) {
+    if (keys.has(header)) continue;
+    const base = Array.from(slug === "" ? "column" : slug)
+      .slice(0, KEPT)
+      .join("")
+      .replace(/_+$/, "");
+    let key = `${base}_${hash8(header)}`;
+    // A header can look like another's hashed key: try again until the key is free.
+    for (let n = 1; taken.has(key); n++) key = `${base}_${hash8(`${header}\u0000${n}`)}`;
     keys.set(header, key);
+    taken.add(key);
   }
   return keys;
 }

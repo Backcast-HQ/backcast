@@ -31,8 +31,11 @@ sheet can't get a table of its own, and the catalog can't list its metrics in ad
   `Offline leads` is `custom.offline_leads`. A styled capital (ℝ, 𝐒) reads as its plain letter. A
   key is at most 64 characters: a longer one keeps 55 and adds `_` and a hash of the whole key, so
   two long headers that start alike stay two metrics. Two columns of one sheet are never added up
-  as one: a column whose header makes no key, or the key of a column before it, gets its own key
-  and `_` and a hash of its header (`column_…` when there's no key at all). The same header in two of a brand's sheets is one metric, summed
+  as one: when two make the same key, each gets the key and `_` and a hash of its header, and a
+  header that makes no key gets `column_` and its hash. That doesn't depend on column order (raw's
+  jsonb doesn't keep it). A column added later that clashes with one already loaded moves that one
+  to its hashed key, which is new from the next sync: never two columns under one key. The same
+  plain key in two of a brand's sheets is one metric, summed
   across them, as the catalog's inputs are summed across accounts.
 - **The mapping** `sheets/table_daily → wh.custom_daily` lives in
   `packages/warehouse/src/mappings/sheets.ts`, like every other provider's. Restatement is the
