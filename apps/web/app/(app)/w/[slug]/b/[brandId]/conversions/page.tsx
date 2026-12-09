@@ -1,0 +1,339 @@
+import { getBrand } from "@backcast/db";
+import {
+  conversionBreakdown,
+  type ConversionActionLine,
+  type ConversionSource,
+} from "@backcast/semantic";
+import { Alert, Badge, Button, Card, CardTitle, formatValue } from "@backcast/ui";
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { headers } from "next/headers";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PageHeader } from "../../../../../../../components/app-shell.tsx";
+import { EmptyState } from "../../../../../../../components/empty-state.tsx";
+import { appNow } from "../../../../../../../lib/clock.ts";
+import { providerName } from "../../../../../../../lib/connections.ts";
+import {
+  actionLabel,
+  byCategory,
+  categoryLabel,
+  formatCount,
+  isUncategorised,
+  reconciliation,
+  share,
+} from "../../../../../../../lib/conversions.ts";
+import { pickLocale } from "../../../../../../../lib/locale.ts";
+import { warningNotices } from "../../../../../../../lib/notices.ts";
+import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
+import {
+  monthLabel,
+  monthSpan,
+  parseReportView,
+  recentMonths,
+} from "../../../../../../../lib/report.ts";
+import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+
+export const metadata: Metadata = { title: "Conversions" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SELECT =
+  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
+
+/**
+ * What a brand's ad platform conversions are made of, for one complete month: every Google Ads and
+ * Meta conversion action, its category, count, share and value, and whether Google's actions add
+ * up to its own total. Action and account names are platform data, rendered as text only.
+ */
+export default async function ConversionsPage({
+  params,
+  searchParams,
+}: PageProps<"/w/[slug]/b/[brandId]/conversions">) {
+  const { slug, brandId } = await params;
+  if (!UUID.test(brandId)) notFound();
+  const ctx = await requireWorkspace(slug);
+  const locale = pickLocale((await headers()).get("accept-language"));
+  const now = appNow();
+  const query = await searchParams;
+  const data = await inWorkspace(ctx, async (tx) => {
+    const brand = await getBrand(tx, brandId);
+    if (!brand) return null;
+    const today = todayIn(brand.reportingTimeZone, now);
+    const { month } = parseReportView(query, today);
+    const span = monthSpan(month);
+    const breakdown = await conversionBreakdown(tx, { brandId, ...span, now });
+    return { brand, today, month, span, breakdown };
+  });
+  if (!data) notFound();
+  const { brand, today, month, span, breakdown } = data;
+  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const shown = breakdown.completeThrough < span.to ? breakdown.completeThrough : span.to;
+  const window =
+    shown >= span.from ? formatDays(span.from, shown, locale) : monthLabel(month, locale);
+  // Missing exchange rates, worded as everywhere else; syncing behind is the alert above.
+  const notices = warningNotices(
+    breakdown.warnings.flatMap((w) => (w.code === "missing_fx_rate" ? [w] : [])),
+    (k) => k,
+    breakdown.timeZone,
+  );
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={
+          <Link href={base} className="underline-offset-2 hover:underline">
+            {brand.name}
+          </Link>
+        }
+        title="Conversions"
+      />
+      <form method="get" className="flex flex-wrap items-end gap-2.5">
+        <label className="flex min-w-0 flex-col gap-1 text-xs text-text-2 sm:w-48">
+          Month
+          <select name="month" defaultValue={month} className={SELECT}>
+            {recentMonths(today).map((m) => (
+              <option key={m} value={m}>
+                {monthLabel(m, locale)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button type="submit" variant="secondary" className="h-10">
+          Show
+        </Button>
+      </form>
+      <p className="text-sm text-text-2">
+        {window}
+        <span className="text-muted">
+          {" "}
+          · {breakdown.currency} · {breakdown.timeZone.replaceAll("_", " ")}
+        </span>
+      </p>
+      {breakdown.completeThrough < span.to ? (
+        <Alert tone="warning">
+          {breakdown.completeThrough < span.from
+            ? "Nothing in this month has finished syncing yet."
+            : `Some sources have only synced through ${formatDays(breakdown.completeThrough, breakdown.completeThrough, locale)}, so this month isn't complete yet.`}
+        </Alert>
+      ) : null}
+      {notices.length > 0 ? (
+        <Alert tone="warning">
+          <ul className="flex flex-col gap-1">
+            {notices.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </Alert>
+      ) : null}
+      {breakdown.sources.length === 0 ? (
+        <EmptyState
+          title="No ad accounts in reports"
+          action={
+            <Button asChild variant="secondary">
+              <Link href={`${base}/connections`}>Go to Connections</Link>
+            </Button>
+          }
+        >
+          Connect the brand&apos;s Google Ads or Meta account, and each conversion action it records
+          shows here.
+        </EmptyState>
+      ) : (
+        breakdown.sources.map((source) => (
+          <SourceCard
+            key={source.connectionId}
+            source={source}
+            window={window}
+            currency={breakdown.currency}
+            locale={locale}
+          />
+        ))
+      )}
+    </>
+  );
+}
+
+function SourceCard({
+  source,
+  window,
+  currency,
+  locale,
+}: {
+  source: ConversionSource;
+  window: string;
+  currency: string;
+  locale: string | undefined;
+}) {
+  const money = (v: string | number | null) =>
+    v === null ? "No rate" : (formatValue(v, { unit: "currency", currency, locale }) ?? "–");
+  const counted = source.actions.filter((l) => l.addable);
+  const overlapping = source.actions.filter((l) => !l.addable);
+  const purchases = byCategory(source).find((c) => c.category === "PURCHASE");
+  const note = reconciliation(source, window, locale);
+  const meta = source.provider === "meta-ads";
+  return (
+    <Card
+      className="flex flex-col gap-4"
+      role="region"
+      aria-label={`${providerName(source.provider)}: ${source.name}`}
+    >
+      <div className="flex flex-col gap-1">
+        <CardTitle>{providerName(source.provider)}</CardTitle>
+        <p className="text-[13px] break-words text-muted">{source.name}</p>
+        <p className="text-sm text-text-2">
+          {meta
+            ? "Meta's standard events, each counted once across the pixel, app and offline, in its own attribution setting."
+            : "Google's conversions total is every action the account marks as primary, added together and attributed fractionally. Each action is listed here, primary or not."}
+        </p>
+      </div>
+      {counted.length === 0 ? (
+        <p className="rounded-lg border border-border p-4 text-sm text-muted">
+          No conversions recorded in {window}.
+        </p>
+      ) : (
+        <>
+          <ul aria-label="By category" className="flex flex-wrap gap-2">
+            {byCategory(source).map((c) => (
+              <li key={c.category} className="rounded-lg border border-border px-3 py-1.5 text-sm">
+                <span className="font-medium">{categoryLabel(c.category)}</span>{" "}
+                <span className="tabular font-mono">{formatCount(c.conversions, locale)}</span>
+                {c.value !== 0 ? <span className="text-muted"> · {money(c.value)}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <ActionTable
+            label={`${providerName(source.provider)} conversion actions`}
+            source={source}
+            lines={counted}
+            money={money}
+            locale={locale}
+            footer={
+              <tr className="border-t border-border font-medium">
+                <th scope="row" className="py-2 pr-2 text-left">
+                  Total
+                  <span className="block text-xs font-normal text-muted">
+                    of which {formatCount(purchases?.conversions ?? 0, locale)} purchases
+                  </span>
+                </th>
+                <td className="tabular py-2 pl-2 text-right font-mono">
+                  {formatCount(source.total.conversions, locale)}
+                </td>
+                <td />
+                <td className="tabular py-2 pl-2 text-right font-mono">
+                  {money(source.total.value)}
+                </td>
+              </tr>
+            }
+          />
+        </>
+      )}
+      {note ? (
+        note.flagged ? (
+          <Alert tone="warning">{note.text}</Alert>
+        ) : (
+          <p className="text-xs text-muted">{note.text}</p>
+        )
+      ) : null}
+      {overlapping.length > 0 ? (
+        <details className="group rounded-lg border border-border">
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium">
+            Other types Meta reports ({overlapping.length})
+          </summary>
+          <div className="flex flex-col gap-3 border-t border-border p-4">
+            <p className="text-sm text-text-2">
+              The same conversions as above, seen by one source (the pixel, the app, offline), and
+              custom conversions, each a filtered slice of one pixel event. They overlap the counted
+              ones, so they aren&apos;t added up.
+            </p>
+            <ActionTable
+              label="Other Meta types"
+              source={source}
+              lines={overlapping}
+              money={money}
+              locale={locale}
+            />
+          </div>
+        </details>
+      ) : null}
+    </Card>
+  );
+}
+
+function ActionTable({
+  label,
+  source,
+  lines,
+  money,
+  locale,
+  footer,
+}: {
+  label: string;
+  source: ConversionSource;
+  lines: readonly ConversionActionLine[];
+  money: (v: string | null) => string;
+  locale: string | undefined;
+  footer?: ReactNode;
+}) {
+  return (
+    // Focusable so it can scroll sideways from the keyboard on a phone.
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
+      <table className="w-full text-left text-[13px] sm:text-sm">
+        <thead className="text-xs text-muted">
+          <tr>
+            <th scope="col" className="py-2 pr-2 font-medium">
+              Action
+            </th>
+            <th scope="col" className="py-2 pl-2 text-right font-medium">
+              Conversions
+            </th>
+            <th scope="col" className="py-2 pl-2 text-right font-medium">
+              Share
+            </th>
+            <th scope="col" className="py-2 pl-2 text-right font-medium">
+              Value
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => {
+            const part = share(line, source);
+            const label = actionLabel(source, line);
+            return (
+              <tr key={line.actionId} className="border-t border-sunken">
+                <th scope="row" className="py-2 pr-2 align-top font-normal">
+                  <span className="block break-words">{label}</span>
+                  {label !== line.actionId && source.provider === "meta-ads" ? (
+                    <span className="block font-mono text-xs break-all text-muted">
+                      {line.actionId}
+                    </span>
+                  ) : null}
+                  <span className="mt-1 block">
+                    {isUncategorised(line.category) ? (
+                      <Badge tone="warning">Uncategorised</Badge>
+                    ) : (
+                      <Badge>{categoryLabel(line.category)}</Badge>
+                    )}
+                  </span>
+                </th>
+                <td className="tabular py-2 align-top pl-2 text-right font-mono whitespace-nowrap">
+                  {formatCount(line.conversions, locale)}
+                </td>
+                <td className="tabular py-2 align-top pl-2 text-right font-mono whitespace-nowrap text-text-2">
+                  {part === null
+                    ? "–"
+                    : new Intl.NumberFormat(locale, {
+                        style: "percent",
+                        maximumFractionDigits: 1,
+                      }).format(part)}
+                </td>
+                <td className="tabular py-2 align-top pl-2 text-right font-mono whitespace-nowrap">
+                  {line.value !== null && Number(line.value) === 0 ? "–" : money(line.value)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+        {footer ? <tfoot>{footer}</tfoot> : null}
+      </table>
+    </div>
+  );
+}

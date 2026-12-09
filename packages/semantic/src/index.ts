@@ -16,3 +16,11 @@ export {
 export { comparePeriods, runQuery, type Compare } from "./api.ts";
 export { listKeyEvents, type KeyEventSeen } from "./key-events.ts";
 export { queryTargets, type TargetReader } from "./targets.ts";
+export {
+  conversionBreakdown,
+  CONVERSION_PROVIDERS,
+  type ConversionActionLine,
+  type ConversionBreakdown,
+  type ConversionProvider,
+  type ConversionSource,
+} from "./conversions.ts";

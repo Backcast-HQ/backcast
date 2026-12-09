@@ -96,6 +96,10 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 `/w/<slug>/b/<brand id>/report?month=YYYY-MM&internal=1`: one complete month (default: the last), from `lib/report-data.ts`. A Results table (the brand type's tiles, each against the month before and the same month a year before, the change in words), Targets (engagements that ran that month, each target with its progress as of the month's last day), and the first bound tile by day. Shared targets only unless `internal=1`, when internal ones show with an **Internal** badge. The month and internal choice are a GET form; **Print or save as PDF** calls `window.print()`. `print:hidden` drops the app's header, sidebar, brand tabs and the controls. The table region is focusable for sideways scrolling on a phone.
 
+## Conversions
+
+`/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorised** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
+
 ## Brand settings
 
 `/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name. The brand's halves show as sections only when it has them: **Online sales** for a store, **Leads** for lead generation, both for both. A missing half is a dashed **Add online sales** / **Add leads** button (`changeBrandPart`, `withPart` in `lib/business-types.ts`); a present half has **Remove** only when the other half exists, so a brand keeps one. In the Leads section they tick which GA4 key events count as leads (from those its GA4 reported in the last 90 days, or typed); members read them. The reporting time zone and currency are shown, not editable.
@@ -113,7 +117,7 @@ The page reads through `runQuery` from `@backcast/semantic`, in process, inside 
 
 ## Brand tabs
 
-Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Report, Connections, Settings), from
+Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Report, Conversions, Connections, Settings), from
 the layout at `app/(app)/w/[slug]/b/[brandId]/layout.tsx`. At 375px the row scrolls sideways.
 Each page still checks the brand itself.
 

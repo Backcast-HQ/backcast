@@ -148,6 +148,11 @@ function adDay(stream: string, date: string, c: Campaign): AdDay {
 
 const GOOGLE_PURCHASE = "customers/5550001234/conversionActions/101";
 const GOOGLE_ADD_TO_CART = "customers/5550001234/conversionActions/102";
+// The same purchases imported from Google Analytics: a secondary action, as many accounts have, so
+// the Conversions page shows Google's per-action counts running above its total.
+const GOOGLE_GA4_PURCHASE = "customers/5550001234/conversionActions/103";
+// A Meta custom conversion: a slice of the pixel's purchases (subscription orders).
+const META_CUSTOM = "offsite_conversion.custom.120210000000001";
 
 const CHANNELS: [
   channelGroup: string,
@@ -246,6 +251,13 @@ export function generateDemo(): DemoDataset {
       for (const [id, name, category, n, value] of [
         [GOOGLE_PURCHASE, "Website purchase", "PURCHASE", d.purchases, d.purchaseValueCents],
         [GOOGLE_ADD_TO_CART, "Add to cart", "ADD_TO_CART", d.addsToCart, 0],
+        [
+          GOOGLE_GA4_PURCHASE,
+          "Purchase (Google Analytics)",
+          "PURCHASE",
+          Math.round(d.purchases * 0.9),
+          Math.round(d.purchaseValueCents * 0.9),
+        ],
       ] as const) {
         streams["google-ads/conversion_action_daily"].push({
           date,
@@ -274,6 +286,14 @@ export function generateDemo(): DemoDataset {
       for (const [actionType, n, value] of [
         ["omni_purchase", d.purchases, d.purchaseValueCents],
         ["omni_add_to_cart", d.addsToCart, 0],
+        // Meta reports the pixel's view of the same purchases, and a custom conversion sliced
+        // from them, beside its deduplicated total.
+        [
+          "offsite_conversion.fb_pixel_purchase",
+          Math.round(d.purchases * 0.95),
+          Math.round(d.purchaseValueCents * 0.95),
+        ],
+        [META_CUSTOM, Math.round(d.purchases * 0.4), Math.round(d.purchaseValueCents * 0.4)],
       ] as const) {
         streams["meta-ads/campaign_actions_daily"].push({
           date,

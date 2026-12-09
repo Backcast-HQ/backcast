@@ -1,0 +1,151 @@
+import type { ConversionActionLine, ConversionSource } from "@backcast/semantic";
+import { describe, expect, it } from "vitest";
+import {
+  actionLabel,
+  byCategory,
+  categoryLabel,
+  metaAction,
+  metaActionLabel,
+  reconciliation,
+  share,
+} from "../lib/conversions.ts";
+
+const line = (over: Partial<ConversionActionLine>): ConversionActionLine => ({
+  actionId: "a",
+  name: "a",
+  category: "PURCHASE",
+  conversions: "0",
+  value: "0",
+  addable: true,
+  ...over,
+});
+
+const google = (headline: string | null, parts: string[]): ConversionSource => {
+  const actions = parts.map((n, i) =>
+    line({ actionId: `g/${i}`, name: `Action ${i}`, conversions: n }),
+  );
+  const total = parts.reduce((s, n) => s + Number(n), 0);
+  return {
+    connectionId: "c",
+    provider: "google-ads",
+    name: "Ads",
+    externalAccountId: "1",
+    actions,
+    total: { conversions: String(total), value: "0" },
+    headline: headline === null ? null : { conversions: headline, value: "0" },
+  };
+};
+
+describe("categoryLabel", () => {
+  it("words Google's enum", () => {
+    expect(categoryLabel("ADD_TO_CART")).toBe("Add to cart");
+    expect(categoryLabel("PURCHASE")).toBe("Purchase");
+    expect(categoryLabel("DEFAULT")).toBe("Other");
+    expect(categoryLabel("UNKNOWN")).toBe("Uncategorised");
+  });
+});
+
+describe("metaAction", () => {
+  it("finds the one standard event behind each source's type", () => {
+    for (const type of [
+      "purchase",
+      "omni_purchase",
+      "offsite_conversion.fb_pixel_purchase",
+      "app_custom_event.fb_mobile_purchase",
+      "offline_conversion.purchase",
+      "onsite_web_purchase",
+      "onsite_web_app_purchase",
+    ]) {
+      expect(metaAction(type).event, type).toBe("purchase");
+    }
+    expect(metaAction("offsite_conversion.fb_pixel_initiate_checkout").event).toBe(
+      "initiated_checkout",
+    );
+    expect(metaAction("omni_initiated_checkout").event).toBe("initiated_checkout");
+  });
+
+  it("tells a custom conversion apart", () => {
+    expect(metaAction("offsite_conversion.custom.123456")).toEqual({
+      event: null,
+      source: "pixel",
+      customId: "123456",
+    });
+  });
+
+  it("words types for people", () => {
+    expect(metaActionLabel("omni_purchase")).toBe("Purchase (all sources)");
+    expect(metaActionLabel("offsite_conversion.fb_pixel_add_to_cart")).toBe("Add to cart (pixel)");
+    expect(metaActionLabel("offsite_conversion.custom.99")).toBe("Custom conversion 99");
+    expect(metaActionLabel("link_click")).toBe("Link click");
+  });
+
+  it("keeps a Google action's own name", () => {
+    const source = google("1", ["1"]);
+    expect(actionLabel(source, line({ actionId: "g/1", name: "Website purchase" }))).toBe(
+      "Website purchase",
+    );
+    expect(
+      actionLabel(
+        { provider: "meta-ads" },
+        line({ actionId: "omni_purchase", name: "omni_purchase" }),
+      ),
+    ).toBe("Purchase (all sources)");
+  });
+});
+
+describe("share and byCategory", () => {
+  it("shares only lines that add up", () => {
+    const source = google("4", ["1", "3"]);
+    expect(share(line({ conversions: "1" }), source)).toBe(0.25);
+    expect(share(line({ conversions: "1", addable: false }), source)).toBeNull();
+    expect(share(line({}), google("0", ["0"]))).toBeNull();
+  });
+
+  it("sums addable lines per category, biggest first", () => {
+    const source = {
+      ...google(null, []),
+      actions: [
+        line({ category: "PURCHASE", conversions: "2", value: "20" }),
+        line({ category: "PURCHASE", conversions: "1", value: "10" }),
+        line({ category: "ADD_TO_CART", conversions: "9", value: "0" }),
+        line({ category: "DEFAULT", conversions: "50", addable: false }),
+      ],
+    };
+    expect(byCategory(source)).toEqual([
+      { category: "ADD_TO_CART", conversions: 9, value: 0 },
+      { category: "PURCHASE", conversions: 3, value: 30 },
+    ]);
+  });
+});
+
+describe("reconciliation", () => {
+  const window = "Nov 1 – 30";
+
+  it("says nothing without a platform total", () => {
+    expect(reconciliation(google(null, ["3"]), window, "en-US")).toBeNull();
+  });
+
+  it("says the parts account for all when they agree at the printed precision", () => {
+    expect(reconciliation(google("10.02", ["10"]), window, "en-US")).toEqual({
+      text: "Accounts for all 10 Google Ads conversions in Nov 1 – 30.",
+      flagged: false,
+    });
+  });
+
+  it("explains parts above the total as secondary actions", () => {
+    const r = reconciliation(google("100", ["100", "250"]), window, "en-US");
+    expect(r?.flagged).toBe(false);
+    expect(r?.text).toContain("adds up to 350: the other 250 are secondary actions");
+  });
+
+  it("states a small shortfall without flagging it, and flags a big one", () => {
+    const small = reconciliation(google("1000", ["996"]), window, "en-US");
+    expect(small?.flagged).toBe(false);
+    expect(small?.text).toContain("account for 996. A gap that size is the usual");
+    const big = reconciliation(google("1000", ["900"]), window, "en-US");
+    expect(big).toEqual({
+      text: "Google Ads reports 1,000 conversions in Nov 1 – 30, from the actions it counts as primary. These actions account for only 900: 100 are unaccounted for.",
+      flagged: true,
+    });
+  });
+});
