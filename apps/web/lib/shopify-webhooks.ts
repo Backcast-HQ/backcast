@@ -4,6 +4,8 @@
 // store uninstalls the app, erases everything Backcast loaded from that store.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SHOP_DOMAIN } from "@backcast/db";
+import { ReauthRequiredError } from "@backcast/connectors-sdk";
+import { connector as shopify } from "@backcast/connector-shopify";
 import { z } from "zod";
 
 export { PASTED_SHOPIFY_APP } from "@backcast/db";
@@ -65,4 +67,35 @@ export function webhookStale(triggeredAt: string | null, now: Date): boolean {
   const at = Date.parse(triggeredAt);
   if (Number.isNaN(at)) return false;
   return now.getTime() - at > WEBHOOK_MAX_AGE_MS;
+}
+
+/**
+ * Whether a Shopify login's token still works, asked of Shopify itself: "revoked" when Shopify
+ * refuses it (an uninstall revokes the app's tokens), "live" when the shop answers (the store is
+ * still installed, or came back), "unknown" for anything else. An expiring token is refreshed
+ * first, since only the refresh says whether the grant stands.
+ */
+export async function shopifyGrant(
+  credentials: unknown,
+  http: (request: Request) => Promise<Response> = (r) => fetch(r),
+): Promise<"revoked" | "live" | "unknown"> {
+  const parsed = shopify.credentialsSchema.safeParse(credentials);
+  if (!parsed.success) return "unknown";
+  const ctx = {
+    credentials: parsed.data,
+    http,
+    log: () => {},
+    signal: AbortSignal.timeout(15_000),
+    reportUsage: () => {},
+  };
+  try {
+    const current =
+      parsed.data.refreshToken !== undefined && shopify.refresh
+        ? (await shopify.refresh({ ...ctx, loginId: "redact" })).credentials
+        : parsed.data;
+    await shopify.listAccounts?.({ ...ctx, credentials: current });
+    return "live";
+  } catch (error) {
+    return error instanceof ReauthRequiredError ? "revoked" : "unknown";
+  }
 }

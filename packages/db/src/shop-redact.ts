@@ -39,7 +39,8 @@ export interface ShopRedaction {
 /**
  * Erases what Backcast's Shopify app `app.clientId` got from one store in this workspace, before
  * the uninstall. A pasted login (the store's own custom app) is someone else's; one that won't
- * open, records no app or another, or came after the uninstall can't be judged. Those stay, with
+ * open, records no app or another, came after the uninstall, or holds a token Shopify still
+ * honours can't be judged. Those stay, with
  * what they serve. Everything else for the store goes:
  *
  * - the Shopify logins for the store, connected or not, with their sealed credentials;
@@ -59,6 +60,11 @@ export async function redactShopifyShop(
     clientId: string;
     /** No later than the uninstall: logins made after it are the store's new consent. */
     uninstalledBy: Date;
+    /**
+     * Asks Shopify whether a login's token still works. Only "revoked" is erased: a live token
+     * means the store is installed (again), so the login is its consent, whatever the request says.
+     */
+    grant: (credentials: unknown) => Promise<"revoked" | "live" | "unknown">;
   },
 ): Promise<ShopRedaction> {
   if (!SHOP_DOMAIN.test(shopDomain)) throw new Error("not a myshopify.com domain");
@@ -92,10 +98,15 @@ export async function redactShopifyShop(
     if (c.shop !== shopDomain) continue;
     if (c.clientId === PASTED_SHOPIFY_APP) {
       theirs.push(login.id); // the store's own custom app
-    } else if (c.clientId === app.clientId && login.createdAt <= app.uninstalledBy) {
+    } else if (
+      c.clientId === app.clientId &&
+      login.createdAt <= app.uninstalledBy &&
+      (await app.grant(credentials)) === "revoked"
+    ) {
       ours.push(login.id);
     } else {
-      // No app recorded, another app, or signed in again since: kept for a person to judge.
+      // No app recorded, another app, signed in again since, or Shopify still honours (or
+      // couldn't say about) its token: kept for a person to judge.
       unclear += 1;
       theirs.push(login.id);
     }

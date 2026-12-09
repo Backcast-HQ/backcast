@@ -25,6 +25,7 @@ const B = randomUUID();
 const SHOP = "gone-store.myshopify.com";
 const OTHER = "staying-store.myshopify.com";
 const APP = "our-app-client-id";
+const LIVE = "token-shopify-still-honours";
 
 describe.runIf(adminUrl)("redacting a Shopify store", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -40,6 +41,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     customLoginA: randomUUID(), // a pasted custom-app token for SHOP
     otherLoginA: randomUUID(), // our app, OTHER
     oldAppA: randomUUID(), // SHOP, granted to another app: kept and reported
+    liveA: randomUUID(), // our app, SHOP, but Shopify still honours its token: kept and reported
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
     legacyA: randomUUID(), // SHOP, with no app recorded: can't be judged, so kept and reported
     legacyConnA: randomUUID(), // the connection only it serves
@@ -48,8 +50,8 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     brokenConnA: randomUUID(),
     loginB: randomUUID(),
   };
-  const creds = (shop: string, clientId?: string) => ({
-    credentials: { shop, accessToken: "shpat_test", ...(clientId ? { clientId } : {}) },
+  const creds = (shop: string, clientId?: string, accessToken = "shpat_test") => ({
+    credentials: { shop, accessToken, ...(clientId ? { clientId } : {}) },
     expiresAt: null,
   });
 
@@ -151,6 +153,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
                 ids.pendingA,
                 ids.legacyA,
                 ids.oldAppA,
+                ids.liveA,
                 ids.brokenA,
               ].map(login),
             );
@@ -158,6 +161,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
           await putCredentials(tx, vault, ws, ids.customLoginA, creds(SHOP, "pasted"));
           await putCredentials(tx, vault, ws, ids.legacyA, creds(SHOP));
           await putCredentials(tx, vault, ws, ids.oldAppA, creds(SHOP, "our-old-app-id"));
+          await putCredentials(tx, vault, ws, ids.liveA, creds(SHOP, APP, LIVE));
           await putCredentials(tx, vault, ws, ids.otherLoginA, creds(OTHER, APP));
           await putCredentials(tx, vault, ws, ids.pendingA, creds(SHOP, APP));
           await tx.insert(loginCredentials).values({
@@ -194,7 +198,12 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
   let uninstalledBy = new Date(Date.now() + 3_600_000);
   const redact = (ws: string, shop = SHOP) =>
     conn.tenant.withWorkspace(ws, (tx) =>
-      redactShopifyShop(tx, vault, shop, { clientId: APP, uninstalledBy }),
+      redactShopifyShop(tx, vault, shop, {
+        clientId: APP,
+        uninstalledBy,
+        grant: async (c) =>
+          (c as { accessToken?: string }).accessToken === LIVE ? "live" : "revoked",
+      }),
     );
 
   it("lists every workspace for the system role", async () => {
@@ -218,7 +227,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       connections: 1,
       logins: 2,
       unreadable: 1,
-      unclear: 2,
+      unclear: 3,
       loose: 1,
     });
     await conn.tenant.withWorkspace(A, async (tx) => {
@@ -237,7 +246,14 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       expect(links.map((l) => l.loginId)).toEqual([ids.customLoginA]);
       const kept = await tx.select({ id: logins.id }).from(logins);
       expect(kept.map((l) => l.id).sort()).toEqual(
-        [ids.customLoginA, ids.otherLoginA, ids.brokenA, ids.legacyA, ids.oldAppA].sort(),
+        [
+          ids.customLoginA,
+          ids.otherLoginA,
+          ids.brokenA,
+          ids.legacyA,
+          ids.oldAppA,
+          ids.liveA,
+        ].sort(),
       );
     });
     // B's connection to the store is untouched until B's own turn.
@@ -266,7 +282,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       connections: 0,
       logins: 0,
       unreadable: 1,
-      unclear: 2,
+      unclear: 3,
       loose: 1,
     });
   });

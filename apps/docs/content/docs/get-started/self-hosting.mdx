@@ -134,11 +134,13 @@ its values are set.
     return or erase.
   - When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
     be erased. Backcast answers at once, then, in every workspace, deletes the Shopify logins
-    that store granted this app before it uninstalled, and the connections they serve, with all
+    that store granted this app before it uninstalled, once Shopify confirms their tokens are
+    revoked, and the connections they serve, with all
     the data loaded from them. A connection made by pasting the store's own custom-app token
     stays. Logins it can't judge stay too, with their connections, and the log reports them at
     error level ("check this store's logins by hand"): one saved before v0.5 (which doesn't
-    record its app), one granted to a different Shopify app, or one made after the uninstall. A connection to the
+    record its app), one granted to a different Shopify app, one made after the uninstall, or one whose token
+    Shopify still accepts (the store is installed again) or couldn't be asked about. A connection to the
     store with no login is reported and kept too. Remove one under the brand's **Connections** if
     it should go. A request without Shopify's trigger time isn't acted on, and is logged at error
     level.

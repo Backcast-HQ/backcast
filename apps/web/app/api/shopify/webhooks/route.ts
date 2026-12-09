@@ -7,6 +7,7 @@ import { getDb, getSystemDb, getVault } from "../../../../lib/db.ts";
 import { oauthApp } from "../../../../lib/oauth.ts";
 import {
   parsePrivacyRequest,
+  shopifyGrant,
   PRIVACY_TOPICS,
   type PrivacyTopic,
   shopifyWebhookValid,
@@ -112,7 +113,11 @@ export async function POST(request: Request): Promise<Response> {
     for (const workspaceId of workspaceIds) {
       try {
         const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
-          redactShopifyShop(tx, getVault(), shop, { clientId: app.clientId, uninstalledBy }),
+          redactShopifyShop(tx, getVault(), shop, {
+            clientId: app.clientId,
+            uninstalledBy,
+            grant: (credentials) => shopifyGrant(credentials),
+          }),
         );
         totals.connections += done.connections;
         totals.logins += done.logins;
