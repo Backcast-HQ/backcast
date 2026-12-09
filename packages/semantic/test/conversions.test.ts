@@ -8,6 +8,7 @@ import {
   brands,
   connect,
   connections,
+  setPurchaseActions,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -16,7 +17,7 @@ import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { conversionBreakdown, QueryError } from "../src/index.ts";
+import { conversionBreakdown, queryMetrics, QueryError } from "../src/index.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -261,5 +262,75 @@ describe.runIf(adminUrl)("conversionBreakdown", () => {
 
   it("refuses a malformed brand id", async () => {
     await expect(read("2026-03-02", "2026-03-03", "nope")).rejects.toBeInstanceOf(QueryError);
+  });
+
+  describe("attributed orders and revenue (ADR 0014)", () => {
+    const choose = (actions: { connectionId: string; actionId: string }[]) =>
+      inA((tx) => setPurchaseActions(tx, brand, actions));
+    const attributed = (granularity: "total" | "day" = "total", to = "2026-03-03") =>
+      inA((tx) =>
+        queryMetrics(tx, {
+          brandId: brand,
+          metrics: ["orders", "revenue", "spend"],
+          from: "2026-03-02",
+          to,
+          granularity,
+          revenueScope: "attributed",
+          now: NOW,
+        }),
+      );
+
+    it("have no source until the brand chooses its purchase actions", async () => {
+      await choose([]);
+      const result = await attributed();
+      expect(result.rows[0]?.values).toMatchObject({ orders: null, revenue: null, spend: "20" });
+      expect(result.warnings).toContainEqual(
+        expect.objectContaining({ code: "unbound_metric", metric: "orders" }),
+      );
+    });
+
+    it("count only the chosen actions, each once, converted per day", async () => {
+      await choose([{ connectionId: conn.google, actionId: "g/101" }]);
+      const google = await attributed();
+      expect(google.rows[0]?.values).toMatchObject({ orders: "5.5", revenue: "550" });
+      expect(google.warnings).toEqual([]);
+
+      await choose([
+        { connectionId: conn.google, actionId: "g/101" },
+        { connectionId: conn.meta, actionId: "omni_purchase" },
+      ]);
+      const both = await attributed();
+      expect(both.rows[0]?.values).toMatchObject({ orders: "9.5", revenue: "594" });
+      // Each platform credits itself, so the sum across them overlaps.
+      expect(both.warnings).toEqual(
+        expect.arrayContaining([
+          { code: "attribution_overlap", metric: "orders", providers: ["google-ads", "meta-ads"] },
+          { code: "attribution_overlap", metric: "revenue", providers: ["google-ads", "meta-ads"] },
+        ]),
+      );
+    });
+
+    it("are 0 on a day the platforms reported without a chosen action, and no data without one", async () => {
+      await choose([{ connectionId: conn.meta, actionId: "omni_purchase" }]);
+      const days = await attributed("day", "2026-03-06");
+      expect(days.rows.map((r) => [r.from, r.values.orders])).toEqual([
+        ["2026-03-02", "4"],
+        // Google spent; Meta recorded no purchase.
+        ["2026-03-03", "0"],
+        ["2026-03-04", "1"],
+        ["2026-03-05", "1"],
+        ["2026-03-06", null],
+      ]);
+    });
+
+    it("never count an action on a connection out of reports", async () => {
+      await choose([
+        { connectionId: conn.google, actionId: "g/101" },
+        { connectionId: conn.hidden, actionId: "g/101" },
+      ]);
+      const result = await attributed();
+      expect(result.rows[0]?.values).toMatchObject({ orders: "5.5" });
+      expect(result.warnings).toEqual([]);
+    });
   });
 });

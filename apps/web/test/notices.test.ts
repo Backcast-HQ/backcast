@@ -46,4 +46,16 @@ describe("warningNotices", () => {
       "A connection reports its days in America/Los Angeles, not America/New York, so its days may be a few hours off.",
     ]);
   });
+
+  it("says when attributed purchases add up across ad platforms", () => {
+    expect(
+      warningNotices(
+        [{ code: "attribution_overlap", metric: "roas", providers: ["google-ads", "meta-ads"] }],
+        label,
+        "America/New_York",
+      ),
+    ).toEqual([
+      `${label("roas")} adds up what each ad platform credits itself with, so a purchase more than one claims counts more than once.`,
+    ]);
+  });
 });

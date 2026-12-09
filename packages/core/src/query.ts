@@ -97,6 +97,15 @@ export const QueryWarning = z.discriminatedUnion("code", [
     input: z.string(),
     reason: z.string(),
   }),
+  /**
+   * An attributed value adds up purchases from more than one ad platform, each of which credits
+   * itself, so a purchase two platforms claim counts twice. Break it down by provider instead.
+   */
+  z.object({
+    code: z.literal("attribution_overlap"),
+    metric: z.string(),
+    providers: z.array(z.string()),
+  }),
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
   /** A connection reports days in another zone than the brand's. */

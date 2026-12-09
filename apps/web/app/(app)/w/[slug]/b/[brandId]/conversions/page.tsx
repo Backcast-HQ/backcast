@@ -1,6 +1,7 @@
-import { getBrand } from "@backcast/db";
+import { getBrand, getPurchaseActions } from "@backcast/db";
 import {
   conversionBreakdown,
+  queryMetrics,
   type ConversionActionLine,
   type ConversionSource,
 } from "@backcast/semantic";
@@ -12,12 +13,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
+import {
+  PURCHASE_FORM_ID,
+  PurchaseActionsForm,
+} from "../../../../../../../components/purchase-actions-form.tsx";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { providerName } from "../../../../../../../lib/connections.ts";
 import {
+  actionKey,
   actionLabel,
   byCategory,
   categoryLabel,
+  doubleCounts,
   formatCount,
   isUncategorised,
   reconciliation,
@@ -32,7 +39,9 @@ import {
   parseReportView,
   recentMonths,
 } from "../../../../../../../lib/report.ts";
+import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { savePurchaseActions } from "./actions.ts";
 
 export const metadata: Metadata = { title: "Conversions" };
 
@@ -43,7 +52,9 @@ const SELECT =
 /**
  * What a brand's ad platform conversions are made of, for one complete month: every Google Ads and
  * Meta conversion action, its category, count, share and value, and whether Google's actions add
- * up to its own total. Action and account names are platform data, rendered as text only.
+ * up to its own total. Owners and admins tick which actions count as purchases (ADR 0014); the page
+ * says what that choice adds up to, and where it would count the same purchases twice. Action and
+ * account names are platform data, rendered as text only.
  */
 export default async function ConversionsPage({
   params,
@@ -55,17 +66,41 @@ export default async function ConversionsPage({
   const locale = pickLocale((await headers()).get("accept-language"));
   const now = appNow();
   const query = await searchParams;
-  const data = await inWorkspace(ctx, async (tx) => {
+  const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     const today = todayIn(brand.reportingTimeZone, now);
     const { month } = parseReportView(query, today);
     const span = monthSpan(month);
     const breakdown = await conversionBreakdown(tx, { brandId, ...span, now });
-    return { brand, today, month, span, breakdown };
+    const chosen = await getPurchaseActions(tx, brandId);
+    // What the choice adds up to, read the way reports, targets and the API read it.
+    const attributed =
+      chosen.length > 0
+        ? await queryMetrics(tx, {
+            brandId,
+            metrics: ["orders", "revenue"],
+            ...span,
+            granularity: "total",
+            revenueScope: "attributed",
+            now,
+          })
+        : null;
+    return { brand, role, today, month, span, breakdown, chosen, attributed };
   });
   if (!data) notFound();
-  const { brand, today, month, span, breakdown } = data;
+  const { brand, today, month, span, breakdown, chosen, attributed } = data;
+  const editable = canAddBrands(data.role);
+  const picked = new Set(chosen.map(actionKey));
+  const onPage = new Set(
+    breakdown.sources.flatMap((s) =>
+      s.actions.map((l) => actionKey({ connectionId: s.connectionId, actionId: l.actionId })),
+    ),
+  );
+  const offPage = chosen.filter((a) => !onPage.has(actionKey(a))).length;
+  const doubles = doubleCounts(breakdown.sources, chosen);
+  const values = attributed?.rows[0]?.values ?? {};
+  const overlap = attributed?.warnings.some((w) => w.code === "attribution_overlap") ?? false;
   const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
   const shown = breakdown.completeThrough < span.to ? breakdown.completeThrough : span.to;
   const window =
@@ -138,15 +173,93 @@ export default async function ConversionsPage({
           shows here.
         </EmptyState>
       ) : (
-        breakdown.sources.map((source) => (
-          <SourceCard
-            key={source.connectionId}
-            source={source}
-            window={window}
-            currency={breakdown.currency}
-            locale={locale}
-          />
-        ))
+        <>
+          <Card className="flex flex-col gap-3" role="region" aria-labelledby="purchases-title">
+            <CardTitle id="purchases-title">Purchases</CardTitle>
+            <p className="text-sm text-text-2">
+              Attributed orders and revenue, and the ROAS and cost per order built on them, count
+              only the actions chosen as purchases, wherever they&apos;re read: reports, targets and
+              the API.{editable ? " Tick them in the tables below, then save." : ""}
+            </p>
+            {chosen.length === 0 ? (
+              <Alert tone="warning">
+                No purchase actions chosen yet, so attributed orders and revenue have no source.
+              </Alert>
+            ) : (
+              <>
+                <dl className="grid grid-cols-2 gap-3 text-sm sm:max-w-md">
+                  <div>
+                    <dt className="text-muted">Attributed orders</dt>
+                    <dd className="tabular font-mono text-lg">
+                      {values.orders != null ? formatCount(values.orders, locale) : "No data"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Attributed revenue</dt>
+                    <dd className="tabular font-mono text-lg">
+                      {(values.revenue != null
+                        ? formatValue(values.revenue, {
+                            unit: "currency",
+                            currency: breakdown.currency,
+                            locale,
+                          })
+                        : null) ?? "No data"}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="text-xs text-muted">
+                  {chosen.length} {chosen.length === 1 ? "action" : "actions"} chosen
+                  {offPage > 0
+                    ? `, ${offPage} of them with no conversions in ${window}, so not listed below`
+                    : ""}
+                  .
+                  {overlap
+                    ? " They're on more than one ad platform, and each credits itself, so a purchase both claim counts twice in this sum."
+                    : ""}
+                </p>
+              </>
+            )}
+            {doubles.length > 0 ? (
+              <Alert tone="warning">
+                <div className="flex flex-col gap-1.5">
+                  <p className="font-semibold">
+                    {doubles.some((d) => d.certain)
+                      ? "Some chosen actions count the same purchases twice"
+                      : "Some chosen actions may count the same purchases twice"}
+                  </p>
+                  <ul className="flex list-disc flex-col gap-1 pl-4">
+                    {doubles.map((d) => (
+                      <li key={d.text}>{d.text}</li>
+                    ))}
+                  </ul>
+                </div>
+              </Alert>
+            ) : null}
+          </Card>
+          {breakdown.sources.map((source) => (
+            <SourceCard
+              key={source.connectionId}
+              source={source}
+              window={window}
+              currency={breakdown.currency}
+              locale={locale}
+              picked={picked}
+              editable={editable}
+            />
+          ))}
+          {editable ? (
+            <Card className="flex flex-col gap-3">
+              <p className="text-sm text-text-2">
+                Save the ticked actions as this brand&apos;s purchases. Actions chosen before that
+                had no conversions this month stay chosen.
+              </p>
+              <PurchaseActionsForm
+                action={savePurchaseActions.bind(null, ctx.workspace.slug, brand.id)}
+                chosen={chosen.length > 0}
+              />
+            </Card>
+          ) : null}
+        </>
       )}
     </>
   );
@@ -157,11 +270,15 @@ function SourceCard({
   window,
   currency,
   locale,
+  picked,
+  editable,
 }: {
   source: ConversionSource;
   window: string;
   currency: string;
   locale: string | undefined;
+  picked: ReadonlySet<string>;
+  editable: boolean;
 }) {
   const money = (v: string | number | null) =>
     v === null ? "No rate" : (formatValue(v, { unit: "currency", currency, locale }) ?? "–");
@@ -206,6 +323,8 @@ function SourceCard({
             lines={counted}
             money={money}
             locale={locale}
+            picked={picked}
+            editable={editable}
             footer={
               <tr className="border-t border-border font-medium">
                 <th scope="row" className="py-2 pr-2 text-left">
@@ -250,6 +369,8 @@ function SourceCard({
               lines={overlapping}
               money={money}
               locale={locale}
+              picked={picked}
+              editable={editable}
             />
           </div>
         </details>
@@ -264,6 +385,8 @@ function ActionTable({
   lines,
   money,
   locale,
+  picked,
+  editable,
   footer,
 }: {
   label: string;
@@ -271,6 +394,8 @@ function ActionTable({
   lines: readonly ConversionActionLine[];
   money: (v: string | null) => string;
   locale: string | undefined;
+  picked: ReadonlySet<string>;
+  editable: boolean;
   footer?: ReactNode;
 }) {
   return (
@@ -297,21 +422,44 @@ function ActionTable({
           {lines.map((line) => {
             const part = share(line, source);
             const label = actionLabel(source, line);
+            const key = actionKey({ connectionId: source.connectionId, actionId: line.actionId });
+            const chosen = picked.has(key);
             return (
               <tr key={line.actionId} className="border-t border-sunken">
                 <th scope="row" className="py-2 pr-2 align-top font-normal">
-                  <span className="block break-words">{label}</span>
+                  {editable ? (
+                    <>
+                      <input type="hidden" form={PURCHASE_FORM_ID} name="shown" value={key} />
+                      <label className="flex min-h-6 items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          form={PURCHASE_FORM_ID}
+                          name="action"
+                          value={key}
+                          defaultChecked={chosen}
+                          className="mt-0.5 size-5 shrink-0 accent-(--action)"
+                        />
+                        <span className="block break-words">
+                          <span className="sr-only">Count as a purchase: </span>
+                          {label}
+                        </span>
+                      </label>
+                    </>
+                  ) : (
+                    <span className="block break-words">{label}</span>
+                  )}
                   {label !== line.actionId && source.provider === "meta-ads" ? (
                     <span className="block font-mono text-xs break-all text-muted">
                       {line.actionId}
                     </span>
                   ) : null}
-                  <span className="mt-1 block">
+                  <span className="mt-1 flex flex-wrap gap-1.5">
                     {isUncategorised(line.category) ? (
                       <Badge tone="warning">Uncategorised</Badge>
                     ) : (
                       <Badge>{categoryLabel(line.category)}</Badge>
                     )}
+                    {chosen ? <Badge tone="success">Counts as a purchase</Badge> : null}
                   </span>
                 </th>
                 <td className="tabular py-2 align-top pl-2 text-right font-mono whitespace-nowrap">

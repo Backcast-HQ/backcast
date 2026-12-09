@@ -97,6 +97,15 @@ export async function deleteFixtureApiKeys(project: string): Promise<void> {
   );
 }
 
+/** Clears the demo brand's purchase actions, so it starts with none chosen (ADR 0014). */
+export async function clearDemoPurchaseActions(): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from brand_purchase_actions where brand_id = $1", [DEMO_BRAND_ID])
+      .then(() => undefined),
+  );
+}
+
 /**
  * Adds the fixture connections to the demo brand, on, in reports and with a working login. Safe
  * to run again.

@@ -4,7 +4,14 @@
  * each day's rate, then aggregates per period with the catalog's rules (rates as ratios of sums).
  * Runs inside withWorkspace, so RLS keeps it to one workspace.
  */
-import { brands, connections, fxRates, syncState, type ScopedTx } from "@backcast/db";
+import {
+  brands,
+  connections,
+  fxRates,
+  getPurchaseActions,
+  syncState,
+  type ScopedTx,
+} from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import { MAX_QUERY_DAYS } from "@backcast/core";
 import Decimal from "decimal.js";
@@ -52,6 +59,11 @@ export interface MetricQuery {
 export type QueryWarning =
   /** A requested metric reads an input that has no binding yet. */
   | { code: "unbound_metric"; metric: string; input: string; reason: string }
+  /**
+   * An attributed value adds up purchases from more than one ad platform, and each platform credits
+   * itself, so one purchase two platforms claim counts twice (ADR 0009). Read it by provider.
+   */
+  | { code: "attribution_overlap"; metric: string; providers: string[] }
   | { code: "missing_fx_rate"; currency: string; date: string }
   | { code: "time_zone_mismatch"; connectionId: string; timeZone: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
@@ -108,12 +120,13 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     .from(brands)
     .where(eq(brands.id, query.brandId));
   if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
-  const ids = (
-    await tx
-      .select({ id: connections.id })
-      .from(connections)
-      .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)))
-  ).map((r) => r.id);
+  const accounts = await tx
+    .select({ id: connections.id, provider: connections.provider })
+    .from(connections)
+    .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)));
+  const ids = accounts.map((r) => r.id);
+  // Only an attributed query reads the brand's purchase actions (ADR 0014).
+  const purchaseActions = scope === "attributed" ? await getPurchaseActions(tx, query.brandId) : [];
 
   const warnings: QueryWarning[] = [];
   const inputs = new Set(query.metrics.flatMap((key) => inputsOf(metricOf(key))));
@@ -122,6 +135,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   for (const input of inputs) {
     const resolved = resolveInput(input, scope, query.revenueBasis ?? "net", {
       leadEvents: brand.leadEvents,
+      purchaseActions,
     });
     if ("unbound" in resolved) {
       unbound.add(input);
@@ -133,6 +147,19 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       continue;
     }
     bound.set(input, resolved.bindings);
+  }
+  // Attributed purchases from more than one platform in reports overlap: say so on each metric.
+  const reporting = new Map(accounts.map((a) => [a.id, a.provider]));
+  const providers = [
+    ...new Set(purchaseActions.flatMap((p) => reporting.get(p.connectionId) ?? [])),
+  ].sort();
+  if (providers.length > 1) {
+    for (const metric of query.metrics) {
+      const reads = inputsOf(metricOf(metric)).filter((i) => i === "orders" || i === "revenue");
+      if (reads.some((i) => bound.has(i))) {
+        warnings.push({ code: "attribution_overlap", metric, providers });
+      }
+    }
   }
 
   // Complete periods only: through yesterday in the brand's zone, and no further than every

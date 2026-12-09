@@ -24,6 +24,11 @@ export function warningNotices(
         unbound.set(w.input, metrics);
         break;
       }
+      case "attribution_overlap":
+        add(
+          `${label(w.metric)} adds up what each ad platform credits itself with, so a purchase more than one claims counts more than once.`,
+        );
+        break;
       case "missing_fx_rate":
         add(
           `Amounts in ${w.currency} have no exchange rate for some days, from ${w.date}, so totals that include them show no value.`,

@@ -335,6 +335,15 @@
           {
             "type": "object",
             "properties": {
+              "code": { "type": "string", "const": "attribution_overlap" },
+              "metric": { "type": "string" },
+              "providers": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["code", "metric", "providers"]
+          },
+          {
+            "type": "object",
+            "properties": {
               "code": { "type": "string", "const": "missing_fx_rate" },
               "currency": { "type": "string" },
               "date": {
