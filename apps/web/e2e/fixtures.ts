@@ -122,7 +122,7 @@ export async function resetFixtureConnections(): Promise<void> {
       );
     }
     // One working login for both, so the page shows them as able to sync. It has no credentials:
-    // CSV isn't a platform the worker runs, so nothing ever reads them.
+    // no worker runs against the e2e database, so nothing ever reads them.
     const login = async (id: string, provider: string, identity: string) =>
       c.query(
         `insert into logins (workspace_id, id, provider, label, identity_key, status)
