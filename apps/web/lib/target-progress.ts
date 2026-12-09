@@ -41,22 +41,33 @@ export function isCumulative(metricKey: string): boolean {
   return m !== undefined && !isRate(m) && m.aggregation === "sum" && m.additive;
 }
 
+export interface OwnerDates {
+  startsOn: string | null;
+  endsOn: string | null;
+}
+
+/**
+ * How each target is doing. `today` is in the brand's zone; `asOf`, when given, judges each target
+ * as of that day instead (a report for a past month), counting no day after it.
+ */
 export async function loadTargetProgress(
   tx: ScopedTx,
   brandId: string,
   targets: readonly TargetSummary[],
-  owner: { startsOn: string | null; endsOn: string | null },
+  ownerOf: (t: TargetSummary) => OwnerDates | undefined,
   history: ReadonlyMap<string, readonly TargetVersion[]>,
-  today: string,
-  now: Date,
+  opts: { today: string; now: Date; asOf?: string },
 ): Promise<Map<string, ProgressView>> {
+  const { today, now } = opts;
+  const asOf = opts.asOf && opts.asOf < today ? opts.asOf : undefined;
   const out = new Map<string, ProgressView>();
   for (const t of targets) {
     if (t.effortId !== null || t.reads === "efforts") {
       out.set(t.id, { kind: "unmeasured", reason: "efforts" });
       continue;
     }
-    const span = targetSpan(t.period, today, owner);
+    const owner = ownerOf(t);
+    const span = owner ? targetSpan(t.period, asOf ?? today, owner) : null;
     if (!span) {
       out.set(t.id, { kind: "unmeasured", reason: "no_span" });
       continue;
@@ -69,7 +80,8 @@ export async function loadTargetProgress(
     }
     const cumulative = isCumulative(t.metricKey);
     const target = Number(value);
-    const yesterday = addDays(today, -1);
+    // The last day that may count: yesterday, or the day asked about if that's earlier.
+    const yesterday = asOf ?? addDays(today, -1);
     let actual: string | null = null;
     let measured: Span | null = null;
     if (!getMetric(t.metricKey)) {

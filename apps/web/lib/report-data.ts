@@ -1,0 +1,117 @@
+// Everything a brand's monthly report shows, read through the semantic layer and the goals helpers
+// in the caller's transaction (one workspace, under RLS).
+import type { QueryResponse } from "@backcast/core";
+import { getBrand, type BrandSummary, type ScopedTx } from "@backcast/db";
+import {
+  listEngagements,
+  listTargets,
+  listTargetVersions,
+  type EngagementSummary,
+  type TargetSummary,
+  type TargetVersion,
+} from "@backcast/goals";
+import { runQuery } from "@backcast/semantic";
+import { overviewTiles, todayIn, type OverviewMetric } from "./overview.ts";
+import { monthLastYear, monthSpan, previousMonth, type ReportView } from "./report.ts";
+import { loadTargetProgress, type ProgressView } from "./target-progress.ts";
+
+export interface ReportData {
+  brand: BrandSummary;
+  today: string;
+  span: { from: string; to: string };
+  tiles: readonly OverviewMetric[];
+  month: QueryResponse;
+  previous: QueryResponse;
+  lastYear: QueryResponse;
+  /** Tiles whose metric has no source yet. */
+  unbound: Set<string>;
+  /** The first tile with a source, by day. */
+  charted: OverviewMetric | undefined;
+  series: QueryResponse | null;
+  /** The engagements that ran during the month, each with its targets and their progress. */
+  engagements: {
+    engagement: EngagementSummary;
+    targets: TargetSummary[];
+  }[];
+  progress: Map<string, ProgressView>;
+}
+
+const overlaps = (e: EngagementSummary, span: { from: string; to: string }) =>
+  (e.startsOn === null || e.startsOn <= span.to) && (e.endsOn === null || e.endsOn >= span.from);
+
+/**
+ * A brand's report for one complete month. Targets come as the chosen reader sees them: shared
+ * only unless the view asks for internal ones too (ADR 0011). Null when there's no such brand.
+ */
+export async function loadReport(
+  tx: ScopedTx,
+  brandId: string,
+  view: ReportView,
+  now: Date,
+): Promise<ReportData | null> {
+  const brand = await getBrand(tx, brandId);
+  if (!brand) return null;
+  const today = todayIn(brand.reportingTimeZone, now);
+  const span = monthSpan(view.month);
+  const tiles = overviewTiles(brand.businessType);
+  const reader = view.internal ? "internal" : "shared";
+  const totals = (s: { from: string; to: string }) =>
+    runQuery(
+      tx,
+      { brand_id: brandId, metrics: [...tiles], ...s, granularity: "total" },
+      { now, reader },
+    );
+  const month = await totals(span);
+  const previous = await totals(monthSpan(previousMonth(view.month)));
+  const lastYear = await totals(monthSpan(monthLastYear(view.month)));
+  const unbound = new Set(
+    month.meta.warnings.flatMap((w) => (w.code === "unbound_metric" ? [w.metric] : [])),
+  );
+  const charted = tiles.find((m) => !unbound.has(m));
+  const series = charted
+    ? await runQuery(
+        tx,
+        { brand_id: brandId, metrics: [charted], ...span, granularity: "day" },
+        { now, reader },
+      )
+    : null;
+
+  const running = (await listEngagements(tx, brandId)).filter(
+    (e) => e.status !== "archived" && overlaps(e, span),
+  );
+  const byId = new Map(running.map((e) => [e.id, e]));
+  const targets = (await listTargets(tx, brandId, { reader, day: span.to })).filter(
+    (t) => t.engagementId !== null && byId.has(t.engagementId),
+  );
+  const history = new Map<string, TargetVersion[]>();
+  for (const t of targets)
+    history.set(t.id, await listTargetVersions(tx, brandId, t.id, { reader }));
+  const progress = await loadTargetProgress(
+    tx,
+    brandId,
+    targets,
+    (t) => (t.engagementId ? byId.get(t.engagementId) : undefined),
+    history,
+    { today, now, asOf: span.to },
+  );
+  const engagements = running
+    .map((engagement) => ({
+      engagement,
+      targets: targets.filter((t) => t.engagementId === engagement.id),
+    }))
+    .filter((e) => e.targets.length > 0);
+  return {
+    brand,
+    today,
+    span,
+    tiles,
+    month,
+    previous,
+    lastYear,
+    unbound,
+    charted,
+    series,
+    engagements,
+    progress,
+  };
+}
