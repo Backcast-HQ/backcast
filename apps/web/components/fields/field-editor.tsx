@@ -72,6 +72,14 @@ export function FieldEditor({
         ),
       );
   const titleId = `field-editor-${field?.key ?? "new"}`;
+  // A problem with a list as a whole (too many rules, or conditions in one) has no control of
+  // its own to sit under, so the footer says it.
+  const listProblem = [...problems].find(([path]) => /^rules(\.\d+\.when)?$/.test(path));
+  const listText = listProblem
+    ? listProblem[0] === "rules"
+      ? `Rules: ${listProblem[1]}`
+      : `Rule ${Number(listProblem[0].split(".")[1]) + 1}, conditions: ${listProblem[1]}`
+    : null;
 
   const open = () => {
     setLabel(field?.label ?? "");
@@ -206,7 +214,7 @@ export function FieldEditor({
             {error || (touched && problems.size > 0) ? (
               <p role="alert" className="flex items-center gap-1 text-sm text-danger sm:mr-auto">
                 <Icon name="alert" size={16} strokeWidth={2} />
-                {error ?? "Fix the marked problems first."}
+                {error ?? listText ?? "Fix the marked problems first."}
               </p>
             ) : null}
             <Button variant="secondary" onClick={() => dialog.current?.close()}>

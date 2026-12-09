@@ -10,7 +10,7 @@ import {
   updateField,
   type ScopedTx,
 } from "@backcast/db";
-import type { FieldOutput, FieldRule } from "@backcast/core";
+import { FieldDefinition, FieldKey, type FieldOutput, type FieldRule } from "@backcast/core";
 import { revalidatePath } from "next/cache";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -39,6 +39,7 @@ async function changeFields(
   change: (tx: ScopedTx, workspaceId: string) => Promise<string | null>,
 ): Promise<FieldActionResult> {
   const ctx = await requireWorkspace(slug);
+  if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
   try {
     const error = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "Only the workspace's owners and admins can change fields.";
@@ -54,7 +55,20 @@ async function changeFields(
   return {};
 }
 
-const definition = (d: FieldDraft) => ({ label: d.label, rules: d.rules, fallback: d.fallback });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const BAD_DRAFT = "That field can't be saved as it is. Reload the page and try again.";
+
+/**
+ * The draft as the core schemas read it, or null. A server action takes whatever a caller sends,
+ * so the draft is checked here, before anything reaches the database (which checks it again).
+ */
+function parseDraft(draft: unknown): { key: string; definition: FieldDefinition } | null {
+  if (typeof draft !== "object" || draft === null) return null;
+  const { key, ...rest } = draft as Record<string, unknown>;
+  const k = FieldKey.safeParse(key);
+  const d = FieldDefinition.safeParse(rest);
+  return k.success && d.success ? { key: k.data, definition: d.data } : null;
+}
 
 /**
  * Saves a field from the editor. A new key adds one; the brand's own field is updated; an
@@ -65,16 +79,19 @@ export async function saveField(
   brandId: string,
   draft: FieldDraft,
 ): Promise<FieldActionResult> {
+  const parsed = parseDraft(draft);
+  if (!parsed) return { error: BAD_DRAFT };
+  const { key, definition } = parsed;
   return changeFields(slug, brandId, async (tx, workspaceId) => {
-    const existing = (await listBrandFields(tx, brandId)).find((f) => f.key === draft.key);
+    const existing = (await listBrandFields(tx, brandId)).find((f) => f.key === key);
     if (existing?.source === "brand") {
-      return (await updateField(tx, existing.id, definition(draft)))
+      return (await updateField(tx, existing.id, definition))
         ? null
         : "That field is gone. Reload the page.";
     }
     await createField(tx, workspaceId, brandId, {
-      key: draft.key,
-      ...definition(draft),
+      key,
+      ...definition,
       ...(existing ? { enabled: existing.enabled } : {}),
     });
     return null;
@@ -87,11 +104,14 @@ export async function addField(
   brandId: string,
   draft: FieldDraft,
 ): Promise<FieldActionResult> {
+  const parsed = parseDraft(draft);
+  if (!parsed) return { error: BAD_DRAFT };
+  const { key, definition } = parsed;
   return changeFields(slug, brandId, async (tx, workspaceId) => {
-    if ((await listBrandFields(tx, brandId)).some((f) => f.key === draft.key)) {
-      return `There's already a field with the key ${draft.key}. Pick another.`;
+    if ((await listBrandFields(tx, brandId)).some((f) => f.key === key)) {
+      return `There's already a field with the key ${key}. Pick another.`;
     }
-    await createField(tx, workspaceId, brandId, { key: draft.key, ...definition(draft) });
+    await createField(tx, workspaceId, brandId, { key, ...definition });
     return null;
   });
 }
@@ -103,6 +123,7 @@ export async function setFieldEnabled(
   key: string,
   enabled: boolean,
 ): Promise<FieldActionResult> {
+  if (typeof enabled !== "boolean" || typeof key !== "string") return { error: BAD_DRAFT };
   return changeFields(slug, brandId, async (tx, workspaceId) =>
     (await setBrandFieldEnabled(tx, workspaceId, brandId, key, enabled))
       ? null
@@ -119,6 +140,7 @@ export async function removeField(
   brandId: string,
   key: string,
 ): Promise<FieldActionResult> {
+  if (typeof key !== "string") return { error: BAD_DRAFT };
   return changeFields(slug, brandId, async (tx) => {
     const own = (await listBrandFields(tx, brandId)).find(
       (f) => f.key === key && f.source === "brand",

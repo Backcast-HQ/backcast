@@ -3,7 +3,9 @@
 import {
   CAMPAIGN_FIELDS,
   FIELD_OPERATORS,
+  MAX_CONDITIONS,
   MAX_PART,
+  MAX_RULES,
   type FieldCondition,
   type FieldOperator,
   type FieldOutput,
@@ -113,6 +115,7 @@ export function RuleEditor({
                 variant="ghost"
                 size="sm"
                 className="self-start"
+                disabled={rule.when.length >= MAX_CONDITIONS}
                 onClick={() =>
                   update(i, {
                     ...rule,
@@ -140,6 +143,7 @@ export function RuleEditor({
       <Button
         variant="secondary"
         className="self-start"
+        disabled={rules.length >= MAX_RULES}
         onClick={() => setRules([...rules, emptyRule()])}
       >
         Add a rule
@@ -314,6 +318,8 @@ function ConditionRow({
               value={condition.delimiter}
               onChange={(e) => onChange({ ...condition, delimiter: e.target.value })}
             />
+            {operand("parts").problem}
+            {operand("delimiter").problem}
           </div>
         ) : condition.op === "matches" ? (
           <>
@@ -411,6 +417,8 @@ function OutputEditor({
             <span>part</span>
             <Input
               aria-label={`${legend}: part number`}
+              aria-invalid={problem("part") ? true : undefined}
+              aria-describedby={problem("part") ? `${id}-part` : undefined}
               type="number"
               min={1}
               max={MAX_PART}
@@ -435,10 +443,13 @@ function OutputEditor({
             <Input
               aria-label={`${legend}: split on`}
               aria-invalid={problem("delimiter") ? true : undefined}
+              aria-describedby={problem("delimiter") ? `${id}-delimiter` : undefined}
               className="w-16 font-mono"
               value={output.delimiter}
               onChange={(e) => onChange({ ...output, delimiter: e.target.value })}
             />
+            <Problem id={`${id}-part`} text={problem("part")} />
+            <Problem id={`${id}-delimiter`} text={problem("delimiter")} />
           </div>
         ) : null}
       </div>

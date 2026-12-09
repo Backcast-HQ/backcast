@@ -96,8 +96,8 @@ export function FieldPreview({
               </p>
               {unmatched.examples.length > 0 ? (
                 <ul className="mt-1 list-disc pl-5 font-mono text-xs break-all">
-                  {unmatched.examples.map((name) => (
-                    <li key={name}>{name}</li>
+                  {unmatched.examples.map((name, i) => (
+                    <li key={`${i}-${name}`}>{name}</li>
                   ))}
                 </ul>
               ) : null}
