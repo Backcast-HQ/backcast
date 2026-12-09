@@ -58,8 +58,9 @@ export const WEBHOOK_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 
 /**
  * Whether a webhook is too old to act on, from Shopify's X-Shopify-Triggered-At, which stays the
- * same across retries. A partial guard only: the header isn't signed, so it stops a replay that
- * keeps the original headers, not one that edits them. A missing or unreadable header isn't stale.
+ * same across retries. Not a guard against a determined replay: the header isn't signed, so it
+ * stops only one that keeps the original headers. What bounds any replay is that shop/redact
+ * erases only logins whose tokens Shopify refuses (shopifyGrant). A missing header isn't stale.
  */
 export function webhookStale(triggeredAt: string | null, now: Date): boolean {
   if (!triggeredAt) return false;
