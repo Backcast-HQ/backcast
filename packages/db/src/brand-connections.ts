@@ -214,9 +214,29 @@ export async function removeConnection(
   connectionId: string,
   opts: { removeLogins: boolean },
 ): Promise<RemovedConnection | null> {
-  // Locked first: a discovery adding a link to it, or a login being linked to it, (whose foreign
-  // key checks need a share lock on this row) waits until this commits, so nothing it adds
-  // meanwhile is missed below. A sync or discovery already holding some of its rows can deadlock
+  // The logins it may delete are locked before the connection, the order connecting an account
+  // takes them in (holdLogin, then the connection), so the two queue instead of deadlocking.
+  // No other connection can be linked to one of them while this decides to delete it. A login
+  // linked after this read is left alone.
+  let loginIds: string[] = [];
+  if (opts.removeLogins) {
+    const used = await tx
+      .select({ loginId: connectionLogins.loginId })
+      .from(connectionLogins)
+      .where(eq(connectionLogins.connectionId, connectionId));
+    loginIds = used.map((u) => u.loginId).sort();
+    if (loginIds.length > 0) {
+      await tx
+        .select({ id: logins.id })
+        .from(logins)
+        .where(inArray(logins.id, loginIds))
+        .orderBy(asc(logins.id))
+        .for("update");
+    }
+  }
+  // Then the connection: a discovery adding a link to it, or a login being linked to it (whose
+  // foreign key checks need a share lock on this row), waits until this commits, so nothing it
+  // adds meanwhile is missed below. A sync or discovery already holding some of its rows can deadlock
   // with this instead; Postgres aborts one, and the caller tries again (a sync retries anyway).
   const found = await tx
     .select({ id: connections.id })
@@ -250,20 +270,6 @@ export async function removeConnection(
         .for("update");
     }
     for (const id of fresh) locked.add(id);
-  }
-  const used = await tx
-    .select({ loginId: connectionLogins.loginId })
-    .from(connectionLogins)
-    .where(eq(connectionLogins.connectionId, connectionId));
-  const loginIds = used.map((u) => u.loginId).sort();
-  if (opts.removeLogins && loginIds.length > 0) {
-    // So no other connection can be linked to one of them while this decides to delete it.
-    await tx
-      .select({ id: logins.id })
-      .from(logins)
-      .where(inArray(logins.id, loginIds))
-      .orderBy(asc(logins.id))
-      .for("update");
   }
   await tx
     .delete(connections)
