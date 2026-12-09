@@ -27,4 +27,15 @@ describe("provider setups", () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.sort()).toEqual(["ga4", "google-ads", "gsc", "klaviyo", "meta-ads", "shopify"]);
   });
+
+  it("are listed alphabetically by name", () => {
+    expect(PROVIDERS.map((p) => p.name)).toEqual([
+      "Google Ads",
+      "Google Analytics 4",
+      "Google Search Console",
+      "Klaviyo",
+      "Meta Ads",
+      "Shopify",
+    ]);
+  });
 });
