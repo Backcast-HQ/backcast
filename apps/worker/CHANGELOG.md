@@ -1,5 +1,33 @@
 # @backcast/worker
 
+## 0.7.0
+
+### Minor Changes
+
+- ab2e475: Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.
+- c074482: A connected sheet's number columns load into the warehouse as custom metrics (`custom.<header>`), which the query API reads (ADR 0015, migration 0032).
+
+### Patch Changes
+
+- Updated dependencies [ab2e475]
+- Updated dependencies [c074482]
+- Updated dependencies [b087552]
+  - @backcast/db@0.7.0
+  - @backcast/warehouse@0.7.0
+  - @backcast/core@0.7.0
+  - @backcast/demo@0.7.0
+  - @backcast/goals@0.7.0
+  - @backcast/plugin-api@0.7.0
+  - @backcast/connector-ga4@0.7.0
+  - @backcast/connector-gsc@0.7.0
+  - @backcast/connector-klaviyo@0.7.0
+  - @backcast/plugins@0.7.0
+  - @backcast/connectors-sdk@0.7.0
+  - @backcast/connector-google-ads@0.7.0
+  - @backcast/connector-meta-ads@0.7.0
+  - @backcast/connector-sheets@0.7.0
+  - @backcast/connector-shopify@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes
