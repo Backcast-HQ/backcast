@@ -34,7 +34,7 @@ export const QueryRequest = z
         z
           .string()
           .regex(
-            /^(?:[a-z][a-z0-9_]{0,63}|custom\.[\p{L}\p{N}](?:[\p{L}\p{N}_]{0,62}[\p{L}\p{N}])?)$/u,
+            /^(?:[a-z][a-z0-9_]{0,63}|custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?)$/u,
             "a metric key",
           ),
       )

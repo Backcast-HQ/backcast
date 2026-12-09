@@ -164,7 +164,8 @@ export function getMetric(key: string): MetricDefinition | undefined {
  * days and connections, with no currency and no direction of its own.
  */
 export const CUSTOM_METRIC_PREFIX = "custom.";
-const CUSTOM_KEY = /^custom\.[\p{L}\p{N}](?:[\p{L}\p{N}_]{0,62}[\p{L}\p{N}])?$/u;
+const CUSTOM_KEY =
+  /^custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?$/u;
 
 export function isCustomMetricKey(key: string): boolean {
   return CUSTOM_KEY.test(key);

@@ -53,7 +53,16 @@ describe("custom metric keys", () => {
   it("knows a custom key from anything else", () => {
     expect(isCustomMetricKey("custom.offline_leads")).toBe(true);
     expect(isCustomMetricKey("custom.umsätze")).toBe(true);
-    for (const key of ["custom.", "custom._x", "custom.x_", "custom.a b", "spend", "custom"]) {
+    expect(isCustomMetricKey("custom.बिक्री")).toBe(true);
+    for (const key of [
+      "custom.",
+      "custom._x",
+      "custom.x_",
+      "custom.a b",
+      "custom.Spend",
+      "spend",
+      "custom",
+    ]) {
       expect(isCustomMetricKey(key), key).toBe(false);
     }
     expect(metricDefinition("custom.calls")).toMatchObject({ aggregation: "sum", label: "calls" });

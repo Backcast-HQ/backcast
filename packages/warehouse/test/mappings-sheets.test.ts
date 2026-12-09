@@ -31,7 +31,39 @@ describe("customMetricSlug", () => {
     expect(mappings.customMetricSlug("  Calls -- answered ")).toBe("calls_answered");
     expect(mappings.customMetricSlug("Umsätze")).toBe("umsätze");
     expect(mappings.customMetricSlug("$$$")).toBe("");
-    expect(mappings.customMetricSlug(`${"a".repeat(63)} b`)).toBe("a".repeat(63));
+    // Marks are part of a word, not a separator.
+    expect(mappings.customMetricSlug("बिक्री")).toBe("बिक्री");
+    expect(mappings.customMetricSlug("ﬁles")).not.toBe(mappings.customMetricSlug("files"));
+  });
+
+  it("cuts a long header to 64 characters, keeping two that start alike apart", () => {
+    const north = mappings.customMetricSlug(`${"a".repeat(70)} north`);
+    const south = mappings.customMetricSlug(`${"a".repeat(70)} south`);
+    expect(north).not.toBe(south);
+    expect(north).toMatch(/^a{55}_[0-9a-f]{8}$/);
+    expect(mappings.customMetricSlug("a".repeat(64))).toBe("a".repeat(64));
+    // Cut by characters, never inside one.
+    const astral = mappings.customMetricSlug("𠀀".repeat(70));
+    expect(Array.from(astral)).toHaveLength(64);
+    expect(astral.isWellFormed()).toBe(true);
+  });
+
+  it("makes keys the query API accepts", () => {
+    const key =
+      /^custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?$/u;
+    for (const header of [
+      "Spend",
+      "İletişim",
+      "बिक्री",
+      "ǅemal",
+      "_x_",
+      "Ⅻ sales",
+      "𠀀".repeat(70),
+      `${"é".repeat(80)}`,
+    ]) {
+      const slug = mappings.customMetricSlug(header);
+      if (slug !== "") expect(`custom.${slug}`, header).toMatch(key);
+    }
   });
 });
 
@@ -58,12 +90,11 @@ describe("sheets mapping", () => {
     ]);
   });
 
-  it("adds up columns whose headers make the same key, exactly", () => {
-    const out = mappings.sheetsTableDaily.map(
-      row({ Spend: "0.1", "spend!": "0.2", "SPEND ": "-1.005", $$: "4" }),
-      ctx,
-    );
-    expect(out.map((r) => [r.metric, r.label, r.value])).toEqual([["spend", "Spend", "-0.705"]]);
+  it("refuses two columns that make the same key, rather than adding them up", () => {
+    expect(() =>
+      mappings.sheetsTableDaily.map(row({ Spend: "0.1", "spend!": null, $$: "4" }), ctx),
+    ).toThrow(/same metric/);
+    expect(mappings.sheetsTableDaily.map(row({ Spend: "0.1", $$: "4" }), ctx)).toHaveLength(1);
   });
 
   it("refuses a row that isn't a kept table's", () => {
