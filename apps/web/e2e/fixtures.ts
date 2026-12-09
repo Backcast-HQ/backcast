@@ -418,3 +418,20 @@ export async function deleteFixtureSheets(project: string): Promise<void> {
     );
   });
 }
+
+/**
+ * Removes the demo brand's connections to the fake Meta ad accounts (e2e/fake-meta.mjs) that the
+ * account-picker spec connected, by account. The logins stay: both projects share them.
+ */
+export async function deleteFakeMetaConnections(accounts: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'meta-ads'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, accounts],
+      )
+      .then(() => undefined),
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readCredentials } from "../lib/connect.ts";
+import { readCredentials, typedAccountId } from "../lib/connect.ts";
 import { PROVIDERS, providerSetup, shopDomain } from "../lib/connectors.ts";
 
 describe("provider setups", () => {
@@ -34,6 +34,32 @@ describe("provider setups", () => {
       "sheets",
       "shopify",
     ]);
+  });
+
+  it("tidy a typed account ID into the form each connector's config takes", () => {
+    const cases: [string, string, Record<string, unknown>][] = [
+      ["google-ads", " 123-456-7890 ", { customerId: "1234567890" }],
+      ["meta-ads", "1234567890", { adAccountId: "act_1234567890" }],
+      ["meta-ads", "act_1234567890", { adAccountId: "act_1234567890" }],
+      ["ga4", "properties/123456789", { propertyId: "123456789" }],
+      ["gsc", " sc-domain:example.com ", { siteUrl: "sc-domain:example.com" }],
+    ];
+    for (const [provider, typed, config] of cases) {
+      const setup = providerSetup(provider);
+      if (!setup) throw new Error(`no ${provider} setup`);
+      const id = typedAccountId(setup, typed);
+      const account = { id, name: id, timeZone: null, currency: null };
+      expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual(config);
+    }
+  });
+
+  it("take no typed ID where a login reaches one account, and say why a list can be empty", () => {
+    for (const id of ["shopify", "klaviyo"]) {
+      const setup = providerSetup(id);
+      if (!setup) throw new Error(`no ${id} setup`);
+      expect(() => typedAccountId(setup, "anything")).toThrow("can't be typed in");
+    }
+    for (const p of PROVIDERS) expect(p.emptyHelp.length).toBeGreaterThan(40);
   });
 
   it("are listed alphabetically by name", () => {

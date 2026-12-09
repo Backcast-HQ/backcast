@@ -273,9 +273,18 @@ credentials into a form written to match its connector's `credentialsSchema` (`l
 The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google
 refresh token for an access token, gets the login's identity (`identityKey`, or a keyed fingerprint
 from `Vault.fingerprint` for keys that name no one), lists accounts, and only then saves the login,
-sealed (ADR 0010). The picker at `connections/new/<login id>` lists the accounts again from the
-stored credentials; connecting one runs `describeAccount` and `check`, then saves the connection and
-links the login. Secret fields are password inputs that are never filled back in; platform errors
+sealed (ADR 0010). Where the provider takes typed IDs (`typedId` in `lib/connectors.ts`) and the
+login's identity is known, a list the platform refuses or leaves empty doesn't stop the login being
+saved. The picker at `connections/new/<login id>` lists the accounts again from the stored
+credentials as checkboxes (`components/account-picker.tsx`), with a search box from six accounts
+(`lib/account-search.ts`: every word, any case, separators ignored); a hidden ticked account is
+still sent. `connectAccounts` reads the credentials and lists once, then connects each ticked
+account (two at a time) by `describeAccount` and `check`, saving each connection and linking the
+login; one failing stops none. All connected: back to Connections. Some failed: the page lists
+each outcome and keeps the failed ones ticked. **Type an account ID** (a `<details>`, open when
+nothing is listed) skips the list, tidies the ID (`typedId.normalize`), and requires the
+connector's `describeAccount` and `check` to pass. With no accounts, the page says why, from the
+provider's `emptyHelp`. Secret fields are password inputs that are never filled back in; platform errors
 are logged and worded for people, never shown raw. The master key is read on first save, so a
 server without `BACKCAST_MASTER_KEY` says so then.
 
@@ -324,6 +333,13 @@ spreadsheet id and deletes its connection and login (`deleteFixtureSheets`).
 The e2e spec makes the e2e user an admin of the demo workspace and adds two CSV fixture connections
 to change (`e2e/fixtures.ts`; CSV feeds no metric, so the Overview specs never see them), so it
 needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
+
+The account-picker spec runs against `e2e/fake-meta.mjs`, a stand-in for Meta's Graph API that
+Playwright's dev server loads with `NODE_OPTIONS=--import`. It answers only its own two fake
+tokens (one reaching invented ad accounts, one reaching none) and passes every other request to the
+real `fetch`. Against an app you started yourself, start it with the same `NODE_OPTIONS`. Each
+project ticks its own accounts and removes those connections after each test. Screens:
+`docs/screenshots/connect-pick-*`.
 
 ## Health
 

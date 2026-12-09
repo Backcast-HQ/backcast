@@ -17,6 +17,7 @@ const signedIn = { storageState: STORAGE_STATE };
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 900 };
 const CREATE = /create\.spec\.ts$/;
+const FAKE_META = new URL("./e2e/fake-meta.mjs", import.meta.url).href;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -86,6 +87,9 @@ export default defineConfig({
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
+              // A stand-in for Meta's Graph API that answers only its own fake token, so the
+              // connect specs can list and pick ad accounts. A running app needs the same flag.
+              NODE_OPTIONS: `--import ${FAKE_META}`,
             },
           },
           {

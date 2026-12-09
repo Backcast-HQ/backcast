@@ -9,6 +9,7 @@ import {
   type ConnectorContext,
   describeConnectedAccount,
   discoverAccounts,
+  type DiscoveredAccounts,
   freshCredentials,
   loginIdentity,
   PermanentError,
@@ -61,6 +62,21 @@ export interface ProviderSetup {
    * columns after signing in, instead of picking from a list.
    */
   source?: "table";
+  /** Why a login can list no accounts here, and what to do about it, in a sentence or two. */
+  emptyHelp: string;
+  /**
+   * Typing an account's ID by hand, for one the platform doesn't list. Absent where a login
+   * reaches exactly one account (a shop token, an API key).
+   */
+  typedId?: TypedId;
+}
+
+export interface TypedId {
+  label: string;
+  /** What the ID looks like and where to find it. */
+  help: string;
+  /** Tidies what people paste (after trimming) into the ID the connection's config stores. */
+  normalize?: (value: string) => string;
 }
 
 export interface ConnectDeps {
@@ -161,6 +177,31 @@ function stableJson(value: unknown): string {
 }
 
 /**
+ * The accounts new credentials reach. Where accounts can be typed by hand and the platform has
+ * already said who the credentials belong to, a list it refuses to give (an API that's off, a
+ * missing permission on listing alone) is no list rather than a failure: the login is still saved,
+ * and the person types the account's ID, which the connector checks on its own.
+ */
+async function listOrTypeLater(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  ctx: AccountContext<unknown>,
+  identity: string | null,
+): Promise<AccountInfo[]> {
+  try {
+    return (await discoverAccounts(setup.connector, ctx)).accounts;
+  } catch (error) {
+    const listingOnly = error instanceof AccessDeniedError || error instanceof PermanentError;
+    if (!setup.typedId || identity === null || !listingOnly) throw error;
+    deps.log("listing accounts failed; the login is saved for typed IDs", {
+      provider: setup.id,
+      error: error.name,
+    });
+    return [];
+  }
+}
+
+/**
  * Proves pasted credentials against the platform, lists what they reach, and saves them as a
  * login of the workspace, sealed. The same login added again (by the platform's identity, or a
  * fingerprint of a key that names no one) is updated, not duplicated. Returns the login's id.
@@ -185,8 +226,8 @@ export async function addLogin(
   const identity = await loginIdentity(setup.connector, ctx);
   let label = `${setup.name} login`;
   if (!setup.source) {
-    const { accounts } = await discoverAccounts(setup.connector, ctx);
-    if (accounts.length === 0) {
+    const accounts = await listOrTypeLater(deps, setup, ctx, identity);
+    if (accounts.length === 0 && !setup.typedId) {
       throw new ConnectError(`These credentials work, but reach no ${setup.name} accounts.`);
     }
     if (accounts.length === 1 && accounts[0]) label = accounts[0].name;
@@ -244,18 +285,95 @@ export async function loginAccounts(
   setup: ProviderSetup,
   loginId: string,
 ): Promise<AccountInfo[]> {
+  return (await loginDiscovery(deps, setup, loginId)).accounts;
+}
+
+/** As `loginAccounts`, with the accounts the platform listed that Backcast had to leave out. */
+export async function loginDiscovery(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  loginId: string,
+): Promise<DiscoveredAccounts> {
   const credentials = await loginCredentials(deps, setup, loginId);
   const ctx = accountContext(deps, credentials);
-  return reauthOnRefusal(deps, loginId, async () => {
-    return (await discoverAccounts(setup.connector, ctx)).accounts;
-  });
+  return reauthOnRefusal(deps, loginId, () => discoverAccounts(setup.connector, ctx));
+}
+
+/** One account's outcome when several are connected at once. */
+export type ConnectOutcome =
+  | { accountId: string; name: string; connectionId: string }
+  | { accountId: string; name: string; error: unknown };
+
+/** Most accounts one submission connects. */
+export const MAX_ACCOUNTS = 50;
+
+/** Accounts checked with the platform at once: few, since one login's budget serves them all. */
+const AT_ONCE = 2;
+
+/**
+ * The ID a person typed, tidied as the provider says. A ConnectError when it's empty or the
+ * provider takes no typed IDs.
+ */
+export function typedAccountId(setup: ProviderSetup, value: string): string {
+  if (!setup.typedId) throw new ConnectError(`${setup.name} accounts can't be typed in.`);
+  const trimmed = value.trim();
+  const id = trimmed && setup.typedId.normalize ? setup.typedId.normalize(trimmed) : trimmed;
+  if (!id) throw new ConnectError(`${setup.typedId.label} is required.`);
+  return id;
 }
 
 /**
- * Connects one of the login's accounts to the brand: checks the login still reaches it, records
- * its zone and currency, runs the connector's check, then saves the connection (or refreshes the
- * brand's existing one for the account) and links the login to it. Returns the connection's id.
+ * Connects several of the login's accounts to the brand, each as its own connection, and says how
+ * each went: one failing doesn't stop the rest. The login's credentials are read and its accounts
+ * listed once for all of them.
+ *
+ * `typed`: the IDs were typed by hand, so they needn't be on the platform's list (which can miss
+ * an account, or be unavailable when an API is off). The connector's own account check proves
+ * each one instead: it must describe the account and pass `check` before anything is saved.
  */
+export async function connectAccounts(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  brandId: string,
+  loginId: string,
+  accountIds: readonly string[],
+  opts: { typed?: boolean } = {},
+): Promise<ConnectOutcome[]> {
+  const ids = [...new Set(accountIds)];
+  if (ids.length === 0) throw new ConnectError("Pick an account to connect.");
+  if (ids.length > MAX_ACCOUNTS) {
+    throw new ConnectError(`Pick at most ${MAX_ACCOUNTS} accounts at a time.`);
+  }
+  const credentials = await loginCredentials(deps, setup, loginId);
+  const listed = opts.typed
+    ? []
+    : (
+        await reauthOnRefusal(deps, loginId, () =>
+          discoverAccounts(setup.connector, accountContext(deps, credentials)),
+        )
+      ).accounts;
+  const outcomes: ConnectOutcome[] = [];
+  for (let i = 0; i < ids.length; i += AT_ONCE) {
+    const batch = ids.slice(i, i + AT_ONCE).map(async (id): Promise<ConnectOutcome> => {
+      const account: AccountInfo | undefined = opts.typed
+        ? { id, name: id, timeZone: null, currency: null }
+        : listed.find((a) => a.id === id);
+      try {
+        if (!account) throw new ConnectError("This login doesn't reach that account any more.");
+        const done = await connectOne(deps, setup, brandId, loginId, credentials, account, {
+          typed: opts.typed === true,
+        });
+        return { accountId: id, name: done.name, connectionId: done.id };
+      } catch (error) {
+        return { accountId: id, name: account?.name ?? id, error };
+      }
+    });
+    outcomes.push(...(await Promise.all(batch)));
+  }
+  return outcomes;
+}
+
+/** As `connectAccounts`, for one listed account: returns its connection's id, or throws. */
 export async function connectAccount(
   deps: ConnectDeps,
   setup: ProviderSetup,
@@ -263,17 +381,53 @@ export async function connectAccount(
   loginId: string,
   accountId: string,
 ): Promise<string> {
+  const [outcome] = await connectAccounts(deps, setup, brandId, loginId, [accountId]);
+  if (!outcome) throw new ConnectError("Pick an account to connect.");
+  if ("error" in outcome) throw outcome.error;
+  return outcome.connectionId;
+}
+
+/**
+ * Connects one account to the brand: records its zone and currency, runs the connector's check,
+ * then saves the connection (or refreshes the brand's existing one for the account) and links the
+ * login to it.
+ */
+async function connectOne(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  brandId: string,
+  loginId: string,
+  credentials: unknown,
+  account: AccountInfo,
+  opts: { typed: boolean; resolved?: boolean },
+): Promise<{ id: string; name: string }> {
   const { connector } = setup;
-  const credentials = await loginCredentials(deps, setup, loginId);
-  const { accounts } = await reauthOnRefusal(deps, loginId, () =>
-    discoverAccounts(connector, accountContext(deps, credentials)),
-  );
-  const account = accounts.find((a) => a.id === accountId);
-  if (!account) throw new ConnectError("This login doesn't reach that account any more.");
   const config = connector.configSchema.safeParse(setup.configFor(account));
-  if (!config.success)
-    throw new ConnectError(`${setup.name} listed an account Backcast can't use.`);
-  return checkAndSave(deps, setup, { brandId, loginId, credentials, account, config: config.data });
+  if (!config.success) {
+    throw new ConnectError(
+      opts.typed && setup.typedId
+        ? `That isn't a ${setup.name} ${setup.typedId.label.toLowerCase()}. ${setup.typedId.help}`
+        : `${setup.name} listed an account Backcast can't use.`,
+    );
+  }
+  const c = { brandId, loginId, credentials, account, config: config.data };
+  // Not `reauthOnRefusal`: a platform can word one account's refusal as the login's (Meta's
+  // ads_read errors), and a mistyped ID mustn't stop every connection the login serves.
+  const described = await describeConnectedAccount(connector, connectContext(deps, c));
+  // A typed ID is only as good as the platform's word for it: with no description, refuse it.
+  if (!described && opts.typed) {
+    throw new ConnectError(`${setup.name} accounts can't be typed in.`);
+  }
+  // A typed ID is saved as the platform names the account, so typing it another way can't make a
+  // second connection to the same account.
+  if (opts.typed && described && described.id !== account.id) {
+    if (opts.resolved) throw new ConnectError(`${setup.name} named that account two ways.`);
+    return connectOne(deps, setup, brandId, loginId, credentials, described, {
+      ...opts,
+      resolved: true,
+    });
+  }
+  return checkAndSave(deps, setup, { ...c, described });
 }
 
 /**
@@ -302,9 +456,10 @@ export async function connectSource(
     timeZone: brand.reportingTimeZone,
     currency: null,
   };
-  return reauthOnRefusal(deps, loginId, () =>
+  const saved = await reauthOnRefusal(deps, loginId, () =>
     checkAndSave(deps, setup, { brandId, loginId, credentials, account, config: config.data }),
   );
+  return saved.id;
 }
 
 /** Runs `fn` with the saved login's fresh credentials; a refusal marks the login for sign-in. */
@@ -318,33 +473,45 @@ export async function withLogin<T>(
   return reauthOnRefusal(deps, loginId, () => fn(accountContext(deps, credentials)));
 }
 
+interface Checkable {
+  brandId: string;
+  loginId: string;
+  credentials: unknown;
+  account: AccountInfo;
+  config: unknown;
+}
+
+function connectContext(deps: ConnectDeps, c: Checkable): ConnectorContext<unknown, unknown> {
+  return {
+    ...accountContext(deps, c.credentials),
+    connectionId: "new",
+    loginId: c.loginId,
+    config: c.config,
+    accountTimeZone: c.account.timeZone ?? "UTC",
+  };
+}
+
+/**
+ * Describes the account (unless `described` already did), runs the connector's check, then saves
+ * the connection and links the login. Returns the connection's id and the name it was saved under.
+ */
 async function checkAndSave(
   deps: ConnectDeps,
   setup: ProviderSetup,
-  c: {
-    brandId: string;
-    loginId: string;
-    credentials: unknown;
-    account: AccountInfo;
-    config: unknown;
-  },
-): Promise<string> {
+  c: Checkable & { described?: AccountInfo | null },
+): Promise<{ id: string; name: string }> {
   const { connector } = setup;
   const { brandId, loginId, account } = c;
-  const ctx: ConnectorContext<unknown, unknown> = {
-    ...accountContext(deps, c.credentials),
-    connectionId: "new",
-    loginId,
-    config: c.config,
-    accountTimeZone: account.timeZone ?? "UTC",
-  };
-  const described = (await describeConnectedAccount(connector, ctx)) ?? account;
-  const zone = described.timeZone ?? account.timeZone;
+  const ctx = connectContext(deps, c);
+  const found =
+    (c.described === undefined ? await describeConnectedAccount(connector, ctx) : c.described) ??
+    account;
+  const zone = found.timeZone ?? account.timeZone;
   const checked = await connector.check({ ...ctx, accountTimeZone: zone ?? "UTC" });
   if (!checked.ok) throw new ConnectError(`${setup.name} said: ${checked.reason}`);
   // A named source keeps the name the person saw; a listed account takes the platform's.
-  const name = setup.source ? account.name : described.name;
-  return deps.write(async (tx) => {
+  const name = setup.source ? account.name : found.name;
+  const id = await deps.write(async (tx) => {
     // The login can be removed while the platform calls above run (removing a connection can
     // take its logins). Held from here, so that waits; gone already, nothing is saved.
     if (!(await holdLogin(tx, loginId))) {
@@ -357,13 +524,14 @@ async function checkAndSave(
       name,
       config: c.config as Record<string, unknown>,
       accountTimeZone: zone,
-      accountCurrency: described.currency ?? account.currency,
+      accountCurrency: found.currency ?? account.currency,
       // A remapped source reads its whole history again under the new mapping.
       resyncOnConfigChange: setup.source !== undefined,
     });
     await linkLogin(tx, deps.workspaceId, connectionId, loginId);
     return connectionId;
   });
+  return { id, name };
 }
 
 /** What to tell the person when a step fails. Platform details go to the log, not the page. */

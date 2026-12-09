@@ -1,4 +1,8 @@
-import type { AccountInfo } from "@backcast/connectors-sdk";
+import {
+  AccessDeniedError,
+  PermanentError,
+  type DiscoveredAccounts,
+} from "@backcast/connectors-sdk";
 import { getBrand, getLogin, listBrandConnections } from "@backcast/db";
 import { Alert, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -6,23 +10,25 @@ import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import {
   AccountPicker,
+  TypedAccountForm,
   type PickableAccount,
 } from "../../../../../../../../../components/account-picker.tsx";
 import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
 import { SheetWizard } from "../../../../../../../../../components/sheet-wizard.tsx";
-import { failureMessage, loginAccounts } from "../../../../../../../../../lib/connect.ts";
+import { failureMessage, loginDiscovery } from "../../../../../../../../../lib/connect.ts";
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 
-export const metadata: Metadata = { title: "Pick an account" };
+export const metadata: Metadata = { title: "Pick accounts" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Step two of adding a connection: the accounts a saved login reaches, listed fresh from the
- * platform with the login's sealed credentials, for the person to pick one.
+ * platform with the login's sealed credentials, for the person to tick every one that belongs to
+ * the brand, or to type an ID the platform doesn't list.
  */
 export default async function PickAccountPage({
   params,
@@ -38,8 +44,9 @@ export default async function PickAccountPage({
   });
   const setup = found ? providerSetup(found.login.provider) : undefined;
   if (!found || !setup) notFound();
-  const { brand, connections } = found;
+  const { brand, login, connections } = found;
   const base = `/w/${ctx.workspace.slug}/b/${brand.id}/connections`;
+  const target = { slug: ctx.workspace.slug, brandId: brand.id, provider: setup.id, loginId };
 
   if (setup.source === "table") {
     return (
@@ -64,24 +71,44 @@ export default async function PickAccountPage({
     );
   }
 
-  let accounts: AccountInfo[] | null = null;
+  let discovered: DiscoveredAccounts | null = null;
   let error: string | null = null;
+  // The platform answered but wouldn't list: an account can still be typed and checked.
+  let refused = false;
   try {
-    accounts = await loginAccounts(connectDeps(ctx), setup, loginId);
+    discovered = await loginDiscovery(connectDeps(ctx), setup, loginId);
   } catch (e) {
     unstable_rethrow(e);
     logFailure("list accounts", setup.id, e);
-    error = failureMessage(e, setup.name);
+    if (setup.typedId && (e instanceof AccessDeniedError || e instanceof PermanentError)) {
+      refused = true;
+    } else {
+      error = failureMessage(e, setup.name);
+    }
   }
   const connected = new Set(
     connections.filter((c) => c.provider === setup.id).map((c) => c.externalAccountId),
   );
-  const pickable: PickableAccount[] = (accounts ?? []).map((a) => ({
+  const pickable: PickableAccount[] = (discovered?.accounts ?? []).map((a) => ({
     id: a.id,
     name: a.name,
     detail: [a.id, a.timeZone?.replaceAll("_", " "), a.currency].filter(Boolean).join(" · "),
     connected: connected.has(a.id),
   }));
+  const leftOut = discovered?.rejected.length ?? 0;
+  const again = (
+    <Button asChild variant="secondary" className="self-start">
+      <Link href={`${base}/new?provider=${setup.id}`}>Sign in or paste credentials again</Link>
+    </Button>
+  );
+  const typed = setup.typedId ? (
+    <TypedAccountForm
+      {...target}
+      label={setup.typedId.label}
+      help={setup.typedId.help}
+      open={!error && pickable.length === 0}
+    />
+  ) : null;
 
   return (
     <>
@@ -91,42 +118,45 @@ export default async function PickAccountPage({
             {brand.name}: connections
           </Link>
         }
-        title={`Pick a ${setup.name} account`}
+        title={`Pick ${setup.name} accounts`}
       />
       <Card className="flex max-w-xl flex-col gap-4">
+        <p className="text-xs text-muted">
+          Login: <span className="break-words text-text-2">{login.label}</span>
+        </p>
         {error ? (
           <>
             <Alert tone="danger" role="alert">
               {error}
             </Alert>
-            <Button asChild variant="secondary" className="self-start">
-              <Link href={`${base}/new?provider=${setup.id}`}>Enter the credentials again</Link>
-            </Button>
+            {again}
           </>
         ) : pickable.length === 0 ? (
-          <>
-            <p className="text-sm text-text-2">
-              {setup.name} lists no accounts for this login now. Its access may have changed.
-            </p>
-            <Button asChild variant="secondary" className="self-start">
-              <Link href={`${base}/new?provider=${setup.id}`}>Enter the credentials again</Link>
-            </Button>
-          </>
+          <section aria-labelledby="no-accounts" className="flex flex-col gap-3">
+            <h2 id="no-accounts" className="font-display text-base font-semibold">
+              {refused
+                ? `${setup.name} wouldn't list the accounts for this login`
+                : `${setup.name} listed no accounts for this login`}
+            </h2>
+            <p className="text-sm text-text-2">{setup.emptyHelp}</p>
+            {leftOut > 0 ? (
+              <p className="text-sm text-text-2">
+                It listed {leftOut} {leftOut === 1 ? "account" : "accounts"} Backcast couldn&apos;t
+                read, with no ID or name it could use.
+              </p>
+            ) : null}
+            {again}
+          </section>
         ) : (
           <>
             <p className="text-sm text-text-2">
-              The login reaches {pickable.length === 1 ? "this account" : "these accounts"}. Pick
-              the one that belongs to {brand.name}.
+              The login reaches {pickable.length === 1 ? "this account" : "these accounts"}. Tick
+              each one that belongs to {brand.name}: each becomes its own connection.
             </p>
-            <AccountPicker
-              slug={ctx.workspace.slug}
-              brandId={brand.id}
-              provider={setup.id}
-              loginId={loginId}
-              accounts={pickable}
-            />
+            <AccountPicker {...target} accounts={pickable} />
           </>
         )}
+        {error ? null : typed}
       </Card>
     </>
   );

@@ -2,13 +2,16 @@
 
 import { parseSpreadsheetId } from "@backcast/connector-sheets";
 import { getBrand } from "@backcast/db";
+import { refresh } from "next/cache";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import {
   addLogin,
-  connectAccount,
+  connectAccounts,
   failureMessage,
   readCredentials,
+  typedAccountId,
+  type ConnectOutcome,
 } from "../../../../../../../../lib/connect.ts";
 import {
   connectDeps,
@@ -34,8 +37,6 @@ export interface ConnectFormState {
   error?: string;
   /** What was typed in the fields that aren't secret, to fill them in again. Never a secret. */
   values?: Record<string, string>;
-  /** The account picked, to keep it picked after a failure. */
-  accountId?: string;
 }
 
 const FORBIDDEN = "Only owners and admins can add connections.";
@@ -179,27 +180,75 @@ export async function connectSheetAction(
   redirect(`/w/${slug}/b/${brandId}/connections`);
 }
 
-const picked = target.extend({ loginId: z.uuid(), accountId: z.string().min(1) });
+export interface PickFormState {
+  error?: string;
+  /** How each account went, when some connected and some didn't. Names are shown as text. */
+  results?: { accountId: string; name: string; ok: boolean; message?: string }[];
+  /** The accounts to keep ticked: the ones that failed. */
+  accountIds?: string[];
+  /** What was typed in the account ID field, to fill it in again. */
+  typed?: string;
+}
 
-/** Step two: the account. Checked against the platform again, then connected and linked. */
-export async function connectAccountAction(
-  _prev: ConnectFormState,
+type Failed = Extract<ConnectOutcome, { error: unknown }>;
+
+const picked = target.extend({ loginId: z.uuid() });
+
+/**
+ * Step two: the accounts. Each ticked account (or the one ID typed by hand) is checked against the
+ * platform and connected as its own connection. When every one connects, back to the brand's
+ * connections; otherwise the page says which did and which didn't, and why.
+ */
+export async function connectAccountsAction(
+  _prev: PickFormState,
   form: FormData,
-): Promise<ConnectFormState> {
+): Promise<PickFormState> {
   const parsed = picked.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: "Pick an account to connect." };
-  const { slug, brandId, provider, loginId, accountId } = parsed.data;
-  const setup = providerSetup(provider);
-  if (!setup) return { error: "That platform can't be connected." };
+  const setup = parsed.success ? providerSetup(parsed.data.provider) : undefined;
+  if (!parsed.success || !setup) return { error: "That platform can't be connected." };
+  const { slug, brandId, loginId } = parsed.data;
+  const typedField = form.get("typedId");
+  const typed = typeof typedField === "string" ? typedField : undefined;
+  const keep = typed === undefined ? {} : { typed };
+  const ticked = form.getAll("accountId").filter((v): v is string => typeof v === "string" && !!v);
+  let ids: string[];
+  try {
+    ids = typed === undefined ? ticked : [typedAccountId(setup, typed)];
+  } catch (error) {
+    return { error: failureMessage(error, setup.name), ...keep };
+  }
+  if (ids.length === 0) return { error: "Tick at least one account to connect." };
   const ctx = await managing(slug, brandId);
   if (!ctx) return { error: FORBIDDEN };
+  let outcomes: ConnectOutcome[];
   try {
-    await connectAccount(connectDeps(ctx), setup, brandId, loginId, accountId);
+    outcomes = await connectAccounts(connectDeps(ctx), setup, brandId, loginId, ids, {
+      typed: typed !== undefined,
+    });
   } catch (error) {
     unstable_rethrow(error);
-    if (error instanceof ForbiddenError) return { error: FORBIDDEN, accountId };
-    logFailure("connect account", setup.id, error);
-    return { error: failureMessage(error, setup.name), accountId };
+    if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+    logFailure("connect accounts", setup.id, error);
+    return { error: failureMessage(error, setup.name), accountIds: ids, ...keep };
   }
-  redirect(`/w/${slug}/b/${brandId}/connections`);
+  const failed = outcomes.filter((o): o is Failed => "error" in o);
+  if (failed.length === 0) redirect(`/w/${slug}/b/${brandId}/connections`);
+  if (failed.some((o) => o.error instanceof ForbiddenError)) return { error: FORBIDDEN };
+  for (const o of failed) logFailure("connect account", setup.id, o.error);
+  // Some connected: the page lists them as connected now.
+  if (failed.length < outcomes.length) refresh();
+  if (typed !== undefined) return { error: failureMessage(failed[0]?.error, setup.name), ...keep };
+  return {
+    results: outcomes.map((o) =>
+      "error" in o
+        ? {
+            accountId: o.accountId,
+            name: o.name,
+            ok: false,
+            message: failureMessage(o.error, setup.name),
+          }
+        : { accountId: o.accountId, name: o.name, ok: true },
+    ),
+    accountIds: failed.map((o) => o.accountId),
+  };
 }
