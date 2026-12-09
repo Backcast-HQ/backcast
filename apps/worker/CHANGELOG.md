@@ -1,5 +1,50 @@
 # @backcast/worker
 
+## 0.6.0
+
+### Minor Changes
+
+- 7db4851: Backcast now tells you when a connection goes down. When a login needs someone to sign in again, or a stream fails two syncs in a row, the brand's Overview and Connections pages show a banner naming it, and the workspace's owners and admins get one email; they get one more when it's syncing again. Each owner and admin can turn the emails off for themselves under **Notifications**. Without email set up, the worker logs each alert instead.
+- 4927ea3: Plugins can now register with the core. `@backcast/plugin-api` exports `definePlugin` and the first host services, both optional: a master keyring in place of `BACKCAST_MASTER_KEY`, and a sign-up policy in place of "first person, then invited". The web app and the worker read their plugins from the new `@backcast/plugins` package, which is empty in the core, and refuse to start if two plugins set the same service. A self-hosted install has no plugins and behaves as before.
+- 6a350a1: Removing a connection is now quick, however much data it synced. The connection leaves the page, every report and every sync at once, with its efforts settled and its logins deleted as before; the worker deletes its data in the background, a month at a time, and retries until it's done. Connecting the same account again waits until that has finished.
+- 4977316: Connect a Google Sheets tab from **Add a connection**: sign in with Google (`spreadsheets.readonly`)
+  or paste a login, paste the sheet's link, pick the tab, and choose what each column holds (date,
+  text, number or skip) with sample values from each column. The mapping is checked as it's made and
+  again against the sheet before saving. The worker syncs sheets into raw; reports don't read them yet.
+- 1cc8b53: A new **Health** page in the workspace's menu lists every connection across all brands, with its state, when it last synced, the day it's complete through and why its last sync failed. Filter it to **Failing** or **Needs a login**; owners and admins can **Sync now** and pause or resume loading from it, and anyone can open the connection on its brand's page. The brand's **Connections** page shows the last error too. Backcast stores only the kind of failure (migration 0031), never the platform's message, which can quote account data.
+
+### Patch Changes
+
+- Updated dependencies [3ef0344]
+- Updated dependencies [7db4851]
+- Updated dependencies [17da177]
+- Updated dependencies [0b7f4bf]
+- Updated dependencies [ab222c2]
+- Updated dependencies [15213da]
+- Updated dependencies [409ee1d]
+- Updated dependencies [4927ea3]
+- Updated dependencies [7e6e3e7]
+- Updated dependencies [6a350a1]
+- Updated dependencies [0688124]
+- Updated dependencies [3d3d8c1]
+- Updated dependencies [4977316]
+- Updated dependencies [1cc8b53]
+  - @backcast/db@0.6.0
+  - @backcast/core@0.6.0
+  - @backcast/demo@0.6.0
+  - @backcast/connector-google-ads@0.6.0
+  - @backcast/plugin-api@0.6.0
+  - @backcast/plugins@0.6.0
+  - @backcast/goals@0.6.0
+  - @backcast/connector-sheets@0.6.0
+  - @backcast/warehouse@0.6.0
+  - @backcast/connector-ga4@0.6.0
+  - @backcast/connector-gsc@0.6.0
+  - @backcast/connector-klaviyo@0.6.0
+  - @backcast/connectors-sdk@0.6.0
+  - @backcast/connector-meta-ads@0.6.0
+  - @backcast/connector-shopify@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@backcast/plugins",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "The plugins this build runs with: none in the core. A host replaces this package with its own.",
   "license": "AGPL-3.0-only",

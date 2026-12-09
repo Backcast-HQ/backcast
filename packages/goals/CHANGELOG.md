@@ -1,5 +1,24 @@
 # @backcast/goals
 
+## 0.6.0
+
+### Minor Changes
+
+- 0688124: Owners and admins can remove a connection from a brand's **Connections** page. After a confirmation, it deletes the connection, all the data it synced and its sync history, and the efforts found only in that account that are still as discovery left them. By default it also deletes the logins no other connection uses, with their saved credentials; untick the box to keep them. To stop syncing but keep the data, turn off **Load new data** instead.
+
+### Patch Changes
+
+- Updated dependencies [3ef0344]
+- Updated dependencies [7db4851]
+- Updated dependencies [ab222c2]
+- Updated dependencies [409ee1d]
+- Updated dependencies [4927ea3]
+- Updated dependencies [7e6e3e7]
+- Updated dependencies [6a350a1]
+- Updated dependencies [0688124]
+- Updated dependencies [1cc8b53]
+  - @backcast/db@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes

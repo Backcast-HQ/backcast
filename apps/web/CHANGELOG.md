@@ -1,5 +1,71 @@
 # @backcast/web
 
+## 0.6.0
+
+### Minor Changes
+
+- 239dd18: The account picker connects several accounts at once: tick every account that belongs to the brand, and each becomes its own connection. Long lists have a search box. An account the platform doesn't list can be connected by typing its ID (Google Ads, Google Analytics 4, Search Console and Meta Ads), checked with the platform before anything is saved. When a login lists no accounts, the page says why that usually happens on that platform, and a Google or Meta login whose list the platform refuses is still saved so its accounts can be typed.
+- 6338633: **Make a key** on the API keys page now opens a dialog. The new key shows once in that dialog, with **Copy key** and **Done**, and is marked **New** in the list. Notices are now spruce-tinted in both themes instead of blue, so they sit on the green palette in dark mode.
+- 3ef0344: The Apps page shows one card per platform (Google Ads, Meta, Shopify) with its apps as rows. Adding, editing and removing an app happen in a dialog. Editing renames an app, or replaces its secret after it was rotated on the platform; the client ID stays, since a different one is a different app. `@backcast/db` adds `updatePlatformApp`.
+- 7db4851: Backcast now tells you when a connection goes down. When a login needs someone to sign in again, or a stream fails two syncs in a row, the brand's Overview and Connections pages show a banner naming it, and the workspace's owners and admins get one email; they get one more when it's syncing again. Each owner and admin can turn the emails off for themselves under **Notifications**. Without email set up, the worker logs each alert instead.
+- 17da177: Each brand has a **Conversions** tab: for a month, every Google Ads and Meta conversion action with its category, count, share and value, a check that Google's actions add up to its own conversions total, and Meta's overlapping types listed apart so nothing is counted twice.
+- 0b7f4bf: `POST /v1/query` takes `group_by` and `filter` to split or filter by one of the brand's custom fields (ADR 0014). Grouped rows carry `dimensions`. Spend, impressions, clicks and the rates built from them split by campaign, with each rate a ratio of sums within its group; any other metric answers null with a `not_by_dimension` warning. With `compare`, both sides list the same groups in the same order.
+- 83cde6c: Fields can be copied from another brand, keeping or replacing fields with the same key, and a brand's field can become the workspace's for every brand with **Use for every brand**.
+- 44f21fb: Lead events move to the brand's Fields page. The GA4 key-event checkboxes stay, and names it hasn't reported yet are added one at a time as chips, each checked as it's added. Settings links there.
+- 15213da: Each brand has a **Fields** tab: your own ways to group campaigns, such as channel or funnel stage, built from rules over campaign names, types, platforms and accounts. Every field shows what it resolves to over the last 30 days, with the spend no rule caught and examples of those campaigns. Owners and admins add and edit fields in a dialog whose preview updates as they type, with plain-language tests ("contains", "starts with", "has at least N parts") and a pattern test for regular expressions that explains a broken pattern before it can be saved. Fields can be turned off, removed, or reset to the workspace's.
+- 409ee1d: Google OAuth clients are workspace apps now, like Meta and Shopify apps: add any number under **Apps**, and connect Google Ads, GA4 and Search Console through any of them. The server's own Google client (`BACKCAST_GOOGLE_CLIENT_ID`) is still used for signing in to Backcast and is offered for connecting after the workspace's own clients, so nothing changes for installs that set it. Migration `0025_google_clients` allows the new kind.
+
+  Google Ads no longer asks for a developer token. Google retired them on September 9, 2026: API access belongs to the OAuth client's Cloud project, and the API ignores the header. The connector sends a token only for older logins that have one, the paste form drops the field, and the Apps page no longer offers developer tokens (any already added stay stored, unused).
+
+- 4927ea3: Plugins can now register with the core. `@backcast/plugin-api` exports `definePlugin` and the first host services, both optional: a master keyring in place of `BACKCAST_MASTER_KEY`, and a sign-up policy in place of "first person, then invited". The web app and the worker read their plugins from the new `@backcast/plugins` package, which is empty in the core, and refuse to start if two plugins set the same service. A self-hosted install has no plugins and behaves as before.
+- 7e6e3e7: Owners and admins choose which conversion actions count as a brand's purchases, on its **Conversions** tab. Attributed orders, revenue, ROAS and cost per order then count only those actions everywhere they're read: reports, targets and the API. The page warns when the choice would count the same purchases twice, for example Meta's pixel purchases beside its deduplicated total, a custom conversion beside the event it's built on, or two Google Ads purchase actions on one account. A query that adds up attributed purchases from more than one ad platform carries a new `attribution_overlap` warning.
+- 6a350a1: Removing a connection is now quick, however much data it synced. The connection leaves the page, every report and every sync at once, with its efforts settled and its logins deleted as before; the worker deletes its data in the background, a month at a time, and retries until it's done. Connecting the same account again waits until that has finished.
+- 0688124: Owners and admins can remove a connection from a brand's **Connections** page. After a confirmation, it deletes the connection, all the data it synced and its sync history, and the efforts found only in that account that are still as discovery left them. By default it also deletes the logins no other connection uses, with their saved credentials; untick the box to keep them. To stop syncing but keep the data, turn off **Load new data** instead.
+- 4977316: Connect a Google Sheets tab from **Add a connection**: sign in with Google (`spreadsheets.readonly`)
+  or paste a login, paste the sheet's link, pick the tab, and choose what each column holds (date,
+  text, number or skip) with sample values from each column. The mapping is checked as it's made and
+  again against the sheet before saving. The worker syncs sheets into raw; reports don't read them yet.
+- 08ed111: Confirmations are now a toast at the foot of the screen instead of a message left inside the form: saving a brand's name or its lead events, adding, changing or sharing a target, editing an engagement or an effort, changing efforts in bulk, and adding, editing or removing an app. A form inside a disclosure closes once it's saved. **Invite someone** on the Members page opens a dialog, which shows the new invitation link once; the invitation is then marked **New** under **Waiting to join**.
+- 1cc8b53: A new **Health** page in the workspace's menu lists every connection across all brands, with its state, when it last synced, the day it's complete through and why its last sync failed. Filter it to **Failing** or **Needs a login**; owners and admins can **Sync now** and pause or resume loading from it, and anyone can open the connection on its brand's page. The brand's **Connections** page shows the last error too. Backcast stores only the kind of failure (migration 0031), never the platform's message, which can quote account data.
+
+### Patch Changes
+
+- 3d3d8c1: The SMTP sender and its settings move to `@backcast/core/email`, so the worker can send email too. Invitations work as before.
+- Updated dependencies [6338633]
+- Updated dependencies [3ef0344]
+- Updated dependencies [7db4851]
+- Updated dependencies [17da177]
+- Updated dependencies [0b7f4bf]
+- Updated dependencies [ab222c2]
+- Updated dependencies [15213da]
+- Updated dependencies [409ee1d]
+- Updated dependencies [4927ea3]
+- Updated dependencies [7e6e3e7]
+- Updated dependencies [6a350a1]
+- Updated dependencies [0688124]
+- Updated dependencies [3d3d8c1]
+- Updated dependencies [4977316]
+- Updated dependencies [08ed111]
+- Updated dependencies [1cc8b53]
+  - @backcast/ui@0.6.0
+  - @backcast/db@0.6.0
+  - @backcast/core@0.6.0
+  - @backcast/semantic@0.6.0
+  - @backcast/demo@0.6.0
+  - @backcast/connector-google-ads@0.6.0
+  - @backcast/plugin-api@0.6.0
+  - @backcast/plugins@0.6.0
+  - @backcast/goals@0.6.0
+  - @backcast/connector-sheets@0.6.0
+  - @backcast/auth@0.6.0
+  - @backcast/connector-ga4@0.6.0
+  - @backcast/connector-gsc@0.6.0
+  - @backcast/connector-klaviyo@0.6.0
+  - @backcast/connectors-sdk@0.6.0
+  - @backcast/connector-csv@0.6.0
+  - @backcast/connector-meta-ads@0.6.0
+  - @backcast/connector-shopify@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
