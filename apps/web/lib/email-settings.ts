@@ -95,3 +95,18 @@ export function invitationEmail(input: {
 </body></html>`;
   return { to: input.to, subject, text, html };
 }
+
+/**
+ * Whether a failed send surely sent nothing: nodemailer names the SMTP step that failed, and every
+ * step before DATA (connecting, greeting, TLS, login, sender, recipients) hands over no message.
+ * A failure during or after DATA, or one it can't place, may have been delivered.
+ */
+export function sentNothing(error: unknown): boolean {
+  const { code, command } = (error ?? {}) as { code?: unknown; command?: unknown };
+  if (typeof command === "string") {
+    return /^(CONN|EHLO|HELO|LHLO|STARTTLS|AUTH\b|MAIL FROM|RCPT TO)/i.test(command);
+  }
+  return (
+    typeof code === "string" && ["EAUTH", "EDNS", "ETLS", "EENVELOPE", "ECONFIG"].includes(code)
+  );
+}

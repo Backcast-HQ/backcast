@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailSettings, invitationEmail } from "../lib/email-settings.ts";
+import { emailSettings, invitationEmail, sentNothing } from "../lib/email-settings.ts";
 
 describe("emailSettings", () => {
   it("is off without an SMTP URL", () => {
@@ -117,5 +117,23 @@ describe("invitationEmail", () => {
     expect(m.html).not.toContain("<script>");
     expect(m.html).toContain("&lt;script&gt;");
     expect(m.html).toContain("&quot;Jo&quot; &amp; co");
+  });
+});
+
+describe("sentNothing", () => {
+  const failed = (fields: object) => Object.assign(new Error("smtp"), fields);
+
+  it("is sure when the send failed before DATA", () => {
+    for (const command of ["CONN", "EHLO", "STARTTLS", "AUTH PLAIN", "MAIL FROM", "RCPT TO"]) {
+      expect(sentNothing(failed({ code: "ECONNECTION", command })), command).toBe(true);
+    }
+    expect(sentNothing(failed({ code: "EAUTH" }))).toBe(true);
+  });
+
+  it("isn't, once the message may have been handed over or it can't tell", () => {
+    expect(sentNothing(failed({ code: "ETIMEDOUT", command: "DATA" }))).toBe(false);
+    expect(sentNothing(failed({ code: "ESOCKET" }))).toBe(false);
+    expect(sentNothing(new Error("?"))).toBe(false);
+    expect(sentNothing(undefined)).toBe(false);
   });
 });

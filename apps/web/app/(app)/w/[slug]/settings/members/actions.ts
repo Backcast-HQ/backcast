@@ -25,7 +25,7 @@ import {
 } from "../../../../../../lib/members.ts";
 import { getSystemDb } from "../../../../../../lib/db.ts";
 import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
-import { invitationEmail } from "../../../../../../lib/email-settings.ts";
+import { invitationEmail, sentNothing } from "../../../../../../lib/email-settings.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
@@ -35,13 +35,6 @@ const log = createLogger({ fields: { service: "web", task: "invite" } });
  * whole install. Past any of them, invitations still work, with the link to send yourself, so no
  * one can use Backcast to send mail in bulk from the install's address.
  */
-/** Nodemailer's codes for a failure before any message was handed over. */
-const BEFORE_SENDING = new Set(["EAUTH", "EDNS", "ETLS", "EENVELOPE", "ECONFIG"]);
-function sentNothing(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === "string" && BEFORE_SENDING.has(code);
-}
-
 const EMAIL_CAP = {
   workspace: 20,
   person: 30,
