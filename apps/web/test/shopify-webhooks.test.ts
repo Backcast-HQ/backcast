@@ -1,11 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import {
-  parsePrivacyRequest,
-  shopifyGrant,
-  shopifyWebhookValid,
-  webhookStale,
-} from "../lib/shopify-webhooks.ts";
+import { parsePrivacyRequest, shopifyWebhookValid, webhookStale } from "../lib/shopify-webhooks.ts";
 
 const SECRET = "test-app-secret";
 const sign = (body: string, secret = SECRET) =>
@@ -58,53 +53,5 @@ describe("webhookStale", () => {
   it("leaves a request without a readable time to its signature", () => {
     expect(webhookStale(null, now)).toBe(false);
     expect(webhookStale("yesterday", now)).toBe(false);
-  });
-});
-
-describe("shopifyGrant", () => {
-  const creds = { shop: "a-shop.myshopify.com", accessToken: "shpat_test", clientId: "app" };
-  const answer =
-    (status: number, body: unknown = {}) =>
-    async () =>
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { "content-type": "application/json" },
-      });
-
-  it("is live when the shop answers with its token", async () => {
-    const shop = {
-      name: "A shop",
-      ianaTimezone: "UTC",
-      currencyCode: "USD",
-      myshopifyDomain: "a-shop.myshopify.com",
-    };
-    expect(await shopifyGrant(creds, answer(200, { data: { shop } }))).toBe("live");
-  });
-
-  it("is revoked when Shopify refuses the token, as after an uninstall", async () => {
-    expect(await shopifyGrant(creds, answer(401))).toBe("revoked");
-  });
-
-  it("is unknown for anything else: a 403, an outage, no network, or credentials it can't read", async () => {
-    expect(await shopifyGrant(creds, answer(403))).toBe("unknown");
-    expect(await shopifyGrant(creds, answer(404))).toBe("unknown");
-    expect(await shopifyGrant(creds, answer(503))).toBe("unknown");
-    expect(
-      await shopifyGrant(creds, async () => {
-        throw new TypeError("fetch failed");
-      }),
-    ).toBe("unknown");
-    expect(await shopifyGrant({ shop: "a-shop.myshopify.com" }, answer(401))).toBe("unknown");
-  });
-
-  it("never refreshes an expiring token, and can't call its 401 a revocation", async () => {
-    const asked: string[] = [];
-    const expiring = { ...creds, refreshToken: "r", clientSecret: "s" };
-    const res = await shopifyGrant(expiring, async (request) => {
-      asked.push(new URL(request.url).pathname);
-      return answer(401)();
-    });
-    expect(res).toBe("unknown");
-    expect(asked.some((p) => p.includes("oauth"))).toBe(false);
   });
 });

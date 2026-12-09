@@ -2,8 +2,10 @@
 // app got from it to be erased. Three steps for each workspace: read the store's logins (in a
 // transaction), judge them (outside one: it asks Shopify), then erase (in a transaction). RLS keeps
 // each transaction to its workspace.
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { connectionLogins, connections, loginCredentials, logins } from "./schema/connections.ts";
+import { shopifyRedactions, type ShopRedactionOutcome } from "./schema/shopify-redactions.ts";
 import { credentialsContext, lockLoginCredentials } from "./secrets/credentials.ts";
 import type { Vault } from "./secrets/vault.ts";
 import type { ScopedTx } from "./tenant.ts";
@@ -238,4 +240,80 @@ export async function eraseShopifyLogins(
     shared: shared.length,
     changed,
   };
+}
+
+export interface ShopRedactionRequest {
+  id: string;
+  clientId: string;
+  shop: string;
+  uninstalledBy: Date;
+  doneAt: Date | null;
+}
+
+/**
+ * Records a shop/redact request before Backcast answers Shopify, so it survives a restart. A retry
+ * of the same request (same app, store and trigger time) finds the row already there. Returns its
+ * id. Run inside withWorkspace, for the workspace whose app received it.
+ */
+export async function recordShopRedaction(
+  tx: ScopedTx,
+  workspaceId: string,
+  request: { clientId: string; shop: string; uninstalledBy: Date },
+): Promise<string> {
+  const [made] = await tx
+    .insert(shopifyRedactions)
+    .values({ workspaceId, id: randomUUID(), ...request })
+    .onConflictDoNothing({
+      target: [
+        shopifyRedactions.workspaceId,
+        shopifyRedactions.clientId,
+        shopifyRedactions.shop,
+        shopifyRedactions.uninstalledBy,
+      ],
+    })
+    .returning({ id: shopifyRedactions.id });
+  if (made) return made.id;
+  const [found] = await tx
+    .select({ id: shopifyRedactions.id })
+    .from(shopifyRedactions)
+    .where(
+      and(
+        eq(shopifyRedactions.clientId, request.clientId),
+        eq(shopifyRedactions.shop, request.shop),
+        eq(shopifyRedactions.uninstalledBy, request.uninstalledBy),
+      ),
+    );
+  if (!found) throw new Error("recordShopRedaction: the request wasn't written");
+  return found.id;
+}
+
+/** A recorded request, or null when this workspace has none with that id. */
+export async function shopRedaction(
+  tx: ScopedTx,
+  id: string,
+): Promise<ShopRedactionRequest | null> {
+  const [row] = await tx
+    .select({
+      id: shopifyRedactions.id,
+      clientId: shopifyRedactions.clientId,
+      shop: shopifyRedactions.shop,
+      uninstalledBy: shopifyRedactions.uninstalledBy,
+      doneAt: shopifyRedactions.doneAt,
+    })
+    .from(shopifyRedactions)
+    .where(eq(shopifyRedactions.id, id));
+  return row ?? null;
+}
+
+/** Marks a request carried out: everything erased, or something kept for a person to review. */
+export async function finishShopRedaction(
+  tx: ScopedTx,
+  id: string,
+  outcome: ShopRedactionOutcome,
+  at: Date = new Date(),
+): Promise<void> {
+  await tx
+    .update(shopifyRedactions)
+    .set({ doneAt: at, outcome })
+    .where(and(eq(shopifyRedactions.id, id), isNull(shopifyRedactions.doneAt)));
 }

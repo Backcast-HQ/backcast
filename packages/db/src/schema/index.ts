@@ -10,6 +10,7 @@ import {
 import { effortLinks, efforts, engagements, targetVersions, targets } from "./goals.ts";
 import { invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
+import { shopifyRedactions } from "./shopify-redactions.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
 import { rawRecords } from "./raw.ts";
@@ -38,6 +39,7 @@ export * from "./connections.ts";
 export * from "./goals.ts";
 export * from "./invitations.ts";
 export * from "./platform-apps.ts";
+export * from "./shopify-redactions.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
 export * from "./raw.ts";
@@ -84,4 +86,5 @@ export const allTables = {
   queryLogs,
   invitations,
   platformApps,
+  shopifyRedactions,
 };

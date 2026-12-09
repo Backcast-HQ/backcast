@@ -9,6 +9,7 @@ import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
+import { shopifyRedactions } from "./schema/shopify-redactions.ts";
 import { brands, memberships, workspaces } from "./schema/tenancy.ts";
 import { hashInvitationToken } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
@@ -110,6 +111,11 @@ export interface SystemDatabase {
    * asking for its data to be erased. The task itself runs inside each workspace, under RLS.
    */
   workspaceIds(): Promise<string[]>;
+  /**
+   * Shopify shop/redact requests not yet carried out, received between `from` and `to`, oldest
+   * first: the sweep sends each one's job again, in case a send was lost.
+   */
+  pendingShopRedactions(from: Date, to: Date): Promise<{ workspaceId: string; id: string }[]>;
   close(): Promise<void>;
 }
 
@@ -324,6 +330,20 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         }
       });
       return rows.length;
+    },
+    async pendingShopRedactions(from, to) {
+      return db
+        .select({ workspaceId: shopifyRedactions.workspaceId, id: shopifyRedactions.id })
+        .from(shopifyRedactions)
+        .where(
+          and(
+            isNull(shopifyRedactions.doneAt),
+            gte(shopifyRedactions.receivedAt, from),
+            lt(shopifyRedactions.receivedAt, to),
+          ),
+        )
+        .orderBy(shopifyRedactions.receivedAt)
+        .limit(500);
     },
     async workspaceIds() {
       const rows = await db.select({ id: workspaces.id }).from(workspaces);

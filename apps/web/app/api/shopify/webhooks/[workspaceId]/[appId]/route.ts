@@ -3,17 +3,11 @@
 // checks the signature; the erase stays in that workspace, and erases only logins granted to the
 // app's client ID that Shopify confirms are revoked. See lib/shopify-webhooks.ts.
 import { createLogger } from "@backcast/core";
-import {
-  eraseShopifyLogins,
-  judgeShopifyLogins,
-  openPlatformApp,
-  shopifyLoginsFor,
-} from "@backcast/db";
-import { after } from "next/server";
+import { openPlatformApp, recordShopRedaction, sendShopRedaction } from "@backcast/db";
 import { getDb, getVault } from "../../../../../../lib/db.ts";
+import { getShopRedactQueue } from "../../../../../../lib/jobs.ts";
 import {
   parsePrivacyRequest,
-  shopifyGrant,
   PRIVACY_TOPICS,
   type PrivacyTopic,
   shopifyWebhookValid,
@@ -107,12 +101,11 @@ export async function POST(
     });
     return new Response(null, { status: 200 });
   }
-  // Shopify wants an answer within seconds: answer now, then erase. A run is idempotent.
+  // Shopify wants an answer within seconds: record the request and answer; a job erases.
   // (A job can't carry the shop: job payloads hold only ids and dates, ADR 0008. A durable queue
   // would need a table of pending requests; until then, the "received" log is the record.)
   const shop = req.shop;
-  // Logged before any work, so a run cut short (a deploy, a crash) can still be found and repeated.
-  log.warn("shopify shop/redact received: erasing this store's data", { shop });
+  log.warn("shopify shop/redact received: erasing this store's data", { shop, workspaceId });
   // Shopify sends this 48 hours after the uninstall, always with the time it was triggered. The
   // header isn't signed, so without it (or with a time to come) it's not acted on: a replay could
   // otherwise reach logins the store has made since.
@@ -125,47 +118,27 @@ export async function POST(
   }
   // An hour more than Shopify's 48 allows for clocks and delivery.
   const uninstalledBy = new Date(triggered - 49 * 3_600_000);
-  // Only this workspace: it alone holds the secret that signed the request. Another workspace that
-  // added the same Shopify app answers at its own address, which Shopify never calls, so a forged
-  // request signed with a secret one workspace chose can never reach another's data.
-  after(async () => {
-    try {
-      const { tenant } = getDb();
-      const found = await tenant.withWorkspace(workspaceId, (tx) =>
-        shopifyLoginsFor(tx, getVault(), shop),
-      );
-      // Outside any transaction: this asks Shopify about each candidate login. The erase step runs
-      // even with none, to count connections to the store that have no login.
-      const judged = await judgeShopifyLogins(found, {
-        clientId: app.clientId,
-        uninstalledBy,
-        grant: (credentials) => shopifyGrant(credentials),
-      });
-      const done = await tenant.withWorkspace(workspaceId, (tx) =>
-        eraseShopifyLogins(tx, shop, judged.ours),
-      );
-      const totals = { ...done, unreadable: judged.unreadable, unclear: judged.unclear };
-      // Everything counted but not erased: any of it means a person must look.
-      const kept = totals.unreadable + totals.unclear + done.loose + done.shared + done.changed;
-      if (kept > 0) {
-        // Logins that wouldn't open or couldn't be judged may hold this store's token and data
-        // from this app: someone must look, and delete them if they came from signing in before.
-        log.error("shopify shop/redact incomplete: check this store's logins by hand", {
-          shop,
-          workspaceId,
-          ...totals,
-        });
-        return;
-      }
-      log.info("shopify shop/redact: store data erased", { shop, workspaceId, ...totals });
-    } catch (error) {
-      // Shopify won't send it again: this needs a person. Running it again is safe.
-      log.error("shopify shop/redact failed: erase this store's data by hand", {
-        shop,
-        workspaceId,
-        error,
-      });
-    }
-  });
+  // Recorded before Shopify gets its answer, since Shopify won't send it again: if this fails,
+  // Shopify gets an error and retries. The worker carries it out in this workspace only, which
+  // alone holds the secret that signed it (apps/worker/src/shop-redact.ts).
+  let redactionId: string;
+  try {
+    redactionId = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
+      recordShopRedaction(tx, workspaceId, { clientId: app.clientId, shop, uninstalledBy }),
+    );
+  } catch (error) {
+    log.error("shopify shop/redact could not be recorded; Shopify will retry", { shop, error });
+    return new Response(null, { status: 500 });
+  }
+  // Queued now so it runs at once; if this fails, the worker's sweep queues it within the hour.
+  try {
+    await sendShopRedaction(await getShopRedactQueue(), { workspaceId, redactionId });
+  } catch (error) {
+    log.warn("shopify shop/redact recorded but not queued; the sweep will queue it", {
+      shop,
+      redactionId,
+      error,
+    });
+  }
   return new Response(null, { status: 200 });
 }

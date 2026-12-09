@@ -181,7 +181,8 @@ copy of the app in a second workspace would never hear about its stores.
 - It never loads a Shopify customer's details, so the two customer requests have nothing to
   return or erase.
 - When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
-  be erased. Backcast answers at once, then, in the workspace the app belongs to, deletes the
+  be erased. Backcast saves the request and answers, and the worker then, in the workspace the
+  app belongs to, deletes the
   Shopify logins that store granted this app (by its client ID) before it uninstalled, once Shopify refuses their tokens, and the connections they serve, with all
   the data loaded from them. A connection made by pasting the store's own custom-app token
   stays. Logins it can't judge stay too, with their connections, and the log reports them at
@@ -193,6 +194,10 @@ copy of the app in a second workspace would never hear about its stores.
   its data, since that login still reaches the store. Remove one under the brand's **Connections** if
   it should go. A request without Shopify's trigger time isn't acted on, and is logged at error
   level.
+- The request is kept until it's done, so a restart can't lose it. The worker retries a failed
+  erase, and every 15 minutes sends any request not yet done again; one still not done after a day
+  is logged at error level ("still not done") on each try. This needs the worker running with
+  `DATABASE_SYSTEM_URL` set.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.

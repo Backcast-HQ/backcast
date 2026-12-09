@@ -20,6 +20,7 @@ import { demoEnabled, startDemo } from "./demo.ts";
 import { startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
 import { startQueryLogSweep } from "./query-logs.ts";
+import { startShopRedactions } from "./shop-redact.ts";
 import { DEFAULT_TIMEOUT_MS, syncConnection } from "./sync.ts";
 
 const log = createLogger({ fields: { service: "worker" } });
@@ -99,8 +100,15 @@ if (system) {
     log.error("could not start the query log sweep", { error });
     Sentry.captureException(error);
   }
+  try {
+    await startShopRedactions({ boss, db, vault, system, log });
+  } catch (error) {
+    log.error("could not start Shopify shop/redact jobs", { error });
+    Sentry.captureException(error);
+  }
 } else {
   log.warn("query logs aren't swept: DATABASE_SYSTEM_URL is not set");
+  log.warn("Shopify shop/redact requests aren't carried out: DATABASE_SYSTEM_URL is not set");
 }
 if (connectors.size === 0) {
   log.info("no connectors registered; syncs are off");
