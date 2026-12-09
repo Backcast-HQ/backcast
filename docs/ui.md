@@ -16,6 +16,13 @@ those names, never raw hex, so dark mode follows.
 - Spruce (`action`, `nav-active`, `chart-line`) does the work. Alpenglow (`target`,
   `target-text`) is only for targets and progress: never buttons, links or errors.
 - Status colors always come with a word or an icon. `Badge` needs its label for that reason.
+- Notices (`Alert tone="info"`, `Badge tone="info"`) are spruce-tinted: a pale spruce surface in
+  light, a deep one in dark, ink words and a spruce icon. The kit's blue Glacier banner clashed
+  with the green UI, so Glacier is a chart color (`--viz-2`) only. Use a notice for something to
+  know that isn't a problem; `warning` for a problem; `danger` for an error.
+- Focused create and edit tasks open in a `Modal` (a native `<dialog>`: focus stays inside,
+  Escape closes it, focus returns to the button). Show a result where it belongs, such as a new
+  item in its list, not as a message left in a form that stays open.
 - Charts read `--chart-line`, `--chart-area`, `--chart-grid` and `--viz-1` to `--viz-6`.
 
 ## Theme
@@ -299,9 +306,12 @@ every call, and validate their input with the Zod schemas in `lib/api-key-forms.
 - A key for all brands offers target visibility, shared targets only by default. Picking "Internal too"
   shows a warning that the key returns internal targets and must never feed anything a brand
   sees (ADR 0011). A key for one brand offers no choice; the action refuses internal for one.
-- The new key's token comes back only in the create action's answer. The form shows it once with
-  a copy button and says it won't be shown again; it's never logged, and the page never renders it
-  from the database, which keeps only a hash.
+- **Make a key**, beside the Keys heading, opens a dialog with the form (`Modal` from
+  `@backcast/ui`). The new key's token comes back only in the create action's answer. The same
+  dialog then shows it once, as "Copy your key now", with **Copy key** and **Done**; a click
+  outside it doesn't close it then. It's never logged, and the page never renders it from the
+  database, which keeps only a hash. Closing puts focus on the new key in the list, marked
+  **New** until the page is left (client state only).
 - Revoking opens a confirmation inside the key's card (a `<details>`, so it works without
   JavaScript) before the key stops.
 

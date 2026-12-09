@@ -172,6 +172,8 @@ describe.runIf(adminUrl)("API keys settings", () => {
     const made = await make(owner, A, { name: "Dashboards", visibility: "internal" });
     if (!made.ok) throw new Error(made.error);
     expect(made.name).toBe("Dashboards");
+    // The key's id comes back with it, so the page can mark the new key in the list.
+    expect(made.keyId).toBe(parseApiKey(made.token)?.keyId);
     expect(await system.authenticateApiKey(made.token)).toMatchObject({
       workspaceId: A,
       brandId: null,

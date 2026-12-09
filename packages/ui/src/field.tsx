@@ -56,13 +56,16 @@ export function Field({
 
 export type AlertTone = "warning" | "info" | "danger";
 
-const ALERT_TONES: Record<AlertTone, string> = {
-  warning: "border-warning-border bg-warning-bg text-warning-text",
-  info: "border-info-border bg-info-bg text-info-text",
-  danger: "border-danger bg-danger-bg text-danger",
+const ALERT_TONES: Record<AlertTone, { box: string; icon: string }> = {
+  warning: { box: "border-warning-border bg-warning-bg text-warning-text", icon: "text-warning" },
+  info: { box: "border-info-border bg-info-bg text-info-text", icon: "text-info" },
+  danger: { box: "border-danger bg-danger-bg text-danger", icon: "" },
 };
 
-/** A banner (kit: the stale-sync and backfill notices). Icon and words, never color alone. */
+/**
+ * A banner (kit: the stale-sync notice). Icon and words, never color alone. `info` is a notice
+ * on a spruce-tinted surface with a spruce icon, for something to know that isn't a problem.
+ */
 export function Alert({
   tone,
   className,
@@ -73,15 +76,15 @@ export function Alert({
     <div
       className={cn(
         "flex items-start gap-3 rounded-[10px] border px-3.5 py-3 text-sm",
-        ALERT_TONES[tone],
+        ALERT_TONES[tone].box,
         className,
       )}
       {...props}
     >
       <Icon
-        name={tone === "info" ? "sync" : "alert"}
+        name={tone === "info" ? "info" : "alert"}
         strokeWidth={1.75}
-        className="mt-px shrink-0"
+        className={cn("mt-px shrink-0", ALERT_TONES[tone].icon)}
       />
       <div className="min-w-0">{children}</div>
     </div>

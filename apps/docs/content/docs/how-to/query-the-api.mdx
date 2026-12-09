@@ -9,15 +9,18 @@ description: Read any brand's metrics, and their targets, with an API key.
 ## Make a key
 
 Open your workspace, then **API keys** in the menu (`/w/<workspace>/settings/api-keys`). Owners
-and admins can make and revoke keys there; members see the list.
+and admins can make and revoke keys there; members see the list. Select **Make a key** beside
+the Keys heading.
 
 1. Give the key a name that says where it's used, such as "Looker Studio".
 2. Pick what it can read: **All brands**, or one brand.
 3. For a key that reads all brands, pick the targets it sees. **Shared targets only** is the
    default. **Internal too** also returns the team's own targets, so never use that key in
    anything people outside your team see. A key for one brand only ever sees shared targets.
-4. Select **Make key**, then copy the key. It's shown this once: only a hash of it is stored.
-   If you lose it, revoke it and make another.
+4. Select **Make key**. The dialog shows the key: select **Copy key**, then **Done**. It's shown
+   this once: only a hash of it is stored. If you lose it, revoke it and make another.
+
+The new key is marked **New** in the list until you leave the page.
 
 The list shows each key's name, what it can read, which targets it sees, when it was made and
 last used, and whether it's revoked. **Revoke** asks first, then stops the key at once.

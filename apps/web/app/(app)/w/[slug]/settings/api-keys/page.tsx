@@ -2,7 +2,11 @@ import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
-import { ApiKeyForm } from "../../../../../../components/api-key-form.tsx";
+import {
+  MakeKeyButton,
+  NewKeyBadge,
+  NewKeysProvider,
+} from "../../../../../../components/api-key-form.tsx";
 import { EmptyState } from "../../../../../../components/empty-state.tsx";
 import { canManageApiKeys } from "../../../../../../lib/api-key-forms.ts";
 import { formatKeyTime, loadApiKeys, type ApiKeyRow } from "../../../../../../lib/api-keys.ts";
@@ -14,7 +18,8 @@ export const metadata: Metadata = { title: "API keys" };
 
 /**
  * The workspace's query API keys. Owners and admins make and revoke them; members see the list,
- * read-only. A new key's token is shown once, by the form that made it, and never by this page.
+ * read-only. "Make a key" opens a dialog; a new key's token is shown once, in that dialog, and
+ * never by this page.
  */
 export default async function ApiKeysPage({ params }: PageProps<"/w/[slug]/settings/api-keys">) {
   const { slug } = await params;
@@ -39,33 +44,33 @@ export default async function ApiKeysPage({ params }: PageProps<"/w/[slug]/setti
           How to query the API
         </a>
       </p>
-      {editable ? (
-        <Card className="flex flex-col gap-4">
-          <h2 className="text-base font-semibold">Make a key</h2>
-          <ApiKeyForm slug={ctx.workspace.slug} brands={brands} />
-        </Card>
-      ) : (
+      {editable ? null : (
         <p className="text-sm text-text-2">Only owners and admins can make or revoke keys.</p>
       )}
-      <section aria-labelledby="keys-heading" className="flex flex-col gap-3">
-        <h2 id="keys-heading" className="text-base font-semibold">
-          Keys
-        </h2>
-        {keys.length === 0 ? (
-          <EmptyState title="No keys yet">
-            Each key shows here with what it can read, when it was made and when it was last used.
-          </EmptyState>
-        ) : (
-          <ul aria-label="API keys" className="flex flex-col gap-3">
-            {keys.map((k) => (
-              <li key={k.keyId}>
-                <KeyCard k={k} slug={ctx.workspace.slug} editable={editable} locale={locale} />
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="text-xs text-muted">Times are in UTC.</p>
-      </section>
+      <NewKeysProvider>
+        <section aria-labelledby="keys-heading" className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="keys-heading" className="text-base font-semibold">
+              Keys
+            </h2>
+            {editable ? <MakeKeyButton slug={ctx.workspace.slug} brands={brands} /> : null}
+          </div>
+          {keys.length === 0 ? (
+            <EmptyState title="No keys yet">
+              Each key shows here with what it can read, when it was made and when it was last used.
+            </EmptyState>
+          ) : (
+            <ul aria-label="API keys" className="flex flex-col gap-3">
+              {keys.map((k) => (
+                <li key={k.keyId}>
+                  <KeyCard k={k} slug={ctx.workspace.slug} editable={editable} locale={locale} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-muted">Times are in UTC.</p>
+        </section>
+      </NewKeysProvider>
     </>
   );
 }
@@ -93,18 +98,21 @@ function KeyCard({
     <Card className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h3 id={`${id}-name`} className="text-base font-semibold break-words">
+          <h3 id={`${id}-name`} tabIndex={-1} className="text-base font-semibold break-words">
             {k.name}
           </h3>
           <p className="font-mono text-xs break-all text-muted">bck_{k.keyId}_…</p>
         </div>
-        {k.revokedAt ? (
-          <Badge tone="neutral">Revoked</Badge>
-        ) : k.stopped ? (
-          <Badge tone="neutral">Stopped</Badge>
-        ) : (
-          <Badge tone="success">Active</Badge>
-        )}
+        <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+          <NewKeyBadge keyId={k.keyId} />
+          {k.revokedAt ? (
+            <Badge tone="neutral">Revoked</Badge>
+          ) : k.stopped ? (
+            <Badge tone="neutral">Stopped</Badge>
+          ) : (
+            <Badge tone="success">Active</Badge>
+          )}
+        </div>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
         {facts.map(([term, value]) => (
