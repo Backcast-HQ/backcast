@@ -23,7 +23,8 @@ export const SHOP_DOMAIN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 export interface ShopRedaction {
   connections: number;
   logins: number;
-  /** Shopify logins whose credentials wouldn't open, so couldn't be checked. Left alone. */
+  /** Shopify logins whose credentials wouldn't open, so couldn't be checked: left alone, with
+   * every connection they serve. */
   unreadable: number;
 }
 
@@ -64,7 +65,9 @@ export async function redactShopifyShop(
       const opened = await vault.decrypt(tx, login.sealed, credentialsContext(login.id));
       credentials = JSON.parse(opened.reveal());
     } catch {
+      // Can't tell whose it is, so it's kept, and so is anything it serves: a person checks.
       unreadable += 1;
+      theirs.push(login.id);
       continue;
     }
     const c = (credentials ?? {}) as { shop?: unknown; clientId?: unknown };
@@ -76,8 +79,8 @@ export async function redactShopifyShop(
     else ours.push(login.id);
   }
 
-  // Every connection to the store, unless another app's login serves it: those stay, and only
-  // lose our logins (their links go with them). One with no login left goes too.
+  // Every connection to the store, unless another app's login (or one that wouldn't open) serves
+  // it: those stay, and only lose our logins (their links go with them). One with no login goes.
   const keptByOthers = tx
     .select({ id: connectionLogins.connectionId })
     .from(connectionLogins)

@@ -15,13 +15,21 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const MAX_BODY_BYTES = 64 * 1024;
+
 const log = createLogger({ fields: { service: "web", task: "shopify-webhooks" } });
 
 export async function POST(request: Request): Promise<Response> {
   const app = oauthApp("shopify");
   // No Shopify app set up, so no webhook can be Shopify's.
   if (!app) return new Response(null, { status: 404 });
+  // Privacy payloads are a few kilobytes: refuse anything far bigger before reading or hashing it.
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (!Number.isFinite(length) || length > MAX_BODY_BYTES) {
+    return new Response(null, { status: 413 });
+  }
   const body = await request.text();
+  if (Buffer.byteLength(body) > MAX_BODY_BYTES) return new Response(null, { status: 413 });
   if (!shopifyWebhookValid(body, request.headers.get("x-shopify-hmac-sha256"), app.clientSecret)) {
     return new Response(null, { status: 401 });
   }

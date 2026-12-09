@@ -43,7 +43,8 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
     legacyA: randomUUID(), // SHOP, with no app recorded (signed in before it was): counts as ours
     orphanA: randomUUID(), // a connection to SHOP with no login left
-    brokenA: randomUUID(), // credentials that won't open
+    brokenA: randomUUID(), // credentials that won't open, serving a connection to SHOP
+    brokenConnA: randomUUID(),
     loginB: randomUUID(),
   };
   const creds = (shop: string, clientId?: string) => ({
@@ -61,12 +62,20 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       const brandId = randomUUID();
       const brand2 = randomUUID(); // a second brand, for the custom app's connection
       const brand3 = randomUUID(); // and a third, for one with no login
+      const brand4 = randomUUID(); // and a fourth, for one only the broken login serves
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "ws", slug: `ws-${ws.slice(0, 8)}` });
         await tx.insert(brands).values({
           workspaceId: ws,
           id: brandId,
           name: "brand",
+          reportingTimeZone: "UTC",
+          reportingCurrency: "USD",
+        });
+        await tx.insert(brands).values({
+          workspaceId: ws,
+          id: brand4,
+          name: "brand 4",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
@@ -118,6 +127,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
               connection(ids.shopA, SHOP),
               connection(ids.customA, SHOP, "shopify", brand2),
               connection(ids.orphanA, SHOP, "shopify", brand3),
+              connection(ids.brokenConnA, SHOP, "shopify", brand4),
               connection(ids.otherA, OTHER),
               connection(ids.metaA, SHOP, "meta-ads"),
             ]);
@@ -152,6 +162,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
               link(ids.customA, ids.customLoginA),
               { ...link(ids.customA, ids.loginA), priority: 1 },
               link(ids.otherA, ids.otherLoginA),
+              link(ids.brokenConnA, ids.brokenA),
             ]);
         } else {
           await tx.insert(connections).values(connection(ids.shopB, SHOP));
@@ -193,7 +204,10 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       const left = await tx.select({ id: connections.id }).from(connections);
       // The custom app's connection to the same store (which our login also served), the other
       // store and the Meta account stay.
-      expect(left.map((c) => c.id).sort()).toEqual([ids.customA, ids.otherA, ids.metaA].sort());
+      // So does the connection the unreadable login serves: nothing goes on a guess.
+      expect(left.map((c) => c.id).sort()).toEqual(
+        [ids.customA, ids.otherA, ids.metaA, ids.brokenConnA].sort(),
+      );
       // The shared connection keeps only the custom app's login.
       const links = await tx
         .select({ loginId: connectionLogins.loginId })

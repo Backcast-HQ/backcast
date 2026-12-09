@@ -53,3 +53,13 @@ test("ignores a signed request from long ago, as a replay", async ({ request }) 
   });
   expect(res.status()).toBe(200);
 });
+
+test("refuses a body far bigger than any privacy request, before checking it", async ({
+  request,
+}) => {
+  const res = await request.post(URL, {
+    headers: { "content-type": "application/json", "x-shopify-topic": "shop/redact" },
+    data: JSON.stringify({ padding: "x".repeat(200_000) }),
+  });
+  expect(res.status()).toBe(413);
+});
