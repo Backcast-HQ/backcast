@@ -61,6 +61,20 @@ A field can read another field, but not itself, even through others.
 The switch on each field turns it off for reports and the API, without losing its rules. A field
 another field reads can't be turned off or removed until that field stops reading it.
 
+## Copy fields from another brand
+
+**Copy from a brand** copies another brand's own fields to this one, rules and on or off as they
+are. It skips a field this brand already has with the same key, unless you tick **Replace fields
+this brand already has**. A copied field that reads another field needs that one copied too, or
+here already, or nothing is copied.
+
+## Share a field with every brand
+
+**Use for every brand** on a brand's own field makes it the workspace's: every brand without its
+own field of that key gets the same rules, and new brands start with them. The brand that shared
+it now inherits it like the rest. A brand that changes a workspace field keeps its own rules,
+marked **Changed for this brand**, and **Reset to the workspace's** goes back.
+
 ## Use fields in reports
 
 The [query API](/docs/how-to/query-the-api) splits a query by a field with `group_by`, or counts

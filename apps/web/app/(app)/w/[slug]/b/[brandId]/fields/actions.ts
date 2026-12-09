@@ -1,11 +1,13 @@
 "use server";
 
 import {
+  copyBrandFields,
   createField,
   deleteField,
   FieldRuleError,
   getBrand,
   listBrandFields,
+  makeFieldTemplate,
   setBrandFieldEnabled,
   setLeadEvents,
   updateField,
@@ -151,6 +153,55 @@ export async function removeField(
     await deleteField(tx, own.id);
     return null;
   });
+}
+
+/**
+ * Makes the brand's own field the workspace's: every brand without its own gets these rules, and
+ * this brand inherits them like the rest.
+ */
+export async function shareField(
+  slug: string,
+  brandId: string,
+  key: string,
+): Promise<FieldActionResult> {
+  if (typeof key !== "string") return { error: BAD_DRAFT };
+  return changeFields(slug, brandId, async (tx, workspaceId) => {
+    const own = (await listBrandFields(tx, brandId)).find(
+      (f) => f.key === key && f.source === "brand",
+    );
+    if (!own) return "That field is gone. Reload the page.";
+    await makeFieldTemplate(tx, workspaceId, own.id);
+    return null;
+  });
+}
+
+export interface CopyFieldsResult extends FieldActionResult {
+  copied?: number;
+  skipped?: number;
+}
+
+/**
+ * Copies another brand's own fields to this one. A key this brand already has is kept unless
+ * `replace` is set. The source brand is read through the same workspace scope, so it can only be
+ * one of this workspace's.
+ */
+export async function copyFields(
+  slug: string,
+  brandId: string,
+  fromBrandId: string,
+  replace: boolean,
+): Promise<CopyFieldsResult> {
+  if (typeof fromBrandId !== "string" || !UUID.test(fromBrandId) || typeof replace !== "boolean") {
+    return { error: "Pick a brand to copy from." };
+  }
+  let counts = { copied: 0, skipped: 0 };
+  const result = await changeFields(slug, brandId, async (tx, workspaceId) => {
+    if (!(await getBrand(tx, fromBrandId))) return "That brand is gone or archived.";
+    const done = await copyBrandFields(tx, workspaceId, fromBrandId, brandId, { replace });
+    counts = { copied: done.copied.length, skipped: done.skipped.length };
+    return null;
+  });
+  return result.error ? result : counts;
 }
 
 /**

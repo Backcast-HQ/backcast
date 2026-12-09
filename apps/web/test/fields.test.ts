@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cleanDraft,
   conditionFor,
+  copiedText,
   draftProblems,
   keyFromLabel,
   preview,
@@ -149,5 +150,15 @@ describe("the Fields page's helpers", () => {
         campaign("x", "1"),
       ]).error,
     ).toMatch(/reads itself/);
+  });
+});
+
+describe("copiedText", () => {
+  it("says what a copy did", () => {
+    expect(copiedText({ copied: 2, skipped: 0 })).toBe("Copied 2 fields.");
+    expect(copiedText({ copied: 0, skipped: 1 })).toBe(
+      "Copied 0 fields. Kept 1 field this brand already had.",
+    );
+    expect(copiedText({ copied: 0, skipped: 0 })).toBe("That brand has no fields of its own.");
   });
 });

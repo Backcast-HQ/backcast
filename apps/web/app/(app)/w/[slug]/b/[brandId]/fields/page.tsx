@@ -1,4 +1,4 @@
-import { getBrand, getLeadEvents, listBrandFields } from "@backcast/db";
+import { getBrand, getLeadEvents, listBrandFields, listBrands } from "@backcast/db";
 import { campaignTotals, listKeyEvents } from "@backcast/semantic";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -18,7 +18,8 @@ import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { LeadEventsForm } from "../../../../../../../components/fields/lead-events-form.tsx";
 import { hasLeads } from "../../../../../../../lib/business-types.ts";
-import { addField, saveLeadEvents } from "./actions.ts";
+import { CopyFields } from "../../../../../../../components/fields/copy-fields.tsx";
+import { addField, copyFields, saveLeadEvents } from "./actions.ts";
 
 export const metadata: Metadata = { title: "Fields" };
 
@@ -48,10 +49,13 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           seen: await listKeyEvents(tx, brandId, { now: appNow() }),
         }
       : null;
-    return { brand, fields, totals, from, to, leads };
+    const otherBrands = (await listBrands(tx))
+      .filter((b) => b.id !== brandId)
+      .map((b) => ({ id: b.id, name: b.name }));
+    return { brand, fields, totals, from, to, leads, otherBrands };
   });
   if (!found) notFound();
-  const { brand, fields, totals, from, to, leads } = found;
+  const { brand, fields, totals, from, to, leads, otherBrands } = found;
   const locale = pickLocale((await headers()).get("accept-language"));
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
@@ -76,23 +80,31 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   };
   const target = { slug: ctx.workspace.slug, brandId: brand.id };
   const add = editable ? (
-    <FieldEditor
-      field={null}
-      context={context}
-      save={addField.bind(null, ctx.workspace.slug, brand.id)}
-      trigger={{ label: "New field", variant: "primary" }}
-    />
+    <div className="flex flex-wrap gap-2">
+      {otherBrands.length > 0 ? (
+        <CopyFields
+          brands={otherBrands}
+          copy={copyFields.bind(null, ctx.workspace.slug, brand.id)}
+        />
+      ) : null}
+      <FieldEditor
+        field={null}
+        context={context}
+        save={addField.bind(null, ctx.workspace.slug, brand.id)}
+        trigger={{ label: "New field", variant: "primary" }}
+      />
+    </div>
   ) : null;
   return (
     <>
-      <PageHeader eyebrow={brand.name} title="Fields" actions={views.length > 0 ? add : null} />
+      <PageHeader eyebrow={brand.name} title="Fields" actions={add} />
       <p className="max-w-2xl text-sm text-text-2">
         Your own ways to group campaigns, such as channel, funnel stage or product line, worked out
         from campaign names, types and accounts by rules you set. Reports and the API can split
         spend, clicks and click-through rate by any field that&apos;s on.
       </p>
       {views.length === 0 ? (
-        <EmptyState title="No fields yet" action={add}>
+        <EmptyState title="No fields yet">
           {editable
             ? "Add one to group this brand's campaigns your way. You'll see what it resolves to as you write the rules."
             : "Owners and admins can add fields to group this brand's campaigns."}

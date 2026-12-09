@@ -166,6 +166,11 @@ hasn't reported yet one at a time (`LeadEventsForm` in `components/fields/`). Ea
 checked against `EVENT_NAME` as it's added, with the problem announced in `#lead-error`, and shows
 as a removable chip. A reported name typed in ticks its box instead. Members read the list.
 
+Beside **New field**, when the workspace has another brand, **Copy from a brand** opens a small
+`<dialog>` (`CopyFields`): a brand select, a **Replace fields this brand already has** checkbox,
+and the outcome in words (`copiedText`) as a status. A brand's own field card has **Use for every
+brand**, confirmed inline like Remove, which makes it the workspace's (`makeFieldTemplate`).
+
 ## Efforts
 
 `/w/<slug>/b/<brand id>/efforts` lists the brand's efforts (ADR 0011): every campaign and flow

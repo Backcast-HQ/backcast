@@ -245,6 +245,63 @@ test("a lead generation brand's Fields page offers the key events its analytics 
   await expect(page.getByRole("list", { name: "Other events" })).toContainText("quote_call");
 });
 
+async function createBrand(page: Page, slug: string, name: string): Promise<string> {
+  await page.goto(`/w/${slug}/brands/new`);
+  await page.getByLabel("Brand name").fill(name);
+  await page.getByRole("button", { name: "Add brand" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
+  return page.url().split("/").at(-1) ?? "";
+}
+
+test("fields copy from one brand to another, and one becomes the workspace's", async ({
+  page,
+}, info) => {
+  const slug = freshSlug(info, "copy");
+  await createWorkspace(page, "Copy Test", slug);
+  const first = await createBrand(page, slug, "First Brand");
+  const second = await createBrand(page, slug, "Second Brand");
+
+  // The first brand gets a field of its own.
+  await page.goto(`/w/${slug}/b/${first}/fields`);
+  await page.getByRole("button", { name: "New field" }).click();
+  const dialog = page.getByRole("dialog", { name: "New field" });
+  await dialog.getByLabel("Name").fill("Channel");
+  await dialog.getByLabel("Rule 1, condition 1: value").fill("search");
+  await dialog.getByLabel("Then the value is: text").fill("Search");
+  await dialog.getByRole("button", { name: "Save field" }).click();
+  await expect(page.getByRole("region", { name: "Channel" })).toBeVisible();
+
+  // The second copies it.
+  await page.goto(`/w/${slug}/b/${second}/fields`);
+  await page.getByRole("button", { name: "Copy from a brand" }).click();
+  const copy = page.getByRole("dialog", { name: "Copy fields from a brand" });
+  await expect(copy.getByLabel("Brand", { exact: true })).toHaveValue(first);
+  await screenshot(page, info, "fields-copy");
+  await copy.getByRole("button", { name: "Copy fields" }).click();
+  await expect(copy.getByRole("status")).toHaveText("Copied 1 field.");
+  // Copying again keeps what's there unless asked to replace it.
+  await copy.getByRole("button", { name: "Copy fields" }).click();
+  await expect(copy.getByRole("status")).toHaveText(
+    "Copied 0 fields. Kept 1 field this brand already had.",
+  );
+  await copy.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("region", { name: "Channel" })).toBeVisible();
+
+  // The first makes its field the workspace's: it inherits it now, and the second's own copy
+  // overrides it, with a way back to the workspace's.
+  await page.goto(`/w/${slug}/b/${first}/fields`);
+  const mine = page.getByRole("region", { name: "Channel" });
+  await mine.getByRole("button", { name: "Use for every brand" }).click();
+  await mine.getByRole("button", { name: "Use for every brand" }).click();
+  await expect(mine.getByText("Workspace field")).toBeVisible();
+  await page.goto(`/w/${slug}/b/${second}/fields`);
+  const theirs = page.getByRole("region", { name: "Channel" });
+  await expect(theirs.getByText("Changed for this brand")).toBeVisible();
+  await theirs.getByRole("button", { name: "Reset to the workspace's" }).click();
+  await theirs.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(theirs.getByText("Workspace field")).toBeVisible();
+});
+
 test("an owner invites someone, who opens the link, makes an account and joins", async ({
   page,
   browser,
