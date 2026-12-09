@@ -1,5 +1,27 @@
 # @backcast/demo
 
+## 0.6.0
+
+### Minor Changes
+
+- 17da177: Each brand has a **Conversions** tab: for a month, every Google Ads and Meta conversion action with its category, count, share and value, a check that Google's actions add up to its own conversions total, and Meta's overlapping types listed apart so nothing is counted twice.
+
+### Patch Changes
+
+- Updated dependencies [3ef0344]
+- Updated dependencies [7db4851]
+- Updated dependencies [ab222c2]
+- Updated dependencies [409ee1d]
+- Updated dependencies [4927ea3]
+- Updated dependencies [7e6e3e7]
+- Updated dependencies [6a350a1]
+- Updated dependencies [0688124]
+- Updated dependencies [1cc8b53]
+  - @backcast/db@0.6.0
+  - @backcast/goals@0.6.0
+  - @backcast/warehouse@0.6.0
+  - @backcast/connectors-sdk@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes

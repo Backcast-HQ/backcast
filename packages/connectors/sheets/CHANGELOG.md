@@ -1,5 +1,19 @@
 # @backcast/connector-sheets
 
+## 0.6.0
+
+### Minor Changes
+
+- 4977316: Connect a Google Sheets tab from **Add a connection**: sign in with Google (`spreadsheets.readonly`)
+  or paste a login, paste the sheet's link, pick the tab, and choose what each column holds (date,
+  text, number or skip) with sample values from each column. The mapping is checked as it's made and
+  again against the sheet before saving. The worker syncs sheets into raw; reports don't read them yet.
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.6.0
+  - @backcast/connector-csv@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes

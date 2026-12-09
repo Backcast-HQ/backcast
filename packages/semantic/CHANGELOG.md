@@ -1,5 +1,31 @@
 # @backcast/semantic
 
+## 0.6.0
+
+### Minor Changes
+
+- 17da177: Each brand has a **Conversions** tab: for a month, every Google Ads and Meta conversion action with its category, count, share and value, a check that Google's actions add up to its own conversions total, and Meta's overlapping types listed apart so nothing is counted twice.
+- 0b7f4bf: `POST /v1/query` takes `group_by` and `filter` to split or filter by one of the brand's custom fields (ADR 0014). Grouped rows carry `dimensions`. Spend, impressions, clicks and the rates built from them split by campaign, with each rate a ratio of sums within its group; any other metric answers null with a `not_by_dimension` warning. With `compare`, both sides list the same groups in the same order.
+- 7e6e3e7: Owners and admins choose which conversion actions count as a brand's purchases, on its **Conversions** tab. Attributed orders, revenue, ROAS and cost per order then count only those actions everywhere they're read: reports, targets and the API. The page warns when the choice would count the same purchases twice, for example Meta's pixel purchases beside its deduplicated total, a custom conversion beside the event it's built on, or two Google Ads purchase actions on one account. A query that adds up attributed purchases from more than one ad platform carries a new `attribution_overlap` warning.
+
+### Patch Changes
+
+- Updated dependencies [3ef0344]
+- Updated dependencies [7db4851]
+- Updated dependencies [0b7f4bf]
+- Updated dependencies [ab222c2]
+- Updated dependencies [15213da]
+- Updated dependencies [409ee1d]
+- Updated dependencies [4927ea3]
+- Updated dependencies [7e6e3e7]
+- Updated dependencies [6a350a1]
+- Updated dependencies [0688124]
+- Updated dependencies [3d3d8c1]
+- Updated dependencies [1cc8b53]
+  - @backcast/db@0.6.0
+  - @backcast/core@0.6.0
+  - @backcast/warehouse@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes
