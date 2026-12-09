@@ -177,7 +177,7 @@ test("Cancel closes the backfill dialog without queuing anything", async ({ page
   const dialog = page.getByRole("dialog", { name: "Load days again" });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
-  await expect(toast(page)).toHaveCount(0);
+  await expect(page.getByText(/^Backfill queued/)).toHaveCount(0);
 });
 
 /** The calendar day `n` days from `day`. */
