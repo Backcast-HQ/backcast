@@ -40,6 +40,8 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     customLoginA: randomUUID(), // a pasted custom-app token for SHOP
     otherLoginA: randomUUID(), // our app, OTHER
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
+    legacyA: randomUUID(), // SHOP, with no app recorded (signed in before it was): counts as ours
+    orphanA: randomUUID(), // a connection to SHOP with no login left
     brokenA: randomUUID(), // credentials that won't open
     loginB: randomUUID(),
   };
@@ -57,12 +59,20 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     for (const ws of [A, B]) {
       const brandId = randomUUID();
       const brand2 = randomUUID(); // a second brand, for the custom app's connection
+      const brand3 = randomUUID(); // and a third, for one with no login
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "ws", slug: `ws-${ws.slice(0, 8)}` });
         await tx.insert(brands).values({
           workspaceId: ws,
           id: brandId,
           name: "brand",
+          reportingTimeZone: "UTC",
+          reportingCurrency: "USD",
+        });
+        await tx.insert(brands).values({
+          workspaceId: ws,
+          id: brand3,
+          name: "brand 3",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
@@ -106,16 +116,25 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
             .values([
               connection(ids.shopA, SHOP),
               connection(ids.customA, SHOP, "shopify", brand2),
+              connection(ids.orphanA, SHOP, "shopify", brand3),
               connection(ids.otherA, OTHER),
               connection(ids.metaA, SHOP, "meta-ads"),
             ]);
           await tx
             .insert(logins)
             .values(
-              [ids.loginA, ids.customLoginA, ids.otherLoginA, ids.pendingA, ids.brokenA].map(login),
+              [
+                ids.loginA,
+                ids.customLoginA,
+                ids.otherLoginA,
+                ids.pendingA,
+                ids.legacyA,
+                ids.brokenA,
+              ].map(login),
             );
           await putCredentials(tx, vault, ws, ids.loginA, creds(SHOP, APP));
-          await putCredentials(tx, vault, ws, ids.customLoginA, creds(SHOP));
+          await putCredentials(tx, vault, ws, ids.customLoginA, creds(SHOP, "custom-app-id"));
+          await putCredentials(tx, vault, ws, ids.legacyA, creds(SHOP));
           await putCredentials(tx, vault, ws, ids.otherLoginA, creds(OTHER, APP));
           await putCredentials(tx, vault, ws, ids.pendingA, creds(SHOP, APP));
           await tx.insert(loginCredentials).values({
@@ -163,9 +182,10 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
   });
 
   it("erases what the app got from the store, one workspace at a time", async () => {
-    // The connection our app serves, and our app's two logins for the store (one never
-    // connected). The broken login is counted and skipped, not fatal.
-    expect(await redact(A)).toEqual({ connections: 1, logins: 2, unreadable: 1 });
+    // The connection our app serves and the one with no login; our app's logins for the store
+    // (one never connected) and the one with no app recorded. The broken login is counted and
+    // skipped, not fatal.
+    expect(await redact(A)).toEqual({ connections: 2, logins: 3, unreadable: 1 });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
       // The custom app's connection to the same store (which our login also served), the other

@@ -7,6 +7,9 @@ import { credentialsContext } from "./secrets/credentials.ts";
 import type { Vault } from "./secrets/vault.ts";
 import type { ScopedTx } from "./tenant.ts";
 
+/** A uuid no row has, so an empty list still makes valid SQL. */
+const NONE = "00000000-0000-0000-0000-000000000000";
+
 /** A store's own domain, as Shopify names it and as its connections record it. */
 export const SHOP_DOMAIN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 
@@ -18,16 +21,16 @@ export interface ShopRedaction {
 }
 
 /**
- * Erases what the app `clientId` got from one Shopify store in this workspace:
+ * Erases what the app `clientId` got from one Shopify store in this workspace. Only a login whose
+ * credentials name a different app is someone else's; everything else for the store goes:
  *
- * - the app's logins for the store: Shopify logins whose credentials name the store and were
- *   granted to the app (signing in records its client id), connected or not, with their sealed
- *   credentials;
- * - the store's connections those logins serve, which take all their data with them (raw, wh and
- *   agg rows, sync state and effort links cascade).
+ * - the Shopify logins for the store, connected or not, with their sealed credentials;
+ * - the store's connections, which take all their data with them (raw, wh and agg rows, sync
+ *   state and effort links cascade), including any with no login left.
  *
- * A connection made with another app's token, such as a store's own custom app, isn't this app's
- * data, and stays, even when one of our logins served it too: it only loses that login.
+ * A connection served by another app's login, such as a store's own custom app with its client id
+ * recorded, isn't this app's data, and stays, even when one of our logins served it too: it only
+ * loses that login.
  */
 export async function redactShopifyShop(
   tx: ScopedTx,
@@ -48,6 +51,7 @@ export async function redactShopifyShop(
     )
     .where(eq(logins.provider, "shopify"));
   const ours: string[] = [];
+  const theirs: string[] = [];
   let unreadable = 0;
   for (const login of shopify) {
     let credentials: unknown;
@@ -59,31 +63,29 @@ export async function redactShopifyShop(
       continue;
     }
     const c = (credentials ?? {}) as { shop?: unknown; clientId?: unknown };
-    if (c.shop === shopDomain && c.clientId === clientId) ours.push(login.id);
+    if (c.shop !== shopDomain) continue;
+    // Another app's only when the credentials say so: a login with no app recorded (signed in
+    // before it was, or a pasted token) counts as ours. Erasing too much is the safe side.
+    if (typeof c.clientId === "string" && c.clientId !== clientId) theirs.push(login.id);
+    else ours.push(login.id);
   }
-  if (ours.length === 0) return { connections: 0, logins: 0, unreadable };
 
-  // The store's connections one of our logins serves, unless another app's login serves them too:
-  // those stay, and only lose our logins (their links go with them).
-  const served = tx
+  // Every connection to the store, unless another app's login serves it: those stay, and only
+  // lose our logins (their links go with them). One with no login left goes too.
+  const keptByOthers = tx
     .select({ id: connectionLogins.connectionId })
     .from(connectionLogins)
-    .where(inArray(connectionLogins.loginId, ours));
-  const sharedWithOthers = tx
-    .select({ id: connectionLogins.connectionId })
-    .from(connectionLogins)
-    .where(notInArray(connectionLogins.loginId, ours));
+    .where(inArray(connectionLogins.loginId, theirs.length > 0 ? theirs : [NONE]));
   const gone = await tx
     .delete(connections)
     .where(
       and(
         eq(connections.provider, "shopify"),
         eq(connections.externalAccountId, shopDomain),
-        inArray(connections.id, served),
-        notInArray(connections.id, sharedWithOthers),
+        notInArray(connections.id, keptByOthers),
       ),
     )
     .returning({ id: connections.id });
-  await tx.delete(logins).where(inArray(logins.id, ours));
+  if (ours.length > 0) await tx.delete(logins).where(inArray(logins.id, ours));
   return { connections: gone.length, logins: ours.length, unreadable };
 }
