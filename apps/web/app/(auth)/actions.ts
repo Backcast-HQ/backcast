@@ -70,6 +70,9 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   redirect(safeNext(form.get("next")));
 }
 
+/** An invitation page's path, and the token in it. */
+const INVITE_PATH = /^\/invite\/([A-Za-z0-9_-]{43})$/;
+
 const SIGN_UP_ERRORS: Record<AuthField, string> = {
   name: "Enter your name.",
   email: "Enter a valid email address.",
@@ -90,9 +93,12 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
   if (wait) return { error: wait, email, name };
   try {
     const requestHeaders = await headers();
-    // Signs the new account in, too. One sign-up at a time, so two can't both be the first.
-    await serializeSignUp(() =>
-      getAuth().api.signUpEmail({ body: parsed.data, headers: requestHeaders }),
+    // Signs the new account in, too. One sign-up at a time, so two can't both be the first. After
+    // the first, only an invitation's link lets someone in: its token rides along in `next`.
+    const invitationToken = INVITE_PATH.exec(safeNext(form.get("next")))?.[1];
+    await serializeSignUp(
+      () => getAuth().api.signUpEmail({ body: parsed.data, headers: requestHeaders }),
+      invitationToken ? { invitationToken } : {},
     );
   } catch (error) {
     return { error: authErrorMessage(error, "sign-up"), email, name };

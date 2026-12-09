@@ -88,8 +88,9 @@ function NewLink({ link, email }: { link: string; email: string }) {
         Send this link to {email}
       </h3>
       <p className="text-sm">
-        It works for 7 days, once, and only for {email}. This is the only time it&apos;s shown: if
-        it&apos;s lost, invite them again for a new one.
+        It works for 7 days, once, and only for {email}. Anyone who has it can join as {email}, so
+        send it only to them. This is the only time it&apos;s shown: if it&apos;s lost, invite them
+        again for a new one.
       </p>
       <code
         data-testid="invite-link"
