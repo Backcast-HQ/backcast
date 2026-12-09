@@ -236,6 +236,57 @@ describe.runIf(adminUrl)("custom dimensions", () => {
     );
   });
 
+  it("checks two changes at once one after the other, so they can't break a reference together", async () => {
+    const baseId = await inA((tx) =>
+      createField(tx, A, brandA2, { key: "base", label: "Base", rules: [], fallback: null }),
+    );
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let deleted = () => {};
+    const deletedYet = new Promise<void>((resolve) => (deleted = resolve));
+    // Deletes base and holds its transaction (and the check's lock) open.
+    const removing = inA(async (tx) => {
+      await deleteField(tx, baseId);
+      deleted();
+      await gate;
+    });
+    await deletedYet;
+    // Adds a field reading base: fine on its own snapshot, but its check waits for the delete.
+    const adding = refused(
+      inA((tx) =>
+        createField(tx, A, brandA2, {
+          key: "reads_base",
+          label: "Reads base",
+          rules: [{ when: [{ field: "base", op: "is_set" }], then: { value: "x" } }],
+          fallback: null,
+        }),
+      ),
+    );
+    await new Promise((r) => setTimeout(r, 200));
+    release();
+    await removing;
+    expect(await adding).toMatch(/reads_base reads base, which doesn't exist/);
+  });
+
+  it("makes a turned-off field a turned-off workspace default", async () => {
+    await inA((tx) =>
+      createField(tx, A, brandA2, {
+        key: "quiet",
+        label: "Quiet",
+        rules: [],
+        fallback: null,
+        enabled: false,
+      }),
+    );
+    const id =
+      (await inA((tx) => listBrandFields(tx, brandA2))).find((f) => f.key === "quiet")?.id ?? "";
+    expect(await inA((tx) => makeFieldTemplate(tx, A, id))).toBe(true);
+    expect((await inA(listFieldTemplates)).find((t) => t.key === "quiet")?.enabled).toBe(false);
+    expect(
+      (await inA((tx) => listBrandFields(tx, brandA1))).find((f) => f.key === "quiet")?.enabled,
+    ).toBe(false);
+  });
+
   it("keeps each workspace's fields to itself", async () => {
     await conn.tenant.withWorkspace(B, (tx) =>
       createField(tx, B, brandB, { key: "channel", ...channel }),

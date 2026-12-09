@@ -119,6 +119,12 @@ function checkScope(fields: readonly CustomField[], scope: string): void {
  * brand alone, or the templates and every brand that inherits them.
  */
 async function checkAfterChange(tx: ScopedTx, brandId: string | null): Promise<void> {
+  // One check at a time per workspace. Each statement after the lock sees what the changes that
+  // went first committed, so two changes that are fine alone (removing a field, and adding one
+  // that reads it) can't both pass.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended('custom_dimensions:' || app_workspace_id()::text, 0))`,
+  );
   if (brandId !== null) {
     checkScope(await listBrandFields(tx, brandId), "");
     return;
@@ -327,7 +333,13 @@ export async function makeFieldTemplate(
   const [row] = await tx.select(columns).from(customDimensions).where(eq(customDimensions.id, id));
   if (!row || row.brandId === null) return false;
   const field = parse(row);
-  const definition = { label: field.label, rules: field.rules, fallback: field.fallback };
+  // The template takes the field as it is, on or off, so other brands see what this one did.
+  const definition = {
+    label: field.label,
+    rules: field.rules,
+    fallback: field.fallback,
+    enabled: field.enabled,
+  };
   await tx
     .insert(customDimensions)
     .values({ workspaceId, id: randomUUID(), brandId: null, key: field.key, ...definition })

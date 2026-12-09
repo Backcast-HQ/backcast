@@ -59,10 +59,35 @@ export function patternProblem(pattern: string): string | null {
   if (pattern.length > MAX_PATTERN) return `at most ${MAX_PATTERN} characters`;
   try {
     new RegExp(pattern, "i");
-    return null;
   } catch (e) {
-    return e instanceof Error ? e.message.replace(/^Invalid regular expression: /, "") : "invalid";
+    // "Invalid regular expression: /(/i: Unterminated group" says only "Unterminated group".
+    return e instanceof Error
+      ? e.message.replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/s, "")
+      : "invalid";
   }
+  return slowPattern(pattern);
+}
+
+/**
+ * Patterns that can take exponential time on a long name are refused, since rules run on the
+ * server: a back-reference, or a repeated group that itself repeats something, such as (a+)+.
+ */
+function slowPattern(pattern: string): string | null {
+  if (/\\[1-9]|\\k</.test(pattern)) return "back-references (\\1) aren't supported";
+  // Strip escapes and character classes, whose quantifier characters are literal.
+  const bare = pattern.replace(/\\./g, "x").replace(/\[(?:[^\]\\]|\\.)*\]/g, "x");
+  const open: boolean[] = []; // per open group: whether it holds a quantifier
+  for (let i = 0; i < bare.length; i++) {
+    const c = bare[i];
+    const quantified = /[*+{]/.test(bare[i + 1] ?? "");
+    if (c === "(") open.push(false);
+    else if (c === ")") {
+      const inner = open.pop() ?? false;
+      if (inner && quantified) return "a repeated group can't repeat inside, such as (a+)+";
+      if ((inner || quantified) && open.length > 0) open[open.length - 1] = true;
+    } else if (/[*+{]/.test(c ?? "") && open.length > 0) open[open.length - 1] = true;
+  }
+  return null;
 }
 
 export const FieldCondition = z.discriminatedUnion("op", [

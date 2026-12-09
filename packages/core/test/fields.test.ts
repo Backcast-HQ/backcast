@@ -42,6 +42,23 @@ describe("field schemas", () => {
     expect(patternProblem("(")).toMatch(/group|parenthes/i);
     expect(patternProblem("a".repeat(201))).toBe("at most 200 characters");
     expect(patternProblem("")).toBe("can't be empty");
+    expect(patternProblem("(")).not.toMatch(/^\//);
+  });
+
+  it("refuses patterns that can take exponential time", () => {
+    for (const slow of ["^(a+)+$", "(x*)*y", "((ab)+)+", "(a|b+){2,}", "(.)\\1", "(?<x>a)\\k<x>"]) {
+      expect(patternProblem(slow), slow).not.toBeNull();
+    }
+    for (const fine of [
+      "^br_(search|pmax)_",
+      "(a+)b+",
+      "[(+)]+",
+      "\\(a+\\)+",
+      "(?:brand)?_x+",
+      "a{2}",
+    ]) {
+      expect(patternProblem(fine), fine).toBeNull();
+    }
   });
 
   it("keeps keys lowercase and away from campaign fields' names", () => {
