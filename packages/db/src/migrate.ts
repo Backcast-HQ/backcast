@@ -6,6 +6,12 @@ import type pg from "pg";
 /**
  * Hand-written SQL migrations (ADR 0005). Each lives in migrations/NNNN_name/ with up.sql and
  * down.sql, runs in its own transaction, and is recorded in public.schema_migrations.
+ *
+ * A stable contract: a host workspace runs its own migrations through loadMigrations, migrateUp and
+ * migrateDown, in the same NNNN_name folder format, recorded in the same public.schema_migrations.
+ * Its migrations are numbered from 9000 up, so they sort after the core's and roll back first.
+ * Keep those three functions' signatures, the folder format and the ledger table as they are, and
+ * never number a core migration 9000 or above (test/migration-numbers.test.ts checks).
  */
 // Built from a variable, so bundlers (Next's, for the web app, which imports this package but never
 // migrates) don't try to resolve the folder as a module.
