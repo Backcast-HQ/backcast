@@ -1,0 +1,138 @@
+import type { CredentialStore, StoredCredentials } from "../credentials.ts";
+import type { DateWindow } from "../dates.ts";
+import { assertUsageReport } from "../errors.ts";
+import type { Destination } from "../runner.ts";
+import type { BaseRow, ConnectorContext, UsageReport } from "../types.ts";
+
+/** An in-memory Destination with the warehouse's delete-and-insert semantics. */
+export class MemoryDestination implements Destination {
+  readonly #rows = new Map<string, BaseRow[]>();
+
+  async countRows(connectionId: string, stream: string, window: DateWindow): Promise<number> {
+    return this.rows(connectionId, stream).filter((r) => inWindow(r, window)).length;
+  }
+
+  async replaceWindow(connectionId: string, stream: string, window: DateWindow, rows: BaseRow[]) {
+    const kept = this.rows(connectionId, stream).filter((r) => !inWindow(r, window));
+    this.#rows.set(`${connectionId}\u0000${stream}`, [...kept, ...rows]);
+  }
+
+  async replaceGroups(
+    connectionId: string,
+    stream: string,
+    column: string,
+    groups: readonly string[],
+    rows: BaseRow[],
+  ) {
+    const replaced = new Set(groups);
+    const kept = this.rows(connectionId, stream).filter(
+      (r) => !replaced.has(String((r as unknown as Record<string, unknown>)[column])),
+    );
+    this.#rows.set(`${connectionId}\u0000${stream}`, [...kept, ...rows]);
+  }
+
+  rows(connectionId: string, stream: string): BaseRow[] {
+    return this.#rows.get(`${connectionId}\u0000${stream}`) ?? [];
+  }
+
+  /** Every row, sorted, for comparing two runs. */
+  snapshot(): string {
+    const all = [...this.#rows.entries()].flatMap(([k, rows]) =>
+      rows.map((r) => `${k}\u0000${JSON.stringify(r)}`),
+    );
+    return all.sort().join("\n");
+  }
+}
+
+function inWindow(row: BaseRow, w: DateWindow): boolean {
+  return row.date >= w.from && row.date <= w.to;
+}
+
+export interface Recording {
+  method?: string;
+  url: string;
+  status?: number;
+  headers?: Record<string, string>;
+  body: unknown;
+}
+
+/**
+ * Replays recorded responses by method and exact URL. An unrecorded request fails the test, so a
+ * connector can't quietly call something the recordings don't cover. Strip tokens, account ids
+ * and client names from recordings before committing them.
+ */
+export function recordedHttp(
+  recordings: readonly Recording[],
+): (req: Request) => Promise<Response> {
+  return async (req) => {
+    const hit = recordings.find((r) => (r.method ?? "GET") === req.method && r.url === req.url);
+    if (!hit) throw new Error(`No recording for ${req.method} ${req.url}`);
+    const body = typeof hit.body === "string" ? hit.body : JSON.stringify(hit.body);
+    return new Response(body, { status: hit.status ?? 200, headers: hit.headers ?? {} });
+  };
+}
+
+export interface LogLine {
+  message: string;
+  fields?: Record<string, unknown>;
+}
+
+/** A context for tests, with logs and usage reports captured for assertions. */
+export function testContext<C, K>(opts: {
+  config: C;
+  credentials: K;
+  http: (req: Request) => Promise<Response>;
+  connectionId?: string;
+  loginId?: string;
+  accountTimeZone?: string;
+}): ConnectorContext<C, K> & { logs: LogLine[]; usage: UsageReport[] } {
+  const logs: LogLine[] = [];
+  const usage: UsageReport[] = [];
+  return {
+    connectionId: opts.connectionId ?? "conn_test",
+    loginId: opts.loginId ?? "login_test",
+    config: opts.config,
+    credentials: opts.credentials,
+    accountTimeZone: opts.accountTimeZone ?? "UTC",
+    http: opts.http,
+    reportUsage: (report) => {
+      assertUsageReport(report);
+      usage.push(report);
+    },
+    log: (message, fields) => logs.push(fields ? { message, fields } : { message }),
+    signal: new AbortController().signal,
+    logs,
+    usage,
+  };
+}
+
+/**
+ * A credential store for tests, with a real lock: concurrent `withLock` calls on one login
+ * run one after another, as the core's advisory lock makes them.
+ */
+export class MemoryCredentialStore<K> implements CredentialStore<K> {
+  readonly saves: StoredCredentials<K>[] = [];
+  /** The id each `withLock` call was keyed by: the login's, never the connection's. */
+  readonly lockedIds: string[] = [];
+  private tail: Promise<unknown> = Promise.resolve();
+
+  constructor(public stored: StoredCredentials<K>) {}
+
+  withLock<T>(
+    loginId: string,
+    fn: (
+      stored: StoredCredentials<K>,
+      save: (next: StoredCredentials<K>) => Promise<void>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    this.lockedIds.push(loginId);
+    const run = this.tail.then(() =>
+      fn(this.stored, async (next) => {
+        this.stored = next;
+        this.saves.push(next);
+      }),
+    );
+    this.tail = run.catch(() => undefined);
+    return run;
+  }
+}

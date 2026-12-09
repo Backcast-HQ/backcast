@@ -1,0 +1,48 @@
+import type { QueryWarning } from "@backcast/core";
+
+/**
+ * The query's warnings as plain sentences, one per cause: metrics that read the same missing
+ * input share a sentence. `label` names a metric or input for people.
+ */
+export function warningNotices(
+  warnings: readonly QueryWarning[],
+  label: (key: string) => string,
+  clientZone: string,
+): string[] {
+  const unbound = new Map<string, string[]>(); // input -> metrics
+  const notices: string[] = [];
+  const seen = new Set<string>();
+  const add = (text: string) => {
+    if (!seen.has(text)) notices.push(text);
+    seen.add(text);
+  };
+  for (const w of warnings) {
+    switch (w.code) {
+      case "unbound_metric": {
+        const metrics = unbound.get(w.input) ?? [];
+        if (!metrics.includes(w.metric)) metrics.push(w.metric);
+        unbound.set(w.input, metrics);
+        break;
+      }
+      case "missing_fx_rate":
+        add(
+          `Amounts in ${w.currency} have no exchange rate for some days, from ${w.date}, so totals that include them show no value.`,
+        );
+        break;
+      case "time_zone_mismatch":
+        add(
+          `A connection reports its days in ${w.time_zone.replaceAll("_", " ")}, not ${clientZone.replaceAll("_", " ")}, so its days may be a few hours off.`,
+        );
+        break;
+    }
+  }
+  for (const [input, metrics] of unbound) {
+    const names = metrics.map(label);
+    const list =
+      names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}` : names[0];
+    add(
+      `${label(input)} can't be read from the warehouse yet, so ${list} ${names.length > 1 ? "show" : "shows"} no value.`,
+    );
+  }
+  return notices;
+}

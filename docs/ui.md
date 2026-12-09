@@ -1,0 +1,235 @@
+# Web UI
+
+The app in `apps/web` is Next.js with Tailwind 4 and shadcn/ui-style components in `packages/ui`,
+styled to the Contour kit (the Backcast brand canvas).
+
+## Tokens
+
+`packages/ui/src/styles.css` holds the kit's tokens as CSS variables, light by default and dark
+under the `dark` class on `<html>`, and maps them to Tailwind names: `bg-surface`, `bg-sunken`,
+`border-border`, `text-muted`, `bg-action`, `text-target-text`, `bg-warning-bg` and so on. Use
+those names, never raw hex, so dark mode follows.
+
+- Fonts: Schibsted Grotesk for headings (`font-display`), Inter for UI and body, IBM Plex Mono for
+  numbers and code (`tabular`, `label-mono`). They're bundled from npm (`@fontsource`); the app
+  makes no requests to font services.
+- Spruce (`action`, `nav-active`, `chart-line`) does the work. Alpenglow (`target`,
+  `target-text`) is only for targets and progress: never buttons, links or errors.
+- Status colors always come with a word or an icon. `Badge` needs its label for that reason.
+- Charts read `--chart-line`, `--chart-area`, `--chart-grid` and `--viz-1` to `--viz-6`.
+
+## Theme
+
+People pick light or dark with the toggle at the foot of the menu; with no choice, the system
+setting decides. The choice is kept in `localStorage`, and a small inline script in the root
+layout applies it before the first paint.
+
+## Layout
+
+Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a
+modal panel; from 1024 px the same menu is a sidebar.
+
+## Signing in
+
+Email and password, on Better Auth (ADR 0007). The first person to sign up sets up the install;
+after that, sign-up is by invitation and the page says so. Sign-ups run one at a time, under a
+Postgres advisory lock shared by every web process, so two people signing up at the same moment
+can't both become the first. The lock is held on `DATABASE_SYSTEM_URL`, so that must reach
+Postgres directly or through a session-mode pooler, never a transaction-mode one. The forms are server actions, so they
+work without JavaScript.
+
+Every page under `app/(app)` is signed-in only. `proxy.ts` sends anyone without a session cookie
+to `/sign-in?next=<the page>`, and they return there after signing in (only paths on this site are
+followed). That check is optimistic: pages and server actions call `requireUser()` from
+`lib/session.ts`, which reads the session itself.
+
+Failed sign-ins are limited to 10 per account in 15 minutes, counted per visitor address when
+there is one, so a stranger's guesses can't lock the owner out. Each address gets 50 sign-in and
+sign-up attempts in 15 minutes. The address comes from `X-Forwarded-For` only when
+`BACKCAST_TRUSTED_PROXY_HOPS` says how many proxies to trust (1 in the Compose stack, for Caddy);
+otherwise the header is ignored, since anyone reaching the app directly could write it.
+
+The forms are the only way to sign in or sign up with a password. Better Auth's own HTTP routes for
+that, `POST /api/auth/sign-in/email` and `/api/auth/sign-up/email`, answer 404: with IP tracking
+off, its rate limiter can't tell callers apart, so they would take unlimited guesses. So do
+`/api/auth/verify-password` and `/api/auth/change-password`, which would let anyone holding a
+session cookie guess its owner's password. The rest of `/api/auth`, such as the session and
+sign-out, is unchanged.
+
+For `pnpm dev`, copy `apps/web/.env.example` to `apps/web/.env.local` and fill it in.
+
+## Workspaces and clients
+
+`/` lists the workspaces the signed-in person belongs to, and opens the only one directly.
+`/w/<slug>` lists that workspace's clients. Pages read tenant data with `requireWorkspace(slug)` and
+`inWorkspace(ctx, fn)` from `lib/workspace.ts`: the first finds the workspace among the person's
+memberships, the second runs `fn` through `withMember` from `@backcast/db`, which checks membership
+again inside the same transaction before anything is read. A workspace someone doesn't belong to
+is a 404, the same as one that doesn't exist.
+
+With `BACKCAST_DEMO=on`, someone with no workspaces sees "Open the demo workspace", which adds them
+to it as a member. Its data is invented, so anyone signed in may look.
+
+**Creating a workspace.** Anyone signed in can create one at `/workspaces/new`, linked from the
+workspace list and its empty state. It takes a name and an address (the slug in `/w/<slug>`:
+lowercase letters, numbers and inner hyphens, up to 63), made from the name when left blank.
+Addresses are unique across the install, and a taken one says so. The creator becomes the owner:
+`createWorkspace` in `@backcast/db` inserts the workspace and the owner's membership in one
+transaction.
+
+**Adding a client.** Owners and admins add clients at `/w/<slug>/clients/new`, linked from the
+client list; members, as in the demo, see no link, and the page tells them it isn't theirs to do.
+A client has a name, a reporting time zone and a reporting currency.
+
+- **Time zone.** Chosen from the IANA list, starting at the browser's own zone. It is the
+  workspace's setting for that client: every report counts days in it, and connectors never set
+  or change it. ICU's old aliases (`Asia/Calcutta`) are offered by their current names
+  (`Asia/Kolkata`), which the database's check accepts.
+- **Currency.** An ISO 4217 code. Amounts in other currencies are converted to it at each day's
+  rate.
+
+`createClient` in `@backcast/db` runs inside `inWorkspace`, so the role check and the insert share a
+transaction, and RLS refuses a client for any workspace but the one the transaction is in. Screens:
+`docs/screenshots/workspace-new-*`, `clients-empty-*` and `client-new-*`.
+
+## Client Overview
+
+`/w/<slug>/c/<client id>` is one client's Overview. It shows eight tiles: revenue, orders, average order value, sessions, spend, ROAS, cost per order and click-through rate. Below them is a chart of one metric. Selecting a tile charts that metric.
+
+- **Dates.** Every range ends by yesterday in the client's reporting time zone, so it covers complete days only. The default is last month, because agencies report by the month.
+- **Comparison.** The previous period or the same days last year, row for row, as the query API returns them. Each change shows an arrow and a word ("better", "worse"), judged by the metric's direction in the catalog, so color is never the only signal. A neutral metric (spend) says "up" or "down" in plain text instead, since more spend isn't good or bad news by itself.
+- **Honest gaps.** A metric with no source in the warehouse yet shows "No source yet". A metric with no rows shows "No data", never zero. The query's warnings appear above the tiles in plain words. The page states the currency, time zone and last complete day.
+- **Charts.** `LineChart` in `@backcast/ui` loads only the ECharts parts it uses, renders SVG, and takes its colors from the CSS variables, so dark mode follows. Every chart has a table of the same numbers under "Show as a table".
+
+The page reads through `runQuery` from `@backcast/semantic`, in process, inside `inWorkspace`. It never calls the HTTP API. Numbers are formatted by `formatValue` in `@backcast/ui`, in the reader's language (from `Accept-Language`) and the client's currency.
+
+## Client tabs
+
+Every page of one client opens with its tabs (Overview, Efforts, Connections), from the layout at
+`app/(app)/w/[slug]/c/[clientId]/layout.tsx`. Each page still checks the client itself.
+
+## Efforts
+
+`/w/<slug>/c/<client id>/efforts` lists the client's efforts (ADR 0011): every campaign and flow
+discovery found, and any made by hand. With no filter in the URL it shows the efforts not in an
+engagement when there are any, and all of them otherwise. Filters (engagement or none, channel,
+status, running between two days) are a GET form, so a view is a URL. It shows the first 500. Effort names are platform data and are rendered as text only.
+
+Owners and admins tick efforts to assign them to an engagement (or none), archive or restore them,
+and open **Edit name and dates** on one. The tick boxes join the bulk form through its `form`
+attribute, so each row's edit form isn't nested in it. Members see the list only. Every goals
+server action goes through `changeGoals` in `lib/goal-change.ts`: it checks the role and the
+client in the same transaction as the change, and turns the goals helpers' `GoalRuleError` into
+the form's error after the transaction has rolled back. A refused edit gives back what was typed.
+
+The e2e spec works on fixture efforts and engagements of its own, one set per Playwright project
+(`e2e/goal-fixtures.ts`). The efforts are made by hand and rest archived, so the default views and
+their screenshots never show them.
+
+## Connections
+
+`/w/<slug>/c/<client id>/connections`, linked from the client tabs, lists the client's connections:
+the platform, the account's name and id, its time zone and currency, and each stream's state, last
+clean sync and the day it's complete through. A connection with no working login says "Needs a
+login", since nothing syncs without one (ADR 0010). Account names come from the platforms and are
+rendered as text only.
+
+Two switches per connection (ADR 0004): **Load new data** (`enabled`) pauses or resumes syncing,
+and **Use in reports** (`in_reports`) leaves its data out of queries without touching what's
+loaded. They're plain form buttons with `role="switch"`, so they work without JavaScript. Owners
+and admins can change them; members see "On" or "Off". The server action checks the role itself on
+every call.
+
+**Sync now** (owners and admins) is offered where the worker would sync the connection: a
+platform it runs, loading data, and a working login that isn't backing off after a failure
+(`syncBlocked`, from `listClientConnections`' `logins.ready`). It queues the connection's
+`sync.connection` job through `queueSync` in `@backcast/db`, the helper the dispatcher uses too: the
+same singleton key and workspace group, so it never piles up or runs twice at once. The web app
+holds a small pg-boss client for sending only (`lib/jobs.ts`, kept on `globalThis`), and creates
+the queue with the worker's options (`createSyncQueue`) so a sync can wait for a worker that hasn't
+started yet. A failure to queue is logged and said plainly.
+
+**Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its
+credentials into a form written to match its connector's `credentialsSchema` (`lib/connectors.ts`).
+The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google
+refresh token for an access token, gets the login's identity (`identityKey`, or a keyed fingerprint
+from `Vault.fingerprint` for keys that name no one), lists accounts, and only then saves the login,
+sealed (ADR 0010). The picker at `connections/new/<login id>` lists the accounts again from the
+stored credentials; connecting one runs `describeAccount` and `check`, then saves the connection and
+links the login. Secret fields are password inputs that are never filled back in; platform errors
+are logged and worded for people, never shown raw. The master key is read on first save, so a
+server without `BACKCAST_MASTER_KEY` says so then.
+
+When the operator has set a platform's app (`BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`,
+`BACKCAST_META_APP_ID` and `_SECRET`, `BACKCAST_SHOPIFY_CLIENT_ID` and `_SECRET`; Google Ads also needs
+`BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`), the form offers **Sign in with** that platform first
+(`lib/oauth.ts`). `GET /api/connect/start/<provider>` checks the role, signs a `state` (HMAC under a
+key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace and client with a ten
+minute expiry and a nonce, sets the nonce in an HttpOnly cookie scoped to the callbacks, and sends
+the person to the platform with the narrowest scopes it offers (read-only, except Google Ads'
+`adwords`, as Ads has no read-only scope). `GET /api/connect/callback/<google|meta|shopify>`
+needs that same session and cookie, uses the nonce once, checks Shopify's HMAC, trades the code,
+and hands the credentials to the same `addLogin` as a paste; then the account picker. Failures come
+back as a fixed word in `?oauth=`, never platform text.
+
+The e2e spec makes the e2e user an admin of the demo workspace and adds two CSV fixture connections
+to change (`e2e/fixtures.ts`; CSV feeds no metric, so the Overview specs never see them), so it
+needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
+
+## API keys
+
+`/w/<slug>/settings/api-keys`, under "API keys" in the workspace's menu, lists the workspace's query
+API keys: name, what it can read ("All clients" or the client's name), which targets it sees
+("Shared with the client" or "Internal too"), when it was made, last used and revoked. Owners and
+admins make and revoke keys; members see the list read-only. The server actions check the role on
+every call, and validate their input with the Zod schemas in `lib/api-key-forms.ts`.
+
+- A key for all clients offers target visibility, client-facing by default. Picking "Internal too"
+  shows a warning that the key returns internal targets and must never feed anything a client
+  sees (ADR 0011). A key for one client offers no choice; the action refuses internal for one.
+- The new key's token comes back only in the create action's answer. The form shows it once with
+  a copy button and says it won't be shown again; it's never logged, and the page never renders it
+  from the database, which keeps only a hash.
+- Revoking opens a confirmation inside the key's card (a `<details>`, so it works without
+  JavaScript) before the key stops.
+
+With two menu items where one's path is under the other's, the menu lights only the more specific
+one (`activeHref` in `lib/nav.ts`).
+
+## Browser checks
+
+`pnpm --filter @backcast/web e2e` runs the Playwright specs in `apps/web/e2e`: axe (WCAG 2.1 A and
+AA) on each page at 375 px and 1280 px, light and dark. It uses the installed Google Chrome
+(`E2E_CHANNEL` to change it) and starts `next dev` unless `E2E_BASE_URL` points at a running app.
+Set `SCREENSHOT_DIR` to an absolute path to save full-page screenshots for the PR.
+`docs/screenshots` holds the current set of every screen, named by screen, theme (where both are
+shot) and width. To refresh it, empty the folder, make a fresh e2e database (below), and from the
+repo root run `SCREENSHOT_DIR=$PWD/docs/screenshots pnpm --filter @backcast/web e2e`: some screens,
+such as the empty workspace list, only appear on a fresh database.
+
+The app under test needs a database of its own, migrated and with the demo loaded: the setup step
+signs up a test account as the first user (or signs it in on later runs), and the specs expect
+sign-up to be closed after that. To make one:
+
+```
+createdb -h localhost -U backcast backcast_e2e
+DATABASE_ADMIN_URL=postgres://backcast:…@localhost:5432/backcast_e2e \
+  BACKCAST_APP_DB_PASSWORD=<app password> BACKCAST_SYSTEM_DB_PASSWORD=<system password> \
+  pnpm --filter @backcast/db migrate up
+DATABASE_URL=postgres://backcast_app:<app password>@localhost:5432/backcast_e2e \
+  pnpm --filter @backcast/demo load
+```
+
+Then point `DATABASE_URL` and `DATABASE_SYSTEM_URL` in `apps/web/.env.local` at it. Role passwords
+are cluster-wide: on a server shared with other databases, use the passwords its roles already have.
+
+The specs read the demo year, which ends on 2026-11-30, so the app's "today" is pinned to
+2026-12-15 while they run: `BACKCAST_E2E_NOW`, read by `lib/clock.ts` and ignored by production
+builds. Playwright sets it on the server it starts. If you point `E2E_BASE_URL` at your own server,
+start that with `BACKCAST_E2E_NOW=2026-12-15T17:00:00Z`.
+
+CI runs the same steps in the "Browser checks (Playwright)" job, against a Postgres service with
+test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
+(`E2E_CHANNEL=chromium`). When a test fails, the job uploads its traces and screenshots as the
+`playwright-results` artifact; open a trace with `pnpm --filter @backcast/web exec playwright
+show-trace <file>`.

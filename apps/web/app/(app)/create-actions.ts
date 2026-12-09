@@ -1,0 +1,74 @@
+"use server";
+
+import { createClient, createWorkspace, postgresError, SlugTakenError } from "@backcast/db";
+import { redirect } from "next/navigation";
+import { getDb } from "../../lib/db.ts";
+import { requireUser } from "../../lib/session.ts";
+import { canAddClients, parseNewClient, parseNewWorkspace } from "../../lib/tenancy-forms.ts";
+import { inWorkspace, requireWorkspace } from "../../lib/workspace.ts";
+
+export interface CreateFormState {
+  error?: string;
+  /** The field the error is about, if one is. */
+  field?: string;
+  /** Echoed back so a failed attempt doesn't clear what was typed. */
+  values?: Record<string, string>;
+}
+
+const text = (form: FormData, key: string) => {
+  const value = form.get(key);
+  return typeof value === "string" ? value : "";
+};
+
+/** Creates a workspace with the signed-in person as its owner, and opens it. */
+export async function createWorkspaceAction(
+  _prev: CreateFormState,
+  form: FormData,
+): Promise<CreateFormState> {
+  const user = await requireUser("/workspaces/new");
+  const values = { name: text(form, "name"), slug: text(form, "slug") };
+  const parsed = parseNewWorkspace(values);
+  if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
+  try {
+    await createWorkspace(getDb().tenant, user.id, parsed.data);
+  } catch (error) {
+    if (!(error instanceof SlugTakenError)) throw error;
+    return { error: "That address is taken. Try another.", field: "slug", values };
+  }
+  redirect(`/w/${parsed.data.slug}`);
+}
+
+/**
+ * Adds a client to the workspace at `slug` and opens its Overview. Only owners and admins may:
+ * the role is checked inside the same transaction as the insert.
+ */
+export async function addClientAction(
+  slug: string,
+  _prev: CreateFormState,
+  form: FormData,
+): Promise<CreateFormState> {
+  const ctx = await requireWorkspace(slug);
+  const values = {
+    name: text(form, "name"),
+    timeZone: text(form, "timeZone"),
+    currency: text(form, "currency"),
+  };
+  const parsed = parseNewClient(values);
+  if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
+  let clientId: string | null;
+  try {
+    clientId = await inWorkspace(ctx, async (tx, role) =>
+      canAddClients(role) ? (await createClient(tx, ctx.workspace.id, parsed.data)).id : null,
+    );
+  } catch (error) {
+    // The database knows fewer zones than the browser's list, or a different spelling.
+    const pg = postgresError(error);
+    if (pg?.code !== "23514") throw error;
+    const field = pg.message.includes("time_zone") ? "timeZone" : "currency";
+    return { error: "Choose another from the list.", field, values };
+  }
+  if (!clientId) {
+    return { error: "Only the workspace's owners and admins can add clients.", values };
+  }
+  redirect(`/w/${ctx.workspace.slug}/c/${clientId}`);
+}

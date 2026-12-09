@@ -1,0 +1,25 @@
+{
+  "name": "@backcast/semantic",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Semantic layer: the metric catalog and query planning",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/core": "workspace:*",
+    "@backcast/db": "workspace:*",
+    "@backcast/warehouse": "workspace:*",
+    "decimal.js": "^10.6.0",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1",
+    "@types/pg": "^8.23.1"
+  }
+}

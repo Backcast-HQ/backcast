@@ -1,0 +1,253 @@
+import {
+  ContractViolationError,
+  isTimeZone,
+  PermanentError,
+  TransientError,
+} from "@backcast/connectors-sdk";
+import { postgresError, rawRecords, type Connection, type ScopedTx } from "@backcast/db";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
+import type { z } from "zod";
+import { classifyLoadError, OUT_OF_RANGE } from "./errors.ts";
+import type { MapContext } from "./wh.ts";
+
+/**
+ * A wh fact table restated by group rather than by window (Shopify's sales lines and orders):
+ * partitioned by month on `report_date`, the day in the client's reporting zone, and replaced a
+ * whole group (an order) at a time on every day it touches.
+ */
+export type WhGroupTable = PgTable & {
+  workspaceId: PgColumn;
+  connectionId: PgColumn;
+  reportDate: PgColumn;
+};
+
+/** A group mapping also knows the client's reporting zone, which its rows' report dates use. */
+export interface GroupMapContext extends MapContext {
+  reportTz: string;
+}
+
+/**
+ * How one group-restated stream's raw rows become wh rows. `group` is the table's column holding
+ * the stream's `restateBy` value; a load deletes the groups it replaces by that column.
+ */
+export interface WhGroupMapping<Payload = unknown, Table extends WhGroupTable = WhGroupTable> {
+  provider: string;
+  stream: string;
+  table: Table;
+  group: PgColumn;
+  payload: z.ZodType<Payload>;
+  map: (row: Payload, ctx: GroupMapContext) => Table["$inferInsert"][];
+}
+
+export function defineWhGroupMapping<Payload, Table extends WhGroupTable>(
+  mapping: WhGroupMapping<Payload, Table>,
+): WhGroupMapping<Payload, Table> {
+  return mapping;
+}
+
+export interface LoadWhGroupsOptions<Payload, Table extends WhGroupTable> {
+  db: Connection;
+  workspaceId: string;
+  connectionId: string;
+  stream: string;
+  /** The groups to replace: the `restateBy` values a sync just landed, or every group to rebuild. */
+  groups: readonly string[];
+  runId: string;
+  sourceTz: string;
+  reportTz: string;
+  mapping: WhGroupMapping<Payload, Table>;
+}
+
+// Groups per statement: keeps parameter lists well inside Postgres's limit.
+const GROUP_BATCH = 1000;
+const INSERT_BATCH = 500;
+
+/**
+ * Rebuilds whole groups of a wh table from raw: for each group, read every raw row the stream holds
+ * for it, map, then delete the group's wh rows on every date and insert, in one transaction. A
+ * return dated today replaces an order's lines from months ago, and a change of reporting zone is
+ * a reload of every group. Returns how many wh rows the groups now hold.
+ */
+export async function loadWhGroups<Payload, Table extends WhGroupTable>(
+  opts: LoadWhGroupsOptions<Payload, Table>,
+): Promise<number> {
+  const { mapping } = opts;
+  if (mapping.stream !== opts.stream) {
+    throw new PermanentError(
+      `the ${mapping.provider} mapping is for ${mapping.stream}, not ${opts.stream}`,
+    );
+  }
+  for (const [which, zone] of [
+    ["source", opts.sourceTz],
+    ["reporting", opts.reportTz],
+  ] as const) {
+    if (!isTimeZone(zone))
+      throw new PermanentError(`${opts.stream}: ${which} zone ${zone} is not a time zone`);
+  }
+  const groups = [...new Set(opts.groups)];
+  if (groups.length === 0) return 0;
+  const { schema, name } = getTableConfig(mapping.table);
+  const qualified = `${schema ?? "public"}.${name}`;
+  const groupColumn = mapping.group.name;
+  const groupProperty = groupKey(mapping);
+  const ctx: GroupMapContext = {
+    workspaceId: opts.workspaceId,
+    connectionId: opts.connectionId,
+    runId: opts.runId,
+    sourceTz: opts.sourceTz,
+    reportTz: opts.reportTz,
+  };
+
+  /** Reads and maps one batch of groups, checking every row the mapping returns. */
+  const mapBatch = async (tx: ScopedTx, batch: string[]) => {
+    const wanted = new Set(batch);
+    const raws = await readGroups(tx, opts, batch);
+    return raws.flatMap((raw) => {
+      const parsed = mapping.payload.safeParse(raw.payload);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const where = issue?.path.length ? issue.path.join(".") : "the row";
+        throw new ContractViolationError(
+          `${opts.stream} rows on ${raw.date} don't match the ${mapping.provider} mapping: ${where} is ${issue?.code ?? "invalid"}`,
+          { cause: parsed.error },
+        );
+      }
+      let rows: Table["$inferInsert"][];
+      try {
+        rows = mapping.map(parsed.data, ctx);
+      } catch (e) {
+        throw new ContractViolationError(
+          `the ${mapping.provider} ${opts.stream} mapping failed on a row dated ${raw.date}: ${(e as Error).message}`,
+          { cause: e },
+        );
+      }
+      for (const row of rows) {
+        const r = row as Record<string, unknown>;
+        if (r.workspaceId !== ctx.workspaceId || r.connectionId !== ctx.connectionId) {
+          throw new ContractViolationError(
+            `the ${mapping.provider} ${opts.stream} mapping returned a row for another workspace or connection`,
+          );
+        }
+        if (!wanted.has(String(r[groupProperty]))) {
+          throw new ContractViolationError(
+            `the ${mapping.provider} ${opts.stream} mapping returned a row outside the ${groupColumn} groups being loaded`,
+          );
+        }
+        if (typeof r.reportDate !== "string") {
+          throw new ContractViolationError(
+            `the ${mapping.provider} ${opts.stream} mapping returned a row with no report date`,
+          );
+        }
+      }
+      return rows;
+    });
+  };
+  const reportDates = (rows: readonly Table["$inferInsert"][]) =>
+    rows.map((r) => (r as Record<string, unknown>).reportDate as string);
+
+  // First pass: map the groups to learn exactly which report dates they land on (two zones can be
+  // over a day apart), then create those months' partitions in a short transaction of their own.
+  let from: string | undefined;
+  let to: string | undefined;
+  await opts.db.tenant.withWorkspace(opts.workspaceId, async (tx) => {
+    for (const batch of batches(groups)) {
+      for (const d of reportDates(await mapBatch(tx, batch))) {
+        if (from === undefined || d < from) from = d;
+        if (to === undefined || d > to) to = d;
+      }
+    }
+  });
+  if (from === undefined || to === undefined) {
+    // No raw rows for these groups: the load below only deletes.
+  } else {
+    try {
+      await opts.db.tenant.withWorkspace(opts.workspaceId, (tx) =>
+        tx.execute(
+          sql`select ensure_month_partitions(${qualified}::regclass, ${from}::date, ${to}::date)`,
+        ),
+      );
+    } catch (e) {
+      if (postgresError(e)?.code === OUT_OF_RANGE) {
+        throw new ContractViolationError(
+          `${opts.stream}: rows dated ${from} to ${to} are outside what the warehouse holds`,
+          { cause: e },
+        );
+      }
+      throw e;
+    }
+  }
+  const covered = (d: string) =>
+    from !== undefined &&
+    to !== undefined &&
+    d.slice(0, 7) >= from.slice(0, 7) &&
+    d.slice(0, 7) <= to.slice(0, 7);
+
+  try {
+    return await opts.db.tenant.withWorkspace(opts.workspaceId, async (tx) => {
+      // Group loads and window loads of one connection into one table take turns.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`wh:${opts.connectionId}:${qualified}`}, 0))`,
+      );
+      let loaded = 0;
+      for (const batch of batches(groups)) {
+        await tx
+          .delete(mapping.table)
+          .where(
+            and(eq(mapping.table.connectionId, opts.connectionId), inArray(mapping.group, batch)),
+          );
+        const values = await mapBatch(tx, batch);
+        const outside = reportDates(values).find((d) => !covered(d));
+        if (outside !== undefined) {
+          // Raw changed between the passes (a sync landed a newer line): try again.
+          throw new TransientError(
+            `${opts.stream}: raw changed during the load (a row now lands on ${outside}); retry`,
+          );
+        }
+        for (let i = 0; i < values.length; i += INSERT_BATCH) {
+          await tx.insert(mapping.table).values(values.slice(i, i + INSERT_BATCH));
+        }
+        loaded += values.length;
+      }
+      return loaded;
+    });
+  } catch (e) {
+    throw classifyLoadError(e, {
+      stream: opts.stream,
+      connectionId: opts.connectionId,
+      table: qualified,
+    });
+  }
+}
+
+/** The Drizzle property name of the mapping's group column, to read it from a mapped row. */
+function groupKey(mapping: { table: PgTable; group: PgColumn }): string {
+  const found = Object.entries(mapping.table).find(([, value]) => value === mapping.group);
+  if (!found)
+    throw new PermanentError(`${mapping.group.name} is not a column of the mapping's table`);
+  return found[0];
+}
+
+function batches(groups: readonly string[]): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < groups.length; i += GROUP_BATCH) out.push(groups.slice(i, i + GROUP_BATCH));
+  return out;
+}
+
+function readGroups(
+  tx: ScopedTx,
+  opts: { connectionId: string; stream: string },
+  groups: string[],
+) {
+  return tx
+    .select({ date: rawRecords.date, payload: rawRecords.payload })
+    .from(rawRecords)
+    .where(
+      and(
+        eq(rawRecords.connectionId, opts.connectionId),
+        eq(rawRecords.stream, opts.stream),
+        inArray(rawRecords.groupKey, groups),
+      ),
+    )
+    .orderBy(asc(rawRecords.date), asc(rawRecords.rowKey));
+}

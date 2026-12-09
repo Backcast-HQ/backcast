@@ -1,0 +1,22 @@
+---
+title: Report errors
+description: Send server errors to your own Sentry or a Sentry-compatible service.
+---
+
+Self-hosted Backcast sends nothing to us. To see server errors, point it at your own
+[Sentry](https://sentry.io) project or a compatible service such as
+[GlitchTip](https://glitchtip.com).
+
+Add the project's DSN to `docker/.env` and restart:
+
+```sh
+SENTRY_DSN=https://examplePublicKey@o0.ingest.example.com/0
+SENTRY_ENVIRONMENT=production
+```
+
+```sh
+docker compose -f docker/compose.yml up -d
+```
+
+Before an event leaves your server, Backcast removes credentials, tokens, passwords in URLs and
+personal data from it. Leave `SENTRY_DSN` empty to turn reporting off.

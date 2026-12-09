@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { formatChange, formatValue, relativeChange } from "../src/format.ts";
+
+const en = { currency: "USD", locale: "en-US" };
+
+describe("formatValue", () => {
+  it("formats each catalog unit", () => {
+    expect(formatValue("14075.39", { ...en, unit: "currency" })).toBe("$14,075");
+    expect(formatValue("17.55036159", { ...en, unit: "currency" })).toBe("$17.55");
+    expect(formatValue("23145", { ...en, unit: "count" })).toBe("23,145");
+    expect(formatValue("1.476389", { ...en, unit: "percent" })).toBe("1.48%");
+    expect(formatValue("3.2", { ...en, unit: "ratio" })).toBe("3.20×");
+  });
+
+  it("uses the currency and locale it's given", () => {
+    expect(formatValue("1234.5", { unit: "currency", currency: "EUR", locale: "de-DE" })).toBe(
+      "1.235\u00a0€",
+    );
+  });
+
+  it("keeps axis labels in one compact form", () => {
+    const axis = { ...en, unit: "currency" as const, compact: true };
+    expect(["0", "500", "1000", "1500"].map((v) => formatValue(v, axis))).toEqual([
+      "$0",
+      "$500",
+      "$1K",
+      "$1.5K",
+    ]);
+    expect(formatValue("23145", { ...en, unit: "count", compact: true })).toBe("23.1K");
+    expect(formatValue("1.5", { ...en, unit: "percent", compact: true })).toBe("1.50%");
+  });
+
+  it("gives null for no data, never zero", () => {
+    expect(formatValue(null, { ...en, unit: "count" })).toBeNull();
+    expect(formatValue("not a number", { ...en, unit: "count" })).toBeNull();
+    expect(formatValue("0", { ...en, unit: "count" })).toBe("0");
+  });
+});
+
+describe("relativeChange", () => {
+  it("is the change over the previous value", () => {
+    expect(relativeChange("110", "100")).toBeCloseTo(0.1);
+    expect(relativeChange("90", "100")).toBeCloseTo(-0.1);
+    expect(relativeChange("-5", "-10")).toBeCloseTo(0.5);
+  });
+
+  it("is null without both values, or from zero", () => {
+    expect(relativeChange(null, "100")).toBeNull();
+    expect(relativeChange("100", null)).toBeNull();
+    expect(relativeChange("100", "0")).toBeNull();
+  });
+});
+
+describe("formatChange", () => {
+  it("shows the size of a change, one decimal below 10%", () => {
+    expect(formatChange(0.0123, "en-US")).toBe("1.2%");
+    expect(formatChange(-0.0123, "en-US")).toBe("1.2%");
+    expect(formatChange(0.256, "en-US")).toBe("26%");
+  });
+});

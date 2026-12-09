@@ -1,0 +1,203 @@
+// Logins and their links to connections (ADR 0010), through the RLS-scoped transaction. Run each
+// inside withWorkspace. The worker reads a connection's logins in priority order and records how
+// each login and link fared; adding and linking logins is what the UI will call.
+import { and, asc, eq, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { connectionLogins, logins } from "./schema/connections.ts";
+import {
+  lockLoginCredentials,
+  putCredentials,
+  type StoredLoginCredentials,
+} from "./secrets/credentials.ts";
+import type { Vault } from "./secrets/vault.ts";
+import type { ScopedTx } from "./tenant.ts";
+
+export interface NewLogin {
+  provider: string;
+  label: string;
+  /** From the connector's identityKey, or a keyed fingerprint where the credentials name no one. */
+  identityKey: string;
+  stored: StoredLoginCredentials;
+}
+
+/**
+ * Adds a login, or updates the one with the same identity: its label, credentials and status, so
+ * reconnecting a dead login revives it for every connection it serves. Returns the login's id.
+ */
+export async function saveLogin(
+  tx: ScopedTx,
+  vault: Vault,
+  workspaceId: string,
+  login: NewLogin,
+): Promise<string> {
+  const [row] = await tx
+    .insert(logins)
+    .values({
+      workspaceId,
+      id: randomUUID(),
+      provider: login.provider,
+      label: login.label,
+      identityKey: login.identityKey,
+    })
+    .onConflictDoUpdate({
+      target: [logins.workspaceId, logins.provider, logins.identityKey],
+      set: { label: login.label, status: "ok", updatedAt: new Date() },
+    })
+    .returning({ id: logins.id });
+  if (!row) throw new Error("saveLogin: the login wasn't written");
+  // Re-adding a login replaces credentials a sync may be refreshing: wait for it, under its lock.
+  await lockLoginCredentials(tx, workspaceId, row.id);
+  await putCredentials(tx, vault, workspaceId, row.id, login.stored);
+  return row.id;
+}
+
+/**
+ * Links a login to a connection of its provider, tried after the connection's other logins.
+ * Linking it again changes nothing. A login of another provider or workspace links nothing.
+ * Returns whether a link was made.
+ */
+export async function linkLogin(
+  tx: ScopedTx,
+  workspaceId: string,
+  connectionId: string,
+  loginId: string,
+): Promise<boolean> {
+  // The priority constraint is deferrable, so it can't be the ON CONFLICT target: the next free
+  // priority is taken instead, with the connection locked so two links made at once queue rather
+  // than pick the same one.
+  await tx.execute(sql`
+    select 1 from connections where workspace_id = ${workspaceId} and id = ${connectionId}
+    for update`);
+  const result = await tx.execute(sql`
+    insert into connection_logins (workspace_id, connection_id, login_id, provider, priority)
+    select l.workspace_id, c.id, l.id, l.provider, coalesce((
+      select max(cl.priority) + 1 from connection_logins cl
+      where cl.workspace_id = ${workspaceId} and cl.connection_id = ${connectionId}
+    ), 0)
+    from logins l
+    join connections c
+      on c.workspace_id = l.workspace_id and c.provider = l.provider and c.id = ${connectionId}
+    where l.workspace_id = ${workspaceId} and l.id = ${loginId}
+    on conflict (workspace_id, connection_id, login_id) do nothing`);
+  return (result.rowCount ?? 0) > 0;
+}
+
+export interface LinkedLogin {
+  loginId: string;
+  status: (typeof logins.$inferSelect)["status"];
+  failures: number;
+  /** ISO instant the link may be tried again, or null. */
+  notBefore: string | null;
+}
+
+export interface LoginSummary {
+  id: string;
+  provider: string;
+  label: string;
+  status: (typeof logins.$inferSelect)["status"];
+}
+
+/** One of the workspace's logins, without its credentials, or null if it has none by that id. */
+export async function getLogin(tx: ScopedTx, loginId: string): Promise<LoginSummary | null> {
+  const [row] = await tx
+    .select({
+      id: logins.id,
+      provider: logins.provider,
+      label: logins.label,
+      status: logins.status,
+    })
+    .from(logins)
+    .where(eq(logins.id, loginId));
+  return row ?? null;
+}
+
+/** The logins linked to a connection, in the order a sync tries them. */
+export async function linkedLogins(
+  tx: ScopedTx,
+  workspaceId: string,
+  connectionId: string,
+): Promise<LinkedLogin[]> {
+  const rows = await tx
+    .select({
+      loginId: connectionLogins.loginId,
+      status: logins.status,
+      failures: connectionLogins.failures,
+      notBefore: connectionLogins.notBefore,
+    })
+    .from(connectionLogins)
+    .innerJoin(
+      logins,
+      and(
+        eq(logins.workspaceId, connectionLogins.workspaceId),
+        eq(logins.id, connectionLogins.loginId),
+      ),
+    )
+    .where(
+      and(
+        eq(connectionLogins.workspaceId, workspaceId),
+        eq(connectionLogins.connectionId, connectionId),
+      ),
+    )
+    .orderBy(asc(connectionLogins.priority));
+  return rows.map((r) => ({ ...r, notBefore: r.notBefore?.toISOString() ?? null }));
+}
+
+/** The login itself is dead: every connection it serves waits for a person to reconnect it. */
+export async function markLoginReauth(
+  tx: ScopedTx,
+  workspaceId: string,
+  loginId: string,
+): Promise<void> {
+  await tx
+    .update(logins)
+    .set({ status: "reauth_required" })
+    .where(and(eq(logins.workspaceId, workspaceId), eq(logins.id, loginId)));
+}
+
+const link = (workspaceId: string, connectionId: string, loginId: string) =>
+  and(
+    eq(connectionLogins.workspaceId, workspaceId),
+    eq(connectionLogins.connectionId, connectionId),
+    eq(connectionLogins.loginId, loginId),
+  );
+
+/**
+ * This login couldn't serve this connection. `notBefore` gets the link's failure count after this
+ * one, read from the row so a reset earlier in the same run counts. `errorClass` is the error's
+ * class name, never its message. A spent login quota waits without counting as a failure.
+ */
+export async function recordLinkFailure(
+  tx: ScopedTx,
+  workspaceId: string,
+  connectionId: string,
+  loginId: string,
+  failure: { errorClass: string; notBefore: (failures: number) => Date; countsAsFailure: boolean },
+): Promise<void> {
+  const [row] = await tx
+    .update(connectionLogins)
+    .set({
+      lastError: failure.errorClass,
+      ...(failure.countsAsFailure ? { failures: sql`${connectionLogins.failures} + 1` } : {}),
+    })
+    .where(link(workspaceId, connectionId, loginId))
+    .returning({ failures: connectionLogins.failures });
+  if (!row) return;
+  await tx
+    .update(connectionLogins)
+    .set({ notBefore: failure.notBefore(row.failures) })
+    .where(link(workspaceId, connectionId, loginId));
+}
+
+/** The login served the connection: its link's failures and backoff are cleared. */
+export async function recordLinkOk(
+  tx: ScopedTx,
+  workspaceId: string,
+  connectionId: string,
+  loginId: string,
+  at: Date,
+): Promise<void> {
+  await tx
+    .update(connectionLogins)
+    .set({ lastOkAt: at, failures: 0, notBefore: null, lastError: null })
+    .where(link(workspaceId, connectionId, loginId));
+}

@@ -1,0 +1,192 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { formatValue, type ValueUnit } from "./format.ts";
+
+export interface LineChartProps {
+  /** Labels along the x axis, one per point, already formatted. */
+  labels: readonly string[];
+  /** The plotted series: exact decimal strings, null where there's no data (a gap, never 0). */
+  values: readonly (string | null)[];
+  /** The compared period, point for point, drawn in a quieter line. */
+  compare?: readonly (string | null)[] | undefined;
+  /** The compared period's own labels, point for point, so the tooltip names its days. */
+  compareLabels?: readonly string[] | undefined;
+  /** Names for the tooltip. */
+  name: string;
+  compareName?: string | undefined;
+  unit: ValueUnit;
+  currency: string;
+  locale?: string | undefined;
+  /** Says what the chart shows, for screen readers; a table of the same numbers sits beside it. */
+  label: string;
+  className?: string;
+}
+
+// The chart reads its colors from CSS variables on its own element, so dark mode and any scoped
+// override follow; it redraws when the theme class on <html> changes.
+const vars = (el: Element) => {
+  const style = getComputedStyle(el);
+  const v = (name: string) => style.getPropertyValue(name).trim();
+  return {
+    line: v("--chart-line"),
+    area: v("--chart-area"),
+    grid: v("--chart-grid"),
+    compare: v("--muted"),
+    muted: v("--muted"),
+    text: v("--text"),
+    surface: v("--surface"),
+    border: v("--border"),
+    font: style.fontFamily,
+    mono: v("--font-mono"),
+  };
+};
+
+/**
+ * A line chart on ECharts, loaded on first render (only the parts used, SVG renderer). Not for
+ * targets: those are a dashed ink line, drawn by a chart that has one.
+ */
+export function LineChart(props: LineChartProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { labels, values, compare, compareLabels, name, compareName, unit, currency, locale } =
+    props;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let disposed = false;
+    let cleanup = () => {};
+    void (async () => {
+      const [core, charts, components, renderers] = await Promise.all([
+        import("echarts/core"),
+        import("echarts/charts"),
+        import("echarts/components"),
+        import("echarts/renderers"),
+      ]);
+      if (disposed) return;
+      core.use([
+        charts.LineChart,
+        components.GridComponent,
+        components.TooltipComponent,
+        components.AriaComponent,
+        renderers.SVGRenderer,
+      ]);
+      const chart = core.init(el, undefined, { renderer: "svg" });
+      const fmt = (v: unknown) =>
+        formatValue(typeof v === "number" || typeof v === "string" ? v : null, {
+          unit,
+          currency,
+          locale,
+        }) ?? "No data";
+      const axisLabel = (v: number) =>
+        formatValue(v, { unit, currency, locale, compact: true }) ?? "";
+      // Built from text nodes, never HTML strings, so no label can inject markup.
+      const tooltip = (params: unknown) => {
+        const box = document.createElement("div");
+        const points = Array.isArray(params) ? params : [params];
+        for (const p of points as { seriesIndex: number; dataIndex: number; value: unknown }[]) {
+          const isCompare = compare !== undefined && p.seriesIndex === 0;
+          const day = (isCompare ? compareLabels : labels)?.[p.dataIndex] ?? "";
+          const row = document.createElement("div");
+          row.textContent = `${day}: ${fmt(p.value)}`;
+          if (isCompare) row.style.opacity = "0.75";
+          box.append(row);
+        }
+        return box;
+      };
+      const draw = () => {
+        const c = vars(el);
+        const series = [
+          {
+            name,
+            type: "line" as const,
+            data: values.map((v) => (v === null ? null : Number(v))),
+            showSymbol: false,
+            connectNulls: false,
+            lineStyle: { color: c.line, width: 2 },
+            itemStyle: { color: c.line },
+            areaStyle: { color: c.area },
+            z: 2,
+          },
+        ];
+        if (compare) {
+          series.unshift({
+            name: compareName ?? "",
+            type: "line" as const,
+            data: compare.map((v) => (v === null ? null : Number(v))),
+            showSymbol: false,
+            connectNulls: false,
+            lineStyle: { color: c.compare, width: 1.5 },
+            itemStyle: { color: c.compare },
+            areaStyle: { color: "transparent" },
+            z: 1,
+          });
+        }
+        chart.setOption(
+          {
+            animation: false,
+            aria: { enabled: true, label: { description: props.label } },
+            textStyle: { fontFamily: c.font, color: c.muted },
+            grid: { left: 8, right: 8, top: 12, bottom: 4, containLabel: true },
+            xAxis: {
+              type: "category",
+              data: [...labels],
+              boundaryGap: false,
+              axisLine: { lineStyle: { color: c.border } },
+              axisTick: { show: false },
+              axisLabel: { color: c.muted, hideOverlap: true, fontSize: 11 },
+            },
+            yAxis: {
+              type: "value",
+              splitNumber: 4,
+              splitLine: { lineStyle: { color: c.grid } },
+              axisLabel: {
+                color: c.muted,
+                fontSize: 11,
+                fontFamily: c.mono,
+                formatter: axisLabel,
+              },
+            },
+            tooltip: {
+              trigger: "axis",
+              confine: true,
+              backgroundColor: c.surface,
+              borderColor: c.border,
+              textStyle: { color: c.text, fontFamily: c.font, fontSize: 12 },
+              formatter: tooltip,
+            },
+            series,
+          },
+          { notMerge: true },
+        );
+      };
+      draw();
+      const resize = new ResizeObserver(() => chart.resize());
+      resize.observe(el);
+      const theme = new MutationObserver(draw);
+      theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+      cleanup = () => {
+        resize.disconnect();
+        theme.disconnect();
+        chart.dispose();
+      };
+    })();
+    return () => {
+      disposed = true;
+      cleanup();
+    };
+  }, [
+    labels,
+    values,
+    compare,
+    compareLabels,
+    name,
+    compareName,
+    unit,
+    currency,
+    locale,
+    props.label,
+  ]);
+
+  return <div ref={ref} role="img" aria-label={props.label} className={props.className} />;
+}

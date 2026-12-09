@@ -1,0 +1,38 @@
+{
+  "name": "@backcast/worker",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Background jobs: connector syncs, rollups and scheduled work",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.mjs --external:pg-native --banner:js=\"import{createRequire as __backcastRequire}from'module';const require=__backcastRequire(import.meta.url);\""
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "dependencies": {
+    "@sentry/node": "^11.23.0",
+    "@backcast/connector-ga4": "workspace:*",
+    "@backcast/connector-google-ads": "workspace:*",
+    "@backcast/connector-gsc": "workspace:*",
+    "@backcast/connector-klaviyo": "workspace:*",
+    "@backcast/connector-meta-ads": "workspace:*",
+    "@backcast/connector-shopify": "workspace:*",
+    "@backcast/connectors-sdk": "workspace:*",
+    "@backcast/core": "workspace:*",
+    "@backcast/db": "workspace:*",
+    "@backcast/demo": "workspace:*",
+    "@backcast/goals": "workspace:*",
+    "@backcast/warehouse": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "pg-boss": "12.41.0"
+  }
+}

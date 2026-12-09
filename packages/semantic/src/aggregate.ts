@@ -1,0 +1,61 @@
+import Decimal from "decimal.js";
+import { getMetric, isRate, type MetricDefinition } from "./catalog.ts";
+
+const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
+
+/** One day of input values for one subject. Amounts are decimal strings, never floats. */
+export interface DailyValues {
+  date: string; // YYYY-MM-DD
+  values: Readonly<Record<string, string | null | undefined>>;
+}
+
+function present(value: string | null | undefined): value is string {
+  return value !== null && value !== undefined && value !== "";
+}
+
+/** Sum of an input over the days. Null when no day has a value: no rows means no data, not zero. */
+function sum(key: string, days: readonly DailyValues[]): Decimal | null {
+  let total: Decimal | null = null;
+  for (const day of days) {
+    const v = day.values[key];
+    if (present(v)) total = (total ?? new D(0)).plus(new D(v));
+  }
+  return total;
+}
+
+function latest(key: string, days: readonly DailyValues[]): Decimal | null {
+  let best: { date: string; value: string } | null = null;
+  for (const day of days) {
+    const v = day.values[key];
+    if (present(v) && (best === null || day.date > best.date)) best = { date: day.date, value: v };
+  }
+  return best ? new D(best.value) : null;
+}
+
+/**
+ * A metric's value over a period, as an exact decimal string, or null when there is no data or a
+ * rate's denominator is zero. Rates are a ratio of sums: the numerator and denominator are each
+ * summed over the period first, then divided.
+ */
+export function aggregate(
+  metricOrKey: MetricDefinition | string,
+  days: readonly DailyValues[],
+): string | null {
+  const metric = typeof metricOrKey === "string" ? getMetric(metricOrKey) : metricOrKey;
+  if (!metric) throw new Error(`Unknown metric: ${String(metricOrKey)}`);
+
+  if (!isRate(metric)) {
+    const value = metric.aggregation === "last" ? latest(metric.key, days) : sum(metric.key, days);
+    return value?.toString() ?? null;
+  }
+  const numerator = aggregateInput(metric.numerator, days);
+  const denominator = aggregateInput(metric.denominator, days);
+  if (numerator === null || denominator === null || denominator.isZero()) return null;
+  return numerator.div(denominator).times(metric.multiplier).toString();
+}
+
+function aggregateInput(key: string, days: readonly DailyValues[]): Decimal | null {
+  const metric = getMetric(key);
+  if (!metric || isRate(metric)) throw new Error(`Rate parts must be inputs: ${key}`);
+  return metric.aggregation === "last" ? latest(key, days) : sum(key, days);
+}

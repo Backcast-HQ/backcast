@@ -1,0 +1,32 @@
+// The API keys forms' rules: who may use them and what they accept. No database here, so the
+// browser's form can share the constants.
+import type { MembershipRole } from "@backcast/db";
+import { z } from "zod";
+
+/** Owners and admins make and revoke keys; members only see the list. */
+export function canManageApiKeys(role: MembershipRole): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** Every client in the workspace. Otherwise a client's id. */
+export const ALL_CLIENTS = "all";
+
+export const NewKeyForm = z.object({
+  slug: z.string().min(1).max(200),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give the key a name.")
+    .max(200, "Keep the name to 200 characters."),
+  scope: z.union([z.literal(ALL_CLIENTS), z.uuid()], "Pick what the key can read."),
+  // Absent when the form doesn't offer it (a key for one client): client-facing.
+  visibility: z.enum(["client", "internal"]).default("client"),
+});
+
+export const RevokeKeyForm = z.object({
+  slug: z.string().min(1).max(200),
+  keyId: z.string().regex(/^[a-z0-9]{16}$/),
+});
+
+export type NewKeyInput = Omit<z.infer<typeof NewKeyForm>, "slug">;
+export type KeyField = "name" | "scope" | "visibility";

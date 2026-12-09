@@ -1,0 +1,12 @@
+Date,Channel,Region,Spend ($),Leads,Notes
+2026-12-01,Radio,North,"$1,250.00",14,
+2026-12-01,Radio,South,980.5,9,
+2026-12-01,Print,North,"$2,000",,invoice pending
+2026-12-02,Radio,North,"1,310.25",17,
+2026-12-02,Radio,North,40,1,late fee booked separately
+2026-12-03,Billboard,,"(150.00)",n/a,refund
+12/04/2026,Radio,South,"$1,005.10",11,
+
+2026-11-15,Print,South,725,6,
+2026-08-20,Radio,North,500,4,
+not a date,Radio,North,1,1,

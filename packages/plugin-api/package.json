@@ -1,0 +1,14 @@
+{
+  "name": "@backcast/plugin-api",
+  "version": "0.3.0",
+  "private": true,
+  "description": "The only surface PRO features plug in through",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

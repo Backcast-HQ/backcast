@@ -1,0 +1,501 @@
+import { createHmac } from "node:crypto";
+import { DEMO_TO, demand, eachDay, isPromoDay, localDate, zonedTimeToUtc } from "./calendar.ts";
+import type { mappings } from "@backcast/warehouse";
+import type { z } from "zod";
+import { money, rng } from "./random.ts";
+
+/**
+ * A fictional direct-to-consumer coffee roaster. Every name here is invented. Rows follow the shape
+ * each connector stream lands, so the demo loads through the same path as real data.
+ */
+export const DEMO_CLIENT = {
+  name: "Fernhill Coffee Roasters (demo)",
+  reportingTimeZone: "America/New_York",
+  reportingCurrency: "USD",
+} as const;
+
+const TZ = DEMO_CLIENT.reportingTimeZone;
+const CURRENCY = DEMO_CLIENT.reportingCurrency;
+const AOV_CENTS = 4600;
+
+// Ad rows take the shapes the warehouse's mappings accept, so the demo can't drift from them.
+export type GoogleCampaignRow = z.infer<typeof mappings.campaignPerformanceDaily>;
+export type GoogleActionRow = z.infer<typeof mappings.conversionActionDaily>;
+export type MetaCampaignRow = z.infer<typeof mappings.campaignInsightsDaily>;
+export type MetaActionRow = z.infer<typeof mappings.campaignActionsDaily>;
+
+export type SearchDeviceRow = z.infer<typeof mappings.searchByDeviceDaily>;
+export type SearchQueryRow = z.infer<typeof mappings.searchByQueryDaily>;
+export type SessionRow = z.infer<typeof mappings.sessionsByChannelDaily>;
+export type KeyEventRow = z.infer<typeof mappings.keyEventsDaily>;
+
+export type EmailCampaignRow = z.infer<typeof mappings.campaignSendsDaily>;
+export type EmailFlowRow = z.infer<typeof mappings.flowSendsDaily>;
+
+export type OrderRow = z.infer<typeof mappings.orderRow>;
+export type SaleRow = z.infer<typeof mappings.saleLine>;
+
+export interface DemoDataset {
+  client: typeof DEMO_CLIENT;
+  streams: {
+    "google-ads/campaign_performance_daily": GoogleCampaignRow[];
+    "google-ads/conversion_action_daily": GoogleActionRow[];
+    "meta-ads/campaign_insights_daily": MetaCampaignRow[];
+    "meta-ads/campaign_actions_daily": MetaActionRow[];
+    "gsc/search_by_device_daily": SearchDeviceRow[];
+    "gsc/search_by_query_daily": SearchQueryRow[];
+    "ga4/sessions_by_channel_daily": SessionRow[];
+    "ga4/key_events_daily": KeyEventRow[];
+    "klaviyo/campaign_performance_daily": EmailCampaignRow[];
+    "klaviyo/flow_performance_daily": EmailFlowRow[];
+    "shopify/orders": OrderRow[];
+    "shopify/sales": SaleRow[];
+  };
+}
+
+interface Campaign {
+  id: string;
+  name: string;
+  /** Google's advertising channel type, or Meta's objective. */
+  type: string;
+  impressions: number;
+  ctr: number;
+  cpcCents?: number;
+  cpmCents?: number;
+  cvr: number;
+}
+
+const GOOGLE: Campaign[] = [
+  {
+    id: "g-101",
+    name: "Search | Brand",
+    type: "SEARCH",
+    impressions: 900,
+    ctr: 0.12,
+    cpcCents: 45,
+    cvr: 0.09,
+  },
+  {
+    id: "g-102",
+    name: "Search | Coffee beans",
+    type: "SEARCH",
+    impressions: 6000,
+    ctr: 0.035,
+    cpcCents: 135,
+    cvr: 0.025,
+  },
+  {
+    id: "g-103",
+    name: "Performance Max | All products",
+    type: "PERFORMANCE_MAX",
+    impressions: 22000,
+    ctr: 0.012,
+    cpcCents: 80,
+    cvr: 0.02,
+  },
+];
+
+const META: Campaign[] = [
+  {
+    id: "m-201",
+    name: "Prospecting | Subscriptions",
+    type: "OUTCOME_SALES",
+    impressions: 30000,
+    ctr: 0.009,
+    cpmCents: 1400,
+    cvr: 0.026,
+  },
+  {
+    id: "m-202",
+    name: "Retargeting | Cart viewers",
+    type: "OUTCOME_SALES",
+    impressions: 8000,
+    ctr: 0.015,
+    cpmCents: 2200,
+    cvr: 0.08,
+  },
+];
+
+interface AdDay {
+  impressions: number;
+  clicks: number;
+  spendCents: number;
+  purchases: number;
+  purchaseValueCents: number;
+  addsToCart: number;
+}
+
+function adDay(stream: string, date: string, c: Campaign): AdDay {
+  const r = rng(stream, c.id, date);
+  const f = demand(date);
+  const impressions = Math.round(r.jitter(c.impressions * f, 0.15));
+  const clicks = Math.min(impressions, Math.round(r.jitter(impressions * c.ctr, 0.2)));
+  const spendCents = Math.round(
+    c.cpcCents
+      ? r.jitter(clicks * c.cpcCents, 0.1)
+      : r.jitter((impressions / 1000) * (c.cpmCents ?? 0), 0.1),
+  );
+  const purchases = Math.round(r.jitter(clicks * c.cvr * (isPromoDay(date) ? 1.3 : 1), 0.3));
+  return {
+    impressions,
+    clicks,
+    spendCents,
+    purchases,
+    purchaseValueCents: Math.round(purchases * r.jitter(AOV_CENTS, 0.15)),
+    addsToCart: Math.round(r.jitter(purchases * 3 + clicks * 0.02, 0.25)),
+  };
+}
+
+const GOOGLE_PURCHASE = "customers/5550001234/conversionActions/101";
+const GOOGLE_ADD_TO_CART = "customers/5550001234/conversionActions/102";
+
+const CHANNELS: [
+  channelGroup: string,
+  source: string,
+  medium: string,
+  sessions: number,
+  purchaseRate: number,
+][] = [
+  // GA4's default channel group, session source and medium; sessions on an ordinary day; purchases
+  // per session.
+  ["Organic Search", "google", "organic", 470, 0.018],
+  ["Organic Search", "bing", "organic", 50, 0.018],
+  ["Paid Search", "google", "cpc", 380, 0.024],
+  ["Paid Social", "facebook", "paid", 250, 0.012],
+  ["Paid Social", "instagram", "paid", 90, 0.012],
+  ["Email", "klaviyo", "email", 210, 0.035],
+  ["Direct", "(direct)", "(none)", 300, 0.028],
+  ["Referral", "brewguide.example", "referral", 60, 0.015],
+];
+
+// Search Console: queries the demo reports by name, with their share of brand or non-brand
+// impressions. The rest of non-brand folds into "(other)" past the cap, or is anonymized.
+const BRAND_QUERIES: [string, number][] = [
+  ["fernhill coffee", 0.7],
+  ["fernhill coffee roasters", 0.3],
+];
+const TOP_QUERIES: [string, number][] = [
+  ["coffee subscription", 0.06],
+  ["light roast coffee beans", 0.05],
+  ["best coffee beans", 0.04],
+  ["ethiopian coffee beans", 0.03],
+  ["fresh roasted coffee", 0.02],
+];
+// Klaviyo: the account's Placed Order metric, and the flows that send every day. Each flow sends
+// to a share of the day's flow volume, by channel, with its own order rate.
+const PLACED_ORDER = "DemoPO";
+const FLOWS: [id: string, name: string, channel: string, share: number, orderRate: number][] = [
+  ["demo-flow-welcome", "Welcome series", "email", 0.35, 0.004],
+  ["demo-flow-cart", "Abandoned cart", "email", 0.3, 0.012],
+  ["demo-flow-cart", "Abandoned cart", "sms", 0.05, 0.015],
+  ["demo-flow-post-purchase", "Post-purchase", "email", 0.3, 0.003],
+];
+
+const DEVICES: [device: "MOBILE" | "DESKTOP" | "TABLET", share: number, positionShift: number][] = [
+  ["MOBILE", 0.62, 0.9],
+  ["DESKTOP", 0.35, -1.1],
+  ["TABLET", 0.03, 0.4],
+];
+
+/** The keyed customer hash a Shopify connector stores, never the customer id itself. */
+function customerKey(index: number): string {
+  return createHmac("sha256", "backcast-demo").update(`customer-${index}`).digest("hex");
+}
+
+/** Builds the whole demo year. Identical on every run. */
+export function generateDemo(): DemoDataset {
+  const days = eachDay();
+  const streams: DemoDataset["streams"] = {
+    "google-ads/campaign_performance_daily": [],
+    "google-ads/conversion_action_daily": [],
+    "meta-ads/campaign_insights_daily": [],
+    "meta-ads/campaign_actions_daily": [],
+    "gsc/search_by_device_daily": [],
+    "gsc/search_by_query_daily": [],
+    "ga4/sessions_by_channel_daily": [],
+    "ga4/key_events_daily": [],
+    "klaviyo/campaign_performance_daily": [],
+    "klaviyo/flow_performance_daily": [],
+    "shopify/orders": [],
+    "shopify/sales": [],
+  };
+  let customersSeen = 0;
+  let orderNumber = 1000;
+  let saleNumber = 0;
+
+  for (const date of days) {
+    const f = demand(date);
+
+    for (const c of GOOGLE) {
+      const d = adDay("google", date, c);
+      // Purchases are the primary action, so they make up the campaign's conversions; adds to
+      // cart are secondary and appear only in the conversion action breakdown.
+      streams["google-ads/campaign_performance_daily"].push({
+        date,
+        campaignId: c.id,
+        campaignName: c.name,
+        campaignStatus: "ENABLED",
+        channelType: c.type,
+        impressions: d.impressions,
+        clicks: d.clicks,
+        costMicros: String(d.spendCents * 10_000),
+        conversions: String(d.purchases),
+        conversionsValue: money(d.purchaseValueCents),
+        currency: CURRENCY,
+      });
+      for (const [id, name, category, n, value] of [
+        [GOOGLE_PURCHASE, "Website purchase", "PURCHASE", d.purchases, d.purchaseValueCents],
+        [GOOGLE_ADD_TO_CART, "Add to cart", "ADD_TO_CART", d.addsToCart, 0],
+      ] as const) {
+        streams["google-ads/conversion_action_daily"].push({
+          date,
+          campaignId: c.id,
+          conversionActionId: id,
+          conversionActionName: name,
+          conversionActionCategory: category,
+          conversions: String(n),
+          conversionsValue: money(value),
+          currency: CURRENCY,
+        });
+      }
+    }
+    for (const c of META) {
+      const d = adDay("meta", date, c);
+      streams["meta-ads/campaign_insights_daily"].push({
+        date,
+        campaignId: c.id,
+        campaignName: c.name,
+        objective: c.type,
+        impressions: d.impressions,
+        clicks: d.clicks,
+        spend: money(d.spendCents),
+        currency: CURRENCY,
+      });
+      for (const [actionType, n, value] of [
+        ["omni_purchase", d.purchases, d.purchaseValueCents],
+        ["omni_add_to_cart", d.addsToCart, 0],
+      ] as const) {
+        streams["meta-ads/campaign_actions_daily"].push({
+          date,
+          campaignId: c.id,
+          actionType,
+          conversions: String(n),
+          conversionsValue: money(value),
+          currency: CURRENCY,
+        });
+      }
+    }
+
+    const s = rng("gsc", date);
+    const brand = Math.round(s.jitter(1500 * f, 0.12));
+    const nonBrand = Math.round(s.jitter(38000 * f, 0.12));
+    const brandCtr = s.jitter(0.45, 0.1);
+    const nonBrandCtr = s.jitter(0.011, 0.15);
+    const nonBrandPosition = s.jitter(18.5, 0.08);
+    for (const [device, share, shift] of DEVICES) {
+      const b = Math.round(brand * share);
+      const n = Math.round(nonBrand * share);
+      const impressions = b + n;
+      // Average position across brand (near the top) and non-brand impressions.
+      const position =
+        impressions === 0 ? 0 : (b * 1.2 + n * (nonBrandPosition + shift)) / impressions;
+      streams["gsc/search_by_device_daily"].push({
+        date,
+        device,
+        clicks: Math.round(b * brandCtr + n * nonBrandCtr),
+        impressions,
+        position: Math.max(1, position).toFixed(1),
+      });
+    }
+    const queries: (readonly [
+      kind: "query" | "other",
+      query: string,
+      impressions: number,
+      ctr: number,
+      position: number,
+    ])[] = [
+      ...BRAND_QUERIES.map(([q, share]) => ["query", q, brand * share, brandCtr, 1.2] as const),
+      ...TOP_QUERIES.map(
+        ([q, share], i) => ["query", q, nonBrand * share, nonBrandCtr * 2, 6 + i * 2] as const,
+      ),
+      ["other", "(other)", nonBrand * 0.45, nonBrandCtr * 0.8, nonBrandPosition + 4],
+    ];
+    for (const [kind, query, rawImpressions, ctr, position] of queries) {
+      const impressions = Math.round(s.jitter(rawImpressions, 0.1));
+      streams["gsc/search_by_query_daily"].push({
+        date,
+        kind,
+        query,
+        clicks: Math.round(impressions * ctr),
+        impressions,
+        position: s.jitter(position, 0.05).toFixed(1),
+      });
+    }
+
+    const g = rng("ga4", date);
+    const keyEventsByGroup = new Map<string, { purchase: number; sign_up: number }>();
+    for (const [channelGroup, source, medium, sessions, rate] of CHANNELS) {
+      const n = Math.round(g.jitter(sessions * f, 0.15));
+      const engaged = Math.round(n * g.jitter(0.58, 0.1));
+      const purchases = Math.round(g.jitter(n * rate, 0.25));
+      const signUps = Math.round(g.jitter(n * 0.004, 0.4));
+      const totals = keyEventsByGroup.get(channelGroup) ?? { purchase: 0, sign_up: 0 };
+      totals.purchase += purchases;
+      totals.sign_up += signUps;
+      keyEventsByGroup.set(channelGroup, totals);
+      streams["ga4/sessions_by_channel_daily"].push({
+        date,
+        channelGroup,
+        source,
+        medium,
+        sessions: n,
+        engagedSessions: engaged,
+        screenPageViews: Math.round(n * g.jitter(3.2, 0.1)),
+        keyEvents: String(purchases + signUps),
+        totalRevenue: money(Math.round(purchases * g.jitter(AOV_CENTS, 0.12))),
+        userEngagementSeconds: Math.round(engaged * g.jitter(75, 0.15)),
+        currency: CURRENCY,
+      });
+    }
+    for (const [channelGroup, totals] of keyEventsByGroup) {
+      for (const eventName of ["purchase", "sign_up"] as const) {
+        if (totals[eventName] === 0) continue;
+        streams["ga4/key_events_daily"].push({
+          date,
+          channelGroup,
+          eventName,
+          keyEvents: String(totals[eventName]),
+        });
+      }
+    }
+
+    const k = rng("klaviyo", date);
+    const send = (recipients: number, orderRate: number, sms: boolean) => {
+      const delivered = Math.round(recipients * k.jitter(sms ? 0.97 : 0.985, 0.005));
+      const opens = sms ? 0 : Math.round(delivered * k.jitter(0.42, 0.1));
+      const clicks = Math.round((sms ? delivered : opens) * k.jitter(sms ? 0.06 : 0.05, 0.2));
+      const conversions = Math.round(k.jitter(delivered * orderRate, 0.3));
+      return {
+        date,
+        sendChannel: sms ? "sms" : "email",
+        recipients,
+        delivered,
+        bounced: recipients - delivered,
+        opens,
+        clicks,
+        unsubscribes: Math.round(delivered * k.jitter(0.0018, 0.4)),
+        conversionMetricId: PLACED_ORDER,
+        conversions,
+        conversionValue: money(Math.round(conversions * k.jitter(AOV_CENTS, 0.15))),
+        currency: CURRENCY,
+      };
+    };
+    // Campaigns go out on Tuesdays, Thursdays and promotion days; promotions also go by SMS.
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (weekday === 2 || weekday === 4 || isPromoDay(date)) {
+      const promo = isPromoDay(date);
+      const campaign = {
+        campaignId: `demo-campaign-${date}`,
+        campaignName: `${promo ? "Promotion" : "Newsletter"} ${date}`,
+      };
+      streams["klaviyo/campaign_performance_daily"].push({
+        ...send(Math.round(k.jitter(24400, 0.05)), promo ? 0.002 : 0.0012, false),
+        ...campaign,
+      });
+      if (promo) {
+        streams["klaviyo/campaign_performance_daily"].push({
+          ...send(Math.round(k.jitter(6100, 0.05)), 0.003, true),
+          ...campaign,
+        });
+      }
+    }
+    const flowVolume = k.jitter(1830 * f, 0.1);
+    for (const [flowId, flowName, channel, share, rate] of FLOWS) {
+      streams["klaviyo/flow_performance_daily"].push({
+        ...send(Math.round(flowVolume * share), rate, channel === "sms"),
+        flowId,
+        flowName,
+      });
+    }
+
+    const o = rng("shopify", date);
+    const count = Math.round(o.jitter(62 * f, 0.15));
+    const placed: { instant: Date; customer: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      // New customers get the next index; returning ones are drawn from those seen before.
+      const returning = o.next() < 0.36 && customersSeen > 0;
+      const customer = returning ? Math.floor(o.next() * customersSeen) : customersSeen++;
+      // Most orders come in the evening, local time.
+      const minute = Math.min(
+        1439,
+        Math.floor(o.next() < 0.6 ? 17 * 60 + o.next() * 300 : o.next() * 1440),
+      );
+      placed.push({ instant: zonedTimeToUtc(date, minute, TZ), customer });
+    }
+    placed.sort((a, b) => a.instant.getTime() - b.instant.getTime());
+    for (const { instant, customer } of placed) {
+      const orderId = `gid://shopify/Order/${++orderNumber}`;
+      const processedAt = instant.toISOString();
+      streams["shopify/orders"].push({
+        date: localDate(instant, TZ),
+        orderId,
+        processedAt,
+        cancelledAt: null,
+        sourceName: "web",
+        customerKey: customerKey(customer),
+        test: false,
+        currency: CURRENCY,
+      });
+      const sale = (
+        at: Date,
+        actionType: "ORDER" | "RETURN",
+        lineType: "PRODUCT" | "SHIPPING",
+        quantity: number | null,
+        cents: { amount: number; discount: number; tax: number },
+      ) =>
+        streams["shopify/sales"].push({
+          date: localDate(at, TZ),
+          saleId: `gid://shopify/Sale/${++saleNumber}`,
+          orderId,
+          happenedAt: at.toISOString(),
+          actionType,
+          lineType,
+          quantity,
+          totalAmount: money(cents.amount),
+          totalDiscountBeforeTaxes: money(cents.discount),
+          totalTax: money(cents.tax),
+          test: false,
+          currency: CURRENCY,
+        });
+      // Each product line: its price less any promotion discount, plus 6% tax.
+      const lines = Array.from({ length: o.int(1, 4) }, () => {
+        const gross = Math.round(o.jitter(2200, 0.35));
+        const discount = isPromoDay(date) ? Math.round(gross * 0.15) : 0;
+        const tax = Math.round((gross - discount) * 0.06);
+        return { amount: gross - discount + tax, discount, tax };
+      });
+      for (const line of lines) sale(instant, "ORDER", "PRODUCT", 1, line);
+      const merchandise = lines.reduce((n, l) => n + l.amount - l.tax, 0);
+      sale(instant, "ORDER", "SHIPPING", null, {
+        amount: merchandise >= 4000 ? 0 : 595,
+        discount: 0,
+        tax: 0,
+      });
+      // About one order in 25 returns its first line, one to three weeks later, if that is still
+      // inside the demo year.
+      const first = lines[0];
+      if (first && o.next() < 0.04) {
+        const at = new Date(instant.getTime() + o.int(7, 21) * 86_400_000);
+        if (localDate(at, TZ) <= DEMO_TO) {
+          sale(at, "RETURN", "PRODUCT", -1, {
+            amount: -first.amount,
+            discount: -first.discount,
+            tax: -first.tax,
+          });
+        }
+      }
+    }
+  }
+  streams["shopify/sales"].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt));
+  return { client: DEMO_CLIENT, streams };
+}

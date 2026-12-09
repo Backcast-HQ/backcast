@@ -1,0 +1,61 @@
+[
+  {
+    "url": "https://sheets.googleapis.com/v4/spreadsheets/1FixtureSheetAbCdEfGhIjKlMnOpQrStUvWxYz012?fields=spreadsheetId%2Cproperties(title%2Clocale)%2Csheets.properties.title",
+    "body": {
+      "spreadsheetId": "1FixtureSheetAbCdEfGhIjKlMnOpQrStUvWxYz012",
+      "properties": {
+        "title": "Offline media tracker",
+        "locale": "de_DE"
+      },
+      "sheets": [
+        {
+          "properties": {
+            "title": "Media 'Plan'"
+          }
+        },
+        {
+          "properties": {
+            "title": "Notes"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "url": "https://sheets.googleapis.com/v4/spreadsheets/1FixtureSheetAbCdEfGhIjKlMnOpQrStUvWxYz012/values/'Media%20''Plan'''?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS",
+    "body": {
+      "range": "'Media ''Plan'''!A1:Z1000",
+      "majorDimension": "ROWS",
+      "values": [
+        ["Date", "Campaign", "Spend", "Leads", "Note"],
+        [46357, "Spring Radio", 1250.5, 14],
+        [46357, "Print Insert", 2000, "", "invoice pending"],
+        [46358, "Spring Radio", 1310.25, 17],
+        ["03.12.2026", "Spring Radio", "1.005,10", "11"],
+        [46359.5, "Print Insert", 0, 0],
+        [],
+        [46300, "Spring Radio", 400, 3],
+        [46200, "Spring Radio", 380, 2],
+        ["total", "", 5945.85, 47]
+      ]
+    }
+  },
+  {
+    "url": "https://openidconnect.googleapis.com/v1/userinfo",
+    "body": {
+      "sub": "108765432109876543210",
+      "email": "planner@example.com",
+      "email_verified": true
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://oauth2.googleapis.com/token",
+    "body": {
+      "access_token": "fixture-new-access-token",
+      "expires_in": 3599,
+      "token_type": "Bearer",
+      "scope": "openid https://www.googleapis.com/auth/spreadsheets.readonly"
+    }
+  }
+]

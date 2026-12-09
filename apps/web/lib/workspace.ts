@@ -1,0 +1,53 @@
+import "server-only";
+import {
+  NotAMemberError,
+  withMember,
+  workspacesForUser,
+  type MemberWorkspace,
+  type MembershipRole,
+  type ScopedTx,
+} from "@backcast/db";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { getDb } from "./db.ts";
+import { requireUser, type SignedInUser } from "./session.ts";
+
+/** The signed-in user's workspaces. Read once per request. */
+export const myWorkspaces = cache((userId: string): Promise<MemberWorkspace[]> =>
+  workspacesForUser(getDb().tenant, userId),
+);
+
+export interface WorkspaceContext {
+  user: SignedInUser;
+  workspace: MemberWorkspace;
+  /** Every workspace the user belongs to, for the switcher. */
+  workspaces: MemberWorkspace[];
+}
+
+/**
+ * The signed-in user and the workspace at `/w/<slug>`. A workspace they don't belong to is a 404,
+ * the same as one that doesn't exist, so the page says nothing about other tenants.
+ */
+export const requireWorkspace = cache(async (slug: string): Promise<WorkspaceContext> => {
+  const user = await requireUser(`/w/${slug}`);
+  const workspaces = await myWorkspaces(user.id);
+  const workspace = workspaces.find((w) => w.slug === slug);
+  if (!workspace) notFound();
+  return { user, workspace, workspaces };
+});
+
+/**
+ * Reads the workspace's data as the user, checking membership again inside the transaction (it
+ * may have been removed since the page started). Not a member: a 404.
+ */
+export async function inWorkspace<T>(
+  ctx: WorkspaceContext,
+  fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
+): Promise<T> {
+  try {
+    return await withMember(getDb().tenant, ctx.user.id, ctx.workspace.id, fn);
+  } catch (error) {
+    if (error instanceof NotAMemberError) notFound();
+    throw error;
+  }
+}

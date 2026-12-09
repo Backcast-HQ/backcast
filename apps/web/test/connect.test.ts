@@ -1,0 +1,293 @@
+// Adding a login and connecting an account, against a real database and a fake connector: nothing
+// here calls a platform. Credentials end up sealed, the same login is reused, and a failed check
+// saves nothing.
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  ReauthRequiredError,
+  type AccountInfo,
+  type ConnectorDefinition,
+} from "@backcast/connectors-sdk";
+import {
+  clients,
+  connect,
+  envMasterKeyring,
+  getLogin,
+  linkedLogins,
+  listClientConnections,
+  MasterKeyError,
+  Vault,
+  workspaces,
+  type Connection,
+} from "@backcast/db";
+import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
+import {
+  addLogin,
+  connectAccount,
+  ConnectError,
+  failureMessage,
+  loginAccounts,
+  readCredentials,
+  type ConnectDeps,
+  type ProviderSetup,
+} from "../lib/connect.ts";
+
+const A = randomUUID();
+const B = randomUUID();
+const client = randomUUID();
+const KEY = "pk_fake-key-not-real-0001";
+let revoked = false;
+let brokenRefresh = false;
+
+const ACCOUNTS: AccountInfo[] = [
+  { id: "acct-1", name: "Store one", timeZone: null, currency: null },
+  { id: "acct-2", name: "Store two", timeZone: "Europe/Paris", currency: "EUR" },
+  { id: "denied", name: "No access", timeZone: "UTC", currency: "USD" },
+];
+
+// Discovery only, so no streams: defineConnector would want at least one.
+const define = <C, K>(c: ConnectorDefinition<C, K>) => c;
+
+const keyed = define<{ accountId: string }, { apiKey: string }>({
+  id: "fake-keyed",
+  name: "Fake keyed",
+  sdkVersion: 1,
+  api: { version: "v1", sunsetsOn: null, docsUrl: "https://example.com" },
+  configSchema: z.object({ accountId: z.string().min(1) }),
+  credentialsSchema: z.object({ apiKey: z.string().regex(/^pk_/) }),
+  rateLimit: { concurrency: 1 },
+  streams: [],
+  listAccounts: async () => {
+    if (revoked) throw new ReauthRequiredError("key revoked");
+    return ACCOUNTS;
+  },
+  describeAccount: async (ctx) => ({
+    ...(ACCOUNTS.find((a) => a.id === ctx.config.accountId) as AccountInfo),
+    name: `Described ${ctx.config.accountId}`,
+    timeZone: "America/Chicago",
+    currency: "USD",
+  }),
+  check: async (ctx) =>
+    ctx.config.accountId === "denied" ? { ok: false, reason: "no read scope" } : { ok: true },
+});
+
+let refreshedWith: unknown;
+const oauth = define<{ accountId: string }, { refreshToken: string; accessToken: string }>({
+  id: "fake-oauth",
+  name: "Fake OAuth",
+  sdkVersion: 1,
+  api: { version: "v1", sunsetsOn: null, docsUrl: "https://example.com" },
+  configSchema: z.object({ accountId: z.string() }),
+  credentialsSchema: z.object({ refreshToken: z.string(), accessToken: z.string().min(1) }),
+  rateLimit: { concurrency: 1 },
+  streams: [],
+  async refresh(ctx) {
+    refreshedWith = ctx.credentials;
+    if (ctx.credentials.refreshToken === "revoked") throw new ReauthRequiredError("revoked");
+    return {
+      credentials: { ...ctx.credentials, accessToken: brokenRefresh ? "" : "fresh-access" },
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    };
+  },
+  identityKey: async () => "user-42",
+  listAccounts: async () => [ACCOUNTS[1] as AccountInfo],
+  check: async () => ({ ok: true }),
+});
+
+const keyedSetup: ProviderSetup = {
+  id: "fake-keyed",
+  name: "Fake keyed",
+  connector: keyed as never,
+  pasteHelp: "",
+  fields: [{ name: "apiKey", label: "API key", secret: true }],
+  configFor: (a) => ({ accountId: a.id }),
+};
+const oauthSetup: ProviderSetup = {
+  id: "fake-oauth",
+  name: "Fake OAuth",
+  connector: oauth as never,
+  pasteHelp: "",
+  fields: [{ name: "refreshToken", label: "Refresh token", secret: true }],
+  refreshFirst: true,
+  configFor: (a) => ({ accountId: a.id }),
+};
+
+describe.runIf(adminUrl)("connecting an account", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  let raw: pg.Client;
+  let deps: ConnectDeps;
+  const vault = new Vault(
+    envMasterKeyring({
+      BACKCAST_MASTER_KEY: randomBytes(32).toString("base64"),
+    } as unknown as NodeJS.ProcessEnv),
+  );
+  const logged: string[] = [];
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_web_connect");
+    conn = connect(db.appUrl, { max: 4 });
+    raw = new pg.Client({ connectionString: db.url });
+    await raw.connect();
+    for (const ws of [A, B]) {
+      await conn.tenant.withWorkspace(ws, async (tx) => {
+        await tx.insert(workspaces).values({ id: ws, name: "w", slug: `w-${ws.slice(0, 8)}` });
+        if (ws === A) {
+          await tx.insert(clients).values({
+            workspaceId: A,
+            id: client,
+            name: "client",
+            reportingTimeZone: "UTC",
+            reportingCurrency: "USD",
+          });
+        }
+      });
+    }
+    deps = {
+      db: conn,
+      vault,
+      workspaceId: A,
+      write: (fn) => conn.tenant.withWorkspace(A, fn),
+      http: () => Promise.reject(new Error("no platform calls in tests")),
+      log: (message, fields) => logged.push(JSON.stringify({ message, fields })),
+      now: () => new Date("2026-12-07T12:00:00Z"),
+    };
+  });
+
+  afterAll(async () => {
+    await raw?.end();
+    await conn?.close();
+    await db?.drop();
+  });
+
+  it("reads the form's fields, and names a missing one", () => {
+    expect(readCredentials(keyedSetup, { apiKey: `  ${KEY} `, other: "x" })).toEqual({
+      apiKey: KEY,
+    });
+    expect(() => readCredentials(keyedSetup, { apiKey: " " })).toThrow("API key is required.");
+  });
+
+  it("refuses credentials the connector's schema refuses, without quoting them", async () => {
+    const error = await addLogin(deps, keyedSetup, { apiKey: "sk_wrong-kind" }).catch((e) => e);
+    expect(error).toBeInstanceOf(ConnectError);
+    expect(String(error.message)).toContain("API key");
+    expect(String(error.message)).not.toContain("sk_wrong-kind");
+  });
+
+  it("saves a key once, sealed, and reuses the login when it's added again", async () => {
+    const first = await addLogin(deps, keyedSetup, { apiKey: KEY });
+    const again = await addLogin(deps, keyedSetup, { apiKey: KEY });
+    const other = await addLogin(deps, keyedSetup, { apiKey: `${KEY}-2` });
+    expect(again).toBe(first);
+    expect(other).not.toBe(first);
+    const rows = await raw.query(
+      "select l.identity_key, c.sealed from logins l join login_credentials c on c.login_id = l.id",
+    );
+    expect(rows.rows).toHaveLength(2);
+    for (const row of rows.rows as { identity_key: string; sealed: string }[]) {
+      expect(row.identity_key).toMatch(/^fp1\./);
+      expect(row.sealed).toMatch(/^tv1\./);
+      expect(`${row.identity_key}${row.sealed}`).not.toContain("fake-key");
+    }
+    expect(logged.join("\n")).not.toContain(KEY);
+  });
+
+  it("trades a refresh token for an access token first, and keys the login by identity", async () => {
+    const id = await addLogin(deps, oauthSetup, { refreshToken: "refresh-1" });
+    expect(refreshedWith).toEqual({ refreshToken: "refresh-1", accessToken: "" });
+    expect(await addLogin(deps, oauthSetup, { refreshToken: "refresh-2" })).toBe(id);
+    const [row] = (
+      await raw.query(
+        "select identity_key, expires_at from logins l join login_credentials c on c.login_id = l.id where l.id = $1",
+        [id],
+      )
+    ).rows as { identity_key: string; expires_at: Date }[];
+    expect(row?.identity_key).toBe("user-42");
+    expect(row?.expires_at.toISOString()).toBe("2099-01-01T00:00:00.000Z");
+    const refused = await addLogin(deps, oauthSetup, { refreshToken: "revoked" }).catch((e) => e);
+    expect(failureMessage(refused, "Fake OAuth")).toMatch(/refused these credentials/);
+    expect(failureMessage(new MasterKeyError("not set"), "Fake OAuth")).toMatch(
+      /BACKCAST_MASTER_KEY/,
+    );
+  });
+
+  it("connects a picked account with its described zone and currency, linking the login", async () => {
+    const loginId = await addLogin(deps, keyedSetup, { apiKey: KEY });
+    expect((await loginAccounts(deps, keyedSetup, loginId)).map((a) => a.id)).toEqual([
+      "acct-1",
+      "acct-2",
+      "denied",
+    ]);
+    const id = await connectAccount(deps, keyedSetup, client, loginId, "acct-1");
+    expect(await connectAccount(deps, keyedSetup, client, loginId, "acct-1")).toBe(id);
+    const [found] = await conn.tenant.withWorkspace(A, (tx) => listClientConnections(tx, client));
+    expect(found).toMatchObject({
+      id,
+      provider: "fake-keyed",
+      externalAccountId: "acct-1",
+      name: "Described acct-1",
+      accountTimeZone: "America/Chicago",
+      accountCurrency: "USD",
+      logins: { linked: 1, ok: 1 },
+    });
+    const linked = await conn.tenant.withWorkspace(A, (tx) => linkedLogins(tx, A, id));
+    expect(linked.map((l) => l.loginId)).toEqual([loginId]);
+    const config = await raw.query("select config from connections where id = $1", [id]);
+    expect(config.rows[0]?.config).toEqual({ accountId: "acct-1" });
+  });
+
+  it("saves nothing when the check fails or the login doesn't reach the account", async () => {
+    const loginId = await addLogin(deps, keyedSetup, { apiKey: KEY });
+    const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;
+    await expect(connectAccount(deps, keyedSetup, client, loginId, "denied")).rejects.toThrow(
+      "Fake keyed said: no read scope",
+    );
+    await expect(connectAccount(deps, keyedSetup, client, loginId, "acct-9")).rejects.toThrow(
+      ConnectError,
+    );
+    expect((await raw.query("select count(*)::int as n from connections")).rows[0]?.n).toBe(before);
+  });
+
+  it("never uses another provider's or another workspace's login", async () => {
+    const keyedLogin = await addLogin(deps, keyedSetup, { apiKey: KEY });
+    await expect(loginAccounts(deps, oauthSetup, keyedLogin)).rejects.toThrow(
+      "That login wasn't found.",
+    );
+    const inB: ConnectDeps = {
+      ...deps,
+      workspaceId: B,
+      write: (fn) => conn.tenant.withWorkspace(B, fn),
+    };
+    await expect(loginAccounts(inB, keyedSetup, keyedLogin)).rejects.toThrow(
+      "That login wasn't found.",
+    );
+  });
+
+  it("blames the connector, not the person, when a refresh returns bad credentials", async () => {
+    brokenRefresh = true;
+    try {
+      const error = await addLogin(deps, oauthSetup, { refreshToken: "refresh-3" }).catch((e) => e);
+      expect(error).not.toBeInstanceOf(ConnectError);
+      expect(failureMessage(error, "Fake OAuth")).toMatch(/turned the request down/);
+    } finally {
+      brokenRefresh = false;
+    }
+  });
+
+  it("marks a saved login that the platform now refuses as needing a sign-in", async () => {
+    const loginId = await addLogin(deps, keyedSetup, { apiKey: `${KEY}-revoked` });
+    revoked = true;
+    try {
+      await expect(loginAccounts(deps, keyedSetup, loginId)).rejects.toThrow(ReauthRequiredError);
+    } finally {
+      revoked = false;
+    }
+    const login = await conn.tenant.withWorkspace(A, (tx) => getLogin(tx, loginId));
+    expect(login?.status).toBe("reauth_required");
+    // Adding it again revives it.
+    await addLogin(deps, keyedSetup, { apiKey: `${KEY}-revoked` });
+    expect((await conn.tenant.withWorkspace(A, (tx) => getLogin(tx, loginId)))?.status).toBe("ok");
+  });
+});

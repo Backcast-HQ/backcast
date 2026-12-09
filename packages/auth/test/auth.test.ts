@@ -1,0 +1,180 @@
+// Sign-up and sign-in against a real database, connected as backcast_system the way the web app is.
+import { randomBytes } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { APP_ROLE, ensureRoles, migrateUp, SYSTEM_ROLE } from "@backcast/db";
+import { createAuth } from "../src/index.ts";
+
+const adminUrl = process.env.DATABASE_URL;
+if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
+  throw new Error("BACKCAST_REQUIRE_DB is set but DATABASE_URL is not");
+}
+
+// Roles are cluster-wide: use the same app password as the db package's tests.
+const APP_PASSWORD = "test-only-app-password";
+const SYSTEM_PASSWORD = "test-only-system-password";
+const PASSWORD = "correct horse battery staple";
+
+function withRole(url: string, role: string, password: string): string {
+  const u = new URL(url);
+  u.username = role;
+  u.password = password;
+  return u.toString();
+}
+
+describe.runIf(adminUrl)("auth", () => {
+  const name = `backcast_auth_${randomBytes(4).toString("hex")}`;
+  let dbUrl: string;
+  let admin: pg.Client;
+  let created: ReturnType<typeof createAuth>;
+
+  beforeAll(async () => {
+    const root = new pg.Client({ connectionString: adminUrl });
+    await root.connect();
+    await root.query(`create database ${name}`);
+    await root.end();
+    const u = new URL(adminUrl ?? "");
+    u.pathname = `/${name}`;
+    dbUrl = u.toString();
+    admin = new pg.Client({ connectionString: dbUrl });
+    await admin.connect();
+    await ensureRoles(admin, { app: APP_PASSWORD, system: SYSTEM_PASSWORD });
+    await migrateUp(admin);
+    created = createAuth({
+      systemDatabaseUrl: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD),
+      secret: randomBytes(32).toString("hex"),
+      baseURL: "http://localhost:3000",
+    });
+  });
+
+  afterAll(async () => {
+    await created?.close();
+    await admin?.end();
+    const root = new pg.Client({ connectionString: adminUrl });
+    await root.connect();
+    await root.query(`drop database if exists ${name} with (force)`);
+    await root.end();
+  });
+
+  const signUp = (email: string, password = PASSWORD) =>
+    created.serializeSignUp(() =>
+      created.auth.api.signUpEmail({ body: { email, password, name: "Owner" } }),
+    );
+
+  it("lets the first person sign up, with the password hashed in accounts", async () => {
+    const result = await signUp("Owner@Example.com");
+    expect(result.user.email).toBe("owner@example.com");
+    expect(result.user.id).toMatch(/^[0-9a-f-]{36}$/);
+
+    const { rows } = await admin.query<{ password: string; provider_id: string }>(
+      "select password, provider_id from accounts",
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.provider_id).toBe("credential");
+    expect(rows[0]?.password).not.toContain(PASSWORD);
+    expect(rows[0]?.password.length).toBeGreaterThan(40);
+  });
+
+  it("turns everyone after the first away", async () => {
+    await expect(signUp("second@example.com")).rejects.toMatchObject({ status: "FORBIDDEN" });
+    const { rows } = await admin.query("select 1 from users where email = 'second@example.com'");
+    expect(rows).toHaveLength(0);
+  });
+
+  it("signs in with the right password only, and resolves the session from its cookie", async () => {
+    await expect(
+      created.auth.api.signInEmail({
+        body: { email: "owner@example.com", password: "wrong password!!" },
+      }),
+    ).rejects.toMatchObject({ status: "UNAUTHORIZED" });
+
+    const response = await created.auth.api.signInEmail({
+      body: { email: "owner@example.com", password: PASSWORD },
+      asResponse: true,
+    });
+    expect(response.status).toBe(200);
+    const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
+    expect(cookie).toMatch(/session_token=/);
+
+    const session = await created.auth.api.getSession({ headers: new Headers({ cookie }) });
+    expect(session?.user.email).toBe("owner@example.com");
+  });
+
+  it("does not record IP addresses", async () => {
+    const { rows } = await admin.query<{ ip_address: string | null }>(
+      "select ip_address from sessions",
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.ip_address ?? "").toBe("");
+  });
+
+  it("keeps the app role out of sessions, accounts and verifications", async () => {
+    const app = new pg.Client({ connectionString: withRole(dbUrl, APP_ROLE, APP_PASSWORD) });
+    await app.connect();
+    try {
+      for (const table of ["sessions", "accounts", "verifications"]) {
+        await expect(app.query(`select * from ${table}`), table).rejects.toMatchObject({
+          code: "42501",
+        });
+      }
+    } finally {
+      await app.end();
+    }
+  });
+
+  it("answers 404 to every password check over HTTP, and still serves the session", async () => {
+    const post = (path: string, body: object, cookie = "") =>
+      created.auth.handler(
+        new Request(`http://localhost:3000/api/auth${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "http://localhost:3000", cookie },
+          body: JSON.stringify(body),
+        }),
+      );
+    const signIn = await post("/sign-in/email", { email: "owner@example.com", password: PASSWORD });
+    expect(signIn.status).toBe(404);
+    expect(signIn.headers.get("set-cookie")).toBeNull();
+    const signUp = await post("/sign-up/email", {
+      email: "http@example.com",
+      password: PASSWORD,
+      name: "Someone",
+    });
+    expect(signUp.status).toBe(404);
+    const { rows } = await admin.query("select 1 from users where email = 'http@example.com'");
+    expect(rows).toHaveLength(0);
+
+    // The routes the app still uses answer as before.
+    const signedIn = await created.auth.api.signInEmail({
+      body: { email: "owner@example.com", password: PASSWORD },
+      asResponse: true,
+    });
+    const cookie = signedIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const session = await created.auth.handler(
+      new Request("http://localhost:3000/api/auth/get-session", { headers: { cookie } }),
+    );
+    expect(session.status).toBe(200);
+    expect(await session.json()).toMatchObject({ user: { email: "owner@example.com" } });
+
+    // A session cookie alone doesn't open the routes that test the current password.
+    const verify = await post("/verify-password", { password: PASSWORD }, cookie);
+    expect(verify.status).toBe(404);
+    const change = await post(
+      "/change-password",
+      { currentPassword: PASSWORD, newPassword: "another long password" },
+      cookie,
+    );
+    expect(change.status).toBe(404);
+    await expect(
+      created.auth.api.signInEmail({ body: { email: "owner@example.com", password: PASSWORD } }),
+    ).resolves.toMatchObject({ user: { email: "owner@example.com" } });
+
+    const signOut = await post("/sign-out", {}, cookie);
+    expect(signOut.status).not.toBe(404);
+  });
+
+  it("refuses a short secret", () => {
+    expect(() =>
+      createAuth({ systemDatabaseUrl: dbUrl, secret: "short", baseURL: "http://localhost:3000" }),
+    ).toThrow(/32 characters/);
+  });
+});

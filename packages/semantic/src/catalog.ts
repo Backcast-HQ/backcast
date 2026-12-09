@@ -1,0 +1,188 @@
+/**
+ * The metric catalog: every metric is defined once, here (ADR 0004). Dashboards, targets, exports,
+ * the API, MCP and the AI read these definitions through the semantic layer.
+ *
+ * Rules the definitions encode:
+ * - Raw counts and amounts are inputs. Rates are derived from them and never stored.
+ * - A rate over a period is a ratio of sums (sum of numerator / sum of denominator), never an
+ *   average of daily rates.
+ * - `clicks` and `impressions` are paid ad clicks and impressions only. Organic search has its own
+ *   inputs, because adding Search Console clicks to ad clicks understates CPC by about half.
+ */
+
+export type MetricUnit = "count" | "currency" | "percent" | "ratio";
+/**
+ * Which way is good news, by default: `up`, `down`, or `neutral` when it depends on the client
+ * (spend). It's only a default: views, reports and targets are to choose their own (ADR 0011),
+ * so people can pick "up is good" or "down is good".
+ */
+export const METRIC_DIRECTIONS = ["up", "down", "neutral"] as const;
+export type MetricDirection = (typeof METRIC_DIRECTIONS)[number];
+/**
+ * How a metric adds up over days:
+ * - `sum`: add the days.
+ * - `last`: the latest day's value (a level, such as keywords ranking in the top 10).
+ * - `ratio`: recompute from the summed numerator and denominator.
+ */
+export type MetricAggregation = "sum" | "last" | "ratio";
+
+interface BaseMetric {
+  key: string;
+  label: string;
+  unit: MetricUnit;
+  direction: MetricDirection;
+}
+
+export interface InputMetric extends BaseMetric {
+  aggregation: "sum" | "last";
+  /**
+   * False when summing across days or sources overcounts (reach, users): the sum is still
+   * returned, with an additivity warning.
+   */
+  additive: boolean;
+}
+
+export interface RateMetric extends BaseMetric {
+  aggregation: "ratio";
+  numerator: string;
+  denominator: string;
+  /** Applied after dividing: 100 for percentages, 1000 for CPM, otherwise 1. */
+  multiplier: number;
+}
+
+export type MetricDefinition = InputMetric | RateMetric;
+
+const input = (
+  key: string,
+  label: string,
+  opts: {
+    unit?: MetricUnit;
+    direction?: MetricDirection;
+    aggregation?: "sum" | "last";
+    additive?: boolean;
+  } = {},
+): InputMetric => ({
+  key,
+  label,
+  unit: opts.unit ?? "count",
+  direction: opts.direction ?? "up",
+  aggregation: opts.aggregation ?? "sum",
+  additive: opts.additive ?? true,
+});
+
+const rate = (
+  key: string,
+  label: string,
+  numerator: string,
+  denominator: string,
+  opts: { unit?: MetricUnit; direction?: MetricDirection; multiplier?: number } = {},
+): RateMetric => {
+  const unit = opts.unit ?? "percent";
+  return {
+    key,
+    label,
+    unit,
+    direction: opts.direction ?? "up",
+    aggregation: "ratio",
+    numerator,
+    denominator,
+    multiplier: opts.multiplier ?? (unit === "percent" ? 100 : 1),
+  };
+};
+
+export const METRICS: readonly MetricDefinition[] = [
+  // Inputs: raw counts and amounts, as connectors land them.
+  input("impressions", "Impressions"),
+  input("clicks", "Clicks"),
+  // More spend is good news for one client and bad for another.
+  input("spend", "Spend", { unit: "currency", direction: "neutral" }),
+  input("leads", "Leads"),
+  input("orders", "Orders"),
+  input("revenue", "Revenue", { unit: "currency" }),
+  // Shopify's own sales lines, signed as its reports sign them: gross sales, plus discounts and
+  // returns (both negative), is net sales.
+  input("gross_sales", "Gross sales", { unit: "currency" }),
+  // Neutral: both are negative, and more of either isn't simply good or bad news.
+  input("discounts", "Discounts", { unit: "currency", direction: "neutral" }),
+  input("returns", "Returns", { unit: "currency", direction: "neutral" }),
+  input("delivered", "Delivered"),
+  input("opens", "Opens"),
+  input("email_clicks", "Email clicks"),
+  input("unsubscribes", "Unsubscribes"),
+  input("sessions", "Sessions"),
+  input("page_views", "Page views"),
+  input("organic_sessions", "Organic sessions"),
+  input("organic_conversions", "Organic conversions"),
+  input("search_impressions", "Search impressions"),
+  input("search_clicks", "Search clicks"),
+  input("keywords_top_10", "Keywords in top 10", { aggregation: "last" }),
+  input("keywords_top_3", "Keywords in top 3", { aggregation: "last" }),
+  input("reach", "Reach", { additive: false }),
+  input("engagements", "Engagements"),
+  input("followers_gained", "New followers"),
+
+  // Rates: derived from the inputs above, never stored, never averaged.
+  rate("ctr", "Click-through rate", "clicks", "impressions"),
+  rate("cost_per_click", "Cost per click", "spend", "clicks", {
+    unit: "currency",
+    direction: "down",
+  }),
+  rate("cpm", "Cost per thousand impressions", "spend", "impressions", {
+    unit: "currency",
+    direction: "down",
+    multiplier: 1000,
+  }),
+  rate("cost_per_lead", "Cost per lead", "spend", "leads", { unit: "currency", direction: "down" }),
+  rate("cost_per_order", "Cost per order", "spend", "orders", {
+    unit: "currency",
+    direction: "down",
+  }),
+  rate("roas", "Return on ad spend", "revenue", "spend", { unit: "ratio" }),
+  rate("aov", "Average order value", "revenue", "orders", { unit: "currency" }),
+  rate("open_rate", "Open rate", "opens", "delivered"),
+  rate("click_rate", "Click rate", "email_clicks", "delivered"),
+  rate("unsubscribe_rate", "Unsubscribe rate", "unsubscribes", "delivered", { direction: "down" }),
+  rate(
+    "organic_conversion_rate",
+    "Organic conversion rate",
+    "organic_conversions",
+    "organic_sessions",
+  ),
+  rate("search_ctr", "Search click-through rate", "search_clicks", "search_impressions"),
+  rate("engagement_rate", "Engagement rate", "engagements", "reach"),
+];
+
+const BY_KEY = new Map(METRICS.map((m) => [m.key, m]));
+
+export function getMetric(key: string): MetricDefinition | undefined {
+  return BY_KEY.get(key);
+}
+
+export function isRate(metric: MetricDefinition): metric is RateMetric {
+  return metric.aggregation === "ratio";
+}
+
+/** The inputs a metric is built from: itself for an input, numerator and denominator for a rate. */
+export function inputsOf(metric: MetricDefinition): string[] {
+  return isRate(metric) ? [metric.numerator, metric.denominator] : [metric.key];
+}
+
+/**
+ * Metrics built from revenue or orders. These differ by where they're read: whole-store sales in
+ * Shopify, or what an ad platform attributes to itself.
+ */
+export function isRevenueMetric(key: string): boolean {
+  const metric = getMetric(key);
+  return metric ? inputsOf(metric).some((k) => k === "revenue" || k === "orders") : false;
+}
+
+export const REVENUE_SCOPES = ["whole_store", "attributed"] as const;
+export type RevenueScope = (typeof REVENUE_SCOPES)[number];
+
+/**
+ * What whole-store revenue counts: `net` sales (after discounts, returns netted) or Shopify's
+ * `gross` sales (before discounts and returns). Marketers who don't own returns report gross;
+ * internal teams report net. Attributed revenue is the ad platform's value either way.
+ */
+export const REVENUE_BASES = ["net", "gross"] as const;
+export type RevenueBasis = (typeof REVENUE_BASES)[number];

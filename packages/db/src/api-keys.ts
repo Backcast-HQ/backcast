@@ -1,0 +1,124 @@
+// Query API keys (ADR 0004, ADR 0009). A key reads `bck_<key id>_<secret>`. The key id is public
+// and finds the row; only a SHA-256 of the secret is stored, so a leaked table holds no usable key.
+// Making, listing and revoking run inside withWorkspace; checking a presented key runs as
+// backcast_system (system.ts), since the workspace isn't known until the key is found.
+import type { TargetVisibility } from "./schema/goals.ts";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { apiKeys } from "./schema/api-keys.ts";
+import type { ScopedTx } from "./tenant.ts";
+
+const PREFIX = "bck";
+const KEY_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+const KEY = /^bck_([a-z0-9]{16})_([A-Za-z0-9_-]{43})$/;
+
+export interface NewApiKey {
+  name: string;
+  /** Null: every client in the workspace. */
+  clientId: string | null;
+  createdBy?: string;
+  /** Which targets its queries may return. Default `client`: only targets shared with the client. */
+  targetVisibility?: TargetVisibility;
+}
+
+export interface ApiKeySummary {
+  keyId: string;
+  name: string;
+  clientId: string | null;
+  targetVisibility: TargetVisibility;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  revokedAt: Date | null;
+}
+
+/** The parts of a presented key, or null if it isn't one. Says nothing about whether it's valid. */
+export function parseApiKey(token: string): { keyId: string; secret: string } | null {
+  const match = KEY.exec(token);
+  return match ? { keyId: match[1] as string, secret: match[2] as string } : null;
+}
+
+export function hashSecret(secret: string): string {
+  return createHash("sha256").update(secret).digest("hex");
+}
+
+/** Whether `secret` hashes to `hash`, in constant time. */
+export function secretMatches(secret: string, hash: string): boolean {
+  const given = Buffer.from(hashSecret(secret), "hex");
+  const stored = Buffer.from(hash, "hex");
+  return given.length === stored.length && timingSafeEqual(given, stored);
+}
+
+function keyId(): string {
+  // 16 characters from 36: about 82 bits, rejection-sampled so every character is uniform.
+  let out = "";
+  while (out.length < 16) {
+    for (const byte of randomBytes(32)) {
+      if (byte < 252 && out.length < 16) out += KEY_ID_ALPHABET[byte % 36];
+    }
+  }
+  return out;
+}
+
+/**
+ * Makes a key. Returns the whole key, which is shown to the person once and never stored or
+ * logged; only its hash is kept.
+ */
+export async function createApiKey(
+  tx: ScopedTx,
+  workspaceId: string,
+  key: NewApiKey,
+): Promise<{ keyId: string; token: string }> {
+  const name = key.name.trim();
+  if (name.length < 1 || name.length > 200) {
+    throw new RangeError("an API key's name is 1 to 200 characters");
+  }
+  // A key for one client feeds something that client sees: it never gets internal targets.
+  if (key.clientId !== null && key.targetVisibility === "internal") {
+    throw new RangeError("a key scoped to one client only sees targets shared with the client");
+  }
+  const id = keyId();
+  const secret = randomBytes(32).toString("base64url");
+  await tx.insert(apiKeys).values({
+    workspaceId,
+    keyId: id,
+    name,
+    clientId: key.clientId,
+    secretHash: hashSecret(secret),
+    createdBy: key.createdBy ?? null,
+    targetVisibility: key.targetVisibility ?? "client",
+  });
+  return { keyId: id, token: `${PREFIX}_${id}_${secret}` };
+}
+
+/** The workspace's keys, newest first, without their hashes. */
+export async function listApiKeys(tx: ScopedTx, workspaceId: string): Promise<ApiKeySummary[]> {
+  return tx
+    .select({
+      targetVisibility: apiKeys.targetVisibility,
+      keyId: apiKeys.keyId,
+      name: apiKeys.name,
+      clientId: apiKeys.clientId,
+      createdAt: apiKeys.createdAt,
+      lastUsedAt: apiKeys.lastUsedAt,
+      revokedAt: apiKeys.revokedAt,
+    })
+    .from(apiKeys)
+    .where(eq(apiKeys.workspaceId, workspaceId))
+    .orderBy(desc(apiKeys.createdAt));
+}
+
+/** Revokes a key at once. Returns whether a live key was revoked. */
+export async function revokeApiKey(
+  tx: ScopedTx,
+  workspaceId: string,
+  id: string,
+): Promise<boolean> {
+  const rows = await tx
+    .update(apiKeys)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(eq(apiKeys.workspaceId, workspaceId), eq(apiKeys.keyId, id), isNull(apiKeys.revokedAt)),
+    )
+    .returning({ keyId: apiKeys.keyId });
+  return rows.length > 0;
+}

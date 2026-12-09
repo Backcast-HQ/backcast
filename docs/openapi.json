@@ -1,0 +1,417 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Backcast API",
+    "version": "1.0.0",
+    "description": "Catalog metrics for a client, from Backcast's warehouse. `/v1` only gets additive changes.",
+    "license": { "name": "AGPL-3.0-only", "identifier": "AGPL-3.0-only" }
+  },
+  "servers": [{ "url": "/", "description": "Your Backcast host" }],
+  "security": [{ "apiKey": [] }],
+  "paths": {
+    "/v1/query": {
+      "post": {
+        "operationId": "query",
+        "summary": "Query metrics for one client",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/QueryRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/QueryResponse" } }
+            }
+          },
+          "400": {
+            "description": "The body isn't JSON, fails the schema, or names an unknown metric.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
+            }
+          },
+          "401": {
+            "description": "No key, or the key is unknown, revoked, or its client is archived.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
+            }
+          },
+          "403": {
+            "description": "A client-scoped key named another client.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
+            }
+          },
+          "404": {
+            "description": "The client isn't in the key's workspace.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
+            }
+          },
+          "413": {
+            "description": "The body is over 16 KB.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
+            }
+          },
+          "415": {
+            "description": "The body isn't application/json.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
+            }
+          },
+          "500": {
+            "description": "Something unexpected.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key, `bck_<key id>_<secret>`."
+      }
+    },
+    "schemas": {
+      "QueryRequest": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "description": "The client to report on."
+          },
+          "metrics": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+            "description": "Catalog metric keys, each once. Unknown keys are refused.",
+            "uniqueItems": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "The first day, inclusive, in the client's reporting time zone. Not before 2000-01-01."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "The last day, inclusive. A query covers at most 1096 days."
+          },
+          "granularity": {
+            "type": "string",
+            "enum": ["day", "week", "month", "total"],
+            "description": "One row per day, week (starting Monday), month, or one in total."
+          },
+          "revenue_scope": {
+            "description": "For revenue and orders, and every rate built from them. Default: whole_store.",
+            "type": "string",
+            "enum": ["whole_store", "attributed"]
+          },
+          "revenue_basis": {
+            "description": "What whole-store revenue counts, and every rate built on it: net sales (after discounts, returns netted) or Shopify's gross sales (before discounts and returns). Default: net.",
+            "type": "string",
+            "enum": ["net", "gross"]
+          },
+          "compare": {
+            "description": "Also answer for the period before (as many days) or the same days a year earlier.",
+            "type": "string",
+            "enum": ["previous_period", "previous_year"]
+          },
+          "targets": {
+            "description": "Also return the targets set for these metrics on the client's engagements and efforts that run during these days, with each value in force. A key made for client-facing use only ever receives targets shared with the client.",
+            "type": "boolean"
+          }
+        },
+        "required": ["client_id", "metrics", "from", "to", "granularity"],
+        "additionalProperties": false,
+        "description": "Also refused: `from` after `to`, `from` before 2000-01-01, and more than 1096 days."
+      },
+      "QueryResponse": {
+        "type": "object",
+        "properties": {
+          "rows": { "type": "array", "items": { "$ref": "#/components/schemas/QueryRow" } },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "metric": { "type": "string" },
+                "rule": { "type": "string", "enum": ["reach", "stay_above", "stay_below"] },
+                "period": { "type": "string", "enum": ["month", "quarter", "whole"] },
+                "visibility": { "type": "string", "enum": ["internal", "client"] },
+                "primary": { "type": "boolean" },
+                "engagement_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "effort_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "reads": {
+                  "anyOf": [{ "type": "string", "enum": ["client", "efforts"] }, { "type": "null" }]
+                },
+                "revenue_scope": {
+                  "anyOf": [
+                    { "type": "string", "enum": ["whole_store", "attributed"] },
+                    { "type": "null" }
+                  ]
+                },
+                "revenue_basis": {
+                  "anyOf": [{ "type": "string", "enum": ["net", "gross"] }, { "type": "null" }]
+                },
+                "starts_on": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "ends_on": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "through": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "value": { "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }
+                    },
+                    "required": ["from", "through", "value"]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "metric",
+                "rule",
+                "period",
+                "visibility",
+                "primary",
+                "engagement_id",
+                "effort_id",
+                "reads",
+                "revenue_scope",
+                "revenue_basis",
+                "starts_on",
+                "ends_on",
+                "values"
+              ]
+            }
+          },
+          "compare_rows": { "type": "array", "items": { "$ref": "#/components/schemas/QueryRow" } },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+              "time_zone": { "type": "string" },
+              "complete_through": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "compare_range": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                },
+                "required": ["from", "to"]
+              },
+              "warnings": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/QueryWarning" }
+              },
+              "compare_warnings": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/QueryWarning" }
+              }
+            },
+            "required": ["currency", "time_zone", "complete_through", "warnings"]
+          }
+        },
+        "required": ["rows", "meta"]
+      },
+      "QueryRow": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "values": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "anyOf": [{ "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }, { "type": "null" }]
+            },
+            "description": "Each metric's value as an exact decimal string. Null where there is no data, or a rate's denominator is zero."
+          }
+        },
+        "required": ["from", "to", "values"]
+      },
+      "QueryWarning": {
+        "description": "Something about the answer worth knowing. New codes may be added: ignore codes you don't know.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "unbound_metric" },
+              "metric": { "type": "string" },
+              "input": { "type": "string" },
+              "reason": { "type": "string" }
+            },
+            "required": ["code", "metric", "input", "reason"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "missing_fx_rate" },
+              "currency": { "type": "string" },
+              "date": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              }
+            },
+            "required": ["code", "currency", "date"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "time_zone_mismatch" },
+              "connection_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "time_zone": { "type": "string" }
+            },
+            "required": ["code", "connection_id", "time_zone"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "sync_behind" },
+              "connection_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "stream": { "type": "string" },
+              "complete_through": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              }
+            },
+            "required": ["code", "connection_id", "stream", "complete_through"]
+          },
+          { "type": "object", "properties": { "code": { "type": "string" } }, "required": ["code"] }
+        ]
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unauthorized",
+                  "forbidden",
+                  "not_found",
+                  "invalid_request",
+                  "payload_too_large",
+                  "unsupported_media_type",
+                  "internal"
+                ]
+              },
+              "message": { "type": "string" },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "path": { "type": "string" }, "message": { "type": "string" } },
+                  "required": ["path", "message"]
+                }
+              }
+            },
+            "required": ["code", "message"]
+          }
+        },
+        "required": ["error"]
+      }
+    }
+  }
+}

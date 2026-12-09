@@ -1,0 +1,74 @@
+name: Release
+
+# On every push to main: keep the "Version Packages" PR up to date. When that PR merges (no
+# changesets left), tag v<version> and create the GitHub release. Only this workflow makes tags:
+# a tag ruleset blocks v* tags for everyone except the "Backcast HQ Release" GitHub App, whose key
+# lives in the `release` environment, which only main can use.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the release that would be made, without tagging
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    # Everything that writes uses the release app's token, not GITHUB_TOKEN.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Dry run
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: |
+          # Apply pending changesets in this throwaway checkout, then show the release they'd make.
+          pnpm changeset version
+          node scripts/release.mjs --dry-run
+
+      - name: Release app token
+        id: app-token
+        if: github.event_name == 'push' || !inputs.dry_run
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: backcast
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Version PR or release
+        if: github.event_name == 'push' || !inputs.dry_run
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          # An app's PR triggers CI, unlike one opened with GITHUB_TOKEN, so the Version PR is checked.
+          github-token: ${{ steps.app-token.outputs.token }}
+          version-script: pnpm changeset version
+          publish-script: node scripts/release.mjs
+          pr-title: "chore: version packages"
+          commit-message: "chore: version packages"
+          create-github-releases: false
+          push-git-tags: false
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}

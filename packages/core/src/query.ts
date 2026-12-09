@@ -1,0 +1,191 @@
+// The query API's request and response (ADR 0009): `POST /v1/query`. These schemas are the
+// contract; the OpenAPI spec, docs, SDKs and MCP tools are generated from them. Once /v1 is
+// published they only get additive changes.
+import { z } from "zod";
+
+/** A calendar day, YYYY-MM-DD, that exists. */
+export const Day = z.iso.date();
+
+export const QUERY_GRANULARITIES = ["day", "week", "month", "total"] as const;
+export const QUERY_REVENUE_SCOPES = ["whole_store", "attributed"] as const;
+export const QUERY_REVENUE_BASES = ["net", "gross"] as const;
+export const QUERY_COMPARES = ["previous_period", "previous_year"] as const;
+
+/** Metrics one query may ask for. */
+export const MAX_QUERY_METRICS = 50;
+/** The longest range one query reads, in days: three years and a leap day. */
+export const MAX_QUERY_DAYS = 1096;
+/** The earliest day a query reads: the warehouse keeps nothing older. */
+export const EARLIEST_QUERY_DAY = "2000-01-01";
+
+const DAY_MS = 86_400_000;
+const spanDays = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
+/** Any 8-4-4-4-12 hex id, as Postgres stores it, whatever its version. */
+const Id = z.guid();
+
+export const QueryRequest = z
+  .object({
+    client_id: Id.meta({ description: "The client to report on." }),
+    /** Catalog metric keys. Unknown keys are refused. */
+    metrics: z
+      .array(z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "a metric key"))
+      .min(1)
+      .max(MAX_QUERY_METRICS)
+      .refine((m) => new Set(m).size === m.length, "each metric once")
+      .meta({ description: "Catalog metric keys, each once. Unknown keys are refused." }),
+    /** Inclusive, in the client's reporting days. */
+    from: Day.meta({
+      description: `The first day, inclusive, in the client's reporting time zone. Not before ${EARLIEST_QUERY_DAY}.`,
+    }),
+    to: Day.meta({
+      description: `The last day, inclusive. A query covers at most ${MAX_QUERY_DAYS} days.`,
+    }),
+    /** Weeks start Monday. */
+    granularity: z
+      .enum(QUERY_GRANULARITIES)
+      .meta({ description: "One row per day, week (starting Monday), month, or one in total." }),
+    /** For revenue and orders, and every rate built from them. Default: whole_store. */
+    revenue_scope: z.enum(QUERY_REVENUE_SCOPES).optional().meta({
+      description: "For revenue and orders, and every rate built from them. Default: whole_store.",
+    }),
+    revenue_basis: z.enum(QUERY_REVENUE_BASES).optional().meta({
+      description:
+        "What whole-store revenue counts, and every rate built on it: net sales (after discounts, returns netted) or Shopify's gross sales (before discounts and returns). Default: net.",
+    }),
+    compare: z.enum(QUERY_COMPARES).optional().meta({
+      description:
+        "Also answer for the period before (as many days) or the same days a year earlier.",
+    }),
+    targets: z.boolean().optional().meta({
+      description:
+        "Also return the targets set for these metrics on the client's engagements and efforts that run during these days, with each value in force. A key made for client-facing use only ever receives targets shared with the client.",
+    }),
+  })
+  .strict()
+  .refine((q) => q.from <= q.to, { message: "from is after to", path: ["from"] })
+  .refine((q) => q.from >= EARLIEST_QUERY_DAY, {
+    message: `from is before ${EARLIEST_QUERY_DAY}`,
+    path: ["from"],
+  })
+  .refine((q) => spanDays(q.from, q.to) <= MAX_QUERY_DAYS, {
+    message: `a query covers at most ${MAX_QUERY_DAYS} days`,
+    path: ["to"],
+  });
+export type QueryRequest = z.infer<typeof QueryRequest>;
+
+/** An exact decimal, as a string: never a JSON number. */
+const DecimalString = z.string().regex(/^-?\d+(\.\d+)?$/);
+
+export const QueryRow = z.object({
+  /** The period's own days: a partial first or last week or month says so here. */
+  from: Day,
+  to: Day,
+  /** Null where there is no data, or a rate's denominator is zero. */
+  values: z.record(z.string(), DecimalString.nullable()).meta({
+    description:
+      "Each metric's value as an exact decimal string. Null where there is no data, or a rate's denominator is zero.",
+  }),
+});
+export type QueryRow = z.infer<typeof QueryRow>;
+
+export const QueryWarning = z.discriminatedUnion("code", [
+  /** The metric reads an input that has no binding yet: its values are null. */
+  z.object({
+    code: z.literal("unbound_metric"),
+    metric: z.string(),
+    input: z.string(),
+    reason: z.string(),
+  }),
+  /** An amount on this day had no rate into the client's currency: values it feeds are null. */
+  z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
+  /** A connection reports days in another zone than the client's. */
+  z.object({
+    code: z.literal("time_zone_mismatch"),
+    connection_id: Id,
+    time_zone: z.string(),
+  }),
+  /**
+   * A stream feeding the answer has synced only through `complete_through`, so the rows stop
+   * there: it's failing, waiting on a reconnect, or missed days it hasn't read again yet.
+   */
+  z.object({
+    code: z.literal("sync_behind"),
+    connection_id: Id,
+    stream: z.string(),
+    complete_through: Day,
+  }),
+]);
+export type QueryWarning = z.infer<typeof QueryWarning>;
+
+/** A target set on one of the client's engagements or efforts (ADR 0011). */
+export const QueryTarget = z.object({
+  id: Id,
+  metric: z.string(),
+  /** reach: get to the value; stay_above or stay_below: hold it there over each period. */
+  rule: z.enum(["reach", "stay_above", "stay_below"]),
+  /** The span a value applies to: each month, each quarter, or the whole engagement or effort. */
+  period: z.enum(["month", "quarter", "whole"]),
+  /** internal: the team's own; client: shared with the client. */
+  visibility: z.enum(["internal", "client"]),
+  primary: z.boolean(),
+  engagement_id: Id.nullable(),
+  effort_id: Id.nullable(),
+  /** For an engagement's target: whether it reads the whole client or only its efforts. */
+  reads: z.enum(["client", "efforts"]).nullable(),
+  revenue_scope: z.enum(QUERY_REVENUE_SCOPES).nullable(),
+  revenue_basis: z.enum(QUERY_REVENUE_BASES).nullable(),
+  /** When its engagement or effort runs, if set. */
+  starts_on: Day.nullable(),
+  ends_on: Day.nullable(),
+  /** The values in force during the query's days, oldest first. `through` is inclusive. */
+  values: z.array(z.object({ from: Day, through: Day.nullable(), value: DecimalString })),
+});
+export type QueryTarget = z.infer<typeof QueryTarget>;
+
+export const QueryResponse = z.object({
+  rows: z.array(QueryRow),
+  /** Present when the request set `targets`. */
+  targets: z.array(QueryTarget).optional(),
+  /**
+   * Present when the request set `compare`: `compare_rows[i]` is the comparison for `rows[i]`,
+   * over as many days.
+   */
+  compare_rows: z.array(QueryRow).optional(),
+  meta: z.object({
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    time_zone: z.string(),
+    /**
+     * The last day reported. Earlier than `to` when `to` hasn't finished in the client's zone,
+     * and earlier than `from` when nothing in range has.
+     */
+    complete_through: Day,
+    /** The compared days, when `compare` is set and something in range is complete. */
+    compare_range: z.object({ from: Day, to: Day }).optional(),
+    /** About `rows`. */
+    warnings: z.array(QueryWarning),
+    /** About `compare_rows`, when they're present. */
+    compare_warnings: z.array(QueryWarning).optional(),
+  }),
+});
+export type QueryResponse = z.infer<typeof QueryResponse>;
+
+export const API_ERROR_CODES = [
+  "unauthorized",
+  "forbidden",
+  "not_found",
+  "invalid_request",
+  "payload_too_large",
+  "unsupported_media_type",
+  "internal",
+] as const;
+
+/** Every error the API returns. `issues` lists what failed validation, by field. */
+export const ApiError = z.object({
+  error: z.object({
+    code: z.enum(API_ERROR_CODES),
+    message: z.string(),
+    issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+  }),
+});
+export type ApiError = z.infer<typeof ApiError>;

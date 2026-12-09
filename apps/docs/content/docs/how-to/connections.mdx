@@ -1,0 +1,64 @@
+---
+title: Manage connections
+description: See how each of a client's accounts is syncing, and pause it or leave it out of reports.
+---
+
+A connection is one platform account for one client: a Shopify store, a Google Ads account, a GA4
+property. Open a client, then **Connections**, to see them all.
+
+## Add a connection
+
+Owners and admins add connections. Open the client's **Connections**, then **Add a connection**,
+and pick the platform. If whoever runs Backcast has set up that platform's app (see
+[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)), **Sign in with Google**,
+**Meta** or **Shopify** is offered first: approve access and you come back to pick the account.
+Otherwise, or if you prefer, paste what it asks for:
+
+| Platform              | What to paste                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shopify               | The shop's `myshopify.com` domain and the Admin API access token of a custom app with the `read_orders` and `read_all_orders` scopes               |
+| Google Ads            | Your Google Cloud OAuth client's ID and secret, a refresh token granted to it with the `openid` and `adwords` scopes, and your API developer token |
+| Google Analytics 4    | The OAuth client's ID and secret, and a refresh token with the `openid` and `analytics.readonly` scopes                                            |
+| Google Search Console | The OAuth client's ID and secret, and a refresh token with the `openid` and `webmasters.readonly` scopes                                           |
+| Meta Ads              | A system user token or long-lived user token with `ads_read`, and the app secret if your app requires `appsecret_proof`                            |
+| Klaviyo               | A private API key with read-only access (it starts with `pk_`)                                                                                     |
+
+Backcast checks the credentials with the platform, lists the accounts they reach, and stores them
+encrypted as a **login** of the workspace. They're never shown again, not even after a mistake:
+paste them again to retry. Then pick the account that belongs to the client. Backcast checks it can
+read that account, records its time zone and currency, and adds the connection. Syncing starts on
+the worker's next round.
+
+The same login added again is updated, not duplicated, and one login can serve accounts for many
+clients. If the client already has a connection to the account you pick, the login is added to it
+as another way in.
+
+## What each connection shows
+
+- **The account**: its name and id on the platform, its time zone and its currency. Backcast keeps
+  each account's own zone and currency and converts to the client's when it reports.
+- **Its state**, in a word:
+  - **Syncing**: every stream synced cleanly last time.
+  - **Not synced yet**: it's waiting for its first sync.
+  - **Needs a login**: no working login reaches the account, so nothing syncs until one is added
+    or signed in again.
+  - **Failing**: a stream's last syncs failed. Backcast keeps retrying, waiting longer each time.
+  - **Waiting for quota**: the platform's daily allowance ran out; syncing resumes when it resets.
+  - **Paused**: loading is turned off.
+- **Each stream**: when it last synced cleanly, and the last day its data is complete through.
+
+## Pause an account, or leave it out of reports
+
+Owners and admins can change two switches on each connection. Members see them but can't change
+them.
+
+- **Load new data** turns syncing off and on. The data already loaded stays, but days missed while
+  it's off have to be loaded again later, which can be slow.
+- **Use in reports** leaves the account out of every report and dashboard without stopping its
+  data. Use this one to change what a report counts; turning it on again brings everything back.
+
+## Sync now
+
+Backcast syncs every connection about once an hour. To sync one sooner, owners and admins use **Sync
+now** on it. It's offered when the connection loads data and has a working login that isn't
+waiting to retry after a failure. If a sync is already queued or running, another isn't added.

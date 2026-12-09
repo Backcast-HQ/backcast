@@ -1,0 +1,146 @@
+import type { APIRequestContext } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+
+// Test fixtures written through the app's own database role and RLS. The setup step joins the e2e
+// user to the demo workspace as a member; specs for what owners and admins can do raise that role
+// here. It's never lowered again: no spec relies on being a member.
+
+export const DEMO_WORKSPACE_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de001";
+export const DEMO_CLIENT_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
+
+/**
+ * Connections that exist only for specs to change, one per Playwright project so the phone and
+ * desktop runs never race. CSV feeds no catalog metric, so changing them never moves a number the
+ * Overview specs read.
+ */
+export const FIXTURE_CONNECTIONS = {
+  phone: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0101", account: "e2e-phone.csv" },
+  desktop: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0102", account: "e2e-desktop.csv" },
+} as const;
+
+const FIXTURE_LOGIN_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0201";
+
+/**
+ * A connection on a platform the worker runs, with a working login, so Sync now is offered. Out
+ * of reports, and never synced (no sync_state), so it moves no number and holds back no period.
+ * Its login has no credentials: no worker runs against the e2e database.
+ */
+export const SYNC_FIXTURE = {
+  id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0103",
+  loginId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0202",
+  account: "E2E-SYNC",
+  name: "E2E sync fixture",
+} as const;
+
+function databaseUrl(): string {
+  if (!process.env.DATABASE_URL) {
+    try {
+      // Local runs read the app's own settings; CI sets the variable.
+      process.loadEnvFile(fileURLToPath(new URL("../.env.local", import.meta.url)));
+    } catch {
+      // No file: the check below says what's missing.
+    }
+  }
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL must be set for the e2e fixtures");
+  return url;
+}
+
+export async function inDemo(fn: (client: pg.Client) => Promise<void>): Promise<void> {
+  const client = new pg.Client({ connectionString: databaseUrl() });
+  await client.connect();
+  try {
+    await client.query("begin");
+    await client.query("select set_config('app.workspace_id', $1, true)", [DEMO_WORKSPACE_ID]);
+    await fn(client);
+    await client.query("commit");
+  } finally {
+    await client.end();
+  }
+}
+
+/** Makes the signed-in e2e user an admin of the demo workspace. Safe to run again. */
+export async function makeDemoAdmin(request: APIRequestContext): Promise<void> {
+  const session = (await (await request.get("/api/auth/get-session")).json()) as {
+    user?: { id?: string };
+  } | null;
+  const userId = session?.user?.id;
+  if (!userId) throw new Error("the e2e user isn't signed in");
+  await inDemo((c) =>
+    c
+      .query(
+        "update memberships set role = 'admin' where workspace_id = $1 and user_id = $2 and role = 'member'",
+        [DEMO_WORKSPACE_ID, userId],
+      )
+      .then(() => undefined),
+  );
+}
+
+/**
+ * The prefix of every API key a Playwright project makes in the demo workspace, one per project so
+ * the phone and desktop runs never clear each other's keys.
+ */
+export function fixtureKeyPrefix(project: string): string {
+  return `E2E key (${project})`;
+}
+
+/** Deletes the API keys one project's specs made in the demo workspace. */
+export async function deleteFixtureApiKeys(project: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from api_keys where workspace_id = $1 and starts_with(name, $2)", [
+        DEMO_WORKSPACE_ID,
+        fixtureKeyPrefix(project),
+      ])
+      .then(() => undefined),
+  );
+}
+
+/**
+ * Adds the fixture connections to the demo client, on, in reports and with a working login. Safe
+ * to run again.
+ */
+export async function resetFixtureConnections(): Promise<void> {
+  await inDemo(async (c) => {
+    for (const { id, account } of Object.values(FIXTURE_CONNECTIONS)) {
+      await c.query(
+        `insert into connections
+           (workspace_id, id, client_id, provider, external_account_id, name, enabled, in_reports)
+         values ($1, $2, $3, 'csv', $4, 'E2E fixture file', true, true)
+         on conflict (id) do update set enabled = true, in_reports = true`,
+        [DEMO_WORKSPACE_ID, id, DEMO_CLIENT_ID, account],
+      );
+    }
+    // One working login for both, so the page shows them as able to sync. It has no credentials:
+    // CSV isn't a platform the worker runs, so nothing ever reads them.
+    const login = async (id: string, provider: string, identity: string) =>
+      c.query(
+        `insert into logins (workspace_id, id, provider, label, identity_key, status)
+         values ($1, $2, $3, 'E2E fixture login', $4, 'ok')
+         on conflict (workspace_id, provider, identity_key) do update set status = 'ok'`,
+        [DEMO_WORKSPACE_ID, id, provider, identity],
+      );
+    const link = (connectionId: string, loginId: string, provider: string) =>
+      c.query(
+        `insert into connection_logins
+           (workspace_id, connection_id, login_id, provider, priority, not_before)
+         values ($1, $2, $3, $4, 0, null)
+         on conflict (workspace_id, connection_id, login_id) do update set not_before = null`,
+        [DEMO_WORKSPACE_ID, connectionId, loginId, provider],
+      );
+    await login(FIXTURE_LOGIN_ID, "csv", "e2e-fixture");
+    for (const { id } of Object.values(FIXTURE_CONNECTIONS)) {
+      await link(id, FIXTURE_LOGIN_ID, "csv");
+    }
+    await c.query(
+      `insert into connections
+         (workspace_id, id, client_id, provider, external_account_id, name, enabled, in_reports)
+       values ($1, $2, $3, 'klaviyo', $4, $5, true, false)
+       on conflict (id) do update set enabled = true, in_reports = false`,
+      [DEMO_WORKSPACE_ID, SYNC_FIXTURE.id, DEMO_CLIENT_ID, SYNC_FIXTURE.account, SYNC_FIXTURE.name],
+    );
+    await login(SYNC_FIXTURE.loginId, "klaviyo", "e2e-sync-fixture");
+    await link(SYNC_FIXTURE.id, SYNC_FIXTURE.loginId, "klaviyo");
+  });
+}

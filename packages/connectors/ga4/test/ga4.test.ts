@@ -1,0 +1,464 @@
+import {
+  AccessDeniedError,
+  PermanentError,
+  QuotaExhaustedError,
+  RateLimitedError,
+  ReauthRequiredError,
+  TransientError,
+} from "@backcast/connectors-sdk";
+import { testContext } from "@backcast/connectors-sdk/testing";
+import { describe, expect, it } from "vitest";
+import {
+  addDecimal,
+  chunkMetrics,
+  classifyGoogleError,
+  connector,
+  mergeGroups,
+  nextPacificMidnight,
+  retryAfterSeconds,
+  toDecimal,
+} from "../src/index.ts";
+import type { GoogleCredentials } from "../src/google.ts";
+import { readReport } from "../src/report.ts";
+import errors from "./fixtures/errors.json" with { type: "json" };
+import { replay, type Exchange } from "./replay.ts";
+
+const URL_ = "https://analyticsdata.googleapis.com/v1beta/properties/42:runReport";
+const credentials: GoogleCredentials = {
+  clientId: "fixture-client-id",
+  clientSecret: "fixture-client-secret",
+  refreshToken: "fixture-refresh-token",
+  accessToken: "fixture-access-token",
+};
+
+/** A report response with one row per channel, carrying whichever metrics were asked for. */
+function respond(
+  metrics: readonly string[],
+  rows: { date: string; channel: string; values: Record<string, string> }[],
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    dimensionHeaders: [{ name: "date" }, { name: "sessionDefaultChannelGroup" }],
+    metricHeaders: metrics.map((name) => ({ name, type: "TYPE_INTEGER" })),
+    rows: rows.map((r) => ({
+      dimensionValues: [{ value: r.date }, { value: r.channel }],
+      metricValues: metrics.map((m) => ({ value: r.values[m] ?? "0" })),
+    })),
+    rowCount: rows.length,
+    ...extra,
+  };
+}
+
+function ctx(exchanges: Exchange[]) {
+  const { http, requests } = replay(exchanges);
+  const c = testContext({ config: { propertyId: "42" }, credentials, http });
+  return { ctx: c, requests };
+}
+
+const ELEVEN = [
+  "sessions",
+  "engagedSessions",
+  "screenPageViews",
+  "keyEvents",
+  "totalRevenue",
+  "userEngagementDuration",
+  "totalUsers",
+  "newUsers",
+  "activeUsers",
+  "eventCount",
+  "bounces",
+];
+
+describe("chunkMetrics", () => {
+  it("keeps ten metrics in one request", () => {
+    expect(chunkMetrics(ELEVEN.slice(0, 10))).toEqual([ELEVEN.slice(0, 10)]);
+  });
+
+  it("splits eleven into ten and one, in order", () => {
+    expect(chunkMetrics(ELEVEN)).toEqual([ELEVEN.slice(0, 10), ELEVEN.slice(10)]);
+  });
+});
+
+describe("readReport", () => {
+  const spec = { dimensions: ["sessionDefaultChannelGroup"], metrics: ELEVEN };
+  const window = { from: "2026-11-01", to: "2026-11-02" };
+
+  it("splits eleven metrics into two requests and joins each row back together", async () => {
+    // A distinct value per metric, so a mis-joined row shows.
+    const values = Object.fromEntries(ELEVEN.map((m, i) => [m, String(i + 1)]));
+    const row = { date: "20261101", channel: "Organic Search", values };
+    const { ctx: c, requests } = ctx([
+      {
+        request: {
+          method: "POST",
+          url: URL_,
+          body: { metrics: ELEVEN.slice(0, 10).map((name) => ({ name })) },
+        },
+        response: { body: respond(ELEVEN.slice(0, 10), [row]) },
+      },
+      {
+        request: { method: "POST", url: URL_, body: { metrics: [{ name: "bounces" }] } },
+        response: { body: respond(["bounces"], [row]) },
+      },
+    ]);
+    const report = await readReport(c, "42", spec, window);
+    expect(requests).toHaveLength(2);
+    // Both requests carry the same dimensions, or their rows couldn't be joined.
+    const dims = requests.map((r) => (r.body as { dimensions: unknown }).dimensions);
+    expect(dims[1]).toEqual(dims[0]);
+    expect(report.rows).toEqual([
+      {
+        date: "2026-11-01",
+        dimensions: { sessionDefaultChannelGroup: "Organic Search" },
+        metrics: values,
+      },
+    ]);
+  });
+
+  it("fills a metric with zero when GA4 leaves the row out of one request", async () => {
+    const row = { date: "20261101", channel: "Direct", values: { sessions: "120" } };
+    const { ctx: c } = ctx([
+      {
+        request: {
+          method: "POST",
+          url: URL_,
+          body: { metrics: ELEVEN.slice(0, 10).map((name) => ({ name })) },
+        },
+        response: { body: respond(ELEVEN.slice(0, 10), [row]) },
+      },
+      {
+        request: { method: "POST", url: URL_, body: { metrics: [{ name: "bounces" }] } },
+        response: { body: { metricHeaders: [{ name: "bounces" }], rowCount: 0 } },
+      },
+    ]);
+    const report = await readReport(c, "42", spec, window);
+    expect(report.rows).toHaveLength(1);
+    expect(report.rows[0]?.metrics.bounces).toBe("0");
+    expect(report.rows[0]?.metrics.sessions).toBe("120");
+  });
+
+  it("pages with offset until it has rowCount rows", async () => {
+    const page = (offset: string, dates: string[]) => ({
+      request: { method: "POST", url: URL_, body: { offset } },
+      response: {
+        body: {
+          ...respond(
+            ["sessions"],
+            dates.map((date) => ({ date, channel: "Direct", values: { sessions: "1" } })),
+          ),
+          rowCount: 3,
+        },
+      },
+    });
+    const { ctx: c, requests } = ctx([
+      page("0", ["20261101", "20261102"]),
+      page("2", ["20261103"]),
+    ]);
+    const report = await readReport(
+      c,
+      "42",
+      { dimensions: ["sessionDefaultChannelGroup"], metrics: ["sessions"] },
+      { from: "2026-11-01", to: "2026-11-03" },
+    );
+    expect(requests.map((r) => (r.body as { offset: string }).offset)).toEqual(["0", "2"]);
+    expect(report.rows.map((r) => r.date)).toEqual(["2026-11-01", "2026-11-02", "2026-11-03"]);
+  });
+
+  it("orders every page the same way, so offsets neither repeat nor skip rows", async () => {
+    const { ctx: c, requests } = ctx([
+      { request: { method: "POST", url: URL_ }, response: { body: { rowCount: 0 } } },
+    ]);
+    await readReport(
+      c,
+      "42",
+      { dimensions: ["sessionDefaultChannelGroup", "sessionSource"], metrics: ["sessions"] },
+      { from: "2026-11-01", to: "2026-11-01" },
+    );
+    expect((requests[0]?.body as { orderBys: unknown }).orderBys).toEqual([
+      { dimension: { dimensionName: "date" } },
+      { dimension: { dimensionName: "sessionDefaultChannelGroup" } },
+      { dimension: { dimensionName: "sessionSource" } },
+    ]);
+  });
+
+  it("reads the sampling, thresholding and (other) flags", async () => {
+    const { ctx: c } = ctx([
+      {
+        request: { method: "POST", url: URL_ },
+        response: {
+          body: respond(["sessions"], [], {
+            metadata: {
+              currencyCode: "EUR",
+              timeZone: "Europe/Berlin",
+              subjectToThresholding: true,
+              dataLossFromOtherRow: true,
+              samplingMetadatas: [{ samplesReadCount: "1000", samplingSpaceSize: "5000" }],
+            },
+          }),
+        },
+      },
+    ]);
+    const report = await readReport(
+      c,
+      "42",
+      { dimensions: ["sessionDefaultChannelGroup"], metrics: ["sessions"] },
+      { from: "2026-11-01", to: "2026-11-01" },
+    );
+    expect(report).toMatchObject({
+      currencyCode: "EUR",
+      timeZone: "Europe/Berlin",
+      sampled: true,
+      thresholded: true,
+      otherRow: true,
+    });
+  });
+});
+
+describe("the sessions stream", () => {
+  const stream = connector.streams.find((s) => s.name === "sessions_by_channel_daily");
+  if (!stream) throw new Error("no sessions stream");
+  const meta = { currencyCode: "USD", timeZone: "UTC" };
+
+  it("stops when the property's time zone no longer matches the connection's", async () => {
+    const { ctx: c } = ctx([
+      {
+        request: { method: "POST", url: URL_ },
+        response: {
+          body: { rowCount: 0, metadata: { currencyCode: "USD", timeZone: "Europe/London" } },
+        },
+      },
+    ]);
+    await expect(
+      stream.read(c, {
+        window: { from: "2026-11-01", to: "2026-11-01" },
+        mode: "incremental",
+        state: null,
+      }),
+    ).rejects.toThrow(/Europe\/London.*UTC/);
+  });
+
+  it("reads a sampled window again one day at a time", async () => {
+    const day = (date: string) => ({
+      request: {
+        method: "POST",
+        url: URL_,
+        body: { dateRanges: [{ startDate: date, endDate: date }] },
+      },
+      response: {
+        body: {
+          dimensionHeaders: [
+            "date",
+            "sessionDefaultChannelGroup",
+            "sessionSource",
+            "sessionMedium",
+          ].map((name) => ({ name })),
+          metricHeaders: [{ name: "sessions" }],
+          rows: [
+            {
+              dimensionValues: [
+                { value: date.replaceAll("-", "") },
+                { value: "Direct" },
+                { value: "(direct)" },
+                { value: "" },
+              ],
+              metricValues: [{ value: "10" }],
+            },
+          ],
+          rowCount: 1,
+          metadata: meta,
+        },
+      },
+    });
+    const { ctx: c, requests } = ctx([
+      {
+        request: {
+          method: "POST",
+          url: URL_,
+          body: { dateRanges: [{ startDate: "2026-11-01", endDate: "2026-11-02" }] },
+        },
+        response: {
+          body: {
+            rowCount: 0,
+            metadata: { ...meta, samplingMetadatas: [{ samplesReadCount: "1" }] },
+          },
+        },
+      },
+      day("2026-11-01"),
+      day("2026-11-02"),
+    ]);
+    const result = await stream.read(c, {
+      window: { from: "2026-11-01", to: "2026-11-02" },
+      mode: "incremental",
+      state: null,
+    });
+    expect(requests).toHaveLength(3);
+    expect(result.rows).toMatchObject([
+      { date: "2026-11-01", medium: "(not set)", sessions: 10, keyEvents: "0" },
+      { date: "2026-11-02", medium: "(not set)", sessions: 10, keyEvents: "0" },
+    ]);
+    expect(c.logs.map((l) => l.message)).toContain("ga4 report sampled; reading one day at a time");
+  });
+});
+
+describe("mergeGroups", () => {
+  it("sums two rows that collide once an empty value reads (not set)", () => {
+    const spec = { dimensions: ["sessionMedium"], metrics: ["sessions", "totalRevenue"] };
+    const row = (sessions: string, totalRevenue: string) => ({
+      date: "2026-11-01",
+      dimensions: { sessionMedium: "(not set)" },
+      metrics: { sessions, totalRevenue },
+    });
+    expect(mergeGroups([[row("2", "10.10"), row("3", "0.205")]], spec)).toEqual([
+      row("5", "10.305"),
+    ]);
+  });
+});
+
+describe("toDecimal", () => {
+  it.each([
+    ["123", "123"],
+    ["0", "0"],
+    ["845.50", "845.5"],
+    ["-35.25", "-35.25"],
+    ["1.5E7", "15000000"],
+    ["2.5e-3", "0.0025"],
+    ["3.3333333333333335", "3.3333333333333335"],
+    ["-0.0", "0"],
+  ])("reads %s as %s", (input, out) => {
+    expect(toDecimal(input)).toBe(out);
+  });
+
+  it("refuses a value that isn't a number", () => {
+    expect(() => toDecimal("NaN")).toThrow(PermanentError);
+  });
+});
+
+describe("addDecimal", () => {
+  it.each([
+    ["0.1", "0.2", "0.3"],
+    ["10", "-10.5", "-0.5"],
+    ["-1.25", "-1.75", "-3"],
+    ["999999999999.999999", "0.000001", "1000000000000"],
+  ])("%s + %s = %s", (a, b, sum) => {
+    expect(addDecimal(a, b)).toBe(sum);
+  });
+});
+
+describe("classifyGoogleError", () => {
+  const now = new Date("2026-12-07T20:30:00.000Z");
+  const classify = (name: keyof typeof errors, retryAfter: string | null = null) => {
+    const e = errors[name];
+    return classifyGoogleError(e.status, JSON.stringify(e.body), "GA4 runReport", retryAfter, now);
+  };
+
+  it("needs a new sign-in only when the login itself fails", () => {
+    expect(classify("unauthenticated")).toBeInstanceOf(ReauthRequiredError);
+    expect(classify("scopeInsufficient")).toBeInstanceOf(ReauthRequiredError);
+  });
+
+  it("treats a property this login can't read as access denied, not reauth", () => {
+    expect(classify("permissionDenied")).toBeInstanceOf(AccessDeniedError);
+    expect(classifyGoogleError(404, "", "GA4 property")).toBeInstanceOf(AccessDeniedError);
+  });
+
+  it("treats a disabled API or a bad request as permanent", () => {
+    expect(classify("serviceDisabled")).toBeInstanceOf(PermanentError);
+    expect(classify("invalidArgument")).toBeInstanceOf(PermanentError);
+    expect(classify("invalidArgument").message).toMatch(/limited to 10 metrics/);
+  });
+
+  it("stops on the property's daily tokens until midnight Pacific", () => {
+    const error = classify("quotaPerDay");
+    expect(error).toBeInstanceOf(QuotaExhaustedError);
+    expect(error).toMatchObject({ scope: "account", resetsAt: "2026-12-08T08:00:00.000Z" });
+  });
+
+  it("stops on the hourly tokens until the next hour", () => {
+    expect(classify("quotaPerHour")).toMatchObject({
+      scope: "account",
+      resetsAt: "2026-12-07T21:00:00.000Z",
+    });
+  });
+
+  it("retries too many concurrent requests", () => {
+    const error = classify("concurrent", "7");
+    expect(error).toBeInstanceOf(RateLimitedError);
+    expect(error).toMatchObject({ retryAfterSeconds: 7 });
+  });
+
+  it("retries a server error", () => {
+    expect(classify("backendError")).toBeInstanceOf(TransientError);
+  });
+});
+
+describe("nextPacificMidnight", () => {
+  it("is 08:00 UTC in winter and 07:00 UTC in summer", () => {
+    expect(nextPacificMidnight(new Date("2026-12-07T07:59:00Z"))).toBe("2026-12-07T08:00:00.000Z");
+    expect(nextPacificMidnight(new Date("2026-12-07T08:00:00Z"))).toBe("2026-12-08T08:00:00.000Z");
+    expect(nextPacificMidnight(new Date("2026-07-01T12:00:00Z"))).toBe("2026-07-02T07:00:00.000Z");
+  });
+
+  it("crosses into daylight saving time", () => {
+    // March 8, 2026 is the spring-forward day: midnight is still PST.
+    expect(nextPacificMidnight(new Date("2026-03-07T20:00:00Z"))).toBe("2026-03-08T08:00:00.000Z");
+    expect(nextPacificMidnight(new Date("2026-03-08T20:00:00Z"))).toBe("2026-03-09T07:00:00.000Z");
+  });
+});
+
+describe("refresh", () => {
+  it("needs a new sign-in when Google refuses the refresh token", async () => {
+    const { http } = replay([
+      {
+        request: { method: "POST", url: "https://oauth2.googleapis.com/token" },
+        response: {
+          status: 400,
+          body: { error: "invalid_grant", error_description: "Token has been expired or revoked." },
+        },
+      },
+    ]);
+    const refresh = connector.refresh;
+    if (!refresh) throw new Error("no refresh hook");
+    await expect(
+      refresh({
+        loginId: "l",
+        credentials,
+        http,
+        log: () => {},
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toBeInstanceOf(ReauthRequiredError);
+  });
+
+  it("retries when the token endpoint is throttled or slow", async () => {
+    const refresh = connector.refresh;
+    if (!refresh) throw new Error("no refresh hook");
+    for (const [status, type] of [
+      [429, RateLimitedError],
+      [408, TransientError],
+      [503, TransientError],
+    ] as const) {
+      const { http } = replay([
+        {
+          request: { method: "POST", url: "https://oauth2.googleapis.com/token" },
+          response: { status, headers: { "retry-after": "30" }, body: {} },
+        },
+      ]);
+      const signal = new AbortController().signal;
+      await expect(
+        refresh({ loginId: "l", credentials, http, log: () => {}, signal }),
+      ).rejects.toBeInstanceOf(type);
+    }
+  });
+});
+
+describe("retryAfterSeconds", () => {
+  const now = new Date("2026-12-07T20:59:30.000Z");
+  it("reads seconds or an HTTP date, and nothing else", () => {
+    expect(retryAfterSeconds("7", now)).toBe(7);
+    expect(retryAfterSeconds("Mon, 07 Dec 2026 21:00:00 GMT", now)).toBe(30);
+    expect(retryAfterSeconds("", now)).toBeUndefined();
+    expect(retryAfterSeconds(" ", now)).toBeUndefined();
+    expect(retryAfterSeconds(null, now)).toBeUndefined();
+    expect(retryAfterSeconds("soon", now)).toBeUndefined();
+  });
+});

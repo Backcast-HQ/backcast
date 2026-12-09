@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { catalogInputs, periods, resolveInput, UNBOUND } from "../src/index.ts";
+
+describe("bindings", () => {
+  it("binds or lists every input the catalog uses, under both revenue scopes", () => {
+    for (const input of catalogInputs()) {
+      for (const scope of ["whole_store", "attributed"] as const) {
+        expect(() => resolveInput(input, scope), input).not.toThrow();
+      }
+    }
+  });
+
+  it("lists nothing as unbound that is also bound", () => {
+    for (const input of Object.keys(UNBOUND)) {
+      expect(resolveInput(input, "whole_store")).toHaveProperty("unbound");
+    }
+  });
+
+  it("keeps conversion inputs unbound until Google counts primary conversions per action", () => {
+    expect(resolveInput("leads", "whole_store")).toHaveProperty("unbound");
+    expect(resolveInput("orders", "attributed")).toHaveProperty("unbound");
+    expect(resolveInput("revenue", "attributed")).toHaveProperty("unbound");
+    expect(resolveInput("orders", "whole_store")).toHaveProperty("bindings");
+    expect(resolveInput("revenue", "whole_store")).toHaveProperty("bindings");
+  });
+
+  it("reads email from campaigns and flows, which add up", () => {
+    const resolved = resolveInput("delivered", "whole_store");
+    expect("bindings" in resolved && resolved.bindings).toHaveLength(2);
+  });
+});
+
+describe("periods", () => {
+  it("splits into Monday weeks, partial at either end", () => {
+    // 2026-03-01 is a Sunday.
+    expect(periods("2026-03-01", "2026-03-10", "week")).toEqual([
+      { from: "2026-03-01", to: "2026-03-01" },
+      { from: "2026-03-02", to: "2026-03-08" },
+      { from: "2026-03-09", to: "2026-03-10" },
+    ]);
+  });
+
+  it("splits into calendar months, across a year end", () => {
+    expect(periods("2025-12-15", "2026-02-03", "month")).toEqual([
+      { from: "2025-12-15", to: "2025-12-31" },
+      { from: "2026-01-01", to: "2026-01-31" },
+      { from: "2026-02-01", to: "2026-02-03" },
+    ]);
+  });
+
+  it("gives one row per day, or one for the whole range", () => {
+    expect(periods("2026-02-27", "2026-03-01", "day").map((p) => p.from)).toEqual([
+      "2026-02-27",
+      "2026-02-28",
+      "2026-03-01",
+    ]);
+    expect(periods("2026-01-01", "2026-12-31", "total")).toEqual([
+      { from: "2026-01-01", to: "2026-12-31" },
+    ]);
+  });
+});

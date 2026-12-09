@@ -1,0 +1,187 @@
+import { loginIdentity, PermanentError, runSync } from "@backcast/connectors-sdk";
+import {
+  describeConnectorContract,
+  MemoryDestination,
+  recordedHttp,
+  testContext,
+} from "@backcast/connectors-sdk/testing";
+import type { TableRow } from "@backcast/connector-csv";
+import { describe, expect, it } from "vitest";
+import { connector, localeDefaults, parseSpreadsheetId } from "../src/index.ts";
+import recordings from "./fixtures/recordings.json" with { type: "json" };
+
+type Recording = Parameters<typeof recordedHttp>[0][number];
+const ID = "1FixtureSheetAbCdEfGhIjKlMnOpQrStUvWxYz012";
+
+const credentials = {
+  clientId: "fixture-client-id.apps.example.com",
+  clientSecret: "fixture-client-secret",
+  refreshToken: "fixture-refresh-token",
+  accessToken: "fixture-access-token",
+};
+
+const context = (config: Record<string, unknown> = {}, exchanges = recordings as Recording[]) =>
+  testContext({
+    config: {
+      spreadsheetId: ID,
+      dateColumn: "Date",
+      dimensions: ["Campaign"],
+      measures: ["Spend", "Leads"],
+      ...config,
+    },
+    credentials,
+    http: recordedHttp(exchanges),
+    accountTimeZone: "Europe/Berlin",
+  });
+
+describeConnectorContract(connector, { today: "2026-12-07", context: () => context() });
+
+const sync = async (ctx = context()) => {
+  const dest = new MemoryDestination();
+  const result = await runSync(connector, "table_daily", ctx, dest, {
+    today: "2026-12-07",
+    mode: "incremental",
+    state: null,
+    now: () => "2026-12-07T12:00:00.000Z",
+    sleep: async () => {},
+  });
+  return { result, rows: dest.rows(ctx.connectionId, "table_daily") as TableRow[], logs: ctx.logs };
+};
+
+describe("the sheets stream", () => {
+  it("reads the first tab's rows in the window, serial dates and locale text alike", async () => {
+    const { result, rows } = await sync();
+    expect(result.error).toBeUndefined();
+    expect(result.windows.map((w) => w.window)).toEqual([{ from: "2026-09-09", to: "2026-12-07" }]);
+    expect(
+      rows.map((r) => [r.date, r.dimensions.Campaign, r.measures.Spend, r.measures.Leads]),
+    ).toEqual([
+      ["2026-12-01", "Spring Radio", "1250.5", "14"],
+      // A blank cell is no data, not zero.
+      ["2026-12-01", "Print Insert", "2000", null],
+      ["2026-12-02", "Spring Radio", "1310.25", "17"],
+      ["2026-12-03", "Spring Radio", "1005.1", "11"],
+      ["2026-12-03", "Print Insert", "0", "0"],
+      ["2026-10-05", "Spring Radio", "400", "3"],
+    ]);
+  });
+
+  it("logs the rows it left out for having no date", async () => {
+    const { logs } = await sync();
+    expect(logs).toContainEqual({
+      message: "sheet rows without a readable date left out",
+      fields: { rows: 1 },
+    });
+  });
+
+  it("reads a configured range instead of the first tab", async () => {
+    const range = "Notes!A:D";
+    const url =
+      `https://sheets.googleapis.com/v4/spreadsheets/${ID}/values/${encodeURIComponent(range)}` +
+      "?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS";
+    const exchanges = [
+      ...(recordings as Recording[]),
+      {
+        url,
+        body: {
+          values: [
+            ["Date", "Campaign", "Spend", "Leads"],
+            ["2026-12-04", "Web", 5, 1],
+          ],
+        },
+      },
+    ];
+    const { rows } = await sync(context({ range }, exchanges));
+    expect(rows).toEqual([
+      {
+        date: "2026-12-04",
+        key: '["Web"]',
+        dimensions: { Campaign: "Web" },
+        measures: { Spend: "5", Leads: "1" },
+      },
+    ]);
+  });
+
+  it("reads text numbers the locale's way unless the config says otherwise", async () => {
+    const range = "Notes!A:C";
+    const url =
+      `https://sheets.googleapis.com/v4/spreadsheets/${ID}/values/${encodeURIComponent(range)}` +
+      "?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS";
+    const exchanges = [
+      ...(recordings as Recording[]),
+      {
+        url,
+        body: {
+          values: [
+            ["Date", "Spend", "Leads"],
+            [46360, "1.500", 2],
+          ],
+        },
+      },
+    ];
+    const spend = async (config: Record<string, unknown>) => {
+      const ctx = context({ range, dimensions: [], ...config }, exchanges);
+      return (await sync(ctx)).rows[0]?.measures.Spend;
+    };
+    // The sheet's locale is German: a dot groups thousands.
+    expect(await spend({})).toBe("1500");
+    expect(await spend({ decimalSeparator: "." })).toBe("1.5");
+  });
+
+  it("reports a missing column at check and fails the sync", async () => {
+    const ctx = context({ measures: ["Spend", "Clicks"] });
+    expect(await connector.check(ctx)).toEqual({
+      ok: false,
+      reason: "the sheet has no column for Clicks",
+    });
+    expect((await sync(ctx)).result.error).toBeInstanceOf(PermanentError);
+  });
+});
+
+describe("sheets accounts and logins", () => {
+  it("describes the spreadsheet with no zone: its days are the client's", async () => {
+    expect(await connector.describeAccount?.(context())).toEqual({
+      id: ID,
+      name: "Offline media tracker",
+      timeZone: null,
+      currency: null,
+    });
+  });
+
+  it("keys the login by the Google account id", async () => {
+    const { credentials: c, http, log, signal, reportUsage } = context();
+    expect(await loginIdentity(connector, { credentials: c, http, log, signal, reportUsage })).toBe(
+      "108765432109876543210",
+    );
+  });
+});
+
+describe("parseSpreadsheetId", () => {
+  it.each([
+    [`https://docs.google.com/spreadsheets/d/${ID}/edit#gid=0`, ID],
+    [`https://docs.google.com/spreadsheets/d/${ID}`, ID],
+    [`  ${ID}  `, ID],
+    ["https://example.com/not-a-sheet", null],
+    ["short", null],
+    [
+      "https://docs.google.com/spreadsheets/d/e/2PACX-1vFixturePublishedToken0123456789/pubhtml",
+      null,
+    ],
+  ])("finds the id in %s", (input, id) => {
+    expect(parseSpreadsheetId(input)).toBe(id);
+  });
+});
+
+describe("localeDefaults", () => {
+  it.each([
+    ["en_US", { decimalSeparator: ".", dateOrder: "mdy" }],
+    ["en_GB", { decimalSeparator: ".", dateOrder: "dmy" }],
+    ["de_DE", { decimalSeparator: ",", dateOrder: "dmy" }],
+    ["fr_FR", { decimalSeparator: ",", dateOrder: "dmy" }],
+    ["ja_JP", { decimalSeparator: ".", dateOrder: "mdy" }],
+    [undefined, { decimalSeparator: ".", dateOrder: "mdy" }],
+    ["not a locale!", { decimalSeparator: ".", dateOrder: "mdy" }],
+  ])("reads %s", (locale, out) => {
+    expect(localeDefaults(locale)).toEqual(out);
+  });
+});

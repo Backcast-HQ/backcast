@@ -1,0 +1,213 @@
+/**
+ * Bindings: which `wh` column feeds each catalog input (ADR 0009). An input binds to exactly one
+ * totals table per provider and never to a re-cut summed with its totals (ADR 0002). Where an
+ * input lists several bindings, their rows are disjoint and add up.
+ */
+import {
+  adCampaignDaily,
+  emailCampaignDaily,
+  emailFlowDaily,
+  searchDeviceDaily,
+  shopifyOrders,
+  shopifySales,
+  webSessionsDaily,
+} from "@backcast/db";
+import { sql, type SQL } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import {
+  getMetric,
+  inputsOf,
+  METRICS,
+  isRate,
+  type RevenueBasis,
+  type RevenueScope,
+} from "./catalog.ts";
+
+export interface Binding {
+  table: PgTable;
+  connectionId: PgColumn;
+  /** The reporting day: the platform's own day, or Shopify's report_date. */
+  date: PgColumn;
+  /**
+   * The zone the platform's day is in. For Shopify, the zone `report_date` was bucketed in: the
+   * client's, unless the client's zone changed since the load.
+   */
+  sourceTz?: PgColumn;
+  /** Set for amounts, which are converted to the client's currency; absent for counts. */
+  currency?: PgColumn;
+  /** Summed per day. */
+  measure: SQL;
+  /**
+   * Picks the rows the measure counts, from rows of the same table. A day the table has rows for
+   * but none matching is 0, not missing: the source reported that day (ADR 0009).
+   */
+  filter?: SQL;
+}
+
+const ads = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId };
+const adDay = { ...ads, date: adCampaignDaily.date, sourceTz: adCampaignDaily.sourceTz };
+const web = {
+  table: webSessionsDaily,
+  connectionId: webSessionsDaily.connectionId,
+  date: webSessionsDaily.date,
+  sourceTz: webSessionsDaily.sourceTz,
+};
+const search = {
+  table: searchDeviceDaily,
+  connectionId: searchDeviceDaily.connectionId,
+  date: searchDeviceDaily.date,
+  sourceTz: searchDeviceDaily.sourceTz,
+};
+// Campaigns and flows are disjoint, so an email input is the sum of both tables.
+const email = (column: "delivered" | "opens" | "clicks" | "unsubscribes"): Binding[] =>
+  [emailCampaignDaily, emailFlowDaily].map((t) => ({
+    table: t,
+    connectionId: t.connectionId,
+    date: t.date,
+    sourceTz: t.sourceTz,
+    measure: sql`${t[column]}`,
+    filter: sql`${t.sendChannel} = 'email'`,
+  }));
+
+// Shopify's sales lines (ADR 0009), in the shop's currency, on the day each happened in the
+// client's zone. Amounts are before tax. A return or cancellation is a negative sale on its own
+// day. Shipping, fee, duty, gift card and tip lines count nowhere. The three parts add up to net
+// sales exactly: gross + discounts + returns = net.
+const sales = {
+  table: shopifySales,
+  connectionId: shopifySales.connectionId,
+  date: shopifySales.reportDate,
+  sourceTz: shopifySales.reportTz,
+  currency: shopifySales.currency,
+};
+const NET = sql`${shopifySales.totalAmount} - ${shopifySales.totalTax}`;
+// What the customer bought: an order, or an edit to one. Every other action (a return, a refund
+// without a return, or one Shopify adds later) takes sales back, and counts under returns, so the
+// three parts always add up to net.
+const BOUGHT = sql`${shopifySales.actionType} in ('order', 'order_edit')`;
+const SOLD = sql`${shopifySales.lineType} = 'product' and ${BOUGHT}`;
+/** Shopify's gross sales: product lines sold, before discounts. Returns don't come off. */
+const grossSales: Binding = {
+  ...sales,
+  measure: sql`${NET} + ${shopifySales.totalDiscountBeforeTaxes}`,
+  filter: SOLD,
+};
+/**
+ * Net sales: product lines after discounts, returns netted. An adjustment line is the part of a
+ * return not refunded (a restocking fee, a goodwill payment), so it counts with the lines it
+ * corrects.
+ */
+const netSales: Binding = {
+  ...sales,
+  measure: NET,
+  filter: sql`${shopifySales.lineType} in ('product', 'adjustment')`,
+};
+
+/** Inputs whose meaning doesn't depend on a revenue scope. */
+const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
+  impressions: [{ ...adDay, measure: sql`${adCampaignDaily.impressions}` }],
+  clicks: [{ ...adDay, measure: sql`${adCampaignDaily.clicks}` }],
+  spend: [{ ...adDay, currency: adCampaignDaily.currency, measure: sql`${adCampaignDaily.spend}` }],
+  sessions: [{ ...web, measure: sql`${webSessionsDaily.sessions}` }],
+  page_views: [{ ...web, measure: sql`${webSessionsDaily.screenPageViews}` }],
+  organic_sessions: [
+    {
+      ...web,
+      measure: sql`${webSessionsDaily.sessions}`,
+      filter: sql`${webSessionsDaily.channelGroup} = 'Organic Search'`,
+    },
+  ],
+  search_impressions: [{ ...search, measure: sql`${searchDeviceDaily.impressions}` }],
+  search_clicks: [{ ...search, measure: sql`${searchDeviceDaily.clicks}` }],
+  delivered: email("delivered"),
+  opens: email("opens"),
+  email_clicks: email("clicks"),
+  unsubscribes: email("unsubscribes"),
+  gross_sales: [grossSales],
+  // Negative, as Shopify reports it.
+  discounts: [{ ...sales, measure: sql`-${shopifySales.totalDiscountBeforeTaxes}`, filter: SOLD }],
+  // Product lines taken back by a return or a refund, and the adjustments on them (a restocking
+  // fee kept, a goodwill payment), negative. Shopify only writes adjustment lines on returns and
+  // refunds. A returned line counts at what was paid for it, after its discount: the discount it
+  // carried isn't given back under discounts. That is our reading of Shopify's sales records, to
+  // be checked against a live store's sales report (ADR 0009).
+  returns: [
+    {
+      ...sales,
+      measure: NET,
+      filter: sql`${shopifySales.lineType} in ('product', 'adjustment') and not (${BOUGHT})`,
+    },
+  ],
+};
+
+/** Revenue and orders, per scope: the whole store (Shopify) or what ad platforms attribute. */
+const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Binding[]>>>> = {
+  orders: {
+    whole_store: [
+      {
+        table: shopifyOrders,
+        connectionId: shopifyOrders.connectionId,
+        date: shopifyOrders.reportDate,
+        // The zone report_date was bucketed in: the client's, unless it changed since the load.
+        sourceTz: shopifyOrders.reportTz,
+        // Every loaded order counts, cancelled and refunded included (ADR 0002).
+        measure: sql`1`,
+      },
+    ],
+  },
+  revenue: { whole_store: [netSales] },
+};
+
+/**
+ * Inputs with no binding yet, and why. A query for one answers null with a warning, never zero.
+ */
+export const UNBOUND: Readonly<Record<string, string>> = {
+  leads: "waits on primary Google conversions per action (ADR 0009)",
+  organic_conversions: "organic key event binding not built yet (ADR 0009)",
+  keywords_top_10: "no warehouse table yet",
+  keywords_top_3: "no warehouse table yet",
+  reach: "no warehouse table yet",
+  engagements: "no warehouse table yet",
+  followers_gained: "no warehouse table yet",
+};
+// Google's per-action conversions include secondary actions, so they would double (ADR 0009).
+const GOOGLE_PRIMARY = "waits on primary Google conversions per action (ADR 0009)";
+const UNBOUND_SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, string>>>> = {
+  orders: { attributed: GOOGLE_PRIMARY },
+  revenue: {
+    attributed: GOOGLE_PRIMARY,
+  },
+};
+
+export type Resolved = { bindings: readonly Binding[] } | { unbound: string };
+
+/** The bindings for an input under a revenue scope and basis, or why it has none. */
+export function resolveInput(
+  input: string,
+  scope: RevenueScope,
+  basis: RevenueBasis = "net",
+): Resolved {
+  if (input === "revenue" && scope === "whole_store" && basis === "gross") {
+    return { bindings: [grossSales] };
+  }
+  if (SCOPED[input] || UNBOUND_SCOPED[input]) {
+    const bindings = SCOPED[input]?.[scope];
+    if (bindings) return { bindings };
+    return { unbound: UNBOUND_SCOPED[input]?.[scope] ?? `no ${scope} binding` };
+  }
+  const bindings = BINDINGS[input];
+  if (bindings) return { bindings };
+  const reason = UNBOUND[input];
+  if (reason !== undefined) return { unbound: reason };
+  throw new Error(`Input ${input} is neither bound nor listed as unbound`);
+}
+
+/** Every input any catalog metric is built from. */
+export function catalogInputs(): string[] {
+  const inputs = new Set<string>();
+  for (const metric of METRICS) {
+    if (!isRate(metric)) inputs.add(metric.key);
+    for (const key of inputsOf(metric)) inputs.add(key);
+  }
+  return [...inputs].filter((key) => getMetric(key) !== undefined);
+}

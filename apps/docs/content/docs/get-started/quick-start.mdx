@@ -1,0 +1,66 @@
+---
+title: Quick start
+description: Try Backcast with Postgres, the web app and the worker in a single container.
+---
+
+The quick start image runs everything Backcast needs in one container with one volume. It's meant
+for trying Backcast out. For real use, follow [Self-hosting](./self-hosting.mdx).
+
+## Requirements
+
+- Docker
+- A checkout of the Backcast repository
+
+## Run it
+
+<Steps>
+<Step>
+
+### Build the image
+
+From the repository root:
+
+```sh
+docker build --target quickstart -t backcast:quickstart .
+```
+
+</Step>
+<Step>
+
+### Start the container
+
+```sh
+docker run -d --name backcast -p 3000:3000 \
+  -v backcast:/data --restart unless-stopped \
+  backcast:quickstart
+```
+
+</Step>
+<Step>
+
+### Open Backcast
+
+Go to [http://localhost:3000](http://localhost:3000).
+
+</Step>
+</Steps>
+
+## Where the secrets are
+
+On first start the container generates database passwords and a master key into
+`/data/secrets.env`, in the same volume as the data. That's convenient for a trial and wrong for
+production: anyone with a copy of the volume has both the data and the key that decrypts saved
+credentials. The [Compose setup](./self-hosting.mdx) keeps them apart.
+
+## Develop on Backcast
+
+To work on the code instead, you need Node 22, 23 or 24 and pnpm 10 (`corepack enable` picks up the
+pinned version):
+
+```sh
+pnpm install
+pnpm dev        # web app and worker
+pnpm typecheck
+pnpm lint
+pnpm test
+```

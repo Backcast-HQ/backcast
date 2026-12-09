@@ -1,0 +1,150 @@
+import { expect, test } from "@playwright/test";
+import { E2E_USER, expectAccessible, screenshot, useTheme } from "./support.ts";
+
+// Signed out: these start with no session.
+test.use({ storageState: { cookies: [], origins: [] } });
+
+test("a signed-out deep link goes to sign-in and comes back after", async ({ page }) => {
+  await page.goto("/somewhere/deep?x=1");
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fsomewhere%2Fdeep%3Fx%3D1$/);
+  await page.getByLabel("Email").fill(E2E_USER.email);
+  await page.getByLabel("Password").fill(E2E_USER.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/somewhere\/deep\?x=1$/);
+});
+
+test("the home page needs a session", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`sign-in is accessible in ${theme} mode, errors included`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    await page.goto("/sign-in");
+    await expectAccessible(page);
+    await screenshot(page, info, `sign-in-${theme}`);
+    await page.getByLabel("Email").fill(E2E_USER.email);
+    await page.getByLabel("Password").fill("not-the-password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.locator("#form-error")).toHaveText(
+      "That email and password don't match an account.",
+    );
+    // The email stays; the password doesn't.
+    await expect(page.getByLabel("Email")).toHaveValue(E2E_USER.email);
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    await expectAccessible(page);
+    await screenshot(page, info, `sign-in-error-${theme}`);
+  });
+}
+
+test("sign-up after the first account is by invitation", async ({ page }, info) => {
+  await page.goto("/sign-up");
+  await expectAccessible(page);
+  await screenshot(page, info, "sign-up");
+  await page.getByLabel("Your name").fill("Second Person");
+  await page.getByLabel("Email").fill(`second-${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill("a-long-enough-password");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("#form-error")).toContainText("Sign-up is by invitation only.");
+});
+
+test("signing out ends the session", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "one width is enough");
+  await page.goto("/sign-in");
+  await page.getByLabel("Email").fill(E2E_USER.email);
+  await page.getByLabel("Password").fill(E2E_USER.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Clients" })).toBeVisible();
+  await page.getByRole("complementary").getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test("an expired session comes back to the page it asked for", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  // A session cookie the server no longer knows: the proxy lets it through, the page doesn't.
+  await context.addCookies([
+    { name: "better-auth.session_token", value: "expired.token", url: baseURL ?? "" },
+  ]);
+  await page.goto("/?y=2");
+  await expect(page).toHaveURL(/\/sign-in\?next=%2F%3Fy%3D2$/);
+});
+
+test("a failed sign-up keeps the name and marks only the field at fault", async ({ page }) => {
+  await page.goto("/sign-up");
+  await page.getByLabel("Your name").fill("Second Person");
+  await page.getByLabel("Email").fill(`second-${Date.now()}@example.com`);
+  // Short, with the browser's own check off, so the server answers.
+  await page.locator("form").evaluate((f) => f.setAttribute("novalidate", ""));
+  await page.getByLabel("Password").fill("short");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("#form-error")).toHaveText("Use a password of 12 to 128 characters.");
+  await expect(page.getByLabel("Your name")).toHaveValue("Second Person");
+  await expect(page.getByLabel("Password")).toHaveAttribute("aria-invalid", "true");
+  // Described by the error and still by its own help text.
+  await expect(page.getByLabel("Password")).toHaveAttribute(
+    "aria-describedby",
+    "form-error password-help",
+  );
+  await expect(page.getByLabel("Email")).not.toHaveAttribute("aria-invalid");
+});
+
+test("signed out, home with a query comes back to it after sign-in", async ({ page }) => {
+  await page.goto("/?x=1");
+  await expect(page).toHaveURL(/\/sign-in\?next=%2F%3Fx%3D1$/);
+});
+
+test("sign out still signs out when the session has gone bad", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "one width is enough");
+  await page.goto("/sign-in");
+  await page.getByLabel("Email").fill(E2E_USER.email);
+  await page.getByLabel("Password").fill(E2E_USER.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Clients" })).toBeVisible();
+  // The session breaks while the page is open.
+  await context.addCookies([
+    { name: "better-auth.session_token", value: "broken.token", url: baseURL ?? "" },
+  ]);
+  await page.getByRole("complementary").getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test("API paths answer for themselves, never with a sign-in redirect", async ({
+  playwright,
+  baseURL,
+}) => {
+  // A context with no session cookie, as an API client would be.
+  const api = await playwright.request.newContext(baseURL ? { baseURL } : {});
+  for (const path of ["/v1/query", "/api/auth/get-session"]) {
+    const response = await api.get(path, { maxRedirects: 0 });
+    expect(response.headers().location ?? "", path).not.toContain("/sign-in");
+  }
+  await api.dispose();
+});
+
+test("password sign-in and sign-up only go through the forms", async ({ playwright, baseURL }) => {
+  if (!baseURL) throw new Error("the e2e projects set baseURL");
+  const api = await playwright.request.newContext({ baseURL });
+  const origin = baseURL;
+  const signIn = await api.post("/api/auth/sign-in/email", {
+    headers: { origin },
+    data: { email: E2E_USER.email, password: E2E_USER.password },
+  });
+  expect(signIn.status()).toBe(404);
+  const signUp = await api.post("/api/auth/sign-up/email", {
+    headers: { origin },
+    data: { email: "direct@example.com", password: E2E_USER.password, name: "Direct" },
+  });
+  expect(signUp.status()).toBe(404);
+  expect((await api.get("/api/auth/get-session")).status()).toBe(200);
+  await api.dispose();
+});

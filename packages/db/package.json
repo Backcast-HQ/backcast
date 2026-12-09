@@ -1,0 +1,30 @@
+{
+  "name": "@backcast/db",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Schema, migrations and RLS-scoped database helpers",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "migrate": "tsx src/cli.ts",
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/migrate.mjs --external:pg-native --banner:js=\"import{createRequire as __backcastRequire}from'module';const require=__backcastRequire(import.meta.url);\""
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@backcast/core": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
+    "pg-boss": "12.41.0",
+    "zod": "^4.6.7"
+  }
+}

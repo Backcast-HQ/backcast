@@ -1,0 +1,243 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: backcast
+          POSTGRES_PASSWORD: backcast
+          POSTGRES_DB: backcast_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U backcast"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://backcast:backcast@localhost:5432/backcast_test
+      BACKCAST_REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm api-sunset
+
+  e2e:
+    name: Browser checks (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: backcast
+          POSTGRES_PASSWORD: backcast
+          POSTGRES_DB: backcast_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U backcast"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Test-only values for a database that lives as long as this job. Never real secrets.
+    env:
+      DATABASE_ADMIN_URL: postgres://backcast:backcast@localhost:5432/backcast_e2e
+      BACKCAST_APP_DB_PASSWORD: e2e-only-app-password
+      BACKCAST_SYSTEM_DB_PASSWORD: e2e-only-system-password
+      DATABASE_URL: postgres://backcast_app:e2e-only-app-password@localhost:5432/backcast_e2e
+      DATABASE_SYSTEM_URL: postgres://backcast_system:e2e-only-system-password@localhost:5432/backcast_e2e
+      BACKCAST_AUTH_SECRET: e2e-only-auth-secret-not-a-real-one-0123456789
+      BACKCAST_BASE_URL: http://localhost:3417
+      BACKCAST_DEMO: "on"
+      # Fake platform apps, so the sign-in buttons and start routes render. Nothing calls a platform.
+      BACKCAST_GOOGLE_CLIENT_ID: e2e-only-google-client
+      BACKCAST_GOOGLE_CLIENT_SECRET: e2e-only-google-secret
+      BACKCAST_SHOPIFY_CLIENT_ID: e2e-only-shopify-client
+      BACKCAST_SHOPIFY_CLIENT_SECRET: e2e-only-shopify-secret
+      # Playwright's bundled Chromium: the runner has no Google Chrome channel installed.
+      E2E_CHANNEL: chromium
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @backcast/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter @backcast/web exec playwright install-deps chromium
+      - name: Migrate
+        run: pnpm --filter @backcast/db migrate up
+      - name: Load the demo workspace
+        run: pnpm --filter @backcast/demo load
+      - name: Browser checks
+        run: pnpm --filter @backcast/web e2e
+      - name: Upload traces and screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: apps/web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  docker:
+    name: Docker image and compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: backcast:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start the compose stack
+        working-directory: docker
+        run: |
+          {
+            echo "BACKCAST_DOMAIN=localhost"
+            echo "BACKCAST_IMAGE=backcast:ci"
+            for v in OWNER APP SYSTEM; do echo "BACKCAST_${v}_DB_PASSWORD=$(openssl rand -hex 16)"; done
+            echo "BACKCAST_MASTER_KEY=$(openssl rand -base64 32)"
+            echo "BACKCAST_AUTH_SECRET=$(openssl rand -hex 32)"
+          } > .env
+          docker compose -f compose.yml up -d --no-build --wait --wait-timeout 180
+      - name: Health through Caddy, worker connected
+        working-directory: docker
+        run: |
+          curl -fsSk https://localhost/api/health
+          docker compose -f compose.yml logs worker | grep -q "job runner started"
+      - name: Logs on failure
+        if: failure()
+        working-directory: docker
+        run: docker compose -f compose.yml logs
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: quickstart
+          load: true
+          push: false
+          tags: backcast:quickstart-ci
+          cache-from: type=gha
+      - name: Quick start is healthy and loads the demo within two minutes, and survives a restart
+        run: |
+          docker run -d --name quickstart -p 3100:3000 -v quickstart:/data backcast:quickstart-ci
+          healthy() {
+            for _ in $(seq 1 60); do
+              [ "$(docker inspect -f '{{.State.Health.Status}}' quickstart)" = healthy ] && return 0
+              sleep 2
+            done
+            return 1
+          }
+          healthy
+          curl -fsS http://localhost:3100/api/health
+          docker logs quickstart 2>&1 | grep -q "job runner started"
+          # The demo workspace loads on first boot: up to two more minutes once the app is healthy.
+          for _ in $(seq 1 60); do
+            docker logs quickstart 2>&1 | grep -q "demo workspace loaded" && break
+            sleep 2
+          done
+          docker logs quickstart 2>&1 | grep -q "demo workspace loaded"
+          # The first person can sign up through the form (as a browser without JavaScript does);
+          # the next is turned away. Better Auth's own HTTP routes for it are closed.
+          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 owner@example.com)" = created ]
+          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 second@example.com)" = refused ]
+          post() {
+            curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" \
+              -H "Origin: http://localhost:3000" -d "{\"email\":\"owner@example.com\",\"password\":\"correct horse battery\",\"name\":\"Owner\"}" \
+              "http://localhost:3100/api/auth/$1"
+          }
+          [ "$(post sign-up/email)" = 404 ]
+          [ "$(post sign-in/email)" = 404 ]
+          docker restart quickstart
+          healthy
+          docker logs quickstart 2>&1 | grep -q "up: nothing to do"
+          # Loaded once: a restart doesn't load it again.
+          for _ in $(seq 1 30); do
+            docker logs quickstart 2>&1 | grep -q "demo workspace already loaded" && break
+            sleep 1
+          done
+          docker logs quickstart 2>&1 | grep -q "demo workspace already loaded"
+      - name: Quick start logs on failure
+        if: failure()
+        run: docker logs quickstart || true
+
+  pr-rules:
+    name: PR title and size
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Changeset
+        if: "!startsWith(github.event.pull_request.title, 'chore: version packages')"
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: pnpm changeset status --since="origin/$BASE_REF"
+      - name: Conventional Commit title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: node .github/scripts/check-pr-title.mjs "$TITLE"
+      - name: PR size
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/check-pr-size.mjs "$BASE_SHA" "$HEAD_SHA"

@@ -1,0 +1,18 @@
+{
+  "name": "@backcast/connector-csv",
+  "version": "0.3.0",
+  "private": true,
+  "description": "CSV connector: daily rows from a CSV file, and the table parsers it shares with Google Sheets",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/connectors-sdk": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

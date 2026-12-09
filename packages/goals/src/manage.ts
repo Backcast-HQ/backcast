@@ -1,0 +1,655 @@
+// Reading and changing engagements, efforts and targets (ADR 0011). Every function runs in a
+// workspace-scoped transaction, so row level security keeps it to the workspace; client ids are
+// checked as well, so a request for one client can't touch another's rows.
+import { randomUUID } from "node:crypto";
+import {
+  effortLinks,
+  efforts,
+  engagements,
+  targets,
+  targetVersions,
+  type EffortChannel,
+  type GoalStatus,
+  type ScopedTx,
+  type TargetPeriod,
+  type TargetReads,
+  type TargetRule,
+  type TargetVisibility,
+} from "@backcast/db";
+import { and, asc, count, desc, eq, inArray, isNull, lte, ne, or, gt, sql } from "drizzle-orm";
+import { addDays, datesFromLinks } from "./discover.ts";
+
+/** A row the caller named doesn't exist in this workspace and client. */
+export class GoalNotFoundError extends Error {
+  override readonly name = "GoalNotFoundError";
+}
+
+/** A change the rules don't allow, in words a person can act on. */
+export class GoalRuleError extends Error {
+  override readonly name = "GoalRuleError";
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day, YYYY-MM-DD: 2026-02-30 isn't one. */
+function isDay(d: string): boolean {
+  if (!DAY.test(d)) return false;
+  const t = Date.parse(`${d}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
+}
+function checkDates(startsOn: string | null, endsOn: string | null) {
+  for (const d of [startsOn, endsOn]) {
+    if (d !== null && !isDay(d)) throw new GoalRuleError(`${d} is not a date (YYYY-MM-DD)`);
+  }
+  if (startsOn !== null && endsOn !== null && endsOn < startsOn) {
+    throw new GoalRuleError("the end date is before the start date");
+  }
+}
+function checkName(name: string, max: number): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0 || trimmed.length > max) {
+    throw new GoalRuleError(`a name has 1 to ${max} characters`);
+  }
+  return trimmed;
+}
+
+/** Runs a write, turning a unique-index refusal into a rule a person can act on. */
+async function uniquely<T>(message: string, write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    const code = (e: unknown) =>
+      typeof e === "object" && e !== null && "code" in e
+        ? (e as { code: unknown }).code
+        : undefined;
+    const cause = error instanceof Error ? error.cause : undefined;
+    if (code(error) === "23505" || code(cause) === "23505") throw new GoalRuleError(message);
+    throw error;
+  }
+}
+
+// Engagements
+
+export interface EngagementSummary {
+  id: string;
+  name: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  status: GoalStatus;
+  efforts: number;
+}
+
+export async function listEngagements(
+  tx: ScopedTx,
+  clientId: string,
+  opts: { status?: GoalStatus } = {},
+): Promise<EngagementSummary[]> {
+  return tx
+    .select({
+      id: engagements.id,
+      name: engagements.name,
+      startsOn: engagements.startsOn,
+      endsOn: engagements.endsOn,
+      status: engagements.status,
+      efforts: sql<number>`(select count(*)::int from ${efforts} e where e.workspace_id = ${engagements.workspaceId} and e.engagement_id = ${engagements.id} and e.status = 'active')`,
+    })
+    .from(engagements)
+    .where(
+      and(
+        eq(engagements.clientId, clientId),
+        opts.status ? eq(engagements.status, opts.status) : undefined,
+      ),
+    )
+    .orderBy(desc(engagements.startsOn), asc(engagements.name));
+}
+
+export async function createEngagement(
+  tx: ScopedTx,
+  input: {
+    workspaceId: string;
+    clientId: string;
+    name: string;
+    startsOn?: string | null;
+    endsOn?: string | null;
+  },
+): Promise<string> {
+  const startsOn = input.startsOn ?? null;
+  const endsOn = input.endsOn ?? null;
+  checkDates(startsOn, endsOn);
+  const id = randomUUID();
+  await tx.insert(engagements).values({
+    workspaceId: input.workspaceId,
+    id,
+    clientId: input.clientId,
+    name: checkName(input.name, 200),
+    startsOn,
+    endsOn,
+  });
+  return id;
+}
+
+export async function updateEngagement(
+  tx: ScopedTx,
+  clientId: string,
+  id: string,
+  change: { name?: string; startsOn?: string | null; endsOn?: string | null; status?: GoalStatus },
+): Promise<void> {
+  const [current] = await tx
+    .select({ startsOn: engagements.startsOn, endsOn: engagements.endsOn })
+    .from(engagements)
+    .where(and(eq(engagements.clientId, clientId), eq(engagements.id, id)));
+  if (!current) throw new GoalNotFoundError("no such engagement");
+  const startsOn = change.startsOn === undefined ? current.startsOn : change.startsOn;
+  const endsOn = change.endsOn === undefined ? current.endsOn : change.endsOn;
+  checkDates(startsOn, endsOn);
+  await tx
+    .update(engagements)
+    .set({
+      ...(change.name === undefined ? {} : { name: checkName(change.name, 200) }),
+      ...(change.status === undefined ? {} : { status: change.status }),
+      startsOn,
+      endsOn,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(engagements.clientId, clientId), eq(engagements.id, id)));
+}
+
+// Efforts
+
+export interface EffortSummary {
+  id: string;
+  name: string;
+  channel: EffortChannel;
+  origin: "discovered" | "manual";
+  status: GoalStatus;
+  engagementId: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  links: number;
+}
+
+/** Which efforts to list. `engagementId: null` lists the unassigned ones. */
+export interface EffortFilter {
+  status?: GoalStatus;
+  engagementId?: string | null;
+  channel?: EffortChannel;
+  /** Efforts running at any time in this range, inclusive. */
+  activeFrom?: string;
+  activeTo?: string;
+  limit?: number;
+}
+
+export async function listEfforts(
+  tx: ScopedTx,
+  clientId: string,
+  filter: EffortFilter = {},
+): Promise<EffortSummary[]> {
+  checkDates(filter.activeFrom ?? null, null);
+  checkDates(filter.activeTo ?? null, null);
+  const limit = Math.max(1, Math.min(Math.trunc(filter.limit ?? 500), 2000));
+  return tx
+    .select({
+      id: efforts.id,
+      name: efforts.name,
+      channel: efforts.channel,
+      origin: efforts.origin,
+      status: efforts.status,
+      engagementId: efforts.engagementId,
+      startsOn: efforts.startsOn,
+      endsOn: efforts.endsOn,
+      links: count(effortLinks.externalId),
+    })
+    .from(efforts)
+    .leftJoin(
+      effortLinks,
+      and(eq(effortLinks.workspaceId, efforts.workspaceId), eq(effortLinks.effortId, efforts.id)),
+    )
+    .where(
+      and(
+        eq(efforts.clientId, clientId),
+        filter.status ? eq(efforts.status, filter.status) : undefined,
+        filter.engagementId === null
+          ? isNull(efforts.engagementId)
+          : filter.engagementId
+            ? eq(efforts.engagementId, filter.engagementId)
+            : undefined,
+        filter.channel ? eq(efforts.channel, filter.channel) : undefined,
+        filter.activeTo
+          ? or(isNull(efforts.startsOn), lte(efforts.startsOn, filter.activeTo))
+          : undefined,
+        filter.activeFrom
+          ? or(isNull(efforts.endsOn), gt(efforts.endsOn, sql`${filter.activeFrom}::date - 1`))
+          : undefined,
+      ),
+    )
+    .groupBy(efforts.workspaceId, efforts.id)
+    .orderBy(desc(efforts.startsOn), asc(efforts.name), asc(efforts.id))
+    .limit(limit);
+}
+
+/**
+ * The client's engagement, share-locked so it can't be archived while efforts join it, and only
+ * if it's active.
+ */
+async function requireActiveEngagement(tx: ScopedTx, clientId: string, engagementId: string) {
+  const [eng] = await tx
+    .select({ status: engagements.status })
+    .from(engagements)
+    .where(and(eq(engagements.clientId, clientId), eq(engagements.id, engagementId)))
+    .for("share");
+  if (!eng) throw new GoalNotFoundError("no such engagement");
+  if (eng.status !== "active") {
+    throw new GoalRuleError("efforts can only join an active engagement; restore it first");
+  }
+}
+
+/** Makes an effort by hand: no links yet, so it counts nothing until campaigns are moved in. */
+export async function createEffort(
+  tx: ScopedTx,
+  input: {
+    workspaceId: string;
+    clientId: string;
+    name: string;
+    channel: EffortChannel;
+    engagementId?: string | null;
+    startsOn?: string | null;
+    endsOn?: string | null;
+  },
+): Promise<string> {
+  const startsOn = input.startsOn ?? null;
+  const endsOn = input.endsOn ?? null;
+  checkDates(startsOn, endsOn);
+  if (input.engagementId) {
+    await requireActiveEngagement(tx, input.clientId, input.engagementId);
+  }
+  const id = randomUUID();
+  await tx.insert(efforts).values({
+    workspaceId: input.workspaceId,
+    id,
+    clientId: input.clientId,
+    engagementId: input.engagementId ?? null,
+    name: checkName(input.name, 500),
+    nameEdited: true,
+    channel: input.channel,
+    origin: "manual",
+    startsOn,
+    endsOn,
+    datesEdited: startsOn !== null || endsOn !== null,
+  });
+  return id;
+}
+
+async function requireEfforts(tx: ScopedTx, clientId: string, ids: readonly string[]) {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return unique;
+  const found = await tx
+    .select({ id: efforts.id })
+    .from(efforts)
+    .where(and(eq(efforts.clientId, clientId), inArray(efforts.id, unique)));
+  if (found.length !== unique.length) throw new GoalNotFoundError("no such effort");
+  return unique;
+}
+
+/** Assigns efforts to one of the same client's engagements, or back to none. */
+export async function assignEfforts(
+  tx: ScopedTx,
+  clientId: string,
+  effortIds: readonly string[],
+  engagementId: string | null,
+): Promise<void> {
+  const ids = await requireEfforts(tx, clientId, effortIds);
+  if (ids.length === 0) return;
+  if (engagementId !== null) {
+    await requireActiveEngagement(tx, clientId, engagementId);
+  }
+  await tx
+    .update(efforts)
+    .set({ engagementId, updatedAt: new Date() })
+    .where(and(eq(efforts.clientId, clientId), inArray(efforts.id, ids)));
+}
+
+/** Renames an effort. From then on discovery leaves its name alone. */
+export async function renameEffort(
+  tx: ScopedTx,
+  clientId: string,
+  id: string,
+  name: string,
+): Promise<void> {
+  await requireEfforts(tx, clientId, [id]);
+  await tx
+    .update(efforts)
+    .set({ name: checkName(name, 500), nameEdited: true, updatedAt: new Date() })
+    .where(and(eq(efforts.clientId, clientId), eq(efforts.id, id)));
+}
+
+/** Sets an effort's dates. From then on discovery leaves them alone. */
+export async function setEffortDates(
+  tx: ScopedTx,
+  clientId: string,
+  id: string,
+  startsOn: string | null,
+  endsOn: string | null,
+): Promise<void> {
+  checkDates(startsOn, endsOn);
+  await requireEfforts(tx, clientId, [id]);
+  await tx
+    .update(efforts)
+    .set({ startsOn, endsOn, datesEdited: true, updatedAt: new Date() })
+    .where(and(eq(efforts.clientId, clientId), eq(efforts.id, id)));
+}
+
+/** Archives or restores efforts. Archived efforts keep their links and targets. */
+export async function setEffortStatus(
+  tx: ScopedTx,
+  clientId: string,
+  effortIds: readonly string[],
+  status: GoalStatus,
+): Promise<void> {
+  const ids = await requireEfforts(tx, clientId, effortIds);
+  if (ids.length === 0) return;
+  await tx
+    .update(efforts)
+    .set({ status, updatedAt: new Date() })
+    .where(and(eq(efforts.clientId, clientId), inArray(efforts.id, ids)));
+}
+
+/**
+ * Merges efforts into one: their links move to `intoId`, and each emptied effort is archived, never
+ * deleted, so its history and targets survive.
+ */
+export async function mergeEfforts(
+  tx: ScopedTx,
+  clientId: string,
+  intoId: string,
+  fromIds: readonly string[],
+): Promise<void> {
+  const from = fromIds.filter((id) => id !== intoId);
+  await requireEfforts(tx, clientId, [intoId, ...from]);
+  if (from.length === 0) return;
+  const [into] = await tx
+    .select({ status: efforts.status, datesEdited: efforts.datesEdited })
+    .from(efforts)
+    .where(and(eq(efforts.clientId, clientId), eq(efforts.id, intoId)))
+    .for("update");
+  if (into?.status !== "active") {
+    throw new GoalRuleError("campaigns can only be merged into an active effort; restore it first");
+  }
+  await tx
+    .update(effortLinks)
+    .set({ effortId: intoId })
+    .where(and(eq(effortLinks.clientId, clientId), inArray(effortLinks.effortId, from)));
+  await setEffortStatus(tx, clientId, from, "archived");
+  // Its dates now span every campaign it holds, unless a person set them.
+  if (!into.datesEdited) {
+    const links = await tx
+      .select({ firstDay: effortLinks.firstDay, lastDay: effortLinks.lastDay })
+      .from(effortLinks)
+      .where(and(eq(effortLinks.clientId, clientId), eq(effortLinks.effortId, intoId)));
+    const dates = datesFromLinks(links, addDays(new Date().toISOString().slice(0, 10), -1));
+    if (dates) {
+      await tx
+        .update(efforts)
+        .set({ ...dates, updatedAt: new Date() })
+        .where(and(eq(efforts.clientId, clientId), eq(efforts.id, intoId)));
+    }
+  }
+}
+
+/** Deletes an effort with no links. One with links is archived instead (ADR 0011). */
+export async function deleteEffort(tx: ScopedTx, clientId: string, id: string): Promise<void> {
+  await requireEfforts(tx, clientId, [id]);
+  const [linked] = await tx
+    .select({ n: count() })
+    .from(effortLinks)
+    .where(and(eq(effortLinks.clientId, clientId), eq(effortLinks.effortId, id)));
+  if ((linked?.n ?? 0) > 0) {
+    throw new GoalRuleError("an effort with campaigns can't be deleted; archive it instead");
+  }
+  // Deleting would take its targets and their history with it.
+  const [targeted] = await tx
+    .select({ n: count() })
+    .from(targets)
+    .where(and(eq(targets.clientId, clientId), eq(targets.effortId, id)));
+  if ((targeted?.n ?? 0) > 0) {
+    throw new GoalRuleError("an effort with targets can't be deleted; archive it instead");
+  }
+  await tx.delete(efforts).where(and(eq(efforts.clientId, clientId), eq(efforts.id, id)));
+}
+
+// Targets
+
+export interface TargetSummary {
+  id: string;
+  engagementId: string | null;
+  effortId: string | null;
+  metricKey: string;
+  rule: TargetRule;
+  period: TargetPeriod;
+  visibility: TargetVisibility;
+  reads: TargetReads | null;
+  isPrimary: boolean;
+  revenueScope: "whole_store" | "attributed" | null;
+  revenueBasis: "net" | "gross" | null;
+  /** The version in force on the day asked for, or null if none was. */
+  value: string | null;
+  validFrom: string | null;
+}
+
+/** Who is reading: a workspace member sees every target, a client-facing reader only `client`. */
+export type TargetReader = "internal" | "client";
+
+/**
+ * A client's targets with the value in force on `day`. A `client` reader never receives an
+ * internal target: the filter is here, not in any report's layout (ADR 0011).
+ */
+export async function listTargets(
+  tx: ScopedTx,
+  clientId: string,
+  opts: { reader: TargetReader; day: string; engagementId?: string; effortId?: string },
+): Promise<TargetSummary[]> {
+  if (!DAY.test(opts.day)) throw new GoalRuleError(`${opts.day} is not a date (YYYY-MM-DD)`);
+  return tx
+    .select({
+      id: targets.id,
+      engagementId: targets.engagementId,
+      effortId: targets.effortId,
+      metricKey: targets.metricKey,
+      rule: targets.rule,
+      period: targets.period,
+      visibility: targets.visibility,
+      reads: targets.reads,
+      isPrimary: targets.isPrimary,
+      revenueScope: targets.revenueScope,
+      revenueBasis: targets.revenueBasis,
+      value: targetVersions.value,
+      validFrom: targetVersions.validFrom,
+    })
+    .from(targets)
+    .leftJoin(
+      targetVersions,
+      and(
+        eq(targetVersions.workspaceId, targets.workspaceId),
+        eq(targetVersions.targetId, targets.id),
+        lte(targetVersions.validFrom, opts.day),
+        or(isNull(targetVersions.validTo), gt(targetVersions.validTo, opts.day)),
+      ),
+    )
+    .where(
+      and(
+        eq(targets.clientId, clientId),
+        opts.reader === "client" ? eq(targets.visibility, "client") : undefined,
+        opts.engagementId ? eq(targets.engagementId, opts.engagementId) : undefined,
+        opts.effortId ? eq(targets.effortId, opts.effortId) : undefined,
+      ),
+    )
+    .orderBy(desc(targets.isPrimary), asc(targets.metricKey), asc(targets.id));
+}
+
+export interface NewTarget {
+  workspaceId: string;
+  clientId: string;
+  /** Exactly one of these. */
+  engagementId?: string;
+  effortId?: string;
+  /** A catalog metric key; the caller checks it against the catalog. */
+  metricKey: string;
+  rule: TargetRule;
+  period: TargetPeriod;
+  value: string;
+  validFrom: string;
+  visibility?: TargetVisibility;
+  reads?: TargetReads;
+  isPrimary?: boolean;
+  revenueScope?: "whole_store" | "attributed";
+  revenueBasis?: "net" | "gross";
+}
+
+const DECIMAL = /^-?\d{1,18}(\.\d{1,6})?$/;
+
+export async function createTarget(tx: ScopedTx, input: NewTarget): Promise<string> {
+  if ((input.engagementId === undefined) === (input.effortId === undefined)) {
+    throw new GoalRuleError("a target belongs to one engagement or one effort");
+  }
+  if (!DECIMAL.test(input.value)) throw new GoalRuleError(`${input.value} is not a number`);
+  checkDates(input.validFrom, null);
+  const id = randomUUID();
+  await uniquely(
+    "this already has a target for that metric, period and revenue choice, or already has a primary target",
+    () =>
+      tx.insert(targets).values({
+        workspaceId: input.workspaceId,
+        id,
+        clientId: input.clientId,
+        engagementId: input.engagementId ?? null,
+        effortId: input.effortId ?? null,
+        metricKey: input.metricKey,
+        rule: input.rule,
+        period: input.period,
+        visibility: input.visibility ?? "internal",
+        reads: input.engagementId === undefined ? null : (input.reads ?? "client"),
+        isPrimary: input.isPrimary ?? false,
+        revenueScope: input.revenueScope ?? null,
+        revenueBasis: input.revenueBasis ?? null,
+      }),
+  );
+  await tx.insert(targetVersions).values({
+    workspaceId: input.workspaceId,
+    targetId: id,
+    validFrom: input.validFrom,
+    value: input.value,
+  });
+  return id;
+}
+
+/**
+ * Changes a target's value from a day on. The version in force then ends the day before, so history
+ * is still judged on the value that applied at the time. A day before every value set so far
+ * starts the target earlier: the new value runs up to the first one, and nothing in force changes.
+ * A day between set values is refused, since it would rewrite history.
+ */
+export async function setTargetValue(
+  tx: ScopedTx,
+  clientId: string,
+  targetId: string,
+  value: string,
+  from: string,
+): Promise<void> {
+  if (!DECIMAL.test(value)) throw new GoalRuleError(`${value} is not a number`);
+  checkDates(from, null);
+  // Locked, so two changes to one target's value take turns and both see the rules.
+  const [target] = await tx
+    .select({ workspaceId: targets.workspaceId })
+    .from(targets)
+    .where(and(eq(targets.clientId, clientId), eq(targets.id, targetId)))
+    .for("update");
+  if (!target) throw new GoalNotFoundError("no such target");
+  const later = await tx
+    .select({ validFrom: targetVersions.validFrom })
+    .from(targetVersions)
+    .where(and(eq(targetVersions.targetId, targetId), gt(targetVersions.validFrom, from)))
+    .orderBy(asc(targetVersions.validFrom))
+    .limit(1);
+  const [next] = later;
+  const [anyBefore] = await tx
+    .select({ validFrom: targetVersions.validFrom })
+    .from(targetVersions)
+    .where(and(eq(targetVersions.targetId, targetId), lte(targetVersions.validFrom, from)))
+    .limit(1);
+  if (next && !anyBefore) {
+    // Before every value set so far: the target now starts earlier, with this value until the
+    // first one already set. Nothing already in force changes.
+    await tx.insert(targetVersions).values({
+      workspaceId: target.workspaceId,
+      targetId,
+      validFrom: from,
+      validTo: next.validFrom,
+      value,
+    });
+    return;
+  }
+  if (next) {
+    const [last] = await tx
+      .select({ validFrom: targetVersions.validFrom })
+      .from(targetVersions)
+      .where(eq(targetVersions.targetId, targetId))
+      .orderBy(desc(targetVersions.validFrom))
+      .limit(1);
+    throw new GoalRuleError(
+      `the latest value is set from ${last?.validFrom ?? next.validFrom}: change from that day or later`,
+    );
+  }
+  // Replacing the value from the same day: update it in place.
+  const same = await tx
+    .update(targetVersions)
+    .set({ value })
+    .where(and(eq(targetVersions.targetId, targetId), eq(targetVersions.validFrom, from)))
+    .returning({ validFrom: targetVersions.validFrom });
+  if (same.length > 0) return;
+  await tx
+    .update(targetVersions)
+    .set({ validTo: from })
+    .where(and(eq(targetVersions.targetId, targetId), isNull(targetVersions.validTo)));
+  await tx.insert(targetVersions).values({
+    workspaceId: target.workspaceId,
+    targetId,
+    validFrom: from,
+    value,
+  });
+}
+
+/** Makes a target client-visible, or internal again. An explicit change, never a side effect. */
+export async function setTargetVisibility(
+  tx: ScopedTx,
+  clientId: string,
+  targetId: string,
+  visibility: TargetVisibility,
+  /** The member making the change; recorded on the target. */
+  userId: string,
+): Promise<void> {
+  const now = new Date();
+  // Only a real change is recorded: setting what's already set keeps who did it first.
+  const done = await tx
+    .update(targets)
+    .set({ visibility, visibilityChangedAt: now, visibilityChangedBy: userId, updatedAt: now })
+    .where(
+      and(
+        eq(targets.clientId, clientId),
+        eq(targets.id, targetId),
+        ne(targets.visibility, visibility),
+      ),
+    )
+    .returning({ id: targets.id });
+  if (done.length > 0) return;
+  const [exists] = await tx
+    .select({ id: targets.id })
+    .from(targets)
+    .where(and(eq(targets.clientId, clientId), eq(targets.id, targetId)));
+  if (!exists) throw new GoalNotFoundError("no such target");
+}
+
+export async function deleteTarget(tx: ScopedTx, clientId: string, targetId: string) {
+  const done = await tx
+    .delete(targets)
+    .where(and(eq(targets.clientId, clientId), eq(targets.id, targetId)))
+    .returning({ id: targets.id });
+  if (done.length === 0) throw new GoalNotFoundError("no such target");
+}

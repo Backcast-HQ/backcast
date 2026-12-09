@@ -1,0 +1,21 @@
+{
+  "name": "@backcast/connector-klaviyo",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Klaviyo connector",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/connectors-sdk": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@backcast/warehouse": "workspace:*"
+  }
+}

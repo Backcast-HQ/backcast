@@ -1,0 +1,69 @@
+---
+title: Query the API
+description: Read any client's metrics, and their targets, with an API key.
+---
+
+`POST /v1/query` answers catalog metrics for one client. The OpenAPI document is served at
+`/v1/openapi.json`, with no key needed.
+
+## Make a key
+
+Open your workspace, then **API keys** in the menu (`/w/<workspace>/settings/api-keys`). Owners
+and admins can make and revoke keys there; members see the list.
+
+1. Give the key a name that says where it's used, such as "Looker Studio".
+2. Pick what it can read: **All clients**, or one client.
+3. For a key that reads all clients, pick the targets it sees. **Shared with the client** is the
+   default. **Internal too** also returns the team's own targets, so never use that key in
+   anything a client sees. A key for one client only ever sees shared targets.
+4. Select **Make key**, then copy the key. It's shown this once: only a hash of it is stored.
+   If you lose it, revoke it and make another.
+
+The list shows each key's name, what it can read, which targets it sees, when it was made and
+last used, and whether it's revoked. **Revoke** asks first, then stops the key at once.
+
+## Send a key
+
+```sh
+curl https://<your-host>/v1/query \
+  -H "Authorization: Bearer bck_<key id>_<secret>" \
+  -H "Content-Type: application/json" \
+  -d '{"client_id":"…","metrics":["spend","roas"],"from":"2026-11-01","to":"2026-11-30","granularity":"total","targets":true}'
+```
+
+A key belongs to one workspace. It can be scoped to a single client, and then it can query only
+that client. The whole key is shown once, when it's made. Revoking it, or archiving its client,
+stops it at once.
+
+## Ask for what you need
+
+- **`metrics`**: 1 to 50 catalog keys.
+- **`from`, `to`**: inclusive days in the client's reporting time zone, at most 1096 days.
+- **`granularity`**: `day`, `week` (weeks start Monday), `month` or `total`.
+- **`revenue_scope`**: `whole_store` (default) or `attributed`.
+- **`revenue_basis`**: `net` (default) or `gross`, Shopify's gross sales before discounts and
+  returns.
+- **`compare`**: `previous_period` or `previous_year`.
+- **`targets`**: `true` to also get the targets set for these metrics.
+
+Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data.
+Rows stop at the last complete day, `meta.complete_through`.
+
+## Targets
+
+With `targets: true`, the answer carries the targets for the asked metrics on the client's active
+engagements and efforts that run during the asked days. Each one says its rule (reach, stay above,
+stay below), its period, whether it's primary, what it's set on, and every value in force during
+those days. A target set on a revenue choice (gross, or attributed) comes back only when the query
+asks for the same one.
+
+Targets are **internal**, the team's own, or **shared with the client**. A key is made for
+client-facing use unless you say otherwise, and its answers only ever carry shared targets. A key
+made for internal use also gets internal targets, so keep it away from anything a client sees. A
+key scoped to one client always counts as client-facing.
+
+## What's logged
+
+Each query made with a valid key is logged in its workspace: which key, which client, which
+metrics and options, how many days and rows, the outcome and how long it took. Never the values
+asked for or answered. Log rows are deleted after 30 days.

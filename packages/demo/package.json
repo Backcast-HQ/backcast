@@ -1,0 +1,27 @@
+{
+  "name": "@backcast/demo",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Seeded demo workspace: a year of data for a fictional store",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./workspace": "./src/workspace.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "load": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@backcast/connectors-sdk": "workspace:*",
+    "@backcast/db": "workspace:*",
+    "@backcast/goals": "workspace:*",
+    "@backcast/warehouse": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

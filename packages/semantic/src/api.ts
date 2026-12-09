@@ -1,0 +1,129 @@
+/**
+ * The query API's request in, its response out (ADR 0009): the one function `POST /v1/query`, MCP
+ * and the app's own pages call, so they can't disagree. Runs inside withWorkspace.
+ */
+import type { QueryRequest, QueryResponse, QueryWarning as WireWarning } from "@backcast/core";
+import type { ScopedTx } from "@backcast/db";
+import { queryMetrics, type QueryWarning } from "./query.ts";
+import { queryTargets, type TargetReader } from "./targets.ts";
+
+export type Compare = NonNullable<QueryRequest["compare"]>;
+
+/**
+ * Shifts the reported periods to the ones they're compared with, row for row, so
+ * `compare_rows[i]` is the comparison for `rows[i]` and covers as many days (ADR 0009).
+ *
+ * - `previous_period`: every period moved back by the number of days reported, so the compared
+ *   days end the day before `from`.
+ * - `previous_year`: the same dates a year earlier. February 29 becomes February 28.
+ */
+export function comparePeriods(
+  reported: readonly { from: string; to: string }[],
+  compare: Compare,
+): { from: string; to: string }[] {
+  const first = reported[0];
+  const last = reported.at(-1);
+  if (!first || !last) return [];
+  const days = daysBetween(first.from, last.to) + 1;
+  const shift = (day: string) =>
+    compare === "previous_year" ? minusYear(day) : addDays(day, -days);
+  return reported.map((p) => ({ from: shift(p.from), to: shift(p.to) }));
+}
+
+export async function runQuery(
+  tx: ScopedTx,
+  request: QueryRequest,
+  opts: {
+    now?: Date;
+    /**
+     * Who is reading, for `targets`: `internal` sees every target, `client` only those shared with
+     * the client. Default: client, so a caller that forgets can't leak an internal target.
+     */
+    reader?: TargetReader;
+  } = {},
+): Promise<QueryResponse> {
+  const base = {
+    clientId: request.client_id,
+    metrics: request.metrics,
+    granularity: request.granularity,
+    ...(request.revenue_scope ? { revenueScope: request.revenue_scope } : {}),
+    ...(request.revenue_basis ? { revenueBasis: request.revenue_basis } : {}),
+    ...(opts.now ? { now: opts.now } : {}),
+  };
+  const main = await queryMetrics(tx, { ...base, from: request.from, to: request.to });
+  const response: QueryResponse = {
+    rows: main.rows,
+    meta: {
+      currency: main.currency,
+      time_zone: main.timeZone,
+      complete_through: main.completeThrough,
+      warnings: [],
+    },
+  };
+  if (request.compare) {
+    const shifted = comparePeriods(main.rows, request.compare);
+    const first = shifted[0];
+    const last = shifted.at(-1);
+    // Nothing in range has finished, so there's nothing to compare it with.
+    response.compare_rows = [];
+    if (first && last) {
+      const range = { from: first.from, to: last.to };
+      const compared = await queryMetrics(tx, { ...base, ...range, periods: shifted });
+      response.compare_rows = compared.rows;
+      response.meta.compare_range = range;
+      response.meta.compare_warnings = dedupe(compared.warnings.map(toWire));
+    }
+  }
+  response.meta.warnings = dedupe(main.warnings.map(toWire));
+  if (request.targets) {
+    response.targets = await queryTargets(tx, {
+      clientId: request.client_id,
+      metrics: request.metrics,
+      from: request.from,
+      to: request.to,
+      reader: opts.reader ?? "client",
+      ...(request.revenue_scope ? { revenueScope: request.revenue_scope } : {}),
+      ...(request.revenue_basis ? { revenueBasis: request.revenue_basis } : {}),
+    });
+  }
+  return response;
+}
+
+function dedupe(warnings: WireWarning[]): WireWarning[] {
+  const seen = new Set<string>();
+  return warnings.filter((w) => {
+    const key = JSON.stringify(w);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function toWire(w: QueryWarning): WireWarning {
+  switch (w.code) {
+    case "time_zone_mismatch":
+      return { code: w.code, connection_id: w.connectionId, time_zone: w.timeZone };
+    case "sync_behind":
+      return {
+        code: w.code,
+        connection_id: w.connectionId,
+        stream: w.stream,
+        complete_through: w.completeThrough,
+      };
+    default:
+      return w;
+  }
+}
+
+const DAY_MS = 86_400_000;
+const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
+const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const addDays = (day: string, n: number) => toDay(toMs(day) + n * DAY_MS);
+const daysBetween = (a: string, b: string) => Math.round((toMs(b) - toMs(a)) / DAY_MS);
+function minusYear(day: string): string {
+  const shifted = `${String(Number(day.slice(0, 4)) - 1).padStart(4, "0")}${day.slice(4)}`;
+  // February 29 in a year without one.
+  return toDay(toMs(shifted)).slice(5) === shifted.slice(5)
+    ? shifted
+    : shifted.replace(/29$/, "28");
+}

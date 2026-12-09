@@ -1,0 +1,63 @@
+---
+title: Data model
+description: How workspaces, clients, engagements, efforts and targets fit together.
+---
+
+Everything in Backcast belongs to a workspace, and the rest nests inside it:
+
+```
+Workspace
+└── Client
+    ├── Engagement   ← targets
+    │   └── Effort   ← targets
+    └── Effort       ← targets (not yet assigned to an engagement)
+```
+
+| Level          | What it is                                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Workspace**  | Your team or agency. It's the tenant: nothing is shared between workspaces.                                       |
+| **Client**     | A brand you report on. For an in-house team this may be your own company or its brands.                           |
+| **Engagement** | A piece of work for a client, with start and end dates. Carries targets, such as whole-store revenue.             |
+| **Effort**     | Campaign-level work: a paid campaign, an email send or a flow, with a channel, dates and budget. Carries targets. |
+
+<Callout title="Being built">
+  Efforts are in the app ([Organise efforts](../how-to/efforts.mdx)). Engagements and targets are
+  designed (ADR 0011) and on their way.
+</Callout>
+
+## Efforts from campaigns
+
+Backcast creates an effort for every paid campaign, email campaign and flow as it syncs, so a team
+doesn't have to set them up by hand. A new effort is live straight away and belongs to no
+engagement until someone assigns it. One effort can cover several campaigns, such as a promotion
+that runs on Meta, Google and email; that's how efforts merge. An effort is archived rather than
+deleted, so its campaigns don't come back as new efforts.
+
+An effort's links to its campaigns are how Backcast finds the warehouse rows that count toward its
+targets. An effort only ever holds its own client's campaigns.
+
+## Targets
+
+A target is one metric from the catalog on one engagement or effort, with a rule (reach a value,
+stay above it or stay below it) and a period: a month, a quarter or the whole effort. An
+engagement's target reads the whole client over the engagement's dates, or only its efforts.
+
+Each target is **internal**, the default, or **client**. Internal targets are your team's own
+goals, such as stretch numbers or budget pacing. Client targets are the ones agreed with the
+client. Backcast decides which targets a reader gets from who is reading: a client's own access, and
+any report built for a client, only ever see client targets.
+
+## Isolation
+
+Every table of workspace data carries a `workspace_id`, and Postgres Row Level Security applies to
+all of them, warehouse tables included. Only tables that span workspaces, such as user accounts,
+sit outside it. The app connects as a role that can only see the current workspace's
+rows, so a bug in a query can't return another workspace's data. Tenant isolation tests try to read
+across workspaces on every new query path, and must fail.
+
+## Metrics
+
+A metric is defined once, in the metric catalog, with its unit, its default direction (up is good,
+down is good, or neutral, as for spend) and how it aggregates. Dashboards, targets, exports, the
+API, the MCP server and the AI assistant all read metrics through the same semantic layer, so a
+number means the same thing everywhere.

@@ -1,0 +1,84 @@
+"use client";
+
+import { Alert, Button, Field, Input } from "@backcast/ui";
+import { useActionState } from "react";
+import { signIn, signUp, type AuthField, type AuthFormState } from "./actions.ts";
+
+/**
+ * The sign-in and sign-up form. A server action does the work, so it submits without JavaScript
+ * too; with it, the button shows progress and errors appear without a reload.
+ */
+export function AuthForm({ mode, next }: { mode: "sign-in" | "sign-up"; next?: string }) {
+  const [state, action, pending] = useActionState<AuthFormState, FormData>(
+    mode === "sign-in" ? signIn : signUp,
+    {},
+  );
+  // Only the field an error is about is marked invalid, and described by the alert above, as well
+  // as by its own help text if it has some.
+  const invalid = (field: AuthField, help?: string) => {
+    const describedBy = [state.field === field ? "form-error" : null, help].filter(Boolean);
+    return {
+      "aria-invalid": state.field === field ? true : undefined,
+      "aria-describedby": describedBy.length > 0 ? describedBy.join(" ") : undefined,
+    };
+  };
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      {state.error ? (
+        <Alert tone="danger" role="alert" id="form-error">
+          {state.error}
+        </Alert>
+      ) : null}
+      {next ? <input type="hidden" name="next" value={next} /> : null}
+      {mode === "sign-up" ? (
+        <Field id="name" label="Your name">
+          <Input
+            id="name"
+            name="name"
+            autoComplete="name"
+            required
+            maxLength={200}
+            defaultValue={state.name}
+            {...invalid("name")}
+          />
+        </Field>
+      ) : null}
+      <Field id="email" label="Email">
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          defaultValue={state.email}
+          {...invalid("email")}
+        />
+      </Field>
+      <Field
+        id="password"
+        label="Password"
+        help={mode === "sign-up" ? "At least 12 characters." : undefined}
+      >
+        <Input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+          required
+          minLength={mode === "sign-up" ? 12 : undefined}
+          maxLength={128}
+          {...invalid("password", mode === "sign-up" ? "password-help" : undefined)}
+        />
+      </Field>
+      <Button type="submit" size="lg" disabled={pending} className="mt-1 w-full">
+        {mode === "sign-in"
+          ? pending
+            ? "Signing in…"
+            : "Sign in"
+          : pending
+            ? "Creating account…"
+            : "Create account"}
+      </Button>
+    </form>
+  );
+}

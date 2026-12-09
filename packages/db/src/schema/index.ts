@@ -1,0 +1,81 @@
+import { apiKeys } from "./api-keys.ts";
+import { accounts, sessions, verifications } from "./auth.ts";
+import {
+  connectionLogins,
+  connections,
+  loginCredentials,
+  logins,
+  syncState,
+} from "./connections.ts";
+import { effortLinks, efforts, engagements, targetVersions, targets } from "./goals.ts";
+import { workspaceKeys } from "./keys.ts";
+import { queryLogs } from "./query-logs.ts";
+import { rawRecords } from "./raw.ts";
+import {
+  adCampaignDaily,
+  adCampaigns,
+  adConversionActionDaily,
+  adConversionActions,
+  fxRates,
+  shopifyOrders,
+  shopifySales,
+  emailCampaignDaily,
+  emailCampaigns,
+  emailFlowDaily,
+  emailFlows,
+  searchDeviceDaily,
+  searchQueryDaily,
+  webKeyEventDaily,
+  webSessionsDaily,
+} from "./wh.ts";
+import { clients, memberships, users, workspaces } from "./tenancy.ts";
+
+export * from "./auth.ts";
+export * from "./api-keys.ts";
+export * from "./connections.ts";
+export * from "./goals.ts";
+export * from "./keys.ts";
+export * from "./query-logs.ts";
+export * from "./raw.ts";
+export * from "./wh.ts";
+export * from "./tenancy.ts";
+
+/** Every Drizzle table the migrations create, for the drift test. */
+export const allTables = {
+  workspaces,
+  users,
+  memberships,
+  clients,
+  workspaceKeys,
+  apiKeys,
+  sessions,
+  accounts,
+  verifications,
+  connections,
+  syncState,
+  logins,
+  loginCredentials,
+  connectionLogins,
+  rawRecords,
+  fxRates,
+  adCampaigns,
+  adCampaignDaily,
+  adConversionActions,
+  adConversionActionDaily,
+  shopifySales,
+  shopifyOrders,
+  webKeyEventDaily,
+  webSessionsDaily,
+  searchDeviceDaily,
+  searchQueryDaily,
+  emailCampaigns,
+  emailFlows,
+  emailCampaignDaily,
+  emailFlowDaily,
+  engagements,
+  efforts,
+  effortLinks,
+  targets,
+  targetVersions,
+  queryLogs,
+};

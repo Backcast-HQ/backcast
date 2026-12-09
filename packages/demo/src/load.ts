@@ -1,0 +1,347 @@
+// Loads the demo year into its own workspace through the same path as a real sync: each stream's
+// rows land in raw (by month window, or by batch of orders for Shopify), then load into wh through
+// the stream's mapping. Idempotent: the workspace, client and connections have fixed ids, and every
+// load is delete-and-insert, so a second run leaves the same rows.
+import { randomUUID } from "node:crypto";
+import type { BaseRow } from "@backcast/connectors-sdk";
+import {
+  clients,
+  connections,
+  effortLinks,
+  postgresError,
+  syncState,
+  workspaces,
+  type Connection,
+} from "@backcast/db";
+import { discoverEfforts } from "@backcast/goals";
+import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { z } from "zod";
+import { mappings, rawDestination } from "@backcast/warehouse";
+import { DEMO_FROM, DEMO_TO } from "./calendar.ts";
+import { DEMO_CLIENT, generateDemo, type DemoDataset } from "./generate.ts";
+import { DEMO_WORKSPACE } from "./workspace.ts";
+
+export { DEMO_WORKSPACE };
+const DEMO_CLIENT_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
+
+type StreamName = keyof DemoDataset["streams"];
+type Provider = "google-ads" | "meta-ads" | "gsc" | "ga4" | "klaviyo" | "shopify";
+
+/** Each provider's demo connection: a fixed id and the zone its platform reports days in. */
+const CONNECTIONS: Record<Provider, { id: string; account: string; timeZone: string }> = {
+  "google-ads": {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de101",
+    account: "555-000-1234",
+    timeZone: DEMO_CLIENT.reportingTimeZone,
+  },
+  "meta-ads": {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de102",
+    account: "act_5550001234",
+    timeZone: DEMO_CLIENT.reportingTimeZone,
+  },
+  // Search Console's days are always Pacific.
+  gsc: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de103",
+    account: "sc-domain:fernhill.example",
+    timeZone: mappings.GSC_TZ,
+  },
+  ga4: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de104",
+    account: "properties/555000123",
+    timeZone: DEMO_CLIENT.reportingTimeZone,
+  },
+  klaviyo: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de105",
+    account: "DemoKL",
+    timeZone: DEMO_CLIENT.reportingTimeZone,
+  },
+  shopify: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de106",
+    account: "fernhill-demo.myshopify.com",
+    timeZone: DEMO_CLIENT.reportingTimeZone,
+  },
+};
+
+/** The demo connections whose campaigns and flows become efforts. */
+const DISCOVERED = ["google-ads", "meta-ads", "klaviyo"] as const;
+
+/** How each demo stream lands: its row key, and for Shopify, the order it restates by. */
+const STREAMS = {
+  "google-ads/campaign_performance_daily": { key: ["campaignId"] },
+  "google-ads/conversion_action_daily": { key: ["campaignId", "conversionActionId"] },
+  "meta-ads/campaign_insights_daily": { key: ["campaignId"] },
+  "meta-ads/campaign_actions_daily": { key: ["campaignId", "actionType"] },
+  "gsc/search_by_device_daily": { key: ["device"] },
+  "gsc/search_by_query_daily": { key: ["kind", "query"] },
+  "ga4/sessions_by_channel_daily": { key: ["channelGroup", "source", "medium"] },
+  "ga4/key_events_daily": { key: ["channelGroup", "eventName"] },
+  "klaviyo/campaign_performance_daily": { key: ["campaignId", "sendChannel"] },
+  "klaviyo/flow_performance_daily": { key: ["flowId", "sendChannel"] },
+  "shopify/orders": { key: ["orderId"], restateBy: "orderId" },
+  "shopify/sales": { key: ["saleId"], restateBy: "orderId" },
+} satisfies Record<StreamName, { key: string[]; restateBy?: string }>;
+
+// Orders per Shopify batch: one raw landing and one group load each.
+const ORDER_BATCH = 1000;
+
+export interface LoadDemoOptions {
+  /** Load only days (and orders placed) in this range, inside the demo year. Default: all of it. */
+  from?: string;
+  to?: string;
+  /** Progress lines, one per stream. */
+  log?: (line: string) => void;
+}
+
+/** Creates the demo workspace if needed and (re)loads its data. Returns the wh rows loaded. */
+export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Promise<number> {
+  const from = z.iso.date().parse(opts.from ?? DEMO_FROM);
+  const to = z.iso.date().parse(opts.to ?? DEMO_TO);
+  if (from > to) throw new Error(`the range ${from} to ${to} is backwards`);
+  if (from < DEMO_FROM || to > DEMO_TO) {
+    throw new Error(`the demo covers ${DEMO_FROM} to ${DEMO_TO}; ${from} to ${to} is outside it`);
+  }
+  await createWorkspace(db);
+  const data = generateDemo();
+  const runId = randomUUID();
+  // Orders placed in range, and older orders with a return in range, so the range's net sales are
+  // whole. Each is loaded with every row it has.
+  const inRange = (date: string) => date >= from && date <= to;
+  const orderIds = [
+    ...new Set([
+      ...data.streams["shopify/orders"].filter((o) => inRange(o.date)).map((o) => o.orderId),
+      ...data.streams["shopify/sales"].filter((r) => inRange(r.date)).map((r) => r.orderId),
+    ]),
+  ];
+  let loaded = 0;
+  for (const name of Object.keys(STREAMS) as StreamName[]) {
+    const [provider, stream] = name.split("/") as [Provider, string];
+    const spec: { key: string[]; restateBy?: string } = STREAMS[name];
+    const connection = CONNECTIONS[provider];
+    const raw = rawDestination({
+      db,
+      workspaceId: DEMO_WORKSPACE.id,
+      runId,
+      streams: [{ name: stream, ...spec }],
+    });
+    const rows: readonly BaseRow[] = data.streams[name];
+    const base = {
+      db,
+      workspaceId: DEMO_WORKSPACE.id,
+      connectionId: connection.id,
+      stream,
+      runId,
+      sourceTz: connection.timeZone,
+    };
+    let count = 0;
+    if (spec.restateBy) {
+      const load = mappings.groupLoaderFor(provider, stream);
+      if (!load) throw new Error(`no group mapping for ${name}`);
+      const orders = orderIds;
+      const byOrder = groupBy(rows, (r) => (r as unknown as { orderId: string }).orderId);
+      for (let i = 0; i < orders.length; i += ORDER_BATCH) {
+        const groups = orders.slice(i, i + ORDER_BATCH);
+        const batch = groups.flatMap((id) => byOrder.get(id) ?? []);
+        await raw.replaceGroups(connection.id, stream, spec.restateBy, groups, batch);
+        count += await load({ ...base, groups, reportTz: DEMO_CLIENT.reportingTimeZone });
+      }
+    } else {
+      const load = mappings.windowLoaderFor(provider, stream);
+      if (!load) throw new Error(`no window mapping for ${name}`);
+      for (const window of monthWindows(from, to)) {
+        const inWindow = rows.filter((r) => r.date >= window.from && r.date <= window.to);
+        await raw.replaceWindow(connection.id, stream, window, inWindow);
+        count += await load({ ...base, window });
+      }
+    }
+    await recordSync(db, connection.id, stream, from, from === DEMO_FROM && to === DEMO_TO);
+    opts.log?.(`${name}: ${count} rows`);
+    loaded += count;
+  }
+  await discoverDemoEfforts(db, to);
+  return loaded;
+}
+
+/**
+ * Turns the demo's campaigns and flows into efforts, as the worker does after each sync (ADR 0011),
+ * so the goals screens have something to show. Discovery never makes an effort twice, so a reload
+ * keeps the efforts and any engagements and targets set on them.
+ */
+async function discoverDemoEfforts(db: Connection, through: string): Promise<void> {
+  for (const provider of DISCOVERED) {
+    await db.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
+      // As in the worker: a connection left out of reports makes no efforts.
+      const [c] = await tx
+        .select({ inReports: connections.inReports })
+        .from(connections)
+        .where(eq(connections.id, CONNECTIONS[provider].id));
+      if (!c?.inReports) return;
+      await discoverEfforts(
+        tx,
+        {
+          workspaceId: DEMO_WORKSPACE.id,
+          clientId: DEMO_CLIENT_ID,
+          id: CONNECTIONS[provider].id,
+          provider,
+        },
+        // The last day loaded is the last complete one.
+        { through },
+      );
+    });
+  }
+}
+
+/** Creates or updates the demo workspace, client and connections, by their fixed ids. */
+async function createWorkspace(db: Connection): Promise<void> {
+  try {
+    await db.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
+      const workspace = {
+        name: DEMO_WORKSPACE.name,
+        defaultCurrency: DEMO_CLIENT.reportingCurrency,
+        defaultTimeZone: DEMO_CLIENT.reportingTimeZone,
+      };
+      // Conflicts on the id only: a clash on the slug is another workspace, and an error.
+      await tx
+        .insert(workspaces)
+        .values({ id: DEMO_WORKSPACE.id, slug: DEMO_WORKSPACE.slug, ...workspace })
+        .onConflictDoUpdate({ target: workspaces.id, set: workspace });
+      await tx
+        .insert(clients)
+        .values({ workspaceId: DEMO_WORKSPACE.id, id: DEMO_CLIENT_ID, ...DEMO_CLIENT })
+        .onConflictDoUpdate({ target: clients.id, set: { ...DEMO_CLIENT } });
+      for (const [provider, c] of Object.entries(CONNECTIONS)) {
+        const fields = {
+          externalAccountId: c.account,
+          name: `${DEMO_CLIENT.name}: ${provider}`,
+          accountTimeZone: c.timeZone,
+          accountCurrency: DEMO_CLIENT.reportingCurrency,
+        };
+        await tx
+          .insert(connections)
+          .values({
+            workspaceId: DEMO_WORKSPACE.id,
+            id: c.id,
+            clientId: DEMO_CLIENT_ID,
+            provider,
+            ...fields,
+          })
+          .onConflictDoUpdate({ target: connections.id, set: fields });
+      }
+    });
+  } catch (e) {
+    const pg = postgresError(e);
+    if (pg?.code === "23505" && pg.message.includes("slug")) {
+      throw new Error(
+        `another workspace already uses the slug "${DEMO_WORKSPACE.slug}"; rename it to load the demo`,
+        { cause: e },
+      );
+    }
+    throw e;
+  }
+}
+
+/**
+ * Records the stream as synced, as a real sync does. `last_full_at` is set only by a load of the
+ * whole year, and `backfilled_from` only moves back, so a partial reload never hides or fakes a
+ * full load.
+ */
+async function recordSync(
+  db: Connection,
+  connectionId: string,
+  stream: string,
+  from: string,
+  full: boolean,
+) {
+  const now = new Date();
+  const lastFullAt = full ? now : null;
+  await db.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
+    tx
+      .insert(syncState)
+      .values({
+        workspaceId: DEMO_WORKSPACE.id,
+        connectionId,
+        stream,
+        backfilledFrom: from,
+        lastSuccessAt: now,
+        lastFullAt,
+        status: "ok",
+        consecutiveFailures: 0,
+      })
+      .onConflictDoUpdate({
+        target: [syncState.workspaceId, syncState.connectionId, syncState.stream],
+        set: {
+          backfilledFrom: sql`least(${syncState.backfilledFrom}, excluded.backfilled_from)`,
+          lastSuccessAt: now,
+          ...(full ? { lastFullAt: now } : {}),
+          status: "ok",
+          consecutiveFailures: 0,
+          updatedAt: now,
+        },
+      }),
+  );
+}
+
+/** Whether every demo stream has been loaded over the whole demo year, start to end. */
+export async function demoLoaded(db: Connection): Promise<boolean> {
+  const [row] = await db.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
+    tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(syncState)
+      .where(
+        and(
+          eq(syncState.workspaceId, DEMO_WORKSPACE.id),
+          isNotNull(syncState.lastFullAt),
+          lte(syncState.backfilledFrom, DEMO_FROM),
+        ),
+      ),
+  );
+  if ((row?.n ?? 0) !== Object.keys(STREAMS).length) return false;
+  // And its campaigns are efforts: a demo loaded before discovery, or whose discovery failed after
+  // the streams were recorded, loads again (an effort link per discovered connection in reports).
+  const linked = await db.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
+    tx
+      .selectDistinct({ id: connections.id, linked: effortLinks.connectionId })
+      .from(connections)
+      .leftJoin(
+        effortLinks,
+        and(
+          eq(effortLinks.workspaceId, connections.workspaceId),
+          eq(effortLinks.connectionId, connections.id),
+        ),
+      )
+      .where(
+        and(
+          inArray(
+            connections.id,
+            DISCOVERED.map((p) => CONNECTIONS[p].id),
+          ),
+          eq(connections.inReports, true),
+        ),
+      ),
+  );
+  return linked.every((c) => c.linked !== null);
+}
+
+/** Calendar months from `from` to `to`, each clipped to the range. */
+function monthWindows(from: string, to: string): { from: string; to: string }[] {
+  const windows: { from: string; to: string }[] = [];
+  let start = from;
+  while (start <= to) {
+    const [y, m] = start.split("-").map(Number) as [number, number];
+    const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    const end = last < to ? last : to;
+    windows.push({ from: start, to: end });
+    start = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  }
+  return windows;
+}
+
+function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const row of rows) {
+    const k = key(row);
+    const list = out.get(k);
+    if (list) list.push(row);
+    else out.set(k, [row]);
+  }
+  return out;
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@backcast/reporting",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Report building blocks shared by dashboards and exports",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

@@ -1,0 +1,31 @@
+---
+title: Connectors
+description: The data sources Backcast reads from, and how connectors behave.
+---
+
+<Callout title="In development">
+  Connectors are being built and checked against real data now. This page will list what each one
+  reads as they're released.
+</Callout>
+
+| Source                | Reads                         |
+| --------------------- | ----------------------------- |
+| Google Analytics 4    | Site and app analytics        |
+| Google Ads            | Paid search and video         |
+| Meta Ads              | Paid social                   |
+| Google Search Console | Organic search                |
+| Klaviyo               | Email and SMS                 |
+| Shopify               | Orders, refunds and customers |
+| Google Sheets         | Numbers you keep in a sheet   |
+| CSV                   | Anything you can export       |
+
+## How every connector behaves
+
+- **Read-only.** A connector never changes anything on the platform.
+- **Pinned API versions.** Each connector records the platform API version it's tested against and
+  when that version is retired. CI warns 90 days before.
+- **Same rules everywhere.** The runner plans sync windows, retries, rate limits, token refresh and
+  restatement, so every source behaves the same way.
+- **Credentials stay encrypted.** They're stored with a key per workspace and never logged.
+
+To add a source, see [Write a connector](./write-a-connector.mdx).

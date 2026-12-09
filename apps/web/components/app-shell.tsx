@@ -1,0 +1,84 @@
+import { Wordmark } from "@backcast/ui";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { NavItem } from "../lib/nav.ts";
+import { MobileNav } from "./mobile-nav.tsx";
+import { NavLinks } from "./nav-links.tsx";
+import { ThemeToggle } from "./theme-toggle.tsx";
+
+export interface AppShellProps {
+  nav: readonly NavItem[];
+  /** Above the nav: the workspace or client switcher. */
+  context?: ReactNode;
+  /** Below the nav, above the theme toggle: the account menu. */
+  account?: ReactNode;
+  children: ReactNode;
+}
+
+/**
+ * The signed-in layout (kit: Dashboard). Phones get a top bar with a menu; from 1024 px the menu
+ * becomes a 232 px sidebar.
+ */
+export function AppShell({ nav, context, account, children }: AppShellProps) {
+  const menu = (
+    <>
+      {context}
+      <NavLinks items={nav} label="Main" />
+      <div className="mt-auto flex flex-col gap-1">
+        {account}
+        <ThemeToggle />
+      </div>
+    </>
+  );
+  return (
+    <div className="lg:flex">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+      >
+        Skip to content
+      </a>
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-sidebar pr-1.5 pl-4 lg:hidden">
+        <Link href="/" aria-label="Backcast home">
+          <Wordmark className="text-[22px]" />
+        </Link>
+        <MobileNav>{menu}</MobileNav>
+      </header>
+      <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-[22px] border-r border-border bg-sidebar px-3.5 py-5 lg:flex">
+        <Link href="/" aria-label="Backcast home" className="px-1.5">
+          <Wordmark />
+        </Link>
+        {menu}
+      </aside>
+      <main
+        id="main"
+        className="mx-auto flex w-full max-w-[1400px] min-w-0 flex-col gap-5 px-4 pt-5 pb-10 sm:px-6 lg:px-8 lg:pt-6"
+      >
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/** The page heading block: a small line of context over a Schibsted heading. */
+export function PageHeader({
+  eyebrow,
+  title,
+  actions,
+}: {
+  eyebrow?: ReactNode;
+  title: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {eyebrow ? <div className="text-[13px] text-muted">{eyebrow}</div> : null}
+        <h1 className="font-display text-[26px] leading-tight font-bold tracking-[-0.02em] sm:text-[32px]">
+          {title}
+        </h1>
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+    </div>
+  );
+}

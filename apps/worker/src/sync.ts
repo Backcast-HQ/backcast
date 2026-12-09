@@ -1,0 +1,550 @@
+// One connection's sync: every stream read through the SDK's runSync into raw, then mapped into wh,
+// with its state saved. The job and dispatcher that call this come separately (ADR 0008).
+import {
+  AccessDeniedError,
+  addDays,
+  dayIn,
+  freshCredentials,
+  nextState,
+  ReauthRequiredError,
+  PermanentError,
+  QuotaExhaustedError,
+  runSync,
+  type ConnectorContext,
+  type ConnectorDefinition,
+  type CredentialStore,
+  type DateWindow,
+  type Destination,
+  type StreamDefinition,
+  type StreamState,
+  type SyncResult,
+} from "@backcast/connectors-sdk";
+import type { Logger } from "@backcast/core";
+import {
+  clients,
+  connections,
+  credentialStore,
+  linkedLogins,
+  markLoginReauth,
+  MissingCredentialsError,
+  recordLinkFailure,
+  recordLinkOk,
+  syncState,
+  type Connection,
+  type Vault,
+} from "@backcast/db";
+import { mappings, rawDestination } from "@backcast/warehouse";
+import { and, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+
+export interface SyncDeps {
+  db: Connection;
+  vault: Vault;
+  /** Connectors by provider id. */
+  connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknown>>;
+  log: Logger;
+  http?: (request: Request) => Promise<Response>;
+  now?: () => string;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export interface SyncRequest {
+  workspaceId: string;
+  connectionId: string;
+  mode: "incremental" | "backfill";
+  /** Aborts the platform calls: the job's own signal. Defaults to DEFAULT_TIMEOUT_MS. */
+  signal?: AbortSignal;
+}
+
+/** A run that hasn't finished in this long is cut off, so a hung platform can't hold a worker. */
+export const DEFAULT_TIMEOUT_MS = 25 * 60_000;
+
+/** A link that can't reach its account waits 2^failures minutes, up to a day (ADR 0010). */
+export function linkBackoffMs(failures: number): number {
+  return Math.min(2 ** Math.min(failures, 20) * 60_000, 24 * 60 * 60_000);
+}
+
+/** How long a spent login quota waits when the platform doesn't say when it refills. */
+const LOGIN_QUOTA_WAIT_MS = 60 * 60_000;
+
+/** A failure that belongs to the login or its link (ADR 0010): the next login may do better. */
+function failsTheLogin(error: unknown): boolean {
+  return (
+    error instanceof ReauthRequiredError ||
+    error instanceof AccessDeniedError ||
+    (error instanceof QuotaExhaustedError && error.scope === "login")
+  );
+}
+
+export interface StreamOutcome {
+  stream: string;
+  status: StreamState["status"];
+  /** Raw rows written. */
+  rows: number;
+  /** wh rows the loaded windows and groups now hold. */
+  whRows: number;
+  error?: string;
+  /** Rows landed but stay in raw: the stream has no wh mapping yet. */
+  warning?: string;
+  /** Not read: its quota is spent until then. */
+  waitingUntil?: string;
+}
+
+export type SyncOutcome =
+  { skipped: string } | { skipped?: undefined; runId: string; streams: StreamOutcome[] };
+
+/**
+ * Syncs every stream of one connection, in order, through its logins in priority order (ADR 0010).
+ * A failure that belongs to a login or its link (a dead login, no access to this account, a spent
+ * login quota) is recorded there and the next login carries on, the same stream read again.
+ * Failures a stream can record (account quota, contract violations, held restatements, no login
+ * left) go into its sync state and the next stream runs. Anything else, such as the database
+ * going away, throws, and the job retries.
+ */
+export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<SyncOutcome> {
+  const { db, workspaceId, connectionId } = { db: deps.db, ...req };
+  const now = deps.now ?? (() => new Date().toISOString());
+  const log = deps.log.child({ workspaceId, connectionId });
+
+  const [connection] = await db.tenant.withWorkspace(workspaceId, (tx) =>
+    tx
+      .select({
+        provider: connections.provider,
+        config: connections.config,
+        accountTimeZone: connections.accountTimeZone,
+        enabled: connections.enabled,
+        reportTz: clients.reportingTimeZone,
+      })
+      .from(connections)
+      .innerJoin(
+        clients,
+        and(eq(clients.workspaceId, connections.workspaceId), eq(clients.id, connections.clientId)),
+      )
+      .where(and(eq(connections.workspaceId, workspaceId), eq(connections.id, connectionId))),
+  );
+  if (!connection) return { skipped: "no such connection in this workspace" };
+  if (!connection.enabled) return { skipped: "connection is disabled" };
+  const connector = deps.connectors.get(connection.provider);
+  if (!connector) return { skipped: `no connector for ${connection.provider}` };
+
+  const inWorkspace = <T>(fn: Parameters<typeof db.tenant.withWorkspace<T>>[1]) =>
+    db.tenant.withWorkspace(workspaceId, fn);
+  const links = await inWorkspace((tx) => linkedLogins(tx, workspaceId, connectionId));
+  // Logins that can serve now: alive, and their link not backing off. The dispatcher only queues
+  // connections that have one; this catches a login that died since.
+  const usable = links.filter(
+    (l) =>
+      l.status === "ok" && (l.notBefore === null || Date.parse(l.notBefore) <= Date.parse(now())),
+  );
+  if (links.length === 0) return { skipped: "the connection has no login" };
+  if (usable.length === 0) return { skipped: "no login can serve the connection now" };
+
+  const stateRows = await db.tenant.withWorkspace(workspaceId, (tx) =>
+    tx
+      .select()
+      .from(syncState)
+      .where(and(eq(syncState.workspaceId, workspaceId), eq(syncState.connectionId, connectionId))),
+  );
+  const states = new Map(stateRows.map((row) => [row.stream, toStreamState(row)]));
+  // Each stream's complete day so far: runs serialize per connection, so it's read once here.
+  const completed = new Map(stateRows.map((row) => [row.stream, row.completeThrough]));
+  const runId = randomUUID();
+  const streams: StreamOutcome[] = [];
+  const record = async (
+    stream: string,
+    state: StreamState,
+    outcome: Omit<StreamOutcome, "stream" | "status">,
+    completeThrough?: string,
+  ) => {
+    await saveState(db, workspaceId, connectionId, stream, state, completeThrough);
+    streams.push({ stream, status: state.status, ...outcome });
+    if (outcome.warning) log.warn(outcome.warning, { stream });
+    if (outcome.error)
+      log.warn("stream sync failed", { stream, status: state.status, error: outcome.error });
+  };
+
+  // Failures before any stream is read apply to every stream.
+  const failAll = async (error: string) => {
+    for (const s of connector.streams) {
+      await record(
+        s.name,
+        nextState(states.get(s.name) ?? null, { ok: false, status: "failing" }),
+        {
+          rows: 0,
+          whRows: 0,
+          error,
+        },
+      );
+    }
+    return { runId, streams };
+  };
+
+  const config = connector.configSchema.safeParse(connection.config);
+  // Never quote the config's values in the error: only where it failed.
+  if (!config.success) {
+    return failAll(
+      `config fails the connector's schema at ${config.error.issues[0]?.path.join(".") || "(root)"}`,
+    );
+  }
+  if (
+    connection.accountTimeZone === null &&
+    connector.streams.some((s) => s.timeZone === "account")
+  ) {
+    return failAll("the connection has no account time zone yet");
+  }
+  const accountTimeZone = connection.accountTimeZone ?? "UTC";
+  const store = credentialStore(db, deps.vault, workspaceId) satisfies CredentialStore;
+  const ctx: ConnectorContext<unknown, unknown> = {
+    connectionId,
+    // Set, with the credentials, by nextLogin before anything is read.
+    loginId: "",
+    credentials: undefined,
+    config: config.data,
+    accountTimeZone,
+    http: deps.http ?? ((request: Request) => fetch(request)),
+    log: (message: string, fields?: Record<string, unknown>) => log.info(message, fields),
+    signal: req.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    reportUsage: (usage) => log.debug("platform usage", { ...usage }),
+  };
+
+  // Records a failure where it belongs: on the login when it's dead, on the link otherwise.
+  const loginFailed = async (loginId: string, error: unknown) => {
+    log.warn("login can't serve the connection", { loginId, error: describe(error) });
+    if (error instanceof ReauthRequiredError || error instanceof MissingCredentialsError) {
+      await inWorkspace((tx) => markLoginReauth(tx, workspaceId, loginId));
+      return;
+    }
+    const quota = error instanceof QuotaExhaustedError;
+    const notBefore = (failures: number) =>
+      quota && error.resetsAt !== undefined && !Number.isNaN(Date.parse(error.resetsAt))
+        ? new Date(error.resetsAt)
+        : new Date(Date.parse(now()) + (quota ? LOGIN_QUOTA_WAIT_MS : linkBackoffMs(failures)));
+    // The base class's name, never the message or a connector's own subclass name.
+    const errorClass =
+      error instanceof AccessDeniedError
+        ? "AccessDeniedError"
+        : quota
+          ? "QuotaExhaustedError"
+          : "PermanentError";
+    await inWorkspace((tx) =>
+      recordLinkFailure(tx, workspaceId, connectionId, loginId, {
+        errorClass,
+        notBefore,
+        countsAsFailure: !quota,
+      }),
+    );
+  };
+
+  // Moves on to the next usable login whose credentials open and refresh. False when none is left.
+  const queue = [...usable];
+  let lastLoginError: unknown;
+  const nextLogin = async (): Promise<boolean> => {
+    for (let link = queue.shift(); link; link = queue.shift()) {
+      try {
+        ctx.credentials = await freshCredentials(
+          connector,
+          store,
+          { ...ctx, loginId: link.loginId },
+          { now: now() },
+        );
+        ctx.loginId = link.loginId;
+        return true;
+      } catch (error) {
+        // A busy lock or a platform hiccup is the job's to retry. A broken refresh (a
+        // PermanentError) backs this link off like any other failure of the login.
+        const recorded =
+          failsTheLogin(error) ||
+          error instanceof MissingCredentialsError ||
+          error instanceof PermanentError;
+        if (!recorded) throw error;
+        lastLoginError = error;
+        await loginFailed(link.loginId, error);
+      }
+    }
+    return false;
+  };
+  const noLoginLeft = () =>
+    `no login could serve the connection${lastLoginError === undefined ? "" : `: ${describe(lastLoginError)}`}`;
+
+  if (!(await nextLogin())) return failAll(noLoginLeft());
+  const servedBy = new Set<string>();
+  let loginsLeft = true;
+
+  const zoneOf = (stream: StreamDefinition<unknown, unknown>) =>
+    stream.timeZone === "account"
+      ? accountTimeZone
+      : stream.timeZone === "utc"
+        ? "UTC"
+        : stream.timeZone.fixed;
+
+  // An account's quota that runs out is the connection's, not the stream's: once one stream hits
+  // it, the rest wait too instead of spending more.
+  let quotaUntil: string | null = null;
+
+  for (const stream of connector.streams) {
+    // Out of time or stopping: leave the remaining streams for the next run.
+    ctx.signal.throwIfAborted();
+    const previous = states.get(stream.name) ?? null;
+    const waitUntil = quotaUntil ?? previous?.notBefore ?? null;
+    if (waitUntil !== null && Date.parse(waitUntil) > Date.parse(now())) {
+      const state = quotaUntil
+        ? nextState(previous, { ok: false, status: "quota_exhausted", notBefore: quotaUntil })
+        : previous;
+      if (state) await record(stream.name, state, { rows: 0, whRows: 0, waitingUntil: waitUntil });
+      continue;
+    }
+    if (!loginsLeft) {
+      await record(stream.name, nextState(previous, { ok: false, status: "failing" }), {
+        rows: 0,
+        whRows: 0,
+        error: noLoginLeft(),
+      });
+      continue;
+    }
+
+    // What this run lands, so the same windows and groups are mapped into wh after.
+    const windows: DateWindow[] = [];
+    const groups: string[] = [];
+    const raw = rawDestination({ db, workspaceId, runId, streams: connector.streams });
+    const destination: Destination = {
+      countRows: (...args) => raw.countRows(...args),
+      replaceWindow: async (id, name, window, rows) => {
+        await raw.replaceWindow(id, name, window, rows);
+        windows.push(window);
+      },
+      replaceGroups: async (id, name, column, replaced, rows) => {
+        await raw.replaceGroups(id, name, column, replaced, rows);
+        groups.push(...replaced);
+      },
+    };
+    // One day for every read of this stream, and for what the reads make complete.
+    const today = dayIn(now(), zoneOf(stream));
+    const run = async (): Promise<SyncResult> => {
+      try {
+        return await runSync(connector, stream.name, ctx, destination, {
+          today,
+          mode: req.mode,
+          state: previous,
+          now,
+          ...(deps.sleep ? { sleep: deps.sleep } : {}),
+        });
+      } catch (error) {
+        // The raw write refused the rows: recorded like any contract violation. Anything else is
+        // the job's to retry.
+        if (!(error instanceof PermanentError)) throw error;
+        return { state: nextState(previous, { ok: false, status: "failing" }), windows: [], error };
+      }
+    };
+    // Every window any attempt landed, by window: the last attempt's outcome for each stands.
+    const landed = new Map<string, SyncResult["windows"][number]>();
+    // One read through the current login. A token the platform refused before its expiry is
+    // refreshed once and read again before the login is given up on. `loginError` says the
+    // failure is the login's or its link's, so the next login should try.
+    const attempt = async (): Promise<{ result: SyncResult; loginError?: unknown }> => {
+      let result = await run();
+      if (result.error instanceof ReauthRequiredError && connector.refresh) {
+        try {
+          const refreshed = await freshCredentials(connector, store, ctx, {
+            now: now(),
+            rejected: ctx.credentials,
+          });
+          if (JSON.stringify(refreshed) !== JSON.stringify(ctx.credentials)) {
+            ctx.credentials = refreshed;
+            result = await run();
+          }
+        } catch (error) {
+          const recorded =
+            error instanceof ReauthRequiredError ||
+            error instanceof PermanentError ||
+            error instanceof AccessDeniedError;
+          if (!recorded) throw error;
+          // The refresh says whose failure it is: a denied account or a broken refresh backs
+          // off the link, as it would at the start of the run, rather than killing the login.
+          if (!(error instanceof ReauthRequiredError)) return { result, loginError: error };
+        }
+      }
+      for (const w of result.windows) landed.set(`${w.window.from}/${w.window.to}`, w);
+      return failsTheLogin(result.error) ? { result, loginError: result.error } : { result };
+    };
+
+    let { result, loginError } = await attempt();
+    // The login or its link failed: on to the next login, and read the stream again.
+    while (loginError !== undefined) {
+      lastLoginError = loginError;
+      await loginFailed(ctx.loginId, loginError);
+      if (!(await nextLogin())) {
+        loginsLeft = false;
+        break;
+      }
+      ({ result, loginError } = await attempt());
+    }
+    if (result.error === undefined && !servedBy.has(ctx.loginId)) {
+      servedBy.add(ctx.loginId);
+      const loginId = ctx.loginId;
+      await inWorkspace((tx) =>
+        recordLinkOk(tx, workspaceId, connectionId, loginId, new Date(now())),
+      );
+    }
+    // Reauth and a login's quota live on the login and its link, never the stream (ADR 0010):
+    // with no login left, the stream is failing, and the other streams don't wait on a quota.
+    if (loginError !== undefined || result.state.status === "reauth_required") {
+      result = { ...result, state: nextState(previous, { ok: false, status: "failing" }) };
+    }
+    if (result.state.status === "quota_exhausted") quotaUntil = result.state.notBefore;
+
+    // Raw rows from every attempt, counted once per window, as wh maps them below.
+    const rows = [...landed.values()].reduce((n, w) => n + (w.held ? 0 : w.rows), 0);
+    const held = result.windows.find((w) => w.held)?.held;
+    const failed = result.error !== undefined || held !== undefined;
+    let state = result.state;
+    let error =
+      result.error === undefined
+        ? held
+        : loginError !== undefined
+          ? noLoginLeft()
+          : describe(result.error);
+    let warning: string | undefined;
+
+    // Whatever landed in raw is mapped, even when a later window failed.
+    let whRows = 0;
+    try {
+      const load = {
+        db,
+        workspaceId,
+        connectionId,
+        stream: stream.name,
+        runId,
+        sourceTz: zoneOf(stream),
+      };
+      // A stream read again through another login lands some windows and groups twice.
+      const landedWindows = [...new Map(windows.map((w) => [`${w.from}/${w.to}`, w])).values()];
+      const landedGroups = [...new Set(groups)];
+      const groupLoader = mappings.groupLoaderFor(connection.provider, stream.name);
+      const windowLoader = mappings.windowLoaderFor(connection.provider, stream.name);
+      if (
+        (landedGroups.length > 0 && !groupLoader) ||
+        (landedWindows.length > 0 && !windowLoader)
+      ) {
+        warning = `no wh mapping for ${connection.provider}/${stream.name}: rows stay in raw`;
+      }
+      if (landedGroups.length > 0 && groupLoader) {
+        whRows += await groupLoader({
+          ...load,
+          groups: landedGroups,
+          reportTz: connection.reportTz,
+        });
+      }
+      for (const window of landedWindows) {
+        if (windowLoader) whRows += await windowLoader({ ...load, window });
+      }
+    } catch (whError) {
+      const message = `loading wh: ${describe(whError)}`;
+      if (failed) {
+        // The run's own failure stands; this is added to it, not counted again.
+        error = `${error ?? ""}; ${message}`;
+      } else {
+        // Keep the previous state, so the same windows are read and mapped again next run.
+        state = nextState(previous, { ok: false, status: "failing" });
+        error = message;
+      }
+    }
+    await record(
+      stream.name,
+      state,
+      { rows, whRows, ...(error ? { error } : {}), ...(warning ? { warning } : {}) },
+      // Only a clean run whose rows all reached wh makes days complete.
+      error === undefined && warning === undefined && state.status === "ok"
+        ? madeComplete(
+            stream,
+            today,
+            completed.get(stream.name) ?? null,
+            [...landed.values()].filter((w) => !w.held).map((w) => w.window),
+          )
+        : undefined,
+    );
+  }
+  return { runId, streams };
+}
+
+/**
+ * Where a stream's complete day stands after a clean run: the day before `today`, less the
+ * source's lag, once the run read every day from the day after the last complete one through it.
+ * A run that skipped days (an outage longer than the restatement window), or only backfilled older
+ * windows, leaves it where it was, as does a snapshot stream, which only ever reads today. Never
+ * moves back. Undefined: nothing to record.
+ */
+export function madeComplete(
+  stream: Pick<StreamDefinition<unknown, unknown>, "reportingLagDays" | "grain">,
+  today: string,
+  previous: string | null,
+  read: readonly DateWindow[],
+): string | undefined {
+  if (stream.grain === "snapshot" || read.length === 0) return undefined;
+  const through = addDays(today, -1 - stream.reportingLagDays);
+  if (previous !== null && previous >= through) return undefined;
+  const sorted = [...read].sort((a, b) => a.from.localeCompare(b.from));
+  // The first day that must be read: the day after the last complete one, or, the first time,
+  // wherever the reads start.
+  let next = previous === null ? (sorted[0] as DateWindow).from : addDays(previous, 1);
+  for (const w of sorted) {
+    if (w.from > next) break; // a gap
+    if (w.to >= next) next = addDays(w.to, 1);
+  }
+  return next > through ? through : undefined;
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
+function toStreamState(row: typeof syncState.$inferSelect): StreamState {
+  return {
+    cursor: row.cursor,
+    backfilledFrom: row.backfilledFrom,
+    lastSuccessAt: row.lastSuccessAt?.toISOString() ?? null,
+    status: row.status,
+    consecutiveFailures: row.consecutiveFailures,
+    notBefore: row.notBefore?.toISOString() ?? null,
+    lastFullAt: row.lastFullAt?.toISOString() ?? null,
+  };
+}
+
+async function saveState(
+  db: Connection,
+  workspaceId: string,
+  connectionId: string,
+  stream: string,
+  state: StreamState,
+  completeThrough?: string,
+): Promise<void> {
+  const at = (iso: string | null) => (iso === null ? null : new Date(iso));
+  const values = {
+    cursor: state.cursor,
+    backfilledFrom: state.backfilledFrom,
+    lastSuccessAt: at(state.lastSuccessAt),
+    status: state.status,
+    consecutiveFailures: state.consecutiveFailures,
+    notBefore: at(state.notBefore),
+    lastFullAt: at(state.lastFullAt),
+  };
+  await db.tenant.withWorkspace(workspaceId, (tx) =>
+    tx
+      .insert(syncState)
+      .values({
+        workspaceId,
+        connectionId,
+        stream,
+        ...values,
+        completeThrough: completeThrough ?? null,
+      })
+      .onConflictDoUpdate({
+        target: [syncState.workspaceId, syncState.connectionId, syncState.stream],
+        set: {
+          ...values,
+          // Left alone unless this run moved it; madeComplete only ever moves it forward.
+          ...(completeThrough === undefined ? {} : { completeThrough }),
+          updatedAt: new Date(),
+        },
+      }),
+  );
+}

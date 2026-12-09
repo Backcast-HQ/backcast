@@ -1,0 +1,24 @@
+{
+  "name": "@backcast/warehouse",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Warehouse loads and restatement: the connector SDK's Destination over raw and wh",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/connectors-sdk": "workspace:*",
+    "@backcast/db": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1",
+    "@types/pg": "^8.23.1"
+  }
+}

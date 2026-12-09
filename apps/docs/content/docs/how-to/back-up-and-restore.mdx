@@ -1,0 +1,76 @@
+---
+title: Back up and restore
+description: Copy the nightly database dumps off the server, and restore one.
+---
+
+In the [Compose setup](../get-started/self-hosting.mdx), the `backup` service writes a `pg_dump`
+every 24 hours to the `backups` volume and keeps the newest 14. Run these commands from the
+repository root on the server.
+
+## Copy backups off the server
+
+```sh
+docker compose -f docker/compose.yml cp backup:/backups ./backcast-backups
+```
+
+Then move `./backcast-backups` to storage somewhere else. Keep `BACKCAST_MASTER_KEY` with your other
+secrets, not with the backups: a dump on its own exposes no credentials.
+
+## Restore a dump
+
+<Callout type="warn">
+  Restoring replaces the database. Practise on a test server before you need it. A dump restores
+  into an empty database, so restoring an older dump after an upgrade goes back to that version's
+  schema; the next start migrates it forward again.
+</Callout>
+
+<Steps>
+<Step>
+
+### Stop the app
+
+```sh
+docker compose -f docker/compose.yml stop web worker
+```
+
+</Step>
+<Step>
+
+### Empty the database
+
+Drop and recreate it, so nothing a later version added is left behind. The database roles are kept,
+because they belong to the server, not the database.
+
+```sh
+docker compose -f docker/compose.yml exec postgres \
+  dropdb -U backcast_owner --maintenance-db=postgres --force backcast
+docker compose -f docker/compose.yml exec postgres \
+  createdb -U backcast_owner --maintenance-db=postgres backcast
+```
+
+</Step>
+<Step>
+
+### Restore
+
+```sh
+docker compose -f docker/compose.yml exec -T postgres \
+  pg_restore -U backcast_owner -d backcast \
+  < backcast-backups/backcast-20261207-0300.dump
+```
+
+</Step>
+<Step>
+
+### Start the app
+
+```sh
+docker compose -f docker/compose.yml up -d
+```
+
+Migrations run again on start and bring the restored database up to the current version. Check
+that `BACKCAST_MASTER_KEY` is the key that was in use when the dump was taken, or saved credentials
+won't decrypt.
+
+</Step>
+</Steps>

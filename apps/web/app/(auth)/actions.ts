@@ -1,0 +1,118 @@
+"use server";
+
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getAuth, serializeSignUp } from "../../lib/auth.ts";
+import { authErrorMessage, safeNext } from "../../lib/auth-messages.ts";
+import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
+import { Throttle } from "../../lib/throttle.ts";
+
+export type AuthField = "name" | "email" | "password";
+
+export interface AuthFormState {
+  error?: string;
+  /** The field the error is about, if one is. */
+  field?: AuthField;
+  /** Echoed back so a failed attempt doesn't clear what was typed (never the password). */
+  email?: string;
+  name?: string;
+}
+
+const Email = z.string().trim().toLowerCase().pipe(z.email());
+
+const SignIn = z.object({ email: Email, password: z.string().min(1).max(128) });
+const SignUp = z.object({
+  name: z.string().trim().min(1).max(200),
+  email: Email,
+  password: z.string().min(12).max(128),
+});
+
+// Better Auth's own limiter can't tell callers apart with IP tracking off, so its HTTP sign-in and
+// sign-up routes are disabled in @backcast/auth. These forms are the only way in, and they count
+// attempts themselves. Every attempt counts against the client's address, when a trusted proxy gives one
+// (BACKCAST_TRUSTED_PROXY_HOPS). Only failed sign-ins count against an account, and per address
+// where there is one, so someone guessing can't spend the owner's attempts and lock them out.
+const WINDOW_MS = 15 * 60_000;
+const perClient = new Throttle({ limit: 50, windowMs: WINDOW_MS });
+const failedSignIns = new Throttle({ limit: 10, windowMs: WINDOW_MS });
+
+async function requestClient(): Promise<string | null> {
+  return clientAddress((await headers()).get("x-forwarded-for"), trustedProxyHops());
+}
+
+function tooMany(wait: number): string | null {
+  if (wait === 0) return null;
+  const minutes = Math.max(1, Math.ceil(wait / 60));
+  return `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+}
+
+const text = (form: FormData, key: string) => {
+  const value = form.get(key);
+  return typeof value === "string" ? value : "";
+};
+
+export async function signIn(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
+  const email = text(form, "email");
+  const parsed = SignIn.safeParse({ email, password: text(form, "password") });
+  if (!parsed.success) return { error: "Enter your email and password.", email };
+  const client = await requestClient();
+  const account = client ? `${parsed.data.email} ${client}` : parsed.data.email;
+  const wait = tooMany(Math.max(failedSignIns.wait(account), client ? perClient.hit(client) : 0));
+  if (wait) return { error: wait, email };
+  try {
+    await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() });
+  } catch (error) {
+    failedSignIns.hit(account);
+    return { error: authErrorMessage(error, "sign-in"), email };
+  }
+  failedSignIns.reset(account);
+  redirect(safeNext(form.get("next")));
+}
+
+const SIGN_UP_ERRORS: Record<AuthField, string> = {
+  name: "Enter your name.",
+  email: "Enter a valid email address.",
+  password: "Use a password of 12 to 128 characters.",
+};
+
+export async function signUp(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
+  const email = text(form, "email");
+  const name = text(form, "name");
+  const parsed = SignUp.safeParse({ name, email, password: text(form, "password") });
+  if (!parsed.success) {
+    const path = parsed.error.issues[0]?.path[0];
+    const field: AuthField = path === "name" || path === "email" ? path : "password";
+    return { error: SIGN_UP_ERRORS[field], field, email, name };
+  }
+  const client = await requestClient();
+  const wait = tooMany(client ? perClient.hit(client) : 0);
+  if (wait) return { error: wait, email, name };
+  try {
+    const requestHeaders = await headers();
+    // Signs the new account in, too. One sign-up at a time, so two can't both be the first.
+    await serializeSignUp(() =>
+      getAuth().api.signUpEmail({ body: parsed.data, headers: requestHeaders }),
+    );
+  } catch (error) {
+    return { error: authErrorMessage(error, "sign-up"), email, name };
+  }
+  redirect("/");
+}
+
+// Better Auth's session cookies, plain and with the __Secure- prefix it uses over HTTPS.
+const SESSION_COOKIES = ["session_token", "session_data", "dont_remember"].flatMap((name) => [
+  `better-auth.${name}`,
+  `__Secure-better-auth.${name}`,
+]);
+
+export async function signOut(): Promise<void> {
+  try {
+    await getAuth().api.signOut({ headers: await headers() });
+  } catch {
+    // A broken or expired session is when people press this most: clear the cookies anyway.
+    const jar = await cookies();
+    for (const name of SESSION_COOKIES) if (jar.has(name)) jar.delete(name);
+  }
+  redirect("/sign-in");
+}

@@ -1,0 +1,52 @@
+# @backcast/warehouse
+
+## 0.3.0
+
+### Minor Changes
+
+- da28ae6: Daily FX reference rates: the worker fetches the ECB's euro rates after they're published (and at start if they're behind) and writes one row per currency per calendar day to `wh.fx_rates`, carrying the last rate over weekends and holidays for up to a week. The first run fills history from 2015. The request carries nothing about the deployment. Set `BACKCAST_FX=off` for a server without internet access or one that loads its own rates. Needs `DATABASE_SYSTEM_URL`, which compose and the quick start already pass.
+
+### Patch Changes
+
+- Updated dependencies [d44e9bd]
+- Updated dependencies [ec9611e]
+- Updated dependencies [f87924a]
+- Updated dependencies [61adaa6]
+- Updated dependencies [da28ae6]
+- Updated dependencies [d1b1129]
+- Updated dependencies [4876984]
+- Updated dependencies [37f18af]
+- Updated dependencies [e43460f]
+- Updated dependencies [f6ce5f9]
+- Updated dependencies [b971654]
+  - @backcast/db@0.3.0
+  - @backcast/connectors-sdk@0.3.0
+
+## 0.2.0
+
+### Minor Changes
+
+- 471d7fa: Add the Google Ads and Meta mappings into `wh` (campaign facts, conversion actions and their names), let a window mapping upsert names into a dimension table, and reshape the demo's ad streams to the streams those mappings read.
+- e509e34: Add the Klaviyo mappings into `wh` (campaign and flow sends by channel, with their names), and reshape the demo's email streams to the streams those mappings read.
+- bcc67d0: Add the Shopify mappings into `wh` (sale lines and orders, restated by order and dated in the client's reporting zone) with a registry of group loaders, and reshape the demo's Shopify data into orders and sale lines, returns included.
+- 9b30b08: Add the group load for wh tables restated by group (Shopify): `defineWhGroupMapping` and `loadWhGroups` rebuild whole orders from raw on every day they touch, with report dates in the client's reporting zone.
+- 260fdc5: Add the warehouse's raw destination: connector syncs land in `raw.records` by delete-and-insert, by date window or by group, with partitions created first and rows the warehouse refuses reported as contract violations. `@backcast/db/testing` exposes the migrated test database helper to other packages.
+- 67de72a: Add the wh load: per-stream mappings declared with `defineWhMapping`, and `loadWh`, which rebuilds one connection's window of a wh fact table from raw by delete-and-insert, failing loudly when raw rows no longer match their mapping.
+- 479f9e4: Add the GA4 and Search Console mappings into `wh` (sessions by channel, key events by name, search by device and by capped query) and an exact `multiplyDecimal`, and reshape the demo's web and search streams to the streams those mappings read.
+
+### Patch Changes
+
+- Updated dependencies [fb43ca4]
+- Updated dependencies [72b5934]
+- Updated dependencies [21b5eb9]
+- Updated dependencies [3d5b631]
+- Updated dependencies [17f2f1b]
+- Updated dependencies [103cb2d]
+- Updated dependencies [b15c921]
+- Updated dependencies [260fdc5]
+  - @backcast/db@0.2.0
+  - @backcast/connectors-sdk@0.2.0
+
+## 0.1.0
+
+No changes in this release.

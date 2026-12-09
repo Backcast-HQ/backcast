@@ -1,0 +1,28 @@
+{
+  "name": "@backcast/docs",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Backcast documentation, served at docs.backcasthq.com",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3001",
+    "build": "next build",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "fumadocs-core": "16.19.6",
+    "fumadocs-mdx": "15.6.4",
+    "fumadocs-ui": "16.19.6",
+    "next": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.0",
+    "@types/mdx": "^2.0.13",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19",
+    "tailwindcss": "^4.3.0"
+  }
+}

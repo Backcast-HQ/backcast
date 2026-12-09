@@ -1,0 +1,108 @@
+{
+  "unauthenticated": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": 401,
+        "message": "Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential.",
+        "status": "UNAUTHENTICATED"
+      }
+    }
+  },
+  "permissionDenied": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": 403,
+        "message": "User does not have sufficient permissions for this property. To learn more about Property ID, see https://developers.google.com/analytics/devguides/reporting/data/v1/property-id.",
+        "status": "PERMISSION_DENIED"
+      }
+    }
+  },
+  "scopeInsufficient": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": 403,
+        "message": "Request had insufficient authentication scopes.",
+        "status": "PERMISSION_DENIED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+            "domain": "googleapis.com",
+            "metadata": { "service": "analyticsdata.googleapis.com" }
+          }
+        ]
+      }
+    }
+  },
+  "serviceDisabled": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": 403,
+        "message": "Google Analytics Data API has not been used in project 100000000001 before or it is disabled.",
+        "status": "PERMISSION_DENIED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "SERVICE_DISABLED",
+            "domain": "googleapis.com",
+            "metadata": { "service": "analyticsdata.googleapis.com" }
+          }
+        ]
+      }
+    }
+  },
+  "quotaPerDay": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": 429,
+        "message": "Exhausted property tokens per day. These quota tokens will return in under 24 hours. To learn more, see https://developers.google.com/analytics/devguides/reporting/data/v1/quotas",
+        "status": "RESOURCE_EXHAUSTED"
+      }
+    }
+  },
+  "quotaPerHour": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": 429,
+        "message": "Exhausted property tokens per project per hour. These quota tokens will return in under an hour. To learn more, see https://developers.google.com/analytics/devguides/reporting/data/v1/quotas",
+        "status": "RESOURCE_EXHAUSTED"
+      }
+    }
+  },
+  "concurrent": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": 429,
+        "message": "Exhausted concurrent requests quota. To learn more, see https://developers.google.com/analytics/devguides/reporting/data/v1/quotas",
+        "status": "RESOURCE_EXHAUSTED"
+      }
+    }
+  },
+  "backendError": {
+    "status": 503,
+    "body": {
+      "error": {
+        "code": 503,
+        "message": "The service is currently unavailable.",
+        "status": "UNAVAILABLE"
+      }
+    }
+  },
+  "invalidArgument": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": 400,
+        "message": "Requests are limited to 10 metrics within a nested request. This request has 11 metrics.",
+        "status": "INVALID_ARGUMENT"
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+name: Bug report
+description: Something isn't working as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Don't paste client data, tokens or credentials here. Replace them with placeholders.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+    validations:
+      required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Where are you running Backcast?
+      options:
+        - Self-hosted (Docker Compose)
+        - Self-hosted (all-in-one image)
+        - Local development
+        - Backcast Cloud
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Connector or sync
+        - Dashboards and metrics
+        - Targets and engagements
+        - API or MCP
+        - AI assistant
+        - Install and deployment
+        - Other
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant log lines, with any credentials removed.
+      render: text

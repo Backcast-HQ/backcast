@@ -1,0 +1,50 @@
+---
+title: Rotate the master key
+description: Replace the key that encrypts saved credentials without reconnecting anything.
+---
+
+Each workspace's credentials are encrypted with its own data key, and the data keys are encrypted
+with `BACKCAST_MASTER_KEY`. Rotating the master key needs no data migration: new data keys use the
+new key, and old ones still decrypt with the previous key.
+
+<Steps>
+<Step>
+
+### Generate a new key
+
+```sh
+openssl rand -base64 32
+```
+
+</Step>
+<Step>
+
+### Update `docker/.env`
+
+Add the current key to `BACKCAST_MASTER_KEY_PREVIOUS` and put the new one in `BACKCAST_MASTER_KEY`.
+`BACKCAST_MASTER_KEY_PREVIOUS` is a comma-separated list: if it already holds keys from an earlier
+rotation, keep them and add the current key to the end.
+
+```sh
+BACKCAST_MASTER_KEY=<new key>
+BACKCAST_MASTER_KEY_PREVIOUS=<keys already listed, if any>,<current key>
+```
+
+</Step>
+<Step>
+
+### Restart
+
+```sh
+docker compose -f docker/compose.yml up -d
+```
+
+</Step>
+</Steps>
+
+<Callout type="warn" title="Keep the previous key">
+  Data keys created before a rotation are still wrapped by the key that was current then. Never
+  remove a key from `BACKCAST_MASTER_KEY_PREVIOUS`, or the credentials it wraps can't be read and
+  those connections must be reconnected. Keys can come off the list once a re-wrap job moves data
+  keys onto the current key. That job isn't built yet.
+</Callout>

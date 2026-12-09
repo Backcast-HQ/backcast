@@ -1,0 +1,111 @@
+// Where a platform sends the person back after they approve (or refuse) access. The state must be
+// signed, unexpired, unused, paired with this browser's nonce cookie and started by this session;
+// then the code is traded for credentials, which are checked and saved exactly as pasted ones are,
+// and the person goes on to pick an account. Nothing from the platform reaches a URL or the page.
+import { NextResponse, type NextRequest } from "next/server";
+import { getAuth } from "../../../../../lib/auth.ts";
+import { addLogin, ConnectError } from "../../../../../lib/connect.ts";
+import { connectDeps, ForbiddenError, logFailure } from "../../../../../lib/connect-server.ts";
+import { providerSetup } from "../../../../../lib/connectors.ts";
+import {
+  claimedNonce,
+  exchangeCode,
+  oauthApp,
+  OAUTH_PROVIDERS,
+  shopifyCallbackValid,
+  verifyState,
+  type OAuthFamily,
+} from "../../../../../lib/oauth.ts";
+import {
+  oauthCookie,
+  OAUTH_COOKIE_PATH,
+  redirectUri,
+  stateSecret,
+  useNonce,
+} from "../../../../../lib/oauth-server.ts";
+import { requireWorkspace } from "../../../../../lib/workspace.ts";
+
+export const dynamic = "force-dynamic";
+
+const FAMILIES = new Set<string>(["google", "meta", "shopify"]);
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ family: string }> },
+) {
+  const { family } = await params;
+  const query = request.nextUrl.searchParams;
+  const claimed = claimedNonce(query.get("state") ?? "");
+  const nonce = claimed ? request.cookies.get(oauthCookie(claimed))?.value : undefined;
+  // The cookie goes whatever happens next: a state works once.
+  const done = (url: URL | string) => {
+    const response = NextResponse.redirect(new URL(url, request.url));
+    if (claimed)
+      response.cookies.set(oauthCookie(claimed), "", { path: OAUTH_COOKIE_PATH, maxAge: 0 });
+    return response;
+  };
+  if (!FAMILIES.has(family)) return done("/");
+  const session = await getAuth().api.getSession({ headers: request.headers });
+  if (!session) return done("/sign-in");
+  const state = verifyState(query.get("state") ?? "", stateSecret(), {
+    nonce,
+    userId: session.user.id,
+    sessionId: session.session.id,
+    now: new Date(),
+  });
+  if (!state || OAUTH_PROVIDERS[state.provider]?.family !== family) return done("/");
+  if (!useNonce(state.nonce, state.expires * 1000)) return done("/");
+
+  const back = (outcome: string) => {
+    const url = new URL(
+      `/w/${state.workspaceSlug}/c/${state.clientId}/connections/new`,
+      request.url,
+    );
+    url.searchParams.set("provider", state.provider);
+    url.searchParams.set("oauth", outcome);
+    return done(url);
+  };
+  const app = oauthApp(state.provider);
+  const setup = providerSetup(state.provider);
+  const code = query.get("code");
+  if (!app || !setup) return back("failed");
+  if (query.get("error") || !code) return back("denied");
+  if (
+    app.family === "shopify" &&
+    (!shopifyCallbackValid(query, app.clientSecret) || query.get("shop") !== state.shop)
+  ) {
+    return back("failed");
+  }
+
+  let ctx: Awaited<ReturnType<typeof requireWorkspace>>;
+  try {
+    ctx = await requireWorkspace(state.workspaceSlug);
+  } catch {
+    // No longer a member (Next's 404 or sign-in redirect): leave, clearing the cookie.
+    return done("/");
+  }
+  let loginId: string;
+  try {
+    const pasted = await exchangeCode(
+      (r) => fetch(r),
+      state.provider,
+      app,
+      code,
+      redirectUri(family as OAuthFamily),
+      {
+        ...(state.shop ? { shop: state.shop } : {}),
+        ...(process.env.BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN
+          ? { developerToken: process.env.BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN.trim() }
+          : {}),
+      },
+    );
+    loginId = await addLogin(connectDeps(ctx), setup, pasted);
+  } catch (error) {
+    if (error instanceof ForbiddenError) return back("forbidden");
+    // The sign-in worked but the account reaches nothing Backcast can connect.
+    if (error instanceof ConnectError) return back("noaccounts");
+    logFailure("oauth sign-in", state.provider, error);
+    return back("failed");
+  }
+  return done(`/w/${state.workspaceSlug}/c/${state.clientId}/connections/new/${loginId}`);
+}

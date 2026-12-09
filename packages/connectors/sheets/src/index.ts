@@ -1,0 +1,169 @@
+// A Google Sheets tab, read into daily rows through the Sheets API. The rows land in raw: there
+// is no warehouse table for custom data yet.
+import {
+  defineConnector,
+  defineStream,
+  PermanentError,
+  type ConnectorContext,
+} from "@backcast/connectors-sdk";
+import {
+  mapColumns,
+  tableColumns,
+  tableOptions,
+  tableRow,
+  tableRows,
+  type TableOptions,
+  type TableRow,
+} from "@backcast/connector-csv";
+import { z } from "zod";
+import {
+  googleCredentials,
+  googleIdentity,
+  googleJson,
+  refreshGoogleToken,
+  type GoogleCredentials,
+} from "./google.ts";
+
+export { classifyGoogleError } from "./google.ts";
+
+const API = "https://sheets.googleapis.com/v4/spreadsheets";
+
+const config = z.object({
+  /** The id from the sheet's URL; `parseSpreadsheetId` finds it in a pasted URL. */
+  spreadsheetId: z.string().regex(/^[A-Za-z0-9_-]{20,}$/),
+  /** An A1 range such as `Leads!A:F`. Default: the whole first tab. */
+  range: z.string().min(1).optional(),
+  ...tableColumns,
+});
+type Config = z.infer<typeof config>;
+type Ctx = ConnectorContext<Config, GoogleCredentials>;
+
+/** The spreadsheet id in a pasted URL (with or without a `#gid`) or a bare id; null if none. */
+export function parseSpreadsheetId(input: string): string | null {
+  const text = input.trim();
+  // A "publish to the web" link (/d/e/2PACX-...) carries a token the API doesn't accept.
+  if (/\/spreadsheets\/d\/e\//.test(text)) return null;
+  const fromUrl = /\/spreadsheets\/d\/([A-Za-z0-9_-]+)/.exec(text)?.[1];
+  if (fromUrl) return fromUrl;
+  return /^[A-Za-z0-9_-]{20,}$/.test(text) ? text : null;
+}
+
+const metadata = z.object({
+  spreadsheetId: z.string(),
+  properties: z.object({
+    title: z.string(),
+    locale: z.string().optional(),
+  }),
+  sheets: z.array(z.object({ properties: z.object({ title: z.string() }) })).optional(),
+});
+
+async function spreadsheet(ctx: Ctx) {
+  const fields = "spreadsheetId,properties(title,locale),sheets.properties.title";
+  const url = `${API}/${ctx.config.spreadsheetId}?fields=${encodeURIComponent(fields)}`;
+  return metadata.parse(await googleJson(ctx, new Request(url), "Sheets spreadsheet"));
+}
+
+/**
+ * How the spreadsheet's locale writes numbers and dates, for cells typed as text. Cells Sheets
+ * knows are numbers or dates arrive as numbers and need neither.
+ */
+export function localeDefaults(locale: string | undefined) {
+  const tag = (locale ?? "en_US").replace(/_/g, "-");
+  try {
+    const decimal = new Intl.NumberFormat(tag).formatToParts(1.5).find((p) => p.type === "decimal");
+    const parts = new Intl.DateTimeFormat(tag).formatToParts(new Date(Date.UTC(2026, 11, 31)));
+    const day = parts.findIndex((p) => p.type === "day");
+    const month = parts.findIndex((p) => p.type === "month");
+    return {
+      decimalSeparator: decimal?.value === "," ? "," : ".",
+      dateOrder: day >= 0 && day < month ? "dmy" : "mdy",
+    } satisfies Pick<TableOptions, "dateOrder" | "decimalSeparator">;
+  } catch {
+    return { decimalSeparator: ".", dateOrder: "mdy" } as const;
+  }
+}
+
+const valuesResponse = z.object({
+  values: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))).optional(),
+});
+
+/** The tab's cells, with the options its locale implies unless the config sets them. */
+async function readTable(ctx: Ctx): Promise<{ values: unknown[][]; options: TableOptions }> {
+  const meta = await spreadsheet(ctx);
+  const first = meta.sheets?.[0]?.properties.title;
+  if (!ctx.config.range && first === undefined) {
+    throw new PermanentError("the spreadsheet has no tabs");
+  }
+  // A1 notation quotes a tab name, doubling any quote inside it.
+  const range = ctx.config.range ?? `'${(first ?? "").replace(/'/g, "''")}'`;
+  const url =
+    `${API}/${ctx.config.spreadsheetId}/values/${encodeURIComponent(range)}` +
+    // Numbers and dates as Sheets holds them, not as the locale displays them.
+    "?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS";
+  const body = valuesResponse.parse(await googleJson(ctx, new Request(url), "Sheets values"));
+  return {
+    values: body.values ?? [],
+    options: tableOptions(ctx.config, localeDefaults(meta.properties.locale)),
+  };
+}
+
+export const connector = defineConnector<Config, GoogleCredentials>({
+  id: "sheets",
+  name: "Google Sheets",
+  sdkVersion: 1,
+  api: {
+    version: "v4",
+    sunsetsOn: null,
+    docsUrl: "https://developers.google.com/workspace/sheets/api/reference/rest",
+  },
+  configSchema: config,
+  credentialsSchema: googleCredentials,
+  // Sheets allows 60 reads a minute per user.
+  rateLimit: { concurrency: 1, requestsPerMinute: 60 },
+  refresh: refreshGoogleToken,
+  identityKey: googleIdentity,
+
+  async check(ctx) {
+    const { values, options } = await readTable(ctx);
+    const fields = [options.dateColumn, ...options.dimensions, ...options.measures];
+    const { missing } = mapColumns(values[0] ?? [], fields);
+    return missing.length === 0
+      ? { ok: true }
+      : { ok: false, reason: `the sheet has no column for ${missing.join(", ")}` };
+  },
+
+  // A hand-kept sheet's days are the client's reporting days, whatever zone the sheet's owner
+  // set, so the connection takes no zone from it. A sheet has no currency either.
+  async describeAccount(ctx) {
+    const meta = await spreadsheet(ctx);
+    return {
+      id: meta.spreadsheetId,
+      name: meta.properties.title,
+      timeZone: null,
+      currency: null,
+    };
+  },
+
+  streams: [
+    defineStream<Config, GoogleCredentials, TableRow>({
+      name: "table_daily",
+      grain: "day",
+      timeZone: "account",
+      // People correct hand-kept sheets for months afterwards (measured at 90 days).
+      restatementWindowDays: 90,
+      rowSchema: tableRow,
+      key: ["key"],
+      async read(ctx, { window }) {
+        const { values, options } = await readTable(ctx);
+        const read = tableRows(values, options, window);
+        if (read.undated > 0) {
+          ctx.log("sheet rows without a readable date left out", { rows: read.undated });
+        }
+        if (read.unreadable > 0) {
+          ctx.log("sheet cells that aren't numbers read as blank", { cells: read.unreadable });
+        }
+        return { rows: read.rows, cursor: null };
+      },
+    }),
+  ],
+});

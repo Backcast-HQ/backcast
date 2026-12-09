@@ -1,0 +1,18 @@
+---
+title: Freshness
+description: How Backcast decides whether a client's data is up to date.
+---
+
+Every stream of every connection records two facts after each sync: when the last successful sync
+finished, and the newest reporting day it covered. A stream is expected to cover yesterday, in its
+own time zone, minus the platform's usual reporting delay.
+
+| Status         | When                                                            |
+| -------------- | --------------------------------------------------------------- |
+| `fresh`        | Synced in the last 26 hours and covers the expected day         |
+| `late`         | Last success 26 hours ago or more, or a day or two behind       |
+| `stale`        | Last success 72 hours ago or more, or three or more days behind |
+| `never_synced` | No successful sync yet                                          |
+
+A client is as fresh as its worst stream, and its reports are complete through the oldest day any
+stream covers. That way a report never quietly mixes today's ad spend with last week's revenue.

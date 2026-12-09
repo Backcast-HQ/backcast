@@ -1,0 +1,218 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+  authorizeUrl,
+  claimedNonce,
+  exchangeCode,
+  newNonce,
+  nonceLedger,
+  oauthApp,
+  shopifyCallbackValid,
+  signState,
+  TokenExchangeError,
+  verifyState,
+  type OAuthState,
+} from "../lib/oauth.ts";
+
+// Obviously fake values: no platform is called.
+const SECRET = "test-only-auth-secret-not-real";
+const ENV = {
+  BACKCAST_GOOGLE_CLIENT_ID: "google-client.example",
+  BACKCAST_GOOGLE_CLIENT_SECRET: "google-secret-not-real",
+  BACKCAST_META_APP_ID: "1234",
+  BACKCAST_META_APP_SECRET: "meta-secret-not-real",
+  BACKCAST_SHOPIFY_CLIENT_ID: "shopify-client",
+  BACKCAST_SHOPIFY_CLIENT_SECRET: "shopify-secret-not-real",
+};
+const NOW = new Date("2026-12-07T12:00:00Z");
+const state = (over: Partial<OAuthState> = {}): OAuthState => ({
+  provider: "ga4",
+  workspaceSlug: "agency",
+  clientId: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002",
+  userId: "user-1",
+  sessionId: "session-1",
+  nonce: "n".repeat(32),
+  expires: NOW.getTime() / 1000 + 600,
+  ...over,
+});
+const appFor = (provider: string, env: Record<string, string> = ENV) => {
+  const found = oauthApp(provider, env);
+  if (!found) throw new Error(`${provider} has no app`);
+  return found;
+};
+const expect_ = { nonce: "n".repeat(32), userId: "user-1", sessionId: "session-1", now: NOW };
+
+describe("oauth apps", () => {
+  it("are offered only when the operator set both halves", () => {
+    expect(oauthApp("ga4", ENV)).toMatchObject({
+      family: "google",
+      clientId: ENV.BACKCAST_GOOGLE_CLIENT_ID,
+    });
+    expect(oauthApp("ga4", { ...ENV, BACKCAST_GOOGLE_CLIENT_SECRET: "" })).toBeNull();
+    expect(oauthApp("klaviyo", ENV)).toBeNull();
+    // Google Ads needs a developer token to make any request.
+    expect(oauthApp("google-ads", ENV)).toBeNull();
+    expect(
+      oauthApp("google-ads", { ...ENV, BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN: "dev" }),
+    ).not.toBeNull();
+  });
+
+  it("ask for read-only scopes, and a refresh token from Google every time", () => {
+    const google = authorizeUrl("gsc", appFor("gsc", ENV), "https://t.example/cb", "st");
+    expect(google.origin).toBe("https://accounts.google.com");
+    expect(google.searchParams.get("scope")).toBe(
+      "openid https://www.googleapis.com/auth/webmasters.readonly",
+    );
+    expect(google.searchParams.get("access_type")).toBe("offline");
+    expect(google.searchParams.get("prompt")).toBe("consent");
+    expect(google.searchParams.get("state")).toBe("st");
+    expect(google.searchParams.has("client_secret")).toBe(false);
+    const meta = authorizeUrl("meta-ads", appFor("meta-ads", ENV), "https://t.example/cb", "st");
+    expect(meta.searchParams.get("scope")).toBe("ads_read");
+    const shop = authorizeUrl(
+      "shopify",
+      appFor("shopify", ENV),
+      "https://t.example/cb",
+      "st",
+      "example.myshopify.com",
+    );
+    expect(shop.origin).toBe("https://example.myshopify.com");
+    expect(shop.searchParams.get("scope")).toBe("read_orders,read_all_orders");
+    expect(() =>
+      authorizeUrl("shopify", appFor("shopify", ENV), "https://t.example/cb", "st", "evil.example"),
+    ).toThrow();
+  });
+});
+
+describe("oauth state", () => {
+  it("round-trips for the session, browser and time that started it", () => {
+    const token = signState(state(), SECRET);
+    expect(verifyState(token, SECRET, expect_)).toEqual(state());
+  });
+
+  it("is refused when tampered with, expired, or finished elsewhere", () => {
+    const token = signState(state(), SECRET);
+    const [payload, sig] = token.split(".");
+    const forged = Buffer.from(
+      JSON.stringify(state({ clientId: "8d1c3f0e-5a7b-4c2d-9e6f-000000000000" })),
+    ).toString("base64url");
+    expect(verifyState(`${forged}.${sig}`, SECRET, expect_)).toBeNull();
+    expect(verifyState(`${payload}.${sig}x`, SECRET, expect_)).toBeNull();
+    expect(verifyState(token, "another-secret", expect_)).toBeNull();
+    expect(
+      verifyState(token, SECRET, { ...expect_, now: new Date(NOW.getTime() + 601_000) }),
+    ).toBeNull();
+    expect(verifyState(token, SECRET, { ...expect_, nonce: undefined })).toBeNull();
+    expect(verifyState(token, SECRET, { ...expect_, nonce: "m".repeat(32) })).toBeNull();
+    expect(verifyState(token, SECRET, { ...expect_, userId: "user-2" })).toBeNull();
+    expect(verifyState(token, SECRET, { ...expect_, sessionId: "session-2" })).toBeNull();
+    expect(verifyState("not-a-token", SECRET, expect_)).toBeNull();
+  });
+
+  it("names its nonce, so the callback can find that sign-in's cookie", () => {
+    expect(claimedNonce(signState(state(), SECRET))).toBe("n".repeat(32));
+    // Only a plausible nonce: it becomes part of a cookie name.
+    const odd = Buffer.from(JSON.stringify({ nonce: "a; Path=/" })).toString("base64url");
+    expect(claimedNonce(`${odd}.sig`)).toBeNull();
+    expect(claimedNonce("garbage")).toBeNull();
+  });
+
+  it("works once", () => {
+    const seen = nonceLedger();
+    const nonce = newNonce();
+    expect(nonce.length).toBeGreaterThanOrEqual(32);
+    expect(seen(nonce, NOW.getTime() + 600_000, NOW.getTime())).toBe(true);
+    expect(seen(nonce, NOW.getTime() + 600_000, NOW.getTime())).toBe(false);
+  });
+});
+
+describe("shopify callbacks", () => {
+  it("must carry Shopify's signature over the other parameters, as sent", () => {
+    // As Shopify sends it: `host` is base64 with padding, which arrives encoded.
+    const raw =
+      "code=code-1&host=YWRtaW4uZXhhbXBsZQ%3D%3D&shop=example.myshopify.com&state=st&timestamp=1765108800";
+    // Shopify signs the sorted, still-encoded parameters, written out here rather than rebuilt.
+    const hmac = createHmac("sha256", ENV.BACKCAST_SHOPIFY_CLIENT_SECRET).update(raw).digest("hex");
+    const params = new URLSearchParams(`state=st&hmac=${hmac}&${raw.replace("&state=st", "")}`);
+    expect(params.get("host")).toBe("YWRtaW4uZXhhbXBsZQ==");
+    expect(shopifyCallbackValid(params, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET)).toBe(true);
+    params.set("shop", "other.myshopify.com");
+    expect(shopifyCallbackValid(params, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET)).toBe(false);
+    params.set("shop", "example.myshopify.com");
+    params.delete("hmac");
+    expect(shopifyCallbackValid(params, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET)).toBe(false);
+  });
+});
+
+describe("trading the code", () => {
+  const replies = (...bodies: { status?: number; body: unknown }[]) => {
+    const sent: Request[] = [];
+    const http = async (r: Request) => {
+      sent.push(r);
+      const next = bodies.shift();
+      return Response.json(next?.body ?? {}, { status: next?.status ?? 200 });
+    };
+    return { http, sent };
+  };
+
+  it("gives Google's refresh token in the shape the paste form takes", async () => {
+    const { http, sent } = replies({ body: { access_token: "a", refresh_token: "r-not-real" } });
+    const app = appFor("google-ads", { ...ENV, BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN: "dev" });
+    const creds = await exchangeCode(http, "google-ads", app, "code-1", "https://t.example/cb", {
+      developerToken: "dev",
+    });
+    expect(creds).toEqual({
+      clientId: ENV.BACKCAST_GOOGLE_CLIENT_ID,
+      clientSecret: ENV.BACKCAST_GOOGLE_CLIENT_SECRET,
+      refreshToken: "r-not-real",
+      developerToken: "dev",
+    });
+    // The secret goes in the POST body, never the URL.
+    expect(sent[0]?.url).toBe("https://oauth2.googleapis.com/token");
+    expect(await sent[0]?.text()).toContain("grant_type=authorization_code");
+  });
+
+  it("trades Meta's short-lived token for a long-lived one", async () => {
+    const { http, sent } = replies(
+      { body: { access_token: "short" } },
+      { body: { access_token: "long-not-real" } },
+    );
+    const creds = await exchangeCode(
+      http,
+      "meta-ads",
+      appFor("meta-ads", ENV),
+      "c",
+      "https://t.example/cb",
+      {},
+    );
+    expect(creds).toEqual({
+      accessToken: "long-not-real",
+      appSecret: ENV.BACKCAST_META_APP_SECRET,
+    });
+    expect(await sent[1]?.text()).toContain("grant_type=fb_exchange_token");
+    expect(sent.every((r) => !r.url.includes("secret"))).toBe(true);
+  });
+
+  it("asks the shop for its token, and says only the status when refused", async () => {
+    const { http } = replies({
+      body: { access_token: "shop-token-not-real", scope: "read_orders" },
+    });
+    const app = appFor("shopify", ENV);
+    expect(
+      await exchangeCode(http, "shopify", app, "c", "https://t.example/cb", {
+        shop: "example.myshopify.com",
+      }),
+    ).toEqual({ shop: "example.myshopify.com", accessToken: "shop-token-not-real" });
+    const refused = replies({ status: 400, body: { error: "invalid_grant", secret: "x" } });
+    const error = await exchangeCode(
+      refused.http,
+      "ga4",
+      appFor("ga4", ENV),
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("oauth2.googleapis.com returned 400");
+  });
+});

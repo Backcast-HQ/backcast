@@ -1,0 +1,46 @@
+---
+title: Backcast documentation
+description: Open source marketing reporting with targets built in, for in-house teams, agencies and freelancers.
+---
+
+Backcast pulls data from every channel you market on into one Postgres warehouse, measures each
+client against the targets you set, and helps you build the reports people actually read. You can
+run it on your own servers; a hosted version, Backcast Cloud, is planned.
+
+<Callout type="warn" title="Early development">
+  Backcast isn't ready for production yet. These docs describe how it works today and are updated in
+  the same pull requests as the code.
+</Callout>
+
+## Start here
+
+<Cards>
+  <Card title="Quick start" href="/get-started/quick-start">
+    Run Postgres, the web app and the worker in one container.
+  </Card>
+  <Card title="Self-hosting" href="/get-started/self-hosting">
+    Docker Compose with HTTPS, Postgres 16 and nightly backups.
+  </Card>
+  <Card title="Data model" href="/concepts/data-model">
+    Workspaces, clients, engagements and where targets live.
+  </Card>
+  <Card title="Write a connector" href="/connectors/write-a-connector">
+    Add a data source on the connector SDK.
+  </Card>
+</Cards>
+
+## What Backcast does
+
+- **Connects your channels.** Read-only connectors for analytics, ads, search, email and stores,
+  each with a pinned API version and the same retry and restatement rules.
+- **Keeps one warehouse.** Data lands as the platform sent it, then is cleaned into daily facts in
+  each account's own time zone and currency.
+- **Measures against targets.** Every metric is defined once in a catalog, and targets, dashboards,
+  exports, the API and the AI assistant all read through it.
+- **Keeps credentials safe.** Saved logins and AI keys are encrypted with a key per workspace and
+  never written to logs. Self-hosted Backcast sends nothing to us.
+
+## Licence
+
+The core is AGPL-3.0. The connector SDK and API SDKs are Apache-2.0, so you can build and ship a
+connector under any licence.

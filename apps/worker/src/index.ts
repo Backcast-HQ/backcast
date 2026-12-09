@@ -1,0 +1,191 @@
+// The worker checks its configuration and the database, then starts the job runner (pg-boss,
+// ADR 0008), which runs maintenance and schedules, the daily FX rates, the demo load when asked
+// for, and connector syncs through the fair dispatcher once any connector is registered.
+import * as Sentry from "@sentry/node";
+import { createLogger, errorReportingOptions } from "@backcast/core";
+import {
+  connect,
+  envMasterKeyring,
+  jobQueue,
+  ping,
+  systemDatabase,
+  Vault,
+  type SystemDatabase,
+} from "@backcast/db";
+import { demoLoaded, loadDemo } from "@backcast/demo";
+import { connectors } from "./connectors.ts";
+import { addDays, RECENT_DAYS } from "@backcast/goals";
+import { discoverAfterSync } from "./discover.ts";
+import { demoEnabled, startDemo } from "./demo.ts";
+import { startSyncs } from "./dispatch.ts";
+import { fxEnabled, startFx } from "./fx.ts";
+import { startQueryLogSweep } from "./query-logs.ts";
+import { DEFAULT_TIMEOUT_MS, syncConnection } from "./sync.ts";
+
+const log = createLogger({ fields: { service: "worker" } });
+
+// Error reporting is off unless SENTRY_DSN is set; events are scrubbed of credentials first.
+const reporting = errorReportingOptions();
+if (reporting) Sentry.init(reporting);
+
+const url = process.env.DATABASE_URL;
+if (!url) {
+  log.error("DATABASE_URL is not set");
+  process.exit(1);
+}
+
+// Only named tasks cross workspaces or write reference data, as backcast_system (ADR 0001).
+const systemUrl = process.env.DATABASE_SYSTEM_URL;
+let demo = false;
+let fx = false;
+let vault: Vault;
+try {
+  // Fail at boot, not at the first sync, if the master key is missing or malformed.
+  vault = new Vault(envMasterKeyring());
+  demo = demoEnabled(process.env.BACKCAST_DEMO);
+  fx = fxEnabled(process.env.BACKCAST_FX);
+  await ping(url);
+} catch (error) {
+  log.error("startup failed", { error });
+  Sentry.captureException(error);
+  await Sentry.flush(2000);
+  process.exit(1);
+}
+
+// One worker runs pg-boss's maintenance (expiry, retention, retries) and cron schedules.
+const boss = jobQueue(url, {
+  supervise: true,
+  schedule: true,
+  // pg-boss stores only the error's class; the full error goes to the log and Sentry.
+  onJobError: (job, error) => {
+    log.error("job failed", { job, error });
+    Sentry.captureException(error);
+  },
+});
+boss.on("error", (error) => {
+  log.error("job runner error", { error });
+  Sentry.captureException(error);
+});
+try {
+  await boss.start();
+} catch (error) {
+  // Most often the jobs schema is missing or behind: run `backcast migrate` first.
+  log.error("job runner failed to start; has `backcast migrate up` run?", { error });
+  Sentry.captureException(error);
+  await Sentry.flush(2000);
+  process.exit(1);
+}
+log.info("job runner started");
+
+// Jobs reach tenant data through this pool, always inside withWorkspace.
+const db = connect(url, { max: 10 });
+const system: SystemDatabase | undefined = systemUrl ? systemDatabase(systemUrl) : undefined;
+if (!fx) {
+  log.info("fx rates are off (BACKCAST_FX=off)");
+} else if (!system) {
+  log.warn("fx rates are off: DATABASE_SYSTEM_URL is not set");
+} else {
+  try {
+    await startFx({ boss, system, log });
+  } catch (error) {
+    log.error("could not start the fx rates job", { error });
+    Sentry.captureException(error);
+  }
+}
+if (system) {
+  try {
+    await startQueryLogSweep({ boss, system, log });
+  } catch (error) {
+    log.error("could not start the query log sweep", { error });
+    Sentry.captureException(error);
+  }
+} else {
+  log.warn("query logs aren't swept: DATABASE_SYSTEM_URL is not set");
+}
+if (connectors.size === 0) {
+  log.info("no connectors registered; syncs are off");
+} else if (!system) {
+  // Development without the system role: the worker still runs the demo and its other jobs.
+  log.warn("DATABASE_SYSTEM_URL is not set; syncs are off");
+} else {
+  await startSyncs({
+    boss,
+    system,
+    providers: [...connectors.keys()],
+    log,
+    sync: async ({ signal: jobSignal, ...req }) => {
+      const deps = { db, vault, connectors, log };
+      // One deadline for the whole job, inside its pg-boss expiry; pg-boss aborts the job's
+      // signal itself when the job expires or the worker stops.
+      const signal = AbortSignal.any([jobSignal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]);
+      // Recent days first, then a chunk of history until the backfill is done.
+      const incremental = await syncConnection(deps, { ...req, mode: "incremental", signal });
+      if (incremental.skipped !== undefined) {
+        log.info("sync skipped", { ...req, reason: incremental.skipped });
+        return;
+      }
+      // A failing connection isn't read twice, nor its failures counted twice.
+      let history = false;
+      if (incremental.streams.every((s) => s.status === "ok")) {
+        const backfill = await syncConnection(deps, { ...req, mode: "backfill", signal });
+        history = backfill.skipped === undefined && backfill.streams.some((s) => s.rows > 0);
+      }
+      // Past the job's deadline its singleton is gone: another sync of this connection may start.
+      if (signal.aborted) return;
+      // New campaigns and flows become efforts. A failure here never fails the sync.
+      try {
+        // Yesterday in UTC is complete everywhere a client reports from but the far west of the
+        // Pacific, where it's the day before; a day early only delays an end date by one.
+        const through = addDays(new Date().toISOString().slice(0, 10), -1);
+        // A backfill that landed rows may have brought older campaigns: read the whole history.
+        const found = await discoverAfterSync(db, req, {
+          through,
+          ...(history ? {} : { since: addDays(through, -RECENT_DAYS) }),
+        });
+        if ("created" in found && found.created + found.refreshed > 0) {
+          log.info("efforts discovered", { ...req, ...found });
+        }
+      } catch (error) {
+        log.error("effort discovery failed", { ...req, error });
+        Sentry.captureException(error);
+      }
+    },
+  });
+  log.info("sync dispatcher started", { connectors: [...connectors.keys()] });
+}
+if (demo) {
+  try {
+    await startDemo({ boss, db, log, isLoaded: demoLoaded, load: loadDemo });
+  } catch (error) {
+    log.error("could not queue the demo load", { error });
+    Sentry.captureException(error);
+  }
+}
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    log.info(`${signal}, stopping`);
+    // Let running jobs finish for up to 25 seconds; Docker sends SIGKILL after 30 by default.
+    void (async () => {
+      let code = 0;
+      try {
+        await boss.stop({ graceful: true, timeout: 25_000, close: true });
+      } catch (error) {
+        code = 1;
+        log.error("job runner did not stop cleanly", { error });
+        Sentry.captureException(error);
+      }
+      for (const pool of [db, system]) {
+        try {
+          await pool?.close();
+        } catch (error) {
+          code = 1;
+          log.error("database pool did not close cleanly", { error });
+          Sentry.captureException(error);
+        }
+      }
+      if (code !== 0) await Sentry.flush(2000);
+      process.exit(code);
+    })();
+  });
+}

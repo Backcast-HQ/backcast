@@ -1,0 +1,625 @@
+[
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": ["query Orders", "updated_at:>='2026-10-08T00:00:00Z'", "\"after\":null"],
+    "body": {
+      "data": {
+        "orders": {
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "demo-cursor-2"
+          },
+          "nodes": [
+            {
+              "id": "gid://shopify/Order/5000000001",
+              "test": false,
+              "agreements": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": null
+                },
+                "nodes": [
+                  {
+                    "id": "gid://shopify/OrderAgreement/7000000001",
+                    "happenedAt": "2026-12-06T05:30:00Z",
+                    "sales": {
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      },
+                      "nodes": [
+                        {
+                          "id": "gid://shopify/Sale/9000000001",
+                          "actionType": "ORDER",
+                          "lineType": "PRODUCT",
+                          "quantity": 2,
+                          "totalAmount": {
+                            "shopMoney": {
+                              "amount": "59.40",
+                              "currencyCode": "USD"
+                            }
+                          },
+                          "totalDiscountAmountBeforeTaxes": {
+                            "shopMoney": {
+                              "amount": "6.00",
+                              "currencyCode": "USD"
+                            }
+                          },
+                          "totalTaxAmount": {
+                            "shopMoney": {
+                              "amount": "5.40",
+                              "currencyCode": "USD"
+                            }
+                          }
+                        },
+                        {
+                          "id": "gid://shopify/Sale/9000000002",
+                          "actionType": "ORDER",
+                          "lineType": "SHIPPING",
+                          "quantity": null,
+                          "totalAmount": {
+                            "shopMoney": {
+                              "amount": "8.00",
+                              "currencyCode": "USD"
+                            }
+                          },
+                          "totalDiscountAmountBeforeTaxes": {
+                            "shopMoney": {
+                              "amount": "0.00",
+                              "currencyCode": "USD"
+                            }
+                          },
+                          "totalTaxAmount": {
+                            "shopMoney": {
+                              "amount": "0.00",
+                              "currencyCode": "USD"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "gid://shopify/Order/5000000002",
+              "test": true,
+              "agreements": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": null
+                },
+                "nodes": [
+                  {
+                    "id": "gid://shopify/OrderAgreement/7000000002",
+                    "happenedAt": "2026-12-06T18:00:00Z",
+                    "sales": {
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      },
+                      "nodes": [
+                        {
+                          "id": "gid://shopify/Sale/9000000003",
+                          "actionType": "ORDER",
+                          "lineType": "PRODUCT",
+                          "quantity": 1,
+                          "totalAmount": {
+                            "shopMoney": {
+                              "amount": "10.00",
+                              "currencyCode": "USD"
+                            }
+                          },
+                          "totalDiscountAmountBeforeTaxes": {
+                            "shopMoney": {
+                              "amount": "0.00",
+                              "currencyCode": "USD"
+                            }
+                          },
+                          "totalTaxAmount": {
+                            "shopMoney": {
+                              "amount": "0.00",
+                              "currencyCode": "USD"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 252,
+          "actualQueryCost": 48,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1952,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": [
+      "query Orders",
+      "updated_at:>='2026-10-08T00:00:00Z'",
+      "\"after\":\"demo-cursor-2\""
+    ],
+    "body": {
+      "data": {
+        "orders": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": [
+            {
+              "id": "gid://shopify/Order/5000000003",
+              "test": false,
+              "agreements": {
+                "pageInfo": {
+                  "hasNextPage": true,
+                  "endCursor": "demo-agreements-1"
+                },
+                "nodes": [
+                  {
+                    "id": "gid://shopify/OrderAgreement/7000000003",
+                    "happenedAt": "2026-10-20T16:00:00Z",
+                    "sales": {
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      },
+                      "nodes": [
+                        {
+                          "id": "gid://shopify/Sale/9000000004",
+                          "actionType": "ORDER",
+                          "lineType": "PRODUCT",
+                          "quantity": 3,
+                          "totalAmount": {
+                            "shopMoney": {
+                              "amount": "90.00",
+                              "currencyCode": "USD"
+                            }
+                          },
+                          "totalDiscountAmountBeforeTaxes": {
+                            "shopMoney": {
+                              "amount": "0.00",
+                              "currencyCode": "USD"
+                            }
+                          },
+                          "totalTaxAmount": {
+                            "shopMoney": {
+                              "amount": "7.20",
+                              "currencyCode": "USD"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 252,
+          "actualQueryCost": 30,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1922,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": ["query OrderAgreements", "gid://shopify/Order/5000000003"],
+    "body": {
+      "data": {
+        "order": {
+          "id": "gid://shopify/Order/5000000003",
+          "test": false,
+          "agreements": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "edges": [
+              {
+                "cursor": "demo-edge-1",
+                "node": {
+                  "id": "gid://shopify/OrderAgreement/7000000003",
+                  "happenedAt": "2026-10-20T16:00:00Z",
+                  "sales": {
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": null
+                    },
+                    "nodes": [
+                      {
+                        "id": "gid://shopify/Sale/9000000004",
+                        "actionType": "ORDER",
+                        "lineType": "PRODUCT",
+                        "quantity": 3,
+                        "totalAmount": {
+                          "shopMoney": {
+                            "amount": "90.00",
+                            "currencyCode": "USD"
+                          }
+                        },
+                        "totalDiscountAmountBeforeTaxes": {
+                          "shopMoney": {
+                            "amount": "0.00",
+                            "currencyCode": "USD"
+                          }
+                        },
+                        "totalTaxAmount": {
+                          "shopMoney": {
+                            "amount": "7.20",
+                            "currencyCode": "USD"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "cursor": "demo-edge-2",
+                "node": {
+                  "id": "gid://shopify/OrderAgreement/7000000004",
+                  "happenedAt": "2026-12-01T20:15:00Z",
+                  "sales": {
+                    "pageInfo": {
+                      "hasNextPage": true,
+                      "endCursor": "demo-sales-1"
+                    },
+                    "nodes": [
+                      {
+                        "id": "gid://shopify/Sale/9000000005",
+                        "actionType": "RETURN",
+                        "lineType": "PRODUCT",
+                        "quantity": -1,
+                        "totalAmount": {
+                          "shopMoney": {
+                            "amount": "-32.40",
+                            "currencyCode": "USD"
+                          }
+                        },
+                        "totalDiscountAmountBeforeTaxes": {
+                          "shopMoney": {
+                            "amount": "0.00",
+                            "currencyCode": "USD"
+                          }
+                        },
+                        "totalTaxAmount": {
+                          "shopMoney": {
+                            "amount": "-2.40",
+                            "currencyCode": "USD"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 1102,
+          "actualQueryCost": 22,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1900,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": [
+      "query AgreementSales",
+      "gid://shopify/Order/5000000003",
+      "\"after\":\"demo-edge-1\"",
+      "\"salesAfter\":\"demo-sales-1\""
+    ],
+    "body": {
+      "data": {
+        "order": {
+          "agreements": {
+            "nodes": [
+              {
+                "id": "gid://shopify/OrderAgreement/7000000004",
+                "happenedAt": "2026-12-01T20:15:00Z",
+                "sales": {
+                  "pageInfo": {
+                    "hasNextPage": false,
+                    "endCursor": null
+                  },
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/Sale/9000000006",
+                      "actionType": "RETURN",
+                      "lineType": "SHIPPING",
+                      "quantity": null,
+                      "totalAmount": {
+                        "shopMoney": {
+                          "amount": "-5.00",
+                          "currencyCode": "USD"
+                        }
+                      },
+                      "totalDiscountAmountBeforeTaxes": {
+                        "shopMoney": {
+                          "amount": "0.00",
+                          "currencyCode": "USD"
+                        }
+                      },
+                      "totalTaxAmount": {
+                        "shopMoney": {
+                          "amount": "0.00",
+                          "currencyCode": "USD"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 102,
+          "actualQueryCost": 6,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1894,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": ["query Orders"],
+    "body": {
+      "data": {
+        "orders": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": []
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 252,
+          "actualQueryCost": 2,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1990,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": ["query Shop"],
+    "body": {
+      "data": {
+        "shop": {
+          "name": "Demo Shop",
+          "ianaTimezone": "America/Denver",
+          "currencyCode": "USD",
+          "myshopifyDomain": "demo-shop.myshopify.com"
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 1,
+          "actualQueryCost": 1,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1999,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": ["query Scopes"],
+    "body": {
+      "data": {
+        "currentAppInstallation": {
+          "accessScopes": [
+            {
+              "handle": "read_orders"
+            },
+            {
+              "handle": "read_all_orders"
+            }
+          ]
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 2,
+          "actualQueryCost": 2,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1998,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["\"grant_type\":\"refresh_token\""],
+    "body": {
+      "access_token": "demo-access-token-new",
+      "expires_in": 3600,
+      "refresh_token": "demo-refresh-token-new",
+      "refresh_token_expires_in": 7776000,
+      "scope": "read_orders,read_all_orders"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": ["query OrderRows", "updated_at:>='2026-10-08T00:00:00Z'", "\"after\":null"],
+    "body": {
+      "data": {
+        "orders": {
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "order-rows-1"
+          },
+          "nodes": [
+            {
+              "id": "gid://shopify/Order/6000000001",
+              "test": false,
+              "processedAt": "2026-11-02T01:30:00Z",
+              "cancelledAt": null,
+              "sourceName": "web",
+              "currencyCode": "USD"
+            },
+            {
+              "id": "gid://shopify/Order/6000000002",
+              "test": false,
+              "processedAt": "2026-11-05T17:00:00Z",
+              "cancelledAt": "2026-11-06T09:15:00Z",
+              "sourceName": "pos",
+              "currencyCode": "USD"
+            },
+            {
+              "id": "gid://shopify/Order/6000000003",
+              "test": true,
+              "processedAt": "2026-11-10T12:00:00Z",
+              "cancelledAt": null,
+              "sourceName": "web",
+              "currencyCode": "USD"
+            }
+          ]
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 252,
+          "actualQueryCost": 5,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1994,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": ["query OrderRows", "\"after\":\"order-rows-1\""],
+    "body": {
+      "data": {
+        "orders": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": [
+            {
+              "id": "gid://shopify/Order/6000000001",
+              "test": false,
+              "processedAt": "2026-11-02T01:30:00Z",
+              "cancelledAt": "2026-12-01T10:00:00Z",
+              "sourceName": "web",
+              "currencyCode": "USD"
+            },
+            {
+              "id": "gid://shopify/Order/6000000004",
+              "test": false,
+              "processedAt": "2026-12-06T23:00:00Z",
+              "cancelledAt": null,
+              "sourceName": null,
+              "currencyCode": "USD"
+            }
+          ]
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 252,
+          "actualQueryCost": 4,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1996,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/api/2026-10/graphql.json",
+    "bodyIncludes": ["query OrderRows"],
+    "body": {
+      "data": {
+        "orders": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": []
+        }
+      },
+      "extensions": {
+        "cost": {
+          "requestedQueryCost": 252,
+          "actualQueryCost": 2,
+          "throttleStatus": {
+            "maximumAvailable": 2000,
+            "currentlyAvailable": 1998,
+            "restoreRate": 100
+          }
+        }
+      }
+    }
+  }
+]

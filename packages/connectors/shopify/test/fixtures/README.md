@@ -1,0 +1,18 @@
+# Shopify fixtures
+
+These responses are **built by hand from the Admin GraphQL API reference** (2026-10), not recorded
+from a live shop: no development store was available when the connector was written. Every id,
+name and amount is made up (shop `demo-shop.myshopify.com`, orders `gid://shopify/Order/500000000x`).
+
+They follow the documented shapes: `orders` with `pageInfo` and nested `agreements` and `sales`
+connections, money as `MoneyBag.shopMoney` decimal strings, and the `extensions.cost` throttle
+status on every response. Each recording lists the request it answers: every GraphQL query posts to
+one URL, so `bodyIncludes` picks the answer by the request body.
+
+The `query OrderRows` responses (the orders stream) were added the same way: four made-up orders
+`gid://shopify/Order/600000000x` across two pages, and an empty page for older backfill windows.
+
+`recordings.json` was written by a throwaway script, to keep the nested shapes consistent.
+
+**Before release, re-record every file here from a real development store**, strip tokens, ids
+and names, and check the connector still passes.

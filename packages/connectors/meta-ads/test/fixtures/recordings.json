@@ -1,0 +1,351 @@
+[
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Ccampaign_name%2Cobjective%2Cimpressions%2Cclicks%2Cspend%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-11-10%22%2C%22until%22%3A%222026-12-07%22%7D&use_unified_attribution_setting=true&limit=500",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": [
+        {
+          "campaign_id": "23800000000000001",
+          "campaign_name": "Demo Campaign 1",
+          "objective": "OUTCOME_SALES",
+          "impressions": "5120",
+          "clicks": "143",
+          "spend": "87.42",
+          "account_currency": "USD",
+          "date_start": "2026-12-05",
+          "date_stop": "2026-12-05"
+        },
+        {
+          "campaign_id": "23800000000000002",
+          "campaign_name": "Demo Campaign 2",
+          "objective": "OUTCOME_LEADS",
+          "impressions": "2210",
+          "clicks": "61",
+          "spend": "40.1",
+          "account_currency": "USD",
+          "date_start": "2026-12-05",
+          "date_stop": "2026-12-05"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QVFIUmRlbW9CZWZvcmU",
+          "after": "QVFIUmRlbW9QYWdlMg"
+        },
+        "next": "https://graph.facebook.com/v26.0/act_1234567890/insights?after=QVFIUmRlbW9QYWdlMg"
+      }
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Ccampaign_name%2Cobjective%2Cimpressions%2Cclicks%2Cspend%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-11-10%22%2C%22until%22%3A%222026-12-07%22%7D&use_unified_attribution_setting=true&limit=500&after=QVFIUmRlbW9QYWdlMg",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": [
+        {
+          "campaign_id": "23800000000000001",
+          "campaign_name": "Demo Campaign 1",
+          "objective": "OUTCOME_SALES",
+          "impressions": "4988",
+          "clicks": "129",
+          "spend": "85.07",
+          "account_currency": "USD",
+          "date_start": "2026-12-06",
+          "date_stop": "2026-12-06"
+        },
+        {
+          "campaign_id": "23800000000000003",
+          "campaign_name": "Demo Campaign 3",
+          "objective": "OUTCOME_AWARENESS",
+          "impressions": "18003",
+          "clicks": "12",
+          "spend": "15",
+          "account_currency": "USD",
+          "date_start": "2026-12-06",
+          "date_stop": "2026-12-06"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QVFIUmRlbW9CZWZvcmU",
+          "after": "QVFIUmRlbW9QYWdlMw"
+        }
+      }
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Cactions%2Caction_values%2Cconversions%2Cconversion_values%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-11-10%22%2C%22until%22%3A%222026-12-07%22%7D&use_unified_attribution_setting=true&limit=500",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": [
+        {
+          "campaign_id": "23800000000000001",
+          "account_currency": "USD",
+          "actions": [
+            {
+              "action_type": "link_click",
+              "value": "121"
+            },
+            {
+              "action_type": "offsite_conversion.fb_pixel_purchase",
+              "value": "4"
+            },
+            {
+              "action_type": "purchase",
+              "value": "4"
+            },
+            {
+              "action_type": "omni_purchase",
+              "value": "5"
+            },
+            {
+              "action_type": "onsite_conversion.purchase",
+              "value": "1"
+            },
+            {
+              "action_type": "omni_add_to_cart",
+              "value": "19"
+            },
+            {
+              "action_type": "add_to_cart",
+              "value": "17"
+            }
+          ],
+          "action_values": [
+            {
+              "action_type": "offsite_conversion.fb_pixel_purchase",
+              "value": "312.4"
+            },
+            {
+              "action_type": "purchase",
+              "value": "312.4"
+            },
+            {
+              "action_type": "omni_purchase",
+              "value": "342.4"
+            },
+            {
+              "action_type": "onsite_conversion.purchase",
+              "value": "30"
+            }
+          ],
+          "date_start": "2026-12-05",
+          "date_stop": "2026-12-05"
+        },
+        {
+          "campaign_id": "23800000000000002",
+          "account_currency": "USD",
+          "actions": [
+            {
+              "action_type": "link_click",
+              "value": "55"
+            },
+            {
+              "action_type": "lead",
+              "value": "7"
+            },
+            {
+              "action_type": "offsite_conversion.fb_pixel_lead",
+              "value": "5"
+            },
+            {
+              "action_type": "onsite_conversion.lead_grouped",
+              "value": "2"
+            }
+          ],
+          "conversions": [
+            {
+              "action_type": "schedule_total",
+              "value": "3"
+            },
+            {
+              "action_type": "schedule_website",
+              "value": "3"
+            }
+          ],
+          "date_start": "2026-12-05",
+          "date_stop": "2026-12-05"
+        },
+        {
+          "campaign_id": "23800000000000001",
+          "account_currency": "USD",
+          "actions": [
+            {
+              "action_type": "link_click",
+              "value": "110"
+            },
+            {
+              "action_type": "omni_purchase",
+              "value": "2"
+            },
+            {
+              "action_type": "purchase",
+              "value": "2"
+            }
+          ],
+          "action_values": [
+            {
+              "action_type": "omni_purchase",
+              "value": "149.98"
+            },
+            {
+              "action_type": "purchase",
+              "value": "149.98"
+            }
+          ],
+          "date_start": "2026-12-06",
+          "date_stop": "2026-12-06"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QVFIUmRlbW9CZWZvcmU",
+          "after": "QVFIUmRlbW9BY3Rpb25z"
+        }
+      }
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Ccampaign_name%2Cobjective%2Cimpressions%2Cclicks%2Cspend%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-10-11%22%2C%22until%22%3A%222026-11-09%22%7D&use_unified_attribution_setting=true&limit=500",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": []
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Cactions%2Caction_values%2Cconversions%2Cconversion_values%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-10-11%22%2C%22until%22%3A%222026-11-09%22%7D&use_unified_attribution_setting=true&limit=500",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": []
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Ccampaign_name%2Cobjective%2Cimpressions%2Cclicks%2Cspend%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-09-11%22%2C%22until%22%3A%222026-10-10%22%7D&use_unified_attribution_setting=true&limit=500",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": []
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Cactions%2Caction_values%2Cconversions%2Cconversion_values%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-09-11%22%2C%22until%22%3A%222026-10-10%22%7D&use_unified_attribution_setting=true&limit=500",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": []
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Ccampaign_name%2Cobjective%2Cimpressions%2Cclicks%2Cspend%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-08-12%22%2C%22until%22%3A%222026-09-10%22%7D&use_unified_attribution_setting=true&limit=500",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": []
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Cactions%2Caction_values%2Cconversions%2Cconversion_values%2Caccount_currency&time_increment=1&time_range=%7B%22since%22%3A%222026-08-12%22%2C%22until%22%3A%222026-09-10%22%7D&use_unified_attribution_setting=true&limit=500",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "data": []
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890?fields=account_id%2Cname%2Ccurrency%2Ctimezone_name%2Cbusiness%7Bid%7D",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "account_id": "1234567890",
+      "name": "Demo Ad Account",
+      "currency": "USD",
+      "timezone_name": "America/Denver",
+      "business": {
+        "id": "1000000000001"
+      },
+      "id": "act_1234567890"
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890?fields=account_id",
+    "headers": {
+      "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
+      "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
+      "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
+    },
+    "body": {
+      "account_id": "1234567890",
+      "id": "act_1234567890"
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/me?fields=id",
+    "body": {
+      "id": "100000000000001"
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/me/adaccounts?fields=account_id%2Cname%2Ccurrency%2Ctimezone_name%2Cbusiness%7Bid%7D&limit=200",
+    "body": {
+      "data": [
+        {
+          "account_id": "1234567890",
+          "name": "Demo Ad Account",
+          "currency": "USD",
+          "timezone_name": "America/Denver",
+          "business": {
+            "id": "1000000000001"
+          },
+          "id": "act_1234567890"
+        },
+        {
+          "account_id": "2345678901",
+          "name": "",
+          "currency": "EUR",
+          "timezone_name": "Europe/Berlin",
+          "id": "act_2345678901"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QVFIUmRlbW9B",
+          "after": "QVFIUmRlbW9C"
+        }
+      }
+    }
+  }
+]

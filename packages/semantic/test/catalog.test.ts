@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import {
+  aggregate,
+  getMetric,
+  inputsOf,
+  isRate,
+  isRevenueMetric,
+  METRICS,
+  type DailyValues,
+} from "../src/index.ts";
+
+const day = (date: string, values: DailyValues["values"]): DailyValues => ({ date, values });
+
+describe("catalog integrity", () => {
+  it("defines each key once", () => {
+    const keys = METRICS.map((m) => m.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("builds every rate from summed inputs that exist in the catalog", () => {
+    for (const m of METRICS.filter(isRate)) {
+      for (const part of [m.numerator, m.denominator]) {
+        const def = getMetric(part);
+        expect(def, `${m.key} uses ${part}`).toBeDefined();
+        expect(def?.aggregation, `${m.key} uses ${part}`).toBe("sum");
+      }
+    }
+  });
+
+  it("scales percentages by 100 and nothing else by accident", () => {
+    for (const m of METRICS.filter(isRate)) {
+      const expected = m.key === "cpm" ? 1000 : m.unit === "percent" ? 100 : 1;
+      expect(m.multiplier, m.key).toBe(expected);
+    }
+  });
+
+  it("marks costs and unsubscribes down-is-good, spend, discounts and returns neutral, everything else up", () => {
+    const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
+    expect(down.sort()).toEqual(
+      ["cost_per_click", "cost_per_lead", "cost_per_order", "cpm", "unsubscribe_rate"].sort(),
+    );
+    expect(METRICS.filter((m) => m.direction === "neutral").map((m) => m.key)).toEqual([
+      "spend",
+      "discounts",
+      "returns",
+    ]);
+  });
+
+  it("knows which metrics depend on revenue or orders", () => {
+    expect(["revenue", "orders", "roas", "aov", "cost_per_order"].every(isRevenueMetric)).toBe(
+      true,
+    );
+    expect(["ctr", "spend", "cpm", "nope"].some(isRevenueMetric)).toBe(false);
+  });
+
+  it("lists a rate's inputs", () => {
+    const roas = getMetric("roas");
+    expect(roas && inputsOf(roas)).toEqual(["revenue", "spend"]);
+  });
+});
+
+// Two days chosen so the average of daily rates differs from the ratio of sums.
+const twoDays = [
+  day("2026-11-01", {
+    impressions: "1000",
+    clicks: "10",
+    spend: "100.00",
+    leads: "1",
+    orders: "1",
+    revenue: "50.00",
+    delivered: "1000",
+    opens: "400",
+    email_clicks: "20",
+    unsubscribes: "5",
+    organic_sessions: "100",
+    organic_conversions: "1",
+    search_impressions: "2000",
+    search_clicks: "20",
+    reach: "500",
+    engagements: "50",
+  }),
+  day("2026-11-02", {
+    impressions: "9000",
+    clicks: "990",
+    spend: "300.00",
+    leads: "19",
+    orders: "3",
+    revenue: "1150.00",
+    delivered: "3000",
+    opens: "600",
+    email_clicks: "180",
+    unsubscribes: "3",
+    organic_sessions: "300",
+    organic_conversions: "15",
+    search_impressions: "8000",
+    search_clicks: "380",
+    reach: "1500",
+    engagements: "250",
+  }),
+];
+
+describe("derived rates are a ratio of sums", () => {
+  const cases: [string, string][] = [
+    ["ctr", "10"], // 1000 / 10000 * 100
+    ["cost_per_click", "0.4"], // 400 / 1000
+    ["cpm", "40"], // 400 / 10000 * 1000
+    ["cost_per_lead", "20"], // 400 / 20
+    ["cost_per_order", "100"], // 400 / 4
+    ["roas", "3"], // 1200 / 400
+    ["aov", "300"], // 1200 / 4
+    ["open_rate", "25"], // 1000 / 4000 * 100
+    ["click_rate", "5"], // 200 / 4000 * 100
+    ["unsubscribe_rate", "0.2"], // 8 / 4000 * 100
+    ["organic_conversion_rate", "4"], // 16 / 400 * 100
+    ["search_ctr", "4"], // 400 / 10000 * 100
+    ["engagement_rate", "15"], // 300 / 2000 * 100
+  ];
+
+  it("covers every rate in the catalog", () => {
+    expect(cases.map(([k]) => k).sort()).toEqual(
+      METRICS.filter(isRate)
+        .map((m) => m.key)
+        .sort(),
+    );
+  });
+
+  it.each(cases)("%s", (key, expected) => {
+    expect(aggregate(key, twoDays)).toBe(expected);
+  });
+
+  it("is not the average of daily rates", () => {
+    // Daily CTRs are 1% and 11%: their average is 6%, the true CTR is 10%.
+    expect(aggregate("ctr", [twoDays[0] as DailyValues])).toBe("1");
+    expect(aggregate("ctr", [twoDays[1] as DailyValues])).toBe("11");
+    expect(aggregate("ctr", twoDays)).toBe("10");
+  });
+});
+
+describe("aggregation", () => {
+  it("sums amounts exactly, with no float error", () => {
+    const days = [day("2026-11-01", { spend: "0.1" }), day("2026-11-02", { spend: "0.2" })];
+    expect(aggregate("spend", days)).toBe("0.3");
+  });
+
+  it("returns null, not zero, when there are no rows or no values", () => {
+    expect(aggregate("spend", [])).toBeNull();
+    expect(aggregate("spend", [day("2026-11-01", { clicks: "3" })])).toBeNull();
+    expect(aggregate("ctr", [day("2026-11-01", { clicks: "3" })])).toBeNull();
+  });
+
+  it("keeps a real zero as zero", () => {
+    expect(aggregate("spend", [day("2026-11-01", { spend: "0" })])).toBe("0");
+  });
+
+  it("returns null for a rate whose denominator sums to zero", () => {
+    expect(aggregate("roas", [day("2026-11-01", { revenue: "10", spend: "0" })])).toBeNull();
+  });
+
+  it("takes the latest day's value for level metrics", () => {
+    const days = [
+      day("2026-11-03", { keywords_top_10: "12" }),
+      day("2026-11-01", { keywords_top_10: "40" }),
+      day("2026-11-04", { keywords_top_10: null }),
+    ];
+    expect(aggregate("keywords_top_10", days)).toBe("12");
+  });
+
+  it("marks reach as not additive", () => {
+    expect(getMetric("reach")).toMatchObject({ additive: false });
+  });
+
+  it("rejects unknown metrics", () => {
+    expect(() => aggregate("ctrr", twoDays)).toThrow(/Unknown metric/);
+  });
+});

@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+/* Contour kit tokens (Backcast brand directions). Spruce carries actions and navigation; Stone
+   carries surfaces and text. Alpenglow is reserved for targets and progress, so the docs don't
+   use it. */
+@theme {
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-code), ui-monospace, monospace;
+
+  --color-fd-background: #f4f6f3;
+  --color-fd-foreground: #16302a;
+  --color-fd-muted: #e9eeea;
+  --color-fd-muted-foreground: #56675f;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #16302a;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #16302a;
+  --color-fd-border: #dce3dd;
+  --color-fd-primary: #1f4a3f;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #e9eeea;
+  --color-fd-secondary-foreground: #16302a;
+  --color-fd-accent: #d6e5de;
+  --color-fd-accent-foreground: #183a32;
+  --color-fd-ring: #2f6b5a;
+}
+
+.dark {
+  --color-fd-background: #0d1a17;
+  --color-fd-foreground: #e8eeea;
+  --color-fd-muted: #0a1412;
+  --color-fd-muted-foreground: #95a9a0;
+  --color-fd-popover: #142622;
+  --color-fd-popover-foreground: #e8eeea;
+  --color-fd-card: #142622;
+  --color-fd-card-foreground: #e8eeea;
+  --color-fd-border: #24403a;
+  --color-fd-primary: #7fb3a1;
+  --color-fd-primary-foreground: #0d1a17;
+  --color-fd-secondary: #142622;
+  --color-fd-secondary-foreground: #e8eeea;
+  --color-fd-accent: #1b332d;
+  --color-fd-accent-foreground: #e8eeea;
+  --color-fd-ring: #7fb3a1;
+}
+
+/* Callouts use the kit's status colours: Glacier, Aspen, Ember, Lichen. */
+@theme static {
+  --color-fd-info: #3a6ea5;
+  --color-fd-warning: #c98a12;
+  --color-fd-error: #b4362f;
+  --color-fd-success: #4f7a3a;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading), var(--font-sans);
+    letter-spacing: -0.02em;
+  }
+
+  code,
+  pre {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Wordmark lockup: Schibsted 700, tight tracking, one colour; the descriptor in 500, Stone 500. */
+.tp-lockup {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4em;
+}
+
+.tp-wordmark {
+  font-family: var(--font-heading), var(--font-sans);
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: -0.045em;
+  color: var(--color-fd-primary);
+}
+
+.dark .tp-wordmark {
+  color: var(--color-fd-foreground);
+}
+
+.tp-descriptor {
+  font-family: var(--font-heading), var(--font-sans);
+  font-weight: 500;
+  color: var(--color-fd-muted-foreground);
+}
+
+html {
+  scrollbar-gutter: stable;
+}

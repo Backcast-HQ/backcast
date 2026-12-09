@@ -1,0 +1,45 @@
+---
+title: Warehouse
+description: How data moves from a platform into reports, and the rules that keep the numbers right.
+---
+
+Backcast keeps its warehouse in the same Postgres database, in three schemas:
+
+| Schema | Holds                                                                  |
+| ------ | ---------------------------------------------------------------------- |
+| `raw`  | Connector output exactly as it landed, kept so history can be replayed |
+| `wh`   | Cleaned, typed facts and dimensions, one row per day                   |
+| `agg`  | Rollups that dashboards read                                           |
+
+A connector only writes to `raw`. A mapping per stream turns raw rows into `wh` rows, so when a
+mapping improves, history is rebuilt from `raw` without calling the platform again.
+
+## Days, weeks and months
+
+The day is the unit of truth. Weeks and months are computed from days, never stored as the source.
+The exception is a measure a platform can't split by day, such as weekly reach: it's stored at the
+platform's own period and never summed across periods.
+
+## Time zones
+
+Each daily fact keeps the time zone the platform reported it in. Store orders are placed into the
+client's reporting time zone from the exact time of each order.
+
+## Currency
+
+Amounts are stored in their source currency as exact decimals, never floating-point numbers, and
+converted with a daily rate table filled from the European Central Bank's reference rates. Ratios
+such as ROAS are computed after conversion.
+
+## Late changes
+
+Platforms revise recent numbers: conversions arrive late and orders are refunded. Each sync deletes
+and reloads a trailing window, two months normally and twelve on a backfill, so recent days settle
+to the platform's final figures.
+
+## Rules every report follows
+
+- Rates such as CTR, cost per lead, ROAS and average order value are computed from raw counts and
+  never stored. A rate over a period is a ratio of sums, never an average of daily rates.
+- Reports use complete periods only.
+- No rows means no data, not zero.

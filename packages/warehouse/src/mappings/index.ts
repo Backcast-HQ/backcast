@@ -1,0 +1,116 @@
+// Every stream's wh mapping, by provider. A connector's mapping ships in the same PR as its stream.
+import {
+  loadWhGroups,
+  type LoadWhGroupsOptions,
+  type WhGroupMapping,
+  type WhGroupTable,
+} from "../groups.ts";
+import type { WhDailyTable, LoadWhOptions, WhMapping } from "../wh.ts";
+import { loadWh } from "../wh.ts";
+import { ga4KeyEvents, ga4Sessions } from "./ga4.ts";
+import { googleCampaignPerformance, googleConversionActions } from "./google-ads.ts";
+import { gscDevices, gscQueries } from "./gsc.ts";
+import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
+import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
+import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
+
+export { ga4KeyEvents, ga4Sessions, keyEventsDaily, sessionsByChannelDaily } from "./ga4.ts";
+export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
+export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
+export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
+export {
+  campaignPerformanceDaily,
+  conversionActionDaily,
+  googleCampaignPerformance,
+  googleConversionActions,
+} from "./google-ads.ts";
+export {
+  campaignActionsDaily,
+  campaignInsightsDaily,
+  metaActionCategory,
+  metaCampaignActions,
+  metaCampaignInsights,
+} from "./meta-ads.ts";
+
+/** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
+export type WindowLoader = (
+  opts: Omit<LoadWhOptions<unknown, WhDailyTable>, "mapping">,
+) => Promise<number>;
+
+interface WindowEntry {
+  provider: string;
+  stream: string;
+  table: WhDailyTable;
+  load: WindowLoader;
+}
+
+function entry<Payload, Table extends WhDailyTable>(
+  mapping: WhMapping<Payload, Table>,
+): WindowEntry {
+  return {
+    provider: mapping.provider,
+    stream: mapping.stream,
+    table: mapping.table,
+    load: (opts) => loadWh({ ...opts, mapping }),
+  };
+}
+
+/** The window mappings, checked together: one stream per provider and table. */
+export const windowMappings: readonly WindowEntry[] = [
+  entry(googleCampaignPerformance),
+  entry(googleConversionActions),
+  entry(metaCampaignInsights),
+  entry(metaCampaignActions),
+  entry(ga4Sessions),
+  entry(ga4KeyEvents),
+  entry(gscDevices),
+  entry(gscQueries),
+  entry(klaviyoCampaigns),
+  entry(klaviyoFlows),
+];
+
+/** The loader for a provider's stream, if it has a window mapping. */
+export function windowLoaderFor(provider: string, stream: string): WindowLoader | undefined {
+  return windowMappings.find((m) => m.provider === provider && m.stream === stream)?.load;
+}
+
+/** Loads whole groups (orders) of a stream through its mapping; the mapping's types stay inside. */
+export type GroupLoader = (
+  opts: Omit<LoadWhGroupsOptions<unknown, WhGroupTable>, "mapping">,
+) => Promise<number>;
+
+interface GroupEntry {
+  provider: string;
+  stream: string;
+  table: WhGroupTable;
+  load: GroupLoader;
+}
+
+function groupEntry<Payload, Table extends WhGroupTable>(
+  mapping: WhGroupMapping<Payload, Table>,
+): GroupEntry {
+  return {
+    provider: mapping.provider,
+    stream: mapping.stream,
+    table: mapping.table,
+    load: (opts) => loadWhGroups({ ...opts, mapping }),
+  };
+}
+
+/** The group mappings: streams restated by group (Shopify's orders). */
+export const groupMappings: readonly GroupEntry[] = [
+  groupEntry(shopifySaleLines),
+  groupEntry(shopifyOrderRows),
+];
+
+/** The loader for a provider's group-restated stream, if it has one. */
+export function groupLoaderFor(provider: string, stream: string): GroupLoader | undefined {
+  return groupMappings.find((m) => m.provider === provider && m.stream === stream)?.load;
+}
+
+/** Every mapping, window and group, for checkWhMappings: one stream per provider and table. */
+export const allMappings: readonly {
+  provider: string;
+  stream: string;
+  table: WhDailyTable | WhGroupTable;
+}[] = [...windowMappings, ...groupMappings];

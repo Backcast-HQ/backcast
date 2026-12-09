@@ -1,0 +1,21 @@
+import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
+import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
+import type { NavItem } from "../../../../lib/nav.ts";
+import { requireWorkspace } from "../../../../lib/workspace.ts";
+
+export default async function WorkspaceLayout({ children, params }: LayoutProps<"/w/[slug]">) {
+  const { slug } = await params;
+  const { workspace, workspaces } = await requireWorkspace(slug);
+  const nav: NavItem[] = [
+    { href: `/w/${workspace.slug}`, label: "Clients", icon: "clients" },
+    { href: `/w/${workspace.slug}/settings/api-keys`, label: "API keys", icon: "code" },
+  ];
+  return (
+    <SignedInShell
+      nav={nav}
+      context={<WorkspaceSwitcher workspace={workspace} count={workspaces.length} />}
+    >
+      {children}
+    </SignedInShell>
+  );
+}

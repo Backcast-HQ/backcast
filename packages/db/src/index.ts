@@ -1,0 +1,95 @@
+export { ensureRoles, APP_ROLE, SYSTEM_ROLE } from "./roles.ts";
+export {
+  loadMigrations,
+  migrateDown,
+  migrateUp,
+  MIGRATIONS_DIR,
+  type Migration,
+} from "./migrate.ts";
+export * from "./schema/index.ts";
+export {
+  connect,
+  ping,
+  postgresError,
+  TenantDatabase,
+  type Connection,
+  type Database,
+  type ScopedTx,
+} from "./tenant.ts";
+export * from "./secrets/index.ts";
+export {
+  addMember,
+  createClient,
+  createWorkspace,
+  getClient,
+  listClients,
+  NotAMemberError,
+  SlugTakenError,
+  withMember,
+  workspaceExists,
+  workspacesForUser,
+  type ClientSummary,
+  type MemberWorkspace,
+  type NewClient,
+  type NewWorkspace,
+} from "./members.ts";
+export {
+  listClientConnections,
+  saveConnection,
+  setConnectionSwitches,
+  type ClientConnection,
+  type NewConnection,
+  type ConnectionSwitches,
+  type StreamHealth,
+} from "./client-connections.ts";
+export {
+  getLogin,
+  linkedLogins,
+  linkLogin,
+  markLoginReauth,
+  recordLinkFailure,
+  recordLinkOk,
+  saveLogin,
+  type LinkedLogin,
+  type LoginSummary,
+  type NewLogin,
+} from "./logins.ts";
+export {
+  defineJob,
+  installJobs,
+  jobQueue,
+  jobs,
+  JOBS_SCHEMA,
+  createSyncQueue,
+  queueSync,
+  sendJob,
+  workJob,
+  type JobDefinition,
+  type JobPayloadShape,
+  type JobQueueOptions,
+} from "./jobs.ts";
+export {
+  createApiKey,
+  hashSecret,
+  listApiKeys,
+  parseApiKey,
+  revokeApiKey,
+  type ApiKeySummary,
+  type NewApiKey,
+} from "./api-keys.ts";
+export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
+export {
+  advisoryLock,
+  SIGN_UP_LOCK_KEY,
+  type AdvisoryLock,
+  type AdvisoryLockOptions,
+  type HeldLock,
+} from "./locks.ts";
+export {
+  systemDatabase,
+  type ApiKeyIdentity,
+  type DueSync,
+  type DueSyncOptions,
+  type FxRateRow,
+  type SystemDatabase,
+} from "./system.ts";

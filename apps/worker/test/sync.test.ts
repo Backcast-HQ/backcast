@@ -1,0 +1,663 @@
+// A connection's sync end to end: credentials refreshed under the login's lock, every stream
+// through runSync into raw and on into wh, and the outcome in sync_state, including the failures a
+// stream records rather than throws. Failures of a login or its link land there, and the next login
+// carries on (ADR 0010).
+import { randomBytes, randomUUID } from "node:crypto";
+import {
+  AccessDeniedError,
+  addDays,
+  dayIn,
+  defineConnector,
+  defineStream,
+  QuotaExhaustedError,
+  PermanentError,
+  ReauthRequiredError,
+  type ConnectorDefinition,
+  type DateWindow,
+} from "@backcast/connectors-sdk";
+import { createLogger } from "@backcast/core";
+import {
+  clients,
+  connect,
+  connectionLogins,
+  connections,
+  credentialStore,
+  envMasterKeyring,
+  linkLogin,
+  logins,
+  putCredentials,
+  rawRecords,
+  saveLogin,
+  syncState,
+  Vault,
+  workspaces,
+  type Connection,
+} from "@backcast/db";
+import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import { generateDemo } from "@backcast/demo";
+import { mappings } from "@backcast/warehouse";
+import { and, eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { madeComplete, syncConnection, type SyncDeps } from "../src/sync.ts";
+
+const TZ = "America/New_York";
+const NOW = "2026-12-01T15:00:00.000Z";
+const data = generateDemo();
+const inWindow = (w: DateWindow) => (r: { date: string }) => r.date >= w.from && r.date <= w.to;
+
+let failWith: Error | null = null;
+let rejectToken: string | null = null;
+/** Reads with this token fail with this error: one login's trouble, not another's. */
+const failFor = new Map<string, Error>();
+/** Refreshing this token gets a response the connector can't use. */
+let brokenRefreshOf: string | null = null;
+const tokensSeen: string[] = [];
+let refreshes = 0;
+let refreshFailsWith: Error | null = null;
+
+const common = {
+  name: "Test",
+  sdkVersion: 1 as const,
+  api: { version: "v1", sunsetsOn: null, docsUrl: "https://example.com/versions" },
+  configSchema: z.object({ account: z.string() }),
+  credentialsSchema: z.object({ token: z.string() }),
+  rateLimit: { concurrency: 1 },
+  check: () => Promise.resolve({ ok: true as const }),
+};
+
+const google = defineConnector({
+  ...common,
+  id: "google-ads",
+  refresh: (ctx) => {
+    refreshes++;
+    const { token } = ctx.credentials as { token: string };
+    if (refreshFailsWith) return Promise.reject(refreshFailsWith);
+    if (token === brokenRefreshOf) return Promise.reject(new PermanentError("bad token response"));
+    // The backup login refreshes to a token of its own.
+    const next = token.startsWith("backup") ? "backup-fresh" : "fresh";
+    return Promise.resolve({ credentials: { token: next }, expiresAt: "2027-01-01T00:00:00Z" });
+  },
+  streams: [
+    defineStream({
+      name: "campaign_performance_daily",
+      grain: "day",
+      timeZone: "account",
+      rowSchema: mappings.campaignPerformanceDaily,
+      key: ["campaignId"],
+      read: (ctx, { window }) => {
+        const { token } = ctx.credentials as { token: string };
+        tokensSeen.push(token);
+        if (failWith) return Promise.reject(failWith);
+        const own = failFor.get(token);
+        if (own) return Promise.reject(own);
+        if (token === rejectToken) return Promise.reject(new ReauthRequiredError("401"));
+        const rows = data.streams["google-ads/campaign_performance_daily"].filter(inWindow(window));
+        return Promise.resolve({ rows, cursor: null });
+      },
+    }),
+  ],
+});
+
+const shopify = defineConnector({
+  ...common,
+  id: "shopify",
+  streams: [
+    defineStream({
+      name: "orders",
+      grain: "record",
+      timeZone: "account",
+      timestampColumn: "processedAt",
+      restateBy: "orderId",
+      rowSchema: mappings.orderRow,
+      key: ["orderId"],
+      read: (_ctx, { window }) =>
+        Promise.resolve({
+          rows: data.streams["shopify/orders"].filter(inWindow(window)),
+          cursor: null,
+        }),
+    }),
+  ],
+});
+
+// No wh mapping for this provider. Its first stream lands a group key the raw table refuses.
+const csvRow = z.object({ date: z.iso.date(), at: z.iso.datetime(), group: z.string() });
+const csv = defineConnector({
+  ...common,
+  id: "csv",
+  streams: ["refused", "accepted"].map((name) =>
+    defineStream({
+      name,
+      grain: "record",
+      timeZone: "account",
+      timestampColumn: "at",
+      restateBy: "group",
+      rowSchema: csvRow,
+      key: ["group"],
+      read: () =>
+        Promise.resolve({
+          rows: [
+            {
+              date: "2026-11-30",
+              at: "2026-11-30T17:00:00Z",
+              group: name === "refused" ? "x".repeat(1500) : "g1",
+            },
+          ],
+          cursor: null,
+        }),
+    }),
+  ),
+});
+
+const A = randomUUID();
+const B = randomUUID();
+const ids = {
+  google: randomUUID(),
+  shopify: randomUUID(),
+  disabled: randomUUID(),
+  noCredentials: randomUUID(),
+  unknown: randomUUID(),
+  csv: randomUUID(),
+  // Reached by the google login first, then a backup login.
+  fallback: randomUUID(),
+  noLogin: randomUUID(),
+};
+// Logins by name, set in beforeAll.
+const login: Record<"google" | "backup" | "shopify" | "csv" | "empty", string> = {
+  google: "",
+  backup: "",
+  shopify: "",
+  csv: "",
+  empty: randomUUID(),
+};
+const BACKUP = { credentials: { token: "backup" }, expiresAt: "2027-06-01T00:00:00Z" };
+
+describe("madeComplete", () => {
+  const w = (from: string, to: string): DateWindow => ({ from, to });
+  const day = { grain: "day", reportingLagDays: 0 } as const;
+  const today = "2026-12-01";
+
+  it("moves to the day before today, less the lag, once every day since was read", () => {
+    expect(madeComplete(day, today, "2026-11-20", [w("2026-11-02", "2026-12-01")])).toBe(
+      "2026-11-30",
+    );
+    const lagged = { grain: "day", reportingLagDays: 3 } as const;
+    expect(madeComplete(lagged, today, "2026-11-20", [w("2026-11-21", "2026-11-28")])).toBe(
+      "2026-11-27",
+    );
+    // Windows read in pieces, out of order, still cover the days.
+    expect(
+      madeComplete(day, today, "2026-11-20", [
+        w("2026-11-26", "2026-12-01"),
+        w("2026-11-21", "2026-11-25"),
+      ]),
+    ).toBe("2026-11-30");
+    // The first clean run counts from wherever its reads start.
+    expect(madeComplete(day, today, null, [w("2026-11-02", "2026-12-01")])).toBe("2026-11-30");
+  });
+
+  it("stays put when the run skipped days after the last complete one", () => {
+    // Down for longer than the restatement window: 09-01 to 11-01 were never read.
+    expect(madeComplete(day, today, "2026-09-01", [w("2026-11-02", "2026-12-01")])).toBeUndefined();
+    // Pieces with a gap between them.
+    expect(
+      madeComplete(day, today, "2026-11-20", [
+        w("2026-11-21", "2026-11-24"),
+        w("2026-11-26", "2026-12-01"),
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("stays put after a backfill of older windows, or when nothing was read", () => {
+    expect(madeComplete(day, today, null, [w("2025-01-01", "2025-01-31")])).toBeUndefined();
+    expect(madeComplete(day, today, "2026-11-29", [w("2025-01-01", "2025-01-31")])).toBeUndefined();
+    expect(madeComplete(day, today, "2026-11-29", [])).toBeUndefined();
+  });
+
+  it("never moves back", () => {
+    expect(madeComplete(day, today, "2026-11-30", [w("2026-11-02", "2026-12-01")])).toBeUndefined();
+    expect(madeComplete(day, today, "2099-01-01", [w("2026-11-02", "2026-12-01")])).toBeUndefined();
+  });
+
+  it("applies the lag to record streams too, and leaves snapshots alone", () => {
+    const record = { grain: "record", reportingLagDays: 2 } as const;
+    expect(madeComplete(record, today, "2026-11-20", [w("2026-11-01", "2026-11-29")])).toBe(
+      "2026-11-28",
+    );
+    const snapshot = { grain: "snapshot", reportingLagDays: 0 } as const;
+    expect(madeComplete(snapshot, today, "2026-11-20", [w(today, today)])).toBeUndefined();
+  });
+});
+
+describe.runIf(adminUrl)("syncConnection", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  let deps: SyncDeps;
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_worker_sync");
+    conn = connect(db.appUrl, { max: 4 });
+    const vault = new Vault(
+      envMasterKeyring({ BACKCAST_MASTER_KEY: randomBytes(32).toString("base64") }),
+    );
+    deps = {
+      db: conn,
+      vault,
+      connectors: new Map<string, ConnectorDefinition<unknown, unknown>>([
+        ["google-ads", google as ConnectorDefinition<unknown, unknown>],
+        ["shopify", shopify as ConnectorDefinition<unknown, unknown>],
+        ["csv", csv as ConnectorDefinition<unknown, unknown>],
+      ]),
+      log: createLogger({ level: "error", write: () => {} }),
+      http: () => Promise.reject(new Error("no network in tests")),
+      now: () => NOW,
+      sleep: () => Promise.resolve(),
+    };
+    for (const ws of [A, B]) {
+      const clientId = randomUUID();
+      await conn.tenant.withWorkspace(ws, async (tx) => {
+        await tx
+          .insert(workspaces)
+          .values({ id: ws, name: ws.slice(0, 8), slug: `w${ws.slice(0, 8)}` });
+        await tx.insert(clients).values({
+          workspaceId: ws,
+          id: clientId,
+          name: "client",
+          reportingTimeZone: TZ,
+          reportingCurrency: "USD",
+        });
+        if (ws !== A) return;
+        const add = (id: string, provider: string, enabled = true) =>
+          tx.insert(connections).values({
+            workspaceId: A,
+            id,
+            clientId,
+            provider,
+            externalAccountId: id,
+            name: provider,
+            config: { account: "1" },
+            accountTimeZone: TZ,
+            enabled,
+          });
+        await add(ids.google, "google-ads");
+        await add(ids.shopify, "shopify");
+        await add(ids.disabled, "google-ads", false);
+        await add(ids.noCredentials, "google-ads");
+        await add(ids.unknown, "carrier-pigeon");
+        await add(ids.csv, "csv");
+        await add(ids.fallback, "google-ads");
+        await add(ids.noLogin, "google-ads");
+        const save = (provider: string, identityKey: string, token: string) =>
+          saveLogin(tx, vault, A, {
+            provider,
+            label: identityKey,
+            identityKey,
+            stored: { credentials: { token }, expiresAt: null },
+          });
+        login.google = await save("google-ads", "google-user", "stale");
+        login.backup = await saveLogin(tx, vault, A, {
+          provider: "google-ads",
+          label: "backup",
+          identityKey: "backup-user",
+          stored: BACKUP,
+        });
+        login.shopify = await save("shopify", "shop", "t");
+        login.csv = await save("csv", "csv-key", "t");
+        // A login whose credentials were never saved.
+        await tx.insert(logins).values({
+          workspaceId: A,
+          id: login.empty,
+          provider: "google-ads",
+          label: "empty",
+          identityKey: "empty-user",
+        });
+        // The google login serves two connections; the fallback connection has a second login.
+        for (const [connectionId, loginId] of [
+          [ids.google, login.google],
+          [ids.fallback, login.google],
+          [ids.fallback, login.backup],
+          [ids.shopify, login.shopify],
+          [ids.csv, login.csv],
+          [ids.disabled, login.google],
+          [ids.noCredentials, login.empty],
+        ] as const) {
+          await linkLogin(tx, A, connectionId, loginId);
+        }
+      });
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await conn?.close();
+    await db?.drop();
+  });
+
+  // Each test starts from a never-synced connection with expired credentials.
+  beforeEach(async () => {
+    failWith = null;
+    rejectToken = null;
+    tokensSeen.length = 0;
+    refreshes = 0;
+    refreshFailsWith = null;
+    failFor.clear();
+    brokenRefreshOf = null;
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.delete(syncState);
+      await tx.update(logins).set({ status: "ok" });
+      await tx
+        .update(connectionLogins)
+        .set({ failures: 0, notBefore: null, lastError: null, lastOkAt: null });
+      await putCredentials(tx, deps.vault, A, login.google, {
+        credentials: { token: "stale" },
+        expiresAt: "2026-11-01T00:00:00Z",
+      });
+      await putCredentials(tx, deps.vault, A, login.backup, BACKUP);
+    });
+  });
+
+  const sync = async (connectionId: string, workspaceId = A) => {
+    const outcome = await syncConnection(deps, { workspaceId, connectionId, mode: "incremental" });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    return outcome;
+  };
+
+  const stateOf = async (connectionId: string) =>
+    conn.tenant.withWorkspace(A, (tx) =>
+      tx.select().from(syncState).where(eq(syncState.connectionId, connectionId)),
+    );
+  const statusOf = async (loginId: string) =>
+    (
+      await conn.tenant.withWorkspace(A, (tx) =>
+        tx.select({ status: logins.status }).from(logins).where(eq(logins.id, loginId)),
+      )
+    )[0]?.status;
+  const linkOf = async (connectionId: string, loginId: string) =>
+    (
+      await conn.tenant.withWorkspace(A, (tx) =>
+        tx
+          .select()
+          .from(connectionLogins)
+          .where(
+            and(
+              eq(connectionLogins.connectionId, connectionId),
+              eq(connectionLogins.loginId, loginId),
+            ),
+          ),
+      )
+    )[0];
+
+  it("refreshes expired credentials, lands raw, maps wh and records the stream as synced", async () => {
+    const outcome = await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "incremental",
+    });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    const [stream] = outcome.streams;
+    expect(stream).toMatchObject({ stream: "campaign_performance_daily", status: "ok" });
+    expect(stream?.rows).toBeGreaterThan(0);
+    expect(stream?.whRows).toBeGreaterThan(0);
+    expect(refreshes).toBe(1);
+    expect(tokensSeen).toEqual(["fresh"]);
+    const stored = await credentialStore(conn, deps.vault, A).withLock(
+      login.google,
+      async (s) => s,
+    );
+    expect(stored.credentials).toEqual({ token: "fresh" });
+    expect((await linkOf(ids.google, login.google))?.lastOkAt?.toISOString()).toBe(NOW);
+
+    const [raw] = await conn.tenant.withWorkspace(A, (tx) =>
+      tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(rawRecords)
+        .where(and(eq(rawRecords.connectionId, ids.google), eq(rawRecords.runId, outcome.runId))),
+    );
+    expect(raw?.n).toBe(stream?.rows);
+    const [state] = await stateOf(ids.google);
+    expect(state).toMatchObject({ status: "ok", consecutiveFailures: 0 });
+    expect(state?.lastSuccessAt?.toISOString()).toBe(NOW);
+    expect(state?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
+  });
+
+  it("never moves a stream's complete day back, and a failed run leaves it", async () => {
+    const sync = () =>
+      syncConnection(deps, { workspaceId: A, connectionId: ids.google, mode: "incremental" });
+    await sync();
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx
+        .update(syncState)
+        .set({ completeThrough: "2099-01-01" })
+        .where(eq(syncState.connectionId, ids.google)),
+    );
+    await sync();
+    expect((await stateOf(ids.google))[0]?.completeThrough).toBe("2099-01-01");
+    const day = addDays(dayIn(NOW, TZ), -5);
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx
+        .update(syncState)
+        .set({ completeThrough: day })
+        .where(eq(syncState.connectionId, ids.google)),
+    );
+    failWith = new PermanentError("broken");
+    try {
+      await sync();
+    } finally {
+      failWith = null;
+    }
+    expect((await stateOf(ids.google))[0]?.completeThrough).toBe(day);
+  });
+
+  it("restates record streams by group into wh in the client's zone", async () => {
+    const outcome = await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.shopify,
+      mode: "incremental",
+    });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    expect(outcome.streams[0]).toMatchObject({ stream: "orders", status: "ok" });
+    expect(outcome.streams[0]?.whRows).toBe(outcome.streams[0]?.rows);
+    expect((await stateOf(ids.shopify))[0]?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
+  });
+
+  it("marks a login the platform refuses as needing reauth, for every connection it serves", async () => {
+    await sync(ids.google);
+    failWith = new ReauthRequiredError("token revoked");
+    const outcome = await sync(ids.google);
+    // Reauth lives on the login; with no other login, the stream is failing.
+    expect(outcome.streams[0]).toMatchObject({ status: "failing", rows: 0, whRows: 0 });
+    expect(outcome.streams[0]?.error).toMatch(/no login could serve.*ReauthRequiredError/);
+    expect(await statusOf(login.google)).toBe("reauth_required");
+    const [state] = await stateOf(ids.google);
+    expect(state).toMatchObject({ status: "failing", consecutiveFailures: 1 });
+    // What the last good run loaded is kept.
+    expect(state?.lastSuccessAt?.toISOString()).toBe(NOW);
+    // The login's other connection falls back to its second login; the first isn't tried again.
+    failWith = null;
+    tokensSeen.length = 0;
+    expect((await sync(ids.fallback)).streams[0]).toMatchObject({ status: "ok" });
+    expect(tokensSeen).toEqual(["backup"]);
+    expect(
+      await syncConnection(deps, { workspaceId: A, connectionId: ids.google, mode: "incremental" }),
+    ).toEqual({ skipped: "no login can serve the connection now" });
+  });
+
+  it("backs off a link whose refresh is denied, instead of retrying the job", async () => {
+    refreshFailsWith = new AccessDeniedError("no access to this customer");
+    const outcome = await sync(ids.google);
+    expect(outcome.streams).toEqual([
+      expect.objectContaining({ stream: "campaign_performance_daily", status: "failing" }),
+    ]);
+    // The login is fine; only this link waits, 2^1 minutes after its first failure.
+    expect(await statusOf(login.google)).toBe("ok");
+    expect(await linkOf(ids.google, login.google)).toMatchObject({
+      failures: 1,
+      lastError: "AccessDeniedError",
+      notBefore: new Date(Date.parse(NOW) + 2 * 60_000),
+    });
+  });
+
+  it("falls over to the next login when the first can't reach the account", async () => {
+    failFor.set("fresh", new AccessDeniedError("customer 1 not visible to this user"));
+    const outcome = await sync(ids.fallback);
+    expect(outcome.streams[0]).toMatchObject({ status: "ok" });
+    expect(outcome.streams[0]?.rows).toBeGreaterThan(0);
+    expect(tokensSeen).toEqual(["fresh", "backup"]);
+    expect(await linkOf(ids.fallback, login.google)).toMatchObject({
+      failures: 1,
+      lastError: "AccessDeniedError",
+    });
+    expect((await linkOf(ids.fallback, login.backup))?.lastOkAt?.toISOString()).toBe(NOW);
+    // The same login's link to another account is untouched.
+    expect(await linkOf(ids.google, login.google)).toMatchObject({ failures: 0, notBefore: null });
+    expect(await statusOf(login.google)).toBe("ok");
+  });
+
+  it("waits out a spent login quota on its link, and reads through the next login", async () => {
+    failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
+    const outcome = await sync(ids.fallback);
+    expect(outcome.streams[0]).toMatchObject({ status: "ok" });
+    expect(outcome.streams[0]?.waitingUntil).toBeUndefined();
+    // A spent quota isn't a failure of the link: it waits without counting one.
+    expect(await linkOf(ids.fallback, login.google)).toMatchObject({
+      failures: 0,
+      lastError: "QuotaExhaustedError",
+      notBefore: new Date("2026-12-01T16:00:00Z"),
+    });
+  });
+
+  it("records the stream failing when no login is left, and backs off every link", async () => {
+    failFor.set("fresh", new AccessDeniedError("denied"));
+    failFor.set("backup", new AccessDeniedError("denied"));
+    const outcome = await sync(ids.fallback);
+    expect(outcome.streams[0]).toMatchObject({ status: "failing", rows: 0, whRows: 0 });
+    expect(outcome.streams[0]?.error).toMatch(/no login could serve.*AccessDeniedError/);
+    for (const loginId of [login.google, login.backup]) {
+      expect((await linkOf(ids.fallback, loginId))?.failures).toBe(1);
+    }
+    expect(
+      await syncConnection(deps, {
+        workspaceId: A,
+        connectionId: ids.fallback,
+        mode: "incremental",
+      }),
+    ).toEqual({ skipped: "no login can serve the connection now" });
+  });
+
+  it("refreshes a backup login's early-revoked token before giving up on it", async () => {
+    failFor.set("fresh", new AccessDeniedError("denied"));
+    rejectToken = "backup";
+    const outcome = await sync(ids.fallback);
+    expect(outcome.streams[0]).toMatchObject({ status: "ok" });
+    expect(tokensSeen).toEqual(["fresh", "backup", "backup-fresh"]);
+    expect(await statusOf(login.backup)).toBe("ok");
+  });
+
+  it("backs the link off, not the login, when a refresh mid-stream comes back broken", async () => {
+    rejectToken = "fresh";
+    brokenRefreshOf = "fresh";
+    const outcome = await sync(ids.google);
+    expect(outcome.streams[0]).toMatchObject({ status: "failing" });
+    expect(await statusOf(login.google)).toBe("ok");
+    expect(await linkOf(ids.google, login.google)).toMatchObject({
+      failures: 1,
+      lastError: "PermanentError",
+    });
+  });
+
+  it("doesn't make the other streams wait on a login's quota when no login is left", async () => {
+    failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
+    const outcome = await sync(ids.google);
+    expect(outcome.streams[0]).toMatchObject({ status: "failing" });
+    expect(outcome.streams[0]?.waitingUntil).toBeUndefined();
+    expect(outcome.streams[0]?.error).toMatch(/no login could serve.*QuotaExhaustedError/);
+    const [state] = await stateOf(ids.google);
+    expect(state?.status).toBe("failing");
+  });
+
+  it("marks a login with no credentials as needing reauth, and fails its streams", async () => {
+    const outcome = await sync(ids.noCredentials);
+    expect(outcome.streams).toEqual([
+      expect.objectContaining({ stream: "campaign_performance_daily", status: "failing" }),
+    ]);
+    expect(outcome.streams[0]?.error).toMatch(/MissingCredentialsError/);
+    expect(await statusOf(login.empty)).toBe("reauth_required");
+  });
+
+  it("skips disabled connections, unknown providers and other workspaces' connections", async () => {
+    const run = (workspaceId: string, connectionId: string) =>
+      syncConnection(deps, { workspaceId, connectionId, mode: "incremental" });
+    expect(await run(A, ids.disabled)).toEqual({ skipped: "connection is disabled" });
+    expect(await run(A, ids.unknown)).toEqual({ skipped: "no connector for carrier-pigeon" });
+    expect(await run(A, ids.noLogin)).toEqual({ skipped: "the connection has no login" });
+    expect(await run(B, ids.google)).toEqual({ skipped: "no such connection in this workspace" });
+    expect(await stateOf(ids.disabled)).toEqual([]);
+  });
+
+  it("refreshes a token the platform rejects early, and reads again", async () => {
+    // The first read gets a token the platform has already revoked.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      putCredentials(tx, deps.vault, A, login.google, {
+        credentials: { token: "revoked" },
+        expiresAt: "2027-06-01T00:00:00Z",
+      }),
+    );
+    rejectToken = "revoked";
+    const outcome = await sync(ids.google);
+    expect(outcome.streams[0]).toMatchObject({ status: "ok" });
+    expect(tokensSeen).toEqual(["revoked", "fresh"]);
+    expect(refreshes).toBe(1);
+  });
+
+  it("waits out a spent quota without calling the platform", async () => {
+    failWith = new QuotaExhaustedError("daily quota", "2026-12-02T00:00:00Z");
+    expect((await sync(ids.google)).streams[0]).toMatchObject({ status: "quota_exhausted" });
+    tokensSeen.length = 0;
+    const again = await sync(ids.google);
+    expect(again.streams[0]).toMatchObject({ waitingUntil: "2026-12-02T00:00:00.000Z" });
+    expect(tokensSeen).toEqual([]);
+    const [state] = await stateOf(ids.google);
+    expect(state).toMatchObject({ status: "quota_exhausted", consecutiveFailures: 0 });
+  });
+
+  it("records rows the raw table refuses, and runs the next stream", async () => {
+    const outcome = await sync(ids.csv);
+    expect(outcome.streams).toEqual([
+      expect.objectContaining({ stream: "refused", status: "failing", rows: 0 }),
+      expect.objectContaining({
+        stream: "accepted",
+        status: "ok",
+        rows: 1,
+        whRows: 0,
+        warning: "no wh mapping for csv/accepted: rows stay in raw",
+      }),
+    ]);
+    expect(outcome.streams[0]?.error).toMatch(/ContractViolationError/);
+    // Rows that stayed in raw make no day complete: wh doesn't have them.
+    const accepted = (await stateOf(ids.csv)).find((r) => r.stream === "accepted");
+    expect(accepted?.completeThrough).toBeNull();
+  });
+
+  it("keeps each workspace's sync state to itself", async () => {
+    await sync(ids.google);
+    expect(await stateOf(ids.google)).toHaveLength(1);
+    const seenByB = await conn.tenant.withWorkspace(B, (tx) => tx.select().from(syncState));
+    expect(seenByB).toEqual([]);
+    // B can't write state onto A's connection either.
+    await expect(
+      conn.tenant.withWorkspace(B, (tx) =>
+        tx.insert(syncState).values({ workspaceId: B, connectionId: ids.google, stream: "x" }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("stops before the next stream once its signal is aborted", async () => {
+    await expect(
+      syncConnection(deps, {
+        workspaceId: A,
+        connectionId: ids.csv,
+        mode: "incremental",
+        signal: AbortSignal.abort(new Error("job expired")),
+      }),
+    ).rejects.toThrow(/job expired/);
+  });
+});

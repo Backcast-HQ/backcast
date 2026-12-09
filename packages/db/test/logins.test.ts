@@ -1,0 +1,305 @@
+// Logins, their credentials and their links to connections (migration 0010, ADR 0010): tenant
+// isolation, links only within a workspace and a provider, one login per identity, ordered links,
+// and credentials that stay sealed.
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  clients,
+  connect,
+  connectionLogins,
+  connections,
+  loginCredentials,
+  logins,
+  postgresError,
+  workspaces,
+  type Connection,
+} from "../src/index.ts";
+import { adminUrl, migratedDatabase } from "./support.ts";
+
+const A = randomUUID();
+const B = randomUUID();
+const SEALED = "tv1.1.c2VhbGVk";
+const ids = {
+  clientA: randomUUID(),
+  clientA2: randomUUID(),
+  clientB: randomUUID(),
+  googleA: randomUUID(), // client A's Google Ads account
+  googleA2: randomUUID(), // client A2's Google Ads account
+  metaA: randomUUID(),
+  googleB: randomUUID(),
+  loginA: randomUUID(), // a Google login in A
+  loginA2: randomUUID(), // a second Google login in A
+  loginB: randomUUID(),
+};
+
+async function failure(promise: Promise<unknown>) {
+  return postgresError(
+    await promise.then(
+      () => undefined,
+      (e: unknown) => e,
+    ),
+  );
+}
+
+const connection = (workspaceId: string, clientId: string, id: string, provider: string) => ({
+  workspaceId,
+  id,
+  clientId,
+  provider,
+  externalAccountId: id,
+  name: provider,
+});
+const login = (workspaceId: string, id: string, identityKey: string, provider = "google-ads") => ({
+  workspaceId,
+  id,
+  provider,
+  label: "Google",
+  identityKey,
+});
+const link = (
+  workspaceId: string,
+  connectionId: string,
+  loginId: string,
+  priority: number,
+  provider = "google-ads",
+) => ({ workspaceId, connectionId, loginId, provider, priority });
+
+describe.runIf(adminUrl)("logins and connection links", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  let raw: pg.Client;
+  const inA = <T>(fn: Parameters<typeof conn.tenant.withWorkspace<T>>[1]) =>
+    conn.tenant.withWorkspace(A, fn);
+  const failsInA = (fn: Parameters<typeof conn.tenant.withWorkspace<unknown>>[1]) =>
+    failure(conn.tenant.withWorkspace(A, fn));
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_logins");
+    conn = connect(db.appUrl, { max: 4 });
+    raw = new pg.Client({ connectionString: db.appUrl });
+    await raw.connect();
+    for (const [ws, slug, clientIds] of [
+      [A, "alpha", [ids.clientA, ids.clientA2]],
+      [B, "bravo", [ids.clientB]],
+    ] as const) {
+      await conn.tenant.withWorkspace(ws, async (tx) => {
+        await tx.insert(workspaces).values({ id: ws, name: slug, slug });
+        for (const id of clientIds) {
+          await tx.insert(clients).values({
+            workspaceId: ws,
+            id,
+            name: "client",
+            reportingTimeZone: "UTC",
+            reportingCurrency: "USD",
+          });
+        }
+      });
+    }
+    await inA(async (tx) => {
+      await tx
+        .insert(connections)
+        .values([
+          connection(A, ids.clientA, ids.googleA, "google-ads"),
+          connection(A, ids.clientA2, ids.googleA2, "google-ads"),
+          connection(A, ids.clientA, ids.metaA, "meta-ads"),
+        ]);
+      await tx
+        .insert(logins)
+        .values([login(A, ids.loginA, "google-user-1"), login(A, ids.loginA2, "google-user-2")]);
+      await tx
+        .insert(loginCredentials)
+        .values({ workspaceId: A, loginId: ids.loginA, sealed: SEALED });
+      // One login serving two clients' accounts, and an account reached by two logins.
+      await tx
+        .insert(connectionLogins)
+        .values([
+          link(A, ids.googleA, ids.loginA, 0),
+          link(A, ids.googleA, ids.loginA2, 1),
+          link(A, ids.googleA2, ids.loginA, 0),
+        ]);
+    });
+    await conn.tenant.withWorkspace(B, async (tx) => {
+      await tx.insert(connections).values(connection(B, ids.clientB, ids.googleB, "google-ads"));
+      // The same Google user can be a login in another workspace too.
+      await tx.insert(logins).values(login(B, ids.loginB, "google-user-1"));
+      await tx
+        .insert(loginCredentials)
+        .values({ workspaceId: B, loginId: ids.loginB, sealed: SEALED });
+      await tx.insert(connectionLogins).values(link(B, ids.googleB, ids.loginB, 0));
+    });
+  });
+
+  afterAll(async () => {
+    await raw?.end();
+    await conn?.close();
+    await db?.drop();
+  });
+
+  it("links logins and connections many to many", async () => {
+    const links = await inA((tx) =>
+      tx.select().from(connectionLogins).orderBy(connectionLogins.priority),
+    );
+    const byLogin = (id: string) =>
+      links.filter((l) => l.loginId === id).map((l) => l.connectionId);
+    expect(byLogin(ids.loginA).sort()).toEqual([ids.googleA, ids.googleA2].sort());
+    expect(links.filter((l) => l.connectionId === ids.googleA).map((l) => l.loginId)).toEqual([
+      ids.loginA,
+      ids.loginA2,
+    ]);
+  });
+
+  it("shows a workspace only its own logins, credentials and links", async () => {
+    const seen = await inA(async (tx) => ({
+      logins: (await tx.select().from(logins)).map((r) => r.id).sort(),
+      credentials: (await tx.select().from(loginCredentials)).map((r) => r.loginId),
+      links: (await tx.select().from(connectionLogins)).length,
+    }));
+    expect(seen).toEqual({
+      logins: [ids.loginA, ids.loginA2].sort(),
+      credentials: [ids.loginA],
+      links: 3,
+    });
+    for (const table of ["logins", "login_credentials", "connection_logins"]) {
+      const { rows } = await raw.query(`select * from ${table}`);
+      expect(rows, table).toEqual([]);
+    }
+  });
+
+  it("refuses links across workspaces or providers", async () => {
+    // Another workspace's login, and a Google login on a Meta account.
+    expect(
+      (
+        await failsInA((tx) =>
+          tx.insert(connectionLogins).values(link(A, ids.googleA, ids.loginB, 5)),
+        )
+      )?.code,
+    ).toBe("23503");
+    expect(
+      (
+        await failsInA((tx) =>
+          tx.insert(connectionLogins).values(link(A, ids.metaA, ids.loginA, 0, "meta-ads")),
+        )
+      )?.code,
+    ).toBe("23503");
+    expect(
+      (
+        await failsInA((tx) =>
+          tx.insert(connectionLogins).values(link(A, ids.metaA, ids.loginA, 0, "google-ads")),
+        )
+      )?.code,
+    ).toBe("23503");
+  });
+
+  it("keeps one login per identity in a workspace", async () => {
+    const dup = await failsInA((tx) =>
+      tx.insert(logins).values(login(A, randomUUID(), "google-user-1")),
+    );
+    expect(dup?.code).toBe("23505");
+    // The same identity on another provider is another login.
+    await inA((tx) => tx.insert(logins).values(login(A, randomUUID(), "google-user-1", "ga4")));
+  });
+
+  it("refuses identity keys with surrounding whitespace, and error messages in links", async () => {
+    expect(
+      (await failsInA((tx) => tx.insert(logins).values(login(A, randomUUID(), " google-user-9"))))
+        ?.code,
+    ).toBe("23514");
+    expect(
+      (
+        await failsInA((tx) =>
+          tx
+            .update(connectionLogins)
+            .set({ lastError: "403: customer 123 denied" })
+            .where(eq(connectionLogins.loginId, ids.loginA2)),
+        )
+      )?.code,
+    ).toBe("23514");
+    await inA((tx) =>
+      tx
+        .update(connectionLogins)
+        .set({ lastError: "AccessDeniedError", failures: 1 })
+        .where(eq(connectionLogins.loginId, ids.loginA2)),
+    );
+  });
+
+  it("keeps link priorities unique per connection, and lets two swap in one transaction", async () => {
+    const clash = await failsInA((tx) =>
+      tx
+        .update(connectionLogins)
+        .set({ priority: 0 })
+        .where(eq(connectionLogins.loginId, ids.loginA2)),
+    );
+    expect(clash?.code).toBe("23505");
+    await inA(async (tx) => {
+      await tx.execute(sql`set constraints connection_logins_priority_key deferred`);
+      await tx.execute(sql`
+        update connection_logins set priority = 1 - priority
+        where connection_id = ${ids.googleA}`);
+    });
+    const order = await inA((tx) =>
+      tx
+        .select({ loginId: connectionLogins.loginId })
+        .from(connectionLogins)
+        .where(eq(connectionLogins.connectionId, ids.googleA))
+        .orderBy(connectionLogins.priority),
+    );
+    expect(order.map((r) => r.loginId)).toEqual([ids.loginA2, ids.loginA]);
+  });
+
+  it("refuses writing, changing or deleting another workspace's logins, credentials and links", async () => {
+    const intoB = [
+      (tx: Parameters<Parameters<typeof conn.tenant.withWorkspace>[1]>[0]) =>
+        tx.insert(logins).values(login(B, randomUUID(), "google-user-7")),
+      (tx: Parameters<Parameters<typeof conn.tenant.withWorkspace>[1]>[0]) =>
+        tx.insert(connectionLogins).values(link(B, ids.googleB, ids.loginB, 9)),
+    ];
+    for (const write of intoB) expect((await failsInA(write))?.code).toBe("42501");
+    // Updates and deletes of B's rows find nothing to touch from A.
+    await inA(async (tx) => {
+      await tx.update(logins).set({ status: "reauth_required" }).where(eq(logins.id, ids.loginB));
+      await tx
+        .update(loginCredentials)
+        .set({ sealed: SEALED })
+        .where(eq(loginCredentials.loginId, ids.loginB));
+      await tx.delete(connectionLogins).where(eq(connectionLogins.loginId, ids.loginB));
+      await tx.delete(loginCredentials).where(eq(loginCredentials.loginId, ids.loginB));
+    });
+    // Nor can A move its own login into B.
+    expect(
+      (
+        await failsInA((tx) =>
+          tx.update(logins).set({ workspaceId: B }).where(eq(logins.id, ids.loginA2)),
+        )
+      )?.code,
+    ).toBe("42501");
+    const inB = await conn.tenant.withWorkspace(B, async (tx) => ({
+      status: (await tx.select().from(logins).where(eq(logins.id, ids.loginB)))[0]?.status,
+      credentials: (await tx.select().from(loginCredentials)).length,
+      links: (await tx.select().from(connectionLogins)).length,
+    }));
+    expect(inB).toEqual({ status: "ok", credentials: 1, links: 1 });
+  });
+
+  it("stores only sealed credentials, and never lists them with logins", async () => {
+    for (const sealed of ["ya29.token", '{"accessToken":"plain"}', "tv1.1.", "tv1.0.eA"]) {
+      const plain = await failsInA((tx) =>
+        tx.insert(loginCredentials).values({ workspaceId: A, loginId: ids.loginA2, sealed }),
+      );
+      expect(plain?.code, sealed).toBe("23514");
+    }
+    const listed = await inA((tx) => tx.select().from(logins));
+    expect(JSON.stringify(listed)).not.toContain(SEALED);
+  });
+
+  it("removes a login's credentials and links with it, and leaves its connections", async () => {
+    await inA((tx) => tx.delete(logins).where(eq(logins.id, ids.loginA)));
+    const left = await inA(async (tx) => ({
+      credentials: (await tx.select().from(loginCredentials)).length,
+      links: (await tx.select().from(connectionLogins)).map((l) => l.loginId),
+      connections: (await tx.select().from(connections)).length,
+    }));
+    expect(left).toEqual({ credentials: 0, links: [ids.loginA2], connections: 3 });
+  });
+});

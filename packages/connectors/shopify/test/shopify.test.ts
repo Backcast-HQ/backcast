@@ -1,0 +1,394 @@
+import {
+  discoverAccounts,
+  PermanentError,
+  RateLimitedError,
+  ReauthRequiredError,
+  TransientError,
+} from "@backcast/connectors-sdk";
+import { testContext } from "@backcast/connectors-sdk/testing";
+import { describe, expect, it } from "vitest";
+import { graphql } from "../src/client.ts";
+import {
+  connector,
+  orderRowOf,
+  type OrderRow,
+  ordersSearch,
+  type SaleRow,
+  shopifyHttpError,
+} from "../src/index.ts";
+import recordings from "./fixtures/recordings.json";
+import { type BodyRecording, replay } from "./replay.ts";
+
+const all = recordings as BodyRecording[];
+const shop = "demo-shop.myshopify.com";
+const credentials = { shop, accessToken: "demo-shop-token" };
+const window = { from: "2026-10-09", to: "2026-12-07" };
+
+function context(http: (req: Request) => Promise<Response>, config = { shop }) {
+  return testContext({ config, credentials, http, accountTimeZone: "America/Denver" });
+}
+
+function only<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("missing fixture");
+  return value;
+}
+
+const sales = only(connector.streams[0]);
+
+async function read(http = replay(all).http) {
+  const { rows } = await sales.read(context(http), { window, mode: "incremental", state: null });
+  return rows as unknown as SaleRow[];
+}
+
+const gql = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+describe("orders search", () => {
+  it("finds orders created by the window's end and touched since its start, a day wide each side", () => {
+    expect(ordersSearch({ from: "2026-11-08", to: "2026-12-07" })).toBe(
+      "updated_at:>='2026-11-07T00:00:00Z' AND created_at:<='2026-12-08T23:59:59Z'",
+    );
+  });
+});
+
+describe("sales", () => {
+  it("lands every sale with exact amounts, dated in the shop's zone", async () => {
+    const rows = await read();
+    expect(rows.find((r) => r.saleId === "gid://shopify/Sale/9000000001")).toEqual({
+      date: "2026-12-05",
+      saleId: "gid://shopify/Sale/9000000001",
+      orderId: "gid://shopify/Order/5000000001",
+      happenedAt: "2026-12-06T05:30:00.000Z",
+      actionType: "ORDER",
+      lineType: "PRODUCT",
+      quantity: 2,
+      totalAmount: "59.40",
+      totalDiscountBeforeTaxes: "6.00",
+      totalTax: "5.40",
+      test: false,
+      currency: "USD",
+    });
+    expect(rows.find((r) => r.lineType === "SHIPPING")?.quantity).toBeNull();
+  });
+
+  it("returns every sale of a changed order, the original sale weeks before the window too", async () => {
+    const rows = (await read()).filter((r) => r.orderId === "gid://shopify/Order/5000000003");
+    expect(rows.map((r) => [r.date, r.actionType, r.lineType, r.totalAmount])).toEqual([
+      ["2026-10-20", "ORDER", "PRODUCT", "90.00"],
+      ["2026-12-01", "RETURN", "PRODUCT", "-32.40"],
+      ["2026-12-01", "RETURN", "SHIPPING", "-5.00"],
+    ]);
+  });
+
+  it("lands test orders marked as tests, for the warehouse to leave out", async () => {
+    const rows = await read();
+    expect(rows.find((r) => r.orderId === "gid://shopify/Order/5000000002")?.test).toBe(true);
+  });
+
+  it("keeps one copy of an order that shows up on two pages", async () => {
+    const first = only(all[0]);
+    const twice: BodyRecording[] = [
+      first,
+      {
+        ...only(all[1]),
+        body: {
+          data: {
+            orders: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: (
+                first.body as { data: { orders: { nodes: unknown[] } } }
+              ).data.orders.nodes.slice(0, 1),
+            },
+          },
+        },
+      },
+    ];
+    const rows = await read(replay(twice).http);
+    const ids = rows.map((r) => r.saleId);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("refuses a config whose shop isn't the token's", async () => {
+    const error = await sales
+      .read(context(replay(all).http, { shop: "other-shop.myshopify.com" }), {
+        window,
+        mode: "incremental",
+        state: null,
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PermanentError);
+  });
+
+  it("won't backfill past 60 days without read_all_orders, rather than load nothing", async () => {
+    const limited = all.map((r) =>
+      r.bodyIncludes?.includes("query Scopes")
+        ? {
+            ...r,
+            body: {
+              data: { currentAppInstallation: { accessScopes: [{ handle: "read_orders" }] } },
+            },
+          }
+        : r,
+    );
+    const error = await sales
+      .read(context(replay(limited).http), {
+        window: { from: "2025-01-01", to: "2025-01-30" },
+        mode: "backfill",
+        state: null,
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReauthRequiredError);
+  });
+});
+
+describe("GraphQL", () => {
+  const ctx = (http: (req: Request) => Promise<Response>) => context(http);
+
+  it("sends the token in Shopify's header and reports the cost bucket", async () => {
+    const server = replay(all);
+    const c = ctx(server.http);
+    await graphql(c, shop, "2026-10", "query Shop { shop { name } }");
+    expect(server.requests[0]?.headers.get("x-shopify-access-token")).toBe("demo-shop-token");
+    expect(server.requests[0]?.url).not.toContain("demo-shop-token");
+    expect(c.usage[0]?.scope).toBe("account");
+    expect(c.usage[0]?.usedPercent).toBeCloseTo(0.05, 5);
+  });
+
+  it("waits out a short THROTTLED refill and tries again", async () => {
+    let calls = 0;
+    const http = async () => {
+      calls += 1;
+      return calls === 1
+        ? gql({
+            errors: [{ message: "Throttled", extensions: { code: "THROTTLED" } }],
+            extensions: {
+              cost: {
+                requestedQueryCost: 300,
+                throttleStatus: {
+                  maximumAvailable: 2000,
+                  currentlyAvailable: 100,
+                  restoreRate: 100,
+                },
+              },
+            },
+          })
+        : gql({ data: { shop: { name: "Demo Shop" } } });
+    };
+    const waits: number[] = [];
+    const data = await graphql(ctx(http), shop, "2026-10", "query", {}, async (ms) => {
+      waits.push(ms);
+    });
+    expect(data).toEqual({ shop: { name: "Demo Shop" } });
+    expect(waits).toEqual([2000]);
+  });
+
+  it("hands a long throttle back to the runner", async () => {
+    const http = async () =>
+      gql({
+        errors: [{ message: "Throttled", extensions: { code: "THROTTLED" } }],
+        extensions: {
+          cost: {
+            requestedQueryCost: 1000,
+            throttleStatus: { maximumAvailable: 1000, currentlyAvailable: 0, restoreRate: 10 },
+          },
+        },
+      });
+    const error = await graphql(ctx(http), shop, "2026-10", "query", {}, async () => {}).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(RateLimitedError);
+    expect((error as RateLimitedError).retryAfterSeconds).toBe(100);
+  });
+
+  it("sorts HTTP and GraphQL failures", async () => {
+    expect(shopifyHttpError(401, null)).toBeInstanceOf(ReauthRequiredError);
+    expect(shopifyHttpError(403, null)).toBeInstanceOf(ReauthRequiredError);
+    expect(shopifyHttpError(402, null)).toBeInstanceOf(PermanentError);
+    expect(shopifyHttpError(404, null)).toBeInstanceOf(PermanentError);
+    expect(shopifyHttpError(503, null)).toBeInstanceOf(TransientError);
+    const limited = shopifyHttpError(429, "2");
+    expect(limited).toBeInstanceOf(RateLimitedError);
+    expect((limited as RateLimitedError).retryAfterSeconds).toBe(2);
+    const denied = await graphql(
+      ctx(async () =>
+        gql({ errors: [{ message: "Access denied", extensions: { code: "ACCESS_DENIED" } }] }),
+      ),
+      shop,
+      "2026-10",
+      "query",
+    ).catch((e: unknown) => e);
+    expect(denied).toBeInstanceOf(ReauthRequiredError);
+  });
+});
+
+describe("logins and accounts", () => {
+  it("lists the one shop the token reaches, with its zone and currency", async () => {
+    const { logs, ...c } = testContext({ config: null, credentials, http: replay(all).http });
+    const { accounts } = await discoverAccounts(connector, Object.assign(c, { logs }));
+    expect(accounts).toEqual([
+      { id: shop, name: "Demo Shop", timeZone: "America/Denver", currency: "USD" },
+    ]);
+  });
+
+  it("check needs read_orders and read_all_orders", async () => {
+    const withScopes = (handles: string[]) =>
+      all.map((r) =>
+        r.bodyIncludes?.includes("query Scopes")
+          ? {
+              ...r,
+              body: {
+                data: {
+                  currentAppInstallation: { accessScopes: handles.map((handle) => ({ handle })) },
+                },
+              },
+            }
+          : r,
+      );
+    expect((await connector.check(context(replay(withScopes([])).http))).ok).toBe(false);
+    // Without read_all_orders a return on an older order would never be seen.
+    const recentOnly = await connector.check(context(replay(withScopes(["read_orders"])).http));
+    expect(recentOnly).toEqual({
+      ok: false,
+      reason: "The Shopify token needs the read_all_orders scope",
+    });
+    expect((await connector.check(context(replay(all).http))).ok).toBe(true);
+  });
+
+  it("asks for a reconnect when the refresh answer can't be read", async () => {
+    const refresh = connector.refresh;
+    if (!refresh) throw new Error("shopify must refresh");
+    const error = await refresh({
+      loginId: "login_test",
+      credentials: {
+        ...credentials,
+        refreshToken: "demo-refresh-token",
+        clientId: "demo-client-id",
+        clientSecret: "demo-client-secret",
+      },
+      http: async () => new Response(JSON.stringify({ access_token: "x" }), { status: 200 }),
+      log: () => {},
+      signal: new AbortController().signal,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReauthRequiredError);
+  });
+
+  it("refreshes an expiring token and keeps the rotated refresh token", async () => {
+    const refresh = connector.refresh;
+    if (!refresh) throw new Error("shopify must refresh");
+    const server = replay(all);
+    const result = await refresh({
+      loginId: "login_test",
+      credentials: {
+        ...credentials,
+        refreshToken: "demo-refresh-token",
+        clientId: "demo-client-id",
+        clientSecret: "demo-client-secret",
+      },
+      http: server.http,
+      log: () => {},
+      signal: new AbortController().signal,
+    });
+    expect(result.credentials).toMatchObject({
+      accessToken: "demo-access-token-new",
+      refreshToken: "demo-refresh-token-new",
+    });
+    expect(JSON.parse(server.requests[0]?.body ?? "{}")).toMatchObject({
+      grant_type: "refresh_token",
+      refresh_token: "demo-refresh-token",
+    });
+  });
+
+  it("asks for a reconnect when a non-expiring token is refused, as there's nothing to refresh", async () => {
+    const refresh = connector.refresh;
+    if (!refresh) throw new Error("shopify must refresh");
+    const error = await refresh({
+      loginId: "login_test",
+      credentials,
+      http: replay(all).http,
+      log: () => {},
+      signal: new AbortController().signal,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReauthRequiredError);
+  });
+});
+
+describe("orders", () => {
+  const orders = only(connector.streams.find((s) => s.name === "orders"));
+
+  async function readOrders(http = replay(all).http) {
+    const { rows } = await orders.read(context(http), { window, mode: "incremental", state: null });
+    return rows as unknown as OrderRow[];
+  }
+
+  it("lands one row per order, dated in the shop's zone, the latest copy winning", async () => {
+    const rows = await readOrders();
+    expect(rows.map((r) => r.orderId)).toEqual([
+      "gid://shopify/Order/6000000001",
+      "gid://shopify/Order/6000000002",
+      "gid://shopify/Order/6000000003",
+      "gid://shopify/Order/6000000004",
+    ]);
+    const [first, cancelled, test, guest] = rows;
+    // Placed at 01:30 UTC on the 2nd, which is still the 1st in Denver; cancelled on page two.
+    expect(first).toMatchObject({
+      date: "2026-11-01",
+      cancelledAt: "2026-12-01T10:00:00.000Z",
+      sourceName: "web",
+      currency: "USD",
+    });
+    expect(cancelled).toMatchObject({ cancelledAt: "2026-11-06T09:15:00.000Z", sourceName: "pos" });
+    expect(test?.test).toBe(true);
+    expect(guest?.sourceName).toBeNull();
+  });
+
+  it("never lands a customer id: the key stays null until the SDK can hash it", async () => {
+    for (const row of await readOrders()) expect(row.customerKey).toBeNull();
+  });
+
+  it("won't backfill orders past 60 days without read_all_orders", async () => {
+    const limited = all.map((r) =>
+      r.bodyIncludes?.includes("query Scopes")
+        ? {
+            ...r,
+            body: {
+              data: { currentAppInstallation: { accessScopes: [{ handle: "read_orders" }] } },
+            },
+          }
+        : r,
+    );
+    const error = await orders
+      .read(context(replay(limited).http), {
+        window: { from: "2025-01-01", to: "2025-01-30" },
+        mode: "backfill",
+        state: null,
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReauthRequiredError);
+  });
+
+  it("names an order it can't land, rather than dropping it", () => {
+    const bad = {
+      id: "gid://shopify/Order/9",
+      test: false,
+      processedAt: "2026-11-02T01:30:00Z",
+      cancelledAt: null,
+      sourceName: "web",
+      currencyCode: "dollars",
+    };
+    expect(() => orderRowOf(bad, "America/Denver")).toThrow(
+      /Shopify order gid:\/\/shopify\/Order\/9 has fields we can't read: currency/,
+    );
+    expect(() => orderRowOf(bad, "America/Denver")).toThrow(PermanentError);
+  });
+
+  it("asks only for order fields, a page of 250 at a time", async () => {
+    const r = replay(all);
+    await readOrders(r.http);
+    const bodies = r.requests.map((q) => q.body);
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(body).toContain("orders(first: 250");
+      expect(body).not.toContain("agreements");
+      expect(body).not.toContain("customer");
+    }
+  });
+});

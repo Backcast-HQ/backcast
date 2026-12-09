@@ -1,0 +1,52 @@
+{
+  "name": "@backcast/web",
+  "version": "0.3.0",
+  "private": true,
+  "description": "The Backcast web app",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/schibsted-grotesk": "^5.3.1",
+    "@sentry/node": "^11.23.0",
+    "@backcast/auth": "workspace:*",
+    "@backcast/connector-ga4": "workspace:*",
+    "@backcast/connector-google-ads": "workspace:*",
+    "@backcast/connector-gsc": "workspace:*",
+    "@backcast/connector-klaviyo": "workspace:*",
+    "@backcast/connector-meta-ads": "workspace:*",
+    "@backcast/connector-shopify": "workspace:*",
+    "@backcast/connectors-sdk": "workspace:*",
+    "@backcast/core": "workspace:*",
+    "@backcast/db": "workspace:*",
+    "@backcast/demo": "workspace:*",
+    "@backcast/goals": "workspace:*",
+    "@backcast/semantic": "workspace:*",
+    "@backcast/ui": "workspace:*",
+    "better-auth": "^1.7.29",
+    "next": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19",
+    "pg": "^8.23.1",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5"
+  }
+}

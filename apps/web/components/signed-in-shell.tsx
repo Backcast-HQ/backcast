@@ -1,0 +1,23 @@
+import type { ReactNode } from "react";
+import type { NavItem } from "../lib/nav.ts";
+import { requireUser } from "../lib/session.ts";
+import { AccountMenu } from "./account-menu.tsx";
+import { AppShell } from "./app-shell.tsx";
+
+/** The app shell with the signed-in account at the foot of the menu. */
+export async function SignedInShell({
+  nav,
+  context,
+  children,
+}: {
+  nav: readonly NavItem[];
+  context?: ReactNode;
+  children: ReactNode;
+}) {
+  const user = await requireUser();
+  return (
+    <AppShell nav={nav} context={context} account={<AccountMenu user={user} />}>
+      {children}
+    </AppShell>
+  );
+}

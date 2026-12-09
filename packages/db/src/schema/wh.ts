@@ -1,0 +1,370 @@
+import {
+  boolean,
+  bigint,
+  char,
+  date,
+  foreignKey,
+  integer,
+  numeric,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+  type PgColumn,
+} from "drizzle-orm/pg-core";
+import { connections } from "./connections.ts";
+
+// Mirrors the wh migrations (0006 ads, 0008 Shopify, 0009 web, search and email). Fact tables
+// are partitioned by month on `date`, and the Shopify tables on `report_date`: call
+// ensure_month_partitions in its own short transaction before writing a window. Amounts are exact
+// decimal strings.
+
+export const whSchema = pgSchema("wh");
+
+const money = (name: string) => numeric(name, { precision: 20, scale: 6 });
+const count = (name: string) => bigint(name, { mode: "number" });
+
+/** Reference data shared by every workspace; written only by the FX job. */
+export const fxRates = whSchema.table(
+  "fx_rates",
+  {
+    date: date("date").notNull(),
+    base: char("base", { length: 3 }).notNull(),
+    quote: char("quote", { length: 3 }).notNull(),
+    rate: numeric("rate", { precision: 20, scale: 10 }).notNull(),
+    source: text("source").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.date, t.base, t.quote] })],
+);
+
+export const adCampaigns = whSchema.table(
+  "ad_campaigns",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    name: text("name").notNull(),
+    status: text("status"),
+    campaignType: text("campaign_type"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.campaignId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const adCampaignDaily = whSchema.table(
+  "ad_campaign_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    impressions: count("impressions").notNull(),
+    clicks: count("clicks").notNull(),
+    spend: money("spend").notNull(),
+    /** Google's metrics.conversions; null where the platform has no single field (Meta). */
+    conversions: money("conversions"),
+    conversionsValue: money("conversions_value"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.campaignId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** Conversion action names, keyed by the platform's stable id. Join to facts with a left join. */
+export const adConversionActions = whSchema.table(
+  "ad_conversion_actions",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    actionId: text("action_id").notNull(),
+    name: text("name").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.actionId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** A re-cut of ad_campaign_daily by conversion action: never summed with it (ADR 0002). */
+export const adConversionActionDaily = whSchema.table(
+  "ad_conversion_action_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    actionId: text("action_id").notNull(),
+    /** Google's ConversionActionCategory name; Meta events are classified into the same names. */
+    actionCategory: text("action_category").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    conversions: money("conversions").notNull(),
+    conversionsValue: money("conversions_value").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.actionId],
+    }),
+    foreignKey({
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * One row per Shopify sale line (ADR 0002). Each measure is one field of Shopify's Sale; the
+ * semantic layer composes gross sales, returns and net sales from them with line and action type.
+ */
+export const shopifySales = whSchema.table(
+  "shopify_sales",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    reportDate: date("report_date").notNull(),
+    saleId: text("sale_id").notNull(),
+    orderId: text("order_id").notNull(),
+    happenedAt: timestamp("happened_at", { withTimezone: true }).notNull(),
+    reportTz: text("report_tz").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    actionType: text("action_type").notNull(),
+    /** Lowercased SaleLineType, open: Shopify adds values in new API versions. */
+    lineType: text("line_type").notNull(),
+    quantity: integer("quantity"),
+    totalAmount: money("total_amount").notNull(),
+    totalDiscountBeforeTaxes: money("total_discount_before_taxes").notNull(),
+    totalTax: money("total_tax").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.reportDate, t.saleId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** One row per Shopify order, for counts and customer mix. Test orders are never loaded. */
+export const shopifyOrders = whSchema.table(
+  "shopify_orders",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    reportDate: date("report_date").notNull(),
+    orderId: text("order_id").notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }).notNull(),
+    reportTz: text("report_tz").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    sourceName: text("source_name"),
+    /** A keyed SHA-256 of the customer id; never the id or contact details. */
+    customerKey: text("customer_key"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.reportDate, t.orderId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+// Mirrors migrations/0009_wh_web_search_email/up.sql.
+
+const sourceTz = () => text("source_tz").notNull();
+const factKeys = (t: { workspaceId: PgColumn; connectionId: PgColumn }) =>
+  foreignKey({
+    columns: [t.workspaceId, t.connectionId],
+    foreignColumns: [connections.workspaceId, connections.id],
+  }).onDelete("cascade");
+
+/** GA4 sessions per property day by channel, source and medium: the web totals table. */
+export const webSessionsDaily = whSchema.table(
+  "web_sessions_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    channelGroup: text("channel_group").notNull(),
+    source: text("source").notNull(),
+    medium: text("medium").notNull(),
+    sourceTz: sourceTz(),
+    currency: char("currency", { length: 3 }).notNull(),
+    sessions: count("sessions").notNull(),
+    engagedSessions: count("engaged_sessions").notNull(),
+    screenPageViews: count("screen_page_views").notNull(),
+    keyEvents: money("key_events").notNull(),
+    totalRevenue: money("total_revenue").notNull(),
+    userEngagementSeconds: count("user_engagement_seconds").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.channelGroup, t.source, t.medium],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** GA4 key events by event name and channel group: a re-cut, so conversions filter by type. */
+export const webKeyEventDaily = whSchema.table(
+  "web_key_event_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    channelGroup: text("channel_group").notNull(),
+    eventName: text("event_name").notNull(),
+    sourceTz: sourceTz(),
+    keyEvents: money("key_events").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.channelGroup, t.eventName],
+    }),
+    factKeys(t),
+  ],
+);
+
+const searchMeasures = () => ({
+  clicks: count("clicks").notNull(),
+  impressions: count("impressions").notNull(),
+  /** Position times impressions: average position is a ratio of sums. */
+  positionImpressions: money("position_impressions").notNull(),
+});
+
+/** Search Console per day and device: the organic search totals table. */
+export const searchDeviceDaily = whSchema.table(
+  "search_device_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    device: text("device", { enum: ["DESKTOP", "MOBILE", "TABLET"] }).notNull(),
+    sourceTz: sourceTz(),
+    ...searchMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.device] }), factKeys(t)],
+);
+
+/** Search Console by query: a capped re-cut, never used for totals. */
+export const searchQueryDaily = whSchema.table(
+  "search_query_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    query: text("query").notNull(),
+    /** The folded tail beyond the per-day cap (query '(other)'), apart from a real "(other)". */
+    folded: boolean("folded").notNull().default(false),
+    sourceTz: sourceTz(),
+    ...searchMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.query, t.folded] }),
+    factKeys(t),
+  ],
+);
+
+export const emailCampaigns = whSchema.table(
+  "email_campaigns",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    name: text("name").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.campaignId] }), factKeys(t)],
+);
+
+export const emailFlows = whSchema.table(
+  "email_flows",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    flowId: text("flow_id").notNull(),
+    name: text("name").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.flowId] }), factKeys(t)],
+);
+
+const emailMeasures = () => ({
+  /** Klaviyo's send_channel, lowercased and open: email, sms, mobile_push. */
+  sendChannel: text("send_channel").notNull(),
+  currency: char("currency", { length: 3 }).notNull(),
+  recipients: count("recipients").notNull(),
+  delivered: count("delivered").notNull(),
+  bounced: count("bounced").notNull(),
+  /** Total counts, not uniques: uniques can't be summed across days. */
+  opens: count("opens").notNull(),
+  clicks: count("clicks").notNull(),
+  unsubscribes: count("unsubscribes").notNull(),
+  /** The Klaviyo metric the conversions count, so reports filter conversions by type. */
+  conversionMetricId: text("conversion_metric_id").notNull(),
+  conversions: count("conversions").notNull(),
+  conversionValue: money("conversion_value").notNull(),
+});
+
+/** Klaviyo campaign sends per day and channel. Disjoint from flows, so the two add up. */
+export const emailCampaignDaily = whSchema.table(
+  "email_campaign_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    sourceTz: sourceTz(),
+    ...emailMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.sendChannel],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Klaviyo flow sends per day and channel. */
+export const emailFlowDaily = whSchema.table(
+  "email_flow_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    flowId: text("flow_id").notNull(),
+    sourceTz: sourceTz(),
+    ...emailMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.flowId, t.sendChannel] }),
+    factKeys(t),
+  ],
+);

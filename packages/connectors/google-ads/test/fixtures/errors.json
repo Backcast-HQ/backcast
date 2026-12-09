@@ -1,0 +1,261 @@
+{
+  "userPermissionDenied": {
+    "status": 403,
+    "body": [
+      {
+        "error": {
+          "code": 403,
+          "message": "The caller does not have permission",
+          "status": "PERMISSION_DENIED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+              "errors": [
+                {
+                  "errorCode": { "authorizationError": "USER_PERMISSION_DENIED" },
+                  "message": "User doesn't have permission to access customer. Note: If you're accessing a client customer, the manager's customer id must be set in the 'login-customer-id' header."
+                }
+              ],
+              "requestId": "demo-request-0101"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "customerNotEnabled": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": 403,
+        "message": "The caller does not have permission",
+        "status": "PERMISSION_DENIED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+            "errors": [
+              {
+                "errorCode": { "authorizationError": "CUSTOMER_NOT_ENABLED" },
+                "message": "The customer account can't be accessed because it is not yet enabled or has been deactivated."
+              }
+            ],
+            "requestId": "demo-request-0102"
+          }
+        ]
+      }
+    }
+  },
+  "developerTokenNotApproved": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": 403,
+        "message": "The caller does not have permission",
+        "status": "PERMISSION_DENIED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+            "errors": [
+              {
+                "errorCode": { "authorizationError": "DEVELOPER_TOKEN_NOT_APPROVED" },
+                "message": "The developer token is only approved for use with test accounts."
+              }
+            ],
+            "requestId": "demo-request-0103"
+          }
+        ]
+      }
+    }
+  },
+  "unauthenticated": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": 401,
+        "message": "Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential.",
+        "status": "UNAUTHENTICATED"
+      }
+    }
+  },
+  "tokenRevoked": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": 401,
+        "message": "Request is missing required authentication credential.",
+        "status": "UNAUTHENTICATED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+            "errors": [
+              {
+                "errorCode": { "authenticationError": "OAUTH_TOKEN_REVOKED" },
+                "message": "The OAuth access token is revoked."
+              }
+            ],
+            "requestId": "demo-request-0104"
+          }
+        ]
+      }
+    }
+  },
+  "rateLimited": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": 429,
+        "message": "Resource has been exhausted (e.g. check quota).",
+        "status": "RESOURCE_EXHAUSTED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+            "errors": [
+              {
+                "errorCode": { "quotaError": "RESOURCE_TEMPORARILY_EXHAUSTED" },
+                "message": "Too many requests. Retry in 30 seconds.",
+                "details": {
+                  "quotaErrorDetails": {
+                    "rateScope": "ACCOUNT",
+                    "rateName": "Requests per account",
+                    "retryDelay": "30s"
+                  }
+                }
+              }
+            ],
+            "requestId": "demo-request-0105"
+          }
+        ]
+      }
+    }
+  },
+  "dailyQuotaSpent": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": 429,
+        "message": "Resource has been exhausted (e.g. check quota).",
+        "status": "RESOURCE_EXHAUSTED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+            "errors": [
+              {
+                "errorCode": { "quotaError": "RESOURCE_EXHAUSTED" },
+                "message": "Too many requests. Retry in 36000 seconds.",
+                "details": {
+                  "quotaErrorDetails": {
+                    "rateScope": "DEVELOPER",
+                    "rateName": "Number of operations for basic access",
+                    "retryDelay": "36000s"
+                  }
+                }
+              }
+            ],
+            "requestId": "demo-request-0106"
+          }
+        ]
+      }
+    }
+  },
+  "invalidQuery": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": 400,
+        "message": "Request contains an invalid argument.",
+        "status": "INVALID_ARGUMENT",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+            "errors": [
+              {
+                "errorCode": { "queryError": "PROHIBITED_METRIC_IN_SELECT_OR_WHERE_CLAUSE" },
+                "message": "Cannot select or filter on the following metrics: 'metrics.cost_micros' (could not support requested resources: 'CONVERSION_ACTION')."
+              }
+            ],
+            "requestId": "demo-request-0107"
+          }
+        ]
+      }
+    }
+  },
+  "unavailable": {
+    "status": 503,
+    "body": {
+      "error": {
+        "code": 503,
+        "message": "The service is currently unavailable.",
+        "status": "UNAVAILABLE"
+      }
+    }
+  },
+  "invalidGrant": {
+    "status": 400,
+    "body": { "error": "invalid_grant", "error_description": "Token has been expired or revoked." }
+  },
+  "invalidClient": {
+    "status": 401,
+    "body": { "error": "invalid_client", "error_description": "The OAuth client was not found." }
+  },
+  "dailyQuotaNoDelay": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": 429,
+        "message": "Resource has been exhausted (e.g. check quota).",
+        "status": "RESOURCE_EXHAUSTED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+            "errors": [
+              {
+                "errorCode": { "quotaError": "RESOURCE_EXHAUSTED" },
+                "message": "Too many requests."
+              }
+            ],
+            "requestId": "demo-request-0108"
+          }
+        ]
+      }
+    }
+  },
+  "apiDisabled": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": 403,
+        "message": "Google Ads API has not been used in project 000000000000 before or it is disabled.",
+        "status": "PERMISSION_DENIED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            "reason": "SERVICE_DISABLED",
+            "domain": "googleapis.com"
+          }
+        ]
+      }
+    }
+  },
+  "actionNotPermitted": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": 403,
+        "message": "The caller does not have permission",
+        "status": "PERMISSION_DENIED",
+        "details": [
+          {
+            "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+            "errors": [
+              {
+                "errorCode": { "authorizationError": "ACTION_NOT_PERMITTED" },
+                "message": "The user does not have permission to perform this action."
+              }
+            ],
+            "requestId": "demo-request-0109"
+          }
+        ]
+      }
+    }
+  }
+}

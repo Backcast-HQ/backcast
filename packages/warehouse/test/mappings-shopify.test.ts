@@ -1,0 +1,246 @@
+// The Shopify mappings: sale lines and orders by order, dated in the client's zone, test orders
+// dropped, and a load of real rows through the group load.
+import { randomUUID } from "node:crypto";
+import {
+  clients,
+  connect,
+  connections,
+  shopifyOrders,
+  shopifySales,
+  workspaces,
+  type Connection,
+} from "@backcast/db";
+import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import { asc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { checkWhMappings, mappings, rawDestination } from "../src/index.ts";
+
+const ctx = {
+  workspaceId: "ws",
+  connectionId: "conn",
+  runId: "run",
+  sourceTz: "America/New_York",
+  reportTz: "America/Chicago",
+};
+const KEY = "a".repeat(64);
+
+const line = (over: object = {}) => ({
+  date: "2026-03-01",
+  saleId: "gid://shopify/Sale/1",
+  orderId: "gid://shopify/Order/1",
+  // 00:30 on 1 March in New York is still 28 February in Chicago.
+  happenedAt: "2026-03-01T05:30:00Z",
+  actionType: "ORDER",
+  lineType: "PRODUCT",
+  quantity: 1,
+  totalAmount: "21.20",
+  totalDiscountBeforeTaxes: "0.00",
+  totalTax: "1.20",
+  test: false,
+  currency: "USD",
+  ...over,
+});
+const order = (over: object = {}) => ({
+  date: "2026-03-01",
+  orderId: "gid://shopify/Order/1",
+  processedAt: "2026-03-01T05:30:00Z",
+  cancelledAt: null,
+  sourceName: "web",
+  customerKey: KEY,
+  test: false,
+  currency: "USD",
+  ...over,
+});
+
+describe("shopify mappings", () => {
+  it("is one stream per provider and table across window and group mappings", () => {
+    expect(() => checkWhMappings(mappings.allMappings)).not.toThrow();
+  });
+
+  it("dates sale lines and orders in the client's zone, and lowercases Shopify's enums", () => {
+    const [sale] = mappings.shopifySaleLines.map(
+      mappings.saleLine.parse(line({ lineType: "GIFT_CARD" })),
+      ctx,
+    );
+    expect(sale).toMatchObject({
+      reportDate: "2026-02-28",
+      reportTz: "America/Chicago",
+      actionType: "order",
+      lineType: "gift_card",
+    });
+    const [row] = mappings.shopifyOrderRows.map(mappings.orderRow.parse(order()), ctx);
+    expect(row?.reportDate).toBe("2026-02-28");
+  });
+
+  it("never loads a test order or its sales", () => {
+    expect(
+      mappings.shopifySaleLines.map(mappings.saleLine.parse(line({ test: true })), ctx),
+    ).toEqual([]);
+    expect(
+      mappings.shopifyOrderRows.map(mappings.orderRow.parse(order({ test: true })), ctx),
+    ).toEqual([]);
+  });
+
+  it("refuses a raw customer id or a time with no offset", () => {
+    expect(mappings.orderRow.safeParse(order({ customerKey: "7421339" })).success).toBe(false);
+    expect(mappings.orderRow.safeParse(order({ processedAt: "2026-03-01T05:30:00" })).success).toBe(
+      false,
+    );
+    expect(mappings.saleLine.safeParse(line({ actionType: "order" })).success).toBe(false);
+  });
+});
+
+describe.runIf(adminUrl)("shopify mappings, loaded", () => {
+  const ws = randomUUID();
+  const conn = randomUUID();
+  const other = randomUUID();
+  const otherConn = randomUUID();
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let c: Connection;
+  const landAndLoad = async (
+    stream: "sales" | "orders",
+    key: string,
+    rows: { orderId: string }[],
+    target = { ws, conn },
+  ) => {
+    const groups = [...new Set(rows.map((r) => r.orderId))];
+    await rawDestination({
+      db: c,
+      workspaceId: target.ws,
+      runId: randomUUID(),
+      streams: [{ name: stream, key: [key], restateBy: "orderId" }],
+    }).replaceGroups(target.conn, stream, "orderId", groups, rows as never);
+    const load = mappings.groupLoaderFor("shopify", stream);
+    if (!load) throw new Error(stream);
+    return load({
+      db: c,
+      workspaceId: target.ws,
+      connectionId: target.conn,
+      stream,
+      groups,
+      runId: randomUUID(),
+      sourceTz: "America/New_York",
+      reportTz: "America/New_York",
+    });
+  };
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_wh_shopify_mappings");
+    c = connect(db.appUrl, { max: 2 });
+    for (const [id, slug, connection] of [
+      [ws, "alpha", conn],
+      [other, "bravo", otherConn],
+    ] as const) {
+      const clientId = randomUUID();
+      await c.tenant.withWorkspace(id, async (tx) => {
+        await tx.insert(workspaces).values({ id, name: slug, slug });
+        await tx.insert(clients).values({
+          workspaceId: id,
+          id: clientId,
+          name: slug,
+          reportingTimeZone: "America/New_York",
+          reportingCurrency: "USD",
+        });
+        await tx.insert(connections).values({
+          workspaceId: id,
+          id: connection,
+          clientId,
+          provider: "shopify",
+          externalAccountId: `${slug}.myshopify.com`,
+          name: slug,
+        });
+      });
+    }
+  });
+
+  afterAll(async () => {
+    await c?.close();
+    await db?.drop();
+  });
+
+  it("loads an order's lines, then replaces the order when a return lands months later", async () => {
+    const sold = [
+      line(),
+      line({
+        saleId: "gid://shopify/Sale/2",
+        lineType: "SHIPPING",
+        quantity: null,
+        totalAmount: "5.95",
+        totalTax: "0.00",
+      }),
+    ];
+    expect(await landAndLoad("sales", "saleId", sold)).toBe(2);
+    const returned = [
+      ...sold,
+      line({
+        date: "2026-06-10",
+        saleId: "gid://shopify/Sale/3",
+        happenedAt: "2026-06-10T15:00:00Z",
+        actionType: "RETURN",
+        quantity: -1,
+        totalAmount: "-21.20",
+        totalTax: "-1.20",
+      }),
+    ];
+    expect(await landAndLoad("sales", "saleId", returned)).toBe(3);
+    const rows = await c.tenant.withWorkspace(ws, (tx) =>
+      tx
+        .select({
+          date: shopifySales.reportDate,
+          action: shopifySales.actionType,
+          line: shopifySales.lineType,
+          amount: shopifySales.totalAmount,
+        })
+        .from(shopifySales)
+        .orderBy(asc(shopifySales.reportDate), asc(shopifySales.saleId)),
+    );
+    expect(rows).toEqual([
+      { date: "2026-03-01", action: "order", line: "product", amount: "21.200000" },
+      { date: "2026-03-01", action: "order", line: "shipping", amount: "5.950000" },
+      { date: "2026-06-10", action: "return", line: "product", amount: "-21.200000" },
+    ]);
+  });
+
+  it("loads orders with their hashed customer, and skips test orders", async () => {
+    const rows = [
+      order(),
+      order({ orderId: "gid://shopify/Order/2", customerKey: null }),
+      order({ orderId: "gid://shopify/Order/3", test: true }),
+    ];
+    expect(await landAndLoad("orders", "orderId", rows)).toBe(2);
+    const stored = await c.tenant.withWorkspace(ws, (tx) =>
+      tx
+        .select({ id: shopifyOrders.orderId, key: shopifyOrders.customerKey })
+        .from(shopifyOrders)
+        .orderBy(asc(shopifyOrders.orderId)),
+    );
+    expect(stored).toEqual([
+      { id: "gid://shopify/Order/1", key: KEY },
+      { id: "gid://shopify/Order/2", key: null },
+    ]);
+    const test = await c.tenant.withWorkspace(ws, (tx) =>
+      tx.select().from(shopifyOrders).where(eq(shopifyOrders.orderId, "gid://shopify/Order/3")),
+    );
+    expect(test).toEqual([]);
+  });
+
+  it("keeps each workspace's orders and sales to itself, with the same order ids", async () => {
+    const bravo = { ws: other, conn: otherConn };
+    await landAndLoad("sales", "saleId", [line({ totalAmount: "99.00" })], bravo);
+    await landAndLoad("orders", "orderId", [order()], bravo);
+    const sales = (id: string) =>
+      c.tenant.withWorkspace(id, (tx) =>
+        tx
+          .select({ amount: shopifySales.totalAmount })
+          .from(shopifySales)
+          .orderBy(asc(shopifySales.reportDate), asc(shopifySales.saleId)),
+      );
+    expect(await sales(other)).toEqual([{ amount: "99.000000" }]);
+    // Alpha's lines for the same order id are untouched.
+    expect((await sales(ws)).map((r) => r.amount)).toEqual(["21.200000", "5.950000", "-21.200000"]);
+    const orders = (id: string) =>
+      c.tenant.withWorkspace(id, (tx) => tx.select().from(shopifyOrders));
+    expect(await orders(other)).toHaveLength(1);
+    expect(await orders(ws)).toHaveLength(2);
+  });
+});

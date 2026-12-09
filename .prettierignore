@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+LICENSE
+**/LICENSE
+.next
+out
+dist
+coverage
+.turbo
+# Saved e2e sign-in state, written by each local run
+apps/web/e2e/.auth

@@ -1,0 +1,400 @@
+[
+  {
+    "request": {
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com"
+    },
+    "response": {
+      "body": {
+        "siteUrl": "sc-domain:example.com",
+        "permissionLevel": "siteOwner"
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites"
+    },
+    "response": {
+      "body": {
+        "siteEntry": [
+          {
+            "siteUrl": "sc-domain:example.com",
+            "permissionLevel": "siteOwner"
+          },
+          {
+            "siteUrl": "https://shop.example.org/",
+            "permissionLevel": "siteFullUser"
+          },
+          {
+            "siteUrl": "https://old.example.net/",
+            "permissionLevel": "siteUnverifiedUser"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+      "body": {
+        "startDate": "2026-11-30",
+        "endDate": "2026-12-04",
+        "dimensions": ["date", "device"],
+        "startRow": 0
+      }
+    },
+    "response": {
+      "body": {
+        "rows": [
+          {
+            "keys": ["2026-11-30", "DESKTOP"],
+            "clicks": 120,
+            "impressions": 4310,
+            "ctr": 0.027842227378190254,
+            "position": 8.412
+          },
+          {
+            "keys": ["2026-11-30", "MOBILE"],
+            "clicks": 233,
+            "impressions": 9120,
+            "ctr": 0.025548245614035087,
+            "position": 11.07
+          },
+          {
+            "keys": ["2026-11-30", "TABLET"],
+            "clicks": 4,
+            "impressions": 201,
+            "ctr": 0.01990049751243781,
+            "position": 14.5
+          },
+          {
+            "keys": ["2026-12-01", "DESKTOP"],
+            "clicks": 127,
+            "impressions": 4365,
+            "ctr": 0.0290950744558992,
+            "position": 8.422
+          },
+          {
+            "keys": ["2026-12-01", "MOBILE"],
+            "clicks": 236,
+            "impressions": 9160,
+            "ctr": 0.02576419213973799,
+            "position": 11.09
+          },
+          {
+            "keys": ["2026-12-01", "TABLET"],
+            "clicks": 5,
+            "impressions": 202,
+            "ctr": 0.024752475247524754,
+            "position": 14.5
+          },
+          {
+            "keys": ["2026-12-02", "DESKTOP"],
+            "clicks": 134,
+            "impressions": 4420,
+            "ctr": 0.030316742081447964,
+            "position": 8.432
+          },
+          {
+            "keys": ["2026-12-02", "MOBILE"],
+            "clicks": 239,
+            "impressions": 9200,
+            "ctr": 0.025978260869565218,
+            "position": 11.11
+          },
+          {
+            "keys": ["2026-12-02", "TABLET"],
+            "clicks": 6,
+            "impressions": 203,
+            "ctr": 0.029556650246305417,
+            "position": 14.5
+          },
+          {
+            "keys": ["2026-12-03", "DESKTOP"],
+            "clicks": 141,
+            "impressions": 4475,
+            "ctr": 0.031508379888268156,
+            "position": 8.442
+          },
+          {
+            "keys": ["2026-12-03", "MOBILE"],
+            "clicks": 242,
+            "impressions": 9240,
+            "ctr": 0.02619047619047619,
+            "position": 11.13
+          },
+          {
+            "keys": ["2026-12-03", "TABLET"],
+            "clicks": 7,
+            "impressions": 204,
+            "ctr": 0.03431372549019608,
+            "position": 14.5
+          },
+          {
+            "keys": ["2026-12-04", "DESKTOP"],
+            "clicks": 148,
+            "impressions": 4530,
+            "ctr": 0.032671081677704196,
+            "position": 8.452
+          },
+          {
+            "keys": ["2026-12-04", "MOBILE"],
+            "clicks": 245,
+            "impressions": 9280,
+            "ctr": 0.026400862068965518,
+            "position": 11.15
+          },
+          {
+            "keys": ["2026-12-04", "TABLET"],
+            "clicks": 8,
+            "impressions": 205,
+            "ctr": 0.03902439024390244,
+            "position": 14.5
+          }
+        ],
+        "responseAggregationType": "byProperty"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+      "body": {
+        "startDate": "2026-10-31",
+        "endDate": "2026-11-29",
+        "dimensions": ["date", "device"],
+        "startRow": 0
+      }
+    },
+    "response": {
+      "body": {
+        "rows": [
+          {
+            "keys": ["2026-11-15", "DESKTOP"],
+            "clicks": 98,
+            "impressions": 3990,
+            "ctr": 0.02456140350877193,
+            "position": 8.9
+          },
+          {
+            "keys": ["2026-11-15", "MOBILE"],
+            "clicks": 201,
+            "impressions": 8800,
+            "ctr": 0.022840909090909092,
+            "position": 11.4
+          }
+        ],
+        "responseAggregationType": "byProperty"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+      "body": {
+        "startDate": "2026-11-30",
+        "endDate": "2026-11-30",
+        "dimensions": ["date", "query"],
+        "startRow": 0
+      }
+    },
+    "response": {
+      "body": {
+        "rows": [
+          {
+            "keys": ["2026-11-30", "example widgets"],
+            "clicks": 41,
+            "impressions": 380,
+            "ctr": 0.10789473684210527,
+            "position": 1.6
+          },
+          {
+            "keys": ["2026-11-30", "buy widgets online"],
+            "clicks": 12,
+            "impressions": 950,
+            "ctr": 0.01263157894736842,
+            "position": 6.9
+          }
+        ],
+        "responseAggregationType": "byProperty"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+      "body": {
+        "startDate": "2026-12-01",
+        "endDate": "2026-12-01",
+        "dimensions": ["date", "query"],
+        "startRow": 0
+      }
+    },
+    "response": {
+      "body": {
+        "rows": [
+          {
+            "keys": ["2026-12-01", "example widgets"],
+            "clicks": 44,
+            "impressions": 402,
+            "ctr": 0.10945273631840796,
+            "position": 1.4
+          },
+          {
+            "keys": ["2026-12-01", "example store"],
+            "clicks": 31,
+            "impressions": 96,
+            "ctr": 0.3229166666666667,
+            "position": 1.0416666666666667
+          },
+          {
+            "keys": ["2026-12-01", "buy widgets online"],
+            "clicks": 9,
+            "impressions": 1012,
+            "ctr": 0.008893280632411068,
+            "position": 7.2
+          },
+          {
+            "keys": ["2026-12-01", "blue widget size chart"],
+            "clicks": 3,
+            "impressions": 640,
+            "ctr": 0.0046875,
+            "position": 9.84375
+          },
+          {
+            "keys": ["2026-12-01", "widget repair near me"],
+            "clicks": 1,
+            "impressions": 75,
+            "ctr": 0.013333333333333334,
+            "position": 23.2
+          },
+          {
+            "keys": ["2026-12-01", "how do widgets work"],
+            "clicks": 0,
+            "impressions": 210,
+            "ctr": 0,
+            "position": 18.25
+          },
+          {
+            "keys": ["2026-12-01", "widget gift ideas"],
+            "clicks": 0,
+            "impressions": 33,
+            "ctr": 0,
+            "position": 41
+          }
+        ],
+        "responseAggregationType": "byProperty"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+      "body": {
+        "startDate": "2026-12-02",
+        "endDate": "2026-12-02",
+        "dimensions": ["date", "query"],
+        "startRow": 0
+      }
+    },
+    "response": {
+      "body": {
+        "rows": [
+          {
+            "keys": ["2026-12-02", "example widgets"],
+            "clicks": 39,
+            "impressions": 371,
+            "ctr": 0.10512129380053908,
+            "position": 1.5
+          }
+        ],
+        "responseAggregationType": "byProperty"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+      "body": {
+        "startDate": "2026-11-15",
+        "endDate": "2026-11-15",
+        "dimensions": ["date", "query"],
+        "startRow": 0
+      }
+    },
+    "response": {
+      "body": {
+        "rows": [
+          {
+            "keys": ["2026-11-15", "example widgets"],
+            "clicks": 37,
+            "impressions": 365,
+            "ctr": 0.10136986301369863,
+            "position": 1.7
+          }
+        ],
+        "responseAggregationType": "byProperty"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+      "body": {
+        "dimensions": ["date", "query"]
+      }
+    },
+    "response": {
+      "body": {
+        "responseAggregationType": "byProperty"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query",
+      "body": {
+        "dimensions": ["date", "device"]
+      }
+    },
+    "response": {
+      "body": {
+        "responseAggregationType": "byProperty"
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://openidconnect.googleapis.com/v1/userinfo"
+    },
+    "response": {
+      "body": {
+        "sub": "109876543210987654321",
+        "email": "analyst@example.com",
+        "email_verified": true
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token"
+    },
+    "response": {
+      "body": {
+        "access_token": "fixture-new-access-token",
+        "expires_in": 3599,
+        "scope": "openid https://www.googleapis.com/auth/webmasters.readonly",
+        "token_type": "Bearer"
+      }
+    }
+  }
+]

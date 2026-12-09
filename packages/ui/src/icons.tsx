@@ -1,0 +1,61 @@
+import type { SVGProps } from "react";
+
+// Contour icons: 24 grid, 1.5 stroke, round joins, drawn on Lucide's grid. Paths are from the kit;
+// menu, sun and the chevrons follow the same grid for gaps the kit doesn't cover.
+const PATHS = {
+  overview: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
+  target:
+    "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+  warehouse:
+    "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
+  connect: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
+  report: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5",
+  trend: "M3 20h18M4 16l5-5 4 3 7-8M16 6h4v4",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
+  clients:
+    "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 2.8 3 6",
+  settings: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
+  alert: "M12 3 2.5 20h19zM12 10v4M12 17v.01",
+  check: "M4 12.5 9.5 18 20 6",
+  up: "M7 17 17 7M8 7h9v9",
+  down: "M17 7 7 17M7 8v9h9",
+  sync: "M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4",
+  share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8",
+  filter: "M4 5h16l-6 8v6l-4-2v-4z",
+  code: "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14",
+  moon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  close: "M6 6l12 12M18 6 6 18",
+  chevronsUpDown: "M8 9l4-4 4 4M8 15l4 4 4-4",
+  chevronRight: "M9 6l6 6-6 6",
+  signOut: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
+  name: IconName;
+  size?: number;
+}
+
+/** Decorative by default (aria-hidden); give the control around it an accessible name. */
+export function Icon({ name, size = 18, strokeWidth = 1.5, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

@@ -1,0 +1,203 @@
+---
+title: Write a connector
+description: Build a read-only data source on the connector SDK, with its streams, rate limits, tests and warehouse mapping.
+---
+
+Every data source is a package in `packages/connectors/<id>` built on `@backcast/connectors-sdk`.
+A connector only reads. The runner plans windows, retries, writes to the warehouse and keeps sync
+state, so every connector behaves the same way.
+
+## What a connector declares
+
+```ts
+import { defineConnector, defineStream } from "@backcast/connectors-sdk";
+
+export const connector = defineConnector<Config, Credentials>({
+  id: "meta-ads",
+  name: "Meta Ads",
+  sdkVersion: 1,
+  api: { version: "v21.0", sunsetsOn: "2027-05-01", docsUrl: "https://..." },
+  configSchema, // Zod: non-secret settings (ad account id)
+  credentialsSchema, // Zod: secrets, stored encrypted, never logged
+  rateLimit: { concurrency: 2, sharedBy: "app" }, // per connection; Meta's budget is app-wide
+  check: async (ctx) => ({ ok: true }),
+  streams: [
+    defineStream<Config, Credentials, Row>({
+      name: "ad_performance_daily",
+      grain: "day", // or week, month, snapshot, record (see below)
+      timeZone: "account", // or "utc", or { fixed: "America/Los_Angeles" }
+      restatementWindowDays: 28, // default 60; longer needs evidence in a comment
+      rowSchema, // Zod, with `date`; amounts as decimalString, never floats
+      measures: ["impressions", "clicks", "spend"],
+      key: ["adId"], // unique within a date
+      read: async (ctx, { window }) => ({ rows, cursor: null }),
+    }),
+  ],
+});
+```
+
+## Rules
+
+- All network calls go through `ctx.http`, so tests can replay recordings.
+- Throw `ReauthRequiredError` for expired or revoked credentials, `RateLimitedError` (with
+  Retry-After when given) for 429s, `TransientError` for timeouts and 5xx, `PermanentError` for
+  bad config, and `QuotaExhaustedError` (with `resetsAt` when known) for a quota that won't refill
+  this run, such as GA4's daily property tokens. The runner decides retries from these. An
+  exhausted quota is never retried and isn't counted as a failure: the stream's status becomes
+  `quota_exhausted` with `notBefore` set to the reset.
+- `rateLimit.concurrency` and `requestsPerMinute` are per connection. `rateLimit.sharedBy` says who
+  else draws on the platform's own budget: `connection` (default, nobody), `account` (every
+  connection to the same external account, like a GA4 property) or `app` (every connection
+  through Backcast's platform app, like Meta). When the platform reports usage in headers, pass it
+  to `ctx.reportUsage` as a percent from 0 to 100.
+- Until the worker's dispatcher enforces shared budgets, a connector whose platform blocks the
+  whole app at its limit (Meta) must also throttle itself: throw `RateLimitedError` once reported
+  usage reaches `USAGE_CEILING_PERCENT` (85%). Meta blocks the app for up to an hour at 100%.
+- Return only rows inside the requested window, with no duplicate keys. The runner rejects anything
+  else as a contract violation.
+- Never log credentials. The harness fails a connector whose logs contain a credential value.
+- Pin the platform API version and record its sunset date. CI warns 90 days before it.
+
+## Grains, re-cuts and money
+
+- `grain: "day"` is the default: the platform has already summed each reporting day. Use `week`
+  or `month` only for measures that can't be summed from days, such as Meta's weekly reach; rows
+  are dated on the period's first day (Monday, or the 1st) and windows start on one. A `snapshot`
+  is a value as it stands when read (followers, review totals): one row per day read, never
+  backfilled, `restatementWindowDays: 1`. `record` is one row per event with a timestamp.
+- `timeZone` is the zone each row's `date` is a day in. Use `{ fixed: "..." }` when the platform
+  always reports in one zone whatever the account says (Search Console: `America/Los_Angeles`).
+- When two streams report the same facts at different grains, mark the finer one `cutOf` the
+  other, and list `measures` on both. A re-cut's measures must be a subset of its base's, and it
+  is never summed with it. Mark a stream `capped` when the platform folds its tail into an
+  `(other)` row; it's never used for totals. Re-cuts summed with their base are the worst kind of
+  silent bug (ADR 0002).
+- Amounts and any non-integer measure are exact decimal strings (`decimalString`). The runner
+  rejects any fractional JS number in a row. Convert Google's micros with `microsToDecimal`, which
+  moves the point instead of dividing.
+
+## Orders, returns and quick passes
+
+- A `record` stream names its `timestampColumn`, the ISO instant each record happened. The row's
+  `date` is that instant's day in the stream's `timeZone`; the warehouse recomputes the reporting
+  day in the client's zone from the instant.
+- When records change after the fact (a return on a months-old order), set `restateBy` to the
+  column that groups them, such as `orderId`. Read the records changed in the window (for
+  Shopify: updated since the window's start and created before its end) and return every row of
+  each changed group, whatever day it falls on up to today. The load replaces exactly those groups, so an
+  empty read deletes nothing.
+- If re-reading the whole restatement window every run costs too much quota, set
+  `quickWindowDays` (and `fullWindowEveryHours`, default 24). Runs between full passes read only
+  the quick window. Meta reads 3 days between 28-day passes.
+
+## Expiring tokens
+
+- If the platform's access tokens expire, implement `refresh`: trade the stored credentials for
+  new ones and return all of them, including a rotated refresh token, with `expiresAt`. Throw
+  `ReauthRequiredError` if the platform refuses.
+- Don't call `refresh` yourself. The core calls `freshCredentials` before each run, and with
+  `rejected` after the platform refuses a token early. It holds a lock per connection, refreshes
+  within `refreshMarginSeconds` of expiry (default 300) or when the rejected credentials are still
+  the stored ones, and saves the result before anyone uses it. Without the lock, refreshes race and
+  burn rotating tokens.
+- A refresh result that fails `credentialsSchema` or has a bad expiry is still saved, due at once,
+  because the platform has probably spent the old refresh token. The run fails as a connector bug,
+  not a reconnect.
+
+## Accounts and API versions
+
+- Implement `listAccounts` so a person picks from the accounts the credentials reach (Google Ads
+  under a manager account, GA4 properties, Meta ad accounts, Search Console sites), and
+  `describeAccount` so the connection records the account's IANA time zone and ISO 4217 currency.
+  Use null where the platform has none. The core calls them through `discoverAccounts` and
+  `describeConnectedAccount`, which check the values.
+- `api.version` is the default and newest version the connector is tested against. Where the
+  merchant chooses the version (Shopify), list the older versions still tested in
+  `api.alsoSupported` (and run `describeConnectorContract` once per version, with recordings
+  for each), add an optional `apiVersion` to the config, implement `apiVersionOf`, and
+  build requests with `connectionApiVersion(connector, ctx.config).version`. A connection without
+  a choice follows the default. A sync on a version the connector no longer lists fails before any
+  request, and each connection gets its own sunset warning.
+
+## Tests
+
+Each connector runs the shared contract with recorded, stripped API responses:
+
+```ts
+import {
+  describeConnectorContract,
+  recordedHttp,
+  testContext,
+} from "@backcast/connectors-sdk/testing";
+import recordings from "./__recordings__/insights.json";
+import { connector } from "../src/index.ts";
+
+describeConnectorContract(connector, {
+  today: "2026-12-07",
+  context: () =>
+    testContext({ config, credentials: { token: "test-token" }, http: recordedHttp(recordings) }),
+});
+```
+
+Strip tokens, account ids and client names from recordings before committing them. Fixtures may
+only come from stripped recordings or the demo data generator.
+
+`fakeAdsConnector` in `@backcast/connectors-sdk/testing` is a complete example that passes the
+contract.
+
+## Freshness
+
+Backcast flags a client's data as late or stale per stream, from two facts the runner records: when
+the last successful sync finished, and the newest reporting day it covered. A stream is expected to
+cover yesterday, in its own `timeZone`, minus its `reportingLagDays`.
+
+| Status         | When                                                            |
+| -------------- | --------------------------------------------------------------- |
+| `fresh`        | synced in the last 26 hours and covers the expected day         |
+| `late`         | last success 26 hours ago or more, or a day or two behind       |
+| `stale`        | last success 72 hours ago or more, or three or more days behind |
+| `never_synced` | no successful sync yet                                          |
+
+A client is as fresh as its worst stream, and its reports are complete through the oldest day any
+stream covers. Set `reportingLagDays` honestly: too low and a healthy stream reads as late.
+
+## From raw to the warehouse tables
+
+A connector only lands rows: the sync writes them, as they are, to `raw.records`. Turning them into
+the typed `wh` tables is the warehouse's job, so a connector never imports warehouse code.
+
+Each stream that feeds `wh` gets a mapping in `packages/warehouse/src/mappings/<provider>.ts`,
+declared with `defineWhMapping`:
+
+- `payload`, a Zod schema for the raw row. If the stream's shape drifts from its mapping, the load
+  fails loudly and the old `wh` rows stay, rather than loading wrong numbers.
+- `table`, the `wh` fact table it fills.
+- `map`, which turns one raw row into zero or more `wh` rows. Amounts stay exact decimal strings,
+  and a platform day keeps its source zone (`ctx.sourceTz`).
+
+After a sync, `loadWh` rebuilds that window of the `wh` table from `raw`: it reads, maps, deletes the
+window and inserts, in one transaction. Running it again gives the same rows, and running it after a
+mapping changes replays history from `raw` without calling the platform. Ship the mapping and its
+tests in the same PR as the connector stream.
+
+A mapping may also declare a `dimension`: the names the stream carries (campaign, conversion
+action), upserted into the dimension table by its key in the same transaction as the facts, so a
+rename applies to all history. The latest row in the window wins.
+
+Mappings live in `packages/warehouse/src/mappings/<provider>.ts`, one named mapping per stream, with
+the stream's payload schema exported beside it. Register each in `mappings/index.ts`; the worker
+loads a stream through `windowLoaderFor(provider, stream)`.
+
+Keep amounts and fractional measures exact through the mapping: `microsToDecimal` for micros,
+`multiplyDecimal` for a product such as Search Console's position times impressions. Never go
+through a JS number. `wh` stores them at the column's scale, six decimal places, so that is the
+only rounding.
+
+Streams that restate by group (Shopify's orders) map with `defineWhGroupMapping` instead, into a
+table keyed on `report_date`, and load with `loadWhGroups`: it replaces whole groups on every day
+they touch, with report dates in the client's reporting zone (`ctx.reportTz`). Pass the groups a
+sync just landed; a change of reporting zone reloads every group.
+
+A `wh` table takes one stream per provider, because a load replaces a connection's whole window in
+the table. `checkWhMappings` refuses a second stream mapped into the same table; split the facts
+into their own table, or merge the two streams in the connector, instead.
