@@ -297,7 +297,5 @@ export async function exchangeCode(
     .object({ access_token: z.string().min(1) })
     .safeParse(await postForm(http, `https://${shop}/admin/oauth/access_token`, { ...app_, code }));
   if (!body.success) throw new TokenExchangeError("Shopify sent no access token");
-  // The app it was granted to, so a shop/redact from this app erases this login (and not one a
-  // store's own custom app granted).
-  return { shop, accessToken: body.data.access_token, clientId: app.clientId };
+  return { shop, accessToken: body.data.access_token };
 }

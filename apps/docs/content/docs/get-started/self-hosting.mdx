@@ -133,9 +133,10 @@ its values are set.
   Shopify asks 48 hours later for what the app got from it to be erased. Backcast answers at
   once, then, in every workspace, deletes the app's logins for that store and the connections they
   serve, with all the data loaded from them. A connection made by pasting the store's own custom
-  app token isn't this app's, and stays. If the erasure fails, the server logs
-  `shopify shop/redact failed` with the store; check for it, because Shopify doesn't send the
-  request again.
+  app token isn't this app's, and stays. (A store signed in to before v0.5 has no app recorded:
+  sign in to it again to record it.) Each request is logged when it arrives
+  (`shopify shop/redact received`). If the erasure fails or skips anything, the server logs an
+  error naming the store; check for it, because Shopify doesn't send the request again.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.

@@ -161,10 +161,18 @@ export async function addLogin(
   deps: ConnectDeps,
   setup: ProviderSetup,
   pasted: Record<string, string>,
+  opts: { grantedTo?: string } = {},
 ): Promise<string> {
   // The role first: a refresh may spend the pasted token, so don't make one for nothing.
   await deps.write(async () => undefined);
-  const stored = await usableCredentials(deps, setup, pasted);
+  // `grantedTo`: the client id of the app a sign-in granted the token to, kept with Shopify's
+  // credentials so its shop/redact finds them. Not part of the fingerprint below, so signing in
+  // again still finds the same login, and records the app on one made before it was kept.
+  const stored = await usableCredentials(
+    deps,
+    setup,
+    opts.grantedTo ? { ...pasted, clientId: opts.grantedTo } : pasted,
+  );
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
   const { accounts } = await discoverAccounts(setup.connector, ctx);

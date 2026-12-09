@@ -35,6 +35,8 @@ export async function POST(request: Request): Promise<Response> {
   // then erase. Each workspace runs in its own transaction under RLS, and a run is idempotent.
   // (A job can't carry the shop: job payloads hold only ids and dates, ADR 0008.)
   const shop = req.shop;
+  // Logged before any work, so a run cut short (a deploy, a crash) can still be found and repeated.
+  log.warn("shopify shop/redact received: erasing this store's data", { shop });
   after(async () => {
     const totals = { connections: 0, logins: 0, unreadable: 0 };
     let workspaceIds: string[];
@@ -45,6 +47,7 @@ export async function POST(request: Request): Promise<Response> {
       return;
     }
     // Each workspace on its own: one that fails doesn't stop the rest.
+    let failed = 0;
     for (const workspaceId of workspaceIds) {
       try {
         const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
@@ -54,6 +57,7 @@ export async function POST(request: Request): Promise<Response> {
         totals.logins += done.logins;
         totals.unreadable += done.unreadable;
       } catch (error) {
+        failed += 1;
         // Shopify won't send it again: this needs a person. Running it again is safe.
         log.error("shopify shop/redact failed in a workspace: erase this store's data by hand", {
           shop,
@@ -61,6 +65,15 @@ export async function POST(request: Request): Promise<Response> {
           error,
         });
       }
+    }
+    if (failed > 0 || totals.unreadable > 0) {
+      // Logins whose credentials wouldn't open may hold this store's token: someone must look.
+      log.error("shopify shop/redact incomplete: check this store's logins by hand", {
+        shop,
+        ...totals,
+        failedWorkspaces: failed,
+      });
+      return;
     }
     log.info("shopify shop/redact: store data erased", { shop, ...totals });
   });
