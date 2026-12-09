@@ -220,16 +220,26 @@ jobs:
             echo "BACKCAST_MASTER_KEY=$(openssl rand -base64 32)"
             echo "BACKCAST_AUTH_SECRET=$(openssl rand -hex 32)"
           } > .env
-          docker compose -f compose.yml up -d --no-build --wait --wait-timeout 180
+          # Hosted runners sometimes have something on ports 80 and 443 already, so Caddy is
+          # published on high ports here. The stack itself is unchanged.
+          cat > "$RUNNER_TEMP/ports.yml" <<'YAML'
+          services:
+            caddy:
+              ports: !override
+                - "8080:80"
+                - "8443:443"
+          YAML
+          sudo ss -ltnp '( sport = :80 or sport = :443 )' || true
+          docker compose -f compose.yml -f "$RUNNER_TEMP/ports.yml" up -d --no-build --wait --wait-timeout 180
       - name: Health through Caddy, worker connected
         working-directory: docker
         run: |
-          curl -fsSk https://localhost/api/health
-          docker compose -f compose.yml logs worker | grep -q "job runner started"
+          curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/api/health
+          docker compose -f compose.yml -f "$RUNNER_TEMP/ports.yml" logs worker | grep -q "job runner started"
       - name: Logs on failure
         if: failure()
         working-directory: docker
-        run: docker compose -f compose.yml logs
+        run: docker compose -f compose.yml -f "$RUNNER_TEMP/ports.yml" logs
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
