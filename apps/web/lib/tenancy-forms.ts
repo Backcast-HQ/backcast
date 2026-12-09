@@ -104,16 +104,10 @@ export function parseNewBrand(input: {
   };
 }
 
-/** The brand settings form: its name and kind of business. */
-export function parseBrandSettings(input: {
-  name: string;
-  businessType: string;
-}): Parsed<{ name: string; businessType: BusinessType }, "name" | "businessType"> {
+/** The brand settings form: its name. Its sales and leads sections are added and removed apart. */
+export function parseBrandSettings(input: { name: string }): Parsed<{ name: string }, "name"> {
   const name = Name.safeParse(input.name);
   if (!name.success)
     return { ok: false, field: "name", error: "Enter a name of up to 200 characters." };
-  if (!isBusinessType(input.businessType)) {
-    return { ok: false, field: "businessType", error: TYPE_ERROR };
-  }
-  return { ok: true, data: { name: name.data, businessType: input.businessType } };
+  return { ok: true, data: { name: name.data } };
 }

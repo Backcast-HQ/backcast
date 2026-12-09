@@ -1,3 +1,4 @@
+import { hasLeads, hasSales, withPart } from "../lib/business-types.ts";
 import { describe, expect, it } from "vitest";
 import {
   canAddBrands,
@@ -86,20 +87,12 @@ describe("parseNewBrand", () => {
 });
 
 describe("parseBrandSettings", () => {
-  it("takes a trimmed name and a kind of business", () => {
-    expect(parseBrandSettings({ name: "  BLKDG ", businessType: "both" })).toEqual({
-      ok: true,
-      data: { name: "BLKDG", businessType: "both" },
-    });
+  it("takes a trimmed name", () => {
+    expect(parseBrandSettings({ name: "  BLKDG " })).toEqual({ ok: true, data: { name: "BLKDG" } });
   });
 
-  it("refuses an empty name or an unknown kind", () => {
-    expect(parseBrandSettings({ name: " ", businessType: "both" })).toMatchObject({
-      field: "name",
-    });
-    expect(parseBrandSettings({ name: "BLKDG", businessType: "store" })).toMatchObject({
-      field: "businessType",
-    });
+  it("refuses a blank name", () => {
+    expect(parseBrandSettings({ name: " " })).toMatchObject({ ok: false, field: "name" });
   });
 });
 
@@ -130,5 +123,22 @@ describe("canAddBrands", () => {
     expect(canAddBrands("owner")).toBe(true);
     expect(canAddBrands("admin")).toBe(true);
     expect(canAddBrands("member")).toBe(false);
+  });
+});
+
+describe("withPart", () => {
+  it("adds and removes a brand's sales or leads, keeping at least one", () => {
+    expect(withPart("online_store", "leads", true)).toBe("both");
+    expect(withPart("lead_generation", "sales", true)).toBe("both");
+    expect(withPart("both", "leads", false)).toBe("online_store");
+    expect(withPart("both", "sales", false)).toBe("lead_generation");
+    expect(withPart("online_store", "sales", false)).toBeNull();
+    expect(withPart("lead_generation", "leads", false)).toBeNull();
+  });
+
+  it("knows which halves each type has", () => {
+    expect([hasSales("online_store"), hasLeads("online_store")]).toEqual([true, false]);
+    expect([hasSales("lead_generation"), hasLeads("lead_generation")]).toEqual([false, true]);
+    expect([hasSales("both"), hasLeads("both")]).toEqual([true, true]);
   });
 });

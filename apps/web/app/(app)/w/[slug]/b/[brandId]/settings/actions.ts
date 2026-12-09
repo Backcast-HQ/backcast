@@ -1,7 +1,8 @@
 "use server";
 
-import { setLeadEvents, updateBrand } from "@backcast/db";
+import { getBrand, setLeadEvents, updateBrand } from "@backcast/db";
 import { revalidatePath } from "next/cache";
+import { isBrandPart, withPart } from "../../../../../../../lib/business-types.ts";
 import { parseLeadEvents } from "../../../../../../../lib/lead-events.ts";
 import { canAddBrands, parseBrandSettings } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -19,8 +20,8 @@ const text = (form: FormData, key: string) => {
 };
 
 /**
- * Saves a brand's name and kind of business. Only owners and admins may: the role is checked in
- * the same transaction as the update.
+ * Saves a brand's name. Only owners and admins may: the role is checked in the same transaction as
+ * the update.
  */
 export async function saveBrandSettings(
   slug: string,
@@ -29,7 +30,7 @@ export async function saveBrandSettings(
   form: FormData,
 ): Promise<BrandSettingsState> {
   const ctx = await requireWorkspace(slug);
-  const values = { name: text(form, "name"), businessType: text(form, "businessType") };
+  const values = { name: text(form, "name") };
   const parsed = parseBrandSettings(values);
   if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
   const outcome = await inWorkspace(ctx, async (tx, role) => {
@@ -75,4 +76,27 @@ export async function saveLeadEvents(
   if (outcome === "missing") return { error: "This brand is gone or archived.", values };
   revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
   return { saved: true };
+}
+
+/**
+ * Adds or removes a brand's sales or its leads: the button on each section. A brand keeps at least
+ * one. Removing leads keeps the chosen key events, so adding leads back restores them. Owners and
+ * admins only, checked in the same transaction as the update.
+ */
+export async function changeBrandPart(
+  slug: string,
+  brandId: string,
+  part: string,
+  on: boolean,
+): Promise<void> {
+  if (!isBrandPart(part)) return;
+  const ctx = await requireWorkspace(slug);
+  await inWorkspace(ctx, async (tx, role) => {
+    if (!canAddBrands(role)) return;
+    const brand = await getBrand(tx, brandId);
+    const next = brand ? withPart(brand.businessType, part, on) : null;
+    if (next && next !== brand?.businessType)
+      await updateBrand(tx, brandId, { businessType: next });
+  });
+  revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
 }
