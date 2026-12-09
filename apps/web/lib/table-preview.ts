@@ -18,7 +18,9 @@ export interface ReadOptions {
 const SAMPLES = 3;
 /** How much of a column must read as a type for it to be suggested as one. */
 const MOSTLY = 0.8;
-const DATE_NAME = /^(day|jour|data|week|month)|date|datum|fecha/;
+// On the normalized header: a date word at either end ("enddate", "weekstart"), never inside
+// another word ("candidates", "consolidated").
+const DATE_NAME = /^(date|day|datum|fecha|jour|data|week|month)|(date|datum|fecha)$/;
 
 function cellText(cell: unknown): string {
   if (cell === null || cell === undefined) return "";

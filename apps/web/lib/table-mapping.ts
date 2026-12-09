@@ -55,7 +55,6 @@ export interface MappingProblem {
 export const MAX_TEXT = 20;
 export const MAX_NUMBERS = 50;
 
-/** "A" for the first column, "AA" for the 27th, as the sheet labels them. */
 /**
  * A column's role in a mapping, read as the mapping's own: a header such as `constructor` or
  * `__proto__` is a column like any other, never something an object inherits.
@@ -64,6 +63,7 @@ export function roleOf(mapping: Mapping, header: string): ColumnRole | undefined
   return Object.hasOwn(mapping.roles, header) ? mapping.roles[header] : undefined;
 }
 
+/** "A" for the first column, "AA" for the 27th, as the sheet labels them. */
 export function columnLetter(index: number): string {
   let n = index + 1;
   let out = "";

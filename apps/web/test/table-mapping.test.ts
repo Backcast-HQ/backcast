@@ -187,15 +187,23 @@ describe("dates and odd headers", () => {
   it("skips a second date column rather than adding up its serial numbers", () => {
     const preview = previewTable(
       [
-        ["Date", "End date", "Week start", "Spend"],
-        [46357, 46364, 46356, 10],
-        [46358, 46365, 46356, 20],
+        ["Candidates", "Date", "End date", "Week start", "Spend"],
+        [25000, 46357, 46364, 46356, 10],
+        [26000, 46358, 46365, 46356, 20],
       ],
       US,
     );
+    // Candidates' numbers read as serials too, but its name isn't a date's.
     expect(preview.suggestedDate).toBe("Date");
-    expect(preview.columns.map((c) => c.suggested)).toEqual(["skip", "skip", "skip", "number"]);
+    expect(preview.columns.map((c) => c.suggested)).toEqual([
+      "number",
+      "skip",
+      "skip",
+      "skip",
+      "number",
+    ]);
     expect(suggestedMapping(preview).roles).toEqual({
+      Candidates: "number",
       "End date": "skip",
       "Week start": "skip",
       Spend: "number",
