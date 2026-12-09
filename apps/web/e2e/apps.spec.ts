@@ -32,14 +32,17 @@ test("the workspace's menu links to its apps", async ({ page }, info) => {
   await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
   // Each platform's card carries its logo beside the heading, which keeps its name.
+  const card = (name: string) =>
+    page.locator("section", { has: page.getByRole("heading", { name, exact: true }) });
   for (const [kind, name] of [
     ["shopify", "Shopify"],
     ["meta", "Meta"],
-    ["google-ads", "Google Ads"],
   ] as const) {
-    const card = page.locator("section", { has: page.getByRole("heading", { name, exact: true }) });
-    await expect(card.locator(`[data-platform-logo="${kind}"] svg`)).toBeVisible();
+    await expect(card(name).locator(`[data-platform-logo="${kind}"] svg`)).toBeVisible();
   }
+  // Google clients get a neutral G, not Google's logo.
+  await expect(card("Google").locator("[data-platform-logo]")).toHaveCount(0);
+  await expect(card("Google").locator('span[aria-hidden="true"]').first()).toHaveText("G");
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
