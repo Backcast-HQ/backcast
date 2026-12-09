@@ -39,8 +39,7 @@ for (const theme of ["light", "dark"] as const) {
     await expectAccessible(page);
     await screenshot(page, info, `connect-platforms-${theme}`);
     await page.goto(`${CONNECTIONS}/new?provider=google-ads`);
-    // The paste form's field (a sign-in token picker may sit above it).
-    await expect(page.getByRole("textbox", { name: "Developer token" })).toBeVisible();
+    await expect(page.getByLabel("Refresh token")).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `connect-form-${theme}`);
   });

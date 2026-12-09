@@ -74,7 +74,7 @@ export default async function NewConnectionPage({
             />
           ) : family ? (
             <p className="border-b border-sunken pb-4 text-sm text-text-2">
-              {signInMissing(setup.id, setup.name, offered)}{" "}
+              {signInMissing(setup.id, setup.name)}{" "}
               <Link href={apps} className="text-action underline underline-offset-2">
                 Apps
               </Link>
@@ -112,17 +112,8 @@ export default async function NewConnectionPage({
 }
 
 /** What to add in Apps before people can sign in to this platform instead of pasting. */
-function signInMissing(provider: string, name: string, offered: SignInOptions | undefined): string {
-  const family = OAUTH_PROVIDERS[provider]?.family;
-  if (family !== "google")
-    return `To sign in with ${name} instead of pasting, add your ${name} app in`;
-  const noClient = (offered?.apps.length ?? 0) === 0;
-  const noToken = provider === "google-ads" && (offered?.tokens?.length ?? 0) === 0;
-  const missing =
-    noClient && noToken
-      ? "a Google client and a Google Ads developer token"
-      : noClient
-        ? "a Google client"
-        : "a Google Ads developer token";
-  return `To sign in with Google instead of pasting, add ${missing} in`;
+function signInMissing(provider: string, name: string): string {
+  return OAUTH_PROVIDERS[provider]?.family === "google"
+    ? "To sign in with Google instead of pasting, add a Google client in"
+    : `To sign in with ${name} instead of pasting, add your ${name} app in`;
 }

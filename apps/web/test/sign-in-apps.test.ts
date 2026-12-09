@@ -64,40 +64,30 @@ describe("sign-in choices", () => {
     expect(await signInChoices(tx, "klaviyo", GOOGLE)).toEqual({ apps: [] });
   });
 
-  it("offer the workspace's Google clients, then the server's, and for Google Ads every token", async () => {
-    expect(await signInChoices(tx, "ga4", GOOGLE)).toEqual({
+  it("offer the workspace's Google clients, then the server's, for every Google product", async () => {
+    const clients = {
       apps: [
         { appId: GCLIENT_1, label: "Agency client" },
         { appId: GCLIENT_2, label: "Second client" },
         { appId: null, label: SERVER_GOOGLE_CLIENT },
       ],
-    });
-    const ads = await signInChoices(tx, "google-ads", {});
-    expect(ads).toEqual({
-      apps: [
-        { appId: GCLIENT_1, label: "Agency client" },
-        { appId: GCLIENT_2, label: "Second client" },
-      ],
-      tokens: [
-        { appId: TOKEN_1, label: "Manager one" },
-        { appId: TOKEN_2, label: "Manager two" },
-      ],
-    });
-    expect(canSignIn(ads)).toBe(true);
+    };
+    expect(await signInChoices(tx, "ga4", GOOGLE)).toEqual(clients);
+    expect(await signInChoices(tx, "google-ads", GOOGLE)).toEqual(clients);
+    // Old developer tokens are never offered: Google ignores them now.
+    expect(JSON.stringify(await signInChoices(tx, "google-ads", {}))).not.toContain("Manager");
   });
 
-  it("can't sign in without a client, or to Google Ads without a token", async () => {
+  it("can't sign in without a client", async () => {
     apps.splice(0, apps.length, ...apps.filter((a) => a.kind !== "google"));
     expect(canSignIn(await signInChoices(tx, "ga4", {}))).toBe(false);
-    expect(canSignIn(await signInChoices(tx, "ga4", GOOGLE))).toBe(true);
-    apps.splice(0, apps.length, ...apps.filter((a) => a.kind !== "google-ads"));
-    expect(canSignIn(await signInChoices(tx, "google-ads", GOOGLE))).toBe(false);
+    expect(canSignIn(await signInChoices(tx, "google-ads", GOOGLE))).toBe(true);
   });
 });
 
 describe("opening an app to sign in with", () => {
   it("gives a workspace app's own credentials", async () => {
-    expect(await signInApp(tx, vault, "shopify", SHOP_B, undefined, GOOGLE)).toMatchObject({
+    expect(await signInApp(tx, vault, "shopify", SHOP_B, GOOGLE)).toMatchObject({
       family: "shopify",
       appId: SHOP_B,
       clientId: "shop-b",
@@ -105,37 +95,30 @@ describe("opening an app to sign in with", () => {
     });
   });
 
-  it("pairs any Google client with any developer token", async () => {
-    expect(await signInApp(tx, vault, "google-ads", GCLIENT_2, TOKEN_1, {})).toMatchObject({
+  it("signs in to any Google product through any of the workspace's clients", async () => {
+    expect(await signInApp(tx, vault, "google-ads", GCLIENT_2, {})).toMatchObject({
       family: "google",
       appId: GCLIENT_2,
       clientId: "gclient-2.example",
       clientSecret: "Second client-secret-not-real",
-      tokenId: TOKEN_1,
-      developerToken: "Manager one-secret-not-real",
     });
-    expect(await signInApp(tx, vault, "google-ads", undefined, TOKEN_2, GOOGLE)).toMatchObject({
-      appId: null,
-      clientId: GOOGLE.BACKCAST_GOOGLE_CLIENT_ID,
-      developerToken: "Manager two-secret-not-real",
-    });
-    expect(await signInApp(tx, vault, "gsc", GCLIENT_1, undefined, {})).toMatchObject({
+    expect(await signInApp(tx, vault, "gsc", GCLIENT_1, {})).toMatchObject({
       appId: GCLIENT_1,
       clientId: "gclient-1.example",
+    });
+    expect(await signInApp(tx, vault, "google-ads", undefined, GOOGLE)).toMatchObject({
+      appId: null,
+      clientId: GOOGLE.BACKCAST_GOOGLE_CLIENT_ID,
     });
   });
 
   it("refuses an app of another kind, a missing one, or none where one is needed", async () => {
-    expect(await signInApp(tx, vault, "meta-ads", SHOP_A, undefined, GOOGLE)).toBeNull();
-    expect(await signInApp(tx, vault, "shopify", undefined, undefined, GOOGLE)).toBeNull();
-    // Google Ads needs a token, and a token in the token's place.
-    expect(await signInApp(tx, vault, "google-ads", GCLIENT_1, undefined, GOOGLE)).toBeNull();
-    expect(await signInApp(tx, vault, "google-ads", GCLIENT_1, META, GOOGLE)).toBeNull();
-    expect(await signInApp(tx, vault, "google-ads", TOKEN_1, TOKEN_2, GOOGLE)).toBeNull();
-    // A token only goes with Google Ads.
-    expect(await signInApp(tx, vault, "ga4", GCLIENT_1, TOKEN_1, GOOGLE)).toBeNull();
+    expect(await signInApp(tx, vault, "meta-ads", SHOP_A, GOOGLE)).toBeNull();
+    expect(await signInApp(tx, vault, "shopify", undefined, GOOGLE)).toBeNull();
+    // A developer token isn't a Google client.
+    expect(await signInApp(tx, vault, "google-ads", TOKEN_1, GOOGLE)).toBeNull();
     // No server client set: nothing without a workspace client.
-    expect(await signInApp(tx, vault, "ga4", undefined, undefined, {})).toBeNull();
-    expect(await signInApp(tx, vault, "klaviyo", undefined, undefined, GOOGLE)).toBeNull();
+    expect(await signInApp(tx, vault, "ga4", undefined, {})).toBeNull();
+    expect(await signInApp(tx, vault, "klaviyo", undefined, GOOGLE)).toBeNull();
   });
 });

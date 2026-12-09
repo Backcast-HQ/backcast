@@ -106,30 +106,21 @@ export const APPS_PAGE = "/w/demo/settings/apps";
 
 /**
  * Adds a platform app through the Apps page, as an owner or admin, and returns its card. `noun` is
- * what the page calls it: "Shopify app", "Meta app" or "developer token".
+ * what the page calls it: "Google client", "Shopify app" or "Meta app".
  */
 export async function addPlatformApp(
   page: Page,
-  noun: "Google client" | "Shopify app" | "Meta app" | "developer token",
-  app: { label: string; clientId?: string; secret: string },
+  noun: "Google client" | "Shopify app" | "Meta app",
+  app: { label: string; clientId: string; secret: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
   // The form opens in a dialog from its platform's card.
   await page.getByRole("button", { name: `Add a ${noun}` }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: `Add a ${noun}` });
   await form.getByLabel("Name").fill(app.label);
-  if (app.clientId !== undefined) {
-    await form.getByLabel(noun === "Meta app" ? "App ID" : "Client ID").fill(app.clientId);
-  }
+  await form.getByLabel(noun === "Meta app" ? "App ID" : "Client ID").fill(app.clientId);
   await form
-    .getByLabel(
-      noun === "Meta app"
-        ? "App secret"
-        : noun === "developer token"
-          ? "Developer token"
-          : "Client secret",
-      { exact: true },
-    )
+    .getByLabel(noun === "Meta app" ? "App secret" : "Client secret", { exact: true })
     .fill(app.secret);
   await form.getByRole("button", { name: `Add ${noun}` }).click();
   // Added: the dialog closes and says so.

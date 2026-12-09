@@ -215,13 +215,12 @@ server without `BACKCAST_MASTER_KEY` says so then.
 
 When there's an app to sign in through (`lib/sign-in-apps.ts`: one of the workspace's apps from
 **Apps**, a Google client, Meta app or Shopify app, or for Google the server's own client,
-`BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`, offered last; Google Ads also needs one of the
-workspace's developer tokens), the form offers **Sign in with** that platform first
-(`lib/oauth.ts`), with a **Google client** or **App** picker when there's more than one, and for
-Google Ads a separate **Developer token** picker: any client with any token.
-`GET /api/connect/start/<provider>?app=<id>&token=<id>` checks the role and that the app and token
-are this workspace's, signs a `state` (HMAC under a
-key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace, brand, app and token with a ten
+`BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`, offered last), the form offers **Sign in with** that
+platform first (`lib/oauth.ts`), with a **Google client** or **App** picker when there's more than
+one. Google Ads needs no developer token: Google retired them on 2026-09-09, and access belongs to
+the client's Cloud project; older developer-token rows stay in `platform_apps` but aren't offered.
+`GET /api/connect/start/<provider>?app=<id>` checks the role and that the app is this workspace's, signs a `state` (HMAC under a
+key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace, brand and app with a ten
 minute expiry and a nonce, sets the nonce in an HttpOnly cookie scoped to the callbacks, and sends
 the person to the platform with the narrowest scopes it offers (read-only, except Google Ads'
 `adwords`, as Ads has no read-only scope). `GET /api/connect/callback/<google|meta|shopify>`
@@ -237,7 +236,7 @@ needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
 ## Apps
 
 `/w/<slug>/settings/apps`, under "Apps" in the workspace's menu, lists the workspace's own platform
-apps as one card per platform (Google clients, Google Ads developer tokens, Meta apps, Shopify apps; two columns
+apps as one card per platform (Google clients, Meta apps, Shopify apps; two columns
 from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
 admins add, edit and remove them in modal dialogs; members see the list. Editing renames an app or
 replaces its secret (blank keeps it); the client ID can't change. The

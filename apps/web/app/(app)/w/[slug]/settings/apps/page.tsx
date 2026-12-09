@@ -105,12 +105,6 @@ function PlatformCard({
             This server&apos;s own Google client is offered too, after these.
           </p>
         ) : null}
-        {kind === "google-ads" ? (
-          <p className="text-xs text-muted">
-            Connecting Google Ads takes a Google client and a developer token: any client with any
-            token.
-          </p>
-        ) : null}
         {apps.length ? (
           <ul
             aria-label={`${copy.title} ${copy.noun}s`}
@@ -147,15 +141,12 @@ function PlatformCard({
           <p className="text-sm text-text-2">{copy.help}</p>
         )}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          {kind !== "google-ads" ? (
-            // The redirect URL each app must allow: Google's clients share one.
-            <p className="min-w-0 text-xs text-muted">
-              Redirect URL to allow:{" "}
-              <code className="font-mono break-all">{redirectUri(kind)}</code>
-            </p>
-          ) : (
-            <span />
-          )}
+          <p className="min-w-0 text-xs text-muted">
+            Redirect URL to allow:{" "}
+            <code className="font-mono break-all">
+              {redirectUri(kind === "google-ads" ? "google" : kind)}
+            </code>
+          </p>
           {editable ? <AddAppButton slug={slug} kind={kind} /> : null}
         </div>
       </section>

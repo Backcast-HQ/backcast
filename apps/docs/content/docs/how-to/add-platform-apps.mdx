@@ -47,15 +47,17 @@ People who sign in grant `ads_read` only.
 ## Google clients
 
 A Google client lets people sign in to Google to connect Google Ads, Google Analytics (GA4) and
-Search Console. Add as many as you need: any client works with any brand, and with any developer
-token.
+Search Console. Add as many as you need: any client works with any brand.
 
 1. In Google Cloud console, open **APIs & Services → Credentials** and create an **OAuth client ID**
    of type **Web application**.
 2. Add the redirect URL the Apps page shows, `https://<your domain>/api/connect/callback/google`.
 3. Enable the APIs for what you'll connect: Google Ads API, Google Analytics Data and Admin APIs,
    Search Console API.
-4. Under **Google**, select **Add a Google client**, name it, and paste its **Client ID** and
+4. For Google Ads, apply for API access on the project's **Google Ads API** page in Cloud console.
+   Since September 9, 2026, access belongs to the Cloud project, not a developer token: Google
+   ignores developer tokens, so Backcast no longer asks for one.
+5. Under **Google**, select **Add a Google client**, name it, and paste its **Client ID** and
    **Client secret**.
 
 When there's more than one, **Add a connection** asks which client to sign in through. If whoever
@@ -63,15 +65,5 @@ runs Backcast set a Google client for the server (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)), it's offered too,
 after the workspace's own.
 
-## Google Ads developer tokens
-
-Google Ads also needs a developer token, which belongs to a Google Ads manager account.
-
-1. In the manager account, open **API Center** and copy the developer token.
-2. Under **Google Ads**, select **Add a developer token**, name it after the manager account, and
-   paste the token.
-
-Add one for each manager account your team works through. An agency whose brands aren't all under
-one manager account adds a token for each, and signs in with as many Google logins as it needs:
-each login reaches the brands its Google account can see. Connecting Google Ads asks for a Google
-client and a developer token: any client with any token.
+An agency whose brands aren't all under one Google Ads manager account signs in with as many Google
+logins as it needs: each login reaches the accounts its Google account can see.

@@ -25,8 +25,7 @@ export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
 /**
  * Sign in with the platform, through one of the workspace's apps (or the server's Google client).
  * A plain GET form to the start route, so it works without JavaScript; Shopify asks which shop
- * first. With more than one app the person picks which to sign in through, and for Google Ads
- * which developer token, any client with any token.
+ * first. With more than one app the person picks which to sign in through.
  */
 export function OAuthSignIn({
   provider,
@@ -68,15 +67,6 @@ export function OAuthSignIn({
         }
         choices={choices.apps}
       />
-      {choices.tokens ? (
-        <Picker
-          id="oauth-token"
-          name="token"
-          label="Developer token"
-          help="The manager account's developer token to make requests under."
-          choices={choices.tokens}
-        />
-      ) : null}
       {family === "shopify" ? (
         <Field id="oauth-shop" label="Shop domain" help="Such as example.myshopify.com">
           <Input

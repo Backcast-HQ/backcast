@@ -54,8 +54,8 @@ const SETUPS: readonly ProviderSetup[] = [
     name: "Google Ads",
     connector: as(googleAds),
     pasteHelp:
-      "Use an OAuth client from your Google Cloud project, a refresh token granted to it with the adwords scope, and your Google Ads API developer token.",
-    fields: [...googleFields, { name: "developerToken", label: "Developer token", secret: true }],
+      "Use an OAuth client from a Google Cloud project with Google Ads API access, and a refresh token granted to it with the adwords scope.",
+    fields: googleFields,
     refreshFirst: true,
     configFor: (a) => ({
       customerId: a.id,
