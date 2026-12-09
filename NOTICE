@@ -1,0 +1,18 @@
+Backcast
+Copyright the Backcast contributors. Licensed under AGPL-3.0-only (see LICENSE).
+
+Third-party material
+--------------------
+
+Platform marks (apps/web/lib/platform-marks.ts)
+
+  The Shopify, Google Ads, Meta, Google Analytics, Google Search Console and Google Sheets marks
+  are SVG paths from Simple Icons 16.40.0 (https://simpleicons.org,
+  https://github.com/simple-icons/simple-icons), released under CC0-1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+  CC0 covers the Simple Icons drawings only. Each mark is a trademark of its owner: Shopify is a
+  trademark of Shopify Inc.; Meta is a trademark of Meta Platforms, Inc.; Google Ads, Google
+  Analytics, Google Search Console and Google Sheets are trademarks of Google LLC. Backcast shows
+  them only to identify the platform a connection comes from. It is not affiliated with, endorsed
+  or sponsored by any of them.

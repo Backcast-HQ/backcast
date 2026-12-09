@@ -7,6 +7,7 @@ import { PageHeader } from "../../../../../../../../components/app-shell.tsx";
 import { CredentialsForm } from "../../../../../../../../components/credentials-form.tsx";
 import { LinkList, LinkListItem } from "../../../../../../../../components/list.tsx";
 import { OAuthSignIn } from "../../../../../../../../components/oauth-sign-in.tsx";
+import { PlatformLogo } from "../../../../../../../../components/platform-logo.tsx";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { PROVIDERS, providerSetup } from "../../../../../../../../lib/connectors.ts";
 import { OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
@@ -59,7 +60,16 @@ export default async function NewConnectionPage({
             {brand.name}: connections
           </Link>
         }
-        title={setup ? `Connect ${setup.name}` : "Add a connection"}
+        title={
+          setup ? (
+            <span className="flex items-center gap-3">
+              <PlatformLogo platform={setup.id} name={setup.name} size={36} />
+              <span className="min-w-0">Connect {setup.name}</span>
+            </span>
+          ) : (
+            "Add a connection"
+          )
+        }
       />
       {setup ? (
         <Card className="flex max-w-xl flex-col gap-4">
@@ -100,6 +110,7 @@ export default async function NewConnectionPage({
               key={p.id}
               href={`${base}/new?provider=${p.id}`}
               name={p.name}
+              tile={<PlatformLogo platform={p.id} name={p.name} />}
               detail={
                 canSignIn(choices[p.id]) ? "Sign in or paste credentials" : "Paste credentials"
               }

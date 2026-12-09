@@ -7,7 +7,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../../../components/connection-switch.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
-import { InitialsTile } from "../../../../../../../components/list.tsx";
+import { PlatformLogo } from "../../../../../../../components/platform-logo.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
 import { SyncNow } from "../../../../../../../components/sync-now.tsx";
 import {
@@ -81,7 +81,7 @@ export default async function ConnectionsPage({
               <li key={c.id}>
                 <Card className="flex flex-col gap-4">
                   <div className="flex items-start gap-3">
-                    <InitialsTile name={providerName(c.provider)} size={36} />
+                    <PlatformLogo platform={c.provider} name={providerName(c.provider)} size={36} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <h2 id={`${id}-name`} className="text-base font-semibold break-words">
                         {c.name}

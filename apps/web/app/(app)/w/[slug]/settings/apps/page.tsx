@@ -2,6 +2,7 @@ import { listPlatformApps, type PlatformApp, type PlatformAppKind } from "@backc
 import { Badge, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
+import { PlatformLogo } from "../../../../../../components/platform-logo.tsx";
 import {
   AddAppButton,
   AppsAnnouncer,
@@ -91,15 +92,18 @@ function PlatformCard({
     <Card className="flex flex-col gap-4">
       <section aria-labelledby={heading} className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h2
-              id={heading}
-              tabIndex={-1}
-              className="font-display text-lg font-bold focus:outline-none"
-            >
-              {copy.title}
-            </h2>
-            <p className="text-sm text-text-2">{copy.description}</p>
+          <div className="flex min-w-0 items-start gap-3">
+            <PlatformLogo platform={kind} name={copy.title} size={36} />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <h2
+                id={heading}
+                tabIndex={-1}
+                className="font-display text-lg font-bold focus:outline-none"
+              >
+                {copy.title}
+              </h2>
+              <p className="text-sm text-text-2">{copy.description}</p>
+            </div>
           </div>
           <Badge tone={apps.length ? "success" : "neutral"} className="whitespace-nowrap">
             {apps.length ? `${apps.length} added` : "None yet"}
