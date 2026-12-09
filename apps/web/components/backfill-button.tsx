@@ -25,9 +25,13 @@ interface Target {
  */
 export function BackfillButton(target: Target) {
   const toast = useToast();
+  const [sending, setSending] = useState(false);
   return (
     <Modal
       title="Load days again"
+      // Closing while it's being queued would lose the answer: whether it was queued at all.
+      locked={sending}
+      onClosed={() => setSending(false)}
       trigger={(open) => (
         <Button
           variant="secondary"
@@ -49,6 +53,7 @@ export function BackfillButton(target: Target) {
             close();
           }}
           onCancel={close}
+          onSending={setSending}
         />
       )}
     </Modal>
@@ -63,7 +68,12 @@ function BackfillForm({
   today,
   onQueued,
   onCancel,
-}: Target & { onQueued: (message: string) => void; onCancel: () => void }) {
+  onSending,
+}: Target & {
+  onQueued: (message: string) => void;
+  onCancel: () => void;
+  onSending: (sending: boolean) => void;
+}) {
   const [state, action, pending] = useActionState<BackfillState, FormData>(backfillAction, {});
   const bounds = backfillBounds(today);
   const first = presetRange(BACKFILL_PRESETS[0].days, today);
@@ -71,8 +81,12 @@ function BackfillForm({
   const [to, setTo] = useState(first.to);
   const prefix = useId();
   useEffect(() => {
+    onSending(pending);
+  }, [pending]);
+  // Once per answer: the dialog closes on it.
+  useEffect(() => {
     if (state.queued && state.message) onQueued(state.message);
-  }, [state, onQueued]);
+  }, [state]);
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
