@@ -211,6 +211,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@backcast/connector-csv':
+        specifier: workspace:*
+        version: link:../../packages/connectors/csv
       '@backcast/connector-ga4':
         specifier: workspace:*
         version: link:../../packages/connectors/ga4

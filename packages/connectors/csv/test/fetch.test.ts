@@ -1,8 +1,8 @@
-import { PermanentError } from "@backcast/connectors-sdk";
+import { AccessDeniedError, PermanentError } from "@backcast/connectors-sdk";
 import { testContext } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { guardedGet, readText } from "../src/fetch.ts";
-import { connector, parseDate, refuseUrl, tableColumns } from "../src/index.ts";
+import { connector, parseDate, previewCsv, refuseUrl, tableColumns } from "../src/index.ts";
 import { z } from "zod";
 
 describe("refuseUrl", () => {
@@ -140,4 +140,59 @@ describe("review fixes", () => {
       expect(parseDate(cell, "mdy")).toBeNull();
     },
   );
+});
+
+describe("previewCsv", () => {
+  const file = "https://files.example.com/reports/Daily%20spend.csv";
+  const at = (body: string, status = 200) => {
+    const seen: (string | null)[] = [];
+    const http = async (req: Request) => {
+      seen.push(req.headers.get("authorization"));
+      return new Response(body, { status });
+    };
+    return { http, seen, signal: new AbortController().signal };
+  };
+
+  it("reads the header and the rows asked for, named after the file", async () => {
+    const body = ["Date,Spend", ...Array.from({ length: 9 }, (_, i) => `2026-12-0${i + 1},${i}`)];
+    const ctx = at(body.join("\n"));
+    const preview = await previewCsv(
+      { ...ctx, credentials: { authorization: "Bearer fixture" } },
+      file,
+      { rows: 3 },
+    );
+    expect(preview).toEqual({
+      name: "Daily spend.csv",
+      values: [
+        ["Date", "Spend"],
+        ["2026-12-01", "0"],
+        ["2026-12-02", "1"],
+        ["2026-12-03", "2"],
+      ],
+      defaults: { dateOrder: "mdy", decimalSeparator: "." },
+    });
+    expect(ctx.seen).toEqual(["Bearer fixture"]);
+  });
+
+  it("reads a semicolon file as European", async () => {
+    const ctx = at('"Datum";"Kosten"\n01.12.2026;"1.234,56"\n');
+    const preview = await previewCsv({ ...ctx, credentials: {} }, file);
+    expect(preview.defaults).toEqual({ dateOrder: "dmy", decimalSeparator: "," });
+    expect(preview.values[1]).toEqual(["01.12.2026", "1.234,56"]);
+  });
+
+  it("refuses an internal address before fetching it", async () => {
+    const ctx = at("Date,Spend\n");
+    await expect(
+      previewCsv({ ...ctx, credentials: {} }, "https://169.254.169.254/x.csv"),
+    ).rejects.toThrow("the CSV URL names an address that isn't public");
+    expect(ctx.seen).toEqual([]);
+  });
+
+  it("says a refused file is refused", async () => {
+    const ctx = at("no", 403);
+    await expect(previewCsv({ ...ctx, credentials: {} }, file)).rejects.toBeInstanceOf(
+      AccessDeniedError,
+    );
+  });
 });

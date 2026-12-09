@@ -26,6 +26,7 @@ describe("provider setups", () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.sort()).toEqual([
+      "csv",
       "ga4",
       "google-ads",
       "gsc",
@@ -64,6 +65,7 @@ describe("provider setups", () => {
 
   it("are listed alphabetically by name", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
+      "CSV file",
       "Google Ads",
       "Google Analytics 4",
       "Google Search Console",

@@ -1,5 +1,6 @@
 // The platforms a person can connect from the app, and what each one asks for. The fields match
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
+import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
@@ -143,6 +144,26 @@ const SETUPS: readonly ProviderSetup[] = [
     emptyHelp: "A sheet is connected by pasting its link, not picked from a list.",
   },
   {
+    id: "csv",
+    name: "CSV file",
+    connector: as(csv),
+    pasteHelp:
+      "A CSV file at an https link, such as a report your tools export on a schedule. Leave the header blank for a public file. Then paste the file's link and choose what each column holds.",
+    fields: [
+      {
+        name: "authorization",
+        label: "Authorization header",
+        secret: true,
+        optional: true,
+        help: "For a file behind a login: the whole value, such as Bearer followed by a token. Sent only to the file's own host. Never put a token in the link: everyone who sees the connection sees its link.",
+      },
+    ],
+    source: "table",
+    // A file is named by its link, not picked from a list.
+    configFor: () => ({}),
+    emptyHelp: "A file is connected by pasting its link, not picked from a list.",
+  },
+  {
     id: "klaviyo",
     name: "Klaviyo",
     connector: as(klaviyo),
@@ -171,4 +192,4 @@ export const WORKER_PROVIDERS: ReadonlySet<string> = new Set(PROVIDERS.map((p) =
  * Platforms whose data is custom (ADR 0015): each number column is a `custom.` metric the query
  * API reads, which dashboards can't pick yet.
  */
-export const CUSTOM_DATA_PROVIDERS: ReadonlySet<string> = new Set(["sheets"]);
+export const CUSTOM_DATA_PROVIDERS: ReadonlySet<string> = new Set(["csv", "sheets"]);

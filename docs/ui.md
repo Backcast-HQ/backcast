@@ -345,6 +345,15 @@ number column loads into `wh.custom_daily` as a `custom.` metric (ADR 0015), and
 card (`CUSTOM_DATA_PROVIDERS`) says so, and that dashboards can't show them yet. Screens: `sheet-link-*`,
 `sheet-mapping-*`.
 
+**CSV file** (`source: "table"` too) pastes an optional Authorization header, fingerprinted as
+the login, so every public file shares one login. The same wizard asks for a file link instead:
+`readCsv` (`lib/csv-source.ts`) refuses a link `refuseUrl` refuses, reads the file through
+`previewCsv` in the CSV connector, and reads a semicolon file as day-first with decimal commas,
+which `connectCsv` saves in the config with the columns. A 401 there is a ConnectError, not a
+login marked for sign-in, since one file refusing a header says nothing about the others. The
+connection is the URL (hashed past 200 characters), named after the file. The wizard's words come
+from the provider; the actions branch on it through `SourceRead` (`lib/table-mapping.ts`).
+
 The sheet spec runs the wizard end to end against a stand-in for Google's token, userinfo and
 Sheets endpoints (`lib/e2e-google.ts`), on only with `BACKCAST_E2E_FAKE_GOOGLE=on` outside
 production (the Playwright config sets it on the `next dev` it starts). Each project links its own

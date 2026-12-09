@@ -7,7 +7,6 @@ import {
   readSheetAction,
   type SheetFormState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
-import type { SheetRead } from "../lib/sheet-source.ts";
 import {
   checkMapping,
   columnLetter,
@@ -16,6 +15,7 @@ import {
   type ColumnRole,
   type Mapping,
   type PreviewColumn,
+  type SourceRead,
 } from "../lib/table-mapping.ts";
 
 const SELECT =
@@ -28,6 +28,31 @@ interface Target {
   loginId: string;
 }
 
+/** What the wizard calls the thing it connects: a spreadsheet's tab, or a file at a link. */
+interface Words {
+  /** "sheet" or "file", in "Connect sheet" and "the sheet's columns". */
+  noun: string;
+  linkLabel: string;
+  linkHelp: string;
+  placeholder: string;
+}
+
+const SHEET: Words = {
+  noun: "sheet",
+  linkLabel: "Sheet link",
+  linkHelp:
+    "Copy it from the sheet's address bar. Row 1 must name the columns, and one column must hold dates.",
+  placeholder: "https://docs.google.com/spreadsheets/d/…",
+};
+
+const FILE: Words = {
+  noun: "file",
+  linkLabel: "File link",
+  linkHelp:
+    "An https link to the CSV file. Its first line must name the columns, and one column must hold dates.",
+  placeholder: "https://…/report.csv",
+};
+
 function Hidden({ values }: { values: Record<string, string> }) {
   return Object.entries(values).map(([name, value]) => (
     <input key={name} type="hidden" name={name} value={value} />
@@ -35,27 +60,28 @@ function Hidden({ values }: { values: Record<string, string> }) {
 }
 
 /**
- * Connecting a Google Sheets tab, in two steps on one page: paste the link and read the tab's
- * columns, then say what each holds. Both are server-action forms, so they work without
+ * Connecting a Google Sheets tab or a CSV file, in two steps on one page: paste the link and read
+ * the columns, then say what each holds. Both are server-action forms, so they work without
  * JavaScript; with it, the mapping is checked as it changes.
  */
 export function SheetWizard(target: Target) {
   const [state, action, pending] = useActionState<SheetFormState, FormData>(readSheetAction, {});
   const read = state.read;
+  const words = target.provider === "csv" ? FILE : SHEET;
   return (
     <div className="flex flex-col gap-6">
-      <form action={action} className="flex flex-col gap-4" aria-label="Sheet">
-        <Hidden values={{ ...target, ...(read ? { readId: read.spreadsheetId } : {}) }} />
+      <form
+        action={action}
+        className="flex flex-col gap-4"
+        aria-label={words.noun === "file" ? "File" : "Sheet"}
+      >
+        <Hidden values={{ ...target, ...(read ? { readId: read.id } : {}) }} />
         {state.error ? (
           <Alert tone="danger" role="alert" id="sheet-error">
             {state.error}
           </Alert>
         ) : null}
-        <Field
-          id="sheet-link"
-          label="Sheet link"
-          help="Copy it from the sheet's address bar. Row 1 must name the columns, and one column must hold dates."
-        >
+        <Field id="sheet-link" label={words.linkLabel} help={words.linkHelp}>
           <Input
             id="sheet-link"
             name="link"
@@ -64,7 +90,7 @@ export function SheetWizard(target: Target) {
             inputMode="url"
             autoComplete="off"
             spellCheck={false}
-            placeholder="https://docs.google.com/spreadsheets/d/…"
+            placeholder={words.placeholder}
             defaultValue={state.link}
             aria-describedby="sheet-link-help"
           />
@@ -74,7 +100,7 @@ export function SheetWizard(target: Target) {
             <select
               id="sheet-tab"
               name="tab"
-              defaultValue={read.tab}
+              defaultValue={read.tab ?? undefined}
               className={SELECT}
               aria-describedby="sheet-tab-help"
             >
@@ -98,10 +124,11 @@ export function SheetWizard(target: Target) {
       {read ? (
         <SheetMapping
           // A fresh read starts a fresh mapping.
-          key={`${read.spreadsheetId}!${read.tab}!${read.preview.columns.map((c) => c.header).join("\u0000")}`}
+          key={`${read.id}!${read.tab ?? ""}!${read.preview.columns.map((c) => c.header).join("\u0000")}`}
           target={target}
           link={state.link ?? ""}
           read={read}
+          words={words}
         />
       ) : null}
     </div>
@@ -142,7 +169,17 @@ function ColumnNote({ id, message, blocking }: { id: string; message: string; bl
 }
 
 /** The mapping step: the date column, then a role for each other column, with its samples. */
-function SheetMapping({ target, link, read }: { target: Target; link: string; read: SheetRead }) {
+function SheetMapping({
+  target,
+  link,
+  read,
+  words,
+}: {
+  target: Target;
+  link: string;
+  read: SourceRead;
+  words: Words;
+}) {
   const [state, action, pending] = useActionState<SheetFormState, FormData>(connectSheetAction, {});
   const { preview } = read;
   const [mapping, setMapping] = useState<Mapping>(() => suggestedMapping(preview));
@@ -172,15 +209,16 @@ function SheetMapping({ target, link, read }: { target: Target; link: string; re
       }}
       className="flex flex-col gap-5 border-t border-sunken pt-5"
     >
-      <Hidden values={{ ...target, link, tab: read.tab }} />
+      <Hidden values={{ ...target, link, ...(read.tab === null ? {} : { tab: read.tab }) }} />
       {preview.columns.map((c) => (
         <input key={c.index} type="hidden" name={`header-${c.index}`} value={c.header} />
       ))}
       <div className="flex flex-col gap-1">
         <h2 className="font-display text-lg font-semibold break-words">{read.title}</h2>
         <p className="text-sm text-text-2">
-          {read.tab}: {preview.columns.length} {preview.columns.length === 1 ? "column" : "columns"}
-          , {preview.rows} {preview.rows === 1 ? "row" : "rows"} read to check them.
+          {read.tab === null ? "" : `${read.tab}: `}
+          {preview.columns.length} {preview.columns.length === 1 ? "column" : "columns"},{" "}
+          {preview.rows} {preview.rows === 1 ? "row" : "rows"} read to check them.
         </p>
       </div>
       {state.error ? (
@@ -319,8 +357,8 @@ function SheetMapping({ target, link, read }: { target: Target; link: string; re
         </ul>
       ) : null}
       <p className="text-xs text-muted">
-        Backcast checks the mapping against the sheet again before connecting. Each number column
-        becomes a custom metric named after its header, such as{" "}
+        Backcast checks the mapping against the {words.noun} again before connecting. Each number
+        column becomes a custom metric named after its header, such as{" "}
         <code className="font-mono">custom.spend</code>, that the query API reads. Dashboards
         can&apos;t show custom metrics yet.
       </p>
@@ -330,7 +368,7 @@ function SheetMapping({ target, link, read }: { target: Target; link: string; re
         aria-describedby={general.length > 0 ? "mapping-problems" : undefined}
         className="sm:self-start"
       >
-        {pending ? "Connecting…" : "Connect sheet"}
+        {pending ? "Connecting…" : `Connect ${words.noun}`}
       </Button>
     </form>
   );

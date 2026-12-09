@@ -1,7 +1,8 @@
-// A stand-in for Google's token, userinfo and Sheets endpoints, so the browser checks can walk
-// the sheet wizard to the end without reaching Google. Only with BACKCAST_E2E_FAKE_GOOGLE=on and
-// outside production, as lib/clock.ts pins time; every other request goes to the network.
-// Spreadsheet ids starting "1E2eSheet" are answered; any other id is a 404.
+// A stand-in for Google's token, userinfo and Sheets endpoints, and for a server of CSV files, so
+// the browser checks can walk the sheet and file wizards to the end without reaching the network.
+// Only with BACKCAST_E2E_FAKE_GOOGLE=on and outside production, as lib/clock.ts pins time; every
+// other request goes to the network. Spreadsheet ids starting "1E2eSheet" are answered; any other
+// id is a 404. On the file host, any path ending ".csv" is the same file.
 
 type Http = (request: Request) => Promise<Response>;
 
@@ -19,8 +20,28 @@ export function e2eSheetValues(): unknown[][] {
   return rows;
 }
 
+/** Where the fake CSV files are. */
+export const E2E_FILE_HOST = "https://files.e2e.example";
+
+/** The fake CSV file: a month of exported rows, separated by semicolons, the European way. */
+export function e2eCsvText(): string {
+  const lines = ["Datum;Kanal;Kosten;Leads"];
+  for (let day = 1; day <= 12; day++) {
+    const cost = (100 + day * 12.5).toFixed(2).replace(".", ",");
+    lines.push(
+      `${String(day).padStart(2, "0")}.12.2026;${day % 2 ? "Radio" : "Print"};${cost};${day}`,
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 async function fakeGoogle(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
+  if (url.origin === E2E_FILE_HOST) {
+    return url.pathname.endsWith(".csv")
+      ? new Response(e2eCsvText(), { headers: { "Content-Type": "text/csv" } })
+      : new Response("Not found", { status: 404 });
+  }
   if (url.origin === "https://oauth2.googleapis.com" && url.pathname === "/token") {
     // The access token carries the refresh token, so each spec's login is its own Google user.
     const refresh = new URLSearchParams(await request.clone().text()).get("refresh_token") ?? "";

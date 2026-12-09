@@ -434,6 +434,37 @@ export async function deleteFixtureSheets(project: string): Promise<void> {
   });
 }
 
+/** The file link one project's CSV spec connects, on the fake file host in lib/e2e-google.ts. */
+export function csvFixture(project: string) {
+  const name = project.replace(/[^a-z]/gi, "");
+  return {
+    folder: `https://files.e2e.example/${name}/`,
+    link: `https://files.e2e.example/${name}/kosten.csv`,
+    authorization: `Bearer e2e-csv-${name}`,
+  };
+}
+
+/** Deletes the CSV connection one project's spec made, its login, and their data. */
+export async function deleteFixtureFiles(project: string): Promise<void> {
+  const { folder } = csvFixture(project);
+  await inDemo(async (c) => {
+    const mine = await c.query<{ id: string }>(
+      "select id from connections where workspace_id = $1 and provider = 'csv' and starts_with(external_account_id, $2)",
+      [DEMO_WORKSPACE_ID, folder],
+    );
+    const ids = mine.rows.map((r) => r.id);
+    await c.query(
+      `delete from logins where workspace_id = $1 and provider = 'csv'
+         and id in (select login_id from connection_logins where connection_id = any($2))`,
+      [DEMO_WORKSPACE_ID, ids],
+    );
+    await c.query("delete from connections where workspace_id = $1 and id = any($2)", [
+      DEMO_WORKSPACE_ID,
+      ids,
+    ]);
+  });
+}
+
 /**
  * Removes the demo brand's connections to the fake Meta ad accounts (e2e/fake-meta.mjs) that the
  * account-picker spec connected, by account. The logins stay: both projects share them.

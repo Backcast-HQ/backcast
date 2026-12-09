@@ -1,5 +1,5 @@
-// A CSV file at a URL, read into daily rows. The rows land in raw: there is no warehouse table
-// for custom data yet.
+// A CSV file at a URL, read into daily rows. Its number columns load into wh.custom_daily as
+// custom metrics (ADR 0015).
 import {
   AccessDeniedError,
   defineConnector,
@@ -11,7 +11,7 @@ import {
   type ConnectorContext,
 } from "@backcast/connectors-sdk";
 import { z } from "zod";
-import { DELIMITERS, parseCsv } from "./csv.ts";
+import { DELIMITERS, detectDelimiter, parseCsv } from "./csv.ts";
 import { guardedGet, readText, refuseUrl } from "./fetch.ts";
 import {
   mapColumns,
@@ -19,6 +19,7 @@ import {
   tableOptions,
   tableRow,
   tableRows,
+  type TableOptions,
   type TableRow,
 } from "./table.ts";
 
@@ -59,10 +60,19 @@ type Ctx = ConnectorContext<Config, Credentials>;
 /** Larger than this and the file is a data dump, not a table a person keeps. */
 const MAX_BYTES = 50 * 1024 * 1024;
 
-async function download(ctx: Ctx): Promise<string[][]> {
+interface Fetcher {
+  http: (request: Request) => Promise<Response>;
+  signal: AbortSignal;
+}
+
+async function downloadText(
+  ctx: Fetcher,
+  url: string,
+  authorization: string | undefined,
+): Promise<string> {
   const headers: Record<string, string> = { Accept: "text/csv, text/plain;q=0.9, */*;q=0.1" };
-  if (ctx.credentials.authorization) headers.Authorization = ctx.credentials.authorization;
-  const res = await guardedGet(ctx.http, ctx.config.url, headers, ctx.signal);
+  if (authorization) headers.Authorization = authorization;
+  const res = await guardedGet(ctx.http, url, headers, ctx.signal);
   const what = `the CSV URL returned ${res.status}`;
   if (res.status === 401) throw new ReauthRequiredError(what);
   if (res.status === 403) throw new AccessDeniedError(what);
@@ -72,7 +82,49 @@ async function download(ctx: Ctx): Promise<string[][]> {
   }
   if (res.status === 408 || res.status >= 500) throw new TransientError(what);
   if (!res.ok) throw new PermanentError(what);
-  return parseCsv(await readText(res, MAX_BYTES), ctx.config.delimiter);
+  return readText(res, MAX_BYTES);
+}
+
+const downloadConfigured = async (ctx: Ctx) =>
+  parseCsv(
+    await downloadText(ctx, ctx.config.url, ctx.credentials.authorization),
+    ctx.config.delimiter,
+  );
+
+export interface CsvPreview {
+  /** The file's name, from its URL. */
+  name: string;
+  /** The header line and up to `rows` lines under it, as parsed. */
+  values: string[][];
+  /**
+   * How the file most likely writes dates and numbers: a semicolon-separated file is European
+   * (1.234,5 and 31.12.2026), any other month first with a decimal point. Saved in the config.
+   */
+  defaults: Pick<TableOptions, "dateOrder" | "decimalSeparator">;
+}
+
+/**
+ * The top of a CSV file, read the way a sync reads it, for connecting it: the person sees its
+ * columns and maps them before there is a config.
+ */
+export async function previewCsv(
+  ctx: Fetcher & { credentials: unknown },
+  url: string,
+  opts: { rows?: number } = {},
+): Promise<CsvPreview> {
+  const why = refuseUrl(url);
+  if (why) throw new PermanentError(`the CSV URL ${why}`);
+  const { authorization } = credentials.parse(ctx.credentials);
+  const rows = Math.max(1, Math.min(opts.rows ?? 50, 500));
+  const text = await downloadText(ctx, url, authorization);
+  const european = detectDelimiter(text) === ";";
+  return {
+    name: fileName(url),
+    values: parseCsv(text).slice(0, 1 + rows),
+    defaults: european
+      ? { dateOrder: "dmy", decimalSeparator: "," }
+      : { dateOrder: "mdy", decimalSeparator: "." },
+  };
 }
 
 /** The file's name from its URL, for the connection's label. */
@@ -96,7 +148,7 @@ export const connector = defineConnector<Config, Credentials>({
   rateLimit: { concurrency: 1 },
 
   async check(ctx) {
-    const [header = []] = await download(ctx);
+    const [header = []] = await downloadConfigured(ctx);
     const c = ctx.config;
     const { missing } = mapColumns(header, [c.dateColumn, ...c.dimensions, ...c.measures]);
     return missing.length === 0
@@ -122,7 +174,7 @@ export const connector = defineConnector<Config, Credentials>({
       rowSchema: tableRow,
       key: ["key"],
       async read(ctx, { window }) {
-        const read = tableRows(await download(ctx), tableOptions(ctx.config), window);
+        const read = tableRows(await downloadConfigured(ctx), tableOptions(ctx.config), window);
         if (read.undated > 0)
           ctx.log("csv rows without a readable date left out", { rows: read.undated });
         if (read.unreadable > 0) {

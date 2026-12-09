@@ -7,7 +7,7 @@ import { connectors } from "../src/connectors.ts";
 describe("the connector registry", () => {
   it("lists each mapped provider under its own id", () => {
     expect([...connectors.keys()].sort()).toEqual(
-      ["ga4", "google-ads", "gsc", "klaviyo", "meta-ads", "sheets", "shopify"].sort(),
+      ["csv", "ga4", "google-ads", "gsc", "klaviyo", "meta-ads", "sheets", "shopify"].sort(),
     );
     for (const [id, connector] of connectors) expect(connector.id).toBe(id);
   });
