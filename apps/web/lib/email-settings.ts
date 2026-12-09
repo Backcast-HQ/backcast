@@ -46,8 +46,10 @@ const escape = (s: string) =>
  */
 function clip(value: string, max = 60): string {
   const line = value
+    // A host: labels joined by dots, ending in a label of letters (so not "2.0"), not part of an
+    // email address. Any script, since mail clients link those too.
     .replace(
-      /\b(?:[a-z][a-z0-9+.-]*:\/\/)?([\p{L}\p{N}-]+)(?:\.[\p{L}\p{N}-]+)+(?:[/?#:]\S*)?/giu,
+      /(?<![\p{L}\p{N}@.-])(?:[a-z][a-z0-9+.-]*:\/\/)?([\p{L}\p{N}-]+)(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?![\p{L}\p{N}@-])(?:[/?#:]\S*)?/giu,
       "$1",
     )
     .replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, "")

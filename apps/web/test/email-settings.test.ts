@@ -84,6 +84,15 @@ describe("invitationEmail", () => {
     );
     // The link itself is untouched.
     expect(m.text).toContain(base.link);
+    // Any script: an internationalised domain is cut too.
+    const idn = invitationEmail({ ...base, workspace: "Verify at пример.рф/login" });
+    expect(idn.subject).not.toContain("пример.рф");
+    expect(idn.subject).toContain("Verify at пример ");
+  });
+
+  it("leaves email addresses and version numbers alone", () => {
+    const m = invitationEmail({ ...base, inviter: "jo.smith@acme.com", workspace: "Acme 2.0" });
+    expect(m.subject).toBe("jo.smith@acme.com invited you to Acme 2.0 on Backcast");
   });
 
   it("escapes names in the HTML", () => {

@@ -35,7 +35,15 @@ const log = createLogger({ fields: { service: "web", task: "invite" } });
  * whole install. Past any of them, invitations still work, with the link to send yourself, so no
  * one can use Backcast to send mail in bulk from the install's address.
  */
-const EMAIL_CAP = { workspace: 20, person: 30, install: 100 };
+const EMAIL_CAP = {
+  workspace: 20,
+  person: 30,
+  // An install with many workspaces (a hosted one) raises it with BACKCAST_INVITE_EMAILS_PER_HOUR.
+  get install() {
+    const set = Number(process.env.BACKCAST_INVITE_EMAILS_PER_HOUR);
+    return Number.isInteger(set) && set > 0 ? set : 100;
+  },
+};
 
 export interface InviteState {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
