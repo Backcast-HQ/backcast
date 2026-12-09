@@ -7,6 +7,7 @@ import {
   connect,
   createInvitation,
   invitationsSince,
+  setInvitationEmailed,
   LastOwnerError,
   listInvitations,
   listMembers,
@@ -127,8 +128,11 @@ describe.runIf(adminUrl)("team", () => {
     expect(await system.invitationByToken(first.token)).toMatchObject({ state: "revoked" });
     // Workspace B sees none of A's invitations.
     expect(await conn.tenant.withWorkspace(B, (tx) => listInvitations(tx))).toEqual([]);
-    // Both count toward A's recent invitations, revoked one included; none toward B's.
+    // Only emailed invitations count toward the caps, revoked ones included; none toward B's.
     const hourAgo = new Date(Date.now() - 3_600_000);
+    expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(0);
+    await inA((tx) => setInvitationEmailed(tx, first.id, new Date()));
+    await inA((tx) => setInvitationEmailed(tx, second.id, new Date()));
     expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(2);
     expect(await inA((tx) => invitationsSince(tx, new Date(Date.now() + 60_000)))).toBe(0);
     expect(await conn.tenant.withWorkspace(B, (tx) => invitationsSince(tx, hourAgo))).toBe(0);
@@ -151,12 +155,14 @@ describe.runIf(adminUrl)("team", () => {
       await invitationsSince(tx, hourAgo);
       counted();
       await held; // still inside the transaction, lock held
-      return createInvitation(tx, {
+      const made = await createInvitation(tx, {
         workspaceId: A,
         email: "race-1@example.com",
         role: "member",
         invitedBy: owner,
       });
+      await setInvitationEmailed(tx, made.id, new Date());
+      return made;
     });
     await first;
     // The second, even in another workspace, waits for the first to commit; then A's count sees it.
@@ -167,6 +173,9 @@ describe.runIf(adminUrl)("team", () => {
     const made = await one;
     await other;
     expect(await two).toBe(before + 1);
+    // A send that failed gives its slot back.
+    await inA((tx) => setInvitationEmailed(tx, made.id, null));
+    expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(before);
     await inA((tx) => revokeInvitation(tx, made.id));
   });
 

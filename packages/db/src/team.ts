@@ -163,7 +163,16 @@ export async function createInvitation(
 }
 
 /**
- * How many invitations the workspace has made since `since`, revoked ones included. Holds the
+ * Records when an invitation was emailed, so it counts toward the hourly email caps; null takes
+ * that back, for a send that failed. Set it in the transaction that counted (invitationsSince), so
+ * the slot is taken before the lock is let go.
+ */
+export async function setInvitationEmailed(tx: ScopedTx, id: string, at: Date | null) {
+  await tx.update(invitations).set({ emailedAt: at }).where(eq(invitations.id, id));
+}
+
+/**
+ * How many of the workspace's invitations were emailed since `since`, revoked ones included. Holds the
  * install's invitation lock until the transaction ends, so invitations made at once, in any
  * workspace, count each other: call it before createInvitation, in the same transaction, and
  * make any other count (SystemDatabase.invitationsBy) while the lock is held.
@@ -173,7 +182,7 @@ export async function invitationsSince(tx: ScopedTx, since: Date): Promise<numbe
   const [row] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(invitations)
-    .where(gte(invitations.createdAt, since));
+    .where(gte(invitations.emailedAt, since));
   return row?.n ?? 0;
 }
 

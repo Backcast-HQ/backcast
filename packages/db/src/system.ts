@@ -89,7 +89,7 @@ export interface SystemDatabase {
    */
   invitationByToken(token: string, now?: Date): Promise<InvitationView | null>;
   /**
-   * How many invitations have been made since `since` in every workspace: by everyone, and by
+   * How many invitations were emailed since `since` in every workspace: by everyone, and by
    * `userId`.
    */
   invitationsSince(since: Date, userId: string): Promise<{ all: number; byUser: number }>;
@@ -165,7 +165,7 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
           byUser: sql<number>`(count(*) filter (where ${invitations.invitedBy} = ${userId}))::int`,
         })
         .from(invitations)
-        .where(gte(invitations.createdAt, since));
+        .where(gte(invitations.emailedAt, since));
       return { all: row?.all ?? 0, byUser: row?.byUser ?? 0 };
     },
     async invitationByToken(token, now = new Date()) {

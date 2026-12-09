@@ -114,4 +114,5 @@ export {
   type Member,
   type OpenInvitation,
   invitationsSince,
+  setInvitationEmailed,
 } from "./team.ts";

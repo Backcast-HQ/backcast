@@ -6,6 +6,7 @@ import {
   createInvitation,
   INVITATION_DAYS,
   invitationsSince,
+  setInvitationEmailed,
   LastOwnerError,
   memberRole,
   MEMBERSHIP_ROLES,
@@ -96,8 +97,11 @@ export async function inviteMember(
         invitedBy: ctx.user.id,
         ...parsed.data,
       });
+      // Takes its slot under the lock; given back below if the send fails.
+      if (emails && !limited) await setInvitationEmailed(tx, made.id, new Date());
       return {
         ok: true as const,
+        id: made.id,
         token: made.token,
         email: parsed.data.email,
         role: parsed.data.role,
@@ -137,6 +141,8 @@ export async function inviteMember(
     log.warn("invitation email failed", {
       error: error instanceof Error ? error.name : "unknown",
     });
+    // Not sent, so it doesn't count toward the caps.
+    await inWorkspace(ctx, (tx) => setInvitationEmailed(tx, result.id, null)).catch(() => {});
     return { link, invited: result.email, emailed: "failed" };
   }
 }
