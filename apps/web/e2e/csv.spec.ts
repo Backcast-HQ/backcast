@@ -62,7 +62,9 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("listitem")
       .filter({ has: page.getByRole("heading", { name: "kosten.csv" }) })
       .filter({ hasText: fixture.link });
-    await expect(card).toContainText("Each number column is a custom metric");
+    await expect(card.getByRole("region", { name: /Feeds$/ })).toContainText(
+      "No custom metrics yet",
+    );
     await expectAccessible(page);
     if (process.env.SCREENSHOT_DIR) {
       await card.screenshot({

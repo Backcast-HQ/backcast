@@ -99,7 +99,9 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("listitem")
       .filter({ has: page.getByRole("heading", { name: "E2E media plan: Spend" }) })
       .filter({ hasText: fixture.spreadsheetId });
-    await expect(card).toContainText("Each number column is a custom metric");
+    await expect(card.getByRole("region", { name: /Feeds$/ })).toContainText(
+      "No custom metrics yet",
+    );
     await expectAccessible(page);
     if (process.env.SCREENSHOT_DIR) {
       await card.screenshot({
