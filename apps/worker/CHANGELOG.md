@@ -1,5 +1,33 @@
 # @backcast/worker
 
+## 0.5.0
+
+### Minor Changes
+
+- 25934c4: Shopify shop/redact requests can no longer be lost to a restart. The webhook saves the request before it answers Shopify (and answers with an error, so Shopify retries, if it can't), and the worker carries it out as a `shopify.redact` job, retried with backoff. When Shopify can't say whether a token is revoked (an outage), the job tries again for up to a day before leaving that login for review. A `shopify.redact_sweep` job every 15 minutes sends any request not yet done again, however old, and logs at error level those still not done after a day. Each request records whether everything was erased or something was kept for a person to review.
+
+  Migration `0023_shopify_redactions` adds `shopify_redactions`, with row level security. `@backcast/db` adds `recordShopRedaction`, `shopRedaction`, `finishShopRedaction`, `createShopRedactQueue`, `sendShopRedaction` and `SystemDatabase.pendingShopRedactions`. The sweep needs `DATABASE_SYSTEM_URL` on the worker; the job itself runs without it.
+
+### Patch Changes
+
+- Updated dependencies [25934c4]
+- Updated dependencies [217cfd1]
+- Updated dependencies [e37e448]
+- Updated dependencies [e4d8bac]
+- Updated dependencies [aa1bdc0]
+  - @backcast/db@0.5.0
+  - @backcast/demo@0.5.0
+  - @backcast/goals@0.5.0
+  - @backcast/warehouse@0.5.0
+  - @backcast/connector-ga4@0.5.0
+  - @backcast/connector-gsc@0.5.0
+  - @backcast/connector-klaviyo@0.5.0
+  - @backcast/connectors-sdk@0.5.0
+  - @backcast/connector-google-ads@0.5.0
+  - @backcast/connector-meta-ads@0.5.0
+  - @backcast/connector-shopify@0.5.0
+  - @backcast/core@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

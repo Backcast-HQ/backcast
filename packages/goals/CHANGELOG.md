@@ -1,5 +1,16 @@
 # @backcast/goals
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [25934c4]
+- Updated dependencies [217cfd1]
+- Updated dependencies [e37e448]
+- Updated dependencies [e4d8bac]
+- Updated dependencies [aa1bdc0]
+  - @backcast/db@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
