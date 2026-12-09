@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } from "./cleanup.ts";
-import { expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
+import { lastMailTo, expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
 
 // Runs after the other specs (its own projects), since it gives the e2e user more workspaces than
 // the demo; the setup step removes them again on the next run.
@@ -234,9 +234,17 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   const invitee = `${slug}@example.com`;
   await page.getByLabel("Email", { exact: true }).fill(invitee.toUpperCase());
   await page.getByLabel("Role", { exact: true }).selectOption("admin");
-  await page.getByRole("button", { name: "Make invitation link" }).click();
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  await expect(
+    page.getByRole("heading", { name: `Invitation emailed to ${invitee}` }),
+  ).toBeVisible();
   const link = await page.getByTestId("invite-link").textContent();
   expect(link).toMatch(new RegExp(`/invite/[A-Za-z0-9_-]{43}$`));
+  // The email that arrived carries the same link, and names the workspace.
+  const mail = await lastMailTo(invitee);
+  expect(mail).toContain("Subject: ");
+  expect(mail).toContain("Team Test");
+  expect(mail).toContain(link ?? "missing");
   await expect(page.getByRole("list", { name: "Invitations" })).toContainText(invitee);
   await expectAccessible(page);
   await screenshot(page, info, "members-invited");

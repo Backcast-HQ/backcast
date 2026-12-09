@@ -1,8 +1,10 @@
 "use server";
 
+import { createLogger } from "@backcast/core";
 import {
   AlreadyMemberError,
   createInvitation,
+  INVITATION_DAYS,
   LastOwnerError,
   memberRole,
   MEMBERSHIP_ROLES,
@@ -19,13 +21,19 @@ import {
   invitationLink,
   parseInvite,
 } from "../../../../../../lib/members.ts";
+import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
+import { invitationEmail } from "../../../../../../lib/email-settings.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+
+const log = createLogger({ fields: { service: "web", task: "invite" } });
 
 export interface InviteState {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
   link?: string;
   /** Who it's for, to say which invitation the link is. */
   invited?: string;
+  /** "sent": emailed to them. "failed": email is set up but sending failed. Unset: no email. */
+  emailed?: "sent" | "failed";
   error?: string;
   field?: "email" | "role";
   /** What was typed and picked, kept after an error. */
@@ -62,7 +70,12 @@ export async function inviteMember(
         invitedBy: ctx.user.id,
         ...parsed.data,
       });
-      return { ok: true as const, token: made.token, email: parsed.data.email };
+      return {
+        ok: true as const,
+        token: made.token,
+        email: parsed.data.email,
+        role: parsed.data.role,
+      };
     } catch (error) {
       if (error instanceof AlreadyMemberError) {
         return {
@@ -77,7 +90,27 @@ export async function inviteMember(
   if (!result.ok) return { error: result.error, field: result.field, ...typed };
   revalidatePath(`/w/${slug}/settings/members`);
   const base = process.env.BACKCAST_BASE_URL ?? "";
-  return { link: invitationLink(base, result.token), invited: result.email };
+  const link = invitationLink(base, result.token);
+  if (!canSendEmail()) return { link, invited: result.email };
+  try {
+    await sendEmail(
+      invitationEmail({
+        to: result.email,
+        workspace: ctx.workspace.name,
+        inviter: ctx.user.name?.trim() || ctx.user.email,
+        role: result.role,
+        link,
+        days: INVITATION_DAYS,
+      }),
+    );
+    return { link, invited: result.email, emailed: "sent" };
+  } catch (error) {
+    // Only the error's class: an SMTP error can echo the message, which holds the link.
+    log.warn("invitation email failed", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
+    return { link, invited: result.email, emailed: "failed" };
+  }
 }
 
 /** Revokes an open invitation, so its link stops working. Owners and admins only. */

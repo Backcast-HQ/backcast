@@ -1,0 +1,66 @@
+// Email settings from the environment, and the messages Backcast sends. No I/O here.
+
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export interface EmailSettings {
+  /** smtp://user:pass@host:587 (STARTTLS) or smtps://user:pass@host:465 (TLS). */
+  url: string;
+  /** The sender, e.g. "Backcast <reports@example.com>". */
+  from: string;
+}
+
+/** The SMTP settings, or null when email isn't set up. A malformed value throws, naming the variable. */
+export function emailSettings(env: Record<string, string | undefined>): EmailSettings | null {
+  const url = env.BACKCAST_SMTP_URL?.trim();
+  if (!url) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("BACKCAST_SMTP_URL isn't a URL: use smtp://user:password@host:587");
+  }
+  if (parsed.protocol !== "smtp:" && parsed.protocol !== "smtps:") {
+    throw new Error("BACKCAST_SMTP_URL must start with smtp:// or smtps://");
+  }
+  const from = env.BACKCAST_EMAIL_FROM?.trim();
+  if (!from) throw new Error("BACKCAST_EMAIL_FROM must be set with BACKCAST_SMTP_URL");
+  return { url, from };
+}
+
+const escape = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
+  );
+
+/** The email that carries an invitation's link. Names come from people, so the HTML escapes them. */
+export function invitationEmail(input: {
+  to: string;
+  workspace: string;
+  inviter: string;
+  role: "admin" | "member";
+  link: string;
+  days: number;
+}): EmailMessage {
+  const role = input.role === "admin" ? "an admin" : "a member";
+  const subject = `${input.inviter} invited you to ${input.workspace} on Backcast`;
+  const text = [
+    `${input.inviter} invited you to join ${input.workspace} on Backcast as ${role}.`,
+    "",
+    `Accept the invitation: ${input.link}`,
+    "",
+    `The link works once, for ${input.days} days, and only for ${input.to}. If you weren't expecting it, ignore this email.`,
+  ].join("\n");
+  const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
+<p>${escape(input.inviter)} invited you to join <strong>${escape(input.workspace)}</strong> on Backcast as ${role}.</p>
+<p><a href="${escape(input.link)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">Accept the invitation</a></p>
+<p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escape(input.link)}</p>
+<p style="font-size:13px;color:#55635d">The link works once, for ${input.days} days, and only for ${escape(input.to)}. If you weren't expecting it, ignore this email.</p>
+</body></html>`;
+  return { to: input.to, subject, text, html };
+}

@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 
@@ -15,6 +17,31 @@ export const E2E_USER = {
  * is November 2026, the demo year's last month, whatever the real date.
  */
 export const E2E_NOW = "2026-12-15T17:00:00Z";
+
+/** The test SMTP server (e2e/mail-catcher.mjs) and where it keeps what the app sent. */
+export const E2E_SMTP_PORT = 2525;
+export const E2E_MAIL_DIR = resolve(process.cwd(), ".e2e-mail");
+
+/** Undoes quoted-printable, as nodemailer encodes long text lines. */
+const unQuote = (s: string) =>
+  s
+    .replace(/=\r?\n/g, "")
+    .replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+
+/** The newest message the app sent to `to`, as raw text, waiting for it to arrive. */
+export async function lastMailTo(to: string, timeoutMs = 15_000): Promise<string> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const files = existsSync(E2E_MAIL_DIR) ? readdirSync(E2E_MAIL_DIR).sort().reverse() : [];
+    for (const f of files) {
+      const raw = unQuote(readFileSync(join(E2E_MAIL_DIR, f), "utf8"));
+      if (new RegExp(`^To: .*${to.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "im").test(raw))
+        return raw;
+    }
+    if (Date.now() > until) throw new Error(`no email to ${to}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
 
 /** Where the setup project saves the signed-in session. */
 export const STORAGE_STATE = "e2e/.auth/user.json";

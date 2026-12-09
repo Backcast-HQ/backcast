@@ -11,15 +11,20 @@ const SELECT =
   "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 /**
- * Invites someone by email and shows the link to send them, once. Backcast doesn't send email, so
- * the person inviting passes the link on.
+ * Invites someone by email. When the install can send email, Backcast emails them the link;
+ * either way the link is shown once, so it can be passed on by hand.
  */
-export function InviteForm({ action }: { action: Action }) {
+export function InviteForm({ action, emails }: { action: Action; emails: boolean }) {
   const [state, formAction, pending] = useActionState<InviteState, FormData>(action, {});
   return (
     <div className="flex flex-col gap-4">
       {state.link && state.invited ? (
-        <NewLink key={state.link} link={state.link} email={state.invited} />
+        <NewLink
+          key={state.link}
+          link={state.link}
+          email={state.invited}
+          {...(state.emailed ? { emailed: state.emailed } : {})}
+        />
       ) : null}
       <form action={formAction} className="flex flex-col gap-4">
         {state.error ? (
@@ -57,15 +62,29 @@ export function InviteForm({ action }: { action: Action }) {
           </select>
         </Field>
         <Button type="submit" disabled={pending} className="w-full sm:w-auto sm:self-start">
-          {pending ? "Making link…" : "Make invitation link"}
+          {emails
+            ? pending
+              ? "Sending…"
+              : "Send invitation"
+            : pending
+              ? "Making link…"
+              : "Make invitation link"}
         </Button>
       </form>
     </div>
   );
 }
 
-/** The new invitation link, shown once. */
-function NewLink({ link, email }: { link: string; email: string }) {
+/** The new invitation link, shown once, and whether it was emailed. */
+function NewLink({
+  link,
+  email,
+  emailed,
+}: {
+  link: string;
+  email: string;
+  emailed?: "sent" | "failed";
+}) {
   const [copied, setCopied] = useState(false);
   const [done, setDone] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -85,9 +104,16 @@ function NewLink({ link, email }: { link: string; email: string }) {
       className="flex flex-col gap-3 rounded-[10px] border border-info-border bg-info-bg px-3.5 py-3 text-info-text"
     >
       <h3 id="new-link-heading" ref={heading} tabIndex={-1} className="text-sm font-semibold">
-        Send this link to {email}
+        {emailed === "sent" ? `Invitation emailed to ${email}` : `Send this link to ${email}`}
       </h3>
+      {emailed === "failed" ? (
+        <p className="text-sm font-medium">
+          The email didn&apos;t send. Check the server&apos;s email settings, and send this link
+          yourself for now.
+        </p>
+      ) : null}
       <p className="text-sm">
+        {emailed === "sent" ? "If it doesn't arrive, send them this link yourself. " : ""}
         It works for 7 days, once, and only for {email}. Anyone who has it can join as {email}, so
         send it only to them. This is the only time it&apos;s shown: if it&apos;s lost, invite them
         again for a new one.

@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { emailSettings, invitationEmail } from "../lib/email-settings.ts";
+
+describe("emailSettings", () => {
+  it("is off without an SMTP URL", () => {
+    expect(emailSettings({})).toBeNull();
+    expect(emailSettings({ BACKCAST_SMTP_URL: "  " })).toBeNull();
+  });
+
+  it("takes any provider's SMTP URL with a sender", () => {
+    for (const url of [
+      "smtp://postmaster%40mg.example.com:secret@smtp.mailgun.org:587",
+      "smtp://AKIAEXAMPLE:secret@email-smtp.us-east-1.amazonaws.com:587",
+      "smtps://apikey:secret@smtp.sendgrid.net:465",
+    ]) {
+      expect(
+        emailSettings({ BACKCAST_SMTP_URL: url, BACKCAST_EMAIL_FROM: "Backcast <r@x.com>" }),
+      ).toEqual({
+        url,
+        from: "Backcast <r@x.com>",
+      });
+    }
+  });
+
+  it("names the variable that's wrong, without echoing the URL", () => {
+    expect(() => emailSettings({ BACKCAST_SMTP_URL: "smtp://u:p@h:587" })).toThrow(
+      "BACKCAST_EMAIL_FROM",
+    );
+    expect(() =>
+      emailSettings({ BACKCAST_SMTP_URL: "https://u:hunter2@h", BACKCAST_EMAIL_FROM: "a@b.c" }),
+    ).toThrow(/smtp:\/\/ or smtps:\/\//);
+    const error = (() => {
+      try {
+        emailSettings({ BACKCAST_SMTP_URL: "not a url hunter2", BACKCAST_EMAIL_FROM: "a@b.c" });
+      } catch (e) {
+        return String(e);
+      }
+      return "";
+    })();
+    expect(error).toContain("BACKCAST_SMTP_URL");
+    expect(error).not.toContain("hunter2");
+  });
+});
+
+describe("invitationEmail", () => {
+  const base = {
+    to: "sam@example.com",
+    workspace: "North Agency",
+    inviter: "Jo",
+    role: "member" as const,
+    link: "https://b.example.com/invite/abc",
+    days: 7,
+  };
+
+  it("says who invited them where, with the link in both parts", () => {
+    const m = invitationEmail(base);
+    expect(m.to).toBe("sam@example.com");
+    expect(m.subject).toBe("Jo invited you to North Agency on Backcast");
+    expect(m.text).toContain("as a member");
+    expect(m.text).toContain(base.link);
+    expect(m.html).toContain(`href="${base.link}"`);
+    expect(invitationEmail({ ...base, role: "admin" }).text).toContain("as an admin");
+  });
+
+  it("escapes names in the HTML", () => {
+    const m = invitationEmail({
+      ...base,
+      workspace: `<script>alert(1)</script>`,
+      inviter: `"Jo" & co`,
+    });
+    expect(m.html).not.toContain("<script>");
+    expect(m.html).toContain("&lt;script&gt;");
+    expect(m.html).toContain("&quot;Jo&quot; &amp; co");
+  });
+});
