@@ -9,7 +9,12 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Mirrors migrations/0001_tenancy/up.sql. The drift test fails if the two disagree.
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type). The drift test fails if the
+// two disagree.
+
+/** What kind of business a brand is. */
+export const BUSINESS_TYPES = ["online_store", "lead_generation", "both"] as const;
+export type BusinessType = (typeof BUSINESS_TYPES)[number];
 
 export const workspaces = pgTable("workspaces", {
   id: uuid("id").primaryKey(),
@@ -61,6 +66,8 @@ export const brands = pgTable(
     name: text("name").notNull(),
     reportingTimeZone: text("reporting_time_zone").notNull(),
     reportingCurrency: char("reporting_currency", { length: 3 }).notNull(),
+    /** What kind of business it is; the Overview starts from the tiles that fit (ADR 0012). */
+    businessType: text("business_type", { enum: BUSINESS_TYPES }).notNull().default("online_store"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -4,6 +4,7 @@ import {
   CURRENCIES,
   currencyLabel,
   currentZoneName,
+  parseBrandSettings,
   parseNewBrand,
   parseNewWorkspace,
   SLUG_PATTERN,
@@ -49,12 +50,22 @@ describe("parseNewWorkspace", () => {
 });
 
 describe("parseNewBrand", () => {
-  const good = { name: "Harbour Tea", timeZone: "Europe/London", currency: "gbp" };
+  const good = {
+    name: "Harbour Tea",
+    timeZone: "Europe/London",
+    currency: "gbp",
+    businessType: "lead_generation",
+  };
 
   it("accepts an IANA zone and an ISO 4217 code", () => {
     expect(parseNewBrand(good)).toEqual({
       ok: true,
-      data: { name: "Harbour Tea", reportingTimeZone: "Europe/London", reportingCurrency: "GBP" },
+      data: {
+        name: "Harbour Tea",
+        reportingTimeZone: "Europe/London",
+        reportingCurrency: "GBP",
+        businessType: "lead_generation",
+      },
     });
     expect(parseNewBrand({ ...good, timeZone: "UTC" })).toMatchObject({ ok: true });
   });
@@ -67,6 +78,28 @@ describe("parseNewBrand", () => {
     expect(parseNewBrand({ ...good, timeZone: "" })).toMatchObject({ field: "timeZone" });
     expect(parseNewBrand({ ...good, currency: "XYZ1" })).toMatchObject({ field: "currency" });
     expect(parseNewBrand({ ...good, currency: "ZZZ" })).toMatchObject({ field: "currency" });
+    expect(parseNewBrand({ ...good, businessType: "" })).toMatchObject({ field: "businessType" });
+    expect(parseNewBrand({ ...good, businessType: "shop" })).toMatchObject({
+      field: "businessType",
+    });
+  });
+});
+
+describe("parseBrandSettings", () => {
+  it("takes a trimmed name and a kind of business", () => {
+    expect(parseBrandSettings({ name: "  BLKDG ", businessType: "both" })).toEqual({
+      ok: true,
+      data: { name: "BLKDG", businessType: "both" },
+    });
+  });
+
+  it("refuses an empty name or an unknown kind", () => {
+    expect(parseBrandSettings({ name: " ", businessType: "both" })).toMatchObject({
+      field: "name",
+    });
+    expect(parseBrandSettings({ name: "BLKDG", businessType: "store" })).toMatchObject({
+      field: "businessType",
+    });
   });
 });
 

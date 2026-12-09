@@ -4,6 +4,7 @@ import { Alert, Button, Field, Input } from "@backcast/ui";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { CreateFormState } from "../app/(app)/create-actions.ts";
 import { currentZoneName, slugify } from "../lib/tenancy-names.ts";
+import { BusinessTypeChoice } from "./business-type-choice.tsx";
 
 type Action = (prev: CreateFormState, form: FormData) => Promise<CreateFormState>;
 
@@ -106,6 +107,10 @@ export function BrandForm({
           defaultValue={state.values?.name}
         />
       </Field>
+      <BusinessTypeChoice
+        value={state.values?.businessType}
+        invalid={state.field === "businessType"}
+      />
       <Field
         id="timeZone"
         label="Reporting time zone"

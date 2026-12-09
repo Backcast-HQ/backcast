@@ -13,6 +13,7 @@ export function BrandTabs({ base }: { base: string }) {
     { href: `${base}/efforts`, label: "Efforts" },
     { href: `${base}/engagements`, label: "Engagements" },
     { href: `${base}/connections`, label: "Connections" },
+    { href: `${base}/settings`, label: "Settings" },
   ];
   return (
     <nav aria-label="Brand" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">

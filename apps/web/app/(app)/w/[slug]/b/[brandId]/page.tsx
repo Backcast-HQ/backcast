@@ -15,7 +15,6 @@ import {
   COMPARES,
   formatDay,
   formatDays,
-  OVERVIEW_METRICS,
   parseView,
   viewQuery,
 } from "../../../../../../lib/overview.ts";
@@ -47,7 +46,7 @@ export default async function OverviewPage({
 
   const data = await inWorkspace(ctx, (tx) => loadOverview(tx, brandId, view, appNow()));
   if (!data) notFound();
-  const { brand, totals, unbound, charted, series, granularity } = data;
+  const { brand, tiles, totals, unbound, charted, series, granularity } = data;
   const { meta } = totals;
   const total = totals.rows[0]?.values ?? {};
   const previous = totals.compare_rows?.[0]?.values;
@@ -99,7 +98,7 @@ export default async function OverviewPage({
         </Alert>
       ) : null}
       <section aria-label="Totals" className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        {OVERVIEW_METRICS.map((key) => {
+        {tiles.map((key) => {
           const m = metric(key);
           const unavailable = unbound.has(key);
           return (

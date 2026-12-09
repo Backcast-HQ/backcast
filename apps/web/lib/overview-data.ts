@@ -3,7 +3,7 @@ import { getBrand, type BrandSummary, type ScopedTx } from "@backcast/db";
 import { runQuery } from "@backcast/semantic";
 import {
   chartGranularity,
-  OVERVIEW_METRICS,
+  overviewTiles,
   rangeDays,
   todayIn,
   type OverviewMetric,
@@ -13,6 +13,8 @@ import {
 export interface OverviewData {
   brand: BrandSummary;
   days: { from: string; to: string };
+  /** The tiles for the brand's kind of business, in order. */
+  tiles: readonly OverviewMetric[];
   totals: QueryResponse;
   /** Tiles whose metric has no source in the warehouse yet. */
   unbound: Set<string>;
@@ -34,13 +36,14 @@ export async function loadOverview(
 ): Promise<OverviewData | null> {
   const brand = await getBrand(tx, brandId);
   if (!brand) return null;
+  const tiles = overviewTiles(brand.businessType);
   const days = rangeDays(view.range, todayIn(brand.reportingTimeZone, now));
   const compare = view.compare === "none" ? {} : { compare: view.compare };
   const totals = await runQuery(
     tx,
     {
       brand_id: brandId,
-      metrics: [...OVERVIEW_METRICS],
+      metrics: [...tiles],
       ...days,
       granularity: "total",
       ...compare,
@@ -51,9 +54,9 @@ export async function loadOverview(
     totals.meta.warnings.flatMap((w) => (w.code === "unbound_metric" ? [w.metric] : [])),
   );
   const charted =
-    view.metric && !unbound.has(view.metric)
+    view.metric && tiles.includes(view.metric) && !unbound.has(view.metric)
       ? view.metric
-      : OVERVIEW_METRICS.find((m) => !unbound.has(m));
+      : tiles.find((m) => !unbound.has(m));
   const granularity = chartGranularity(days.from, days.to);
   const series = charted
     ? await runQuery(
@@ -62,5 +65,5 @@ export async function loadOverview(
         { now },
       )
     : null;
-  return { brand, days, totals, unbound, charted, series, granularity };
+  return { brand, days, tiles, totals, unbound, charted, series, granularity };
 }

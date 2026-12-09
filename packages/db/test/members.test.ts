@@ -10,6 +10,7 @@ import {
   listBrands,
   memberships,
   NotAMemberError,
+  updateBrand,
   users,
   withMember,
   workspaceExists,
@@ -128,10 +129,44 @@ describe.runIf(adminUrl)("members", () => {
       name: "Zephyr",
       reportingCurrency: "USD",
       reportingTimeZone: "America/New_York",
+      businessType: "online_store",
     });
     // B's brand id, asked for inside A: RLS hides it.
     expect(await withMember(conn.tenant, owner, A, (tx) => getBrand(tx, brandB))).toBeNull();
     expect(await withMember(conn.tenant, owner, A, (tx) => getBrand(tx, archivedA))).toBeNull();
+  });
+
+  it("changes a brand's name and kind of business, only in its own workspace", async () => {
+    const saved = await withMember(conn.tenant, owner, A, (tx) =>
+      updateBrand(tx, brandA1, { name: "Zephyr Co", businessType: "lead_generation" }),
+    );
+    expect(saved).toMatchObject({
+      id: brandA1,
+      name: "Zephyr Co",
+      businessType: "lead_generation",
+    });
+    // B's brand, and an archived one, can't be changed from A: nothing is found, nothing written.
+    expect(
+      await withMember(conn.tenant, owner, A, (tx) => updateBrand(tx, brandB, { name: "Taken" })),
+    ).toBeNull();
+    expect(
+      await withMember(conn.tenant, owner, A, (tx) => updateBrand(tx, archivedA, { name: "Back" })),
+    ).toBeNull();
+    const theirs = await withMember(conn.tenant, other, B, (tx) => getBrand(tx, brandB));
+    expect(theirs?.name).not.toBe("Taken");
+    // Put it back for the tests that read it.
+    await withMember(conn.tenant, owner, A, (tx) =>
+      updateBrand(tx, brandA1, { name: "Zephyr", businessType: "online_store" }),
+    );
+  });
+
+  it("refuses a kind of business the column doesn't know", async () => {
+    await expect(
+      withMember(conn.tenant, owner, A, (tx) =>
+        // @ts-expect-error: the database's check is the last line of defence.
+        updateBrand(tx, brandA1, { businessType: "marketplace" }),
+      ),
+    ).rejects.toThrow();
   });
 
   it("tells whether a workspace exists", async () => {

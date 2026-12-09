@@ -1,19 +1,35 @@
 // The Overview's choices, read from the URL so a view can be shared and works without JavaScript:
 // which complete days to show, what to compare them with, and which metric to chart.
+import type { BusinessType } from "@backcast/db";
 import type { MetricDirection } from "@backcast/semantic";
 
-/** The tiles, in order. All are catalog keys; labels, units and directions come from the catalog. */
-export const OVERVIEW_METRICS = [
-  "revenue",
-  "orders",
-  "aov",
-  "sessions",
-  "spend",
-  "roas",
-  "cost_per_order",
-  "ctr",
-] as const;
-export type OverviewMetric = (typeof OVERVIEW_METRICS)[number];
+/**
+ * The tiles each kind of business starts from, in order. All are catalog keys; labels, units and
+ * directions come from the catalog.
+ */
+export const OVERVIEW_TILES = {
+  online_store: ["revenue", "orders", "aov", "sessions", "spend", "roas", "cost_per_order", "ctr"],
+  lead_generation: [
+    "leads",
+    "cost_per_lead",
+    "sessions",
+    "spend",
+    "clicks",
+    "ctr",
+    "organic_sessions",
+    "search_clicks",
+  ],
+  both: ["revenue", "orders", "roas", "leads", "cost_per_lead", "sessions", "spend", "ctr"],
+} as const satisfies Record<BusinessType, readonly string[]>;
+
+/** Every metric a tile can show, so a shared link to one still charts it. */
+export const OVERVIEW_METRICS = [...new Set(Object.values(OVERVIEW_TILES).flat())];
+export type OverviewMetric = (typeof OVERVIEW_TILES)[BusinessType][number];
+
+/** The tiles for a kind of business. */
+export function overviewTiles(type: BusinessType): readonly OverviewMetric[] {
+  return OVERVIEW_TILES[type];
+}
 
 export const RANGES = {
   "last-7": "Last 7 days",
