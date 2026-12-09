@@ -5,6 +5,9 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   output: "export",
   reactStrictMode: true,
+  // `next dev` would otherwise write an AGENTS.md into the app; the repo's AGENTS.md covers it.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
 };
 
 export default createMDX()(config);

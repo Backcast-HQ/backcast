@@ -21,8 +21,10 @@ Database tests run when `DATABASE_URL` points at a Postgres 16 database.
 
 ## Rules the code follows
 
-[CLAUDE.md](CLAUDE.md) holds the rules every change follows, for people and AI agents alike. The
-short version:
+[AGENTS.md](AGENTS.md) holds the rules every change follows, for people and AI agents alike. Most
+coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI and others) read it on their own;
+`CLAUDE.md` just imports it. Use whatever tools and workflow you like, as long as the change follows
+those rules. The short version:
 
 - All data access goes through the RLS-scoped database helpers and the semantic layer. No raw SQL
   in the app or UI.

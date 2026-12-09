@@ -11,7 +11,7 @@ const CACHE_LIMIT = 500;
 const FINGERPRINT_INFO = "backcast:fingerprint:v1";
 
 /**
- * Envelope encryption for credentials (ADR 0001, CLAUDE.md): each workspace has its own data key,
+ * Envelope encryption for credentials (ADR 0001, AGENTS.md): each workspace has its own data key,
  * stored wrapped by the master key. A ciphertext is `tv1.<key version>.<sealed>`, bound to its
  * workspace and to a caller-chosen `context` such as "connection:<id>:credentials", so it only
  * opens where it was written.
