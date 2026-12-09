@@ -114,9 +114,9 @@ export async function addPlatformApp(
   app: { label: string; clientId?: string; secret: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
-  const form = page.getByRole("form", { name: `Add a ${noun}` });
-  // The form sits in a <details>: open it unless it's open already (a second click would close it).
-  if (!(await form.isVisible())) await page.getByText(`Add a ${noun}`, { exact: true }).click();
+  // The form opens in a dialog from its platform's card.
+  await page.getByRole("button", { name: `Add a ${noun}` }).click();
+  const form = page.getByRole("dialog").getByRole("form", { name: `Add a ${noun}` });
   await form.getByLabel("Name").fill(app.label);
   if (app.clientId !== undefined) {
     await form.getByLabel(noun === "Meta app" ? "App ID" : "Client ID").fill(app.clientId);
@@ -132,7 +132,11 @@ export async function addPlatformApp(
     )
     .fill(app.secret);
   await form.getByRole("button", { name: `Add ${noun}` }).click();
-  await expect(form.getByRole("status")).toHaveText(`Added “${app.label}”.`);
+  // Added: the dialog closes and says so.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: `Added “${app.label}”.` })).toHaveCount(
+    1,
+  );
   return page
     .locator("li")
     .filter({ has: page.getByRole("heading", { name: app.label, exact: true }) });

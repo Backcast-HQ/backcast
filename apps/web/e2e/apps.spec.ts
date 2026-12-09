@@ -66,18 +66,37 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
   });
 }
 
-test("refuses the same app twice, and removes one", async ({ page }, info) => {
+test("refuses the same app twice, renames one, and removes it", async ({ page }, info) => {
   const p = info.project.name;
   const app = { label: label(p, "twice"), clientId: `e2e-twice-${p}`, secret: "e2e-only" };
-  const card = await addPlatformApp(page, "Meta app", app);
-  const form = page.getByRole("form", { name: "Add a Meta app" });
+  await addPlatformApp(page, "Meta app", app);
+  await page.getByRole("button", { name: "Add a Meta app" }).click();
+  const form = page.getByRole("dialog").getByRole("form", { name: "Add a Meta app" });
   await form.getByLabel("Name").fill(label(p, "again"));
   await form.getByLabel("App ID").fill(app.clientId);
   await form.getByLabel("App secret").fill("other");
   await form.getByRole("button", { name: "Add Meta app" }).click();
   await expect(form.getByRole("alert")).toHaveText("This workspace already has that Meta app.");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await card.getByText("Remove…").click();
-  await card.getByRole("button", { name: "Remove app" }).click();
+  // Renamed, keeping its secret: a blank secret field changes nothing.
+  const renamed = label(p, "renamed");
+  await page.getByRole("button", { name: `Edit ${app.label}` }).click();
+  const edit = page.getByRole("dialog").getByRole("form", { name: `Edit ${app.label}` });
+  await expect(edit.getByText(app.clientId)).toBeVisible();
+  await edit.getByLabel("Name").fill(renamed);
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: renamed, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: app.label, exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: `Remove ${renamed}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
+  await expect(page.getByRole("heading", { name: renamed, exact: true })).toHaveCount(0);
+  // Said out loud, with focus on the card rather than lost.
+  await expect(page.getByRole("status").filter({ hasText: `Removed “${renamed}”.` })).toHaveCount(
+    1,
+  );
+  await expect(page.getByRole("heading", { name: "Meta", exact: true })).toBeFocused();
 });

@@ -9,8 +9,9 @@ export function canManageApps(role: MembershipRole): boolean {
 }
 
 export interface AppKindCopy {
-  /** The section heading and the thing added. */
+  /** The platform card's heading and line, and the thing added. */
   title: string;
+  description: string;
   noun: string;
   /** The public id's label; absent for a developer token, which has none. */
   clientIdLabel?: string;
@@ -20,28 +21,31 @@ export interface AppKindCopy {
 
 export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
   shopify: {
-    title: "Shopify apps",
+    title: "Shopify",
+    description: "Apps stores install, so people connect a store by signing in.",
     noun: "Shopify app",
     clientIdLabel: "Client ID",
     secretLabel: "Client secret",
     help: "From the app's settings in the Shopify Partner Dashboard or Dev Dashboard. A public app can serve every brand; a custom app serves the one store it was made for.",
   },
   meta: {
-    title: "Meta apps",
+    title: "Meta",
+    description: "Apps people sign in to Facebook through to connect ad accounts.",
     noun: "Meta app",
     clientIdLabel: "App ID",
     secretLabel: "App secret",
     help: "From the app's Settings → Basic in Meta for Developers, with Facebook Login for Business and the Marketing API added.",
   },
   "google-ads": {
-    title: "Google Ads developer tokens",
+    title: "Google Ads",
+    description: "Developer tokens, one for each manager account your logins reach brands through.",
     noun: "developer token",
     secretLabel: "Developer token",
     help: "From API Center in the Google Ads manager account. Add one for each manager account your logins reach brands through.",
   },
 };
 
-export const KIND_ORDER: readonly PlatformAppKind[] = ["shopify", "meta", "google-ads"];
+export const KIND_ORDER: readonly PlatformAppKind[] = ["google-ads", "meta", "shopify"];
 
 const text = (label: string, max: number) =>
   z
@@ -67,6 +71,19 @@ export const NewAppForm = z
       });
     }
   });
+
+/** A new name, and a new secret only when one is typed: left blank, the stored one stays. */
+export const EditAppForm = z.object({
+  slug: z.string().min(1).max(200),
+  appId: z.uuid(),
+  label: text("name", 100),
+  secret: z
+    .string()
+    .trim()
+    .max(2000, "Keep the secret to 2000 characters.")
+    .optional()
+    .transform((v) => (v ? v : undefined)),
+});
 
 export const RemoveAppForm = z.object({
   slug: z.string().min(1).max(200),

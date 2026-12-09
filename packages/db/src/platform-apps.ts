@@ -94,6 +94,27 @@ export async function openPlatformApp(
 }
 
 /**
+ * Renames an app, and replaces its secret when one is given (after the platform rotated it). The
+ * client ID stays: a different one is a different app, and Shopify's privacy erase finds the
+ * logins an app granted by it. Returns whether the workspace has the app.
+ */
+export async function updatePlatformApp(
+  tx: ScopedTx,
+  vault: Vault,
+  id: string,
+  change: { label: string; secret?: string | undefined },
+): Promise<boolean> {
+  const sealed =
+    change.secret === undefined ? undefined : await vault.encrypt(tx, change.secret, context(id));
+  const rows = await tx
+    .update(platformApps)
+    .set({ label: change.label, ...(sealed === undefined ? {} : { sealed }) })
+    .where(eq(platformApps.id, id))
+    .returning({ id: platformApps.id });
+  return rows.length > 0;
+}
+
+/**
  * Removes an app. Logins made through it keep working: each holds its own copy of what it needs
  * to refresh. Returns whether an app was removed.
  */

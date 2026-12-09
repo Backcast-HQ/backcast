@@ -11,6 +11,7 @@ import {
   memberships,
   openPlatformApp,
   removePlatformApp,
+  updatePlatformApp,
   users,
   Vault,
   workspaces,
@@ -135,9 +136,39 @@ describe.runIf(adminUrl)("platform apps", () => {
     ).rejects.toThrow();
   });
 
+  it("renames an app, and replaces its secret only when given one", async () => {
+    const added = await add(A, {
+      kind: "google-ads",
+      label: "Before",
+      clientId: null,
+      secret: "token-1",
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    const open = () =>
+      conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "google-ads"));
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) =>
+        updatePlatformApp(tx, vault, added.id, { label: "After" }),
+      ),
+    ).toBe(true);
+    expect(await open()).toMatchObject({ label: "After", secret: "token-1" });
+    await conn.tenant.withWorkspace(A, (tx) =>
+      updatePlatformApp(tx, vault, added.id, { label: "After", secret: "token-2" }),
+    );
+    expect(await open()).toMatchObject({ label: "After", secret: "token-2" });
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
   it("keeps each workspace's apps to itself", async () => {
     const [mine] = await conn.tenant.withWorkspace(A, (tx) => listPlatformApps(tx, "shopify"));
     if (!mine) throw new Error("no app");
+    // B can't rename A's app or replace its secret.
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) =>
+        updatePlatformApp(tx, vault, mine.id, { label: "taken", secret: "theirs" }),
+      ),
+    ).toBe(false);
     // B can't list, open or remove A's app.
     expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx))).toEqual([]);
     expect(
