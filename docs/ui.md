@@ -67,8 +67,8 @@ that, `POST /api/auth/sign-in/email` and `/api/auth/sign-up/email`, answer 404: 
 off, its rate limiter can't tell callers apart, so they would take unlimited guesses. So do
 `/api/auth/verify-password` and `/api/auth/change-password`, which would let anyone holding a
 session cookie guess its owner's password. The rest of `/api/auth`, such as the session and
-sign-out, is unchanged, except `/api/auth/send-verification-email`, which would mail a link to any
-unconfirmed address for anyone who asked.
+sign-out, is unchanged, except that with email verification on `/api/auth/send-verification-email`
+also answers 404: it would mail a link to any unconfirmed address for anyone who asked.
 
 With `BACKCAST_EMAIL_VERIFICATION=on` (off by default; `lib/email-verification.ts`, checked at
 startup in `instrumentation.ts`, which refuses to start without email), password sign-up confirms

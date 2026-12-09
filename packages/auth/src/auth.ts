@@ -170,11 +170,14 @@ export const DISABLED_PATHS = [
   "/sign-up/email",
   "/verify-password",
   "/change-password",
-  // Mails a verification link to any unverified account's address, for anyone who asks. With
-  // email verification on, signing in with the right password sends a fresh link instead, behind
-  // the sign-in form's throttle.
-  "/send-verification-email",
 ] as const;
+
+/**
+ * With email verification on, also Better Auth's resend route: it mails a link to any unverified
+ * account's address, for anyone who asks. Signing in with the right password sends a fresh link
+ * instead, behind the sign-in form's throttle. With it off the route is left as it was.
+ */
+const VERIFICATION_DISABLED_PATHS = ["/send-verification-email"] as const;
 
 export function createAuth(config: AuthConfig) {
   if (config.secret.length < 32) throw new Error("the auth secret must be at least 32 characters");
@@ -212,7 +215,7 @@ export function createAuth(config: AuthConfig) {
     secret: config.secret,
     database: pool,
     telemetry: { enabled: false },
-    disabledPaths: [...DISABLED_PATHS],
+    disabledPaths: [...DISABLED_PATHS, ...(verification ? VERIFICATION_DISABLED_PATHS : [])],
     ...(config.trustedOrigins ? { trustedOrigins: config.trustedOrigins } : {}),
     plugins: config.plugins ?? [],
     socialProviders: {

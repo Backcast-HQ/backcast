@@ -58,7 +58,7 @@ test("a password sign-up confirms its address before it can sign in", async ({ p
 
   // Signing in before confirming is refused, and sends a fresh link.
   await signIn(page, invite, email);
-  await expect(page.locator("#form-error")).toHaveText(/^Confirm your email address first\./);
+  await expect(page.locator("#form-error")).toHaveText(/^Confirm your email address first:/);
   await expect(page).toHaveURL(/\/sign-in/);
   await expectAccessible(page);
   await screenshot(page, info, "sign-in-unconfirmed");

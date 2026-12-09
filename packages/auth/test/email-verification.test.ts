@@ -388,6 +388,8 @@ describe("without email verification", () => {
         requireLocalEmailVerified: true,
         trustedProviders: [],
       });
+      // Better Auth's resend route is left as it was.
+      expect(options.disabledPaths).not.toContain("/send-verification-email");
     } finally {
       await auth.close();
     }

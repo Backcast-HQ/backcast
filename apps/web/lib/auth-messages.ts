@@ -12,9 +12,10 @@ const MESSAGES: Record<string, string> = {
   USER_ALREADY_EXISTS: "There's already an account with that email. Sign in instead.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
     "There's already an account with that email. Sign in instead.",
-  // Only after the right password (BACKCAST_EMAIL_VERIFICATION): signing in sent a fresh link.
+  // Only after the right password (BACKCAST_EMAIL_VERIFICATION). Signing in sends a fresh link
+  // unless an hourly limit is reached, so this doesn't promise one.
   EMAIL_NOT_VERIFIED:
-    "Confirm your email address first. We've sent you a new link: follow it to finish signing in.",
+    "Confirm your email address first: follow the link we emailed you, then sign in. If you can't find it, signing in again sends another, up to 5 an hour.",
 };
 
 const INVITE_ONLY =

@@ -86,7 +86,7 @@ describe("messages", () => {
       code: "EMAIL_NOT_VERIFIED",
       message: "Email not verified",
     });
-    expect(authErrorMessage(error, "sign-in")).toMatch(/^Confirm your email address first\./);
+    expect(authErrorMessage(error, "sign-in")).toMatch(/^Confirm your email address first:/);
   });
 
   it("still explains invitation-only sign-up when verification makes the refusal a 422", () => {
