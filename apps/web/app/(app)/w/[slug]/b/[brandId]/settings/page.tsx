@@ -1,19 +1,14 @@
 import { getBrand, getLeadEvents } from "@backcast/db";
-import { listKeyEvents } from "@backcast/semantic";
 import { Button, Card, CardTitle } from "@backcast/ui";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { BrandSettingsForm } from "../../../../../../../components/brand-settings-form.tsx";
-import { LeadEventsForm } from "../../../../../../../components/lead-events-form.tsx";
 import { hasLeads, hasSales } from "../../../../../../../lib/business-types.ts";
-import { appNow } from "../../../../../../../lib/clock.ts";
-import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { canAddBrands, timeZoneLabel } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { changeBrandPart, saveBrandSettings, saveLeadEvents } from "./actions.ts";
+import { changeBrandPart, saveBrandSettings } from "./actions.ts";
 
 export const metadata: Metadata = { title: "Brand settings" };
 
@@ -33,12 +28,10 @@ export default async function BrandSettingsPage({
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     const chosen = (await getLeadEvents(tx, brandId)) ?? [];
-    const seen = await listKeyEvents(tx, brandId, { now: appNow() });
-    return { brand, chosen, seen };
+    return { brand, chosen };
   });
   if (!found) notFound();
-  const { brand, chosen, seen } = found;
-  const locale = pickLocale((await headers()).get("accept-language"));
+  const { brand, chosen } = found;
   const editable = canAddBrands(ctx.workspace.role);
   const sales = hasSales(brand.businessType);
   const leads = hasLeads(brand.businessType);
@@ -106,26 +99,19 @@ export default async function BrandSettingsPage({
               ) : null}
             </div>
             <p className="text-sm text-text-2">
-              Which Google Analytics key events count as a lead, such as a quote form or a call.
-              Only these count toward leads and cost per lead.
+              {chosen.length > 0
+                ? `Leads count ${chosen.length === 1 ? "1 Google Analytics key event" : `${chosen.length} Google Analytics key events`}.`
+                : "No key events chosen yet, so leads has no source."}{" "}
+              Choose them under Lead events on the{" "}
+              <Link
+                href={`${base}/fields#lead-events`}
+                className="text-action underline underline-offset-2"
+              >
+                Fields
+              </Link>{" "}
+              tab.
             </p>
           </div>
-          {editable ? (
-            <LeadEventsForm
-              action={saveLeadEvents.bind(null, ctx.workspace.slug, brand.id)}
-              seen={seen}
-              chosen={chosen}
-              locale={locale}
-            />
-          ) : chosen.length > 0 ? (
-            <ul className="flex flex-col gap-1 font-mono text-sm">
-              {chosen.map((name) => (
-                <li key={name}>{name}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">None chosen yet, so leads has no source.</p>
-          )}
         </Card>
       ) : (
         <AddPart

@@ -1,5 +1,5 @@
-import { getBrand, listBrandFields } from "@backcast/db";
-import { campaignTotals } from "@backcast/semantic";
+import { getBrand, getLeadEvents, listBrandFields } from "@backcast/db";
+import { campaignTotals, listKeyEvents } from "@backcast/semantic";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -16,7 +16,9 @@ import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { addDays, todayIn } from "../../../../../../../lib/overview.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { addField } from "./actions.ts";
+import { LeadEventsForm } from "../../../../../../../components/fields/lead-events-form.tsx";
+import { hasLeads } from "../../../../../../../lib/business-types.ts";
+import { addField, saveLeadEvents } from "./actions.ts";
 
 export const metadata: Metadata = { title: "Fields" };
 
@@ -40,10 +42,16 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     const from = addDays(to, -(PREVIEW_DAYS - 1));
     const fields = await listBrandFields(tx, brandId);
     const totals = await campaignTotals(tx, brandId, from, to);
-    return { brand, fields, totals, from, to };
+    const leads = hasLeads(brand.businessType)
+      ? {
+          chosen: (await getLeadEvents(tx, brandId)) ?? [],
+          seen: await listKeyEvents(tx, brandId, { now: appNow() }),
+        }
+      : null;
+    return { brand, fields, totals, from, to, leads };
   });
   if (!found) notFound();
-  const { brand, fields, totals, from, to } = found;
+  const { brand, fields, totals, from, to, leads } = found;
   const locale = pickLocale((await headers()).get("accept-language"));
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
@@ -102,6 +110,39 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           ))}
         </div>
       )}
+      {leads ? (
+        <section
+          id="lead-events"
+          aria-labelledby="lead-events-title"
+          className="flex max-w-xl scroll-mt-4 flex-col gap-4 rounded-lg border border-border bg-surface p-5 sm:p-6"
+        >
+          <div className="flex flex-col gap-1">
+            <h2 id="lead-events-title" className="text-base font-semibold">
+              Lead events
+            </h2>
+            <p className="text-sm text-text-2">
+              Which Google Analytics key events count as a lead, such as a quote form or a call.
+              Only these count toward leads and cost per lead.
+            </p>
+          </div>
+          {editable ? (
+            <LeadEventsForm
+              action={saveLeadEvents.bind(null, ctx.workspace.slug, brand.id)}
+              seen={leads.seen}
+              chosen={leads.chosen}
+              locale={locale}
+            />
+          ) : leads.chosen.length > 0 ? (
+            <ul className="flex flex-col gap-1 font-mono text-sm">
+              {leads.chosen.map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">None chosen yet, so leads has no source.</p>
+          )}
+        </section>
+      ) : null}
       {editable ? null : (
         <p className="text-xs text-muted">Only owners and admins can change fields.</p>
       )}
