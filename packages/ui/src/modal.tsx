@@ -7,8 +7,11 @@ import { cn } from "./cn.ts";
 /**
  * A modal `<dialog>` opened by a button, for a focused create or edit task. The browser keeps
  * focus inside it, Escape closes it, and closing returns focus to the button. A click on the
- * backdrop closes it too, unless `keepOnBackdrop` is set (say, while it shows something that
- * can't be shown again).
+ * backdrop closes it too.
+ *
+ * `locked` keeps it open against Escape, the back gesture and the backdrop, so only its own
+ * buttons close it: set it while a send is on its way (closing would drop the answer) or while it
+ * shows something that can't be shown again.
  *
  * The content is mounted only while it's open, so each opening starts afresh. `children` gets a
  * function that closes it; `onClosed` runs after it has closed, however it was closed.
@@ -17,7 +20,7 @@ export function Modal({
   trigger,
   title,
   description,
-  keepOnBackdrop = false,
+  locked = false,
   onClosed,
   className,
   children,
@@ -25,18 +28,21 @@ export function Modal({
   trigger: (open: () => void) => ReactNode;
   title: ReactNode;
   description?: ReactNode;
-  keepOnBackdrop?: boolean;
+  locked?: boolean;
   onClosed?: () => void;
   className?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // Where the last press began: a click counts as on the backdrop only if it began there too,
+  // so a text selection dragged out of a field doesn't close the form.
+  const pressedOnBackdrop = useRef(false);
   const titleId = useId();
   const descId = useId();
   const [open, setOpen] = useState(false);
   const close = () => dialog.current?.close();
   useEffect(() => {
-    if (open) dialog.current?.showModal();
+    if (open && !dialog.current?.open) dialog.current?.showModal();
   }, [open]);
   return (
     <>
@@ -46,20 +52,27 @@ export function Modal({
           ref={dialog}
           aria-labelledby={titleId}
           aria-describedby={description ? descId : undefined}
+          onCancel={(e) => {
+            if (locked) e.preventDefault();
+          }}
           onClose={() => {
             setOpen(false);
             onClosed?.();
           }}
+          onPointerDown={(e) => {
+            pressedOnBackdrop.current = e.target === dialog.current;
+          }}
           onClick={(e) => {
-            // The dialog itself, outside the panel, is the backdrop.
-            if (!keepOnBackdrop && e.target === dialog.current) close();
+            // The dialog itself, outside the panel, is the backdrop. The panel scrolls, not the
+            // dialog, so a click on a scrollbar never lands here.
+            if (!locked && pressedOnBackdrop.current && e.target === dialog.current) close();
           }}
           className={cn(
-            "m-auto max-h-[calc(100dvh-32px)] w-[min(480px,calc(100vw-32px))] max-w-none overflow-y-auto rounded-lg border border-border bg-surface p-0 text-text shadow-[0_8px_24px_rgb(var(--shadow-color)/0.18)] backdrop:bg-black/50",
+            "m-auto max-h-none w-[min(480px,calc(100vw-32px))] max-w-none overflow-hidden rounded-lg border border-border bg-surface p-0 text-text shadow-[0_8px_24px_rgb(var(--shadow-color)/0.18)] backdrop:bg-black/50",
             className,
           )}
         >
-          <div className="flex flex-col gap-4 p-5">
+          <div className="flex max-h-[calc(100dvh-40px)] flex-col gap-4 overflow-y-auto p-5">
             <div className="flex flex-col gap-1.5">
               <h2 id={titleId} className="font-display text-lg font-bold">
                 {title}
@@ -82,16 +95,19 @@ export function Modal({
 export function ModalButtons({
   onCancel,
   cancelLabel = "Cancel",
+  busy = false,
   children,
 }: {
   onCancel?: () => void;
   cancelLabel?: string;
+  /** A send is on its way: Cancel waits for its answer. */
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       {onCancel ? (
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" onClick={onCancel} disabled={busy}>
           {cancelLabel}
         </Button>
       ) : null}

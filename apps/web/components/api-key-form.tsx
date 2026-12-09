@@ -59,11 +59,13 @@ export function MakeKeyButton({
 }) {
   const newKeys = useContext(NewKeysContext);
   const [made, setMade] = useState<Made | null>(null);
+  const [sending, setSending] = useState(false);
   return (
     <Modal
       title={made ? "Copy your key now" : "Make an API key"}
-      // While the key shows, a stray click outside mustn't lose it.
-      keepOnBackdrop={made !== null}
+      // Closing while the key is being made would drop the only answer with its token, and once
+      // it shows, a stray Escape or click outside mustn't lose it: only Done closes it then.
+      locked={sending || made !== null}
       onClosed={() => {
         if (made) {
           const keyId = made.keyId;
@@ -71,6 +73,7 @@ export function MakeKeyButton({
           requestAnimationFrame(() => document.getElementById(`key-${keyId}-name`)?.focus());
         }
         setMade(null);
+        setSending(false);
       }}
       trigger={(open) => (
         <Button size="sm" onClick={open}>
@@ -86,6 +89,7 @@ export function MakeKeyButton({
             slug={slug}
             brands={brands}
             onCancel={close}
+            onSending={setSending}
             onMade={(m) => {
               newKeys.add(m.keyId);
               setMade(m);
@@ -105,14 +109,17 @@ function KeyForm({
   slug,
   brands,
   onCancel,
+  onSending,
   onMade,
 }: {
   slug: string;
   brands: readonly { id: string; name: string }[];
   onCancel: () => void;
+  onSending: (sending: boolean) => void;
   onMade: (made: Made) => void;
 }) {
   const [state, action, pending] = useActionState<NewKeyState, FormData>(createKey, {});
+  useEffect(() => onSending(pending), [pending]);
   // Each answer starts the fields afresh from it (React resets the form after an action anyway).
   const [seen, setSeen] = useState(state);
   const [round, setRound] = useState(0);
@@ -236,7 +243,7 @@ function KeyFields({
       ) : scope ? (
         <p className="text-xs text-muted">A key for one brand only sees shared targets.</p>
       ) : null}
-      <ModalButtons onCancel={onCancel}>
+      <ModalButtons onCancel={onCancel} busy={pending}>
         <Button type="submit" disabled={pending}>
           {pending ? "Making key…" : "Make key"}
         </Button>

@@ -308,10 +308,12 @@ every call, and validate their input with the Zod schemas in `lib/api-key-forms.
   sees (ADR 0011). A key for one brand offers no choice; the action refuses internal for one.
 - **Make a key**, beside the Keys heading, opens a dialog with the form (`Modal` from
   `@backcast/ui`). The new key's token comes back only in the create action's answer. The same
-  dialog then shows it once, as "Copy your key now", with **Copy key** and **Done**; a click
-  outside it doesn't close it then. It's never logged, and the page never renders it from the
-  database, which keeps only a hash. Closing puts focus on the new key in the list, marked
-  **New** until the page is left (client state only).
+  dialog then shows it once, as "Copy your key now", with **Copy key** and **Done**. The dialog
+  is `locked` while the key is being made and while it shows, so only Done closes it: Escape, the
+  back gesture or a click outside can't drop a token that is never shown again. It's never
+  logged, and the page never renders it from the database, which keeps only a hash. Closing puts
+  focus on the new key in the list, marked **New** until the page is left (client state only).
+  The dialog needs JavaScript, unlike the inline form it replaced.
 - Revoking opens a confirmation inside the key's card (a `<details>`, so it works without
   JavaScript) before the key stops.
 
