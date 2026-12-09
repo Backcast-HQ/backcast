@@ -43,7 +43,7 @@ export const QueryRequest = z
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({
         description:
-          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters and digits one `_` (`Offline leads` is `custom.offline_leads`). It's a sum, with no currency, and null where no sheet has a value.",
+          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value.",
       }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({

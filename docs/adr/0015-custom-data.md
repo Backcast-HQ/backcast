@@ -28,11 +28,11 @@ sheet can't get a table of its own, and the catalog can't list its metrics in ad
   no data, not zero (ADR 0002).
 - **The metric key** is `custom.` and the header lowercased, with every run of characters that
   aren't letters, marks or digits made one `_` and trimmed: `Spend ($)` is `custom.spend`,
-  `Offline leads` is `custom.offline_leads`. A key is at most 64 characters: a longer header keeps
-  55 and adds `_` and a hash of the whole header, so two long headers that start alike stay two
-  metrics. A header with no letters or digits makes no metric. Two columns of one sheet never make
-  one key (the connector refuses headers that read alike, and the mapping fails the load if they
-  did, rather than adding them up). The same header in two of a brand's sheets is one metric, summed
+  `Offline leads` is `custom.offline_leads`. A styled capital (ℝ, 𝐒) reads as its plain letter. A
+  key is at most 64 characters: a longer one keeps 55 and adds `_` and a hash of the whole key, so
+  two long headers that start alike stay two metrics. Two columns of one sheet are never added up
+  as one: a column whose header makes no key, or the key of a column before it, gets its own key
+  and `_` and a hash of its header (`column_…` when there's no key at all). The same header in two of a brand's sheets is one metric, summed
   across them, as the catalog's inputs are summed across accounts.
 - **The mapping** `sheets/table_daily → wh.custom_daily` lives in
   `packages/warehouse/src/mappings/sheets.ts`, like every other provider's. Restatement is the

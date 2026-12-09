@@ -90,11 +90,23 @@ describe("sheets mapping", () => {
     ]);
   });
 
-  it("refuses two columns that make the same key, rather than adding them up", () => {
-    expect(() =>
-      mappings.sheetsTableDaily.map(row({ Spend: "0.1", "spend!": null, $$: "4" }), ctx),
-    ).toThrow(/same metric/);
-    expect(mappings.sheetsTableDaily.map(row({ Spend: "0.1", $$: "4" }), ctx)).toHaveLength(1);
+  it("gives a column whose header makes no key, or a taken one, a key of its own", () => {
+    const out = mappings.sheetsTableDaily.map(
+      row({ Spend: "0.1", "spend!": "2", ℝevenue: "3", Revenue: "4", $$: "5" }),
+      ctx,
+    );
+    const keys = out.map((r) => r.metric);
+    expect(keys[0]).toBe("spend");
+    expect(keys[1]).toMatch(/^spend_[0-9a-f]{8}$/);
+    expect(keys[2]).toBe("revenue");
+    expect(keys[3]).toMatch(/^revenue_[0-9a-f]{8}$/);
+    expect(keys[4]).toMatch(/^column_[0-9a-f]{8}$/);
+    expect(new Set(keys).size).toBe(5);
+    // The same header always makes the same key, run after run.
+    expect(mappings.sheetsTableDaily.map(row({ Spend: "1", "spend!": "1" }), ctx)[1]?.metric).toBe(
+      keys[1],
+    );
+    expect(mappings.customMetricSlug("𝐒𝐀𝐋𝐄𝐒")).toBe("sales");
   });
 
   it("refuses a row that isn't a kept table's", () => {

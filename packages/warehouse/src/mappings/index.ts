@@ -15,7 +15,13 @@ import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
 
-export { CUSTOM_METRIC_MAX, customMetricSlug, sheetsTableDaily, tableDaily } from "./sheets.ts";
+export {
+  CUSTOM_METRIC_MAX,
+  customMetricKeys,
+  customMetricSlug,
+  sheetsTableDaily,
+  tableDaily,
+} from "./sheets.ts";
 
 export { ga4KeyEvents, ga4Sessions, keyEventsDaily, sessionsByChannelDaily } from "./ga4.ts";
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";

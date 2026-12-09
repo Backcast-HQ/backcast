@@ -91,7 +91,10 @@ Rows are read again for the last 90 days on every sync, because people correct s
 the fact.
 
 Each number column becomes a **custom metric**, named `custom.` and its header lowercased with
-punctuation and spaces made `_`: a column headed `Offline leads` is `custom.offline_leads`. It adds
+punctuation and spaces made `_`: a column headed `Offline leads` is `custom.offline_leads`. A key
+longer than 64 characters is cut and ends in a short hash, and a column whose header makes the same
+key as one before it (or none, such as `$$`) gets a hash added, so no two columns are added up as
+one. It adds
 up over days and over every connected sheet of the brand with the same header, and a blank cell is
 no data, not zero. The [query API](./query-the-api.mdx) reads custom metrics; dashboards can't
 show them yet. A header renamed in the sheet makes a new metric from the next sync.
