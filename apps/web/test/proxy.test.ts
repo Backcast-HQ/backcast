@@ -66,6 +66,16 @@ describe("with workspace subdomains", () => {
     expect(forwardedPath(page)).toBe(`${ACME}/b/1/report?period=last-month`);
   });
 
+  it("rewrites on the server's own origin, whatever the Host header says", () => {
+    on();
+    // A server behind a proxy sees its own address in the URL and the workspace in Host. A rewrite
+    // to another origin would be fetched as an outside URL, and loop.
+    const headers = new Headers({ host: "acme.backcast.test:3461", cookie: SESSION });
+    const req = new NextRequest("http://127.0.0.1:3461/b/1?x=1", { headers });
+    const res = proxy(req);
+    expect(rewrite(res)).toBe(`${req.nextUrl.origin}/w/acme/b/1?x=1`);
+  });
+
   it("sends someone signed out to sign-in on the shared host", () => {
     on();
     const res = proxy(request(`${ACME}/b/1`));

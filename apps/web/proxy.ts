@@ -70,7 +70,10 @@ function onWorkspaceHost(request: NextRequest, config: WorkspaceDomain, slug: st
   const moved = toWorkspaceHost(request, config);
   if (moved) return moved;
   const origin = workspaceOrigin(config, slug);
-  const rewrite = new URL(`/w/${slug}${pathname === "/" ? "" : pathname}${search}`, request.url);
+  // From nextUrl, not request.url: the server may see its own address (127.0.0.1) as the host, and
+  // a rewrite to another origin would be proxied there as an outside request.
+  const rewrite = request.nextUrl.clone();
+  rewrite.pathname = `/w/${slug}${pathname === "/" ? "" : pathname}`;
   // A server action (a POST) can't follow a redirect to another host: let it through, and the
   // action's own requireUser sends the page to sign-in.
   if (request.method !== "GET" && request.method !== "HEAD") {
