@@ -1,0 +1,143 @@
+---
+title: Connector roadmap
+description: Every source Backcast may connect to next, grouped by what marketers use it for, with what its API needs and how soon we plan to build it.
+---
+
+The connectors on the [Connectors](./index.mdx) page come first. This page lists the sources we
+may add after them, so the work can be planned and picked up one at a time. Nothing here is
+promised: the order follows what Shopify brands and their agencies ask for most, and what each
+platform's API allows.
+
+**Priority** says when we expect to build it:
+
+- **Next**: the most asked for, with an open reporting API. These come first.
+- **Later**: widely used, but needed by fewer teams, or the API takes more setup.
+- **Considering**: useful to some teams, or the API is closed, paid or hard to get approved.
+
+**API access** notes anything a team or Backcast must have before the connector can read data,
+beyond signing in.
+
+Want one sooner, or missing from the list? Open an issue on
+[GitHub](https://github.com/Backcast-HQ/backcast/issues), or [write a connector](./write-a-connector.mdx).
+
+## Paid media
+
+| Source            | Reads                                     | API access                                  | Priority    |
+| ----------------- | ----------------------------------------- | ------------------------------------------- | ----------- |
+| TikTok Ads        | Paid social: spend, reach, conversions    | Developer app approved by TikTok            | Next        |
+| Microsoft Ads     | Paid search on Bing, and Shopping         | Developer token                             | Next        |
+| Pinterest Ads     | Paid social and shopping pins             | Developer app with ads access               | Next        |
+| Amazon Ads        | Sponsored products, brands and display    | Developer registration approved by Amazon   | Later       |
+| Snapchat Ads      | Paid social                               | Developer app                               | Later       |
+| Reddit Ads        | Paid social                               | Developer app with ads access               | Later       |
+| LinkedIn Ads      | Paid social for B2B brands                | Advertising API access approved by LinkedIn | Later       |
+| YouTube (organic) | Channel views, watch time and subscribers | Same Google sign-in as GA4                  | Later       |
+| X Ads             | Paid social                               | Ads API access approved by X                | Considering |
+| Walmart Connect   | Sponsored products on Walmart             | Partner approval                            | Considering |
+| The Trade Desk    | Programmatic display and video            | Partner access                              | Considering |
+| StackAdapt        | Programmatic display, native and video    | API key                                     | Considering |
+
+## Search and SEO
+
+| Source                  | Reads                                          | API access                   | Priority    |
+| ----------------------- | ---------------------------------------------- | ---------------------------- | ----------- |
+| Semrush                 | Rankings, visibility, traffic and backlinks    | API units on a Business plan | Next        |
+| Ahrefs                  | Rankings, organic traffic and backlinks        | API on Enterprise plans      | Later       |
+| Google Business Profile | Local search views, calls, directions, reviews | Business Profile API access  | Later       |
+| Moz                     | Domain authority and backlinks                 | API subscription             | Considering |
+| Bing Webmaster Tools    | Organic search on Bing                         | API key                      | Considering |
+
+## Email and SMS
+
+| Source     | Reads                                         | API access  | Priority    |
+| ---------- | --------------------------------------------- | ----------- | ----------- |
+| Attentive  | SMS and email campaigns, journeys and revenue | Partner app | Next        |
+| Postscript | SMS campaigns, automations and revenue        | API key     | Next        |
+| Mailchimp  | Email campaigns and automations               | API key     | Next        |
+| Omnisend   | Email and SMS campaigns and automations       | API key     | Later       |
+| HubSpot    | Marketing email, forms and lifecycle stages   | Private app | Later       |
+| Sendlane   | Email and SMS                                 | API key     | Considering |
+| Iterable   | Cross-channel campaigns                       | API key     | Considering |
+
+## Organic social
+
+| Source              | Reads                                  | API access                        | Priority    |
+| ------------------- | -------------------------------------- | --------------------------------- | ----------- |
+| Instagram           | Followers, reach and post engagement   | Same Meta sign-in as Meta Ads     | Next        |
+| Facebook Pages      | Followers, reach and post engagement   | Same Meta sign-in as Meta Ads     | Next        |
+| TikTok (organic)    | Followers, views and engagement        | Developer app approved by TikTok  | Later       |
+| Pinterest (organic) | Impressions, saves and outbound clicks | Same app as Pinterest Ads         | Later       |
+| LinkedIn Pages      | Followers and post engagement          | Community Management API approval | Considering |
+
+## Commerce and marketplaces
+
+| Source                 | Reads                                      | API access                       | Priority    |
+| ---------------------- | ------------------------------------------ | -------------------------------- | ----------- |
+| Google Merchant Center | Product status, feed issues, free listings | Same Google sign-in as GA4       | Next        |
+| Amazon Seller Central  | Marketplace orders, fees and returns       | Selling Partner API app approval | Later       |
+| WooCommerce            | Orders, refunds and customers              | REST API key                     | Later       |
+| BigCommerce            | Orders, refunds and customers              | API account                      | Considering |
+| Walmart Marketplace    | Marketplace orders                         | Partner approval                 | Considering |
+| TikTok Shop            | Shop orders and affiliate sales            | Partner app approval             | Considering |
+
+## Subscriptions and retention
+
+| Source       | Reads                                      | API access | Priority    |
+| ------------ | ------------------------------------------ | ---------- | ----------- |
+| Recharge     | Subscriptions, churn and recurring revenue | API token  | Next        |
+| Skio         | Subscriptions and churn                    | API key    | Later       |
+| Loop Returns | Returns, exchanges and refunds             | API key    | Later       |
+| Smile.io     | Loyalty members, points and redemptions    | API key    | Considering |
+| LoyaltyLion  | Loyalty members, points and redemptions    | API key    | Considering |
+
+## Reviews and reputation
+
+| Source     | Reads                          | API access          | Priority    |
+| ---------- | ------------------------------ | ------------------- | ----------- |
+| Okendo     | Product reviews and ratings    | API key             | Later       |
+| Yotpo      | Reviews, ratings and UGC       | API key             | Later       |
+| Judge.me   | Product reviews and ratings    | API token           | Later       |
+| Trustpilot | Company reviews and TrustScore | Business API access | Considering |
+
+## Affiliates and influencers
+
+| Source                | Reads                                   | API access      | Priority    |
+| --------------------- | --------------------------------------- | --------------- | ----------- |
+| impact.com            | Partner clicks, conversions and payouts | API credentials | Later       |
+| Awin (and ShareASale) | Affiliate clicks, sales and commissions | API token       | Later       |
+| Refersion             | Affiliate conversions and commissions   | API key         | Considering |
+| GRIN                  | Creator content, codes and sales        | Partner access  | Considering |
+| Aspire                | Creator content, codes and sales        | Partner access  | Considering |
+
+## Surveys and attribution
+
+Post-purchase surveys answer "how did you hear about us?", which ad platforms can't. They sit
+alongside each platform's own conversions, never in place of them.
+
+| Source      | Reads                                 | API access | Priority |
+| ----------- | ------------------------------------- | ---------- | -------- |
+| Fairing     | Post-purchase survey answers by order | API key    | Next     |
+| KnoCommerce | Post-purchase survey answers by order | API key    | Later    |
+
+## Leads, calls and CRM
+
+For brands and agencies that sell through leads as well as a store.
+
+| Source      | Reads                                           | API access     | Priority    |
+| ----------- | ----------------------------------------------- | -------------- | ----------- |
+| CallRail    | Calls and forms by source, campaign and keyword | API key        | Later       |
+| HubSpot CRM | Contacts, deals and pipeline by source          | Private app    | Later       |
+| Salesforce  | Leads, opportunities and pipeline by source     | Connected app  | Considering |
+| Typeform    | Form responses                                  | Personal token | Considering |
+
+## Data you already keep
+
+Google Sheets and CSV already cover numbers kept by hand. These read from the places a team's
+data may already live.
+
+| Source                             | Reads                           | API access         | Priority    |
+| ---------------------------------- | ------------------------------- | ------------------ | ----------- |
+| BigQuery                           | Tables and views you pick       | Service account    | Later       |
+| Snowflake                          | Tables and views you pick       | Key-pair user      | Considering |
+| Airtable                           | Bases and views you pick        | Personal token     | Considering |
+| Amazon S3 and Google Cloud Storage | CSV files dropped on a schedule | Bucket credentials | Considering |
