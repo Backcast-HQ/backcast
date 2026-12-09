@@ -32,6 +32,8 @@
     "@backcast/db": "workspace:*",
     "@backcast/demo": "workspace:*",
     "@backcast/goals": "workspace:*",
+    "@backcast/plugin-api": "workspace:*",
+    "@backcast/plugins": "workspace:*",
     "@backcast/warehouse": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "pg-boss": "12.41.0"

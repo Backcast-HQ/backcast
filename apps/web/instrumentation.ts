@@ -7,9 +7,17 @@ export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   const { errorReportingOptions } = await import("@backcast/core");
   const options = errorReportingOptions();
-  if (!options) return;
-  const Sentry = await import("@sentry/node");
-  Sentry.init(options);
+  const Sentry = options ? await import("@sentry/node") : undefined;
+  if (options) Sentry?.init(options);
+  // Two plugins setting the same host service is a build mistake: refuse to start, not to serve.
+  const { hostServices } = await import("./lib/plugins.ts");
+  try {
+    hostServices();
+  } catch (error) {
+    Sentry?.captureException(error);
+    await Sentry?.flush(2000);
+    throw error;
+  }
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {

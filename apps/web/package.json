@@ -27,6 +27,8 @@
     "@backcast/db": "workspace:*",
     "@backcast/demo": "workspace:*",
     "@backcast/goals": "workspace:*",
+    "@backcast/plugin-api": "workspace:*",
+    "@backcast/plugins": "workspace:*",
     "@backcast/semantic": "workspace:*",
     "@backcast/ui": "workspace:*",
     "@fontsource-variable/inter": "^5.3.1",

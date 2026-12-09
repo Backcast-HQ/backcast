@@ -1,0 +1,72 @@
+---
+title: Plugins
+description: How a host deployment extends Backcast through plugin-api, and the host services a plugin can supply.
+---
+
+Backcast's core runs on its own, with no plugins. A hosted deployment that needs something the
+core doesn't do (a managed key service, open self-serve sign-up) adds it through a plugin. Plugins
+reach the core through one package, `@backcast/plugin-api`, and nothing else: the core calls the
+extension points it defines, and never imports a plugin's code.
+
+A self-hosted install has no plugins and needs no setting for them. Everything on this page is for
+people building a deployment on top of the core.
+
+## Declaring a plugin
+
+```ts
+import { definePlugin } from "@backcast/plugin-api";
+
+export const keys = definePlugin({
+  name: "@example/kms-keys",
+  services: {
+    masterKeyring: async () => kmsKeyring(await kmsClient()),
+  },
+});
+```
+
+`definePlugin` returns what it's given; it's there for the type check. `name` must be unique, and
+appears in errors.
+
+## Registering plugins
+
+The web app and the worker read their plugins from one package, `@backcast/plugins`, which exports a
+list:
+
+```ts
+import type { BackcastPlugin } from "@backcast/plugin-api";
+
+export const plugins: BackcastPlugin[] = [];
+```
+
+In the core the list is empty. A host builds the core inside its own pnpm workspace, leaves
+`packages/plugins` out of that workspace, and provides its own package named `@backcast/plugins`
+that exports its list. That package is the only one a host replaces. Inside the core, only
+`apps/web/lib/plugins.ts` and the worker's entry point read it, and a lint rule keeps it that way.
+
+## Host services
+
+A host service replaces one of the core's defaults. Every service is optional, and each may be set
+by one plugin only: if two plugins set the same service, the web app and the worker refuse to start
+and name both plugins.
+
+| Service         | Replaces                                               | Used by       |
+| --------------- | ------------------------------------------------------ | ------------- |
+| `masterKeyring` | The master key from `BACKCAST_MASTER_KEY`              | web, worker   |
+| `auth`          | Who may create an account (first person, then invited) | web (sign-up) |
+
+### masterKeyring
+
+A function that returns a `MasterKeyring` (from `@backcast/db`), or a promise of one. The keyring
+wraps and unwraps each workspace's data key, as described in
+[Rotate the master key](/docs/how-to/rotate-the-master-key). The web app calls it when it first needs
+the vault, and calls it again if it failed; the worker calls it at startup and stops if it fails.
+Either way, a keyring that takes longer than 30 seconds to come up counts as failed.
+With it set, `BACKCAST_MASTER_KEY` isn't read.
+
+### auth
+
+`allowSignUp` decides whether an email may create an account with a password, and
+`allowSocialSignUp` whether Google or Microsoft may create one. Both have the same signatures as in
+`@backcast/auth`. If you set `allowSignUp`, set `allowSocialSignUp` too: otherwise sign-up through
+Google or Microsoft makes no accounts. Password sign-ups still run one at a time, so the policy can
+count accounts without two sign-ups racing past it.

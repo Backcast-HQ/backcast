@@ -9,6 +9,8 @@ import {
   type Connection,
   type SystemDatabase,
 } from "@backcast/db";
+import { startHostKeyring } from "@backcast/plugin-api";
+import { hostServices } from "./plugins.ts";
 
 let app: Connection | undefined;
 let system: SystemDatabase | undefined;
@@ -33,9 +35,23 @@ export function getSystemDb(): SystemDatabase {
 
 /**
  * The vault that seals connector credentials (ADR 0006). Made on first use, so a missing or
- * malformed BACKCAST_MASTER_KEY fails the first save of credentials, not every page.
+ * malformed BACKCAST_MASTER_KEY fails the first save of credentials, not every page. A plugin may
+ * supply the master keyring instead (the masterKeyring host service).
  */
 export function getVault(): Vault {
-  vault ??= new Vault(envMasterKeyring());
+  if (vault) return vault;
+  const hosted = hostServices().masterKeyring;
+  if (!hosted) {
+    vault = new Vault(envMasterKeyring());
+    return vault;
+  }
+  const keyring = startHostKeyring(hosted);
+  const made = new Vault(keyring);
+  // A keyring that failed or timed out coming up (its key service unreachable, say) is tried again
+  // next time.
+  keyring.catch(() => {
+    if (vault === made) vault = undefined;
+  });
+  vault = made;
   return vault;
 }

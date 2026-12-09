@@ -10,5 +10,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/auth": "workspace:*",
+    "@backcast/db": "workspace:*"
   }
 }
