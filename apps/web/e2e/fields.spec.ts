@@ -1,0 +1,99 @@
+import { expect, test, type Page } from "@playwright/test";
+import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
+import { expectAccessible, screenshot, useTheme } from "./support.ts";
+
+const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
+
+// Each Playwright project makes and removes its own field, named for it, so phone and desktop
+// never change each other's. Every spec field's key starts e2e_.
+const keyFor = (project: string) => `e2e_${project}_channel`;
+const labelFor = (project: string) => `E2E ${project} channel`;
+
+test.beforeEach(async ({ request }, info) => {
+  await makeDemoAdmin(request);
+  await inDemo((c) =>
+    c
+      .query("delete from custom_dimensions where key = $1", [keyFor(info.project.name)])
+      .then(() => undefined),
+  );
+});
+
+async function openNewField(page: Page) {
+  await page.goto(FIELDS);
+  await page.getByRole("button", { name: "New field" }).click();
+  const dialog = page.getByRole("dialog", { name: "New field" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("a field previews as it's written, refuses a broken pattern, and saves", async ({
+  page,
+}, info) => {
+  const dialog = await openNewField(page);
+  await dialog.getByLabel("Name").fill(labelFor(info.project.name));
+  await expect(dialog.getByLabel("Key")).toHaveValue(keyFor(info.project.name));
+
+  // Rule 1: campaign name starts with "search" gives "Search". The preview follows each keystroke.
+  const condition = dialog.getByRole("group", { name: "Rule 1, condition 1" });
+  await condition.getByLabel("Rule 1, condition 1: test").selectOption("starts_with");
+  await condition.getByLabel("Rule 1, condition 1: value").fill("search");
+  await dialog.getByLabel("Then the value is: text").fill("Search");
+  const preview = dialog.getByRole("region", { name: "Preview" });
+  await expect(preview.getByRole("rowheader", { name: /^Search/ })).toBeVisible();
+  await expect(preview.getByRole("rowheader", { name: /\(not set\)/ })).toBeVisible();
+  await expect(preview.getByText("Prospecting | Subscriptions")).toBeVisible();
+
+  // A broken pattern is explained where it's typed, and Save holds it back.
+  await condition.getByLabel("Rule 1, condition 1: test").selectOption("matches");
+  await condition.getByLabel("Rule 1, condition 1: pattern").fill("^search (");
+  await expect(dialog.getByText(/missing closing \)/i)).toBeVisible();
+  await expect(condition.getByLabel("Rule 1, condition 1: pattern")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await dialog.getByRole("button", { name: "Save field" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(/Fix the marked problems first/);
+
+  await condition.getByLabel("Rule 1, condition 1: pattern").fill("^search \\|");
+  await dialog.getByLabel("When no rule matches, the value is: kind").selectOption("value");
+  await dialog.getByLabel("When no rule matches, the value is: text").fill("Other");
+  await expect(preview.getByRole("rowheader", { name: /^Other/ })).toBeVisible();
+  await expect(preview.getByText("Every campaign gets a value.")).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "fields-editor");
+  await dialog.getByRole("button", { name: "Save field" }).click();
+  await expect(dialog).toBeHidden();
+
+  const card = page.getByRole("region", { name: labelFor(info.project.name) });
+  await expect(card.getByRole("rowheader", { name: /^Search/ })).toBeVisible();
+  await expect(card.locator("dl")).toContainText(/Reads:\s*Campaign name/);
+  await screenshot(page, info, "fields-card");
+
+  // Off, then on again.
+  const toggle = card.getByRole("switch", {
+    name: `Use ${labelFor(info.project.name)} in reports`,
+  });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(card.getByText("Off", { exact: true }).first()).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+  await card.getByRole("button", { name: "Remove field" }).click();
+  await card.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(card).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the Fields page is accessible in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    await page.goto(FIELDS);
+    await expect(page.getByRole("heading", { level: 1, name: "Fields" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Fields" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expectAccessible(page);
+    await screenshot(page, info, `fields-${theme}`);
+  });
+}

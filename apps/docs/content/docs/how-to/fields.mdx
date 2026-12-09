@@ -1,0 +1,69 @@
+---
+title: Group campaigns with fields
+description: Make your own fields, such as channel or funnel stage, from rules over campaign names, see what each resolves to as you write it, and split spend and clicks by it.
+---
+
+A field is your own way to group a brand's ad campaigns: by channel, funnel stage, product line,
+market, whatever you report on. You build it from rules over what each campaign already has, its
+name, type, platform and account, so there's nothing to tag by hand. Open a brand, then **Fields**.
+
+## What each field shows
+
+Every field shows what it resolves to over the last 30 complete days: each value with its spend,
+its share of spend and its clicks. Spend no rule caught is called out under the table, with a few
+of those campaigns' names, so you can see which rule to add next. Open **rules** on a field to
+read them in words, and see what the field reads and which other fields read it.
+
+## Add or edit a field
+
+Owners and admins choose **New field**, or **Edit rules** on a field. Members can read fields but
+not change them.
+
+1. Give it a **Name**. The **Key** is made from it, and is what the API calls the field. It can't
+   change once the field is saved.
+2. Add rules. Each rule has conditions ("if") and a value ("then"). Rules run in order, and the
+   first one whose conditions all match gives the value, so use the arrows to put specific rules
+   above general ones.
+3. Choose what a campaign gets when no rule matches: a value, part of a field, or no value.
+
+While you edit, the preview beside the rules updates with every change.
+
+### Conditions
+
+A condition tests one field: a campaign's name, type, platform or account, or another of your
+fields. Text is matched ignoring case.
+
+| Test                       | Matches when the field…                                          |
+| -------------------------- | ---------------------------------------------------------------- |
+| is, is not                 | equals the text, or doesn't (an empty field "is not" anything)   |
+| is one of, is none of      | is one of the values you list, one per line, or none of them     |
+| contains                   | has the text anywhere                                            |
+| starts with, ends with     | begins or ends with the text                                     |
+| is empty, is set           | has no value, or has one                                         |
+| has at least N parts       | splits into at least N pieces on a character such as `_` or `\|` |
+| matches pattern (advanced) | matches a regular expression                                     |
+
+A pattern is checked as you type it, and a broken one is explained under the box and can't be
+saved. Patterns use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), which has no
+back-references or look-arounds, so no pattern can slow a report down.
+
+### Values
+
+A rule gives either **this text** or **part of a field**: split a field on a character and take
+the Nth piece, trimmed. `part 2 of Campaign name, split on _` turns `BR_Search_Brand` into
+`Search`. When a campaign's name has no such part, the rule doesn't match and the next one is
+tried.
+
+A field can read another field, but not itself, even through others.
+
+## Turn a field off
+
+The switch on each field turns it off for reports and the API, without losing its rules. A field
+another field reads can't be turned off or removed until that field stops reading it.
+
+## Use fields in reports
+
+The [query API](/docs/how-to/query-the-api) splits a query by a field with `group_by`, or counts
+only some of its values with `filter`. Fields read campaigns, so they split spend, impressions,
+clicks and the rates built from them: click-through rate, cost per click and cost per thousand
+impressions. Each rate is worked out within its group from that group's totals.
