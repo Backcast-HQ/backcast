@@ -59,8 +59,15 @@ function CopyForm({
     setError(null);
     onBusy(true);
     startTransition(async () => {
-      const result = await copy(from, replace);
-      onBusy(false);
+      let result: CopyFieldsResult;
+      try {
+        result = await copy(from, replace);
+      } catch {
+        result = { error: "The copy didn't go through. Try again." };
+      } finally {
+        // Never leave the dialog locked, whatever the answer.
+        onBusy(false);
+      }
       if (result.error) {
         setError(result.error);
         return;
