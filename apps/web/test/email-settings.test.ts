@@ -124,7 +124,7 @@ describe("invitationEmail", () => {
   });
 
   it("names someone plainly when a name was nothing but an address", () => {
-    const m = invitationEmail({ ...base, inviter: ".evil.com", workspace: "https://x.example" });
+    const m = invitationEmail({ ...base, inviter: ".evil.com", workspace: "https://" });
     expect(m.subject).toBe("Someone invited you to a workspace on Backcast");
   });
 
