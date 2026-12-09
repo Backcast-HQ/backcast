@@ -148,3 +148,46 @@ test("password sign-in and sign-up only go through the forms", async ({ playwrig
   expect((await api.get("/api/auth/get-session")).status()).toBe(200);
   await api.dispose();
 });
+
+// The fake apps CI sets: the buttons show, and starting one goes to the provider with them.
+const PROVIDERS = [
+  { name: "Google", host: "accounts.google.com", client: "e2e-only-google-client", id: "google" },
+  {
+    name: "Microsoft",
+    host: "login.microsoftonline.com",
+    client: "e2e-only-microsoft-client",
+    id: "microsoft",
+  },
+] as const;
+
+for (const p of PROVIDERS) {
+  test(`Continue with ${p.name} goes to ${p.name}, and back to where it started`, async ({
+    page,
+  }) => {
+    // Stop at the provider's door: nothing here may reach the real one.
+    let asked: URL | null = null;
+    await page.route(`https://${p.host}/**`, async (route) => {
+      asked = new URL(route.request().url());
+      await route.fulfill({ status: 200, contentType: "text/plain", body: `${p.name} sign-in` });
+    });
+    await page.goto("/sign-in?next=%2Fw%2Fdemo");
+    await page.getByRole("button", { name: `Continue with ${p.name}` }).click();
+    await expect(page.getByText(`${p.name} sign-in`)).toBeVisible();
+    const url = asked as URL | null;
+    expect(url?.searchParams.get("client_id")).toBe(p.client);
+    expect(url?.searchParams.get("redirect_uri")).toMatch(
+      new RegExp(`/api/auth/callback/${p.id}$`),
+    );
+    expect(url?.searchParams.get("state")).toBeTruthy();
+  });
+}
+
+test("a refused Google or Microsoft sign-in says why", async ({ page }, info) => {
+  await page.goto("/sign-in?error=unable_to_create_user");
+  await expect(page.locator("#social-error")).toContainText("can't sign in here");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "sign-in-providers");
+  await page.goto("/sign-in?error=account_not_linked");
+  await expect(page.locator("#social-error")).toContainText("Sign in with your password");
+});

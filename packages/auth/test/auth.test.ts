@@ -1,9 +1,9 @@
 // Sign-up and sign-in against a real database, connected as backcast_system the way the web app is.
 import { randomBytes } from "node:crypto";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { APP_ROLE, ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
-import { createAuth } from "../src/index.ts";
+import { createAuth, microsoftEmailVerified, socialSignUpAllowed } from "../src/index.ts";
 
 const adminUrl = process.env.DATABASE_URL;
 if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
@@ -13,6 +13,8 @@ if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
 // Roles are cluster-wide: use the same app password as the db package's tests.
 const APP_PASSWORD = "test-only-app-password";
 const SYSTEM_PASSWORD = "test-only-system-password";
+/** Microsoft's tenant for personal accounts: on its own it proves nothing about the address. */
+const CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const PASSWORD = "correct horse battery staple";
 
 function withRole(url: string, role: string, password: string): string {
@@ -120,6 +122,216 @@ describe.runIf(adminUrl)("auth", () => {
     });
   });
 
+  it("lets Google or Microsoft make an account only for an invited address they vouch for", async () => {
+    const ws = "00000000-0000-4000-8000-00000000a002";
+    await admin.query("insert into workspaces (id, name, slug) values ($1, 'Social', 'social')", [
+      ws,
+    ]);
+    await admin.query(
+      `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+       values ($1, gen_random_uuid(), 'social@example.com', 'member', md5('a') || md5('b'), now() + interval '1 day')`,
+      [ws],
+    );
+    const pool = new pg.Pool({ connectionString: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD) });
+    try {
+      expect(
+        await socialSignUpAllowed({ email: "Social@Example.com", emailVerified: true }, pool),
+      ).toBe(true);
+      expect(
+        await socialSignUpAllowed({ email: "social@example.com", emailVerified: false }, pool),
+      ).toBe(false);
+      expect(
+        await socialSignUpAllowed({ email: "stranger@example.com", emailVerified: true }, pool),
+      ).toBe(false);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  describe("Google sign-in, through Better Auth's own callback", () => {
+    // Google's side is stubbed: its token endpoint answers with an ID token for `profile`.
+    const BASE = "http://localhost:3000";
+    let google: ReturnType<typeof createAuth>;
+    beforeAll(() => {
+      google = createAuth({
+        systemDatabaseUrl: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD),
+        secret: randomBytes(32).toString("hex"),
+        baseURL: BASE,
+        socialProviders: { google: { clientId: "test-client", clientSecret: "test-secret" } },
+      });
+    });
+    afterAll(async () => {
+      vi.restoreAllMocks();
+      await google?.close();
+    });
+
+    const idToken = (claims: object) =>
+      [
+        { alg: "none", typ: "JWT" },
+        { iss: "https://accounts.google.com", ...claims },
+      ]
+        .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+        .join(".") + ".";
+
+    /** Starts Continue with Google, then comes back from Google as `profile`. */
+    async function signInAs(profile: { sub: string; email: string; email_verified: boolean }) {
+      const start = await google.auth.handler(
+        new Request(`${BASE}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: BASE },
+          body: JSON.stringify({
+            provider: "google",
+            callbackURL: "/w/home",
+            errorCallbackURL: "/sign-in",
+          }),
+        }),
+      );
+      const { url } = (await start.json()) as { url: string };
+      const state = new URL(url).searchParams.get("state") ?? "";
+      const cookie = start.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const realFetch = globalThis.fetch;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const target = input instanceof Request ? input.url : String(input);
+        if (!target.startsWith("https://oauth2.googleapis.com/token"))
+          return realFetch(input, init);
+        return Response.json({
+          access_token: "google-access-token",
+          token_type: "Bearer",
+          expires_in: 3600,
+          id_token: idToken({ aud: "test-client", name: "Someone", ...profile }),
+        });
+      });
+      try {
+        const back = await google.auth.handler(
+          new Request(`${BASE}/api/auth/callback/google?code=c&state=${state}`, {
+            headers: { cookie },
+          }),
+        );
+        return { status: back.status, location: back.headers.get("location") ?? "" };
+      } finally {
+        vi.restoreAllMocks();
+      }
+    }
+
+    it("sends someone without an invitation back to sign-in with a reason", async () => {
+      const back = await signInAs({
+        sub: "g-stranger",
+        email: "nobody@example.com",
+        email_verified: true,
+      });
+      expect(back.status).toBe(302);
+      expect(back.location).toMatch(/^\/sign-in\?error=unable_to_create_user/);
+      const { rows } = await admin.query("select 1 from users where email = 'nobody@example.com'");
+      expect(rows).toHaveLength(0);
+    });
+
+    it("never joins a password account, even for an address Google vouches for", async () => {
+      // Whoever made the password account may not own the address: they keep their password.
+      const back = await signInAs({
+        sub: "g-owner",
+        email: "owner@example.com",
+        email_verified: true,
+      });
+      expect(back.location).toMatch(/^\/sign-in\?error=account_not_linked/);
+      const { rows } = await admin.query(
+        `select 1 from accounts a join users u on u.id = a.user_id
+         where u.email = 'owner@example.com' and a.provider_id = 'google'`,
+      );
+      expect(rows).toHaveLength(0);
+    });
+
+    it("makes an invited account, keeps no ID token, and signs it in again", async () => {
+      const ws = "00000000-0000-4000-8000-00000000a0c1";
+      await admin.query("insert into workspaces (id, name, slug) values ($1, 'G', 'g-invites')", [
+        ws,
+      ]);
+      await admin.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+         values ($1, gen_random_uuid(), 'googler@example.com', 'member', md5('g') || md5('h'),
+                 now() + interval '1 day')`,
+        [ws],
+      );
+      const profile = { sub: "g-new", email: "googler@example.com", email_verified: true };
+      expect((await signInAs(profile)).location).toBe("/w/home");
+      const { rows } = await admin.query<{ access_token: string | null; id_token: string | null }>(
+        `select a.access_token, a.id_token from accounts a join users u on u.id = a.user_id
+         where u.email = 'googler@example.com' and a.provider_id = 'google'`,
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.id_token).toBeNull();
+      expect(rows[0]?.access_token).not.toContain("google-access-token");
+      // Back again: the same Google account signs in, and still no ID token is kept.
+      expect((await signInAs(profile)).location).toBe("/w/home");
+      const again = await admin.query<{ id_token: string | null }>(
+        `select a.id_token from accounts a join users u on u.id = a.user_id
+         where u.email = 'googler@example.com'`,
+      );
+      expect(again.rows.map((r) => r.id_token)).toEqual([null]);
+    });
+
+    it("makes no account from Google when the install sets its own sign-up rule", async () => {
+      const custom = createAuth({
+        systemDatabaseUrl: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD),
+        secret: randomBytes(32).toString("hex"),
+        baseURL: BASE,
+        allowSignUp: async () => true,
+        socialProviders: { google: { clientId: "test-client", clientSecret: "test-secret" } },
+      });
+      const saved = google;
+      google = custom;
+      try {
+        const back = await signInAs({
+          sub: "g-custom",
+          email: "social@example.com",
+          email_verified: true,
+        });
+        expect(back.location).toMatch(/^\/sign-in\?error=unable_to_create_user/);
+      } finally {
+        google = saved;
+        await custom.close();
+      }
+    });
+
+    it("never links an address Google doesn't vouch for", async () => {
+      const back = await signInAs({
+        sub: "g-unverified",
+        email: "invited@example.com",
+        email_verified: false,
+      });
+      expect(back.location).toMatch(/^\/sign-in\?error=account_not_linked/);
+    });
+
+    it("refuses a posted ID token: sign-in goes through the redirect only", async () => {
+      const res = await google.auth.handler(
+        new Request(`${BASE}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: BASE },
+          body: JSON.stringify({
+            provider: "google",
+            idToken: {
+              token: idToken({ sub: "g-id", email: "googler@example.com", email_verified: true }),
+            },
+          }),
+        }),
+      );
+      // Refused as unsupported, before any check of the token itself.
+      expect(res.status).toBe(404);
+      expect(await res.text()).toContain("ID_TOKEN_NOT_SUPPORTED");
+    });
+
+    it("sends a callback with no matching sign-in to the sign-in page", async () => {
+      const back = await google.auth.handler(
+        new Request(`${BASE}/api/auth/callback/google?code=c&state=made-up`),
+      );
+      expect(back.headers.get("location") ?? "").toMatch(
+        /^http:\/\/localhost:3000\/sign-in\?error=/,
+      );
+    });
+  });
+
   it("signs in with the right password only, and resolves the session from its cookie", async () => {
     await expect(
       created.auth.api.signInEmail({
@@ -209,6 +421,21 @@ describe.runIf(adminUrl)("auth", () => {
 
     const signOut = await post("/sign-out", {}, cookie);
     expect(signOut.status).not.toBe(404);
+  });
+
+  it("trusts a Microsoft email only when Microsoft verified its domain (xms_edov)", () => {
+    const email = "sam@contoso.com";
+    expect(microsoftEmailVerified({ email, xms_edov: true })).toBe(true);
+    expect(microsoftEmailVerified({ email, xms_edov: "1" })).toBe(true);
+    // No claim, or a claim that says no: the tenant's say-so isn't proof.
+    expect(microsoftEmailVerified({ email, tid: "some-work-tenant" })).toBe(false);
+    expect(microsoftEmailVerified({ email, xms_edov: false })).toBe(false);
+    expect(microsoftEmailVerified({ email, verified_primary_email: [email] })).toBe(false);
+    // The personal-account tenant proves nothing by itself either.
+    expect(microsoftEmailVerified({ email: "sam@outlook.com", tid: CONSUMER_TENANT })).toBe(false);
+    // An explicit "not verified" wins, and there's nothing to trust without an address.
+    expect(microsoftEmailVerified({ email, xms_edov: true, email_verified: false })).toBe(false);
+    expect(microsoftEmailVerified({ xms_edov: true })).toBe(false);
   });
 
   it("refuses a short secret", () => {

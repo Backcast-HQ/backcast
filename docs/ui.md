@@ -280,3 +280,7 @@ show-trace <file>`.
 ## Invitation
 
 `/invite/<token>`, outside sign-in (proxy.ts lets it through) and sent with no referrer. Signed out: **Create your account** (sign-up with the address filled in, returning here) or **Sign in**. Signed in as the invited address: **Join <workspace>**. Signed in as someone else: says whose it is and offers **Sign out**. Expired, used or revoked links say so.
+
+## Sign in with Google or Microsoft
+
+On sign-in, on sign-up when it returns to an invitation, and on a signed-out invitation: **Continue with Google** and **Continue with Microsoft**, each when its app is set, above an "or with a password" divider. Each is a form posting to the `signInWith` server action, so it works without JavaScript; Better Auth sends the person to the provider and back to `next`. A refusal comes back to sign-in with `?error=`, shown in `#social-error` (`socialErrorMessage`).

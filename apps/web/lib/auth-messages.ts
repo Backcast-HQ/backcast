@@ -57,3 +57,22 @@ export function signInUrl(next: unknown): string {
   const target = safeNext(next);
   return target === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(target)}`;
 }
+
+/**
+ * What to say when Google or Microsoft sign-in comes back refused: Better Auth adds an `error` code
+ * to the sign-in page's address. Null when there's none.
+ */
+export function socialErrorMessage(code: unknown): string | null {
+  if (typeof code !== "string" || code === "") return null;
+  if (code === "unable_to_create_user") {
+    return "That account can't sign in here. Google and Microsoft sign-in work for people who already use this Backcast, or who have an invitation for that email address.";
+  }
+  if (code === "account_not_linked") {
+    return "That email address already has an account here, made with a password. Sign in with your password.";
+  }
+  if (code === "access_denied") return "Sign-in was cancelled.";
+  if (code.startsWith("state_") || code === "please_restart_the_process") {
+    return "That sign-in took too long or was interrupted. Try again.";
+  }
+  return "Sign-in didn't work. Try again, or sign in with your password.";
+}

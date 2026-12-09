@@ -4,7 +4,9 @@ import Link from "next/link";
 import { signOut } from "../../actions.ts";
 import { getSystemDb } from "../../../../lib/db.ts";
 import { ROLE_COPY } from "../../../../lib/members.ts";
+import { signInProviders } from "../../../../lib/auth.ts";
 import { currentUser } from "../../../../lib/session.ts";
+import { SocialButtons } from "../../social-buttons.tsx";
 import { AcceptForm } from "./accept-form.tsx";
 import { acceptInvite } from "./actions.ts";
 
@@ -69,11 +71,12 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
       <>
         <Card className="flex flex-col gap-4 p-5 sm:p-6">
           {heading}
+          <SocialButtons providers={signInProviders()} next={here} />
           <Link
             href={`/sign-up?next=${next}&email=${encodeURIComponent(view.email)}`}
             className="inline-flex h-10 items-center justify-center rounded-md bg-action px-4 text-sm font-semibold text-action-text hover:bg-action-hover"
           >
-            Create your account
+            Create your account with a password
           </Link>
         </Card>
         <p className="text-center text-sm text-muted">

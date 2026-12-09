@@ -2,9 +2,11 @@ import { Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { signInProviders } from "../../../lib/auth.ts";
 import { safeNext } from "../../../lib/auth-messages.ts";
 import { currentUser } from "../../../lib/session.ts";
 import { AuthForm } from "../auth-form.tsx";
+import { SocialButtons } from "../social-buttons.tsx";
 
 export const metadata: Metadata = { title: "Create account" };
 
@@ -22,6 +24,10 @@ export default async function SignUpPage({ searchParams }: PageProps<"/sign-up">
             The first account sets up this Backcast. Everyone after joins by invitation.
           </p>
         </div>
+        {/* Google and Microsoft make an account only for an invitation, never the first one. */}
+        {target.startsWith("/invite/") ? (
+          <SocialButtons providers={signInProviders()} next={target} />
+        ) : null}
         <AuthForm
           mode="sign-up"
           {...(target === "/" ? {} : { next: target })}
