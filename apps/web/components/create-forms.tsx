@@ -35,7 +35,14 @@ function FormError({ state }: { state: CreateFormState }) {
 }
 
 /** "Create a workspace": a name, and the slug its links use (made from the name if left blank). */
-export function WorkspaceForm({ action }: { action: Action }) {
+export function WorkspaceForm({
+  action,
+  domain,
+}: {
+  action: Action;
+  /** With workspace subdomains, the domain each workspace's address sits under. */
+  domain?: string | undefined;
+}) {
   const [state, formAction, pending] = useActionState<CreateFormState, FormData>(action, {});
   const [name, setName] = useState(state.values?.name ?? "");
   const suggested = slugify(name);
@@ -55,7 +62,7 @@ export function WorkspaceForm({ action }: { action: Action }) {
       <Field
         id="slug"
         label="Address"
-        help="Used in links, as /w/address. Lowercase letters, numbers and hyphens. Leave it blank to make one from the name."
+        help={`Used in links, as ${domain ? `address.${domain}` : "/w/address"}. Lowercase letters, numbers and hyphens. Leave it blank to make one from the name.`}
       >
         <Input
           {...fieldProps(state, "slug", true)}

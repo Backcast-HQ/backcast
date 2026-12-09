@@ -11,6 +11,7 @@ import type { NavItem } from "../../lib/nav.ts";
 import { requireUser } from "../../lib/session.ts";
 import { myWorkspaces } from "../../lib/workspace.ts";
 import { openDemo } from "./actions.ts";
+import { workspaceUrl } from "../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Workspaces" };
 
@@ -23,7 +24,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/">) {
   const workspaces = await myWorkspaces(user.id);
   const { all } = await searchParams;
   const [only] = workspaces;
-  if (only && workspaces.length === 1 && all === undefined) redirect(`/w/${only.slug}`);
+  if (only && workspaces.length === 1 && all === undefined) redirect(workspaceUrl(only.slug));
   const demo = workspaces.length === 0 && (await demoAvailable());
 
   return (
@@ -41,7 +42,12 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/">) {
       {workspaces.length > 0 ? (
         <LinkList label="Workspaces">
           {workspaces.map((w) => (
-            <LinkListItem key={w.id} href={`/w/${w.slug}`} name={w.name} detail={ROLE[w.role]} />
+            <LinkListItem
+              key={w.id}
+              href={workspaceUrl(w.slug)}
+              name={w.name}
+              detail={ROLE[w.role]}
+            />
           ))}
         </LinkList>
       ) : (

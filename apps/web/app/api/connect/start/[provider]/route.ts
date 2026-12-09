@@ -23,6 +23,7 @@ import {
   stateSecret,
 } from "../../../../../lib/oauth-server.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
+import { workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,10 @@ export async function GET(
   );
   if (!app) return notFound();
 
-  const back = new URL(`/w/${ctx.workspace.slug}/b/${brandId}/connections/new`, request.url);
+  const back = new URL(
+    workspaceUrl(ctx.workspace.slug, `/b/${brandId}/connections/new`),
+    request.url,
+  );
   back.searchParams.set("provider", provider);
   const shop = shopDomain(query.get("shop")?.trim() ?? "") || undefined;
   if (app.family === "shopify" && (!shop || !SHOP_DOMAIN.test(shop))) {

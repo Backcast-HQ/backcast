@@ -11,6 +11,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "./db.ts";
 import { requireUser, type SignedInUser } from "./session.ts";
+import { workspaceUrl } from "./workspace-hosts.ts";
 
 /** The signed-in user's workspaces. Read once per request. */
 export const myWorkspaces = cache((userId: string): Promise<MemberWorkspace[]> =>
@@ -29,7 +30,7 @@ export interface WorkspaceContext {
  * the same as one that doesn't exist, so the page says nothing about other tenants.
  */
 export const requireWorkspace = cache(async (slug: string): Promise<WorkspaceContext> => {
-  const user = await requireUser(`/w/${slug}`);
+  const user = await requireUser(workspaceUrl(slug));
   const workspaces = await myWorkspaces(user.id);
   const workspace = workspaces.find((w) => w.slug === slug);
   if (!workspace) notFound();

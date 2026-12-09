@@ -6,6 +6,7 @@ import { getDb } from "../../lib/db.ts";
 import { requireUser } from "../../lib/session.ts";
 import { canAddBrands, parseNewBrand, parseNewWorkspace } from "../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../lib/workspace.ts";
+import { workspacePath, workspaceUrl } from "../../lib/workspace-hosts.ts";
 
 export interface CreateFormState {
   error?: string;
@@ -35,7 +36,8 @@ export async function createWorkspaceAction(
     if (!(error instanceof SlugTakenError)) throw error;
     return { error: "That address is taken. Try another.", field: "slug", values };
   }
-  redirect(`/w/${parsed.data.slug}`);
+  // Made on the shared host: with workspace subdomains, off to the new workspace's own.
+  redirect(workspaceUrl(parsed.data.slug));
 }
 
 /**
@@ -71,5 +73,5 @@ export async function addBrandAction(
   if (!brandId) {
     return { error: "Only the workspace's owners and admins can add brands.", values };
   }
-  redirect(`/w/${ctx.workspace.slug}/b/${brandId}`);
+  redirect(workspacePath(ctx.workspace.slug, `/b/${brandId}`));
 }

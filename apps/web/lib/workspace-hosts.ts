@@ -1,0 +1,118 @@
+// Workspace subdomains: an optional mode, off unless BACKCAST_WORKSPACE_DOMAIN is set. With it, each
+// workspace is served at https://<slug>.<domain>/, mapped onto the /w/<slug> routes by proxy.ts,
+// and the shared host (BACKCAST_BASE_URL) keeps sign-in, sign-up, the workspace list, the APIs,
+// OAuth callbacks and webhooks. Off, every link stays /w/<slug>/... on the one host.
+//
+// No server-only import: proxy.ts reads this too. Everything here is pure, given the environment.
+import { SLUG_PATTERN } from "./tenancy-names.ts";
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+export interface WorkspaceDomain {
+  /** The parent domain workspaces are served under, e.g. "backcasthq.com". */
+  domain: string;
+  /** The shared host's URL (BACKCAST_BASE_URL), e.g. https://app.backcasthq.com. */
+  shared: URL;
+}
+
+const DOMAIN =
+  /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/**
+ * The workspace domain, or null when the mode is off. Throws when it's set but can't work: the
+ * shared host must sit directly under the domain (app.<domain>), so one sign-in serves every
+ * workspace's host.
+ */
+export function workspaceDomain(env: Env = process.env): WorkspaceDomain | null {
+  const raw = env.BACKCAST_WORKSPACE_DOMAIN?.trim()
+    .toLowerCase()
+    .replace(/^\.+|\.+$/g, "");
+  if (!raw) return null;
+  if (!DOMAIN.test(raw)) {
+    throw new Error(`BACKCAST_WORKSPACE_DOMAIN must be a domain name, such as example.com`);
+  }
+  const base = env.BACKCAST_BASE_URL;
+  if (!base) throw new Error("BACKCAST_BASE_URL must be set with BACKCAST_WORKSPACE_DOMAIN");
+  const shared = new URL(base);
+  const label = shared.hostname.endsWith(`.${raw}`)
+    ? shared.hostname.slice(0, -raw.length - 1)
+    : "";
+  if (!label || label.includes(".")) {
+    throw new Error(
+      `BACKCAST_BASE_URL's host must be directly under BACKCAST_WORKSPACE_DOMAIN, such as app.${raw}`,
+    );
+  }
+  return { domain: raw, shared };
+}
+
+/** The subdomain label of the shared host ("app" for app.example.com): never a workspace's. */
+export function sharedLabel(config: WorkspaceDomain): string {
+  return config.shared.hostname.slice(0, -config.domain.length - 1);
+}
+
+/** https://<slug>.<domain>, with the shared host's scheme and port. */
+export function workspaceOrigin(config: WorkspaceDomain, slug: string): string {
+  const port = config.shared.port ? `:${config.shared.port}` : "";
+  return `${config.shared.protocol}//${slug}.${config.domain}${port}`;
+}
+
+export type HostKind =
+  | { kind: "shared" }
+  | { kind: "workspace"; slug: string }
+  /** Under the domain, but no workspace could live there: a malformed or reserved label. */
+  | { kind: "none" };
+
+/**
+ * What a request's Host header names. Hosts outside the domain (a health check on localhost, an
+ * IP) count as the shared host, so the app answers them as it always has.
+ */
+export function classifyHost(config: WorkspaceDomain, host: string | null): HostKind {
+  const name = (host ?? "").toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+  if (name === config.shared.hostname || !name.endsWith(`.${config.domain}`)) {
+    return { kind: "shared" };
+  }
+  const label = name.slice(0, -config.domain.length - 1);
+  if (label.includes(".") || !SLUG_PATTERN.test(label) || label === sharedLabel(config)) {
+    return { kind: "none" };
+  }
+  return { kind: "workspace", slug: label };
+}
+
+/**
+ * Whether `url` is a page on one of this install's hosts: the shared host or a workspace's. The
+ * check behind every absolute return target (sign-in's `next`, OAuth's return), so none can send
+ * someone off to another site.
+ */
+export function isOwnOrigin(config: WorkspaceDomain, url: URL): boolean {
+  if (url.protocol !== config.shared.protocol || url.port !== config.shared.port) return false;
+  if (url.username || url.password) return false;
+  return (
+    url.hostname === config.shared.hostname || classifyHost(config, url.host).kind === "workspace"
+  );
+}
+
+/**
+ * A path inside a workspace, as its pages link to it: /w/<slug><path>, or with the mode on just
+ * <path>, on the workspace's own host. `path` starts with "/" or is empty.
+ */
+export function workspacePath(slug: string, path = "", env: Env = process.env): string {
+  return workspaceDomain(env) ? path || "/" : `/w/${slug}${path}`;
+}
+
+/**
+ * A link into a workspace from anywhere, the shared host included: with the mode on, an absolute
+ * URL on the workspace's host; off, the same /w/<slug><path> as workspacePath.
+ */
+export function workspaceUrl(slug: string, path = "", env: Env = process.env): string {
+  const config = workspaceDomain(env);
+  return config ? `${workspaceOrigin(config, slug)}${path || "/"}` : `/w/${slug}${path}`;
+}
+
+/**
+ * A page on the shared host (the workspace list, say) from anywhere: absolute with the mode on,
+ * so a workspace's host can link to it; off, the path itself.
+ */
+export function sharedUrl(path: string, env: Env = process.env): string {
+  const config = workspaceDomain(env);
+  return config ? new URL(path, config.shared).toString() : path;
+}

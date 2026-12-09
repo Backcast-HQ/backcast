@@ -22,6 +22,7 @@ import {
   viewQuery,
 } from "../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -58,7 +59,7 @@ export default async function OverviewPage({
   const { meta } = totals;
   const total = totals.rows[0]?.values ?? {};
   const previous = totals.compare_rows?.[0]?.values;
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const notices = warningNotices(
     [...meta.warnings, ...(meta.compare_warnings ?? [])],
     (key) => getMetric(key)?.label ?? key,
@@ -73,7 +74,10 @@ export default async function OverviewPage({
     <>
       <PageHeader
         eyebrow={
-          <Link href={`/w/${ctx.workspace.slug}`} className="underline-offset-2 hover:underline">
+          <Link
+            href={workspacePath(ctx.workspace.slug)}
+            className="underline-offset-2 hover:underline"
+          >
             Brands
           </Link>
         }

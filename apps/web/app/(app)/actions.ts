@@ -6,6 +6,7 @@ import { getDb } from "../../lib/db.ts";
 import { DEMO_WORKSPACE, demoAvailable } from "../../lib/demo.ts";
 import { requireUser } from "../../lib/session.ts";
 import { myWorkspaces } from "../../lib/workspace.ts";
+import { workspaceUrl } from "../../lib/workspace-hosts.ts";
 
 /**
  * Joins the signed-in user to the demo workspace, as a member, and opens it. Only for someone with
@@ -17,5 +18,5 @@ export async function openDemo(): Promise<void> {
   await getDb().tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
     addMember(tx, DEMO_WORKSPACE.id, user.id, "member"),
   );
-  redirect(`/w/${DEMO_WORKSPACE.slug}`);
+  redirect(workspaceUrl(DEMO_WORKSPACE.slug));
 }

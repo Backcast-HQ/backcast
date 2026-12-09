@@ -27,6 +27,7 @@ import { getSystemDb } from "../../../../../../lib/db.ts";
 import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
 import { invitationEmail, sentNothing } from "../../../../../../lib/email-settings.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import { sharedUrl } from "../../../../../../lib/workspace-hosts.ts";
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
 
@@ -229,7 +230,7 @@ export async function removeFromWorkspace(
   if (outcome === "last_owner") {
     return { error: "A workspace needs an owner. Make someone else an owner first." };
   }
-  if (userId === ctx.user.id) redirect("/?all");
+  if (userId === ctx.user.id) redirect(sharedUrl("/?all"));
   revalidatePath(`/w/${slug}`, "layout");
   return {};
 }

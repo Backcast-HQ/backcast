@@ -2,18 +2,19 @@ import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
 import type { NavItem } from "../../../../lib/nav.ts";
 import { requireWorkspace } from "../../../../lib/workspace.ts";
+import { sharedUrl, workspacePath } from "../../../../lib/workspace-hosts.ts";
 
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/w/[slug]">) {
   const { slug } = await params;
   const { workspace, workspaces } = await requireWorkspace(slug);
   const nav: NavItem[] = [
-    { href: `/w/${workspace.slug}`, label: "Brands", icon: "brands" },
-    { href: `/w/${workspace.slug}/health`, label: "Health", icon: "sync" },
-    { href: `/w/${workspace.slug}/settings/members`, label: "Members", icon: "members" },
-    { href: `/w/${workspace.slug}/settings/apps`, label: "Apps", icon: "connect" },
-    { href: `/w/${workspace.slug}/settings/api-keys`, label: "API keys", icon: "code" },
+    { href: workspacePath(workspace.slug), label: "Brands", icon: "brands" },
+    { href: workspacePath(workspace.slug, `/health`), label: "Health", icon: "sync" },
+    { href: workspacePath(workspace.slug, `/settings/members`), label: "Members", icon: "members" },
+    { href: workspacePath(workspace.slug, `/settings/apps`), label: "Apps", icon: "connect" },
+    { href: workspacePath(workspace.slug, `/settings/api-keys`), label: "API keys", icon: "code" },
     {
-      href: `/w/${workspace.slug}/settings/notifications`,
+      href: workspacePath(workspace.slug, `/settings/notifications`),
       label: "Notifications",
       icon: "bell",
     },
@@ -21,7 +22,13 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   return (
     <SignedInShell
       nav={nav}
-      context={<WorkspaceSwitcher workspace={workspace} count={workspaces.length} />}
+      context={
+        <WorkspaceSwitcher
+          workspace={workspace}
+          count={workspaces.length}
+          href={sharedUrl("/?all")}
+        />
+      }
     >
       {children}
     </SignedInShell>

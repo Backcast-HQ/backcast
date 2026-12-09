@@ -4,6 +4,7 @@ import { createEngagement, updateEngagement } from "@backcast/goals";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { changeGoals, type GoalFormState } from "../../../../../../../lib/goal-change.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 const optionalDay = z.union([z.literal(""), z.iso.date()]).transform((d) => (d === "" ? null : d));
 const target = { slug: z.string().min(1), brandId: z.uuid() };
@@ -34,7 +35,7 @@ export async function addEngagement(_: GoalFormState, form: FormData): Promise<G
     createEngagement(tx, { workspaceId: ctx.workspace.id, brandId, name, startsOn, endsOn }),
   );
   if (result.error) return { ...result, values: typed(form) };
-  redirect(`/w/${slug}/b/${brandId}/engagements/${result.done}`);
+  redirect(workspacePath(slug, `/b/${brandId}/engagements/${result.done}`));
 }
 
 /** Renames an engagement and sets its dates. */

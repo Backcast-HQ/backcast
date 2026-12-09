@@ -1,4 +1,5 @@
 import { BrandTabs } from "../../../../../../components/brand-tabs.tsx";
+import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
 /** Every page of one brand opens with its tabs. Each page checks the brand itself. */
 export default async function BrandLayout({
@@ -8,7 +9,9 @@ export default async function BrandLayout({
   const { slug, brandId } = await params;
   return (
     <>
-      <BrandTabs base={`/w/${encodeURIComponent(slug)}/b/${encodeURIComponent(brandId)}`} />
+      <BrandTabs
+        base={workspacePath(encodeURIComponent(slug), `/b/${encodeURIComponent(brandId)}`)}
+      />
       {children}
     </>
   );

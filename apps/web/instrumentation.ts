@@ -9,10 +9,14 @@ export async function register(): Promise<void> {
   const options = errorReportingOptions();
   const Sentry = options ? await import("@sentry/node") : undefined;
   if (options) Sentry?.init(options);
-  // Two plugins setting the same host service is a build mistake: refuse to start, not to serve.
+  // Two plugins setting the same host service is a build mistake, and a workspace domain that
+  // can't work a setup one: refuse to start, not to serve.
   const { hostServices } = await import("./lib/plugins.ts");
+  const { workspaceDomain } = await import("./lib/workspace-hosts.ts");
   try {
     hostServices();
+    // A workspace domain that can't work (see lib/workspace-hosts.ts) stops startup too.
+    workspaceDomain();
   } catch (error) {
     Sentry?.captureException(error);
     await Sentry?.flush(2000);

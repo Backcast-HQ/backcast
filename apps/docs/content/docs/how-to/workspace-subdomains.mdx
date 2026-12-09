@@ -1,0 +1,42 @@
+---
+title: Serve workspaces on subdomains
+description: Give every workspace its own address, such as acme.example.com, with one sign-in for all of them.
+---
+
+By default, a workspace lives under one address with its slug in the path:
+`https://backcast.example.com/w/acme`. A hosted deployment can give each workspace its own subdomain
+instead, `https://acme.example.com`. The mode is off unless you turn it on, and most self-hosted
+installs don't need it.
+
+## Turn it on
+
+Set two variables:
+
+```bash
+BACKCAST_BASE_URL=https://app.example.com
+BACKCAST_WORKSPACE_DOMAIN=example.com
+```
+
+- `BACKCAST_WORKSPACE_DOMAIN` is the domain workspaces are served under.
+- `BACKCAST_BASE_URL` is the shared host. It must sit directly under that domain (`app.example.com`,
+  not `example.com` or `app.eu.example.com`), or the web app refuses to start.
+
+Then point a wildcard DNS record (`*.example.com`) and a wildcard TLS certificate at the web app,
+alongside the shared host. Every subdomain is served by Backcast itself; don't serve anything
+else, such as customer-written pages, from them.
+
+## What lives where
+
+| Address                          | Serves                                                                                        |
+| -------------------------------- | --------------------------------------------------------------------------------------------- |
+| `app.example.com` (shared host)  | Sign-in, sign-up, invitations, the workspace list, the API (`/v1`), OAuth callbacks, webhooks |
+| `acme.example.com` (a workspace) | That workspace, at `/`: `acme.example.com/b/<brand>/report` and so on                         |
+
+- On a workspace's host, sign-in, sign-up, invitations, the APIs and the workspace list send you to
+  the shared host.
+- A `/w/<slug>/...` address, on any host, goes to that workspace's host without the prefix, so old
+  links and bookmarks keep working.
+- A subdomain no workspace could have (two labels deep, or not a valid slug) is a plain 404.
+- Someone signed out who opens a workspace's host goes to sign-in on the shared host, whether or not
+  that workspace exists; signed in, a workspace they don't belong to is a 404, the same as one that
+  doesn't exist.
