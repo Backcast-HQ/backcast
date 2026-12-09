@@ -42,14 +42,21 @@ export async function expectAccessible(page: Page): Promise<void> {
   // Next streams the title in after the content, so right after a server action re-renders the
   // page it can be missing for a moment, even while axe runs. Retry the whole check briefly: a
   // violation that stays, a missing title included, still fails.
-  await expect(async () => {
-    await expect(page).toHaveTitle(/\S/, { timeout: 1_000 });
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
-    const summary = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
-    expect(summary).toEqual([]);
-  }).toPass({ timeout: 10_000 });
+  // toPass reports only its timeout, so the last attempt's findings are kept to say what failed.
+  let last = "no attempt finished";
+  try {
+    await expect(async () => {
+      await expect(page).toHaveTitle(/\S/, { timeout: 1_000 });
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      const summary = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
+      last = summary.length > 0 ? summary.join("\n") : "no violations";
+      expect(summary).toEqual([]);
+    }).toPass({ timeout: 10_000 });
+  } catch (error) {
+    throw new Error(`Not accessible. Last check:\n${last}`, { cause: error });
+  }
 }
 
 /** Saves a full-page screenshot under SCREENSHOT_DIR, when it's set. */

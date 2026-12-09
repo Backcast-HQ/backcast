@@ -12,7 +12,13 @@ function created(): ReturnType<typeof createAuth> {
     throw new Error("DATABASE_SYSTEM_URL, BACKCAST_AUTH_SECRET and BACKCAST_BASE_URL must be set");
   }
   // nextCookies lets server actions (the sign-in forms) set the session cookie.
-  instance = createAuth({ systemDatabaseUrl, secret, baseURL, plugins: [nextCookies()] });
+  instance = createAuth({
+    systemDatabaseUrl,
+    secret,
+    baseURL,
+    socialProviders: socialProviders(),
+    plugins: [nextCookies()],
+  });
   return instance;
 }
 
@@ -27,4 +33,38 @@ export function serializeSignUp<T>(
   ctx: { invitationToken?: string } = {},
 ): Promise<T> {
   return created().serializeSignUp(fn, ctx);
+}
+
+const pair = (id: string, secret: string) => {
+  const clientId = process.env[id];
+  const clientSecret = process.env[secret];
+  return clientId && clientSecret ? { clientId, clientSecret } : undefined;
+};
+
+/**
+ * Google and Microsoft sign-in, each when the operator has set its app. Google's is the same OAuth
+ * client that connects Google accounts, turned on with BACKCAST_GOOGLE_SIGN_IN=on; Microsoft's is
+ * an app registration in Microsoft Entra.
+ */
+function socialProviders(): NonNullable<Parameters<typeof createAuth>[0]["socialProviders"]> {
+  // The Google client may be set only to connect Google accounts, without the sign-in redirect URI
+  // registered: Google sign-in is its own choice.
+  const google =
+    process.env.BACKCAST_GOOGLE_SIGN_IN === "on"
+      ? pair("BACKCAST_GOOGLE_CLIENT_ID", "BACKCAST_GOOGLE_CLIENT_SECRET")
+      : undefined;
+  const microsoft = pair("BACKCAST_MICROSOFT_CLIENT_ID", "BACKCAST_MICROSOFT_CLIENT_SECRET");
+  const tenantId = process.env.BACKCAST_MICROSOFT_TENANT_ID;
+  return {
+    ...(google ? { google } : {}),
+    ...(microsoft ? { microsoft: { ...microsoft, ...(tenantId ? { tenantId } : {}) } } : {}),
+  };
+}
+
+export type SocialProvider = "google" | "microsoft";
+
+/** The sign-in providers this install offers, in the order the buttons show. */
+export function signInProviders(): SocialProvider[] {
+  const all = socialProviders();
+  return (["google", "microsoft"] as const).filter((p) => all[p] !== undefined);
 }
