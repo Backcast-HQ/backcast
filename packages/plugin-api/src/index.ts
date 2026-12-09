@@ -1,1 +1,76 @@
-export {};
+// The only surface plugins reach the core through (ADR 0003). A plugin is a plain object: the core
+// reads it, and nothing in the core imports a concrete plugin. The list comes from
+// `@backcast/plugins`, which is empty in the core and which a host replaces with its own package.
+import type { AuthConfig } from "@backcast/auth";
+import type { MasterKeyring } from "@backcast/db";
+
+/**
+ * Services a host supplies in place of the core's defaults. Every one is optional: with none set,
+ * the core behaves as a self-hosted install. Each may be set by one plugin only.
+ */
+export interface HostServices {
+  /**
+   * The keyring that wraps workspace data keys (ADR 0006), in place of the one read from
+   * BACKCAST_MASTER_KEY. Called once per process, when the vault is first needed.
+   */
+  masterKeyring?: () => MasterKeyring | Promise<MasterKeyring>;
+  /**
+   * Who may create an account, in place of "the first person, then only invited addresses". With
+   * a custom allowSignUp, set allowSocialSignUp too, or Google and Microsoft sign-up make no
+   * accounts (see AuthConfig).
+   */
+  auth?: {
+    allowSignUp?: AuthConfig["allowSignUp"];
+    allowSocialSignUp?: AuthConfig["allowSocialSignUp"];
+  };
+}
+
+export type HostServiceName = keyof HostServices;
+
+export interface BackcastPlugin {
+  /** A unique name, shown in errors: a package name works well. */
+  name: string;
+  services?: HostServices;
+}
+
+/** Declares a plugin. It returns its argument; the point is the type check. */
+export function definePlugin(plugin: BackcastPlugin): BackcastPlugin {
+  return plugin;
+}
+
+/** Two plugins set the same host service, or two share a name. Thrown at startup. */
+export class PluginConflictError extends Error {
+  override readonly name = "PluginConflictError";
+}
+
+/**
+ * The host services the plugins set, each from the one plugin that set it. Throws
+ * PluginConflictError when two plugins set the same service, rather than picking one silently.
+ */
+export function resolveHostServices(plugins: readonly BackcastPlugin[]): HostServices {
+  const names = new Set<string>();
+  const owners = new Map<HostServiceName, string>();
+  const resolved: Record<string, unknown> = {};
+  for (const plugin of plugins) {
+    if (names.has(plugin.name)) {
+      throw new PluginConflictError(
+        `Two plugins are named "${plugin.name}". Plugin names must be unique.`,
+      );
+    }
+    names.add(plugin.name);
+    for (const [key, value] of Object.entries(plugin.services ?? {})) {
+      if (value === undefined) continue;
+      const service = key as HostServiceName;
+      const owner = owners.get(service);
+      if (owner !== undefined) {
+        throw new PluginConflictError(
+          `Plugins "${owner}" and "${plugin.name}" both set the host service "${service}". ` +
+            "Only one plugin may set each host service: remove it from one of them.",
+        );
+      }
+      owners.set(service, plugin.name);
+      resolved[service] = value;
+    }
+  }
+  return resolved as HostServices;
+}

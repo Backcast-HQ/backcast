@@ -1,5 +1,6 @@
 import { createAuth, type Auth } from "@backcast/auth";
 import { nextCookies } from "better-auth/next-js";
+import { hostServices } from "./plugins.ts";
 
 let instance: ReturnType<typeof createAuth> | undefined;
 
@@ -11,11 +12,15 @@ function created(): ReturnType<typeof createAuth> {
   if (!systemDatabaseUrl || !secret || !baseURL) {
     throw new Error("DATABASE_SYSTEM_URL, BACKCAST_AUTH_SECRET and BACKCAST_BASE_URL must be set");
   }
+  // A plugin may set who can sign up (the auth host service); unset, the core's policy applies.
+  const { allowSignUp, allowSocialSignUp } = hostServices().auth ?? {};
   // nextCookies lets server actions (the sign-in forms) set the session cookie.
   instance = createAuth({
     systemDatabaseUrl,
     secret,
     baseURL,
+    ...(allowSignUp ? { allowSignUp } : {}),
+    ...(allowSocialSignUp ? { allowSocialSignUp } : {}),
     socialProviders: socialProviders(),
     plugins: [nextCookies()],
   });

@@ -132,6 +132,12 @@ importers:
       '@backcast/goals':
         specifier: workspace:*
         version: link:../../packages/goals
+      '@backcast/plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/plugin-api
+      '@backcast/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@backcast/semantic':
         specifier: workspace:*
         version: link:../../packages/semantic
@@ -241,6 +247,12 @@ importers:
       '@backcast/goals':
         specifier: workspace:*
         version: link:../../packages/goals
+      '@backcast/plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/plugin-api
+      '@backcast/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@backcast/warehouse':
         specifier: workspace:*
         version: link:../../packages/warehouse
@@ -485,7 +497,20 @@ importers:
 
   packages/license: {}
 
-  packages/plugin-api: {}
+  packages/plugin-api:
+    dependencies:
+      '@backcast/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@backcast/db':
+        specifier: workspace:*
+        version: link:../db
+
+  packages/plugins:
+    dependencies:
+      '@backcast/plugin-api':
+        specifier: workspace:*
+        version: link:../plugin-api
 
   packages/reporting: {}
 

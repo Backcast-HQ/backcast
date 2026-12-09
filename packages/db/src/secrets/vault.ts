@@ -20,12 +20,18 @@ const FINGERPRINT_INFO = "backcast:fingerprint:v1";
  * decides which keys are reachable. Decrypted values come back as `Secret`s.
  */
 export class Vault {
-  readonly #keyring: MasterKeyring;
+  readonly #keyring: Promise<MasterKeyring>;
   // Data keys never change once written (the app role can't update them), so caching is safe.
   readonly #cache = new Map<string, Buffer>();
 
-  constructor(keyring: MasterKeyring) {
-    this.#keyring = keyring;
+  /**
+   * `keyring` may be a promise, for a keyring a host makes asynchronously (a KMS client, say). A
+   * rejected one fails each use of the vault, not the constructor.
+   */
+  constructor(keyring: MasterKeyring | Promise<MasterKeyring>) {
+    this.#keyring = Promise.resolve(keyring);
+    // Reported at first use; without this, a rejection before then would be unhandled.
+    this.#keyring.catch(() => undefined);
   }
 
   async encrypt(tx: ScopedTx, plaintext: string, context: string): Promise<string> {
@@ -114,7 +120,9 @@ export class Vault {
 
   async #create(tx: ScopedTx, workspaceId: string, version: number) {
     const key = generateKey();
-    const { masterKeyId, wrapped } = await this.#keyring.wrap(key, keyAad(workspaceId, version));
+    const { masterKeyId, wrapped } = await (
+      await this.#keyring
+    ).wrap(key, keyAad(workspaceId, version));
     const inserted = await tx
       .insert(workspaceKeys)
       .values({ workspaceId, version, masterKeyId, wrappedKey: wrapped })
@@ -136,11 +144,9 @@ export class Vault {
   ): Promise<Buffer> {
     const cached = this.#cache.get(`${workspaceId}:${row.version}`);
     if (cached) return cached;
-    const key = await this.#keyring.unwrap(
-      row.masterKeyId,
-      row.wrappedKey,
-      keyAad(workspaceId, row.version),
-    );
+    const key = await (
+      await this.#keyring
+    ).unwrap(row.masterKeyId, row.wrappedKey, keyAad(workspaceId, row.version));
     this.#remember(workspaceId, row.version, key);
     return key;
   }

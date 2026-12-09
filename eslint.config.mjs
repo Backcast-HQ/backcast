@@ -31,6 +31,25 @@ export default tseslint.config(
     },
   },
   {
+    // The plugin list is read in one place per app, so nothing else depends on which plugins a
+    // build has (packages/plugin-api).
+    ignores: ["apps/web/lib/plugins.ts", "apps/worker/src/index.ts", "**/test/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@backcast/plugins",
+              message:
+                "Read host services through apps/web/lib/plugins.ts (or the worker's entry).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["apps/web/**/*.{ts,tsx}", "apps/docs/**/*.{ts,tsx}"],
     plugins: { "@next/next": nextPlugin },
     languageOptions: { globals: { ...globals.browser } },

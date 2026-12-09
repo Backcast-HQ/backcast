@@ -14,6 +14,8 @@ import {
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
 import { canSendEmail, sendEmail } from "@backcast/core/email";
+import { resolveHostServices } from "@backcast/plugin-api";
+import { plugins } from "@backcast/plugins";
 import { connectors } from "./connectors.ts";
 import { startConnectionPurges } from "./connection-purge.ts";
 import { startConnectionAlerts } from "./connection-alerts.ts";
@@ -44,8 +46,11 @@ let demo = false;
 let fx = false;
 let vault: Vault;
 try {
-  // Fail at boot, not at the first sync, if the master key is missing or malformed.
-  vault = new Vault(envMasterKeyring());
+  // Two plugins setting the same host service stops the worker here, as it stops the web app.
+  const services = resolveHostServices(plugins);
+  // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
+  // supply the keyring instead (the masterKeyring host service).
+  vault = new Vault(services.masterKeyring ? await services.masterKeyring() : envMasterKeyring());
   demo = demoEnabled(process.env.BACKCAST_DEMO);
   fx = fxEnabled(process.env.BACKCAST_FX);
   await ping(url);

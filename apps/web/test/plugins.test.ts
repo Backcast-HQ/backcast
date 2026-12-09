@@ -1,0 +1,113 @@
+// A registered plugin's host services reach the web app: the vault wraps keys with its keyring,
+// and sign-up follows its policy. The plugin list, the vault and createAuth are mocked here; the
+// vault itself is tested in packages/db and the policies in packages/auth.
+import type { MasterKeyring } from "@backcast/db";
+import { definePlugin, type BackcastPlugin } from "@backcast/plugin-api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const registered: BackcastPlugin[] = [];
+const vaults: unknown[] = [];
+const authConfigs: Record<string, unknown>[] = [];
+
+vi.mock("@backcast/plugins", () => ({ plugins: registered }));
+vi.mock("@backcast/db", () => ({
+  connect: vi.fn(),
+  systemDatabase: vi.fn(),
+  envMasterKeyring: () => ({ currentId: "env:test" }),
+  Vault: function Vault(keyring: unknown) {
+    vaults.push(keyring);
+  },
+}));
+vi.mock("@backcast/auth", () => ({
+  createAuth: (config: Record<string, unknown>) => {
+    authConfigs.push(config);
+    return { auth: {}, serializeSignUp: vi.fn() };
+  },
+}));
+
+const keyring: MasterKeyring = {
+  currentId: "host:1",
+  wrap: async () => ({ masterKeyId: "host:1", wrapped: "w" }),
+  unwrap: async () => Buffer.alloc(32),
+};
+const allowSignUp = async () => true;
+const allowSocialSignUp = async () => true;
+
+const ENV = {
+  DATABASE_SYSTEM_URL: "postgres://localhost/none",
+  BACKCAST_AUTH_SECRET: "a-test-only-secret-at-least-32-characters",
+  BACKCAST_BASE_URL: "http://localhost:3000",
+};
+
+beforeEach(() => {
+  vi.resetModules();
+  registered.length = 0;
+  vaults.length = 0;
+  authConfigs.length = 0;
+  for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
+});
+
+describe("with no plugins", () => {
+  it("uses the master key from the environment and the core's sign-up policy", async () => {
+    const { getVault } = await import("../lib/db.ts");
+    const { getAuth } = await import("../lib/auth.ts");
+    getVault();
+    getAuth();
+    expect(vaults).toEqual([{ currentId: "env:test" }]);
+    expect(authConfigs[0]).not.toHaveProperty("allowSignUp");
+    expect(authConfigs[0]).not.toHaveProperty("allowSocialSignUp");
+  });
+});
+
+describe("with a plugin", () => {
+  it("wraps keys with the plugin's keyring", async () => {
+    registered.push(definePlugin({ name: "keys", services: { masterKeyring: () => keyring } }));
+    const { getVault } = await import("../lib/db.ts");
+    getVault();
+    expect(vaults).toHaveLength(1);
+    await expect(vaults[0]).resolves.toBe(keyring);
+  });
+
+  it("makes the vault again when the plugin's keyring failed to come up", async () => {
+    let calls = 0;
+    registered.push(
+      definePlugin({
+        name: "flaky",
+        services: {
+          masterKeyring: async () => {
+            calls += 1;
+            if (calls === 1) throw new Error("key service unreachable");
+            return keyring;
+          },
+        },
+      }),
+    );
+    const { getVault } = await import("../lib/db.ts");
+    const first = getVault();
+    await expect(vaults[0]).rejects.toThrow(/unreachable/);
+    const second = getVault();
+    expect(second).not.toBe(first);
+    await expect(vaults[1]).resolves.toBe(keyring);
+    expect(getVault()).toBe(second);
+  });
+
+  it("passes the plugin's sign-up policy to auth", async () => {
+    registered.push(
+      definePlugin({ name: "open", services: { auth: { allowSignUp, allowSocialSignUp } } }),
+    );
+    const { getAuth } = await import("../lib/auth.ts");
+    getAuth();
+    expect(authConfigs[0]?.allowSignUp).toBe(allowSignUp);
+    expect(authConfigs[0]?.allowSocialSignUp).toBe(allowSocialSignUp);
+  });
+
+  it("refuses to start when two plugins set the same host service", async () => {
+    registered.push(
+      definePlugin({ name: "one", services: { masterKeyring: () => keyring } }),
+      definePlugin({ name: "two", services: { masterKeyring: () => keyring } }),
+    );
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    const { register } = await import("../instrumentation.ts");
+    await expect(register()).rejects.toThrow(/"one" and "two" both set the host service/);
+  });
+});

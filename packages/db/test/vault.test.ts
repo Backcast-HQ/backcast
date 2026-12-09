@@ -145,6 +145,20 @@ describe.runIf(adminUrl)("vault", () => {
     ).rejects.toThrow(/not configured/);
   });
 
+  it("takes a keyring that's still being made, as a host's may be", async () => {
+    const ciphertext = await conn.tenant.withWorkspace(A, (tx) => vault.encrypt(tx, "x", CTX));
+    const later = new Vault(Promise.resolve(envMasterKeyring({ BACKCAST_MASTER_KEY: masterKey })));
+    const secret = await conn.tenant.withWorkspace(A, (tx) => later.decrypt(tx, ciphertext, CTX));
+    expect(secret.reveal()).toBe("x");
+  });
+
+  it("fails each use, not its construction, when the keyring can't be made", async () => {
+    const down = new Vault(Promise.reject(new Error("key service unreachable")));
+    await expect(conn.tenant.withWorkspace(B, (tx) => down.encrypt(tx, "x", CTX))).rejects.toThrow(
+      /key service unreachable/,
+    );
+  });
+
   it("fingerprints a secret the same way every time, per workspace and context", async () => {
     const key = "pk_not-a-real-key";
     const first = await conn.tenant.withWorkspace(A, (tx) => vault.fingerprint(tx, key, "klaviyo"));
