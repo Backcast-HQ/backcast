@@ -2,7 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 import { E2E_MAIL_DIR, E2E_NOW, E2E_SMTP_PORT, STORAGE_STATE } from "./e2e/support.ts";
 
 // Browser checks: accessibility (axe) and screenshots at phone and desktop widths, light and dark.
-// Point E2E_BASE_URL at a running app, or let Playwright start `next dev` on port 3417. Either way
+// Point E2E_BASE_URL at a running app, or let Playwright start `next dev` on port 3417 and a mail
+// catcher (e2e/mail-catcher.mjs) beside it. A running app must send its email to a catcher too:
+// run `node e2e/mail-catcher.mjs` and start the app with BACKCAST_SMTP_URL=smtp://e2e:e2e@127.0.0.1:2525
+// and BACKCAST_EMAIL_FROM set, or the invitation spec fails. Either way
 // the app needs a database of its own (see docs/ui.md): the setup step signs up its first account.
 // Uses the installed Google Chrome, so no browser download is needed; E2E_CHANNEL changes it (CI
 // sets "chromium", Playwright's own build). A failed test keeps its trace and a screenshot in

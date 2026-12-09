@@ -3,25 +3,54 @@
 // Set BACKCAST_SMTP_URL and BACKCAST_EMAIL_FROM; without them Backcast sends nothing and the UI
 // says what to send by hand.
 import "server-only";
+import { createLogger } from "@backcast/core";
 import nodemailer, { type Transporter } from "nodemailer";
-import { emailSettings, type EmailMessage } from "./email-settings.ts";
+import { emailSettings, type EmailMessage, type EmailSettings } from "./email-settings.ts";
+
+const log = createLogger({ fields: { service: "web", task: "email" } });
 
 let transport: { url: string; mailer: Transporter } | undefined;
+let warned = false;
 
-/** Whether this install can send email. */
-export function canSendEmail(): boolean {
-  return emailSettings(process.env) !== null;
+/** The settings, or null when unset or wrong: a mistake is logged (once), and email stays off. */
+function settings(): EmailSettings | null {
+  try {
+    return emailSettings(process.env);
+  } catch (error) {
+    if (!warned) {
+      warned = true;
+      // The message names the variable, never its value.
+      log.error("email is off: fix its settings", {
+        problem: error instanceof Error ? error.message : "unknown",
+      });
+    }
+    return null;
+  }
 }
+
+/**
+ * Whether this install can send email. Settings that are set but wrong count as no email, so the
+ * pages that send fall back to showing a link instead of failing.
+ */
+export function canSendEmail(): boolean {
+  return settings() !== null;
+}
+
+/** Short limits, so an unreachable server fails a request in seconds, not minutes. */
+const TIMEOUTS = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
 
 /**
  * Sends one message. Throws when sending fails; the error never carries the SMTP password (the
  * URL isn't in nodemailer's messages, and callers log only the error's class).
  */
 export async function sendEmail(message: EmailMessage): Promise<void> {
-  const settings = emailSettings(process.env);
-  if (!settings) throw new Error("email isn't set up (BACKCAST_SMTP_URL)");
-  if (transport?.url !== settings.url) {
-    transport = { url: settings.url, mailer: nodemailer.createTransport(settings.url) };
+  const current = settings();
+  if (!current) throw new Error("email isn't set up (BACKCAST_SMTP_URL)");
+  if (transport?.url !== current.url) {
+    transport = {
+      url: current.url,
+      mailer: nodemailer.createTransport({ url: current.url, ...TIMEOUTS }),
+    };
   }
-  await transport.mailer.sendMail({ from: settings.from, ...message });
+  await transport.mailer.sendMail({ from: current.from, ...message });
 }

@@ -60,6 +60,8 @@ export async function inviteMember(
   form: FormData,
 ): Promise<InviteState> {
   const ctx = await requireWorkspace(slug);
+  // Decided before the invitation exists, so nothing after it can fail before the link is shown.
+  const emails = canSendEmail();
   const typed = { email: text(form, "email"), role: text(form, "role") };
   const result = await inWorkspace(ctx, async (tx, role) => {
     const parsed = parseInvite(typed, role);
@@ -91,7 +93,7 @@ export async function inviteMember(
   revalidatePath(`/w/${slug}/settings/members`);
   const base = process.env.BACKCAST_BASE_URL ?? "";
   const link = invitationLink(base, result.token);
-  if (!canSendEmail()) return { link, invited: result.email };
+  if (!emails) return { link, invited: result.email };
   try {
     await sendEmail(
       invitationEmail({
