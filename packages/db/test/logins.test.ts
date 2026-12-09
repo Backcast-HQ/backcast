@@ -12,6 +12,7 @@ import {
   connections,
   holdLogin,
   listLogins,
+  markLoginReauth,
   loginCredentials,
   logins,
   postgresError,
@@ -193,6 +194,17 @@ describe.runIf(adminUrl)("logins and connection links", () => {
     expect(await inA((tx) => listLogins(tx, "meta-ads"))).toEqual([]);
     const inB = await conn.tenant.withWorkspace(B, (tx) => listLogins(tx, "google-ads"));
     expect(inB.map((l) => l.id)).toEqual([ids.loginB]);
+    // A login marked dead is changed last, but working ones still come first.
+    await inA((tx) => markLoginReauth(tx, A, ids.loginA2));
+    try {
+      const after = await inA((tx) => listLogins(tx, "google-ads"));
+      expect(after.map((l) => [l.id, l.status])).toEqual([
+        [ids.loginA, "ok"],
+        [ids.loginA2, "reauth_required"],
+      ]);
+    } finally {
+      await inA((tx) => tx.update(logins).set({ status: "ok" }).where(eq(logins.id, ids.loginA2)));
+    }
   });
 
   it("holds only its own workspace's login", async () => {

@@ -275,7 +275,7 @@ server action checks the role on every call. To keep the data, the copy points t
 data**.
 
 With a platform picked, `connections/new?provider=<id>` lists the workspace's saved logins for it
-first (`listLogins` in `@backcast/db`, newest first, never their credentials): a working one links
+first (`listLogins` in `@backcast/db`, working ones first, then most recently changed; never their credentials): a working one links
 straight to its picker, one needing a sign-in is shown without a link. Screens:
 `docs/screenshots/connect-saved-login-*`.
 
