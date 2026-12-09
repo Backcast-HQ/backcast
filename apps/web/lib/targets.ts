@@ -128,11 +128,15 @@ export const STATUS_LABELS: Record<TargetStatus, { label: string; tone: BadgeTon
   no_data: { label: "No data yet", tone: "neutral" },
 };
 
-const UNMEASURED: Record<"efforts" | "no_value" | "no_span" | "no_source", string> = {
+const UNMEASURED: Record<
+  "efforts" | "no_value" | "no_span" | "no_source" | "unanswerable",
+  string
+> = {
   efforts: "Progress on efforts isn't measured yet.",
   no_value: "No value in force for this period.",
   no_span: "Not running today.",
   no_source: "This metric has no source yet.",
+  unanswerable: "Backcast can't measure this target, for its metric or its dates.",
 };
 
 const spanText = (from: string, to: string, locale?: string) =>
@@ -149,7 +153,7 @@ export function describeProgress(
   view:
     | {
         kind: "measured";
-        span: { from: string; to: string };
+        span: { from: string; to: string; ongoing?: boolean };
         measured: { from: string; to: string } | null;
         actual: string | null;
         value: string;
@@ -168,7 +172,7 @@ export function describeProgress(
   const days = spanText(view.measured.from, view.measured.to, locale);
   if (view.actual === null) return `No data for ${days}.`;
   const target = targetValue(t.metricKey, view.value, currency, locale);
-  const finished = view.measured.to === view.span.to;
+  const finished = view.measured.to === view.span.to && !view.span.ongoing;
   if (!view.cumulative) return `${fmt(view.actual)} against ${target}, ${days}.`;
   if (finished) return `${fmt(view.actual)} of ${target}, ${days}.`;
   const pace =

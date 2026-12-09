@@ -12,7 +12,7 @@ import {
   type TargetSummary,
   type TargetVersion,
 } from "@backcast/goals";
-import { getMetric, isRate, runQuery } from "@backcast/semantic";
+import { getMetric, isRate, QueryError, runQuery } from "@backcast/semantic";
 
 export type ProgressView =
   | {
@@ -27,9 +27,13 @@ export type ProgressView =
     }
   /**
    * Not judged: an effort's target or one reading only its efforts (campaign-level data isn't
-   * queryable yet), no value in force, no span today, or a metric with no source.
+   * queryable yet), no value in force, no span today, a metric with no source, or a query the
+   * semantic layer refuses (a metric gone from the catalog, a run longer than a query may cover).
    */
-  | { kind: "unmeasured"; reason: "efforts" | "no_value" | "no_span" | "no_source" };
+  | {
+      kind: "unmeasured";
+      reason: "efforts" | "no_value" | "no_span" | "no_source" | "unanswerable";
+    };
 
 /** Whether a metric adds up over days, so its targets are paced. */
 export function isCumulative(metricKey: string): boolean {
@@ -58,7 +62,7 @@ export async function loadTargetProgress(
       continue;
     }
     // Judged on the value in force at the span's end, which may not be today's.
-    const value = valueForSpan(history.get(t.id) ?? [], span);
+    const value = valueForSpan(history.get(t.id) ?? [], span, today);
     if (value === null) {
       out.set(t.id, { kind: "unmeasured", reason: "no_value" });
       continue;
@@ -68,20 +72,32 @@ export async function loadTargetProgress(
     const yesterday = addDays(today, -1);
     let actual: string | null = null;
     let measured: Span | null = null;
+    if (!getMetric(t.metricKey)) {
+      out.set(t.id, { kind: "unmeasured", reason: "unanswerable" });
+      continue;
+    }
     if (yesterday >= span.from) {
-      const res = await runQuery(
-        tx,
-        {
-          brand_id: brandId,
-          metrics: [t.metricKey],
-          from: span.from,
-          to: yesterday < span.to ? yesterday : span.to,
-          granularity: "total",
-          ...(t.revenueScope ? { revenue_scope: t.revenueScope } : {}),
-          ...(t.revenueBasis ? { revenue_basis: t.revenueBasis } : {}),
-        },
-        { now, reader: "internal" },
-      );
+      let res;
+      try {
+        res = await runQuery(
+          tx,
+          {
+            brand_id: brandId,
+            metrics: [t.metricKey],
+            from: span.from,
+            to: yesterday < span.to ? yesterday : span.to,
+            granularity: "total",
+            ...(t.revenueScope ? { revenue_scope: t.revenueScope } : {}),
+            ...(t.revenueBasis ? { revenue_basis: t.revenueBasis } : {}),
+          },
+          { now, reader: "internal" },
+        );
+      } catch (error) {
+        // One target the query can't answer mustn't take the page down with it.
+        if (!(error instanceof QueryError)) throw error;
+        out.set(t.id, { kind: "unmeasured", reason: "unanswerable" });
+        continue;
+      }
       if (res.meta.warnings.some((w) => w.code === "unbound_metric")) {
         out.set(t.id, { kind: "unmeasured", reason: "no_source" });
         continue;

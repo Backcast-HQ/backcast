@@ -6,6 +6,11 @@ import type { TargetPeriod, TargetRule } from "@backcast/db";
 export interface Span {
   from: string;
   to: string;
+  /**
+   * A whole run with no end date, so far: `to` is yesterday, but the run isn't over, so it's never
+   * judged final and has no straight line to pace against.
+   */
+  ongoing?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -31,10 +36,14 @@ export function targetSpan(
   const d = new Date(ms(ref));
   if (period === "whole") {
     if (!owner.startsOn) return null;
-    // With no end, it runs to yesterday; one that hasn't started yet is just its first day.
+    if (owner.endsOn) return { from: owner.startsOn, to: owner.endsOn };
+    // With no end, it runs to yesterday and isn't over; one that hasn't started yet is its first day.
     const yesterday = plusDays(today, -1);
-    const to = owner.endsOn ?? (yesterday > owner.startsOn ? yesterday : owner.startsOn);
-    return { from: owner.startsOn, to };
+    return {
+      from: owner.startsOn,
+      to: yesterday > owner.startsOn ? yesterday : owner.startsOn,
+      ongoing: true,
+    };
   }
   const months = period === "month" ? 1 : 3;
   const first = period === "month" ? d.getUTCMonth() : d.getUTCMonth() - (d.getUTCMonth() % 3);
@@ -91,11 +100,13 @@ export function assessTarget(input: {
 }): TargetProgress {
   const { rule, target, actual, cumulative, span, measured } = input;
   const elapsed = measured ? daysIn(measured) / daysIn(span) : 0;
-  const finished = measured !== null && measured.to === span.to;
-  const expected = cumulative ? target * elapsed : null;
+  const finished = measured !== null && measured.to === span.to && !span.ongoing;
+  // A run with no end has no straight line to pace along: it's judged on the value so far.
+  const paced = cumulative && !span.ongoing;
+  const expected = paced ? target * elapsed : null;
   const share = cumulative && target !== 0 && actual !== null ? actual / target : null;
   if (actual === null || measured === null) return { status: "no_data", share, expected, elapsed };
-  const bar = cumulative && !finished ? target * elapsed : target;
+  const bar = paced && !finished ? target * elapsed : target;
   const good = rule === "stay_below" ? actual <= bar : actual >= bar;
   const status = finished ? (good ? "met" : "missed") : good ? "on_track" : "off_track";
   return { status, share, expected, elapsed };
@@ -108,6 +119,9 @@ export function assessTarget(input: {
 export function valueForSpan(
   versions: readonly { value: string; validFrom: string }[],
   span: Span,
+  today: string,
 ): string | null {
-  return versions.find((v) => v.validFrom <= span.to)?.value ?? null;
+  // A run with no end is judged on today's value: it may have been set today, after `to`.
+  const on = span.ongoing && today > span.to ? today : span.to;
+  return versions.find((v) => v.validFrom <= on)?.value ?? null;
 }
