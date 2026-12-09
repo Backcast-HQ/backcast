@@ -13,6 +13,9 @@ const PORT = Number(process.env.E2E_SUBDOMAIN_PORT ?? 3418);
 export const E2E_DOMAIN = "backcast.test";
 const baseURL = process.env.E2E_BASE_URL ?? `http://app.${E2E_DOMAIN}:${PORT}`;
 const channel = process.env.E2E_CHANNEL ?? "chrome";
+// Google's token endpoint during sign-in, answered for the codes the spec sends back (see the file).
+// An app started by hand for E2E_BASE_URL needs the same NODE_OPTIONS.
+const FAKE_GOOGLE = new URL("./e2e/fake-google-sign-in.mjs", import.meta.url).href;
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 900 };
 
@@ -58,6 +61,7 @@ export default defineConfig({
               BACKCAST_EMAIL_FROM: "Backcast <backcast@e2e.test>",
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
+              NODE_OPTIONS: `--import ${FAKE_GOOGLE}`,
             },
           },
           {
