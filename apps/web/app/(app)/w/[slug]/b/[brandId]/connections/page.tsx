@@ -21,7 +21,7 @@ import {
   streamState,
   syncBlocked,
 } from "../../../../../../../lib/connections.ts";
-import { WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
+import { RAW_ONLY_PROVIDERS, WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { formatDays } from "../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -106,6 +106,12 @@ export default async function ConnectionsPage({
                       {c.logins.linked === 0
                         ? "No login reaches this account, so it can't sync."
                         : "Every login for this account needs signing in again, so it can't sync."}
+                    </p>
+                  ) : null}
+                  {RAW_ONLY_PROVIDERS.has(c.provider) ? (
+                    <p className="text-sm text-text-2">
+                      Its rows load on every sync and are kept, but they aren&apos;t in reports yet:
+                      Backcast can&apos;t report on {providerName(c.provider)} data so far.
                     </p>
                   ) : null}
                   {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (

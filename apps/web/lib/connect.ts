@@ -20,6 +20,7 @@ import {
 import {
   ConnectionRemovingError,
   credentialStore,
+  getBrand,
   getLogin,
   holdLogin,
   linkLogin,
@@ -55,6 +56,11 @@ export interface ProviderSetup {
   refreshFirst?: boolean;
   /** The connection's config for an account the login lists. */
   configFor(account: AccountInfo): Record<string, unknown>;
+  /**
+   * The login lists no accounts: the person names what to read (a spreadsheet) and maps its
+   * columns after signing in, instead of picking from a list.
+   */
+  source?: "table";
 }
 
 export interface ConnectDeps {
@@ -177,11 +183,14 @@ export async function addLogin(
   );
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
-  const { accounts } = await discoverAccounts(setup.connector, ctx);
-  if (accounts.length === 0) {
-    throw new ConnectError(`These credentials work, but reach no ${setup.name} accounts.`);
+  let label = `${setup.name} login`;
+  if (!setup.source) {
+    const { accounts } = await discoverAccounts(setup.connector, ctx);
+    if (accounts.length === 0) {
+      throw new ConnectError(`These credentials work, but reach no ${setup.name} accounts.`);
+    }
+    if (accounts.length === 1 && accounts[0]) label = accounts[0].name;
   }
-  const label = accounts.length === 1 && accounts[0] ? accounts[0].name : `${setup.name} login`;
   return deps.write(async (tx) => {
     const identityKey =
       // What was pasted, not what a refresh returned, so the same paste always matches.
@@ -264,17 +273,77 @@ export async function connectAccount(
   const config = connector.configSchema.safeParse(setup.configFor(account));
   if (!config.success)
     throw new ConnectError(`${setup.name} listed an account Backcast can't use.`);
+  return checkAndSave(deps, setup, { brandId, loginId, credentials, account, config: config.data });
+}
+
+/**
+ * Connects what a person named and mapped (a spreadsheet tab) to the brand with one of the
+ * workspace's logins: the config goes through the connector's schema, `describeAccount` names it
+ * and `check` proves it, then the connection is saved (or the brand's existing one for the same
+ * id is updated with the new mapping) and the login linked. Returns the connection's id.
+ */
+export async function connectSource(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  brandId: string,
+  loginId: string,
+  source: { id: string; name: string; config: Record<string, unknown> },
+): Promise<string> {
+  const config = setup.connector.configSchema.safeParse(source.config);
+  if (!config.success) throw new ConnectError(`Backcast can't read that ${setup.name} mapping.`);
+  const credentials = await loginCredentials(deps, setup, loginId);
+  // A kept table's days are the brand's reporting days (the tenant sets the zone, never the
+  // source), unless the connector says the source has a zone of its own.
+  const brand = await deps.write((tx) => getBrand(tx, brandId));
+  if (!brand) throw new ConnectError("That brand wasn't found.");
+  const account: AccountInfo = {
+    id: source.id,
+    name: source.name,
+    timeZone: brand.reportingTimeZone,
+    currency: null,
+  };
+  return reauthOnRefusal(deps, loginId, () =>
+    checkAndSave(deps, setup, { brandId, loginId, credentials, account, config: config.data }),
+  );
+}
+
+/** Runs `fn` with the saved login's fresh credentials; a refusal marks the login for sign-in. */
+export async function withLogin<T>(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  loginId: string,
+  fn: (ctx: AccountContext<unknown>) => Promise<T>,
+): Promise<T> {
+  const credentials = await loginCredentials(deps, setup, loginId);
+  return reauthOnRefusal(deps, loginId, () => fn(accountContext(deps, credentials)));
+}
+
+async function checkAndSave(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  c: {
+    brandId: string;
+    loginId: string;
+    credentials: unknown;
+    account: AccountInfo;
+    config: unknown;
+  },
+): Promise<string> {
+  const { connector } = setup;
+  const { brandId, loginId, account } = c;
   const ctx: ConnectorContext<unknown, unknown> = {
-    ...accountContext(deps, credentials),
+    ...accountContext(deps, c.credentials),
     connectionId: "new",
     loginId,
-    config: config.data,
+    config: c.config,
     accountTimeZone: account.timeZone ?? "UTC",
   };
   const described = (await describeConnectedAccount(connector, ctx)) ?? account;
   const zone = described.timeZone ?? account.timeZone;
   const checked = await connector.check({ ...ctx, accountTimeZone: zone ?? "UTC" });
   if (!checked.ok) throw new ConnectError(`${setup.name} said: ${checked.reason}`);
+  // A named source keeps the name the person saw; a listed account takes the platform's.
+  const name = setup.source ? account.name : described.name;
   return deps.write(async (tx) => {
     // The login can be removed while the platform calls above run (removing a connection can
     // take its logins). Held from here, so that waits; gone already, nothing is saved.
@@ -285,8 +354,8 @@ export async function connectAccount(
       brandId,
       provider: setup.id,
       externalAccountId: account.id,
-      name: described.name,
-      config: config.data as Record<string, unknown>,
+      name,
+      config: c.config as Record<string, unknown>,
       accountTimeZone: zone,
       accountCurrency: described.currency ?? account.currency,
     });

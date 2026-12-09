@@ -22,6 +22,14 @@ Days are the brand's reporting days. The stream re-reads the last 90 days on eve
 people correct hand-kept sheets for months afterwards. The rows land in `raw` only: there is no
 warehouse table for custom data yet.
 
+## Preview
+
+`previewSheet(ctx, spreadsheetId, { tab, rows })` reads a tab's header row and up to `rows` rows
+under it (50 by default) with a login's credentials, with the spreadsheet's title, its tabs and its
+locale's number and date habits. The app uses it to show each column's values while a person maps
+them before connecting. A tab the spreadsheet doesn't have is a `PermanentError`. `tabRange` quotes
+a tab name as an A1 range, as the config's `range` takes it.
+
 ## Logins
 
 A login is a Google OAuth grant with the `openid` and

@@ -76,6 +76,10 @@ describe("oauth apps", () => {
     expect(google.searchParams.get("prompt")).toBe("consent");
     expect(google.searchParams.get("state")).toBe("st");
     expect(google.searchParams.has("client_secret")).toBe(false);
+    const sheets = authorizeUrl("sheets", appFor("sheets"), "https://t.example/cb", "st");
+    expect(sheets.searchParams.get("scope")).toBe(
+      "openid https://www.googleapis.com/auth/spreadsheets.readonly",
+    );
     const meta = authorizeUrl("meta-ads", appFor("meta-ads"), "https://t.example/cb", "st");
     expect(meta.searchParams.get("scope")).toBe("ads_read");
     const shop = authorizeUrl(

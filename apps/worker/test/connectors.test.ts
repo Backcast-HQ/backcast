@@ -1,24 +1,27 @@
-// The registry runs every connector whose streams the warehouse can load, and nothing else.
+// The registry runs every connector whose streams the warehouse can load, and the raw-only ones.
 import { mappings } from "@backcast/warehouse";
 import { describe, expect, it } from "vitest";
 import { orderRowOf } from "@backcast/connector-shopify";
-import { connectors } from "../src/connectors.ts";
+import { connectors, RAW_ONLY } from "../src/connectors.ts";
 
 describe("the connector registry", () => {
   it("lists each mapped provider under its own id", () => {
     expect([...connectors.keys()].sort()).toEqual(
-      ["ga4", "google-ads", "gsc", "klaviyo", "meta-ads", "shopify"].sort(),
+      ["ga4", "google-ads", "gsc", "klaviyo", "meta-ads", "sheets", "shopify"].sort(),
     );
     for (const [id, connector] of connectors) expect(connector.id).toBe(id);
   });
 
-  it("has a warehouse mapping for every stream it syncs", () => {
+  it("has a warehouse mapping for every stream it syncs, except the raw-only providers'", () => {
     for (const [provider, connector] of connectors) {
       for (const stream of connector.streams) {
         const mapped =
           mappings.windowLoaderFor(provider, stream.name) ??
           mappings.groupLoaderFor(provider, stream.name);
-        expect(mapped, `${provider}/${stream.name}`).toBeDefined();
+        // A raw-only provider that gains a mapping should leave RAW_ONLY, so its data is called
+        // ready for reports.
+        if (RAW_ONLY.has(provider)) expect(mapped, `${provider}/${stream.name}`).toBeUndefined();
+        else expect(mapped, `${provider}/${stream.name}`).toBeDefined();
       }
     }
   });

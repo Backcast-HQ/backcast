@@ -5,7 +5,8 @@ import { E2E_MAIL_DIR, E2E_NOW, E2E_SMTP_PORT, STORAGE_STATE } from "./e2e/suppo
 // Point E2E_BASE_URL at a running app, or let Playwright start `next dev` on port 3417 and a mail
 // catcher (e2e/mail-catcher.mjs) beside it. A running app must send its email to a catcher too:
 // run `node e2e/mail-catcher.mjs` and start the app with BACKCAST_SMTP_URL=smtp://e2e:e2e@127.0.0.1:2525
-// and BACKCAST_EMAIL_FROM set, or the invitation spec fails. Either way
+// and BACKCAST_EMAIL_FROM set, or the invitation spec fails, and with BACKCAST_E2E_FAKE_GOOGLE=on
+// under `next dev`, or the sheet spec fails. Either way
 // the app needs a database of its own (see docs/ui.md): the setup step signs up its first account.
 // Uses the installed Google Chrome, so no browser download is needed; E2E_CHANNEL changes it (CI
 // sets "chromium", Playwright's own build). A failed test keeps its trace and a screenshot in
@@ -79,6 +80,9 @@ export default defineConfig({
               // Email goes to the catcher below, which keeps each message for the specs to read.
               BACKCAST_SMTP_URL: `smtp://e2e:e2e@127.0.0.1:${E2E_SMTP_PORT}`,
               BACKCAST_EMAIL_FROM: "Backcast <backcast@e2e.test>",
+              // Google's token, userinfo and Sheets endpoints answered by lib/e2e-google.ts, so the
+              // sheet spec runs the wizard to the end. Ignored outside `next dev`.
+              BACKCAST_E2E_FAKE_GOOGLE: "on",
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",

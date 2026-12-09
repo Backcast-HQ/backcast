@@ -289,6 +289,32 @@ app fails the sign-in), checks Shopify's HMAC, trades the code,
 and hands the credentials to the same `addLogin` as a paste; then the account picker. Failures come
 back as a fixed word in `?oauth=`, never platform text.
 
+**Google Sheets** (`source: "table"` in `lib/connectors.ts`) signs in or pastes like GA4, with the
+`spreadsheets.readonly` scope, but its login lists no accounts: `addLogin` skips discovery, and
+`connections/new/<login id>` shows the sheet wizard (`components/sheet-wizard.tsx`) instead of the
+picker. Step one is a server-action form: the link (`parseSpreadsheetId`), and after a first read a
+tab select. `readSheet` (`lib/sheet-source.ts`) reads the tab's header and 50 rows with the login
+through `previewSheet` in the Sheets connector, and `previewTable` (`lib/table-preview.ts`) reads
+each cell with the CSV connector's own parsers, so a sample counted as a date is one the sync reads
+as a date. Step two shows each column with three sample values: a **Date column** select (samples
+shown as the dates they read as), then **Skip / Text / Number** as a radio group per column, with
+the suggested mapping preset. `checkMapping` (`lib/table-mapping.ts`, pure, run as the mapping
+changes and again on the server) blocks a missing date column, one with no readable dates, no
+number column, too many columns or a column that can't be read (no header, a repeated one), and
+warns about rows with no date and non-numbers in a number column. **Connect sheet** posts every
+column's header with its role; `connectSheet` reads the tab again, refuses if the headers changed,
+checks the mapping, and saves through `connectSource` in `lib/connect.ts`: the connection is the
+tab (`<spreadsheet id>!<tab>`, so tabs are separate and reconnecting one remaps it), named after the
+spreadsheet (and tab, when there's more than one), with the range and columns as its config. The
+worker syncs sheets into raw only (`RAW_ONLY` in the worker, `RAW_ONLY_PROVIDERS` here), and the
+connection's card says its rows are kept but not in reports yet. Screens: `sheet-link-*`,
+`sheet-mapping-*`.
+
+The sheet spec runs the wizard end to end against a stand-in for Google's token, userinfo and
+Sheets endpoints (`lib/e2e-google.ts`), on only with `BACKCAST_E2E_FAKE_GOOGLE=on` outside
+production (the Playwright config sets it on the `next dev` it starts). Each project links its own
+spreadsheet id and deletes its connection and login (`deleteFixtureSheets`).
+
 The e2e spec makes the e2e user an admin of the demo workspace and adds two CSV fixture connections
 to change (`e2e/fixtures.ts`; CSV feeds no metric, so the Overview specs never see them), so it
 needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.

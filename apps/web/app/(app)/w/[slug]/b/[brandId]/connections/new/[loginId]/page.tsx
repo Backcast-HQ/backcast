@@ -9,6 +9,7 @@ import {
   type PickableAccount,
 } from "../../../../../../../../../components/account-picker.tsx";
 import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
+import { SheetWizard } from "../../../../../../../../../components/sheet-wizard.tsx";
 import { failureMessage, loginAccounts } from "../../../../../../../../../lib/connect.ts";
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
@@ -39,6 +40,29 @@ export default async function PickAccountPage({
   if (!found || !setup) notFound();
   const { brand, connections } = found;
   const base = `/w/${ctx.workspace.slug}/b/${brand.id}/connections`;
+
+  if (setup.source === "table") {
+    return (
+      <>
+        <PageHeader
+          eyebrow={
+            <Link href={base} className="underline-offset-2 hover:underline">
+              {brand.name}: connections
+            </Link>
+          }
+          title={`Connect a ${setup.name} tab`}
+        />
+        <Card className="flex max-w-3xl flex-col gap-4">
+          <SheetWizard
+            slug={ctx.workspace.slug}
+            brandId={brand.id}
+            provider={setup.id}
+            loginId={loginId}
+          />
+        </Card>
+      </>
+    );
+  }
 
   let accounts: AccountInfo[] | null = null;
   let error: string | null = null;

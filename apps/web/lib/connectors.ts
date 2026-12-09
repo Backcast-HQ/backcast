@@ -5,6 +5,7 @@ import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
+import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
 import type { CredentialField, ProviderSetup } from "./connect.ts";
@@ -100,6 +101,18 @@ const SETUPS: readonly ProviderSetup[] = [
     configFor: (a) => ({ siteUrl: a.id }),
   },
   {
+    id: "sheets",
+    name: "Google Sheets",
+    connector: as(sheets),
+    pasteHelp:
+      "Use an OAuth client from your Google Cloud project and a refresh token granted to it with the spreadsheets.readonly scope. Then paste the sheet's link and choose what each column holds.",
+    fields: googleFields,
+    refreshFirst: true,
+    source: "table",
+    // A sheet is named by its link, not picked from a list.
+    configFor: () => ({}),
+  },
+  {
     id: "klaviyo",
     name: "Klaviyo",
     connector: as(klaviyo),
@@ -119,5 +132,11 @@ export function providerSetup(id: string): ProviderSetup | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }
 
-/** The platforms the worker syncs: the same six. */
+/** The platforms the worker syncs: every one listed here. */
 export const WORKER_PROVIDERS: ReadonlySet<string> = new Set(PROVIDERS.map((p) => p.id));
+
+/**
+ * Platforms whose rows the worker loads and keeps in raw, but that no report reads yet: custom
+ * data has no warehouse table. The same set as the worker's RAW_ONLY.
+ */
+export const RAW_ONLY_PROVIDERS: ReadonlySet<string> = new Set(["sheets"]);
