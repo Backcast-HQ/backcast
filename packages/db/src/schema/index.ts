@@ -7,6 +7,7 @@ import {
   logins,
   syncState,
 } from "./connections.ts";
+import { connectionAlertEmails, connectionAlerts } from "./connection-alerts.ts";
 import { effortLinks, efforts, engagements, targetVersions, targets } from "./goals.ts";
 import { customDimensions } from "./fields.ts";
 import { invitations } from "./invitations.ts";
@@ -39,6 +40,7 @@ export * from "./auth.ts";
 export * from "./api-keys.ts";
 export * from "./connections.ts";
 export * from "./fields.ts";
+export * from "./connection-alerts.ts";
 export * from "./goals.ts";
 export * from "./invitations.ts";
 export * from "./platform-apps.ts";
@@ -93,4 +95,6 @@ export const allTables = {
   shopifyRedactions,
   brandPurchaseActions,
   customDimensions,
+  connectionAlerts,
+  connectionAlertEmails,
 };

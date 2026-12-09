@@ -1,15 +1,18 @@
-import type { StreamHealth } from "@backcast/db";
+import type { BrandConnection, StreamHealth } from "@backcast/db";
 import { describe, expect, it } from "vitest";
 import {
   canManageConnections,
   completeThrough,
   connectionKind,
   connectionState,
+  DOWN_REASONS,
+  downConnections,
   formatInstant,
   healthFilter,
   inHealthFilter,
   lastError,
   lastSynced,
+  getsConnectionAlerts,
   providerName,
   streamName,
   streamState,
@@ -159,5 +162,42 @@ describe("syncBlocked", () => {
     expect(syncBlocked({ ...ready, logins: { linked: 1, ok: 1, ready: 0 } }, runs)).toMatch(
       /waiting to retry/,
     );
+  });
+});
+
+describe("downConnections", () => {
+  const card = (over: Partial<BrandConnection> = {}): BrandConnection => ({
+    id: "c1",
+    provider: "google-ads",
+    name: "Main",
+    externalAccountId: "1",
+    accountTimeZone: "UTC",
+    accountCurrency: "USD",
+    enabled: true,
+    inReports: true,
+    logins: { linked: 1, ok: 1, ready: 1 },
+    streams: [stream()],
+    ...over,
+  });
+
+  it("lists the connections the alert emails call down, and says why", () => {
+    const down = downConnections([
+      card(),
+      card({ id: "c2", logins: { linked: 1, ok: 0, ready: 0 } }),
+      card({ id: "c3", streams: [stream({ status: "failing", consecutiveFailures: 2 })] }),
+      card({ id: "c4", streams: [stream({ status: "failing", consecutiveFailures: 1 })] }),
+      card({ id: "c5", enabled: false, logins: { linked: 1, ok: 0, ready: 0 } }),
+    ]);
+    expect(down.map((d) => [d.id, d.reason])).toEqual([
+      ["c2", "reauth"],
+      ["c3", "failing"],
+    ]);
+    expect(DOWN_REASONS.reauth).toBe("needs someone to sign in again");
+  });
+
+  it("sends alerts to owners and admins only", () => {
+    expect(getsConnectionAlerts("owner")).toBe(true);
+    expect(getsConnectionAlerts("admin")).toBe(true);
+    expect(getsConnectionAlerts("member")).toBe(false);
   });
 });

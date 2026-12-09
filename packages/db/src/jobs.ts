@@ -138,6 +138,15 @@ export const jobs = {
   }),
   /** Sends connection.purge again for removed connections still there. Runs on a schedule. */
   connectionPurgeSweep: defineJob("connection.purge_sweep", {}),
+  /** Emails one owner or admin that a connection went down, or recovered. */
+  connectionAlertEmail: defineJob("connection_alert.email", {
+    workspaceId: z.uuid(),
+    alertId: z.uuid(),
+    userId: z.uuid(),
+    kind: z.enum(["down", "recovered"]),
+  }),
+  /** Checks connections with alert work left: closes healed ones, sends lost emails. Scheduled. */
+  connectionAlertSweep: defineJob("connection_alert.sweep", {}),
 } as const;
 
 const checkDefined = (name: unknown) => {
@@ -217,6 +226,35 @@ export function sendConnectionPurge(
   ids: { workspaceId: string; connectionId: string },
 ): Promise<string | null> {
   return sendJob(boss, jobs.connectionPurge, ids, { singletonKey: ids.connectionId });
+}
+
+/**
+ * The connection alert email queue: one queued and one running per email (singletonKey), retried
+ * with backoff when the SMTP server surely took nothing.
+ */
+export async function createConnectionAlertQueue(boss: PgBoss): Promise<void> {
+  await boss.createQueue(jobs.connectionAlertEmail.name, {
+    policy: "stately",
+    retryLimit: 5,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 5 * 60,
+  });
+}
+
+/** Queues one connection alert email, at most one queued per episode, kind and person. */
+export function sendConnectionAlertEmail(
+  boss: PgBoss,
+  email: {
+    workspaceId: string;
+    alertId: string;
+    userId: string;
+    kind: "down" | "recovered";
+  },
+): Promise<string | null> {
+  return sendJob(boss, jobs.connectionAlertEmail, email, {
+    singletonKey: `${email.alertId}:${email.kind}:${email.userId}`,
+  });
 }
 
 /**

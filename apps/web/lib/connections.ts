@@ -1,5 +1,12 @@
 // How the Connections page words a connection's state. Pure, so it's tested without a database.
-import type { BrandConnection, MembershipRole, StreamHealth, SyncError } from "@backcast/db";
+import {
+  connectionDown,
+  type BrandConnection,
+  type ConnectionDownReason,
+  type MembershipRole,
+  type StreamHealth,
+  type SyncError,
+} from "@backcast/db";
 import type { BadgeTone } from "@backcast/ui";
 
 /** Owners and admins add and change connections; members only look. Checked again on the server. */
@@ -185,6 +192,37 @@ export function inHealthFilter(
   filter: HealthFilter,
 ): boolean {
   return filter === "all" || connectionKind(c) === filter;
+}
+
+/** Connection alert emails go to owners and admins, the people who can fix a connection. */
+export function getsConnectionAlerts(role: MembershipRole): boolean {
+  return canManageConnections(role);
+}
+
+/** A connection that's down now, for the banner on the brand's pages. */
+export interface DownConnection {
+  id: string;
+  provider: string;
+  /** The account's name as the platform gave it: shown as text only. */
+  name: string;
+  reason: ConnectionDownReason;
+}
+
+/** What's wrong, after the connection's name, in words. */
+export const DOWN_REASONS: Record<ConnectionDownReason, string> = {
+  reauth: "needs someone to sign in again",
+  failing: "keeps failing to sync",
+};
+
+/**
+ * The brand's connections that are down now, by the same test the alert emails use
+ * (`connectionDown` in @backcast/db), so the banner and the emails always agree.
+ */
+export function downConnections(cs: readonly BrandConnection[]): DownConnection[] {
+  return cs.flatMap((c) => {
+    const reason = connectionDown(c);
+    return reason ? [{ id: c.id, provider: c.provider, name: c.name, reason }] : [];
+  });
 }
 
 /**

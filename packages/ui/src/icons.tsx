@@ -1,7 +1,8 @@
 import type { SVGProps } from "react";
 
 // Contour icons: 24 grid, 1.5 stroke, round joins, drawn on Lucide's grid. Paths are from the kit;
-// menu, sun, members, info and the chevrons follow the same grid for gaps the kit doesn't cover.
+// menu, sun, members, info, bell and the chevrons follow the same grid for gaps the kit doesn't
+// cover.
 const PATHS = {
   overview: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
   target:
@@ -32,6 +33,7 @@ const PATHS = {
   chevronsUpDown: "M8 9l4-4 4 4M8 15l4 4 4-4",
   chevronRight: "M9 6l6 6-6 6",
   signOut: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+  bell: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
 } as const;
 
 export type IconName = keyof typeof PATHS;

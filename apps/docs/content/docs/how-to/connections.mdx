@@ -96,6 +96,26 @@ someone to sign in to a platform again. Each filter shows how many connections i
 each connection, owners and admins can **Sync now** and turn **Load new data** off or on; anyone
 can **Open connection** to go to it on its brand's Connections page.
 
+## When a connection goes down
+
+A connection is **down** when a login it uses needs someone to sign in again, or when one of its
+streams has failed two syncs in a row (one failed sync that the next one clears isn't news).
+Waiting for quota isn't down: nothing is broken, and it resumes by itself. A paused connection, or
+one that has never had a login, isn't watched.
+
+While a connection is down, the brand's **Overview** and **Connections** pages show a banner that
+names it, says what's wrong, and links to its card.
+
+Backcast also emails the workspace's owners and admins, once when it goes down and once when it's
+syncing again, never once per failed sync. The email says which account, which brand and what's
+wrong in a sentence, with a link to the connection; it never includes the platform's error or any
+credential. A connection paused or removed while down gets no "recovered" email. Each owner and
+admin can turn these emails off for themselves under **Notifications** in the workspace menu.
+
+Emails need email set up on the server (see
+[Self-hosting](../get-started/self-hosting.mdx#send-email)). Without it, the worker writes each
+alert to its log instead, and the banner shows just the same.
+
 ## Pause an account, or leave it out of reports
 
 Owners and admins can change two switches on each connection. Members see them but can't change

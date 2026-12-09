@@ -1,13 +1,14 @@
 // Named tasks that must see every workspace, run as backcast_system (BYPASSRLS, ADR 0001). Each is a
 // method here, never a general query, so what crosses the tenant boundary is easy to review.
 import type { TargetVisibility } from "./schema/goals.ts";
-import { and, eq, gte, isNull, lt, max, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
+import { connectionAlerts } from "./schema/connection-alerts.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
@@ -127,6 +128,14 @@ export interface SystemDatabase {
   pendingConnectionPurges(
     before: Date,
   ): Promise<{ workspaceId: string; connectionId: string; removedAt: Date }[]>;
+  /**
+   * Connections with connection alert work left, in every workspace: ones whose every login needs
+   * signing in again and no episode is open (no sync will find them), then ones with an open
+   * episode (to close when it heals, or to email if its "down" email was lost) or a recovered one
+   * whose "recovered" email hasn't gone, longest unchecked first. The sweep checks each in its
+   * workspace.
+   */
+  pendingConnectionAlerts(limit: number): Promise<{ workspaceId: string; connectionId: string }[]>;
   close(): Promise<void>;
 }
 
@@ -372,6 +381,54 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         .orderBy(connections.removedAt)
         .limit(5000);
       return rows.flatMap((r) => (r.removedAt ? [{ ...r, removedAt: r.removedAt }] : []));
+    },
+    async pendingConnectionAlerts(limit) {
+      // Connections whose every login needs signing in again, with no open episode: no sync runs
+      // to find them (the dispatcher skips them), as when a login another connection shares dies.
+      const unwatched = await db.execute<{ workspace_id: string; connection_id: string }>(sql`
+        select c.workspace_id, c.id as connection_id
+        from connections c
+        where c.enabled
+          and exists (
+            select 1 from connection_logins cl
+            where cl.workspace_id = c.workspace_id and cl.connection_id = c.id)
+          and not exists (
+            select 1 from connection_logins cl
+            join logins l on l.workspace_id = cl.workspace_id and l.id = cl.login_id
+            where cl.workspace_id = c.workspace_id and cl.connection_id = c.id
+              and l.status = 'ok')
+          and not exists (
+            select 1 from connection_alerts a
+            where a.workspace_id = c.workspace_id and a.connection_id = c.id
+              and a.closed_at is null)
+        order by c.workspace_id, c.id
+        limit ${limit}`);
+      const found = unwatched.rows.map((r) => ({
+        workspaceId: r.workspace_id,
+        connectionId: r.connection_id,
+      }));
+      // Then episodes with work left, the longest unchecked first, so connections down for months
+      // never crowd out newer ones.
+      const rows = await db
+        .select({
+          workspaceId: connectionAlerts.workspaceId,
+          connectionId: connectionAlerts.connectionId,
+        })
+        .from(connectionAlerts)
+        .where(
+          or(
+            isNull(connectionAlerts.closedAt),
+            and(
+              eq(connectionAlerts.closedAs, "recovered"),
+              isNotNull(connectionAlerts.downSentAt),
+              isNull(connectionAlerts.recoveredSentAt),
+            ),
+          ),
+        )
+        .groupBy(connectionAlerts.workspaceId, connectionAlerts.connectionId)
+        .orderBy(min(connectionAlerts.checkedAt))
+        .limit(Math.max(0, limit - found.length));
+      return [...found, ...rows];
     },
     async workspaceIds() {
       const rows = await db.select({ id: workspaces.id }).from(workspaces);

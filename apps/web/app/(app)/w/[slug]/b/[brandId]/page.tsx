@@ -1,3 +1,4 @@
+import { listBrandConnections } from "@backcast/db";
 import { getMetric, type MetricDefinition } from "@backcast/semantic";
 import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -5,7 +6,9 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
+import { ConnectionsDown } from "../../../../../../components/connections-down.tsx";
 import { KpiTile } from "../../../../../../components/kpi-tile.tsx";
+import { downConnections } from "../../../../../../lib/connections.ts";
 import { ViewControls } from "../../../../../../components/view-controls.tsx";
 import { appNow } from "../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
@@ -44,8 +47,13 @@ export default async function OverviewPage({
   const view = parseView(await searchParams);
   const locale = pickLocale((await headers()).get("accept-language"));
 
-  const data = await inWorkspace(ctx, (tx) => loadOverview(tx, brandId, view, appNow()));
-  if (!data) notFound();
+  const loaded = await inWorkspace(ctx, async (tx) => {
+    const overview = await loadOverview(tx, brandId, view, appNow());
+    return overview && { overview, connections: await listBrandConnections(tx, brandId) };
+  });
+  if (!loaded) notFound();
+  const data = loaded.overview;
+  const down = downConnections(loaded.connections);
   const { brand, tiles, totals, unbound, charted, series, granularity } = data;
   const { meta } = totals;
   const total = totals.rows[0]?.values ?? {};
@@ -71,6 +79,7 @@ export default async function OverviewPage({
         }
         title={brand.name}
       />
+      <ConnectionsDown down={down} connectionsHref={`${base}/connections`} />
       <ViewControls view={view} />
       <p className="text-sm text-text-2">
         {shown ? (
