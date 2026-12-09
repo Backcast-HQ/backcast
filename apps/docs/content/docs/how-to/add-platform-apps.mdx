@@ -32,6 +32,9 @@ connected through an app keep syncing if you remove it; nobody can sign in throu
    data erasure). Every Shopify app must answer them; see
    [Self-hosting](../get-started/self-hosting.mdx#shopifys-privacy-webhooks) for what Backcast does with each.
 
+Add each Shopify app to one workspace only. Shopify calls one webhooks address per app, and each
+workspace answers only for the stores connected in it.
+
 ## Meta apps
 
 1. Create an app in Meta for Developers with Facebook Login for Business and the Marketing API.

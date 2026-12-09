@@ -97,7 +97,13 @@ test("refuses a body far bigger than any privacy request, before checking it", a
 test("knows no app at an address that names none", async ({ request }) => {
   const res = await request.post(
     "/api/shopify/webhooks/00000000-0000-4000-8000-000000000000/00000000-0000-4000-8000-000000000000",
-    { headers: { "x-shopify-topic": "shop/redact" }, data: "{}" },
+    {
+      headers: {
+        "x-shopify-topic": "shop/redact",
+        "x-shopify-hmac-sha256": createHmac("sha256", SECRET).update("{}").digest("base64"),
+      },
+      data: "{}",
+    },
   );
   expect(res.status()).toBe(404);
 });

@@ -72,6 +72,11 @@ test("Shopify asks for the shop first, and refuses one that isn't a myshopify do
   const form = page
     .locator("form")
     .filter({ has: page.getByRole("button", { name: "Sign in with Shopify" }) });
+  // Other specs add Shopify apps too: sign in through this spec's own.
+  const picker = form.getByRole("combobox", { name: "App" });
+  if (await picker.isVisible()) {
+    await picker.selectOption({ label: `${fixtureAppPrefix("oauth", info.project.name)} shop` });
+  }
   // Only Google Ads explains asking for full access.
   await expect(form.getByText("Backcast only reads data.")).toBeVisible();
   await expect(form.getByText(/Google Ads/)).toHaveCount(0);

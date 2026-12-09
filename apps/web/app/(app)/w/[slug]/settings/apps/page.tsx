@@ -162,7 +162,7 @@ function AppCard({
               Remove “{app.label}”? Accounts already connected through it keep syncing, but nobody
               can sign in through it again.
               {app.kind === "shopify"
-                ? " Backcast stops answering its privacy webhooks, so remove it only once no store uses it."
+                ? " Its privacy webhooks address stops working, so remove it only once no store in this workspace uses it."
                 : ""}
             </p>
             <div>

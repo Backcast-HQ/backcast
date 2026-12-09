@@ -173,15 +173,16 @@ card shows. Logins already made keep working.
 Every Shopify app must answer them. Each Shopify app on the **Apps** page shows its own address,
 `https://<your domain>/api/shopify/webhooks/<workspace>/<app>`, to set in the app's configuration
 for all three compliance webhooks (customer data request, customer data erasure and shop data
-erasure).
+erasure). Add each Shopify app in one workspace only: Shopify calls one address per app, so a
+copy of the app in a second workspace would never hear about its stores.
 
 - Backcast checks each one's signature with the app's secret, and ignores one more than three
   days old.
 - It never loads a Shopify customer's details, so the two customer requests have nothing to
   return or erase.
 - When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
-  be erased. Backcast answers at once, then, in every workspace, deletes the Shopify logins
-  that store granted this app (by its client ID) before it uninstalled, once Shopify refuses their tokens, and the connections they serve, with all
+  be erased. Backcast answers at once, then, in the workspace the app belongs to, deletes the
+  Shopify logins that store granted this app (by its client ID) before it uninstalled, once Shopify refuses their tokens, and the connections they serve, with all
   the data loaded from them. A connection made by pasting the store's own custom-app token
   stays. Logins it can't judge stay too, with their connections, and the log reports them at
   error level ("check this store's logins by hand"): one granted to a different Shopify app, one made after the uninstall, or one whose token
