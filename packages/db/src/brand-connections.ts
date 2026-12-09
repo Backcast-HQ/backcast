@@ -1,7 +1,7 @@
 // A brand's connections as the app shows them: the account, its switches, how many logins reach
 // it and how each stream is syncing. Run inside withMember (or withWorkspace); RLS keeps every
 // query to the workspace, and each one is also filtered by the brand.
-import { and, asc, count, eq, inArray, lt, notExists, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, lt, notExists, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
   connectionLogins,
@@ -95,6 +95,8 @@ export async function listWorkspaceConnections(tx: ScopedTx): Promise<WorkspaceC
       brands,
       and(eq(brands.workspaceId, connections.workspaceId), eq(brands.id, connections.brandId)),
     )
+    // An archived brand is gone from every page, its connections with it.
+    .where(isNull(brands.archivedAt))
     .orderBy(
       asc(brands.name),
       asc(brands.id),

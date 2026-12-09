@@ -209,6 +209,21 @@ describe.runIf(adminUrl)("brand connections", () => {
     expect(inB.map((c) => c.id)).toEqual([ids.adsB]);
   });
 
+  it("leaves an archived brand's connections off the workspace's list", async () => {
+    const archive = (at: Date | null) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx.update(brands).set({ archivedAt: at }).where(eq(brands.id, ids.brandA2)),
+      );
+    await archive(new Date());
+    try {
+      const inA = await conn.tenant.withWorkspace(A, (tx) => listWorkspaceConnections(tx));
+      expect(inA.map((c) => c.id)).not.toContain(ids.adsA2);
+      expect(inA.map((c) => c.id)).toContain(ids.ads);
+    } finally {
+      await archive(null);
+    }
+  });
+
   it("changes a connection's switches, one at a time", async () => {
     await conn.tenant.withWorkspace(A, async (tx) => {
       expect(await setConnectionSwitches(tx, ids.brandA, ids.shop, { inReports: false })).toBe(

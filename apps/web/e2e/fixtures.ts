@@ -165,6 +165,18 @@ export const HEALTH_FIXTURES = {
   },
 } as const;
 
+/** Adds one project's Health fixture if it isn't there, leaving it alone if it is. */
+export async function ensureHealthFixture(project: "phone" | "desktop"): Promise<void> {
+  let found = false;
+  await inDemo(async (c) => {
+    const rows = await c.query("select 1 from connections where id = $1", [
+      HEALTH_FIXTURES[project].id,
+    ]);
+    found = (rows.rowCount ?? 0) > 0;
+  });
+  if (!found) await resetHealthFixture(project);
+}
+
 /** Adds one project's Health fixture, or puts it back as it was. Safe to run again. */
 export async function resetHealthFixture(project: "phone" | "desktop"): Promise<void> {
   const f = HEALTH_FIXTURES[project];

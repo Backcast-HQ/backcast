@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { HEALTH_FIXTURES, makeDemoAdmin, resetHealthFixture } from "./fixtures.ts";
+import {
+  ensureHealthFixture,
+  HEALTH_FIXTURES,
+  makeDemoAdmin,
+  resetHealthFixture,
+} from "./fixtures.ts";
 import { expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
 
 // The workspace's Health page: every connection across the demo's brands. The demo's own
@@ -11,13 +16,16 @@ const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 const projectOf = (name: string) => (name === "phone" ? "phone" : "desktop");
 const cards = (page: Page) => page.getByRole("list", { name: "Connections" }).locator("> li");
 
-test.beforeAll(async ({ request }) => {
+// Each project resets only its own fixture, so one project's reset never lands in the middle of
+// the other's pause test. The accessibility check counts both, so the other's is made if missing.
+test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
-  for (const project of ["phone", "desktop"] as const) await resetHealthFixture(project);
+  await resetHealthFixture(projectOf(info.project.name));
+  await ensureHealthFixture(projectOf(info.project.name) === "phone" ? "desktop" : "phone");
 });
 
 test.afterAll(async () => {
-  for (const project of ["phone", "desktop"] as const) await resetHealthFixture(project);
+  await resetHealthFixture(projectOf(test.info().project.name));
 });
 
 test("the workspace menu links to Health", async ({ page }, info) => {
