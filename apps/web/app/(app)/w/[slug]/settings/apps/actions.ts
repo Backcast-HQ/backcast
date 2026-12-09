@@ -1,12 +1,13 @@
 "use server";
 
-import { addPlatformApp, removePlatformApp } from "@backcast/db";
+import { addPlatformApp, removePlatformApp, updatePlatformApp } from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { getVault } from "../../../../../../lib/db.ts";
 import {
   APP_KINDS,
   canManageApps,
+  EditAppForm,
   NewAppForm,
   RemoveAppForm,
   type AppField,
@@ -65,6 +66,35 @@ export async function addApp(_prev: NewAppState, form: FormData): Promise<NewApp
   }
   revalidatePath(`/w/${slug}/settings/apps`);
   return { added: label };
+}
+
+export interface EditAppState {
+  /** The saved name, to say it worked. */
+  saved?: string;
+  error?: string;
+  field?: AppField;
+}
+
+/** Renames an app, or replaces its secret. Owners and admins only, checked here on every call. */
+export async function editApp(_prev: EditAppState, form: FormData): Promise<EditAppState> {
+  const parsed = EditAppForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path[0];
+    if (field !== "label" && field !== "secret") notFound();
+    return { error: issue?.message ?? "Check the form.", field };
+  }
+  const { slug, appId, label, secret } = parsed.data;
+  const ctx = await requireWorkspace(slug);
+  const outcome = await inWorkspace(ctx, async (tx, role) =>
+    canManageApps(role)
+      ? updatePlatformApp(tx, getVault(), appId, { label, secret })
+      : ("forbidden" as const),
+  );
+  if (outcome === "forbidden") return { error: "Only owners and admins can change apps." };
+  if (!outcome) notFound();
+  revalidatePath(`/w/${slug}/settings/apps`);
+  return { saved: label };
 }
 
 /** Removes an app. Owners and admins only, checked here on every call. */

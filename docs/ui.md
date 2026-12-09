@@ -235,15 +235,17 @@ needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
 ## Apps
 
 `/w/<slug>/settings/apps`, under "Apps" in the workspace's menu, lists the workspace's own platform
-apps in three sections: Shopify apps, Meta apps, Google Ads developer tokens. Any number of each
-(`platform_apps`, migration 0022). Owners and admins add and remove them; members see the list. The
+apps as one card per platform (Google Ads developer tokens, Meta apps, Shopify apps; two columns
+from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
+admins add, edit and remove them in modal dialogs; members see the list. Editing renames an app or
+replaces its secret (blank keeps it); the client ID can't change. The
 server actions check the role on every call and validate with `lib/platform-app-forms.ts`.
 
-- Each card shows the name and the public id (Meta's app ID, Shopify's client ID); a developer
+- Each row shows the name and the public id (Meta's app ID, Shopify's client ID); a developer
   token shows only that it's stored encrypted. Secrets are sealed under
   `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
 - A Shopify app's card shows its compliance webhooks URL,
-  `/api/shopify/webhooks/<workspace>/<app>`, and each section shows the redirect URL to allow.
+  `/api/shopify/webhooks/<workspace>/<app>`, and each card shows the redirect URL to allow.
 - Adding the same Meta or Shopify app (same client ID) twice in a workspace is refused.
 - Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.

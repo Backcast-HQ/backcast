@@ -93,6 +93,7 @@ export {
   listPlatformApps,
   openPlatformApp,
   removePlatformApp,
+  updatePlatformApp,
   type NewPlatformApp,
   type PlatformApp,
 } from "./platform-apps.ts";
