@@ -110,11 +110,14 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
   await page.getByText("Add a target").click();
   await page.getByLabel("Metric").selectOption("revenue");
   await page.getByLabel("Value").fill("25,000");
-  await page.getByLabel("From").fill("2026-12-01");
+  await page.getByLabel("From").fill("2026-11-01");
   await page.getByRole("button", { name: "Add target" }).click();
   const target = targets.getByRole("listitem").filter({ hasText: "revenue each month" });
   await expect(target).toContainText("Reach $25,000 revenue each month");
   await expect(target).toContainText("Internal");
+  // The engagement ran through November, so the target is judged on all of November, through the
+  // semantic layer, with the status in words. (The demo store's November is well over $25,000.)
+  await expect(target).toContainText(/Met\$[\d,]+ of \$25,000, Nov 1\s–\s30\./);
   // Checked and pictured with a target in place, in both themes.
   for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
@@ -136,7 +139,7 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
   await expect(target).toContainText("Reach $30,000 revenue each month");
   await expect(target.getByRole("listitem")).toHaveText([
     /^\$30,000: From Dec 10, 2026$/,
-    /^\$25,000: Dec 1\s–\s9, 2026$/,
+    /^\$25,000: Nov 1\s–\sDec 9, 2026$/,
   ]);
 
   // Share it: only once the box saying so is ticked.
