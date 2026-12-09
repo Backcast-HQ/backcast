@@ -132,6 +132,20 @@ describe.runIf(adminUrl)("carryOutShopRedaction", () => {
     expect(await exists(A, ids.connA)).toBe(true);
   });
 
+  it("tries again when Shopify can't answer, for a day, then leaves it for review", async () => {
+    const id = await record(A, new Date("2026-12-06T12:00:00Z"));
+    await expect(run(A, id, async () => "unknown")).rejects.toThrow(/didn't answer/);
+    expect((await conn.tenant.withWorkspace(A, (tx) => shopRedaction(tx, id)))?.doneAt).toBeNull();
+    const later = () => new Date(Date.now() + 2 * 86_400_000);
+    expect(
+      await carryOutShopRedaction(
+        { db: conn, vault, system, log: quiet, grant: async () => "unknown", now: later },
+        { workspaceId: A, redactionId: id },
+      ),
+    ).toBe("review");
+    expect(await exists(A, ids.connA)).toBe(true);
+  });
+
   it("retries on a failure, leaving the request to be done", async () => {
     const id = await record(A, new Date("2026-12-07T00:00:00Z"));
     await expect(
@@ -180,12 +194,15 @@ describe.runIf(adminUrl)("carryOutShopRedaction", () => {
 });
 
 describe("sweepShopRedactions", () => {
-  it("sends each pending request again, and logs ones over a day old", async () => {
+  it("sends every pending request again, however old, and logs ones over a day old", async () => {
     const now = new Date("2026-12-09T12:00:00Z");
     const asked: [Date, Date][] = [];
-    const pending = [{ workspaceId: "w", id: "r1" }];
+    const pending = [
+      { workspaceId: "w", id: "old", receivedAt: new Date("2026-10-01T00:00:00Z") },
+      { workspaceId: "w", id: "new", receivedAt: new Date("2026-12-09T11:00:00Z") },
+    ];
     const sent: unknown[] = [];
-    const errors: string[] = [];
+    const errors: { msg: string; fields?: Record<string, unknown> }[] = [];
     const n = await sweepShopRedactions({
       system: {
         pendingShopRedactions: async (from, to) => {
@@ -193,16 +210,21 @@ describe("sweepShopRedactions", () => {
           return pending;
         },
       },
-      log: { ...quiet, error: (msg) => errors.push(msg) },
+      log: {
+        ...quiet,
+        error: (msg, fields) => errors.push({ msg, ...(fields ? { fields } : {}) }),
+      },
       send: async (ids) => sent.push(ids),
       now: () => now,
     });
-    expect(n).toBe(1);
-    expect(sent).toEqual([{ workspaceId: "w", redactionId: "r1" }]);
-    // Not the last ten minutes, whose first job may still be running; nothing past 30 days.
-    expect(asked[0]?.[1]).toEqual(new Date(now.getTime() - 10 * 60_000));
-    expect(asked[0]?.[0]).toEqual(new Date(now.getTime() - 30 * 86_400_000));
-    expect(errors).toHaveLength(1);
+    expect(n).toBe(2);
+    expect(sent).toEqual([
+      { workspaceId: "w", redactionId: "old" },
+      { workspaceId: "w", redactionId: "new" },
+    ]);
+    // Not the last ten minutes, whose first job may still be running; no lower bound.
+    expect(asked).toEqual([[new Date(0), new Date(now.getTime() - 10 * 60_000)]]);
+    expect(errors).toEqual([expect.objectContaining({ fields: { redactions: ["old"] } })]);
   });
 });
 

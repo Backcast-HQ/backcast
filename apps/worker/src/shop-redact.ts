@@ -30,10 +30,12 @@ export type Grant = (credentials: unknown) => Promise<"revoked" | "live" | "unkn
 export interface ShopRedactDeps {
   db: Connection;
   vault: Vault;
-  system: Pick<SystemDatabase, "pendingShopRedactions">;
+  /** Only the sweep needs it; without it, requests still run when the web app queues them. */
+  system?: Pick<SystemDatabase, "pendingShopRedactions"> | undefined;
   log: Log;
   /** Asks Shopify whether a login's token still works; shopifyGrant unless a test replaces it. */
   grant?: Grant;
+  now?: () => Date;
 }
 
 /**
@@ -72,6 +74,17 @@ export async function shopifyGrant(
   }
 }
 
+/** How long a request keeps being tried again when Shopify can't answer for a login. */
+const RETRY_UNANSWERED_MS = 86_400_000;
+
+/** Shopify couldn't say whether some logins were revoked: the job is tried again later. */
+export class ShopifyUnansweredError extends Error {
+  override readonly name = "ShopifyUnansweredError";
+  constructor(redactionId: string) {
+    super(`shop/redact ${redactionId}: Shopify didn't answer for some logins`);
+  }
+}
+
 export type ShopRedactResult = "erased" | "review" | "missing" | "done";
 
 /**
@@ -94,7 +107,14 @@ export async function carryOutShopRedaction(
   }
   if (request.doneAt) return "done";
   const { shop, clientId, uninstalledBy } = request;
-  const grant = deps.grant ?? ((credentials: unknown) => shopifyGrant(credentials));
+  const ask = deps.grant ?? ((credentials: unknown) => shopifyGrant(credentials));
+  // Counted so a Shopify outage is tried again rather than left for a person.
+  let unanswered = 0;
+  const grant: Grant = async (credentials) => {
+    const answer = await ask(credentials);
+    if (answer === "unknown") unanswered += 1;
+    return answer;
+  };
   // Only the workspace whose app received the request: it alone holds the secret that signed it.
   // A failure throws, and the job is tried again.
   const found = await db.tenant.withWorkspace(ids.workspaceId, (tx) =>
@@ -107,6 +127,17 @@ export async function carryOutShopRedaction(
     eraseShopifyLogins(tx, shop, judged.ours),
   );
   const totals = { ...done, unreadable: judged.unreadable, unclear: judged.unclear };
+  // Shopify couldn't say whether a token is revoked (an outage, a timeout): within the first day,
+  // try again later rather than leave it for a person. What was erased stays erased.
+  const age = (deps.now?.() ?? new Date()).getTime() - request.receivedAt.getTime();
+  if (unanswered > 0 && age < RETRY_UNANSWERED_MS) {
+    log.warn("shopify shop/redact: Shopify didn't answer for some logins; trying again later", {
+      shop,
+      redactionId: ids.redactionId,
+      unanswered,
+    });
+    throw new ShopifyUnansweredError(ids.redactionId);
+  }
   // Everything counted but not erased: any of it means a person must look.
   const kept = totals.unreadable + totals.unclear + done.loose + done.shared + done.changed;
   const outcome = kept > 0 ? "review" : "erased";
@@ -135,30 +166,28 @@ export async function carryOutShopRedaction(
 export const SHOP_REDACT_SWEEP_CRON = "*/15 * * * *";
 /** A request this recent may still have its first job queued or running. */
 const SWEEP_AFTER_MS = 10 * 60_000;
-/** Shopify allows 30 days to complete a redaction. */
-const SWEEP_WINDOW_MS = 30 * 86_400_000;
+/** Every request not done is sent again, however old: Shopify allows 30 days, but late beats never. */
+const SINCE_EVER = new Date(0);
 /** Past this, a request still not done is logged at error level on every sweep. */
 const OVERDUE_MS = 86_400_000;
 
 /** Sends the job again for each request not yet done. Returns how many were sent. */
 export async function sweepShopRedactions(
-  deps: Pick<ShopRedactDeps, "system" | "log"> & {
+  deps: Pick<ShopRedactDeps, "log"> & {
+    system: Pick<SystemDatabase, "pendingShopRedactions">;
     send: (ids: { workspaceId: string; redactionId: string }) => Promise<unknown>;
     now?: () => Date;
   },
 ): Promise<number> {
   const now = (deps.now?.() ?? new Date()).getTime();
   const pending = await deps.system.pendingShopRedactions(
-    new Date(now - SWEEP_WINDOW_MS),
+    SINCE_EVER,
     new Date(now - SWEEP_AFTER_MS),
   );
   for (const p of pending) {
     await deps.send({ workspaceId: p.workspaceId, redactionId: p.id });
   }
-  const overdue = await deps.system.pendingShopRedactions(
-    new Date(now - SWEEP_WINDOW_MS),
-    new Date(now - OVERDUE_MS),
-  );
+  const overdue = pending.filter((p) => p.receivedAt.getTime() < now - OVERDUE_MS);
   if (overdue.length > 0) {
     deps.log.error("shopify shop/redact requests over a day old are still not done", {
       redactions: overdue.map((p) => p.id),
@@ -169,22 +198,23 @@ export async function sweepShopRedactions(
 
 /** Registers the job and its sweep. */
 export async function startShopRedactions(deps: ShopRedactDeps & { boss: PgBoss }): Promise<void> {
-  const { boss } = deps;
+  const { boss, system } = deps;
   await createShopRedactQueue(boss);
+  await workJob(boss, jobs.shopifyRedact, async (ids) => {
+    await carryOutShopRedaction(deps, ids);
+  });
+  if (!system) {
+    deps.log.warn("Shopify shop/redact requests aren't swept: DATABASE_SYSTEM_URL is not set");
+    return;
+  }
   await boss.createQueue(jobs.shopifyRedactSweep.name, {
     policy: "exclusive",
     retryLimit: 3,
     retryDelay: 300,
     expireInSeconds: 15 * 60,
   });
-  await workJob(boss, jobs.shopifyRedact, async (ids) => {
-    await carryOutShopRedaction(deps, ids);
-  });
   await workJob(boss, jobs.shopifyRedactSweep, async () => {
-    await sweepShopRedactions({
-      ...deps,
-      send: (ids) => sendShopRedaction(boss, ids),
-    });
+    await sweepShopRedactions({ ...deps, system, send: (ids) => sendShopRedaction(boss, ids) });
   });
   await boss.schedule(jobs.shopifyRedactSweep.name, SHOP_REDACT_SWEEP_CRON);
 }

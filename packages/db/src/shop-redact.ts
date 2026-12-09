@@ -247,6 +247,7 @@ export interface ShopRedactionRequest {
   clientId: string;
   shop: string;
   uninstalledBy: Date;
+  receivedAt: Date;
   doneAt: Date | null;
 }
 
@@ -298,6 +299,7 @@ export async function shopRedaction(
       clientId: shopifyRedactions.clientId,
       shop: shopifyRedactions.shop,
       uninstalledBy: shopifyRedactions.uninstalledBy,
+      receivedAt: shopifyRedactions.receivedAt,
       doneAt: shopifyRedactions.doneAt,
     })
     .from(shopifyRedactions)

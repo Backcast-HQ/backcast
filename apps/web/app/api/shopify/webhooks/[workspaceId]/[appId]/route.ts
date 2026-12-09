@@ -102,8 +102,8 @@ export async function POST(
     return new Response(null, { status: 200 });
   }
   // Shopify wants an answer within seconds: record the request and answer; a job erases.
-  // (A job can't carry the shop: job payloads hold only ids and dates, ADR 0008. A durable queue
-  // would need a table of pending requests; until then, the "received" log is the record.)
+  // (A job can't carry the shop: job payloads hold only ids and dates, ADR 0008, so the request is
+  // kept in shopify_redactions and the job carries its id.)
   const shop = req.shop;
   log.warn("shopify shop/redact received: erasing this store's data", { shop, workspaceId });
   // Shopify sends this 48 hours after the uninstall, always with the time it was triggered. The
@@ -130,7 +130,7 @@ export async function POST(
     log.error("shopify shop/redact could not be recorded; Shopify will retry", { shop, error });
     return new Response(null, { status: 500 });
   }
-  // Queued now so it runs at once; if this fails, the worker's sweep queues it within the hour.
+  // Queued now so it runs at once; if this fails, the worker's sweep queues it within about 25 minutes.
   try {
     await sendShopRedaction(await getShopRedactQueue(), { workspaceId, redactionId });
   } catch (error) {

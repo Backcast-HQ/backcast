@@ -115,7 +115,10 @@ export interface SystemDatabase {
    * Shopify shop/redact requests not yet carried out, received between `from` and `to`, oldest
    * first: the sweep sends each one's job again, in case a send was lost.
    */
-  pendingShopRedactions(from: Date, to: Date): Promise<{ workspaceId: string; id: string }[]>;
+  pendingShopRedactions(
+    from: Date,
+    to: Date,
+  ): Promise<{ workspaceId: string; id: string; receivedAt: Date }[]>;
   close(): Promise<void>;
 }
 
@@ -333,7 +336,11 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
     },
     async pendingShopRedactions(from, to) {
       return db
-        .select({ workspaceId: shopifyRedactions.workspaceId, id: shopifyRedactions.id })
+        .select({
+          workspaceId: shopifyRedactions.workspaceId,
+          id: shopifyRedactions.id,
+          receivedAt: shopifyRedactions.receivedAt,
+        })
         .from(shopifyRedactions)
         .where(
           and(
@@ -343,7 +350,7 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
           ),
         )
         .orderBy(shopifyRedactions.receivedAt)
-        .limit(500);
+        .limit(5000);
     },
     async workspaceIds() {
       const rows = await db.select({ id: workspaces.id }).from(workspaces);

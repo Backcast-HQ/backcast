@@ -100,15 +100,15 @@ if (system) {
     log.error("could not start the query log sweep", { error });
     Sentry.captureException(error);
   }
-  try {
-    await startShopRedactions({ boss, db, vault, system, log });
-  } catch (error) {
-    log.error("could not start Shopify shop/redact jobs", { error });
-    Sentry.captureException(error);
-  }
 } else {
   log.warn("query logs aren't swept: DATABASE_SYSTEM_URL is not set");
-  log.warn("Shopify shop/redact requests aren't carried out: DATABASE_SYSTEM_URL is not set");
+}
+// Run with or without the system role; only their sweep needs it.
+try {
+  await startShopRedactions({ boss, db, vault, system, log });
+} catch (error) {
+  log.error("could not start Shopify shop/redact jobs", { error });
+  Sentry.captureException(error);
 }
 if (connectors.size === 0) {
   log.info("no connectors registered; syncs are off");
