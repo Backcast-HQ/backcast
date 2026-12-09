@@ -63,3 +63,24 @@ test("refuses a body far bigger than any privacy request, before checking it", a
   });
   expect(res.status()).toBe(413);
 });
+
+test("refuses an oversized body sent with no length, part way through reading it", async () => {
+  // fetch streams a ReadableStream body chunked, with no Content-Length.
+  const base = process.env.E2E_BASE_URL ?? "http://localhost:3417";
+  const chunk = new TextEncoder().encode("x".repeat(16_384));
+  let sent = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent >= 20) return controller.close();
+      sent += 1;
+      controller.enqueue(chunk);
+    },
+  });
+  const res = await fetch(`${base}${URL}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-shopify-topic": "shop/redact" },
+    body: stream,
+    duplex: "half",
+  } as RequestInit);
+  expect(res.status).toBe(413);
+});

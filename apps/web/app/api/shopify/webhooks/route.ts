@@ -17,6 +17,25 @@ export const dynamic = "force-dynamic";
 
 const MAX_BODY_BYTES = 64 * 1024;
 
+/** The body as text, or null once it passes `max` bytes (the rest is never read). */
+async function readCapped(request: Request, max: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 const log = createLogger({ fields: { service: "web", task: "shopify-webhooks" } });
 
 export async function POST(request: Request): Promise<Response> {
@@ -28,8 +47,9 @@ export async function POST(request: Request): Promise<Response> {
   if (!Number.isFinite(length) || length > MAX_BODY_BYTES) {
     return new Response(null, { status: 413 });
   }
-  const body = await request.text();
-  if (Buffer.byteLength(body) > MAX_BODY_BYTES) return new Response(null, { status: 413 });
+  // Read as a stream and stop at the cap, so a body with no length (chunked) can't be buffered whole.
+  const body = await readCapped(request, MAX_BODY_BYTES);
+  if (body === null) return new Response(null, { status: 413 });
   if (!shopifyWebhookValid(body, request.headers.get("x-shopify-hmac-sha256"), app.clientSecret)) {
     return new Response(null, { status: 401 });
   }
