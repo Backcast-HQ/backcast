@@ -64,6 +64,8 @@ const CUT = new RegExp(`[:/@\\\\]|${DOT}`, "u");
  */
 function clip(value: string, max = 60): string {
   const line = value
+    // Invisible characters (zero-width spaces, soft hyphens) could hide a dot from the checks.
+    .replace(/\p{Cf}/gu, "")
     .split(/\s+/)
     .map((word) => {
       // A scheme goes first, so "https://evil.example" leaves "evil", not "https".

@@ -113,6 +113,8 @@ describe("invitationEmail", () => {
       "Sign in at evil．com/login",
       "Sign in at hxxp://evil",
       "Sign in at 192.0.2.10/evil",
+      "Sign in at evil.\u200Bcom/login",
+      "Sign in at evil.\u00ADcom",
     ]) {
       const m = invitationEmail({ ...base, workspace });
       for (const part of [m.subject, m.text, m.html])
