@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { parsePrivacyRequest, shopifyWebhookValid } from "../lib/shopify-webhooks.ts";
+import { parsePrivacyRequest, shopifyWebhookValid, webhookStale } from "../lib/shopify-webhooks.ts";
 
 const SECRET = "test-app-secret";
 const sign = (body: string, secret = SECRET) =>
@@ -40,5 +40,18 @@ describe("parsePrivacyRequest", () => {
       parsePrivacyRequest("shop/redact", JSON.stringify({ shop_domain: "evil.example.com" })),
     ).toBeNull();
     expect(parsePrivacyRequest("shop/redact", JSON.stringify({}))).toBeNull();
+  });
+});
+
+describe("webhookStale", () => {
+  const now = new Date("2026-12-09T12:00:00Z");
+  it("acts on anything Shopify could still be retrying, and nothing older", () => {
+    expect(webhookStale("2026-12-09T11:59:00Z", now)).toBe(false);
+    expect(webhookStale("2026-12-07T12:00:00Z", now)).toBe(false); // 48 hours of retries
+    expect(webhookStale("2026-12-05T12:00:00Z", now)).toBe(true);
+  });
+  it("leaves a request without a readable time to its signature", () => {
+    expect(webhookStale(null, now)).toBe(false);
+    expect(webhookStale("yesterday", now)).toBe(false);
   });
 });

@@ -39,3 +39,17 @@ test("refuses a webhook signed with any other secret, or not at all", async ({ r
   });
   expect(unsigned.status()).toBe(401);
 });
+
+test("ignores a signed request from long ago, as a replay", async ({ request }) => {
+  const body = JSON.stringify({ shop_id: 1, shop_domain: "never-connected.myshopify.com" });
+  const res = await request.post(URL, {
+    headers: {
+      "content-type": "application/json",
+      "x-shopify-topic": "shop/redact",
+      "x-shopify-triggered-at": "2020-01-01T00:00:00Z",
+      "x-shopify-hmac-sha256": createHmac("sha256", SECRET).update(body).digest("base64"),
+    },
+    data: body,
+  });
+  expect(res.status()).toBe(200);
+});

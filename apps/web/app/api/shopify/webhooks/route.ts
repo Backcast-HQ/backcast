@@ -5,7 +5,11 @@ import { redactShopifyShop } from "@backcast/db";
 import { after } from "next/server";
 import { getDb, getSystemDb, getVault } from "../../../../lib/db.ts";
 import { oauthApp } from "../../../../lib/oauth.ts";
-import { parsePrivacyRequest, shopifyWebhookValid } from "../../../../lib/shopify-webhooks.ts";
+import {
+  parsePrivacyRequest,
+  shopifyWebhookValid,
+  webhookStale,
+} from "../../../../lib/shopify-webhooks.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +22,13 @@ export async function POST(request: Request): Promise<Response> {
   const body = await request.text();
   if (!shopifyWebhookValid(body, request.headers.get("x-shopify-hmac-sha256"), app.clientSecret)) {
     return new Response(null, { status: 401 });
+  }
+  if (webhookStale(request.headers.get("x-shopify-triggered-at"), new Date())) {
+    // Signed, but from long ago: a replay, not Shopify. Acknowledged and ignored.
+    log.warn("shopify webhook ignored: too old", {
+      topic: request.headers.get("x-shopify-topic"),
+    });
+    return new Response(null, { status: 200 });
   }
   const req = parsePrivacyRequest(request.headers.get("x-shopify-topic"), body);
   // Signed, but not a request Backcast acts on: acknowledged so Shopify doesn't retry it.
@@ -33,7 +44,8 @@ export async function POST(request: Request): Promise<Response> {
   }
   // Shopify wants an answer within seconds, and an install may have many workspaces: answer now,
   // then erase. Each workspace runs in its own transaction under RLS, and a run is idempotent.
-  // (A job can't carry the shop: job payloads hold only ids and dates, ADR 0008.)
+  // (A job can't carry the shop: job payloads hold only ids and dates, ADR 0008. A durable queue
+  // would need a table of pending requests; until then, the "received" log is the record.)
   const shop = req.shop;
   // Logged before any work, so a run cut short (a deploy, a crash) can still be found and repeated.
   log.warn("shopify shop/redact received: erasing this store's data", { shop });

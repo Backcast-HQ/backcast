@@ -1,6 +1,7 @@
 // Shopify's shop/redact: what the app got from a store goes, in each workspace, and nothing else
 // does: not other stores, not connections another app's token made, not other workspaces.
 import { randomBytes, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   brands,
@@ -31,7 +32,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
   let vault: Vault;
   const ids = {
     shopA: randomUUID(), // SHOP, through our app
-    customA: randomUUID(), // SHOP again, through the store's own custom app
+    customA: randomUUID(), // SHOP again, through the store's own custom app, and our app too
     otherA: randomUUID(), // OTHER, through our app
     metaA: randomUUID(), // a Meta account whose id happens to be SHOP
     shopB: randomUUID(),
@@ -127,6 +128,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
             .values([
               link(ids.shopA, ids.loginA),
               link(ids.customA, ids.customLoginA),
+              { ...link(ids.customA, ids.loginA), priority: 1 },
               link(ids.otherA, ids.otherLoginA),
             ]);
         } else {
@@ -166,8 +168,15 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     expect(await redact(A)).toEqual({ connections: 1, logins: 2, unreadable: 1 });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
-      // The custom app's connection to the same store, the other store and the Meta account stay.
+      // The custom app's connection to the same store (which our login also served), the other
+      // store and the Meta account stay.
       expect(left.map((c) => c.id).sort()).toEqual([ids.customA, ids.otherA, ids.metaA].sort());
+      // The shared connection keeps only the custom app's login.
+      const links = await tx
+        .select({ loginId: connectionLogins.loginId })
+        .from(connectionLogins)
+        .where(eq(connectionLogins.connectionId, ids.customA));
+      expect(links.map((l) => l.loginId)).toEqual([ids.customLoginA]);
       const kept = await tx.select({ id: logins.id }).from(logins);
       expect(kept.map((l) => l.id).sort()).toEqual(
         [ids.customLoginA, ids.otherLoginA, ids.brokenA].sort(),

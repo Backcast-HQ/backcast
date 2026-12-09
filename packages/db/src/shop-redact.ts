@@ -1,7 +1,7 @@
 // Shopify's shop/redact: 48 hours after a store uninstalls the app, Shopify asks for the data the
 // app got from it to be erased. Run inside withWorkspace, once for each workspace: RLS keeps every
 // statement to it.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { connectionLogins, connections, loginCredentials, logins } from "./schema/connections.ts";
 import { credentialsContext } from "./secrets/credentials.ts";
 import type { Vault } from "./secrets/vault.ts";
@@ -23,11 +23,11 @@ export interface ShopRedaction {
  * - the app's logins for the store: Shopify logins whose credentials name the store and were
  *   granted to the app (signing in records its client id), connected or not, with their sealed
  *   credentials;
- * - the store's connections that one of those logins serves, which take all their data with them
- *   (raw, wh and agg rows, sync state and effort links cascade).
+ * - the store's connections those logins serve, which take all their data with them (raw, wh and
+ *   agg rows, sync state and effort links cascade).
  *
  * A connection made with another app's token, such as a store's own custom app, isn't this app's
- * data, and stays.
+ * data, and stays, even when one of our logins served it too: it only loses that login.
  */
 export async function redactShopifyShop(
   tx: ScopedTx,
@@ -63,10 +63,16 @@ export async function redactShopifyShop(
   }
   if (ours.length === 0) return { connections: 0, logins: 0, unreadable };
 
+  // The store's connections one of our logins serves, unless another app's login serves them too:
+  // those stay, and only lose our logins (their links go with them).
   const served = tx
     .select({ id: connectionLogins.connectionId })
     .from(connectionLogins)
     .where(inArray(connectionLogins.loginId, ours));
+  const sharedWithOthers = tx
+    .select({ id: connectionLogins.connectionId })
+    .from(connectionLogins)
+    .where(notInArray(connectionLogins.loginId, ours));
   const gone = await tx
     .delete(connections)
     .where(
@@ -74,6 +80,7 @@ export async function redactShopifyShop(
         eq(connections.provider, "shopify"),
         eq(connections.externalAccountId, shopDomain),
         inArray(connections.id, served),
+        notInArray(connections.id, sharedWithOthers),
       ),
     )
     .returning({ id: connections.id });

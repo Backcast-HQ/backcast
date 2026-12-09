@@ -49,3 +49,18 @@ export function parsePrivacyRequest(topic: string | null, body: string): Privacy
   if (!parsed.success) return null;
   return { topic: topic as PrivacyTopic, shop: parsed.data.shop_domain };
 }
+
+/** How old a webhook may be: Shopify retries a failed delivery for up to 48 hours. */
+export const WEBHOOK_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+
+/**
+ * Whether a webhook is too old to act on, from Shopify's X-Shopify-Triggered-At, which stays the
+ * same across retries: so a signed request captured long ago can't be replayed to erase a store
+ * that has since come back. A missing or unreadable header isn't stale; the signature still counts.
+ */
+export function webhookStale(triggeredAt: string | null, now: Date): boolean {
+  if (!triggeredAt) return false;
+  const at = Date.parse(triggeredAt);
+  if (Number.isNaN(at)) return false;
+  return now.getTime() - at > WEBHOOK_MAX_AGE_MS;
+}

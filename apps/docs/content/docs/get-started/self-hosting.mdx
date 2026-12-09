@@ -127,16 +127,20 @@ its values are set.
 - **Google Ads** also needs your API developer token in `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`.
 - **Shopify's privacy webhooks.** Every Shopify app must answer them. In your Shopify app's
   configuration, set the URL for all three compliance webhooks (customer data request, customer
-  data erasure and shop data erasure) to `https://<your domain>/api/shopify/webhooks`. Backcast
-  checks each one's signature with the app's secret. It never loads a Shopify customer's details,
-  so the two customer requests have nothing to return or erase. When a store uninstalls the app,
-  Shopify asks 48 hours later for what the app got from it to be erased. Backcast answers at
-  once, then, in every workspace, deletes the app's logins for that store and the connections they
-  serve, with all the data loaded from them. A connection made by pasting the store's own custom
-  app token isn't this app's, and stays. (A store signed in to before v0.5 has no app recorded:
-  sign in to it again to record it.) Each request is logged when it arrives
-  (`shopify shop/redact received`). If the erasure fails or skips anything, the server logs an
-  error naming the store; check for it, because Shopify doesn't send the request again.
+  data erasure and shop data erasure) to `https://<your domain>/api/shopify/webhooks`.
+  - Backcast checks each one's signature with the app's secret, and ignores one more than three
+    days old.
+  - It never loads a Shopify customer's details, so the two customer requests have nothing to
+    return or erase.
+  - When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
+    be erased. Backcast answers at once, then, in every workspace, deletes the app's logins for
+    that store and the connections they serve, with all the data loaded from them. A connection
+    made with the store's own custom-app token stays.
+  - Each request is logged when it arrives (`shopify shop/redact received`). If the erasure fails
+    or skips anything, the server logs an error naming the store. Check for it: Shopify doesn't
+    send the request again.
+  - Shopify logins made by signing in with v0.4 don't record the app, so they aren't erased. Sign
+    in to those stores again to record it.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.
