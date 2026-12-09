@@ -1,5 +1,30 @@
 # @backcast/warehouse
 
+## 0.4.0
+
+### Minor Changes
+
+- 31fe64a: A client is now a brand everywhere (ADR 0012), so Backcast reads right for an in-house team as well as an agency. Migration 0017 renames the `clients` table to `brands` and every `client_id` column to `brand_id`, with their constraints. A target is **internal** or **shared** (with anyone the team reports to), and an engagement target that reads the whole brand says `brand`; the migration rewrites the stored values, and API keys default to shared targets only.
+
+  Breaking: `POST /v1/query` takes `brand_id` in place of `client_id`, and pages move from `/w/<slug>/c/<id>` to `/w/<slug>/b/<id>` with no redirect. Connector comments now say brand; no connector behaviour changes.
+
+### Patch Changes
+
+- Updated dependencies [31fe64a]
+- Updated dependencies [cca33f5]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [31fe64a]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [16394ba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+  - @backcast/db@0.4.0
+  - @backcast/connectors-sdk@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes

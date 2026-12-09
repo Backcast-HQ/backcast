@@ -1,5 +1,16 @@
 # @backcast/connector-shopify
 
+## 0.4.0
+
+### Minor Changes
+
+- bd9baba: Shopify gains an orders stream: one row per order with when it was placed, its cancellation and its source, so connected stores fill the Orders and AOV metrics. The customer key stays null until the connector SDK can give connectors a workspace key to hash with; no customer id is ever landed.
+
+### Patch Changes
+
+- Updated dependencies [31fe64a]
+  - @backcast/connectors-sdk@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes

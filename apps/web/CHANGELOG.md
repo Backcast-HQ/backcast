@@ -1,5 +1,81 @@
 # @backcast/web
 
+## 0.4.0
+
+### Minor Changes
+
+- bd9baba: Add an API keys page to workspace settings, at `/w/<slug>/settings/api-keys` and in the workspace's menu. Owners and admins make keys for every brand or one brand, choose whether a workspace-wide key also sees internal targets (with a warning that such a key must never feed anything people outside the team see), copy the new key from the one place it's ever shown, and revoke keys after confirming. Members see the list read-only. The menu now lights only its most specific item for the current page. The "Query the API" guide says where to make a key.
+- 31fe64a: A client is now a brand everywhere (ADR 0012), so Backcast reads right for an in-house team as well as an agency. Migration 0017 renames the `clients` table to `brands` and every `client_id` column to `brand_id`, with their constraints. A target is **internal** or **shared** (with anyone the team reports to), and an engagement target that reads the whole brand says `brand`; the migration rewrites the stored values, and API keys default to shared targets only.
+
+  Breaking: `POST /v1/query` takes `brand_id` in place of `client_id`, and pages move from `/w/<slug>/c/<id>` to `/w/<slug>/b/<id>` with no redirect. Connector comments now say brand; no connector behaviour changes.
+
+- 0b19917: Brand settings no longer assume a brand has both online sales and leads. A store shows an Online sales section and an "Add leads" button; a lead generation business shows Leads and an "Add online sales" button. Either half can be removed while the other remains. Removing leads keeps the chosen key events, so adding leads back restores them. The kind of business is still chosen when a brand is added.
+- cca33f5: Each brand is an online store, a lead generation business, or both, chosen when it's added and changeable on its new Settings page. The Overview starts from the tiles that fit: revenue and orders for a store, leads and cost per lead for lead generation, and both for both. Migration 0018 adds `brands.business_type`; existing brands stay online stores.
+- bd9baba: Sign in with Google, Meta or Shopify to connect an account, when the operator has set the platform's app: `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` (plus `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN` for Google Ads), `BACKCAST_META_APP_ID` and `BACKCAST_META_APP_SECRET`, `BACKCAST_SHOPIFY_CLIENT_ID` and `BACKCAST_SHOPIFY_CLIENT_SECRET`. The authorization code flow asks for the narrowest scopes each platform offers (read-only, except Google Ads, which has none), with a signed, single-use `state` bound to the session, workspace and brand. The credentials it returns are checked and saved like pasted ones.
+- bd9baba: Add a connection from the app by pasting credentials, for Shopify, Google Ads, Meta Ads, GA4, Search Console and Klaviyo. Owners and admins pick the platform from a brand's Connections page, paste what it asks for, then pick the account; the server checks both with the platform before saving anything. Pasted secrets are never shown again, not even after a mistake.
+- bd9baba: Add a brand's Connections page, linked from its Overview: each connection's platform, account, time zone and currency, how each stream is syncing, and whether a login can reach it. Owners and admins can turn loading (`enabled`) and reporting (`in_reports`) on and off; members see the settings. `listBrandConnections` and `setConnectionSwitches` in `@backcast/db` read and change them inside the workspace.
+- 31fe64a: Create workspaces and add brands from the app. "Create a workspace" (name and address) makes the creator its owner; "Add a brand" (name, reporting time zone from the IANA list, reporting currency as ISO 4217) is for owners and admins. `@backcast/db` adds `createWorkspace`, which inserts the workspace and its owner's membership in one transaction and throws `SlugTakenError` for an address in use, and `createBrand`, which runs inside the workspace's transaction under RLS.
+- bd9baba: On a brand's Efforts page, owners and admins can tick efforts to assign them to an engagement (or none), archive or restore them, and rename an effort or set its dates. Members see the list only. The server checks the role on every change.
+- bd9baba: Add a brand's Efforts page: every campaign, email and flow Backcast turned into an effort, opening on the ones not in an engagement yet, with filters for engagement, channel, status and dates. A brand's pages now share tabs (Overview, Efforts, Connections). The docs gain How-to > Organise efforts.
+- e40c43c: Each brand has an Engagements tab: the engagements with their dates and effort counts, and a page for each showing its efforts. Owners and admins add engagements, rename them, set their dates, and archive or restore them.
+- 16394ba: Each brand chooses which Google Analytics key events count as its leads, on its Settings page: tick the ones its GA4 reported in the last 90 days, or type names it hasn't reported yet. Leads, and cost per lead, are then the sum of those key events everywhere (ADR 0013, amending 0009). With none chosen, leads still has no source and says so. Migration 0019 adds `brands.lead_events`; `listKeyEvents` lists the key events a brand's GA4 reported.
+- bd9baba: Query logs (ADR 0004): each query made with a valid API key records its key, brand, metric keys, optional fields set, granularity, days, status, error code, row count and duration in `query_logs`, never the values asked for or answered. A daily worker job deletes rows older than 30 days. A log write that fails is reported and never changes the answer.
+- bd9baba: `POST /v1/query` takes `targets: true` and returns the targets set for the asked metrics on the brand's engagements and efforts that run during the asked days, with every value in force then. What an API key may see is fixed when it's made: shared targets only by default, so its answers never carry internal ones; a key made for internal use also gets internal targets (ADR 0011).
+- bd9baba: Add **Sync now** to each connection on a brand's Connections page, for owners and admins. It queues the same job the dispatcher does, through the new `queueSync` in `@backcast/db` (which the dispatcher now uses too), so a connection is never queued twice or synced twice at once. `createSyncQueue` holds the sync queue's options in one place for the worker and the web app, and `listBrandConnections` now counts `logins.ready`: working logins not backing off.
+- 0fdee50: Targets on an engagement show how they're doing: On track or Off track while the period runs, Met or Missed once it's over, with the value so far against the target and, for metrics that add up over days, where pace would put it. Budgets to stay below are paced too. Each period is judged on the value in force on its last day, from finished, synced days only, read through the semantic layer. `@backcast/goals` adds the pure rules (`targetSpan`, `measuredSpan`, `valueForSpan`, `assessTarget`). Targets on efforts, and engagement targets that count only its efforts, say their progress isn't measured yet.
+- 25a3e0f: An engagement's page lists its targets, each with the value in force today, its history, and an Internal badge until it's shared. Owners and admins add targets from the metric catalog, change a value from a day on, share a target after confirming, and delete targets.
+
+### Patch Changes
+
+- d07975f: Bring in the Confluence mark from backcasthq.com. `@backcast/ui` exports `Mark` and `Logo` (the mark beside the name) next to `Wordmark`. The app's sidebar, phone header and sign-in pages show the logo, the app and docs have a favicon and an Apple touch icon, and the docs nav shows the mark. Signed-out visitors get the icons too, so the sign-in tab isn't blank.
+- bd9baba: Close Better Auth's HTTP routes that check a password: `POST /api/auth/sign-in/email`, `/sign-up/email`, `/verify-password` and `/change-password` now answer 404. With IP tracking off, its rate limiter couldn't tell callers apart, so they took unlimited guesses. The app's sign-in and sign-up forms, which have their own throttle, are now the only way in. `DISABLED_PATHS` lists the closed routes.
+- bd9baba: The server side of connecting an account (ADR 0010). `lib/connect.ts` in the web app checks pasted credentials with the platform through the connector, saves them sealed as a login (reusing the login when the same one is added again), lists the accounts a login reaches, and connects the one picked after `describeAccount` and `check`. `@backcast/db` adds `Vault.fingerprint` (a keyed hash for logins that name no one), `saveConnection` and `getLogin`.
+- 41f54b5: The connection picker lists platforms in alphabetical order.
+- bd9baba: Metric direction is now `up`, `down` or `neutral` (it was `gte` or `lte`), and spend is neutral: whether more spend is good depends on the brand. Overview tiles show a neutral metric's change as "up" or "down", without calling it better or worse. The catalog's direction is a default; views, reports and targets will be able to choose their own.
+- bd9baba: The sign-in note mentions Google Ads only on the Google Ads page.
+- bd9baba: Run the browser checks in CI. `pnpm --filter @backcast/demo load` loads the demo workspace into a migrated database in the foreground, for CI and local e2e databases. The Playwright config keeps a trace and a screenshot of each failed test, and never reuses a stray server in CI.
+- bd9baba: Fix the first-account race: two sign-ups at the same moment could both pass the "only the first person" check and both become owners of the install. Sign-ups now run one at a time under a Postgres advisory lock, held on one connection from before the check until the user is inserted, across every web process. `@backcast/db` adds `advisoryLock` and `SIGN_UP_LOCK_KEY`; `createAuth` returns `serializeSignUp`, and a sign-up outside it is refused.
+- Updated dependencies [d07975f]
+- Updated dependencies [31fe64a]
+- Updated dependencies [cca33f5]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [25a3e0f]
+- Updated dependencies [31fe64a]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [16394ba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [0fdee50]
+- Updated dependencies [fdf23e6]
+  - @backcast/ui@0.4.0
+  - @backcast/core@0.4.0
+  - @backcast/db@0.4.0
+  - @backcast/goals@0.4.0
+  - @backcast/semantic@0.4.0
+  - @backcast/demo@0.4.0
+  - @backcast/connectors-sdk@0.4.0
+  - @backcast/connector-ga4@0.4.0
+  - @backcast/connector-gsc@0.4.0
+  - @backcast/auth@0.4.0
+  - @backcast/connector-shopify@0.4.0
+  - @backcast/connector-klaviyo@0.4.0
+  - @backcast/connector-google-ads@0.4.0
+  - @backcast/connector-meta-ads@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes

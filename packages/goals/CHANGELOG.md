@@ -1,5 +1,37 @@
 # @backcast/goals
 
+## 0.4.0
+
+### Minor Changes
+
+- 31fe64a: A client is now a brand everywhere (ADR 0012), so Backcast reads right for an in-house team as well as an agency. Migration 0017 renames the `clients` table to `brands` and every `client_id` column to `brand_id`, with their constraints. A target is **internal** or **shared** (with anyone the team reports to), and an engagement target that reads the whole brand says `brand`; the migration rewrites the stored values, and API keys default to shared targets only.
+
+  Breaking: `POST /v1/query` takes `brand_id` in place of `client_id`, and pages move from `/w/<slug>/c/<id>` to `/w/<slug>/b/<id>` with no redirect. Connector comments now say brand; no connector behaviour changes.
+
+- 25a3e0f: `createTarget` checks the engagement or effort itself: a missing one, or another brand's, gets `GoalNotFoundError`, and an archived one is refused with `GoalRuleError`. A target shared from the start needs `createdBy`, recorded as who shared it and when, as `setTargetVisibility` records a later share.
+- bd9baba: After each sync, every paid campaign, email campaign and flow with data on a connection in reports becomes an effort: live, unassigned to an engagement, and linked to its object (ADR 0011). Its name follows the platform's and its dates follow the data until a person edits them; an object that has had no data for a week gets an end date. Klaviyo sends take their own channel (email, SMS or push). Archived efforts keep their links, so their campaigns never come back. Each effort link keeps its object's first and last day of data (migration 0015), so an effort linked to campaigns on several connections takes its dates from all of them.
+- bd9baba: Helpers to manage goals: list, create and update engagements; list efforts (unassigned, by engagement, channel or dates), assign them, rename them, set their dates, archive, merge and delete those with no campaigns; create targets, change a target's value from a day on (history keeps the value in force at the time), and share a target as an explicit, recorded change. `listTargets` filters by reader, so a reader of shared targets never receives an internal target.
+- 0fdee50: Targets on an engagement show how they're doing: On track or Off track while the period runs, Met or Missed once it's over, with the value so far against the target and, for metrics that add up over days, where pace would put it. Budgets to stay below are paced too. Each period is judged on the value in force on its last day, from finished, synced days only, read through the semantic layer. `@backcast/goals` adds the pure rules (`targetSpan`, `measuredSpan`, `valueForSpan`, `assessTarget`). Targets on efforts, and engagement targets that count only its efforts, say their progress isn't measured yet.
+- fdf23e6: Adds `listTargetVersions`: a target's values over time, latest first, each with the days it held. It is held to the target's brand and workspace like the other goals helpers, and takes a `reader`: a `shared` reader never gets an internal target's history.
+
+### Patch Changes
+
+- bd9baba: The package description drops initiatives (ADR 0011).
+- bd9baba: `assignEfforts` refuses an archived engagement, and holds the engagement while efforts move in, so it can't be archived at the same moment. `setTargetValue` can now start a target earlier, from a day before every value set so far, without changing any value already in force; changing a value from a day between set values is still refused, with a message that says which day to change from.
+- Updated dependencies [31fe64a]
+- Updated dependencies [cca33f5]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [31fe64a]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [16394ba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+- Updated dependencies [bd9baba]
+  - @backcast/db@0.4.0
+
 ## 0.3.0
 
 No changes in this release.
