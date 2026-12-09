@@ -10,7 +10,7 @@ export function NavLinks({ items, label }: { items: readonly NavItem[]; label: s
   return (
     <nav aria-label={label} className="flex flex-col gap-0.5 text-sm">
       {items.map((item, i) => {
-        const active = item.href === current;
+        const active = !item.host && item.href === current;
         const className = cn(
           "flex h-11 items-center gap-2.5 rounded-sm px-2.5 lg:h-[38px]",
           active
