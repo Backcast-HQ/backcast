@@ -1,0 +1,251 @@
+// The Fields page's words and its live preview (ADR 0014). No server code: the editor runs this in
+// the browser, with the same evaluator the reports use.
+import {
+  CAMPAIGN_FIELDS,
+  customReads,
+  FieldDefinition,
+  FieldKey,
+  MAX_PART,
+  patternProblem,
+  referenceProblem,
+  type CampaignField,
+  type FieldCondition,
+  type FieldOperator,
+  type FieldOutput,
+  type FieldRule,
+} from "@backcast/core/fields";
+import { fieldValues, type Campaign, type FieldRules } from "@backcast/semantic/fields";
+
+export const CAMPAIGN_FIELD_LABELS: Record<CampaignField, string> = {
+  campaign_name: "Campaign name",
+  campaign_type: "Campaign type",
+  platform: "Platform",
+  account_name: "Account name",
+};
+
+/** In the order the editor offers them: plain words first, the pattern last and marked. */
+export const OPERATOR_LABELS: Record<FieldOperator, string> = {
+  is: "is",
+  is_not: "is not",
+  is_one_of: "is one of",
+  is_none_of: "is none of",
+  contains: "contains",
+  starts_with: "starts with",
+  ends_with: "ends with",
+  is_empty: "is empty",
+  is_set: "is set",
+  has_parts: "has at least",
+  matches: "matches pattern (advanced)",
+};
+
+export const isCampaignField = (f: string): f is CampaignField =>
+  (CAMPAIGN_FIELDS as readonly string[]).includes(f);
+
+/** A field as the page passes it to the browser. */
+export interface FieldView extends FieldRules {
+  id: string;
+  key: string;
+  label: string;
+  enabled: boolean;
+  source: "brand" | "template";
+  overridesTemplate: boolean;
+}
+
+/** A campaign as the preview reads it: what rules see, and its last 30 days. */
+export interface PreviewCampaign {
+  campaign: Campaign;
+  /** In the brand's currency; null when a day had no exchange rate. */
+  spend: string | null;
+  clicks: string;
+}
+
+/** A field's name in words: a campaign field's label, or a custom field's own. */
+export function fieldLabel(field: string, labels: ReadonlyMap<string, string>): string {
+  return isCampaignField(field) ? CAMPAIGN_FIELD_LABELS[field] : (labels.get(field) ?? field);
+}
+
+/** A key made from a label: "Funnel stage" becomes funnel_stage. */
+export function keyFromLabel(label: string): string {
+  const key = label
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^[^a-z]+/, "")
+    .replace(/_+$/, "")
+    .slice(0, 63)
+    .replace(/_+$/, "");
+  return isCampaignField(key) ? `${key}_field` : key;
+}
+
+/** A new condition with the operands its operator needs. */
+export function conditionFor(
+  field: string,
+  op: FieldOperator,
+  from?: FieldCondition,
+): FieldCondition {
+  const text =
+    from && "value" in from ? from.value : from && "values" in from ? (from.values[0] ?? "") : "";
+  switch (op) {
+    case "is":
+    case "is_not":
+    case "contains":
+    case "starts_with":
+    case "ends_with":
+      return { field, op, value: text };
+    case "is_one_of":
+    case "is_none_of":
+      return { field, op, values: from && "values" in from ? from.values : text ? [text] : [] };
+    case "is_empty":
+    case "is_set":
+      return { field, op };
+    case "has_parts":
+      return { field, op, delimiter: "_", parts: 2 };
+    case "matches":
+      return { field, op, pattern: from && "pattern" in from ? from.pattern : "" };
+  }
+}
+
+export const emptyRule = (): FieldRule => ({
+  when: [{ field: "campaign_name", op: "contains", value: "" }],
+  then: { value: "" },
+});
+
+/** A draft as it's checked and saved: each "one of" value trimmed, blank ones dropped. */
+export function cleanDraft<T extends FieldRules>(draft: T): T {
+  return {
+    ...draft,
+    rules: draft.rules.map((rule) => ({
+      ...rule,
+      when: rule.when.map((c) =>
+        "values" in c ? { ...c, values: c.values.map((v) => v.trim()).filter(Boolean) } : c,
+      ),
+    })),
+  };
+}
+
+/** Each problem in a draft, by its path ("rules.0.when.1.value"), in words. */
+export function draftProblems(
+  key: string,
+  draft: FieldRules & { label: string },
+  others: ReadonlyMap<string, FieldRules>,
+): Map<string, string> {
+  const problems = new Map<string, string>();
+  const keyCheck = FieldKey.safeParse(key);
+  if (!keyCheck.success) problems.set("key", keyCheck.error.issues[0]?.message ?? "invalid");
+  const parsed = FieldDefinition.safeParse(draft);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      let path = issue.path.join(".");
+      let message = issue.message;
+      // An output is a union, so a part that isn't a whole number fails both branches and is
+      // reported on the output; the part number is the only control that can cause that.
+      if (issue.code === "invalid_union" && /^(fallback|rules\.\d+\.then)$/.test(path)) {
+        path = `${path}.part`;
+        message = `a whole number from 1 to ${MAX_PART}`;
+      }
+      if (!problems.has(path)) problems.set(path, message);
+    }
+  }
+  // A pattern's problem in its own words, as typed.
+  draft.rules.forEach((rule, r) =>
+    rule.when.forEach((c, i) => {
+      if (c.op !== "matches") return;
+      const problem = patternProblem(c.pattern);
+      if (problem) problems.set(`rules.${r}.when.${i}.pattern`, problem);
+    }),
+  );
+  const all = new Map(others);
+  all.set(key, draft);
+  const reference = referenceProblem(all);
+  if (reference && customReads(draft).length > 0) problems.set("references", reference);
+  return problems;
+}
+
+export interface Bucket {
+  /** Null: no rule gave a value. */
+  value: string | null;
+  campaigns: number;
+  spend: number;
+  clicks: number;
+  /** A few of its campaigns' names, biggest spend first. */
+  examples: string[];
+}
+
+export interface Preview {
+  buckets: Bucket[];
+  totalSpend: number;
+  /** Campaigns whose spend had no exchange rate on some day, left out of the spend. */
+  unconverted: number;
+  /** Set when the rules can't be run (a field reading itself). */
+  error?: string;
+}
+
+/**
+ * What a field resolves to over the preview's campaigns: spend and clicks per value, biggest
+ * first, and "(not set)" last, with examples so the next rule is easy to write. Display only:
+ * the numbers are rounded as the page shows them, never stored.
+ */
+export function preview(
+  key: string,
+  draft: FieldRules,
+  others: ReadonlyMap<string, FieldRules>,
+  campaigns: readonly PreviewCampaign[],
+): Preview {
+  const fields = new Map(others);
+  fields.set(key, draft);
+  const broken = draft.rules.some((r) =>
+    r.when.some((c) => c.op === "matches" && patternProblem(c.pattern) !== null),
+  );
+  if (broken) {
+    return { buckets: [], totalSpend: 0, unconverted: 0, error: "a pattern above needs fixing" };
+  }
+  const byValue = new Map<string | null, Bucket>();
+  let totalSpend = 0;
+  let unconverted = 0;
+  try {
+    for (const c of campaigns) {
+      const value = fieldValues(fields, c.campaign)(key);
+      const bucket = byValue.get(value) ?? {
+        value,
+        campaigns: 0,
+        spend: 0,
+        clicks: 0,
+        examples: [],
+      };
+      byValue.set(value, bucket);
+      bucket.campaigns += 1;
+      bucket.clicks += Number(c.clicks);
+      if (c.spend === null) unconverted += 1;
+      else {
+        bucket.spend += Number(c.spend);
+        totalSpend += Number(c.spend);
+      }
+      if (bucket.examples.length < 3 && c.campaign.campaign_name) {
+        bucket.examples.push(c.campaign.campaign_name);
+      }
+    }
+  } catch (e) {
+    return {
+      buckets: [],
+      totalSpend: 0,
+      unconverted: 0,
+      error: e instanceof Error ? e.message : "these rules can't run",
+    };
+  }
+  const buckets = [...byValue.values()].sort((a, b) =>
+    a.value === null
+      ? 1
+      : b.value === null
+        ? -1
+        : b.spend - a.spend || a.value.localeCompare(b.value),
+  );
+  return { buckets, totalSpend, unconverted };
+}
+
+/** A rule's answer, in words, for the card. */
+export function outputText(o: FieldOutput | null, labels: ReadonlyMap<string, string>): string {
+  if (o === null) return "no value";
+  if ("value" in o) return `“${o.value}”`;
+  return `part ${o.part} of ${fieldLabel(o.field, labels)}, split on “${o.delimiter}”`;
+}

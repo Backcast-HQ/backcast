@@ -132,9 +132,33 @@ The page reads through `runQuery` from `@backcast/semantic`, in process, inside 
 
 ## Brand tabs
 
-Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Report, Conversions, Connections, Settings), from
+Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Report, Conversions, Fields, Connections, Settings), from
 the layout at `app/(app)/w/[slug]/b/[brandId]/layout.tsx`. At 375px the row scrolls sideways.
 Each page still checks the brand itself.
+
+## Fields
+
+`/w/<slug>/b/<brand id>/fields` lists the brand's custom fields (ADR 0014), its own and the
+workspace's it inherits, each as a card: what it resolves to over the last 30 complete days
+(spend, share and clicks per value, and the spend with no value with up to three example campaign
+names), its rules in words under a disclosure, what it reads and what reads it. Badges say
+**Off**, **Workspace field** or **Changed for this brand**.
+
+Owners and admins add a field with **New field** and change one with **Edit rules**, both a modal
+`<dialog>` (full screen on a phone, two columns from `lg`): name and key, the rule editor, the
+fallback, and the preview beside it. The preview runs `fieldValues` from
+`@backcast/semantic/fields` in the browser over `campaignTotals`, the same evaluator the query
+uses, so it recomputes on every keystroke without a request. Problems (`draftProblems` in
+`lib/fields.ts`) show under the control they're about with `aria-invalid`; until Save is pressed
+only what's typed wrong shows, not what's still empty, and Save waits until there are none. The
+server checks again (Zod in `@backcast/core`, references in the db helpers). Rules move with up
+and down buttons, since order is meaning. The switch on each card turns a field on or off; a
+brand's own field can be removed, and one that overrides a workspace field is reset instead. Every
+action checks the role and the brand in the transaction that changes the field, and a
+`FieldRuleError` comes back as the card's or dialog's error after the rollback.
+
+The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
+it at the end.
 
 ## Efforts
 

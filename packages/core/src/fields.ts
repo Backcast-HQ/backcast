@@ -155,11 +155,17 @@ export const FieldDefinition = z
   .strict();
 export type FieldDefinition = z.infer<typeof FieldDefinition>;
 
+/** What reading a field's references needs: its rules and fallback, read only. */
+export interface RulesOf {
+  rules: readonly FieldRule[];
+  fallback: FieldOutput | null;
+}
+
 const isCampaignField = (f: string): f is CampaignField =>
   (CAMPAIGN_FIELDS as readonly string[]).includes(f);
 
 /** Every field a definition reads, campaign fields included, each once, in first-seen order. */
-export function fieldReads(def: Pick<FieldDefinition, "rules" | "fallback">): string[] {
+export function fieldReads(def: RulesOf): string[] {
   const seen = new Set<string>();
   const add = (o: FieldOutput | null) => {
     if (o && "field" in o) seen.add(o.field);
@@ -173,16 +179,13 @@ export function fieldReads(def: Pick<FieldDefinition, "rules" | "fallback">): st
 }
 
 /** The custom fields a definition reads (not campaign fields). */
-export const customReads = (def: Pick<FieldDefinition, "rules" | "fallback">) =>
-  fieldReads(def).filter((f) => !isCampaignField(f));
+export const customReads = (def: RulesOf) => fieldReads(def).filter((f) => !isCampaignField(f));
 
 /**
  * Checks the references between a brand's fields: each one read exists, and none reads itself
  * through others. Returns the first problem in words, or null.
  */
-export function referenceProblem(
-  fields: ReadonlyMap<string, Pick<FieldDefinition, "rules" | "fallback">>,
-): string | null {
+export function referenceProblem(fields: ReadonlyMap<string, RulesOf>): string | null {
   for (const [key, def] of fields) {
     for (const read of customReads(def)) {
       if (!fields.has(read)) return `${key} reads ${read}, which doesn't exist`;

@@ -51,4 +51,5 @@ export {
   referenceProblem,
   type CampaignField,
   type FieldOperator,
+  type RulesOf,
 } from "./fields.ts";

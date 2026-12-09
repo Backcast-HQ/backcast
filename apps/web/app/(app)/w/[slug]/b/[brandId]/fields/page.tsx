@@ -1,0 +1,130 @@
+import { getBrand, listBrandFields } from "@backcast/db";
+import { campaignTotals } from "@backcast/semantic";
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { PageHeader } from "../../../../../../../components/app-shell.tsx";
+import { EmptyState } from "../../../../../../../components/empty-state.tsx";
+import { FieldCard } from "../../../../../../../components/fields/field-card.tsx";
+import {
+  FieldEditor,
+  type EditorContext,
+} from "../../../../../../../components/fields/field-editor.tsx";
+import { appNow } from "../../../../../../../lib/clock.ts";
+import type { FieldView } from "../../../../../../../lib/fields.ts";
+import { pickLocale } from "../../../../../../../lib/locale.ts";
+import { addDays, todayIn } from "../../../../../../../lib/overview.ts";
+import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
+import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { addField } from "./actions.ts";
+
+export const metadata: Metadata = { title: "Fields" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Days the preview reads, ending yesterday in the brand's zone. */
+const PREVIEW_DAYS = 30;
+
+/**
+ * A brand's custom fields (ADR 0014): its own buckets for campaigns, such as channel or funnel
+ * stage, made of rules over campaign names and accounts. Each shows what it resolves to over the
+ * last 30 days. Owners and admins add and edit them; members read.
+ */
+export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[brandId]/fields">) {
+  const { slug, brandId } = await params;
+  if (!UUID.test(brandId)) notFound();
+  const ctx = await requireWorkspace(slug);
+  const found = await inWorkspace(ctx, async (tx) => {
+    const brand = await getBrand(tx, brandId);
+    if (!brand) return null;
+    const to = addDays(todayIn(brand.reportingTimeZone, appNow()), -1);
+    const from = addDays(to, -(PREVIEW_DAYS - 1));
+    const fields = await listBrandFields(tx, brandId);
+    const totals = await campaignTotals(tx, brandId, from, to);
+    return { brand, fields, totals, from, to };
+  });
+  if (!found) notFound();
+  const { brand, fields, totals, from, to } = found;
+  const locale = pickLocale((await headers()).get("accept-language"));
+  const editable = canAddBrands(ctx.workspace.role);
+  const views: FieldView[] = fields.map((f) => ({
+    id: f.id,
+    key: f.key,
+    label: f.label,
+    rules: f.rules,
+    fallback: f.fallback,
+    enabled: f.enabled,
+    source: f.source,
+    overridesTemplate: f.overridesTemplate,
+  }));
+  const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
+  const dayOf = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
+  const context: EditorContext = {
+    fields: views,
+    campaigns: totals.campaigns,
+    currency: totals.currency,
+    locale,
+    window: `${dayOf(from)} to ${dayOf(to)}`,
+    suggestions: suggestionsFrom(totals.campaigns.map((c) => c.campaign)),
+  };
+  const target = { slug: ctx.workspace.slug, brandId: brand.id };
+  const add = editable ? (
+    <FieldEditor
+      field={null}
+      context={context}
+      save={addField.bind(null, ctx.workspace.slug, brand.id)}
+      trigger={{ label: "New field", variant: "primary" }}
+    />
+  ) : null;
+  return (
+    <>
+      <PageHeader eyebrow={brand.name} title="Fields" actions={views.length > 0 ? add : null} />
+      <p className="max-w-2xl text-sm text-text-2">
+        Your own ways to group campaigns, such as channel, funnel stage or product line, worked out
+        from campaign names, types and accounts by rules you set. Reports and the API can split
+        spend, clicks and click-through rate by any field that&apos;s on.
+      </p>
+      {views.length === 0 ? (
+        <EmptyState title="No fields yet" action={add}>
+          {editable
+            ? "Add one to group this brand's campaigns your way. You'll see what it resolves to as you write the rules."
+            : "Owners and admins can add fields to group this brand's campaigns."}
+        </EmptyState>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {views.map((field) => (
+            <FieldCard
+              key={field.key}
+              field={field}
+              context={context}
+              editable={editable}
+              target={target}
+            />
+          ))}
+        </div>
+      )}
+      {editable ? null : (
+        <p className="text-xs text-muted">Only owners and admins can change fields.</p>
+      )}
+    </>
+  );
+}
+
+/** Values seen in each campaign field but the name, offered while typing a condition. */
+function suggestionsFrom(
+  campaigns: readonly {
+    campaign_type: string | null;
+    platform: string | null;
+    account_name: string | null;
+  }[],
+): Partial<Record<string, string[]>> {
+  const out: Partial<Record<string, string[]>> = {};
+  for (const key of ["campaign_type", "platform", "account_name"] as const) {
+    const values = new Set<string>();
+    for (const c of campaigns) {
+      const v = c[key];
+      if (v) values.add(v);
+    }
+    out[key] = [...values].sort().slice(0, 50);
+  }
+  return out;
+}

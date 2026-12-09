@@ -1,0 +1,458 @@
+"use client";
+
+import {
+  CAMPAIGN_FIELDS,
+  FIELD_OPERATORS,
+  MAX_CONDITIONS,
+  MAX_PART,
+  MAX_RULES,
+  type FieldCondition,
+  type FieldOperator,
+  type FieldOutput,
+  type FieldRule,
+} from "@backcast/core/fields";
+import { Button, cn, Icon, Input } from "@backcast/ui";
+import { useId } from "react";
+import {
+  CAMPAIGN_FIELD_LABELS,
+  conditionFor,
+  emptyRule,
+  OPERATOR_LABELS,
+} from "../../lib/fields.ts";
+
+export const selectClass =
+  "h-10 rounded-md border border-border-strong bg-surface px-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
+
+interface Props {
+  rules: FieldRule[];
+  fallback: FieldOutput | null;
+  onChange: (next: { rules: FieldRule[]; fallback: FieldOutput | null }) => void;
+  /** Other custom fields a rule may read, by key and label. */
+  customFields: readonly { key: string; label: string }[];
+  /** Values seen per campaign field, offered as suggestions. */
+  suggestions: Partial<Record<string, readonly string[]>>;
+  /** Problems by path, such as "rules.0.when.1.value". */
+  problems: ReadonlyMap<string, string>;
+}
+
+/**
+ * A field's rules as rules, not JSON: each one is "if" conditions and a "then" answer, run in
+ * order, the first match winning, so moving a rule is a first-class action.
+ */
+export function RuleEditor({
+  rules,
+  fallback,
+  onChange,
+  customFields,
+  suggestions,
+  problems,
+}: Props) {
+  const setRules = (next: FieldRule[]) => onChange({ rules: next, fallback });
+  const update = (i: number, rule: FieldRule) =>
+    setRules(rules.map((r, j) => (j === i ? rule : r)));
+  const move = (i: number, by: number) => {
+    const next = [...rules];
+    const [rule] = next.splice(i, 1);
+    if (rule) next.splice(i + by, 0, rule);
+    setRules(next);
+  };
+  const fields = [
+    ...CAMPAIGN_FIELDS.map((f) => ({ key: f, label: CAMPAIGN_FIELD_LABELS[f] })),
+    ...customFields,
+  ];
+  return (
+    <div className="flex flex-col gap-3">
+      <ol className="flex flex-col gap-3">
+        {rules.map((rule, i) => (
+          <li key={i} className="flex flex-col gap-3 rounded-lg border border-border bg-sunken p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">Rule {i + 1}</span>
+              <div className="flex gap-1">
+                <IconButton
+                  label={`Move rule ${i + 1} up`}
+                  icon="up"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                />
+                <IconButton
+                  label={`Move rule ${i + 1} down`}
+                  icon="down"
+                  disabled={i === rules.length - 1}
+                  onClick={() => move(i, 1)}
+                />
+                <IconButton
+                  label={`Remove rule ${i + 1}`}
+                  icon="close"
+                  onClick={() => setRules(rules.filter((_, j) => j !== i))}
+                />
+              </div>
+            </div>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-[13px] font-medium">If</legend>
+              {rule.when.length === 0 ? (
+                <p className="text-sm text-muted">Every campaign</p>
+              ) : (
+                rule.when.map((c, ci) => (
+                  <ConditionRow
+                    key={ci}
+                    label={`Rule ${i + 1}, condition ${ci + 1}`}
+                    condition={c}
+                    fields={fields}
+                    suggestions={suggestions[c.field] ?? []}
+                    path={`rules.${i}.when.${ci}`}
+                    problems={problems}
+                    first={ci === 0}
+                    onChange={(next) =>
+                      update(i, { ...rule, when: rule.when.map((x, j) => (j === ci ? next : x)) })
+                    }
+                    onRemove={() =>
+                      update(i, { ...rule, when: rule.when.filter((_, j) => j !== ci) })
+                    }
+                  />
+                ))
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                disabled={rule.when.length >= MAX_CONDITIONS}
+                onClick={() =>
+                  update(i, {
+                    ...rule,
+                    when: [...rule.when, { field: "campaign_name", op: "contains", value: "" }],
+                  })
+                }
+              >
+                Add a condition
+              </Button>
+            </fieldset>
+            <OutputEditor
+              legend="Then the value is"
+              output={rule.then}
+              allowNone={false}
+              fields={fields}
+              path={`rules.${i}.then`}
+              problems={problems}
+              onChange={(then) => {
+                if (then) update(i, { ...rule, then });
+              }}
+            />
+          </li>
+        ))}
+      </ol>
+      <Button
+        variant="secondary"
+        className="self-start"
+        disabled={rules.length >= MAX_RULES}
+        onClick={() => setRules([...rules, emptyRule()])}
+      >
+        Add a rule
+      </Button>
+      <div className="rounded-lg border border-dashed border-border-strong p-3">
+        <OutputEditor
+          legend="When no rule matches, the value is"
+          output={fallback}
+          allowNone
+          fields={fields}
+          path="fallback"
+          problems={problems}
+          onChange={(next) => onChange({ rules, fallback: next })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function IconButton({
+  label,
+  icon,
+  disabled,
+  onClick,
+  className,
+}: {
+  label: string;
+  icon: "up" | "down" | "close";
+  disabled?: boolean;
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn("text-text-2", className)}
+    >
+      {/* The kit's arrows point diagonally; a turn makes them point up and down. */}
+      <Icon name={icon} size={16} className={icon === "close" ? undefined : "-rotate-45"} />
+    </Button>
+  );
+}
+
+/** One problem under the control it's about, announced through aria-describedby. */
+function Problem({ id, text }: { id: string; text: string | undefined }) {
+  if (!text) return null;
+  return (
+    <span id={id} className="flex items-center gap-1 text-xs text-danger">
+      <Icon name="alert" size={14} strokeWidth={2} />
+      {text}
+    </span>
+  );
+}
+
+function ConditionRow({
+  label,
+  condition,
+  fields,
+  suggestions,
+  path,
+  problems,
+  first,
+  onChange,
+  onRemove,
+}: {
+  label: string;
+  condition: FieldCondition;
+  fields: readonly { key: string; label: string }[];
+  suggestions: readonly string[];
+  path: string;
+  problems: ReadonlyMap<string, string>;
+  first: boolean;
+  onChange: (c: FieldCondition) => void;
+  onRemove: () => void;
+}) {
+  const id = useId();
+  const operand = (name: string) => {
+    const problem = problems.get(`${path}.${name}`);
+    return {
+      id: `${id}-${name}`,
+      "aria-invalid": problem ? true : undefined,
+      "aria-describedby": problem ? `${id}-${name}-problem` : undefined,
+      problem: <Problem id={`${id}-${name}-problem`} text={problem} />,
+    };
+  };
+  const listId = `${id}-suggestions`;
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start"
+    >
+      {!first ? (
+        <span className="text-xs font-semibold text-muted sm:h-10 sm:leading-10">and</span>
+      ) : null}
+      <select
+        aria-label={`${label}: field`}
+        className={cn(selectClass, "sm:w-44")}
+        value={condition.field}
+        onChange={(e) => onChange(conditionFor(e.target.value, condition.op, condition))}
+      >
+        {fields.map((f) => (
+          <option key={f.key} value={f.key}>
+            {f.label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label={`${label}: test`}
+        className={cn(selectClass, "sm:w-52")}
+        value={condition.op}
+        onChange={(e) =>
+          onChange(conditionFor(condition.field, e.target.value as FieldOperator, condition))
+        }
+      >
+        {FIELD_OPERATORS.map((op) => (
+          <option key={op} value={op}>
+            {OPERATOR_LABELS[op]}
+          </option>
+        ))}
+      </select>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {"value" in condition ? (
+          <>
+            <Input
+              {...without(operand("value"))}
+              aria-label={`${label}: value`}
+              list={suggestions.length > 0 ? listId : undefined}
+              value={condition.value}
+              onChange={(e) => onChange({ ...condition, value: e.target.value })}
+            />
+            {operand("value").problem}
+          </>
+        ) : "values" in condition ? (
+          <>
+            <textarea
+              {...without(operand("values"))}
+              aria-label={`${label}: values, one per line`}
+              rows={3}
+              className={cn(selectClass, "h-auto py-2")}
+              value={condition.values.join("\n")}
+              onChange={(e) =>
+                // Kept as typed, blank lines too; the editor drops blank ones before it checks or saves.
+                onChange({ ...condition, values: e.target.value.split("\n") })
+              }
+            />
+            <span className="text-xs text-muted">One value per line.</span>
+            {operand("values").problem ?? null}
+          </>
+        ) : condition.op === "has_parts" ? (
+          <div className="flex items-center gap-2 text-sm">
+            <Input
+              {...without(operand("parts"))}
+              aria-label={`${label}: number of parts`}
+              type="number"
+              min={1}
+              max={MAX_PART}
+              className="w-20"
+              value={condition.parts}
+              onChange={(e) => onChange({ ...condition, parts: Number(e.target.value) })}
+            />
+            <span>parts, split on</span>
+            <Input
+              {...without(operand("delimiter"))}
+              aria-label={`${label}: split on`}
+              className="w-16 font-mono"
+              value={condition.delimiter}
+              onChange={(e) => onChange({ ...condition, delimiter: e.target.value })}
+            />
+            {operand("parts").problem}
+            {operand("delimiter").problem}
+          </div>
+        ) : condition.op === "matches" ? (
+          <>
+            <Input
+              {...without(operand("pattern"))}
+              aria-label={`${label}: pattern`}
+              className="font-mono"
+              spellCheck={false}
+              value={condition.pattern}
+              onChange={(e) => onChange({ ...condition, pattern: e.target.value })}
+            />
+            {operand("pattern").problem}
+            <span className="text-xs text-muted">A regular expression (RE2), ignoring case.</span>
+          </>
+        ) : null}
+        {suggestions.length > 0 ? (
+          <datalist id={listId}>
+            {suggestions.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+        ) : null}
+      </div>
+      <IconButton
+        label={`Remove ${label.toLowerCase()}`}
+        icon="close"
+        onClick={onRemove}
+        className="self-end sm:self-auto"
+      />
+    </div>
+  );
+}
+
+/** The operand props without the problem element, for spreading onto a control. */
+function without<T extends { problem: unknown }>(p: T): Omit<T, "problem"> {
+  const { problem: _problem, ...rest } = p;
+  return rest;
+}
+
+function OutputEditor({
+  legend,
+  output,
+  allowNone,
+  fields,
+  path,
+  problems,
+  onChange,
+}: {
+  legend: string;
+  output: FieldOutput | null;
+  allowNone: boolean;
+  fields: readonly { key: string; label: string }[];
+  path: string;
+  problems: ReadonlyMap<string, string>;
+  onChange: (o: FieldOutput | null) => void;
+}) {
+  const id = useId();
+  const kind = output === null ? "none" : "value" in output ? "value" : "part";
+  const problem = (name: string) => problems.get(`${path}.${name}`);
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-[13px] font-medium">{legend}</legend>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
+        <select
+          aria-label={`${legend}: kind`}
+          className={cn(selectClass, "sm:w-44")}
+          value={kind}
+          onChange={(e) =>
+            onChange(
+              e.target.value === "none"
+                ? null
+                : e.target.value === "value"
+                  ? { value: "" }
+                  : { field: "campaign_name", delimiter: "_", part: 1 },
+            )
+          }
+        >
+          {allowNone ? <option value="none">No value</option> : null}
+          <option value="value">This text</option>
+          <option value="part">Part of a field</option>
+        </select>
+        {output && "value" in output ? (
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <Input
+              aria-label={`${legend}: text`}
+              aria-invalid={problem("value") ? true : undefined}
+              aria-describedby={problem("value") ? `${id}-value` : undefined}
+              value={output.value}
+              onChange={(e) => onChange({ value: e.target.value })}
+            />
+            <Problem id={`${id}-value`} text={problem("value")} />
+          </div>
+        ) : output ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>part</span>
+            <Input
+              aria-label={`${legend}: part number`}
+              aria-invalid={problem("part") ? true : undefined}
+              aria-describedby={problem("part") ? `${id}-part` : undefined}
+              type="number"
+              min={1}
+              max={MAX_PART}
+              className="w-20"
+              value={output.part}
+              onChange={(e) => onChange({ ...output, part: Number(e.target.value) })}
+            />
+            <span>of</span>
+            <select
+              aria-label={`${legend}: field`}
+              className={cn(selectClass, "w-44")}
+              value={output.field}
+              onChange={(e) => onChange({ ...output, field: e.target.value })}
+            >
+              {fields.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+            <span>split on</span>
+            <Input
+              aria-label={`${legend}: split on`}
+              aria-invalid={problem("delimiter") ? true : undefined}
+              aria-describedby={problem("delimiter") ? `${id}-delimiter` : undefined}
+              className="w-16 font-mono"
+              value={output.delimiter}
+              onChange={(e) => onChange({ ...output, delimiter: e.target.value })}
+            />
+            <Problem id={`${id}-part`} text={problem("part")} />
+            <Problem id={`${id}-delimiter`} text={problem("delimiter")} />
+          </div>
+        ) : null}
+      </div>
+    </fieldset>
+  );
+}
