@@ -114,7 +114,8 @@ describe.runIf(adminUrl)("connecting a sheet", () => {
     expect(read.tabs).toEqual(["Spend", "Notes"]);
     expect(read.preview.suggestedDate).toBe("Date");
     expect(read.preview.columns.map((c) => [c.header, c.suggested])).toEqual([
-      ["Date", "number"],
+      // Sheet dates arrive as serial numbers; a dated column is never added up.
+      ["Date", "skip"],
       ["Channel", "text"],
       ["Spend", "number"],
     ]);

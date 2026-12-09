@@ -6,6 +6,7 @@ import {
   columnLetter,
   mappingColumns,
   postedMapping,
+  roleOf,
   suggestedMapping,
 } from "../lib/table-mapping.ts";
 import { previewTable } from "../lib/table-preview.ts";
@@ -179,5 +180,55 @@ describe("columnLetter", () => {
     [702, "AAA"],
   ])("names column %i %s", (i, letter) => {
     expect(columnLetter(i)).toBe(letter);
+  });
+});
+
+describe("dates and odd headers", () => {
+  it("skips a second date column rather than adding up its serial numbers", () => {
+    const preview = previewTable(
+      [
+        ["Date", "End date", "Week start", "Spend"],
+        [46357, 46364, 46356, 10],
+        [46358, 46365, 46356, 20],
+      ],
+      US,
+    );
+    expect(preview.suggestedDate).toBe("Date");
+    expect(preview.columns.map((c) => c.suggested)).toEqual(["skip", "skip", "skip", "number"]);
+    expect(suggestedMapping(preview).roles).toEqual({
+      "End date": "skip",
+      "Week start": "skip",
+      Spend: "number",
+    });
+  });
+
+  it("keeps the role of a column headed like an object's own property", () => {
+    const preview = previewTable(
+      [
+        ["Date", "constructor", "__proto__", "toString"],
+        ["2026-12-01", 1, 2, "a"],
+      ],
+      US,
+    );
+    const mapping = suggestedMapping(preview);
+    expect(roleOf(mapping, "constructor")).toBe("number");
+    expect(roleOf(mapping, "__proto__")).toBe("number");
+    expect(roleOf(mapping, "valueOf")).toBeUndefined();
+    expect(checkMapping(preview, mapping).filter((p) => p.blocking)).toEqual([]);
+    expect(mappingColumns(preview, mapping).measures).toEqual(["constructor", "__proto__"]);
+
+    const form = new FormData();
+    form.set("dateColumn", "Date");
+    ["Date", "constructor", "__proto__", "toString"].forEach((h, i) => form.set(`header-${i}`, h));
+    form.set("role-1", "skip");
+    form.set("role-2", "number");
+    form.set("role-3", "text");
+    const posted = postedMapping(form).mapping;
+    expect(roleOf(posted, "constructor")).toBe("skip");
+    expect(roleOf(posted, "__proto__")).toBe("number");
+    expect(mappingColumns(preview, posted)).toMatchObject({
+      dimensions: ["toString"],
+      measures: ["__proto__"],
+    });
   });
 });

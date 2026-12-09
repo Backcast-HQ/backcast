@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, cn, Field, Icon, Input } from "@backcast/ui";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type FormEvent } from "react";
 import {
   connectSheetAction,
   readSheetAction,
@@ -11,6 +11,7 @@ import type { SheetRead } from "../lib/sheet-source.ts";
 import {
   checkMapping,
   columnLetter,
+  roleOf,
   suggestedMapping,
   type ColumnRole,
   type Mapping,
@@ -44,7 +45,7 @@ export function SheetWizard(target: Target) {
   return (
     <div className="flex flex-col gap-6">
       <form action={action} className="flex flex-col gap-4" aria-label="Sheet">
-        <Hidden values={{ ...target }} />
+        <Hidden values={{ ...target, ...(read ? { readId: read.spreadsheetId } : {}) }} />
         {state.error ? (
           <Alert tone="danger" role="alert" id="sheet-error">
             {state.error}
@@ -154,12 +155,23 @@ function SheetMapping({ target, link, read }: { target: Target; link: string; re
     (c) => c.problem === null && c.header === mapping.dateColumn,
   );
   const dateNote = mapping.dateColumn ? about(mapping.dateColumn) : undefined;
-  const role = (c: PreviewColumn): ColumnRole => mapping.roles[c.header] ?? "skip";
+  const role = (c: PreviewColumn): ColumnRole => roleOf(mapping, c.header) ?? "skip";
   const setRole = (header: string, r: ColumnRole) =>
     setMapping((m) => ({ ...m, roles: { ...m.roles, [header]: r } }));
 
   return (
-    <form action={action} className="flex flex-col gap-5 border-t border-sunken pt-5">
+    <form
+      action={action}
+      // With JavaScript, submit without React's reset after the action: a failed connect must
+      // keep the mapping the person sees, and the controlled fields would reset to their first
+      // values. Without it, the form posts as usual.
+      onSubmit={(e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="flex flex-col gap-5 border-t border-sunken pt-5"
+    >
       <Hidden values={{ ...target, link, tab: read.tab }} />
       {preview.columns.map((c) => (
         <input key={c.index} type="hidden" name={`header-${c.index}`} value={c.header} />

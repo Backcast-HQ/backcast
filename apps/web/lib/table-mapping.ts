@@ -56,6 +56,14 @@ export const MAX_TEXT = 20;
 export const MAX_NUMBERS = 50;
 
 /** "A" for the first column, "AA" for the 27th, as the sheet labels them. */
+/**
+ * A column's role in a mapping, read as the mapping's own: a header such as `constructor` or
+ * `__proto__` is a column like any other, never something an object inherits.
+ */
+export function roleOf(mapping: Mapping, header: string): ColumnRole | undefined {
+  return Object.hasOwn(mapping.roles, header) ? mapping.roles[header] : undefined;
+}
+
 export function columnLetter(index: number): string {
   let n = index + 1;
   let out = "";
@@ -69,7 +77,7 @@ export function columnLetter(index: number): string {
 
 /** The starting mapping: the suggested date column, and each other column as it looks. */
 export function suggestedMapping(preview: TablePreview): Mapping {
-  const roles: Record<string, ColumnRole> = {};
+  const roles = Object.create(null) as Record<string, ColumnRole>;
   for (const c of preview.columns) {
     if (c.problem === null && c.header !== preview.suggestedDate) roles[c.header] = c.suggested;
   }
@@ -117,7 +125,7 @@ export function checkMapping(preview: TablePreview, mapping: Mapping): MappingPr
   let text = 0;
   let numbers = 0;
   for (const c of preview.columns) {
-    const role = mapping.roles[c.header];
+    const role = roleOf(mapping, c.header);
     if (byHeader.get(c.header) !== c) continue; // a repeat of an earlier header: never read
     if (c.header === mapping.dateColumn || role === undefined || role === "skip") continue;
     if (c.problem !== null) {
@@ -137,7 +145,7 @@ export function checkMapping(preview: TablePreview, mapping: Mapping): MappingPr
     }
   }
   for (const header of Object.keys(mapping.roles)) {
-    if (!byHeader.has(header) && mapping.roles[header] !== "skip") {
+    if (!byHeader.has(header) && roleOf(mapping, header) !== "skip") {
       blocking.push({
         column: header,
         message: `${header} isn't in the sheet any more. Read the columns again.`,
@@ -177,13 +185,13 @@ const ROLES = new Set<string>(["skip", "text", "number"]);
  */
 export function postedMapping(form: FormData): { headers: string[]; mapping: Mapping } {
   const headers: string[] = [];
-  const roles: Record<string, ColumnRole> = {};
+  const roles = Object.create(null) as Record<string, ColumnRole>;
   for (let i = 0; form.has(`header-${i}`) && i < 1000; i++) {
     const header = String(form.get(`header-${i}`));
     headers.push(header);
     const role = String(form.get(`role-${i}`) ?? "skip");
     // A repeated header is the first column's: the connector reads that one.
-    if (ROLES.has(role) && !(header in roles)) roles[header] = role as ColumnRole;
+    if (ROLES.has(role) && !Object.hasOwn(roles, header)) roles[header] = role as ColumnRole;
   }
   return { headers, mapping: { dateColumn: String(form.get("dateColumn") ?? ""), roles } };
 }
@@ -197,7 +205,7 @@ export function mappingColumns(preview: TablePreview, mapping: Mapping) {
           (c) =>
             c.problem === null &&
             c.header !== mapping.dateColumn &&
-            mapping.roles[c.header] === role,
+            roleOf(mapping, c.header) === role,
         )
         .map((c) => c.header),
     ),

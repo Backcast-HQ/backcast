@@ -1,5 +1,6 @@
 "use server";
 
+import { parseSpreadsheetId } from "@backcast/connector-sheets";
 import { getBrand } from "@backcast/db";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
@@ -107,6 +108,8 @@ const sheetTarget = target.extend({
   loginId: z.uuid(),
   link: z.string().trim().min(1).max(2000),
   tab: z.string().max(200).optional(),
+  /** The spreadsheet the tab list came from: a tab only means something with its own sheet. */
+  readId: z.string().max(200).optional(),
 });
 
 /**
@@ -121,15 +124,23 @@ export async function readSheetAction(
   const link = typeof raw.link === "string" ? raw.link : "";
   const parsed = sheetTarget.safeParse(raw);
   if (!parsed.success) return { error: "Paste the sheet's link.", link };
-  const { slug, brandId, provider, loginId, tab } = parsed.data;
+  const { slug, brandId, provider, loginId, tab, readId } = parsed.data;
   const setup = providerSetup(provider);
   if (setup?.source !== "table") return { error: "That platform can't be connected." };
   const ctx = await managing(slug, brandId);
   if (!ctx) return { error: FORBIDDEN };
+  // A new link starts on its own first tab, not the tab picked from the last one.
+  const sameSheet = readId !== undefined && readId === parseSpreadsheetId(link);
   try {
     return {
       link,
-      read: await readSheet(connectDeps(ctx), setup, loginId, link, tab || undefined),
+      read: await readSheet(
+        connectDeps(ctx),
+        setup,
+        loginId,
+        link,
+        sameSheet && tab ? tab : undefined,
+      ),
     };
   } catch (error) {
     unstable_rethrow(error);

@@ -207,6 +207,12 @@ export interface NewConnection {
   config: Record<string, unknown>;
   accountTimeZone: string | null;
   accountCurrency: string | null;
+  /**
+   * When the config of a connection that already exists changes, sync its history again from the
+   * start: for a source whose config says how to read it (a sheet's column mapping), rows synced
+   * under the old config don't match the new one.
+   */
+  resyncOnConfigChange?: boolean;
 }
 
 /**
@@ -237,6 +243,22 @@ export async function saveConnection(
     accountTimeZone: c.accountTimeZone,
     accountCurrency: c.accountCurrency,
   };
+  const [before] = c.resyncOnConfigChange
+    ? await tx
+        .select({
+          id: connections.id,
+          changed: sql<boolean>`${connections.config} <> ${JSON.stringify(c.config)}::jsonb`,
+        })
+        .from(connections)
+        .where(
+          and(
+            eq(connections.brandId, c.brandId),
+            eq(connections.provider, c.provider),
+            eq(connections.externalAccountId, c.externalAccountId),
+          ),
+        )
+        .for("update")
+    : [];
   const [row] = await tx
     .insert(connections)
     .values({
@@ -260,6 +282,14 @@ export async function saveConnection(
     })
     .returning({ id: connections.id });
   if (!row) throw new ConnectionRemovingError();
+  if (before?.changed) {
+    // The next run backfills every stream again, as if new; the window it replaces in raw
+    // covers what the old config read.
+    await tx
+      .update(syncState)
+      .set({ cursor: null, backfilledFrom: null, lastFullAt: null, updatedAt: new Date() })
+      .where(eq(syncState.connectionId, row.id));
+  }
   return row.id;
 }
 

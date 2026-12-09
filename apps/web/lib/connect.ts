@@ -358,6 +358,8 @@ async function checkAndSave(
       config: c.config as Record<string, unknown>,
       accountTimeZone: zone,
       accountCurrency: described.currency ?? account.currency,
+      // A remapped source reads its whole history again under the new mapping.
+      resyncOnConfigChange: setup.source !== undefined,
     });
     await linkLogin(tx, deps.workspaceId, connectionId, loginId);
     return connectionId;
