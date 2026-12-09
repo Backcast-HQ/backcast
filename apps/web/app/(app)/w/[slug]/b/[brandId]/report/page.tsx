@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
+import { PrintInLight } from "../../../../../../../components/print-button.tsx";
 import { ReportControls } from "../../../../../../../components/report-controls.tsx";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { formatSpan } from "../../../../../../../lib/goals.ts";
@@ -65,20 +66,22 @@ export default async function ReportPage({
   const { brand, month, previous, lastYear, tiles, unbound, charted, series } = report;
   const currency = month.meta.currency;
   const values = month.rows[0]?.values ?? {};
-  // A comparison month that hasn't synced through its end isn't compared: it would read as a fall.
-  const before = report.previousComplete ? (previous.rows[0]?.values ?? {}) : {};
-  const yearAgo = report.lastYearComplete ? (lastYear.rows[0]?.values ?? {}) : {};
+  const partial = month.meta.complete_through < report.span.to;
+  // Only whole months are compared: a month that hasn't synced through its end, this one or the
+  // one it's set against, would read as a fall that didn't happen.
+  const before = report.previousComplete && !partial ? (previous.rows[0]?.values ?? {}) : {};
+  const yearAgo = report.lastYearComplete && !partial ? (lastYear.rows[0]?.values ?? {}) : {};
   const notices = warningNotices(
     month.meta.warnings,
     (key) => getMetric(key)?.label ?? key,
     month.meta.time_zone,
   );
-  const partial = month.meta.complete_through < report.span.to;
   const chartMetric = charted ? metric(charted) : null;
 
   return (
     <>
       <PageHeader eyebrow={brand.name} title={`Report: ${monthLabel(view.month, locale)}`} />
+      <PrintInLight />
       <ReportControls view={view} months={recentMonths(report.today)} locale={locale} />
       <p className="text-sm text-text-2">
         {formatDays(report.span.from, report.span.to, locale)}
@@ -92,7 +95,7 @@ export default async function ReportPage({
         <Alert tone="warning">
           Some sources have only synced through{" "}
           {formatDays(month.meta.complete_through, month.meta.complete_through, locale)}, so this
-          month isn&apos;t complete yet.
+          month isn&apos;t complete yet, and it isn&apos;t compared with other months.
         </Alert>
       ) : null}
       {notices.length > 0 ? (

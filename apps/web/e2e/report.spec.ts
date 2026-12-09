@@ -54,3 +54,15 @@ test("prints without the app around it", async ({ page }, info) => {
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeHidden();
   await screenshot(page, info, "report-print");
 });
+
+test("prints in the light theme from dark mode, then goes back", async ({ page }) => {
+  await useTheme(page, "dark");
+  await page.goto(REPORT);
+  await expect(page.getByRole("img", { name: /by day/ }).locator("svg")).toBeVisible();
+  const dark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
+  expect(await dark()).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  expect(await dark()).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  expect(await dark()).toBe(true);
+});
