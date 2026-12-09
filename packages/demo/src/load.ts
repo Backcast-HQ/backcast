@@ -1,11 +1,11 @@
 // Loads the demo year into its own workspace through the same path as a real sync: each stream's
 // rows land in raw (by month window, or by batch of orders for Shopify), then load into wh through
-// the stream's mapping. Idempotent: the workspace, client and connections have fixed ids, and every
+// the stream's mapping. Idempotent: the workspace, brand and connections have fixed ids, and every
 // load is delete-and-insert, so a second run leaves the same rows.
 import { randomUUID } from "node:crypto";
 import type { BaseRow } from "@backcast/connectors-sdk";
 import {
-  clients,
+  brands,
   connections,
   effortLinks,
   postgresError,
@@ -18,11 +18,11 @@ import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { mappings, rawDestination } from "@backcast/warehouse";
 import { DEMO_FROM, DEMO_TO } from "./calendar.ts";
-import { DEMO_CLIENT, generateDemo, type DemoDataset } from "./generate.ts";
+import { DEMO_BRAND, generateDemo, type DemoDataset } from "./generate.ts";
 import { DEMO_WORKSPACE } from "./workspace.ts";
 
 export { DEMO_WORKSPACE };
-const DEMO_CLIENT_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
+const DEMO_BRAND_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 
 type StreamName = keyof DemoDataset["streams"];
 type Provider = "google-ads" | "meta-ads" | "gsc" | "ga4" | "klaviyo" | "shopify";
@@ -32,12 +32,12 @@ const CONNECTIONS: Record<Provider, { id: string; account: string; timeZone: str
   "google-ads": {
     id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de101",
     account: "555-000-1234",
-    timeZone: DEMO_CLIENT.reportingTimeZone,
+    timeZone: DEMO_BRAND.reportingTimeZone,
   },
   "meta-ads": {
     id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de102",
     account: "act_5550001234",
-    timeZone: DEMO_CLIENT.reportingTimeZone,
+    timeZone: DEMO_BRAND.reportingTimeZone,
   },
   // Search Console's days are always Pacific.
   gsc: {
@@ -48,17 +48,17 @@ const CONNECTIONS: Record<Provider, { id: string; account: string; timeZone: str
   ga4: {
     id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de104",
     account: "properties/555000123",
-    timeZone: DEMO_CLIENT.reportingTimeZone,
+    timeZone: DEMO_BRAND.reportingTimeZone,
   },
   klaviyo: {
     id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de105",
     account: "DemoKL",
-    timeZone: DEMO_CLIENT.reportingTimeZone,
+    timeZone: DEMO_BRAND.reportingTimeZone,
   },
   shopify: {
     id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de106",
     account: "fernhill-demo.myshopify.com",
-    timeZone: DEMO_CLIENT.reportingTimeZone,
+    timeZone: DEMO_BRAND.reportingTimeZone,
   },
 };
 
@@ -142,7 +142,7 @@ export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Prom
         const groups = orders.slice(i, i + ORDER_BATCH);
         const batch = groups.flatMap((id) => byOrder.get(id) ?? []);
         await raw.replaceGroups(connection.id, stream, spec.restateBy, groups, batch);
-        count += await load({ ...base, groups, reportTz: DEMO_CLIENT.reportingTimeZone });
+        count += await load({ ...base, groups, reportTz: DEMO_BRAND.reportingTimeZone });
       }
     } else {
       const load = mappings.windowLoaderFor(provider, stream);
@@ -179,7 +179,7 @@ async function discoverDemoEfforts(db: Connection, through: string): Promise<voi
         tx,
         {
           workspaceId: DEMO_WORKSPACE.id,
-          clientId: DEMO_CLIENT_ID,
+          brandId: DEMO_BRAND_ID,
           id: CONNECTIONS[provider].id,
           provider,
         },
@@ -190,14 +190,14 @@ async function discoverDemoEfforts(db: Connection, through: string): Promise<voi
   }
 }
 
-/** Creates or updates the demo workspace, client and connections, by their fixed ids. */
+/** Creates or updates the demo workspace, brand and connections, by their fixed ids. */
 async function createWorkspace(db: Connection): Promise<void> {
   try {
     await db.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
       const workspace = {
         name: DEMO_WORKSPACE.name,
-        defaultCurrency: DEMO_CLIENT.reportingCurrency,
-        defaultTimeZone: DEMO_CLIENT.reportingTimeZone,
+        defaultCurrency: DEMO_BRAND.reportingCurrency,
+        defaultTimeZone: DEMO_BRAND.reportingTimeZone,
       };
       // Conflicts on the id only: a clash on the slug is another workspace, and an error.
       await tx
@@ -205,22 +205,22 @@ async function createWorkspace(db: Connection): Promise<void> {
         .values({ id: DEMO_WORKSPACE.id, slug: DEMO_WORKSPACE.slug, ...workspace })
         .onConflictDoUpdate({ target: workspaces.id, set: workspace });
       await tx
-        .insert(clients)
-        .values({ workspaceId: DEMO_WORKSPACE.id, id: DEMO_CLIENT_ID, ...DEMO_CLIENT })
-        .onConflictDoUpdate({ target: clients.id, set: { ...DEMO_CLIENT } });
+        .insert(brands)
+        .values({ workspaceId: DEMO_WORKSPACE.id, id: DEMO_BRAND_ID, ...DEMO_BRAND })
+        .onConflictDoUpdate({ target: brands.id, set: { ...DEMO_BRAND } });
       for (const [provider, c] of Object.entries(CONNECTIONS)) {
         const fields = {
           externalAccountId: c.account,
-          name: `${DEMO_CLIENT.name}: ${provider}`,
+          name: `${DEMO_BRAND.name}: ${provider}`,
           accountTimeZone: c.timeZone,
-          accountCurrency: DEMO_CLIENT.reportingCurrency,
+          accountCurrency: DEMO_BRAND.reportingCurrency,
         };
         await tx
           .insert(connections)
           .values({
             workspaceId: DEMO_WORKSPACE.id,
             id: c.id,
-            clientId: DEMO_CLIENT_ID,
+            brandId: DEMO_BRAND_ID,
             provider,
             ...fields,
           })

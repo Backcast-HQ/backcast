@@ -67,7 +67,7 @@ describe("connections wording", () => {
     expect(streamState(stream({ status: "failing" })).label).toBe("Failing");
   });
 
-  it("shows sync times in the client's zone", () => {
+  it("shows sync times in the brand's zone", () => {
     expect(formatInstant("2026-12-01T06:00:00.000Z", "America/New_York", "en-US")).toBe(
       "Dec 1, 1:00 AM",
     );

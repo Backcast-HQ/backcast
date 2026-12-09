@@ -57,7 +57,7 @@ describe.runIf(adminUrl)("time zone names", () => {
     }
   });
 
-  it("guards the client, workspace, connection and ad fact zone columns", async () => {
+  it("guards the brand, workspace, connection and ad fact zone columns", async () => {
     const { rows } = await admin.query<{ name: string }>(
       `select conrelid::regclass::text || '.' || conname as name from pg_constraint
        where contype = 'c' and pg_get_constraintdef(oid) like '%is_time_zone_name%'
@@ -67,7 +67,7 @@ describe.runIf(adminUrl)("time zone names", () => {
     // Later tables with zone columns join this list; these must always be on it.
     expect(rows.map((r) => r.name)).toEqual(
       expect.arrayContaining([
-        "clients.clients_reporting_time_zone_check",
+        "brands.brands_reporting_time_zone_check",
         "connections.connections_account_time_zone_check",
         "wh.ad_campaign_daily.ad_campaign_daily_source_tz_check",
         "wh.ad_conversion_action_daily.ad_conversion_action_daily_source_tz_check",

@@ -28,7 +28,7 @@ const NOW = new Date("2026-12-07T12:00:00Z");
 const state = (over: Partial<OAuthState> = {}): OAuthState => ({
   provider: "ga4",
   workspaceSlug: "agency",
-  clientId: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002",
+  brandId: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002",
   userId: "user-1",
   sessionId: "session-1",
   nonce: "n".repeat(32),
@@ -94,7 +94,7 @@ describe("oauth state", () => {
     const token = signState(state(), SECRET);
     const [payload, sig] = token.split(".");
     const forged = Buffer.from(
-      JSON.stringify(state({ clientId: "8d1c3f0e-5a7b-4c2d-9e6f-000000000000" })),
+      JSON.stringify(state({ brandId: "8d1c3f0e-5a7b-4c2d-9e6f-000000000000" })),
     ).toString("base64url");
     expect(verifyState(`${forged}.${sig}`, SECRET, expect_)).toBeNull();
     expect(verifyState(`${payload}.${sig}x`, SECRET, expect_)).toBeNull();

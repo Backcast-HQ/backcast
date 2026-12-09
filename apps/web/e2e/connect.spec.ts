@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { DEMO_CLIENT_ID, makeDemoAdmin } from "./fixtures.ts";
+import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Adding a connection, up to the point where the server would call the platform: e2e runs never
 // reach a real one. Saving a login and picking an account are tested against a fake connector in
 // test/connect.test.ts.
-const CONNECTIONS = `/w/demo/c/${DEMO_CLIENT_ID}/connections`;
+const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 
 test.beforeAll(async ({ request }) => {
   await makeDemoAdmin(request);

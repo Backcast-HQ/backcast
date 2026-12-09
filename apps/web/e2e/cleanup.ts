@@ -10,7 +10,7 @@ export const CREATED_PREFIX = "e2e-";
 /**
  * Deletes the workspaces earlier create specs made, so the e2e user is back to the demo workspace
  * alone, which the other specs expect. Only workspaces the e2e user belongs to and whose slug
- * starts with the prefix; their clients and memberships go with them.
+ * starts with the prefix; their brands and memberships go with them.
  */
 export async function removeCreatedWorkspaces(): Promise<void> {
   const done = await asSystem((client) =>

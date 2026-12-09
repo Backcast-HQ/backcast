@@ -1,14 +1,14 @@
 ---
 title: Manage connections
-description: See how each of a client's accounts is syncing, and pause it or leave it out of reports.
+description: See how each of a brand's accounts is syncing, and pause it or leave it out of reports.
 ---
 
-A connection is one platform account for one client: a Shopify store, a Google Ads account, a GA4
-property. Open a client, then **Connections**, to see them all.
+A connection is one platform account for one brand: a Shopify store, a Google Ads account, a GA4
+property. Open a brand, then **Connections**, to see them all.
 
 ## Add a connection
 
-Owners and admins add connections. Open the client's **Connections**, then **Add a connection**,
+Owners and admins add connections. Open the brand's **Connections**, then **Add a connection**,
 and pick the platform. If whoever runs Backcast has set up that platform's app (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)), **Sign in with Google**,
 **Meta** or **Shopify** is offered first: approve access and you come back to pick the account.
@@ -25,18 +25,18 @@ Otherwise, or if you prefer, paste what it asks for:
 
 Backcast checks the credentials with the platform, lists the accounts they reach, and stores them
 encrypted as a **login** of the workspace. They're never shown again, not even after a mistake:
-paste them again to retry. Then pick the account that belongs to the client. Backcast checks it can
+paste them again to retry. Then pick the account that belongs to the brand. Backcast checks it can
 read that account, records its time zone and currency, and adds the connection. Syncing starts on
 the worker's next round.
 
 The same login added again is updated, not duplicated, and one login can serve accounts for many
-clients. If the client already has a connection to the account you pick, the login is added to it
+brands. If the brand already has a connection to the account you pick, the login is added to it
 as another way in.
 
 ## What each connection shows
 
 - **The account**: its name and id on the platform, its time zone and its currency. Backcast keeps
-  each account's own zone and currency and converts to the client's when it reports.
+  each account's own zone and currency and converts to the brand's when it reports.
 - **Its state**, in a word:
   - **Syncing**: every stream synced cleanly last time.
   - **Not synced yet**: it's waiting for its first sync.

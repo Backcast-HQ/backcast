@@ -9,7 +9,7 @@ import {
   adCampaigns,
   adConversionActionDaily,
   adConversionActions,
-  clients,
+  brands,
   connect,
   connections,
   fxRates,
@@ -71,12 +71,12 @@ describe.runIf(adminUrl)("wh ad facts and FX rates", () => {
       [A, "alpha", connA],
       [B, "bravo", connB],
     ] as const) {
-      const client = randomUUID();
+      const brand = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: slug,
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
@@ -84,7 +84,7 @@ describe.runIf(adminUrl)("wh ad facts and FX rates", () => {
         await tx.insert(connections).values({
           workspaceId: ws,
           id: c,
-          clientId: client,
+          brandId: brand,
           provider: "google-ads",
           externalAccountId: `${slug}-123`,
           name: slug,

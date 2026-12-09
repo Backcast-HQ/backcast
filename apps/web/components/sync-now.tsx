@@ -5,17 +5,17 @@ import { useActionState } from "react";
 import {
   syncNow,
   type SyncNowState,
-} from "../app/(app)/w/[slug]/c/[clientId]/connections/actions.ts";
+} from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
 
 /** Queues the connection's sync. The answer is announced, since nothing else on the page changes. */
 export function SyncNow({
   slug,
-  clientId,
+  brandId,
   connectionId,
   name,
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   connectionId: string;
   /** The account's name, so each button says which connection it syncs. */
   name: string;
@@ -25,7 +25,7 @@ export function SyncNow({
   return (
     <form action={action} className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="connectionId" value={connectionId} />
       <Button
         type="submit"

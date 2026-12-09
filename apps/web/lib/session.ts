@@ -27,7 +27,7 @@ export const currentUser = cache(async (): Promise<SignedInUser | null> => {
  * The signed-in user; anyone else goes to sign-in, and comes back after to `next`, or by default
  * to the page they asked for (proxy.ts passes it on, so an expired session returns there too).
  * Call it in every page and action that reads tenant data, not only the layout: layouts don't run
- * again on client-side navigation, and server actions skip them entirely.
+ * again on brand-side navigation, and server actions skip them entirely.
  */
 export async function requireUser(next?: string): Promise<SignedInUser> {
   const user = await currentUser();

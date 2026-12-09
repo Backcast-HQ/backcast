@@ -26,7 +26,7 @@ setup("sign in the e2e user", async ({ page }) => {
   // Join the demo workspace (BACKCAST_DEMO=on) the first time; later runs are already in it.
   await page.goto("/");
   const openDemo = page.getByRole("button", { name: "Open the demo workspace" });
-  const inDemo = page.getByRole("heading", { level: 1, name: "Clients" });
+  const inDemo = page.getByRole("heading", { level: 1, name: "Brands" });
   await expect(openDemo.or(inDemo)).toBeVisible();
   if (await openDemo.isVisible()) {
     await expectAccessible(page);
@@ -35,8 +35,8 @@ setup("sign in the e2e user", async ({ page }) => {
     await expect(inDemo).toBeVisible();
   }
   await page.context().storageState({ path: STORAGE_STATE });
-  // Open a client once, so a cold `next dev` has compiled the Overview before a spec's timeouts
+  // Open a brand once, so a cold `next dev` has compiled the Overview before a spec's timeouts
   // start counting.
-  await page.getByRole("list", { name: "Clients" }).getByRole("link").first().click();
+  await page.getByRole("list", { name: "Brands" }).getByRole("link").first().click();
   await expect(page.getByRole("region", { name: "Totals" })).toBeVisible({ timeout: 60_000 });
 });

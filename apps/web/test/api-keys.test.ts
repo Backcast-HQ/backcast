@@ -3,7 +3,7 @@
 // make or revoke them, and a new key's token never comes back in the list.
 import { randomUUID } from "node:crypto";
 import {
-  clients,
+  brands,
   connect,
   memberships,
   parseApiKey,
@@ -19,7 +19,7 @@ import {
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  ALL_CLIENTS,
+  ALL_BRANDS,
   canManageApiKeys,
   NewKeyForm,
   RevokeKeyForm,
@@ -36,12 +36,12 @@ describe("canManageApiKeys", () => {
 });
 
 describe("NewKeyForm", () => {
-  const base = { slug: "demo", name: "Looker", scope: ALL_CLIENTS };
+  const base = { slug: "demo", name: "Looker", scope: ALL_BRANDS };
 
-  it("trims the name and makes a key client-facing unless asked", () => {
+  it("trims the name and makes a key see shared targets only unless asked", () => {
     expect(NewKeyForm.parse({ ...base, name: "  Looker  " })).toEqual({
       ...base,
-      visibility: "client",
+      visibility: "shared",
     });
   });
 
@@ -49,7 +49,7 @@ describe("NewKeyForm", () => {
     for (const bad of [
       { ...base, name: "   " },
       { ...base, name: "x".repeat(201) },
-      { ...base, scope: "some-client" },
+      { ...base, scope: "some-brand" },
       { ...base, visibility: "everyone" },
     ]) {
       expect(NewKeyForm.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
@@ -66,34 +66,34 @@ describe("describeKeys", () => {
   const key = {
     keyId: "k",
     name: "n",
-    targetVisibility: "client" as const,
+    targetVisibility: "shared" as const,
     createdAt: new Date(0),
     lastUsedAt: null,
     revokedAt: null,
   };
 
-  it("names the scope, and says so when the key's client is archived", () => {
+  it("names the scope, and says so when the key's brand is archived", () => {
     const rows = describeKeys(
       [
-        { ...key, clientId: null },
-        { ...key, clientId: "c1", targetVisibility: "internal" },
-        { ...key, clientId: "gone" },
+        { ...key, brandId: null },
+        { ...key, brandId: "c1", targetVisibility: "internal" },
+        { ...key, brandId: "gone" },
       ],
       [{ id: "c1", name: "Store", reportingCurrency: "USD", reportingTimeZone: "UTC" }],
     );
     expect(rows.map((r) => [r.scope, r.internal, r.stopped])).toEqual([
-      ["All clients", false, false],
+      ["All brands", false, false],
       ["Store", true, false],
-      ["An archived client", false, true],
+      ["An archived brand", false, true],
     ]);
   });
 });
 
 const A = randomUUID();
 const B = randomUUID();
-const clientA = randomUUID();
+const brandA = randomUUID();
 const archivedA = randomUUID();
-const clientB = randomUUID();
+const brandB = randomUUID();
 const owner = randomUUID();
 const member = randomUUID();
 const ownerB = randomUUID();
@@ -114,7 +114,7 @@ describe.runIf(adminUrl)("API keys settings", () => {
       makeApiKey(
         tx,
         { workspaceId, userId, role },
-        { name: "Looker", scope: ALL_CLIENTS, visibility: "client", ...input },
+        { name: "Looker", scope: ALL_BRANDS, visibility: "shared", ...input },
       ),
     );
   const load = (userId: string, workspaceId: string) =>
@@ -129,7 +129,7 @@ describe.runIf(adminUrl)("API keys settings", () => {
         tx.insert(users).values({ id, email: `${id}@example.com` }),
       );
     }
-    const client = (workspaceId: string, id: string, name: string, archived = false) => ({
+    const brand = (workspaceId: string, id: string, name: string, archived = false) => ({
       workspaceId,
       id,
       name,
@@ -140,8 +140,8 @@ describe.runIf(adminUrl)("API keys settings", () => {
     await conn.tenant.withWorkspace(A, async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "Alpha", slug: "alpha" });
       await tx
-        .insert(clients)
-        .values([client(A, clientA, "Store A"), client(A, archivedA, "Old", true)]);
+        .insert(brands)
+        .values([brand(A, brandA, "Store A"), brand(A, archivedA, "Old", true)]);
       await tx.insert(memberships).values([
         { workspaceId: A, userId: owner, role: "owner" },
         { workspaceId: A, userId: member, role: "member" },
@@ -149,7 +149,7 @@ describe.runIf(adminUrl)("API keys settings", () => {
     });
     await conn.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "Bravo", slug: "bravo" });
-      await tx.insert(clients).values(client(B, clientB, "Store B"));
+      await tx.insert(brands).values(brand(B, brandB, "Store B"));
       await tx.insert(memberships).values({ workspaceId: B, userId: ownerB, role: "owner" });
     });
   }, 120_000);
@@ -166,30 +166,30 @@ describe.runIf(adminUrl)("API keys settings", () => {
     expect(made.name).toBe("Dashboards");
     expect(await system.authenticateApiKey(made.token)).toMatchObject({
       workspaceId: A,
-      clientId: null,
+      brandId: null,
       targetVisibility: "internal",
     });
     const secret = parseApiKey(made.token)?.secret as string;
     const listed = await load(owner, A);
     const row = listed.keys.find((k) => k.name === "Dashboards");
-    expect(row).toMatchObject({ scope: "All clients", internal: true, revokedAt: null });
+    expect(row).toMatchObject({ scope: "All brands", internal: true, revokedAt: null });
     const json = JSON.stringify(listed);
     expect(json).not.toContain(made.token);
     expect(json).not.toContain(secret);
   });
 
-  it("scopes a key to one of the workspace's clients, client-facing only", async () => {
-    const made = await make(owner, A, { name: "Portal", scope: clientA });
+  it("scopes a key to one of the workspace's brands, shared targets only", async () => {
+    const made = await make(owner, A, { name: "Portal", scope: brandA });
     if (!made.ok) throw new Error(made.error);
     expect(await system.authenticateApiKey(made.token)).toMatchObject({
-      clientId: clientA,
-      targetVisibility: "client",
+      brandId: brandA,
+      targetVisibility: "shared",
     });
-    const { keys, clients: scopes } = await load(owner, A);
+    const { keys, brands: scopes } = await load(owner, A);
     expect(keys.find((k) => k.name === "Portal")?.scope).toBe("Store A");
-    // Archived clients can't be queried, so they aren't offered.
-    expect(scopes.map((c) => c.id)).toEqual([clientA]);
-    expect(await make(owner, A, { scope: clientA, visibility: "internal" })).toMatchObject({
+    // Archived brands can't be queried, so they aren't offered.
+    expect(scopes.map((c) => c.id)).toEqual([brandA]);
+    expect(await make(owner, A, { scope: brandA, visibility: "internal" })).toMatchObject({
       ok: false,
       field: "visibility",
     });
@@ -221,16 +221,16 @@ describe.runIf(adminUrl)("API keys settings", () => {
     expect(row?.revokedAt).toBeInstanceOf(Date);
   });
 
-  it("keeps each workspace's keys and clients to itself", async () => {
+  it("keeps each workspace's keys and brands to itself", async () => {
     const theirs = await make(ownerB, B, { name: "Bravo key" });
     if (!theirs.ok) throw new Error(theirs.error);
     const { keyId } = parseApiKey(theirs.token) as { keyId: string };
-    // A's owner never sees B's keys or clients...
+    // A's owner never sees B's keys or brands...
     const seen = await load(owner, A);
     expect(seen.keys.map((k) => k.keyId)).not.toContain(keyId);
-    expect(seen.clients.map((c) => c.id)).not.toContain(clientB);
-    // ...can't scope a key to B's client...
-    expect(await make(owner, A, { scope: clientB })).toMatchObject({ ok: false, field: "scope" });
+    expect(seen.brands.map((c) => c.id)).not.toContain(brandB);
+    // ...can't scope a key to B's brand...
+    expect(await make(owner, A, { scope: brandB })).toMatchObject({ ok: false, field: "scope" });
     // ...nor revoke B's key, even naming B's workspace from inside A.
     for (const workspaceId of [A, B]) {
       expect(await as(owner, A, (tx, role) => revokeKey(tx, { workspaceId, role }, keyId))).toBe(

@@ -11,7 +11,7 @@ import {
 } from "@backcast/connectors-sdk";
 import { fakeAdsConnector, fakeAdsServer, testContext } from "@backcast/connectors-sdk/testing";
 import {
-  clients,
+  brands,
   connect,
   connections,
   rawRecords,
@@ -98,12 +98,12 @@ describe.runIf(adminUrl)("raw destination", () => {
       [A, "alpha", connA],
       [B, "bravo", connB],
     ] as const) {
-      const client = randomUUID();
+      const brand = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: slug,
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
@@ -111,7 +111,7 @@ describe.runIf(adminUrl)("raw destination", () => {
         await tx.insert(connections).values({
           workspaceId: ws,
           id: c,
-          clientId: client,
+          brandId: brand,
           provider: "google-ads",
           externalAccountId: `${slug}-1`,
           name: slug,

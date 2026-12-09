@@ -1,5 +1,5 @@
 import type { QueryResponse } from "@backcast/core";
-import { getClient, type ClientSummary, type ScopedTx } from "@backcast/db";
+import { getBrand, type BrandSummary, type ScopedTx } from "@backcast/db";
 import { runQuery } from "@backcast/semantic";
 import {
   chartGranularity,
@@ -11,7 +11,7 @@ import {
 } from "./overview.ts";
 
 export interface OverviewData {
-  client: ClientSummary;
+  brand: BrandSummary;
   days: { from: string; to: string };
   totals: QueryResponse;
   /** Tiles whose metric has no source in the warehouse yet. */
@@ -24,22 +24,22 @@ export interface OverviewData {
 
 /**
  * Everything the Overview shows, read through the semantic layer in the caller's transaction (one
- * workspace, under RLS). Null when the workspace has no such client.
+ * workspace, under RLS). Null when the workspace has no such brand.
  */
 export async function loadOverview(
   tx: ScopedTx,
-  clientId: string,
+  brandId: string,
   view: OverviewView,
   now = new Date(),
 ): Promise<OverviewData | null> {
-  const client = await getClient(tx, clientId);
-  if (!client) return null;
-  const days = rangeDays(view.range, todayIn(client.reportingTimeZone, now));
+  const brand = await getBrand(tx, brandId);
+  if (!brand) return null;
+  const days = rangeDays(view.range, todayIn(brand.reportingTimeZone, now));
   const compare = view.compare === "none" ? {} : { compare: view.compare };
   const totals = await runQuery(
     tx,
     {
-      client_id: clientId,
+      brand_id: brandId,
       metrics: [...OVERVIEW_METRICS],
       ...days,
       granularity: "total",
@@ -58,9 +58,9 @@ export async function loadOverview(
   const series = charted
     ? await runQuery(
         tx,
-        { client_id: clientId, metrics: [charted], ...days, granularity, ...compare },
+        { brand_id: brandId, metrics: [charted], ...days, granularity, ...compare },
         { now },
       )
     : null;
-  return { client, days, totals, unbound, charted, series, granularity };
+  return { brand, days, totals, unbound, charted, series, granularity };
 }

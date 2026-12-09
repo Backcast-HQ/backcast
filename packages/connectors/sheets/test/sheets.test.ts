@@ -139,7 +139,7 @@ describe("the sheets stream", () => {
 });
 
 describe("sheets accounts and logins", () => {
-  it("describes the spreadsheet with no zone: its days are the client's", async () => {
+  it("describes the spreadsheet with no zone: its days are the brand's", async () => {
     expect(await connector.describeAccount?.(context())).toEqual({
       id: ID,
       name: "Offline media tracker",

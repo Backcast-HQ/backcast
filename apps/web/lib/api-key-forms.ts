@@ -8,8 +8,8 @@ export function canManageApiKeys(role: MembershipRole): boolean {
   return role === "owner" || role === "admin";
 }
 
-/** Every client in the workspace. Otherwise a client's id. */
-export const ALL_CLIENTS = "all";
+/** Every brand in the workspace. Otherwise a brand's id. */
+export const ALL_BRANDS = "all";
 
 export const NewKeyForm = z.object({
   slug: z.string().min(1).max(200),
@@ -18,9 +18,9 @@ export const NewKeyForm = z.object({
     .trim()
     .min(1, "Give the key a name.")
     .max(200, "Keep the name to 200 characters."),
-  scope: z.union([z.literal(ALL_CLIENTS), z.uuid()], "Pick what the key can read."),
-  // Absent when the form doesn't offer it (a key for one client): client-facing.
-  visibility: z.enum(["client", "internal"]).default("client"),
+  scope: z.union([z.literal(ALL_BRANDS), z.uuid()], "Pick what the key can read."),
+  // Absent when the form doesn't offer it (a key for one brand): shared targets only.
+  visibility: z.enum(["shared", "internal"]).default("shared"),
 });
 
 export const RevokeKeyForm = z.object({

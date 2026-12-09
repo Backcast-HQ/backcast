@@ -8,12 +8,12 @@ import {
   type ConnectorDefinition,
 } from "@backcast/connectors-sdk";
 import {
-  clients,
+  brands,
   connect,
   envMasterKeyring,
   getLogin,
   linkedLogins,
-  listClientConnections,
+  listBrandConnections,
   MasterKeyError,
   Vault,
   workspaces,
@@ -36,7 +36,7 @@ import {
 
 const A = randomUUID();
 const B = randomUUID();
-const client = randomUUID();
+const brand = randomUUID();
 const KEY = "pk_fake-key-not-real-0001";
 let revoked = false;
 let brokenRefresh = false;
@@ -135,10 +135,10 @@ describe.runIf(adminUrl)("connecting an account", () => {
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "w", slug: `w-${ws.slice(0, 8)}` });
         if (ws === A) {
-          await tx.insert(clients).values({
+          await tx.insert(brands).values({
             workspaceId: A,
-            id: client,
-            name: "client",
+            id: brand,
+            name: "brand",
             reportingTimeZone: "UTC",
             reportingCurrency: "USD",
           });
@@ -220,9 +220,9 @@ describe.runIf(adminUrl)("connecting an account", () => {
       "acct-2",
       "denied",
     ]);
-    const id = await connectAccount(deps, keyedSetup, client, loginId, "acct-1");
-    expect(await connectAccount(deps, keyedSetup, client, loginId, "acct-1")).toBe(id);
-    const [found] = await conn.tenant.withWorkspace(A, (tx) => listClientConnections(tx, client));
+    const id = await connectAccount(deps, keyedSetup, brand, loginId, "acct-1");
+    expect(await connectAccount(deps, keyedSetup, brand, loginId, "acct-1")).toBe(id);
+    const [found] = await conn.tenant.withWorkspace(A, (tx) => listBrandConnections(tx, brand));
     expect(found).toMatchObject({
       id,
       provider: "fake-keyed",
@@ -241,10 +241,10 @@ describe.runIf(adminUrl)("connecting an account", () => {
   it("saves nothing when the check fails or the login doesn't reach the account", async () => {
     const loginId = await addLogin(deps, keyedSetup, { apiKey: KEY });
     const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;
-    await expect(connectAccount(deps, keyedSetup, client, loginId, "denied")).rejects.toThrow(
+    await expect(connectAccount(deps, keyedSetup, brand, loginId, "denied")).rejects.toThrow(
       "Fake keyed said: no read scope",
     );
-    await expect(connectAccount(deps, keyedSetup, client, loginId, "acct-9")).rejects.toThrow(
+    await expect(connectAccount(deps, keyedSetup, brand, loginId, "acct-9")).rejects.toThrow(
       ConnectError,
     );
     expect((await raw.query("select count(*)::int as n from connections")).rows[0]?.n).toBe(before);

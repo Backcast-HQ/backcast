@@ -22,7 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEMO_FROM } from "../src/calendar.ts";
 import { DEMO_WORKSPACE, demoLoaded, generateDemo, loadDemo } from "../src/index.ts";
 
-const DEMO_CLIENT_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
+const DEMO_BRAND_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 const FROM = "2026-01-01";
 const TO = "2026-02-28";
 const cents = (amount: string) => Math.round(Number(amount) * 100);
@@ -119,7 +119,7 @@ describe.runIf(adminUrl)("loadDemo", () => {
       tx.insert(engagements).values({
         workspaceId: DEMO_WORKSPACE.id,
         id: engagement,
-        clientId: DEMO_CLIENT_ID,
+        brandId: DEMO_BRAND_ID,
         name: "Spring",
       }),
     );

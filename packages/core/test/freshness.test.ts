@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientFreshness, streamFreshness, type StreamFreshnessInput } from "../src/index.ts";
+import { brandFreshness, streamFreshness, type StreamFreshnessInput } from "../src/index.ts";
 
 // 2026-03-10 15:00 UTC is 11:00 in New York (daylight time) and 2026-03-11 02:00 in Sydney.
 const now = new Date("2026-03-10T15:00:00Z");
@@ -98,9 +98,9 @@ describe("streamFreshness", () => {
   });
 });
 
-describe("clientFreshness", () => {
+describe("brandFreshness", () => {
   it("takes the worst stream and lists streams worst first", () => {
-    const result = clientFreshness(
+    const result = brandFreshness(
       [
         stream({ stream: "shopify/orders", syncedThrough: "2026-03-09" }),
         stream({
@@ -126,7 +126,7 @@ describe("clientFreshness", () => {
   });
 
   it("claims no complete day while any stream has never synced", () => {
-    const result = clientFreshness(
+    const result = brandFreshness(
       [
         stream(),
         stream({ stream: "ga4/web_sessions_daily", lastSuccessAt: null, syncedThrough: null }),
@@ -136,8 +136,8 @@ describe("clientFreshness", () => {
     expect(result).toMatchObject({ status: "never_synced", completeThrough: null });
   });
 
-  it("treats a client with no streams as never synced", () => {
-    expect(clientFreshness([], now)).toEqual({
+  it("treats a brand with no streams as never synced", () => {
+    expect(brandFreshness([], now)).toEqual({
       status: "never_synced",
       completeThrough: null,
       streams: [],

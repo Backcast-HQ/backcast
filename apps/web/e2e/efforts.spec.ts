@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_CLIENT_ID, makeDemoAdmin } from "./fixtures.ts";
+import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { fixtureGoals, resetFixtureGoals } from "./goal-fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// The demo client's efforts: its Google and Meta campaigns, Klaviyo campaigns and flows, which the
+// The demo brand's efforts: its Google and Meta campaigns, Klaviyo campaigns and flows, which the
 // demo load discovered, all unassigned. The change tests work on fixture efforts of their own.
-const OVERVIEW = `/w/demo/c/${DEMO_CLIENT_ID}`;
+const OVERVIEW = `/w/demo/b/${DEMO_BRAND_ID}`;
 const EFFORTS = `${OVERVIEW}/efforts`;
 
 const row = (page: Page, name: string) =>
@@ -20,9 +20,9 @@ test.afterAll(async ({ request: _ }, info) => {
   await resetFixtureGoals(info.project.name);
 });
 
-test("the client's tabs open its efforts", async ({ page }) => {
+test("the brand's tabs open its efforts", async ({ page }) => {
   await page.goto(OVERVIEW);
-  const tabs = page.getByRole("navigation", { name: "Client" });
+  const tabs = page.getByRole("navigation", { name: "Brand" });
   await expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -135,7 +135,7 @@ test.describe("without JavaScript", () => {
   });
 });
 
-test("a client that isn't in the workspace is not found", async ({ page }) => {
-  const missing = await page.goto("/w/demo/c/8d1c3f0e-5a7b-4c2d-9e6f-000000000000/efforts");
+test("a brand that isn't in the workspace is not found", async ({ page }) => {
+  const missing = await page.goto("/w/demo/b/8d1c3f0e-5a7b-4c2d-9e6f-000000000000/efforts");
   expect(missing?.status()).toBe(404);
 });

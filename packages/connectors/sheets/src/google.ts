@@ -119,7 +119,7 @@ export async function googleJson(
 
 /**
  * Maps a Google API error to an SDK error. A 403 is usually this login lacking access to this
- * spreadsheet, which must not stop the login for every other client; only a missing scope means the
+ * spreadsheet, which must not stop the login for every other brand; only a missing scope means the
  * login itself is unusable. Sheets quotas are per minute, so a 429 is retried.
  */
 export function classifyGoogleError(

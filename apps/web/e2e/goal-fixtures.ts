@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { DEMO_CLIENT_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
+import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
 
 // Engagements and efforts that exist only for the goals specs to change, one set per Playwright
 // project so the phone and desktop runs never race. The efforts are made by hand (no campaigns, so
@@ -29,12 +29,12 @@ export function fixtureGoals(project: string) {
 function upsertEngagement(c: pg.Client, project: string) {
   const f = fixtureGoals(project);
   return c.query(
-    `insert into engagements (workspace_id, id, client_id, name, starts_on, ends_on)
+    `insert into engagements (workspace_id, id, brand_id, name, starts_on, ends_on)
      values ($1, $2, $3, $4, '2026-11-01', '2026-11-30')
      on conflict (workspace_id, id) do update
        set name = excluded.name, starts_on = excluded.starts_on, ends_on = excluded.ends_on,
            status = 'active'`,
-    [DEMO_WORKSPACE_ID, f.engagement.id, DEMO_CLIENT_ID, f.engagement.name],
+    [DEMO_WORKSPACE_ID, f.engagement.id, DEMO_BRAND_ID, f.engagement.name],
   );
 }
 
@@ -48,13 +48,13 @@ export async function resetFixtureGoals(project: string): Promise<void> {
     for (const e of fixtureGoals(project).efforts) {
       await c.query(
         `insert into efforts
-           (workspace_id, id, client_id, name, name_edited, channel, origin, status,
+           (workspace_id, id, brand_id, name, name_edited, channel, origin, status,
             starts_on, ends_on)
          values ($1, $2, $3, $4, true, 'other', 'manual', 'archived', '2026-11-02', '2026-11-20')
          on conflict (workspace_id, id) do update
            set name = excluded.name, status = 'archived', engagement_id = null,
                starts_on = excluded.starts_on, ends_on = excluded.ends_on`,
-        [DEMO_WORKSPACE_ID, e.id, DEMO_CLIENT_ID, e.name],
+        [DEMO_WORKSPACE_ID, e.id, DEMO_BRAND_ID, e.name],
       );
     }
   });
@@ -74,8 +74,8 @@ export async function resetEngagementFixtures(project: string): Promise<void> {
     await c.query(`delete from targets where engagement_id = $1`, [
       fixtureGoals(project).engagement.id,
     ]);
-    await c.query(`delete from engagements where client_id = $1 and name like $2`, [
-      DEMO_CLIENT_ID,
+    await c.query(`delete from engagements where brand_id = $1 and name like $2`, [
+      DEMO_BRAND_ID,
       `${CREATED_PREFIX} (${project})%`,
     ]);
   });

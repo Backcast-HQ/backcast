@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import {
   addLoginAction,
   type ConnectFormState,
-} from "../app/(app)/w/[slug]/c/[clientId]/connections/new/actions.ts";
+} from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
 import type { CredentialField } from "../lib/connect.ts";
 
 /**
@@ -14,12 +14,12 @@ import type { CredentialField } from "../lib/connect.ts";
  */
 export function CredentialsForm({
   slug,
-  clientId,
+  brandId,
   provider,
   fields,
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   provider: string;
   fields: readonly CredentialField[];
 }) {
@@ -32,7 +32,7 @@ export function CredentialsForm({
         </Alert>
       ) : null}
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="provider" value={provider} />
       {fields.map((f) => {
         const id = `field-${f.name}`;

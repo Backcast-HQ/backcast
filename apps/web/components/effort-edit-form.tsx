@@ -2,7 +2,7 @@
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
 import { useActionState } from "react";
-import { editEffort } from "../app/(app)/w/[slug]/c/[clientId]/efforts/actions.ts";
+import { editEffort } from "../app/(app)/w/[slug]/b/[brandId]/efforts/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
 
 /**
@@ -11,11 +11,11 @@ import type { GoalFormState } from "../lib/goal-change.ts";
  */
 export function EffortEditForm({
   slug,
-  clientId,
+  brandId,
   effort,
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   effort: { id: string; name: string; startsOn: string | null; endsOn: string | null };
 }) {
   const [state, action, pending] = useActionState<GoalFormState, FormData>(editEffort, {});
@@ -30,7 +30,7 @@ export function EffortEditForm({
   return (
     <form action={action} className="flex flex-col gap-3 pt-3">
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="effortId" value={effort.id} />
       <input type="hidden" name="nameWas" value={effort.name} />
       <input type="hidden" name="startsWas" value={effort.startsOn ?? ""} />

@@ -1,14 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// The demo client: a year of invented data through 2026-11-30. The default view is last month.
-const CLIENT = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
-const OVERVIEW = `/w/demo/c/${CLIENT}`;
+// The demo brand: a year of invented data through 2026-11-30. The default view is last month.
+const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
+const OVERVIEW = `/w/demo/b/${BRAND}`;
 
 const tile = (page: Page, name: string) =>
   page.getByRole("region", { name: "Totals" }).locator("> *").filter({ hasText: name }).first();
 
-test("a client in the list opens its Overview", async ({ page }) => {
+test("a brand in the list opens its Overview", async ({ page }) => {
   await page.goto("/w/demo");
   await page.getByRole("link", { name: /Coffee Roasters \(demo\)/ }).click();
   await expect(page).toHaveURL(new RegExp(`${OVERVIEW}$`));
@@ -76,9 +76,9 @@ test("the dates and comparison come from the form, and stay in the URL", async (
   await expect(page.getByText(/compared with/)).toHaveCount(0);
 });
 
-test("a client that isn't in the workspace is not found", async ({ page }) => {
-  const missing = await page.goto("/w/demo/c/8d1c3f0e-5a7b-4c2d-9e6f-000000000000");
+test("a brand that isn't in the workspace is not found", async ({ page }) => {
+  const missing = await page.goto("/w/demo/b/8d1c3f0e-5a7b-4c2d-9e6f-000000000000");
   expect(missing?.status()).toBe(404);
-  const malformed = await page.goto("/w/demo/c/not-an-id");
+  const malformed = await page.goto("/w/demo/b/not-an-id");
   expect(malformed?.status()).toBe(404);
 });

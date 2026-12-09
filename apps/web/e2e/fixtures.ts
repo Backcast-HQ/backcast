@@ -7,7 +7,7 @@ import pg from "pg";
 // here. It's never lowered again: no spec relies on being a member.
 
 export const DEMO_WORKSPACE_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de001";
-export const DEMO_CLIENT_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
+export const DEMO_BRAND_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 
 /**
  * Connections that exist only for specs to change, one per Playwright project so the phone and
@@ -98,7 +98,7 @@ export async function deleteFixtureApiKeys(project: string): Promise<void> {
 }
 
 /**
- * Adds the fixture connections to the demo client, on, in reports and with a working login. Safe
+ * Adds the fixture connections to the demo brand, on, in reports and with a working login. Safe
  * to run again.
  */
 export async function resetFixtureConnections(): Promise<void> {
@@ -106,10 +106,10 @@ export async function resetFixtureConnections(): Promise<void> {
     for (const { id, account } of Object.values(FIXTURE_CONNECTIONS)) {
       await c.query(
         `insert into connections
-           (workspace_id, id, client_id, provider, external_account_id, name, enabled, in_reports)
+           (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
          values ($1, $2, $3, 'csv', $4, 'E2E fixture file', true, true)
          on conflict (id) do update set enabled = true, in_reports = true`,
-        [DEMO_WORKSPACE_ID, id, DEMO_CLIENT_ID, account],
+        [DEMO_WORKSPACE_ID, id, DEMO_BRAND_ID, account],
       );
     }
     // One working login for both, so the page shows them as able to sync. It has no credentials:
@@ -135,10 +135,10 @@ export async function resetFixtureConnections(): Promise<void> {
     }
     await c.query(
       `insert into connections
-         (workspace_id, id, client_id, provider, external_account_id, name, enabled, in_reports)
+         (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
        values ($1, $2, $3, 'klaviyo', $4, $5, true, false)
        on conflict (id) do update set enabled = true, in_reports = false`,
-      [DEMO_WORKSPACE_ID, SYNC_FIXTURE.id, DEMO_CLIENT_ID, SYNC_FIXTURE.account, SYNC_FIXTURE.name],
+      [DEMO_WORKSPACE_ID, SYNC_FIXTURE.id, DEMO_BRAND_ID, SYNC_FIXTURE.account, SYNC_FIXTURE.name],
     );
     await login(SYNC_FIXTURE.loginId, "klaviyo", "e2e-sync-fixture");
     await link(SYNC_FIXTURE.id, SYNC_FIXTURE.loginId, "klaviyo");

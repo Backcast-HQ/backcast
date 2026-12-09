@@ -8,7 +8,7 @@ import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { queryLogs } from "./schema/query-logs.ts";
-import { clients } from "./schema/tenancy.ts";
+import { brands } from "./schema/tenancy.ts";
 import { fxRates } from "./schema/wh.ts";
 
 export interface DueSync {
@@ -38,8 +38,8 @@ export interface FxRateRow {
 export interface ApiKeyIdentity {
   workspaceId: string;
   keyId: string;
-  /** Null: every client in the workspace. */
-  clientId: string | null;
+  /** Null: every brand in the workspace. */
+  brandId: string | null;
   /** Which targets its queries may return (ADR 0011). */
   targetVisibility: TargetVisibility;
 }
@@ -49,7 +49,7 @@ const LAST_USED_EVERY_MS = 60_000;
 
 export interface SystemDatabase {
   /**
-   * The workspace and client scope of a presented API key, or null when it isn't a key, isn't
+   * The workspace and brand scope of a presented API key, or null when it isn't a key, isn't
    * known, is revoked, or its secret doesn't match. Never says which.
    */
   authenticateApiKey(token: string): Promise<ApiKeyIdentity | null>;
@@ -85,26 +85,26 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
     async authenticateApiKey(token) {
       const parsed = parseApiKey(token);
       if (!parsed) return null;
-      // A key scoped to an archived client stops with it.
+      // A key scoped to an archived brand stops with it.
       const [row] = await db
         .select({
           workspaceId: apiKeys.workspaceId,
           keyId: apiKeys.keyId,
-          clientId: apiKeys.clientId,
+          brandId: apiKeys.brandId,
           targetVisibility: apiKeys.targetVisibility,
           secretHash: apiKeys.secretHash,
           lastUsedAt: apiKeys.lastUsedAt,
         })
         .from(apiKeys)
         .leftJoin(
-          clients,
-          and(eq(clients.workspaceId, apiKeys.workspaceId), eq(clients.id, apiKeys.clientId)),
+          brands,
+          and(eq(brands.workspaceId, apiKeys.workspaceId), eq(brands.id, apiKeys.brandId)),
         )
         .where(
           and(
             eq(apiKeys.keyId, parsed.keyId),
             isNull(apiKeys.revokedAt),
-            isNull(clients.archivedAt),
+            isNull(brands.archivedAt),
           ),
         );
       if (!row || !secretMatches(parsed.secret, row.secretHash)) return null;
@@ -119,7 +119,7 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
       return {
         workspaceId: row.workspaceId,
         keyId: row.keyId,
-        clientId: row.clientId,
+        brandId: row.brandId,
         targetVisibility: row.targetVisibility,
       };
     },

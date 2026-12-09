@@ -36,14 +36,14 @@ export async function runQuery(
   opts: {
     now?: Date;
     /**
-     * Who is reading, for `targets`: `internal` sees every target, `client` only those shared with
-     * the client. Default: client, so a caller that forgets can't leak an internal target.
+     * Who is reading, for `targets`: `internal` sees every target, `shared` only shared ones.
+     * Default: shared, so a caller that forgets can't leak an internal target.
      */
     reader?: TargetReader;
   } = {},
 ): Promise<QueryResponse> {
   const base = {
-    clientId: request.client_id,
+    brandId: request.brand_id,
     metrics: request.metrics,
     granularity: request.granularity,
     ...(request.revenue_scope ? { revenueScope: request.revenue_scope } : {}),
@@ -77,11 +77,11 @@ export async function runQuery(
   response.meta.warnings = dedupe(main.warnings.map(toWire));
   if (request.targets) {
     response.targets = await queryTargets(tx, {
-      clientId: request.client_id,
+      brandId: request.brand_id,
       metrics: request.metrics,
       from: request.from,
       to: request.to,
-      reader: opts.reader ?? "client",
+      reader: opts.reader ?? "shared",
       ...(request.revenue_scope ? { revenueScope: request.revenue_scope } : {}),
       ...(request.revenue_basis ? { revenueBasis: request.revenue_basis } : {}),
     });

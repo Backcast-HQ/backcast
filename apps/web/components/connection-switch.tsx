@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { setSwitch } from "../app/(app)/w/[slug]/c/[clientId]/connections/actions.ts";
+import { setSwitch } from "../app/(app)/w/[slug]/b/[brandId]/connections/actions.ts";
 
 /**
  * One of a connection's on/off settings. People who may change it get a switch, a plain form
@@ -20,7 +20,7 @@ export function ConnectionSwitch({
   editable: boolean;
   target: {
     slug: string;
-    clientId: string;
+    brandId: string;
     connectionId: string;
     field: "enabled" | "inReports";
   };

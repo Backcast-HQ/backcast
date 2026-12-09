@@ -1,13 +1,13 @@
-// Creating workspaces and clients through the app role, under RLS: the creator owns a new
-// workspace, and a client lands only in the workspace whose transaction adds it.
+// Creating workspaces and brands through the app role, under RLS: the creator owns a new
+// workspace, and a brand lands only in the workspace whose transaction adds it.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
-  createClient,
+  createBrand,
   createWorkspace,
-  listClients,
+  listBrands,
   memberships,
   NotAMemberError,
   postgresError,
@@ -22,13 +22,13 @@ import { adminUrl, migratedDatabase } from "./support.ts";
 
 const alice = randomUUID();
 const bob = randomUUID();
-const NEW_CLIENT = {
+const NEW_BRAND = {
   name: "Harbour Tea",
   reportingTimeZone: "Europe/London",
   reportingCurrency: "GBP",
 };
 
-describe.runIf(adminUrl)("creating workspaces and clients", () => {
+describe.runIf(adminUrl)("creating workspaces and brands", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
 
@@ -72,35 +72,33 @@ describe.runIf(adminUrl)("creating workspaces and clients", () => {
     expect(await workspacesForUser(conn.tenant, bob)).toEqual([]);
   });
 
-  it("adds a client to the member's workspace only", async () => {
+  it("adds a brand to the member's workspace only", async () => {
     const a = await createWorkspace(conn.tenant, alice, { name: "Aster", slug: "aster" });
     const b = await createWorkspace(conn.tenant, bob, { name: "Bravo", slug: "bravo" });
     const added = await withMember(conn.tenant, alice, a.id, (tx) =>
-      createClient(tx, a.id, NEW_CLIENT),
+      createBrand(tx, a.id, NEW_BRAND),
     );
-    expect(added).toMatchObject(NEW_CLIENT);
+    expect(added).toMatchObject(NEW_BRAND);
     expect(added.id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await withMember(conn.tenant, alice, a.id, (tx) => listClients(tx))).toEqual([added]);
+    expect(await withMember(conn.tenant, alice, a.id, (tx) => listBrands(tx))).toEqual([added]);
     // Bob's workspace doesn't see it.
-    expect(await withMember(conn.tenant, bob, b.id, (tx) => listClients(tx))).toEqual([]);
+    expect(await withMember(conn.tenant, bob, b.id, (tx) => listBrands(tx))).toEqual([]);
   });
 
-  it("can't add a client to another workspace from inside one", async () => {
+  it("can't add a brand to another workspace from inside one", async () => {
     const a = await createWorkspace(conn.tenant, alice, { name: "Ash", slug: "ash" });
     const b = await createWorkspace(conn.tenant, bob, { name: "Birch", slug: "birch" });
-    const attempt = withMember(conn.tenant, alice, a.id, (tx) =>
-      createClient(tx, b.id, NEW_CLIENT),
-    );
+    const attempt = withMember(conn.tenant, alice, a.id, (tx) => createBrand(tx, b.id, NEW_BRAND));
     await expect(attempt).rejects.toSatisfy((e) => postgresError(e)?.code === "42501");
-    expect(await withMember(conn.tenant, bob, b.id, (tx) => listClients(tx))).toEqual([]);
+    expect(await withMember(conn.tenant, bob, b.id, (tx) => listBrands(tx))).toEqual([]);
   });
 
-  it("can't add a client to a workspace the user isn't in", async () => {
+  it("can't add a brand to a workspace the user isn't in", async () => {
     const b = await createWorkspace(conn.tenant, bob, { name: "Beech", slug: "beech" });
     let ran = false;
     const attempt = withMember(conn.tenant, alice, b.id, (tx) => {
       ran = true;
-      return createClient(tx, b.id, NEW_CLIENT);
+      return createBrand(tx, b.id, NEW_BRAND);
     });
     await expect(attempt).rejects.toBeInstanceOf(NotAMemberError);
     expect(ran).toBe(false);
@@ -109,10 +107,10 @@ describe.runIf(adminUrl)("creating workspaces and clients", () => {
   it("refuses a time zone that isn't a tz database name", async () => {
     const a = await createWorkspace(conn.tenant, alice, { name: "Alder", slug: "alder" });
     const attempt = withMember(conn.tenant, alice, a.id, (tx) =>
-      createClient(tx, a.id, { ...NEW_CLIENT, reportingTimeZone: "Mars/Olympus" }),
+      createBrand(tx, a.id, { ...NEW_BRAND, reportingTimeZone: "Mars/Olympus" }),
     );
     await expect(attempt).rejects.toSatisfy((e) => postgresError(e)?.code === "23514");
-    const rows = await conn.tenant.withWorkspace(a.id, (tx) => tx.select().from(clients));
+    const rows = await conn.tenant.withWorkspace(a.id, (tx) => tx.select().from(brands));
     expect(rows).toEqual([]);
     const ws = await conn.tenant.withWorkspace(a.id, (tx) => tx.select().from(workspaces));
     expect(ws).toHaveLength(1);

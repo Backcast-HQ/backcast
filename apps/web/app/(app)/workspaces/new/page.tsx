@@ -19,7 +19,7 @@ export default async function NewWorkspacePage() {
       <PageHeader eyebrow="Workspaces" title="Create a workspace" />
       <Card className="flex max-w-xl flex-col gap-5 p-5 sm:p-6">
         <p className="text-sm text-muted">
-          A workspace holds an agency&apos;s clients and the people who work on them. You&apos;ll be
+          A workspace holds an agency&apos;s brands and the people who work on them. You&apos;ll be
           its owner.
         </p>
         <WorkspaceForm action={createWorkspaceAction} />

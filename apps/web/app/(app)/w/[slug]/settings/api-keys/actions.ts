@@ -16,7 +16,7 @@ export interface NewKeyState {
   /** What was typed and picked, kept after an error so a retry doesn't widen the key. */
   name?: string;
   scope?: string;
-  visibility?: "client" | "internal";
+  visibility?: "shared" | "internal";
 }
 
 /** The form's own values, to put back after an error. */
@@ -27,7 +27,7 @@ function typedFields(form: FormData): Pick<NewKeyState, "name" | "scope" | "visi
   return {
     ...(typeof name === "string" ? { name } : {}),
     ...(typeof scope === "string" ? { scope } : {}),
-    ...(visibility === "client" || visibility === "internal" ? { visibility } : {}),
+    ...(visibility === "shared" || visibility === "internal" ? { visibility } : {}),
   };
 }
 

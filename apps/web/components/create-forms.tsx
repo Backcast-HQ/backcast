@@ -74,10 +74,10 @@ export function WorkspaceForm({ action }: { action: Action }) {
 }
 
 /**
- * "Add a client": a name, the reporting time zone (the client's own, which every report uses) and
+ * "Add a brand": a name, the reporting time zone (the brand's own, which every report uses) and
  * the reporting currency. The zone starts at the browser's own until someone picks one.
  */
-export function ClientForm({
+export function BrandForm({
   action,
   timeZones,
   currencies,
@@ -97,7 +97,7 @@ export function ClientForm({
   return (
     <form action={formAction} className="flex flex-col gap-4">
       <FormError state={state} />
-      <Field id="name" label="Client name">
+      <Field id="name" label="Brand name">
         <Input
           {...fieldProps(state, "name")}
           required
@@ -144,7 +144,7 @@ export function ClientForm({
         </select>
       </Field>
       <Button type="submit" disabled={pending} className="mt-1 w-full sm:w-auto sm:self-start">
-        {pending ? "Adding client…" : "Add client"}
+        {pending ? "Adding brand…" : "Add brand"}
       </Button>
     </form>
   );

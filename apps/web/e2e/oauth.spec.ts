@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { DEMO_CLIENT_ID, makeDemoAdmin } from "./fixtures.ts";
+import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Signing in with a platform, as far as the redirect to it. The e2e app runs with fake Google and
 // Shopify apps (BACKCAST_GOOGLE_CLIENT_ID and the like; see CI), so the buttons and start routes
 // render; nothing here reaches a platform.
-const CONNECTIONS = `/w/demo/c/${DEMO_CLIENT_ID}/connections`;
+const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 const START = `/api/connect/start`;
 
 test.beforeAll(async ({ request }) => {
@@ -27,7 +27,7 @@ for (const theme of ["light", "dark"] as const) {
 test("starting sends the person to Google with read-only scopes and a bound state", async ({
   request,
 }) => {
-  const res = await request.get(`${START}/ga4?slug=demo&clientId=${DEMO_CLIENT_ID}`, {
+  const res = await request.get(`${START}/ga4?slug=demo&brandId=${DEMO_BRAND_ID}`, {
     maxRedirects: 0,
   });
   expect(res.status()).toBe(307);

@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { DEMO_CLIENT_ID, makeDemoAdmin } from "./fixtures.ts";
+import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { CREATED_PREFIX, fixtureGoals, resetEngagementFixtures } from "./goal-fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// The demo client's engagements: a fixture engagement per Playwright project, and any the specs
+// The demo brand's engagements: a fixture engagement per Playwright project, and any the specs
 // make (named with CREATED_PREFIX, removed on reset).
-const BASE = `/w/demo/c/${DEMO_CLIENT_ID}`;
+const BASE = `/w/demo/b/${DEMO_BRAND_ID}`;
 const ENGAGEMENTS = `${BASE}/engagements`;
 
 test.beforeAll(async ({ request }, info) => {
@@ -25,7 +25,7 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     await page.goto(BASE);
     await page
-      .getByRole("navigation", { name: "Client" })
+      .getByRole("navigation", { name: "Brand" })
       .getByRole("link", { name: "Engagements" })
       .click();
     // The first visit to a route compiles it on the dev server, which takes a while under load.
@@ -99,7 +99,7 @@ test("an engagement's page links to efforts to add and to its own", async ({ pag
   await expect(page.getByLabel("Engagement", { exact: true })).toHaveValue(f.engagement.id);
 });
 
-test("an admin adds a target, changes its value, shows it to the client and deletes it", async ({
+test("an admin adds a target, changes its value, shares it and deletes it", async ({
   page,
 }, info) => {
   const f = fixtureGoals(info.project.name);
@@ -139,13 +139,13 @@ test("an admin adds a target, changes its value, shows it to the client and dele
     /^\$25,000: Dec 1\s–\s9, 2026$/,
   ]);
 
-  // Show it to the client: only once the box saying so is ticked.
+  // Share it: only once the box saying so is ticked.
   // (The Change disclosure is still open from changing the value.)
   await target
-    .getByLabel("The client will see this target and its value in their reports.")
+    .getByLabel("Anyone you report to will see this target and its value in their reports.")
     .check();
-  await target.getByRole("button", { name: "Show to the client" }).click();
-  await expect(target).toContainText("Client sees it");
+  await target.getByRole("button", { name: "Share it" }).click();
+  await expect(target).toContainText("Shared");
   await expect(target).not.toContainText("Internal");
 
   // Delete it.
@@ -154,7 +154,7 @@ test("an admin adds a target, changes its value, shows it to the client and dele
   await expect(page.getByText("No targets yet.")).toBeVisible();
 });
 
-test("an engagement that isn't the client's is not found", async ({ page }) => {
+test("an engagement that isn't the brand's is not found", async ({ page }) => {
   const missing = await page.goto(`${ENGAGEMENTS}/8d1c3f0e-5a7b-4c2d-9e6f-000000000000`);
   expect(missing?.status()).toBe(404);
   const malformed = await page.goto(`${ENGAGEMENTS}/not-an-id`);

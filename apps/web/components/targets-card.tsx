@@ -1,6 +1,6 @@
 import { addDays, type TargetSummary, type TargetVersion } from "@backcast/goals";
 import { Badge, Card, CardTitle } from "@backcast/ui";
-import { removeTarget, shareTarget } from "../app/(app)/w/[slug]/c/[clientId]/targets/actions.ts";
+import { removeTarget, shareTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import { formatSpan } from "../lib/goals.ts";
 import { describeTarget, TARGET_CHOICES, targetValue } from "../lib/targets.ts";
 import { GoalActionForm } from "./goal-action-form.tsx";
@@ -13,7 +13,7 @@ import { TargetValueForm } from "./target-value-form.tsx";
  */
 export function TargetsCard({
   slug,
-  clientId,
+  brandId,
   owner,
   targets,
   history,
@@ -23,7 +23,7 @@ export function TargetsCard({
   locale,
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   owner: { engagementId: string } | { effortId: string };
   targets: TargetSummary[];
   history: ReadonlyMap<string, TargetVersion[]>;
@@ -32,7 +32,7 @@ export function TargetsCard({
   currency: string;
   locale?: string | undefined;
 }) {
-  const fields = { slug, clientId };
+  const fields = { slug, brandId };
   return (
     <Card className="flex flex-col gap-3">
       <CardTitle>Targets</CardTitle>
@@ -49,11 +49,7 @@ export function TargetsCard({
                   <span id={titleId} className="mr-1 text-sm font-medium">
                     {describeTarget(t, currency, locale)}
                   </span>
-                  {t.visibility === "internal" ? (
-                    <Badge>Internal</Badge>
-                  ) : (
-                    <Badge>Client sees it</Badge>
-                  )}
+                  {t.visibility === "internal" ? <Badge>Internal</Badge> : <Badge>Shared</Badge>}
                   {t.isPrimary ? <Badge>Primary</Badge> : null}
                   {t.reads === "efforts" ? <Badge>Its efforts only</Badge> : null}
                 </div>
@@ -78,26 +74,27 @@ export function TargetsCard({
                     <div className="flex flex-col gap-4 pt-3">
                       <TargetValueForm
                         slug={slug}
-                        clientId={clientId}
+                        brandId={brandId}
                         targetId={t.id}
                         today={today}
                       />
                       {t.visibility === "internal" ? (
                         <GoalActionForm
                           action={shareTarget}
-                          fields={{ ...fields, targetId: t.id, visibility: "client" }}
-                          submit="Show to the client"
+                          fields={{ ...fields, targetId: t.id, visibility: "shared" }}
+                          submit="Share it"
                         >
                           <label className="flex items-start gap-2.5 text-sm">
                             <input
                               type="checkbox"
-                              name="clientSees"
+                              name="confirmShare"
                               value="yes"
                               required
                               className="mt-0.5 size-5 shrink-0 accent-(--action)"
                             />
                             <span>
-                              The client will see this target and its value in their reports.
+                              Anyone you report to will see this target and its value in their
+                              reports.
                             </span>
                           </label>
                         </GoalActionForm>
@@ -139,7 +136,7 @@ export function TargetsCard({
           <div className="pt-3">
             <TargetForm
               slug={slug}
-              clientId={clientId}
+              brandId={brandId}
               owner={owner}
               today={today}
               choices={TARGET_CHOICES}

@@ -22,7 +22,7 @@ const B = randomUUID();
 
 const entry = (keyId: string, over: Partial<QueryLogEntry> = {}): QueryLogEntry => ({
   keyId,
-  clientId: null,
+  brandId: null,
   status: 200,
   errorCode: null,
   metrics: ["spend", "roas"],
@@ -50,7 +50,7 @@ describe.runIf(adminUrl)("query logs", () => {
     for (const ws of [A, B]) {
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "w", slug: `q${ws.slice(0, 8)}` });
-        keys[ws] = (await createApiKey(tx, ws, { name: "k", clientId: null })).keyId;
+        keys[ws] = (await createApiKey(tx, ws, { name: "k", brandId: null })).keyId;
       });
     }
   }, 120_000);

@@ -2,7 +2,7 @@
 // load of real rows.
 import { randomUUID } from "node:crypto";
 import {
-  clients,
+  brands,
   connect,
   connections,
   searchDeviceDaily,
@@ -142,12 +142,12 @@ describe.runIf(adminUrl)("web and search mappings, loaded", () => {
   beforeAll(async () => {
     db = await migratedDatabase("backcast_wh_web_search_mappings");
     c = connect(db.appUrl, { max: 2 });
-    const client = randomUUID();
+    const brand = randomUUID();
     await c.tenant.withWorkspace(ws, async (tx) => {
       await tx.insert(workspaces).values({ id: ws, name: "alpha", slug: "alpha" });
-      await tx.insert(clients).values({
+      await tx.insert(brands).values({
         workspaceId: ws,
-        id: client,
+        id: brand,
         name: "alpha",
         reportingTimeZone: "America/New_York",
         reportingCurrency: "USD",
@@ -159,7 +159,7 @@ describe.runIf(adminUrl)("web and search mappings, loaded", () => {
         await tx.insert(connections).values({
           workspaceId: ws,
           id,
-          clientId: client,
+          brandId: brand,
           provider,
           externalAccountId: `alpha-${provider}`,
           name: "alpha",

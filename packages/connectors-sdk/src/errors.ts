@@ -50,7 +50,7 @@ export class TransientError extends ConnectorError {
  * The login itself no longer works: its grant expired or was revoked, or it lacks a scope it
  * needs for everything. Not retried: a person must reconnect it, and every connection using the
  * login waits until they do (ADR 0010). Never throw this for one account the login can't reach;
- * that is `AccessDeniedError`, or one client's permission change would stop every client.
+ * that is `AccessDeniedError`, or one brand's permission change would stop every brand.
  */
 export class ReauthRequiredError extends ConnectorError {
   override readonly name: string = "ReauthRequiredError";

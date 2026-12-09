@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
   connectionLogins,
   connections,
@@ -22,11 +22,11 @@ const A = randomUUID();
 const B = randomUUID();
 const SEALED = "tv1.1.c2VhbGVk";
 const ids = {
-  clientA: randomUUID(),
-  clientA2: randomUUID(),
-  clientB: randomUUID(),
-  googleA: randomUUID(), // client A's Google Ads account
-  googleA2: randomUUID(), // client A2's Google Ads account
+  brandA: randomUUID(),
+  brandA2: randomUUID(),
+  brandB: randomUUID(),
+  googleA: randomUUID(), // brand A's Google Ads account
+  googleA2: randomUUID(), // brand A2's Google Ads account
   metaA: randomUUID(),
   googleB: randomUUID(),
   loginA: randomUUID(), // a Google login in A
@@ -43,10 +43,10 @@ async function failure(promise: Promise<unknown>) {
   );
 }
 
-const connection = (workspaceId: string, clientId: string, id: string, provider: string) => ({
+const connection = (workspaceId: string, brandId: string, id: string, provider: string) => ({
   workspaceId,
   id,
-  clientId,
+  brandId,
   provider,
   externalAccountId: id,
   name: provider,
@@ -80,17 +80,17 @@ describe.runIf(adminUrl)("logins and connection links", () => {
     conn = connect(db.appUrl, { max: 4 });
     raw = new pg.Client({ connectionString: db.appUrl });
     await raw.connect();
-    for (const [ws, slug, clientIds] of [
-      [A, "alpha", [ids.clientA, ids.clientA2]],
-      [B, "bravo", [ids.clientB]],
+    for (const [ws, slug, brandIds] of [
+      [A, "alpha", [ids.brandA, ids.brandA2]],
+      [B, "bravo", [ids.brandB]],
     ] as const) {
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        for (const id of clientIds) {
-          await tx.insert(clients).values({
+        for (const id of brandIds) {
+          await tx.insert(brands).values({
             workspaceId: ws,
             id,
-            name: "client",
+            name: "brand",
             reportingTimeZone: "UTC",
             reportingCurrency: "USD",
           });
@@ -101,9 +101,9 @@ describe.runIf(adminUrl)("logins and connection links", () => {
       await tx
         .insert(connections)
         .values([
-          connection(A, ids.clientA, ids.googleA, "google-ads"),
-          connection(A, ids.clientA2, ids.googleA2, "google-ads"),
-          connection(A, ids.clientA, ids.metaA, "meta-ads"),
+          connection(A, ids.brandA, ids.googleA, "google-ads"),
+          connection(A, ids.brandA2, ids.googleA2, "google-ads"),
+          connection(A, ids.brandA, ids.metaA, "meta-ads"),
         ]);
       await tx
         .insert(logins)
@@ -111,7 +111,7 @@ describe.runIf(adminUrl)("logins and connection links", () => {
       await tx
         .insert(loginCredentials)
         .values({ workspaceId: A, loginId: ids.loginA, sealed: SEALED });
-      // One login serving two clients' accounts, and an account reached by two logins.
+      // One login serving two brands' accounts, and an account reached by two logins.
       await tx
         .insert(connectionLogins)
         .values([
@@ -121,7 +121,7 @@ describe.runIf(adminUrl)("logins and connection links", () => {
         ]);
     });
     await conn.tenant.withWorkspace(B, async (tx) => {
-      await tx.insert(connections).values(connection(B, ids.clientB, ids.googleB, "google-ads"));
+      await tx.insert(connections).values(connection(B, ids.brandB, ids.googleB, "google-ads"));
       // The same Google user can be a login in another workspace too.
       await tx.insert(logins).values(login(B, ids.loginB, "google-user-1"));
       await tx

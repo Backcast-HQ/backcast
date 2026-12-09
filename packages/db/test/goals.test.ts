@@ -1,11 +1,11 @@
 // Engagements, efforts, links and targets (migration 0014, ADR 0011): tenant isolation, rows that
-// must share a client, links that keep their effort, and targets on exactly one owner.
+// must share a brand, links that keep their effort, and targets on exactly one owner.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   apiKeys,
-  clients,
+  brands,
   connect,
   connections,
   effortLinks,
@@ -22,9 +22,9 @@ import { adminUrl, migratedDatabase } from "./support.ts";
 
 const A = randomUUID();
 const B = randomUUID();
-const clientA = randomUUID();
-const clientA2 = randomUUID();
-const clientB = randomUUID();
+const brandA = randomUUID();
+const brandA2 = randomUUID();
+const brandB = randomUUID();
 const connA = randomUUID();
 const connA2 = randomUUID();
 const connB = randomUUID();
@@ -38,29 +38,29 @@ async function failure(promise: Promise<unknown>) {
   );
 }
 
-const client = (workspaceId: string, id: string) => ({
+const brand = (workspaceId: string, id: string) => ({
   workspaceId,
   id,
   name: "Store",
   reportingTimeZone: "America/New_York",
   reportingCurrency: "USD",
 });
-const connection = (workspaceId: string, clientId: string, id: string) => ({
+const connection = (workspaceId: string, brandId: string, id: string) => ({
   workspaceId,
   id,
-  clientId,
+  brandId,
   provider: "meta-ads",
   externalAccountId: `act_${id.slice(0, 8)}`,
   name: "Ads",
 });
 const effort = (
   workspaceId: string,
-  clientId: string,
+  brandId: string,
   over: Partial<typeof efforts.$inferInsert> = {},
 ) => ({
   workspaceId,
   id: randomUUID(),
-  clientId,
+  brandId,
   name: "Spring sale",
   channel: "paid_social" as const,
   origin: "discovered" as const,
@@ -77,28 +77,26 @@ describe.runIf(adminUrl)("goals tables", () => {
     c = connect(db.appUrl, { max: 2 });
     await c.tenant.withWorkspace(A, async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "a", slug: "goals-a" });
-      await tx.insert(clients).values([client(A, clientA), client(A, clientA2)]);
+      await tx.insert(brands).values([brand(A, brandA), brand(A, brandA2)]);
       await tx
         .insert(connections)
-        .values([connection(A, clientA, connA), connection(A, clientA2, connA2)]);
+        .values([connection(A, brandA, connA), connection(A, brandA2, connA2)]);
     });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "b", slug: "goals-b" });
-      await tx.insert(clients).values(client(B, clientB));
-      await tx.insert(connections).values(connection(B, clientB, connB));
-      const e = effort(B, clientB);
+      await tx.insert(brands).values(brand(B, brandB));
+      await tx.insert(connections).values(connection(B, brandB, connB));
+      const e = effort(B, brandB);
       await tx.insert(efforts).values(e);
       const engB = randomUUID();
-      await tx
-        .insert(engagements)
-        .values({ workspaceId: B, id: engB, clientId: clientB, name: "B" });
+      await tx.insert(engagements).values({ workspaceId: B, id: engB, brandId: brandB, name: "B" });
       const targetB = randomUUID();
       await tx.insert(targets).values({
         workspaceId: B,
         id: targetB,
-        clientId: clientB,
+        brandId: brandB,
         engagementId: engB,
-        reads: "client",
+        reads: "brand",
         metricKey: "revenue",
         rule: "reach",
         period: "month",
@@ -108,7 +106,7 @@ describe.runIf(adminUrl)("goals tables", () => {
         .values({ workspaceId: B, targetId: targetB, validFrom: "2026-01-01", value: "1" });
       await tx.insert(effortLinks).values({
         workspaceId: B,
-        clientId: clientB,
+        brandId: brandB,
         connectionId: connB,
         objectType: "ad_campaign",
         externalId: "b-campaign",
@@ -123,7 +121,7 @@ describe.runIf(adminUrl)("goals tables", () => {
   });
 
   it("starts an effort live and unassigned, with its name not yet edited", async () => {
-    const e = effort(A, clientA);
+    const e = effort(A, brandA);
     const [row] = await inA((tx) => tx.insert(efforts).values(e).returning());
     expect(row).toMatchObject({
       engagementId: null,
@@ -145,32 +143,32 @@ describe.runIf(adminUrl)("goals tables", () => {
     expect(seen).toMatchObject({ links: [], engagements: [], targets: [], versions: [] });
   });
 
-  it("only assigns an effort to an engagement of the same client", async () => {
-    const other = { workspaceId: A, id: randomUUID(), clientId: clientA2, name: "Holiday" };
+  it("only assigns an effort to an engagement of the same brand", async () => {
+    const other = { workspaceId: A, id: randomUUID(), brandId: brandA2, name: "Holiday" };
     await inA((tx) => tx.insert(engagements).values(other));
     const err = await failure(
-      inA((tx) => tx.insert(efforts).values(effort(A, clientA, { engagementId: other.id }))),
+      inA((tx) => tx.insert(efforts).values(effort(A, brandA, { engagementId: other.id }))),
     );
     expect(err?.code).toBe("23503");
   });
 
-  it("only links an effort to its own client's connection, and one effort per object", async () => {
-    const e = effort(A, clientA);
+  it("only links an effort to its own brand's connection, and one effort per object", async () => {
+    const e = effort(A, brandA);
     await inA((tx) => tx.insert(efforts).values(e));
     const link = {
       workspaceId: A,
-      clientId: clientA,
+      brandId: brandA,
       effortId: e.id,
       objectType: "ad_campaign" as const,
       externalId: "c-1",
     };
-    // Another client's connection: refused, so a merge can't pull in another client's campaign.
+    // Another brand's connection: refused, so a merge can't pull in another brand's campaign.
     expect(
       (await failure(inA((tx) => tx.insert(effortLinks).values({ ...link, connectionId: connA2 }))))
         ?.code,
     ).toBe("23503");
     await inA((tx) => tx.insert(effortLinks).values({ ...link, connectionId: connA }));
-    const second = effort(A, clientA);
+    const second = effort(A, brandA);
     await inA((tx) => tx.insert(efforts).values(second));
     const dup = await failure(
       inA((tx) =>
@@ -184,15 +182,15 @@ describe.runIf(adminUrl)("goals tables", () => {
   });
 
   it("puts a target on exactly one of an engagement or an effort, internal by default", async () => {
-    const eng = { workspaceId: A, id: randomUUID(), clientId: clientA, name: "Q1" };
-    const e = effort(A, clientA);
+    const eng = { workspaceId: A, id: randomUUID(), brandId: brandA, name: "Q1" };
+    const e = effort(A, brandA);
     await inA(async (tx) => {
       await tx.insert(engagements).values(eng);
       await tx.insert(efforts).values(e);
     });
     const base = {
       workspaceId: A,
-      clientId: clientA,
+      brandId: brandA,
       metricKey: "revenue",
       rule: "reach" as const,
       period: "month" as const,
@@ -204,7 +202,7 @@ describe.runIf(adminUrl)("goals tables", () => {
           id: randomUUID(),
           engagementId: eng.id,
           effortId: e.id,
-          reads: "client",
+          reads: "brand",
         }),
       ),
     );
@@ -245,7 +243,7 @@ describe.runIf(adminUrl)("goals tables", () => {
     expect(backwards?.code).toBe("23514");
   });
 
-  it("gives API keys client-only target visibility by default", async () => {
+  it("gives API keys brand-only target visibility by default", async () => {
     const [key] = await inA((tx) =>
       tx
         .insert(apiKeys)
@@ -257,25 +255,25 @@ describe.runIf(adminUrl)("goals tables", () => {
         })
         .returning(),
     );
-    expect(key?.targetVisibility).toBe("client");
+    expect(key?.targetVisibility).toBe("shared");
   });
 
   it("never lets one workspace write goals rows into another", async () => {
     // Each write starts only when awaited, so no refusal goes unhandled.
     const writes = [
-      () => inA((tx) => tx.insert(efforts).values(effort(B, clientB))),
+      () => inA((tx) => tx.insert(efforts).values(effort(B, brandB))),
       () =>
         inA((tx) =>
           tx
             .insert(engagements)
-            .values({ workspaceId: B, id: randomUUID(), clientId: clientB, name: "x" }),
+            .values({ workspaceId: B, id: randomUUID(), brandId: brandB, name: "x" }),
         ),
       () =>
         inA((tx) =>
           tx.insert(targets).values({
             workspaceId: B,
             id: randomUUID(),
-            clientId: clientB,
+            brandId: brandB,
             effortId: randomUUID(),
             metricKey: "spend",
             rule: "stay_below",
@@ -287,12 +285,12 @@ describe.runIf(adminUrl)("goals tables", () => {
   });
 
   it("keeps one value in force per day, one target per metric and period, one primary", async () => {
-    const e = effort(A, clientA);
+    const e = effort(A, brandA);
     await inA((tx) => tx.insert(efforts).values(e));
     const target = (over: Partial<typeof targets.$inferInsert> = {}) => ({
       workspaceId: A,
       id: randomUUID(),
-      clientId: clientA,
+      brandId: brandA,
       effortId: e.id,
       metricKey: "spend",
       rule: "stay_below" as const,

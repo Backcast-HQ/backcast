@@ -1,6 +1,6 @@
 // Starts signing in with a platform to add a login: checks the person may add connections to the
-// client, then sends them to the platform with a signed state and a nonce cookie.
-import { getClient } from "@backcast/db";
+// brand, then sends them to the platform with a signed state and a nonce cookie.
+import { getBrand } from "@backcast/db";
 import { NextResponse, type NextRequest } from "next/server";
 import { canManageConnections } from "../../../../../lib/connections.ts";
 import { shopDomain } from "../../../../../lib/connectors.ts";
@@ -34,19 +34,19 @@ export async function GET(
   const { provider } = await params;
   const query = request.nextUrl.searchParams;
   const slug = query.get("slug") ?? "";
-  const clientId = query.get("clientId") ?? "";
+  const brandId = query.get("brandId") ?? "";
   const app = oauthApp(provider);
-  if (!app || !slug || !UUID.test(clientId)) return notFound();
+  if (!app || !slug || !UUID.test(brandId)) return notFound();
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return NextResponse.redirect(new URL("/sign-in", request.url));
   const ctx = await requireWorkspace(slug);
   const allowed = await inWorkspace(
     ctx,
-    async (tx, role) => canManageConnections(role) && (await getClient(tx, clientId)) !== null,
+    async (tx, role) => canManageConnections(role) && (await getBrand(tx, brandId)) !== null,
   );
   if (!allowed) return notFound();
 
-  const back = new URL(`/w/${ctx.workspace.slug}/c/${clientId}/connections/new`, request.url);
+  const back = new URL(`/w/${ctx.workspace.slug}/b/${brandId}/connections/new`, request.url);
   back.searchParams.set("provider", provider);
   const shop = shopDomain(query.get("shop")?.trim() ?? "") || undefined;
   if (app.family === "shopify" && (!shop || !SHOP_DOMAIN.test(shop))) {
@@ -59,7 +59,7 @@ export async function GET(
     {
       provider,
       workspaceSlug: ctx.workspace.slug,
-      clientId,
+      brandId,
       userId: session.user.id,
       sessionId: session.session.id,
       nonce,

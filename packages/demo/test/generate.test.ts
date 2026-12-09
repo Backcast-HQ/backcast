@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("b6c955adeca11dc165ed0a89dd1d2cb224cd855388b57fd6ad337061c1b9139f");
+    expect(hash).toBe("2a02343db7c444db21a9166264b0034c8d0ef4f9d47aa618990f1e928b990590");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -148,8 +148,8 @@ describe("generateDemo", () => {
     }
   });
 
-  it("buckets each order and sale into its day in the client's time zone", () => {
-    const tz = data.client.reportingTimeZone;
+  it("buckets each order and sale into its day in the brand's time zone", () => {
+    const tz = data.brand.reportingTimeZone;
     for (const o of data.streams["shopify/orders"]) {
       expect(localDate(new Date(o.processedAt), tz)).toBe(o.date);
     }

@@ -4,7 +4,7 @@ import { describeTarget, newTargetForm, targetValue, targetValueField } from "..
 const ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de0aa";
 const form = (over: Record<string, string> = {}) => ({
   slug: "demo",
-  clientId: ID,
+  brandId: ID,
   engagementId: ID,
   metricKey: "revenue",
   rule: "reach",
@@ -57,14 +57,14 @@ describe("the new-target form", () => {
     expect(parsed.error?.issues[0]?.message).toBe("Pick a metric from the list.");
   });
 
-  it("shows a target to the client only with the box ticked", () => {
-    const unticked = newTargetForm.safeParse(form({ visibility: "client" }));
+  it("shares a target only with the box ticked", () => {
+    const unticked = newTargetForm.safeParse(form({ visibility: "shared" }));
     expect(unticked.error?.issues[0]?.message).toBe(
-      "Tick the box to confirm the client will see this target.",
+      "Tick the box to confirm this target will be shared.",
     );
-    expect(newTargetForm.safeParse(form({ visibility: "client", clientSees: "yes" })).success).toBe(
-      true,
-    );
+    expect(
+      newTargetForm.safeParse(form({ visibility: "shared", confirmShare: "yes" })).success,
+    ).toBe(true);
   });
 
   it("needs exactly one of an engagement and an effort", () => {

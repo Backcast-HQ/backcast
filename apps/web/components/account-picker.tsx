@@ -5,27 +5,27 @@ import { useActionState } from "react";
 import {
   connectAccountAction,
   type ConnectFormState,
-} from "../app/(app)/w/[slug]/c/[clientId]/connections/new/actions.ts";
+} from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
 
 export interface PickableAccount {
   id: string;
   /** As the platform names it: shown as text, never markup. */
   name: string;
   detail: string;
-  /** The client already has a connection to it: picking it adds this login to that one. */
+  /** The brand already has a connection to it: picking it adds this login to that one. */
   connected: boolean;
 }
 
 /** The accounts a login reaches, one to pick. A radio group that works without JavaScript. */
 export function AccountPicker({
   slug,
-  clientId,
+  brandId,
   provider,
   loginId,
   accounts,
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   provider: string;
   loginId: string;
   accounts: readonly PickableAccount[];
@@ -41,7 +41,7 @@ export function AccountPicker({
           {state.error}
         </Alert>
       ) : null}
-      {Object.entries({ slug, clientId, provider, loginId }).map(([name, value]) => (
+      {Object.entries({ slug, brandId, provider, loginId }).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       <fieldset className="flex flex-col gap-2">

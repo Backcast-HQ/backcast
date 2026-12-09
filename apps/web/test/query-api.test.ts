@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError, QueryResponse } from "@backcast/core";
 import {
   adCampaignDaily,
-  clients,
+  brands,
   connect,
   connections,
   createApiKey,
@@ -26,9 +26,9 @@ import { handleQuery, MAX_BODY_BYTES } from "../lib/query-api.ts";
 
 const A = randomUUID();
 const B = randomUUID();
-const client = randomUUID();
-const other = randomUUID(); // a second client in A
-const clientB = randomUUID();
+const brand = randomUUID();
+const other = randomUUID(); // a second brand in A
+const brandB = randomUUID();
 const now = () => new Date("2026-04-10T12:00:00Z");
 
 describe.runIf(adminUrl)("POST /v1/query", () => {
@@ -55,7 +55,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
   const pending: Promise<void>[] = [];
   const defer = (task: () => Promise<void>) => void pending.push(task());
   const query = (over: Record<string, unknown> = {}) => ({
-    client_id: client,
+    brand_id: brand,
     metrics: ["spend"],
     from: "2026-03-01",
     to: "2026-03-31",
@@ -82,11 +82,11 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
     await admin.end();
     await conn.tenant.withWorkspace(A, async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "a", slug: "a" });
-      for (const id of [client, other]) {
-        await tx.insert(clients).values({
+      for (const id of [brand, other]) {
+        await tx.insert(brands).values({
           workspaceId: A,
           id,
-          name: "client",
+          name: "brand",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
@@ -94,7 +94,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
       await tx.insert(connections).values({
         workspaceId: A,
         id: connection,
-        clientId: client,
+        brandId: brand,
         provider: "google-ads",
         externalAccountId: "1",
         name: "Google",
@@ -111,13 +111,13 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
         spend: "100.50",
         runId: randomUUID(),
       });
-      keys.all = (await createApiKey(tx, A, { name: "all", clientId: null })).token;
-      keys.scoped = (await createApiKey(tx, A, { name: "one", clientId: client })).token;
+      keys.all = (await createApiKey(tx, A, { name: "all", brandId: null })).token;
+      keys.scoped = (await createApiKey(tx, A, { name: "one", brandId: brand })).token;
       keys.team = (
-        await createApiKey(tx, A, { name: "team", clientId: null, targetVisibility: "internal" })
+        await createApiKey(tx, A, { name: "team", brandId: null, targetVisibility: "internal" })
       ).token;
-      // A row that says internal on a client-scoped key, as an old or hand-edited row might.
-      const portal = await createApiKey(tx, A, { name: "portal", clientId: client });
+      // A row that says internal on a brand-scoped key, as an old or hand-edited row might.
+      const portal = await createApiKey(tx, A, { name: "portal", brandId: brand });
       keys.scopedInternal = portal.token;
       const owner = new pg.Client({ connectionString: db.url });
       await owner.connect();
@@ -130,21 +130,21 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
       await tx.insert(engagements).values({
         workspaceId: A,
         id: spring,
-        clientId: client,
+        brandId: brand,
         name: "Spring",
         startsOn: "2026-03-01",
       });
       for (const [metricKey, visibility] of [
-        ["spend", "client"],
+        ["spend", "shared"],
         ["ctr", "internal"],
       ] as const) {
         const id = randomUUID();
         await tx.insert(targets).values({
           workspaceId: A,
           id,
-          clientId: client,
+          brandId: brand,
           engagementId: spring,
-          reads: "client",
+          reads: "brand",
           metricKey,
           rule: "reach",
           period: "month",
@@ -154,20 +154,20 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
           .insert(targetVersions)
           .values({ workspaceId: A, targetId: id, validFrom: "2026-03-01", value: "1" });
       }
-      const revoked = await createApiKey(tx, A, { name: "old", clientId: null });
+      const revoked = await createApiKey(tx, A, { name: "old", brandId: null });
       keys.revoked = revoked.token;
       await revokeApiKey(tx, A, revoked.keyId);
     });
     await conn.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "b", slug: "b" });
-      await tx.insert(clients).values({
+      await tx.insert(brands).values({
         workspaceId: B,
-        id: clientB,
-        name: "client",
+        id: brandB,
+        name: "brand",
         reportingTimeZone: "UTC",
         reportingCurrency: "USD",
       });
-      keys.b = (await createApiKey(tx, B, { name: "b", clientId: null })).token;
+      keys.b = (await createApiKey(tx, B, { name: "b", brandId: null })).token;
     });
   }, 120_000);
 
@@ -195,13 +195,13 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
       expect(res.status).toBe(200);
       return QueryResponse.parse(await res.json()).targets?.map((t) => [t.metric, t.visibility]);
     };
-    // Keys are client-facing by default: an internal target never reaches one.
-    expect(await ask(keys.all)).toEqual([["spend", "client"]]);
-    // A key for one client never gets internal targets, whatever its row says.
-    expect(await ask(keys.scopedInternal)).toEqual([["spend", "client"]]);
+    // Keys see shared targets only by default: an internal target never reaches one.
+    expect(await ask(keys.all)).toEqual([["spend", "shared"]]);
+    // A key for one brand never gets internal targets, whatever its row says.
+    expect(await ask(keys.scopedInternal)).toEqual([["spend", "shared"]]);
     expect(await ask(keys.team)).toEqual([
       ["ctr", "internal"],
-      ["spend", "client"],
+      ["spend", "shared"],
     ]);
   });
 
@@ -214,21 +214,21 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
     }
   });
 
-  it("keeps a client-scoped key to its client, whatever the id's case", async () => {
+  it("keeps a brand-scoped key to its brand, whatever the id's case", async () => {
     expect((await call(query(), { key: keys.scoped })).status).toBe(200);
-    const upper = await call(query({ client_id: client.toUpperCase() }), { key: keys.scoped });
+    const upper = await call(query({ brand_id: brand.toUpperCase() }), { key: keys.scoped });
     expect(upper.status).toBe(200);
-    const res = await call(query({ client_id: other }), { key: keys.scoped });
+    const res = await call(query({ brand_id: other }), { key: keys.scoped });
     expect(res.status).toBe(403);
     expect((await errorOf(res)).code).toBe("forbidden");
   });
 
-  it("never answers for another workspace's client", async () => {
+  it("never answers for another workspace's brand", async () => {
     const res = await call(query(), { key: keys.b });
     expect(res.status).toBe(404);
     expect((await errorOf(res)).code).toBe("not_found");
-    // Nor does A's key see B's client.
-    expect((await call(query({ client_id: clientB }))).status).toBe(404);
+    // Nor does A's key see B's brand.
+    expect((await call(query({ brand_id: brandB }))).status).toBe(404);
   });
 
   it("says which fields fail the schema", async () => {
@@ -259,7 +259,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
   it("answers a body that breaks mid-read with an ApiError", async () => {
     const broken = new ReadableStream<Uint8Array>({
       pull(controller) {
-        controller.error(new Error("client went away"));
+        controller.error(new Error("brand went away"));
       },
     });
     const res = await handleQuery(
@@ -278,7 +278,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
     const before = new Set((await logs()).map((l) => l.id));
     await call(query({ metrics: ["spend", "clicks"], compare: "previous_period" }));
     await call(query({ metrics: ["nonsense!"] }));
-    await call(query({ client_id: other }), { key: keys.scoped });
+    await call(query({ brand_id: other }), { key: keys.scoped });
     // Matched by outcome, not order: rows made in the same millisecond have no order.
     const added = (await logs()).filter((l) => !before.has(l.id));
     const by = (status: number) => added.find((l) => l.status === status);
@@ -288,7 +288,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
       [403, "forbidden"],
     ]);
     expect(by(200)).toMatchObject({
-      clientId: client,
+      brandId: brand,
       metrics: ["spend", "clicks"],
       options: ["compare"],
       granularity: "total",
@@ -297,7 +297,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
     });
     expect(by(200)?.durationMs).toBeGreaterThanOrEqual(0);
     // A body that failed the schema logs no field names from it.
-    expect(by(400)).toMatchObject({ metrics: [], clientId: null });
+    expect(by(400)).toMatchObject({ metrics: [], brandId: null });
     // Nothing logged carries a value from the answer.
     expect(JSON.stringify(added)).not.toContain("100.5");
   });

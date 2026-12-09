@@ -1,10 +1,10 @@
 /**
- * Reads catalog metrics for one client from `wh` (ADR 0009): picks the client's connections that
- * are in reports, sums each bound input per day, converts amounts to the client's currency on
+ * Reads catalog metrics for one brand from `wh` (ADR 0009): picks the brand's connections that
+ * are in reports, sums each bound input per day, converts amounts to the brand's currency on
  * each day's rate, then aggregates per period with the catalog's rules (rates as ratios of sums).
  * Runs inside withWorkspace, so RLS keeps it to one workspace.
  */
-import { clients, connections, fxRates, syncState, type ScopedTx } from "@backcast/db";
+import { brands, connections, fxRates, syncState, type ScopedTx } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import { MAX_QUERY_DAYS } from "@backcast/core";
 import Decimal from "decimal.js";
@@ -30,7 +30,7 @@ export type Granularity = (typeof GRANULARITIES)[number];
 export { MAX_QUERY_DAYS };
 
 export interface MetricQuery {
-  clientId: string;
+  brandId: string;
   metrics: readonly string[];
   /** Inclusive reporting days, YYYY-MM-DD. */
   from: string;
@@ -71,7 +71,7 @@ export interface MetricResult {
    */
   rows: PeriodRow[];
   /**
-   * The last day reported: the earliest of `to`, yesterday in the client's zone, and the oldest day
+   * The last day reported: the earliest of `to`, yesterday in the brand's zone, and the oldest day
    * the streams feeding the answer have synced through (each one that holds it back is a
    * `sync_behind` warning), so a day still filling in is never reported. Earlier than `from` when
    * nothing in range has finished.
@@ -82,7 +82,7 @@ export interface MetricResult {
   warnings: QueryWarning[];
 }
 
-/** A query that can't be answered as asked: `not_found` when its client isn't there. */
+/** A query that can't be answered as asked: `not_found` when its brand isn't there. */
 export class QueryError extends Error {
   override name = "QueryError";
   constructor(
@@ -99,16 +99,16 @@ type DayValue = Decimal | "no_fx";
 export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<MetricResult> {
   const scope = query.revenueScope ?? "whole_store";
   checkQuery(query);
-  const [client] = await tx
-    .select({ tz: clients.reportingTimeZone, currency: clients.reportingCurrency })
-    .from(clients)
-    .where(eq(clients.id, query.clientId));
-  if (!client) throw new QueryError(`client ${query.clientId} not found`, "not_found");
+  const [brand] = await tx
+    .select({ tz: brands.reportingTimeZone, currency: brands.reportingCurrency })
+    .from(brands)
+    .where(eq(brands.id, query.brandId));
+  if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
   const ids = (
     await tx
       .select({ id: connections.id })
       .from(connections)
-      .where(and(eq(connections.clientId, query.clientId), eq(connections.inReports, true)))
+      .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)))
   ).map((r) => r.id);
 
   const warnings: QueryWarning[] = [];
@@ -129,9 +129,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     bound.set(input, resolved.bindings);
   }
 
-  // Complete periods only: through yesterday in the client's zone, and no further than every
+  // Complete periods only: through yesterday in the brand's zone, and no further than every
   // stream feeding the answer has synced.
-  const yesterday = addDays(dayIn(client.tz, query.now ?? new Date()), -1);
+  const yesterday = addDays(dayIn(brand.tz, query.now ?? new Date()), -1);
   const tables = new Set([...bound.values()].flat().map((b) => b.table));
   let to = query.to < yesterday ? query.to : yesterday;
   for (const behind of await syncedThrough(tx, ids, tables)) {
@@ -141,24 +141,24 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   for (const w of warnings) {
     if (w.code === "sync_behind" && w.completeThrough < to) to = w.completeThrough;
   }
-  const empty = { currency: client.currency, timeZone: client.tz, completeThrough: to };
+  const empty = { currency: brand.currency, timeZone: brand.tz, completeThrough: to };
   if (to < query.from) return { ...empty, rows: [], warnings };
 
   const sums = new Map<string, Map<string, Map<string, Decimal>>>(); // input -> day -> currency
-  const zones = new Map<string, Set<string>>(); // connection -> source zones not the client's
+  const zones = new Map<string, Set<string>>(); // connection -> source zones not the brand's
   for (const [input, bindings] of bound) {
     const days = new Map<string, Map<string, Decimal>>();
     sums.set(input, days);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
       for (const row of await readBinding(tx, binding, ids, query.from, to)) {
-        if (row.source_tz !== null && row.source_tz !== client.tz) {
+        if (row.source_tz !== null && row.source_tz !== brand.tz) {
           const seen = zones.get(row.connection_id) ?? new Set<string>();
           zones.set(row.connection_id, seen.add(row.source_tz));
         }
         const byCurrency = days.get(row.day) ?? new Map<string, Decimal>();
         days.set(row.day, byCurrency);
-        const currency = row.currency ?? client.currency; // counts need no conversion
+        const currency = row.currency ?? brand.currency; // counts need no conversion
         byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value));
       }
     }
@@ -169,7 +169,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     }
   }
 
-  const rates = await fxTable(tx, sums, client.currency, query.from, to);
+  const rates = await fxTable(tx, sums, brand.currency, query.from, to);
   const missing = new Map<string, string>(); // currency -> first day without a rate
   const daily = new Map<string, Map<string, DayValue>>();
   for (const [input, days] of sums) {
@@ -210,7 +210,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
 }
 
 /**
- * How far each stream landing these tables has synced, across the client's enabled connections
+ * How far each stream landing these tables has synced, across the brand's enabled connections
  * (sync_state.complete_through). A stream that has never finished a clean run has landed nothing,
  * so it holds nothing back.
  */
@@ -308,7 +308,7 @@ function checkQuery(query: MetricQuery): void {
   if (basis !== undefined && scope === "attributed") {
     throw new QueryError("revenue basis applies to whole-store revenue only");
   }
-  if (!UUID.test(query.clientId)) throw new QueryError(`${query.clientId} is not a client id`);
+  if (!UUID.test(query.brandId)) throw new QueryError(`${query.brandId} is not a brand id`);
   for (const p of query.periods ?? []) {
     if (!isDay(p.from) || !isDay(p.to) || p.from > p.to || p.from < query.from || p.to > query.to) {
       throw new QueryError(`period ${p.from}..${p.to} is not inside ${query.from}..${query.to}`);
@@ -349,7 +349,7 @@ async function readBinding(
   return result.rows;
 }
 
-/** Rates on each day into the client's currency: direct, inverse, or across a shared base. */
+/** Rates on each day into the brand's currency: direct, inverse, or across a shared base. */
 async function fxTable(
   tx: ScopedTx,
   sums: Map<string, Map<string, Map<string, Decimal>>>,

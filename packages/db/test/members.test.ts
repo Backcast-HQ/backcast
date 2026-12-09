@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   addMember,
-  clients,
+  brands,
   connect,
-  getClient,
-  listClients,
+  getBrand,
+  listBrands,
   memberships,
   NotAMemberError,
   users,
@@ -24,12 +24,12 @@ const B = randomUUID();
 const owner = randomUUID(); // member of A only
 const other = randomUUID(); // member of B only
 const stranger = randomUUID(); // member of nothing
-const clientA1 = randomUUID();
-const clientA2 = randomUUID();
+const brandA1 = randomUUID();
+const brandA2 = randomUUID();
 const archivedA = randomUUID();
-const clientB = randomUUID();
+const brandB = randomUUID();
 
-const client = (workspaceId: string, id: string, name: string, archived = false) => ({
+const brand = (workspaceId: string, id: string, name: string, archived = false) => ({
   workspaceId,
   id,
   name,
@@ -55,17 +55,17 @@ describe.runIf(adminUrl)("members", () => {
     await conn.tenant.withWorkspace(A, async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "Alpha", slug: "alpha" });
       await tx
-        .insert(clients)
+        .insert(brands)
         .values([
-          client(A, clientA1, "Zephyr"),
-          client(A, clientA2, "Aster"),
-          client(A, archivedA, "Old", true),
+          brand(A, brandA1, "Zephyr"),
+          brand(A, brandA2, "Aster"),
+          brand(A, archivedA, "Old", true),
         ]);
       await tx.insert(memberships).values({ workspaceId: A, userId: owner, role: "owner" });
     });
     await conn.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "Bravo", slug: "bravo" });
-      await tx.insert(clients).values(client(B, clientB, "Bravo store"));
+      await tx.insert(brands).values(brand(B, brandB, "Bravo store"));
       await tx.insert(memberships).values({ workspaceId: B, userId: other, role: "member" });
     });
   });
@@ -114,24 +114,24 @@ describe.runIf(adminUrl)("members", () => {
     expect(seen).toEqual([{ workspaceId: B }]);
   });
 
-  it("lists a workspace's live clients by name, and none of another's", async () => {
-    const seen = await withMember(conn.tenant, owner, A, (tx) => listClients(tx));
+  it("lists a workspace's live brands by name, and none of another's", async () => {
+    const seen = await withMember(conn.tenant, owner, A, (tx) => listBrands(tx));
     expect(seen.map((c) => c.name)).toEqual(["Aster", "Zephyr"]);
-    const theirs = await withMember(conn.tenant, other, B, (tx) => listClients(tx));
-    expect(theirs.map((c) => c.id)).toEqual([clientB]);
+    const theirs = await withMember(conn.tenant, other, B, (tx) => listBrands(tx));
+    expect(theirs.map((c) => c.id)).toEqual([brandB]);
   });
 
-  it("finds a client only in its own workspace", async () => {
-    const found = await withMember(conn.tenant, owner, A, (tx) => getClient(tx, clientA1));
+  it("finds a brand only in its own workspace", async () => {
+    const found = await withMember(conn.tenant, owner, A, (tx) => getBrand(tx, brandA1));
     expect(found).toEqual({
-      id: clientA1,
+      id: brandA1,
       name: "Zephyr",
       reportingCurrency: "USD",
       reportingTimeZone: "America/New_York",
     });
-    // B's client id, asked for inside A: RLS hides it.
-    expect(await withMember(conn.tenant, owner, A, (tx) => getClient(tx, clientB))).toBeNull();
-    expect(await withMember(conn.tenant, owner, A, (tx) => getClient(tx, archivedA))).toBeNull();
+    // B's brand id, asked for inside A: RLS hides it.
+    expect(await withMember(conn.tenant, owner, A, (tx) => getBrand(tx, brandB))).toBeNull();
+    expect(await withMember(conn.tenant, owner, A, (tx) => getBrand(tx, archivedA))).toBeNull();
   });
 
   it("tells whether a workspace exists", async () => {

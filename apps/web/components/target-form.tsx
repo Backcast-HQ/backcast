@@ -2,7 +2,7 @@
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
 import { useActionState } from "react";
-import { addTarget } from "../app/(app)/w/[slug]/c/[clientId]/targets/actions.ts";
+import { addTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
 
 /** A choice in a list: the catalog and the database stay on the server, so the page passes these. */
@@ -15,20 +15,20 @@ const SELECT =
   "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 /**
- * A new target on an engagement or an effort. Internal unless the box saying the client will see
+ * A new target on an engagement or an effort. Internal unless the box saying it will be shared
  * it is ticked too. A refused send keeps what was picked and typed.
  */
 export function TargetForm({
   slug,
-  clientId,
+  brandId,
   owner,
   today,
   choices,
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   owner: { engagementId: string } | { effortId: string };
-  /** The client's today, the default start. */
+  /** The brand's today, the default start. */
   today: string;
   choices: { metrics: Option[]; rules: Option[]; periods: Option[] };
 }) {
@@ -39,7 +39,7 @@ export function TargetForm({
   return (
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="brandId" value={brandId} />
       {"engagementId" in owner ? (
         <input type="hidden" name="engagementId" value={owner.engagementId} />
       ) : (
@@ -87,7 +87,7 @@ export function TargetForm({
         <Field
           id={id("value")}
           label="Value"
-          help="In the metric's units: money in the client's currency, 2.5 for 2.5%."
+          help="In the metric's units: money in the brand's currency, 2.5 for 2.5%."
         >
           <Input
             id={id("value")}
@@ -111,8 +111,8 @@ export function TargetForm({
       {forEngagement ? (
         <fieldset className="flex flex-col gap-1.5">
           <legend className="text-[13px] font-medium">Counts</legend>
-          <Choice name="reads" value="client" checked={(v.reads ?? "client") === "client"}>
-            The whole client
+          <Choice name="reads" value="brand" checked={(v.reads ?? "brand") === "brand"}>
+            The whole brand
           </Choice>
           <Choice name="reads" value="efforts" checked={v.reads === "efforts"}>
             Only this engagement&apos;s efforts
@@ -128,11 +128,11 @@ export function TargetForm({
         >
           Internal: your team only
         </Choice>
-        <Choice name="visibility" value="client" checked={v.visibility === "client"}>
-          The client too
+        <Choice name="visibility" value="shared" checked={v.visibility === "shared"}>
+          Shared: anyone you report to
         </Choice>
-        <Choice type="checkbox" name="clientSees" value="yes" checked={v.clientSees === "yes"}>
-          If the client sees it: I understand it will show in the client&apos;s reports.
+        <Choice type="checkbox" name="confirmShare" value="yes" checked={v.confirmShare === "yes"}>
+          If it&apos;s shared: I understand it will show in reports for anyone you report to.
         </Choice>
       </fieldset>
       <Choice type="checkbox" name="isPrimary" value="yes" checked={v.isPrimary === "yes"}>

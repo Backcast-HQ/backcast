@@ -27,7 +27,7 @@ test("the phone menu closes on a link to the current page", async ({ page }, inf
   test.skip(info.project.name !== "phone", "the menu button is phone-only");
   await page.goto("/");
   const menu = await openMenu(page);
-  await menu.getByRole("link", { name: "Clients" }).click();
+  await menu.getByRole("link", { name: "Brands" }).click();
   await expect(menu).toBeHidden();
 });
 
@@ -38,7 +38,7 @@ test("the phone menu closes when the sidebar takes over", async ({ page }, info)
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden();
   // The page isn't left inert behind an invisible modal.
-  await page.getByRole("complementary").getByRole("link", { name: "Clients" }).click();
+  await page.getByRole("complementary").getByRole("link", { name: "Brands" }).click();
 });
 
 test("the theme toggle switches and remembers", async ({ page }, info) => {

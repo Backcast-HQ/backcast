@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
   connections,
   postgresError,
@@ -91,12 +91,12 @@ describe.runIf(adminUrl)("wh Shopify sales and orders", () => {
       [A, "alpha", connA],
       [B, "bravo", connB],
     ] as const) {
-      const client = randomUUID();
+      const brand = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: slug,
           reportingTimeZone: "America/New_York",
           reportingCurrency: "USD",
@@ -104,7 +104,7 @@ describe.runIf(adminUrl)("wh Shopify sales and orders", () => {
         await tx.insert(connections).values({
           workspaceId: ws,
           id: c,
-          clientId: client,
+          brandId: brand,
           provider: "shopify",
           externalAccountId: `${slug}.myshopify.com`,
           name: slug,
@@ -205,7 +205,7 @@ describe.runIf(adminUrl)("wh Shopify sales and orders", () => {
       await tx
         .insert(shopifySales)
         .values(sale(A, connA, "s5", "2026-02-01", { orderId: "o5", happenedAt, reportTz: "UTC" }));
-      // The client moves to Los Angeles: the order is deleted by id on every day, then reinserted.
+      // The brand moves to Los Angeles: the order is deleted by id on every day, then reinserted.
       await tx
         .delete(shopifySales)
         .where(and(eq(shopifySales.connectionId, connA), eq(shopifySales.orderId, "o5")));

@@ -1,5 +1,5 @@
 // Shopify streams into wh (ADR 0002). Both restate by order: a return or edit replaces every row of
-// the order, whatever day each falls on. Report dates are each instant's day in the client's
+// the order, whatever day each falls on. Report dates are each instant's day in the brand's
 // reporting zone. Field names follow the Admin GraphQL API (Sale, Order) in camelCase.
 import { dayIn, decimalString } from "@backcast/connectors-sdk";
 import { shopifyOrders, shopifySales } from "@backcast/db";
@@ -14,7 +14,7 @@ const instant = z.iso.datetime({ offset: true });
 
 /**
  * sales: every Sale on each order's sales agreements, keyed [saleId], restated by orderId. `date`
- * is the sale's day in the shop's zone; the mapping recomputes it in the client's.
+ * is the sale's day in the shop's zone; the mapping recomputes it in the brand's.
  */
 export const saleLine = z.object({
   date: z.iso.date(),

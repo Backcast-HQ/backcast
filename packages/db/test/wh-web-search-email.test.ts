@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  clients,
+  brands,
   connect,
   connections,
   emailCampaignDaily,
@@ -121,12 +121,12 @@ describe.runIf(adminUrl)("wh web, search and email facts", () => {
       [A, "alpha", connA],
       [B, "bravo", connB],
     ] as const) {
-      const client = randomUUID();
+      const brand = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: slug,
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
@@ -134,7 +134,7 @@ describe.runIf(adminUrl)("wh web, search and email facts", () => {
         await tx.insert(connections).values({
           workspaceId: ws,
           id: c,
-          clientId: client,
+          brandId: brand,
           provider: "ga4",
           externalAccountId: `${slug}-1`,
           name: slug,

@@ -86,7 +86,7 @@ const monthStart = (day: string, back: number) => {
 };
 
 /**
- * The complete days a range covers, given today in the client's zone: every range ends by
+ * The complete days a range covers, given today in the brand's zone: every range ends by
  * yesterday, the last day that has finished.
  */
 export function rangeDays(range: RangeKey, today: string): { from: string; to: string } {

@@ -1,6 +1,6 @@
 # The query API
 
-`POST /v1/query` answers catalog metrics for one client (ADR 0009). The request and response
+`POST /v1/query` answers catalog metrics for one brand (ADR 0009). The request and response
 schemas are `QueryRequest` and `QueryResponse` in `@backcast/core`. Once `/v1` is published, it
 only gets additive changes.
 
@@ -16,27 +16,27 @@ Send an API key as a bearer token:
 curl https://<your-host>/v1/query \
   -H "Authorization: Bearer bck_<key id>_<secret>" \
   -H "Content-Type: application/json" \
-  -d '{"client_id":"…","metrics":["spend","roas"],"from":"2026-11-01","to":"2026-11-30","granularity":"total","compare":"previous_period"}'
+  -d '{"brand_id":"…","metrics":["spend","roas"],"from":"2026-11-01","to":"2026-11-30","granularity":"total","compare":"previous_period"}'
 ```
 
 Owners and admins make and revoke keys in the app, under "API keys" in the workspace's menu
-(`/w/<slug>/settings/api-keys`). A key belongs to one workspace. It can be scoped to a single client, and then it can query only
-that client. The whole key is shown once, when it's made, and only a hash of its secret is
-stored. Revoking a key, or archiving the client it's scoped to, stops it at once. A
-workspace-wide key can still query an archived client, so its history stays reachable.
+(`/w/<slug>/settings/api-keys`). A key belongs to one workspace. It can be scoped to a single brand, and then it can query only
+that brand. The whole key is shown once, when it's made, and only a hash of its secret is
+stored. Revoking a key, or archiving the brand it's scoped to, stops it at once. A
+workspace-wide key can still query an archived brand, so its history stays reachable.
 
-Targets are internal (the team's own) or shared with the client (ADR 0011). A key is made for
-client-facing use by default, and its queries only ever return shared targets. A key made for
-internal use also returns internal targets: keep those keys away from anything a client sees.
-A key scoped to one client is always client-facing.
+Targets are internal (the team's own) or shared, for anyone the team reports to (ADR 0011,
+0012). A key returns shared targets only by default. A key made for internal use also returns
+internal targets: keep those keys away from anything people outside the team see. A key scoped to
+one brand only ever returns shared targets.
 
 ## The request
 
 | Field           | Required | Meaning                                                                                                                                                                                                                                                                           |
 | --------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `client_id`     | yes      | The client to report on                                                                                                                                                                                                                                                           |
+| `brand_id`      | yes      | The brand to report on                                                                                                                                                                                                                                                            |
 | `metrics`       | yes      | 1 to 50 catalog metric keys, each once                                                                                                                                                                                                                                            |
-| `from`, `to`    | yes      | Inclusive days in the client's reporting time zone, at most 1096 days, from 2000-01-01                                                                                                                                                                                            |
+| `from`, `to`    | yes      | Inclusive days in the brand's reporting time zone, at most 1096 days, from 2000-01-01                                                                                                                                                                                             |
 | `granularity`   | yes      | `day`, `week` (weeks start Monday), `month` or `total`                                                                                                                                                                                                                            |
 | `revenue_scope` | no       | `whole_store` (default) or `attributed`                                                                                                                                                                                                                                           |
 | `revenue_basis` | no       | `net` (default): net sales, after discounts with returns netted. `gross`: Shopify's gross sales, before discounts and returns. For whole-store revenue and every rate built on it. Rejected with `revenue_scope: attributed`, since an ad platform's value has no basis to choose |
@@ -50,7 +50,7 @@ A key scoped to one client is always client-facing.
 - **`compare_rows`:** present when `compare` is set. `compare_rows[i]` compares with `rows[i]`
   and covers as many days.
 - **`targets`:** present when `targets` is set. The targets for the asked metrics on the
-  client's active engagements and efforts (an effort in an archived engagement isn't active) that
+  brand's active engagements and efforts (an effort in an archived engagement isn't active) that
   run during the asked days, set on the same revenue scope and basis as the query or on none. Each carries its
   rule, period, visibility, whether it's primary, what it's set on, and `values`: every value in
   force during those days, with `from` and an inclusive `through` (null while it's still in
@@ -59,8 +59,8 @@ A key scoped to one client is always client-facing.
   `warnings` and `compare_warnings` for things like a metric that isn't bound yet, a missing
   exchange rate or a time-zone mismatch.
 - **`complete_through`** is the last day reported. It's never later than yesterday in the
-  client's zone, nor later than the oldest day that the syncs feeding the answer have made
-  complete. A connection that's out of reports or disabled doesn't hold the client back, and
+  brand's zone, nor later than the oldest day that the syncs feeding the answer have made
+  complete. A connection that's out of reports or disabled doesn't hold the brand back, and
   neither does one that has never finished a sync. Rows stop there, so a report never shows a
   day that's still filling in. Each stream that holds the answer back comes with a `sync_behind`
   warning naming the connection, the stream and how far it has synced.
@@ -72,16 +72,16 @@ Every error is `{ "error": { "code", "message", "issues"? } }`:
 | Status | `code`                   | When                                                                                   |
 | ------ | ------------------------ | -------------------------------------------------------------------------------------- |
 | 400    | `invalid_request`        | The body isn't JSON, fails the schema (`issues` says where) or names an unknown metric |
-| 401    | `unauthorized`           | No key, or the key is unknown or revoked, or its client is archived                    |
-| 403    | `forbidden`              | A client-scoped key named another client                                               |
-| 404    | `not_found`              | The client isn't in the key's workspace                                                |
+| 401    | `unauthorized`           | No key, or the key is unknown or revoked, or its brand is archived                     |
+| 403    | `forbidden`              | A brand-scoped key named another brand                                                 |
+| 404    | `not_found`              | The brand isn't in the key's workspace                                                 |
 | 413    | `payload_too_large`      | The body is over 16 KB                                                                 |
 | 415    | `unsupported_media_type` | The body isn't `application/json`                                                      |
 | 500    | `internal`               | Something unexpected; details go to the server's logs only                             |
 
 ## The query log
 
-Each query made with a valid key is logged in its workspace: the key, the client named, the
+Each query made with a valid key is logged in its workspace: the key, the brand named, the
 metric keys and the optional fields set, the granularity and number of days, the status and error
 code, the number of rows and how long it took. Never the values asked for or answered. Rows are
 deleted after 30 days by a daily worker job, which needs `DATABASE_SYSTEM_URL`.

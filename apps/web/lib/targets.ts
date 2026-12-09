@@ -93,7 +93,7 @@ export const targetValueField = z
 export const newTargetForm = z
   .object({
     slug: z.string().min(1),
-    clientId: z.uuid(),
+    brandId: z.uuid(),
     engagementId: z.uuid().optional(),
     effortId: z.uuid().optional(),
     metricKey: z.string().refine((k) => getMetric(k) !== undefined, "Pick a metric from the list."),
@@ -103,15 +103,15 @@ export const newTargetForm = z
     validFrom: z.iso.date("Enter the day the target starts."),
     visibility: z.enum(TARGET_VISIBILITIES),
     // A checkbox: present when ticked.
-    clientSees: z.literal("yes").optional(),
+    confirmShare: z.literal("yes").optional(),
     isPrimary: z.literal("yes").optional(),
     reads: z.enum(TARGET_READS).optional(),
   })
   .refine((f) => (f.engagementId === undefined) !== (f.effortId === undefined), {
     message: "That request wasn't understood. Reload the page.",
   })
-  .refine((f) => f.visibility === "internal" || f.clientSees === "yes", {
-    message: "Tick the box to confirm the client will see this target.",
+  .refine((f) => f.visibility === "internal" || f.confirmShare === "yes", {
+    message: "Tick the box to confirm this target will be shared.",
   });
 
 /** The first problem with a form, in words. */

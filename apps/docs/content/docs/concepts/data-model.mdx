@@ -1,13 +1,13 @@
 ---
 title: Data model
-description: How workspaces, clients, engagements, efforts and targets fit together.
+description: How workspaces, brands, engagements, efforts and targets fit together.
 ---
 
 Everything in Backcast belongs to a workspace, and the rest nests inside it:
 
 ```
 Workspace
-└── Client
+└── Brand
     ├── Engagement   ← targets
     │   └── Effort   ← targets
     └── Effort       ← targets (not yet assigned to an engagement)
@@ -16,36 +16,43 @@ Workspace
 | Level          | What it is                                                                                                        |
 | -------------- | ----------------------------------------------------------------------------------------------------------------- |
 | **Workspace**  | Your team or agency. It's the tenant: nothing is shared between workspaces.                                       |
-| **Client**     | A brand you report on. For an in-house team this may be your own company or its brands.                           |
-| **Engagement** | A piece of work for a client, with start and end dates. Carries targets, such as whole-store revenue.             |
+| **Brand**      | A business you report on: your own company, one of its brands, or an agency's client.                             |
+| **Engagement** | A piece of work for a brand, with start and end dates. Carries targets, such as whole-store revenue.              |
 | **Effort**     | Campaign-level work: a paid campaign, an email send or a flow, with a channel, dates and budget. Carries targets. |
 
 <Callout title="Being built">
-  Efforts are in the app ([Organise efforts](../how-to/efforts.mdx)). Engagements and targets are
-  designed (ADR 0011) and on their way.
+  Efforts, engagements and targets are in the app: see [Organise efforts](../how-to/efforts.mdx),
+  [Engagements](../how-to/engagements.mdx) and [Set targets](../how-to/targets.mdx). Merging efforts
+  isn't in the app yet.
 </Callout>
 
 ## Efforts from campaigns
 
 Backcast creates an effort for every paid campaign, email campaign and flow as it syncs, so a team
 doesn't have to set them up by hand. A new effort is live straight away and belongs to no
-engagement until someone assigns it. One effort can cover several campaigns, such as a promotion
-that runs on Meta, Google and email; that's how efforts merge. An effort is archived rather than
-deleted, so its campaigns don't come back as new efforts.
+engagement until someone assigns it.
+
+When one piece of work runs on several platforms, such as a promotion on Meta, Google and email,
+merge its efforts into one. The campaigns move to the effort you keep, and Backcast archives the
+emptied ones itself, so nobody archives anything by hand.
+
+To drop an effort you don't need, archive it. Deleting it would only bring it back: the next sync
+would find its campaign again and make a new effort for it.
 
 An effort's links to its campaigns are how Backcast finds the warehouse rows that count toward its
-targets. An effort only ever holds its own client's campaigns.
+targets. An effort only ever holds its own brand's campaigns.
 
 ## Targets
 
 A target is one metric from the catalog on one engagement or effort, with a rule (reach a value,
 stay above it or stay below it) and a period: a month, a quarter or the whole effort. An
-engagement's target reads the whole client over the engagement's dates, or only its efforts.
+engagement's target reads the whole brand over the engagement's dates, or only its efforts.
 
-Each target is **internal**, the default, or **client**. Internal targets are your team's own
-goals, such as stretch numbers or budget pacing. Client targets are the ones agreed with the
-client. Backcast decides which targets a reader gets from who is reading: a client's own access, and
-any report built for a client, only ever see client targets.
+Each target is **internal**, the default, or **shared**. Internal targets are your team's own
+goals, such as stretch numbers or budget pacing. Shared targets are the ones you report on to
+people outside the team: an agency's client, or an in-house team's leadership. Backcast decides
+which targets a reader gets from who is reading: access for people outside the team, and any
+report built for them, only ever see shared targets.
 
 ## Isolation
 

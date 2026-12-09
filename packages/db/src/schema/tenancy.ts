@@ -51,8 +51,8 @@ export const memberships = pgTable(
   ],
 );
 
-export const clients = pgTable(
-  "clients",
+export const brands = pgTable(
+  "brands",
   {
     workspaceId: uuid("workspace_id")
       .notNull()

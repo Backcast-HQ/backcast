@@ -12,7 +12,7 @@
 
 export type MetricUnit = "count" | "currency" | "percent" | "ratio";
 /**
- * Which way is good news, by default: `up`, `down`, or `neutral` when it depends on the client
+ * Which way is good news, by default: `up`, `down`, or `neutral` when it depends on the brand
  * (spend). It's only a default: views, reports and targets are to choose their own (ADR 0011),
  * so people can pick "up is good" or "down is good".
  */
@@ -94,7 +94,7 @@ export const METRICS: readonly MetricDefinition[] = [
   // Inputs: raw counts and amounts, as connectors land them.
   input("impressions", "Impressions"),
   input("clicks", "Clicks"),
-  // More spend is good news for one client and bad for another.
+  // More spend is good news for one brand and bad for another.
   input("spend", "Spend", { unit: "currency", direction: "neutral" }),
   input("leads", "Leads"),
   input("orders", "Orders"),

@@ -8,7 +8,7 @@ import { ThemeToggle } from "./theme-toggle.tsx";
 
 export interface AppShellProps {
   nav: readonly NavItem[];
-  /** Above the nav: the workspace or client switcher. */
+  /** Above the nav: the workspace or brand switcher. */
   context?: ReactNode;
   /** Below the nav, above the theme toggle: the account menu. */
   account?: ReactNode;

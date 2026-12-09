@@ -1,9 +1,9 @@
 // The group load: whole Shopify orders rebuilt from raw on every day they touch, with report dates
-// in the client's zone.
+// in the brand's zone.
 import { randomUUID } from "node:crypto";
 import { ContractViolationError, dayIn, PermanentError } from "@backcast/connectors-sdk";
 import {
-  clients,
+  brands,
   connect,
   connections,
   shopifySales,
@@ -130,12 +130,12 @@ describe.runIf(adminUrl)("group load", () => {
       [A, "alpha", connA],
       [B, "bravo", connB],
     ] as const) {
-      const client = randomUUID();
+      const brand = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: slug, slug });
-        await tx.insert(clients).values({
+        await tx.insert(brands).values({
           workspaceId: ws,
-          id: client,
+          id: brand,
           name: slug,
           reportingTimeZone: "America/New_York",
           reportingCurrency: "USD",
@@ -143,7 +143,7 @@ describe.runIf(adminUrl)("group load", () => {
         await tx.insert(connections).values({
           workspaceId: ws,
           id: c,
-          clientId: client,
+          brandId: brand,
           provider: "shopify",
           externalAccountId: `${slug}.myshopify.com`,
           name: slug,
@@ -161,7 +161,7 @@ describe.runIf(adminUrl)("group load", () => {
     await db?.drop();
   });
 
-  it("maps every line of the groups, dated in the client's zone", async () => {
+  it("maps every line of the groups, dated in the brand's zone", async () => {
     expect(await load(A, connA, ["o1", "o2"])).toBe(2);
     expect(await whRows(A, connA)).toEqual([
       ["o1", "s1", "2026-05-31", "100.000000"],
@@ -182,7 +182,7 @@ describe.runIf(adminUrl)("group load", () => {
     ]);
   });
 
-  it("moves every line to its new day when the client changes zone, without doubling", async () => {
+  it("moves every line to its new day when the brand changes zone, without doubling", async () => {
     expect(await load(A, connA, ["o1", "o2", "o1"], { reportTz: "Asia/Tokyo" })).toBe(3);
     expect(await whRows(A, connA)).toEqual([
       ["o1", "s1", "2026-06-01", "100.000000"],

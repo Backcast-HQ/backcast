@@ -2,7 +2,7 @@
 
 import { Alert, Button } from "@backcast/ui";
 import { useActionState, useEffect, useRef } from "react";
-import { changeEfforts } from "../app/(app)/w/[slug]/c/[clientId]/efforts/actions.ts";
+import { changeEfforts } from "../app/(app)/w/[slug]/b/[brandId]/efforts/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
 
 /** The id of the bulk form; each row's tick box joins it through its `form` attribute. */
@@ -14,13 +14,13 @@ export const BULK_FORM = "effort-bulk";
  */
 export function EffortBulkBar({
   slug,
-  clientId,
+  brandId,
   archived,
   engagements,
   assignTo = "",
 }: {
   slug: string;
-  clientId: string;
+  brandId: string;
   /** The list shows archived efforts, so the button restores instead of archiving. */
   archived: boolean;
   engagements: readonly { id: string; name: string }[];
@@ -55,7 +55,7 @@ export function EffortBulkBar({
       className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 sm:p-4"
     >
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="brandId" value={brandId} />
       <div className="flex flex-wrap items-end gap-2.5">
         <div className="flex min-w-0 flex-1 flex-col gap-1 sm:max-w-64">
           <label htmlFor="bulk-engagement" className="text-xs text-text-2">
@@ -103,7 +103,7 @@ export function EffortBulkBar({
       </div>
       {engagements.length === 0 ? (
         <p className="text-xs text-muted">
-          This client has no active engagements. Add or restore one to group these efforts.
+          This brand has no active engagements. Add or restore one to group these efforts.
         </p>
       ) : null}
       {state.error ? (
