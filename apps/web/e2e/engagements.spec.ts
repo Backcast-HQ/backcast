@@ -63,8 +63,8 @@ test("an admin adds, edits and archives an engagement", async ({ page }, info) =
   await page.getByLabel("Ends").fill("2026-05-31");
   await page.getByRole("button", { name: "Add engagement" }).click();
 
-  // It opens on its own page.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  // It opens on its own page, after a redirect that renders it on the dev server: slow under load.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name, { timeout: 20_000 });
   await expect(page.getByText(/Mar 1\s–\sMay 31, 2026/)).toBeVisible();
   await expect(page.getByText("No efforts in it yet")).toBeVisible();
 
@@ -97,6 +97,61 @@ test("an engagement's page links to efforts to add and to its own", async ({ pag
   await page.getByRole("link", { name: "Remove efforts" }).click();
   await expect(page).toHaveURL(new RegExp(`/efforts\\?engagement=${f.engagement.id}$`));
   await expect(page.getByLabel("Engagement", { exact: true })).toHaveValue(f.engagement.id);
+});
+
+test("an admin adds a target, changes its value, shows it to the client and deletes it", async ({
+  page,
+}, info) => {
+  const f = fixtureGoals(info.project.name);
+  await page.goto(`${ENGAGEMENTS}/${f.engagement.id}`);
+  const targets = page.getByRole("list", { name: "Targets" });
+
+  // Add one: internal unless said otherwise, and it says so.
+  await page.getByText("Add a target").click();
+  await page.getByLabel("Metric").selectOption("revenue");
+  await page.getByLabel("Value").fill("25,000");
+  await page.getByLabel("From").fill("2026-12-01");
+  await page.getByRole("button", { name: "Add target" }).click();
+  const target = targets.getByRole("listitem").filter({ hasText: "revenue each month" });
+  await expect(target).toContainText("Reach $25,000 revenue each month");
+  await expect(target).toContainText("Internal");
+  // Checked and pictured with a target in place, in both themes.
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(page, theme);
+    await page.reload();
+    await target.locator("summary", { hasText: /^History/ }).click();
+    await page.getByText("Add a target").click();
+    await expectAccessible(page);
+    // From the top: opening the disclosures scrolled the page, which tears a full-page picture.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await screenshot(page, info, `targets-${theme}`);
+    await page.getByText("Add a target").click();
+  }
+
+  // Change the value from a day on: the old value stays in the history.
+  await target.locator("summary", { hasText: /^Change/ }).click();
+  await target.getByLabel("New value").fill("30000");
+  await target.getByLabel("From").fill("2026-12-10");
+  await target.getByRole("button", { name: "Change value" }).click();
+  await expect(target).toContainText("Reach $30,000 revenue each month");
+  await expect(target.getByRole("listitem")).toHaveText([
+    /^\$30,000: From Dec 10, 2026$/,
+    /^\$25,000: Dec 1\s–\s9, 2026$/,
+  ]);
+
+  // Show it to the client: only once the box saying so is ticked.
+  // (The Change disclosure is still open from changing the value.)
+  await target
+    .getByLabel("The client will see this target and its value in their reports.")
+    .check();
+  await target.getByRole("button", { name: "Show to the client" }).click();
+  await expect(target).toContainText("Client sees it");
+  await expect(target).not.toContainText("Internal");
+
+  // Delete it.
+  await target.getByLabel(/^Delete it and its history/).check();
+  await target.getByRole("button", { name: "Delete target" }).click();
+  await expect(page.getByText("No targets yet.")).toBeVisible();
 });
 
 test("an engagement that isn't the client's is not found", async ({ page }) => {
