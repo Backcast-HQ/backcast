@@ -101,3 +101,39 @@ export async function screenshot(
   const width = project === "setup" ? "desktop" : project;
   await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage });
 }
+
+export const APPS_PAGE = "/w/demo/settings/apps";
+
+/**
+ * Adds a platform app through the Apps page, as an owner or admin, and returns its card. `noun` is
+ * what the page calls it: "Shopify app", "Meta app" or "developer token".
+ */
+export async function addPlatformApp(
+  page: Page,
+  noun: "Shopify app" | "Meta app" | "developer token",
+  app: { label: string; clientId?: string; secret: string },
+): Promise<Locator> {
+  if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
+  const form = page.getByRole("form", { name: `Add a ${noun}` });
+  // The form sits in a <details>: open it unless it's open already (a second click would close it).
+  if (!(await form.isVisible())) await page.getByText(`Add a ${noun}`, { exact: true }).click();
+  await form.getByLabel("Name").fill(app.label);
+  if (app.clientId !== undefined) {
+    await form.getByLabel(noun === "Meta app" ? "App ID" : "Client ID").fill(app.clientId);
+  }
+  await form
+    .getByLabel(
+      noun === "Meta app"
+        ? "App secret"
+        : noun === "Shopify app"
+          ? "Client secret"
+          : "Developer token",
+      { exact: true },
+    )
+    .fill(app.secret);
+  await form.getByRole("button", { name: `Add ${noun}` }).click();
+  await expect(form.getByRole("status")).toHaveText(`Added “${app.label}”.`);
+  return page
+    .locator("li")
+    .filter({ has: page.getByRole("heading", { name: app.label, exact: true }) });
+}

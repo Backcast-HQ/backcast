@@ -5,13 +5,15 @@ import {
   claimedNonce,
   exchangeCode,
   newNonce,
+  googleClient,
   nonceLedger,
-  oauthApp,
+  OAUTH_PROVIDERS,
   shopifyCallbackValid,
   signState,
   TokenExchangeError,
   verifyState,
   type OAuthState,
+  type SignInApp,
 } from "../lib/oauth.ts";
 
 // Obviously fake values: no platform is called.
@@ -35,30 +37,38 @@ const state = (over: Partial<OAuthState> = {}): OAuthState => ({
   expires: NOW.getTime() / 1000 + 600,
   ...over,
 });
-const appFor = (provider: string, env: Record<string, string> = ENV) => {
-  const found = oauthApp(provider, env);
-  if (!found) throw new Error(`${provider} has no app`);
-  return found;
+// An app as lib/sign-in-apps.ts gives it: Google's from ENV, Meta's and Shopify's as if the
+// workspace had added them.
+const appFor = (provider: string, developerToken?: string): SignInApp => {
+  const spec = OAUTH_PROVIDERS[provider];
+  if (!spec) throw new Error(`${provider} has no sign-in`);
+  const creds = {
+    google: [ENV.BACKCAST_GOOGLE_CLIENT_ID, ENV.BACKCAST_GOOGLE_CLIENT_SECRET],
+    meta: [ENV.BACKCAST_META_APP_ID, ENV.BACKCAST_META_APP_SECRET],
+    shopify: [ENV.BACKCAST_SHOPIFY_CLIENT_ID, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET],
+  }[spec.family] as [string, string];
+  return {
+    clientId: creds[0],
+    clientSecret: creds[1],
+    ...spec,
+    appId: null,
+    ...(developerToken ? { developerToken } : {}),
+  };
 };
 const expect_ = { nonce: "n".repeat(32), userId: "user-1", sessionId: "session-1", now: NOW };
 
 describe("oauth apps", () => {
-  it("are offered only when the operator set both halves", () => {
-    expect(oauthApp("ga4", ENV)).toMatchObject({
-      family: "google",
+  it("take Google's client from the environment, only when both halves are set", () => {
+    expect(googleClient(ENV)).toEqual({
       clientId: ENV.BACKCAST_GOOGLE_CLIENT_ID,
+      clientSecret: ENV.BACKCAST_GOOGLE_CLIENT_SECRET,
     });
-    expect(oauthApp("ga4", { ...ENV, BACKCAST_GOOGLE_CLIENT_SECRET: "" })).toBeNull();
-    expect(oauthApp("klaviyo", ENV)).toBeNull();
-    // Google Ads needs a developer token to make any request.
-    expect(oauthApp("google-ads", ENV)).toBeNull();
-    expect(
-      oauthApp("google-ads", { ...ENV, BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN: "dev" }),
-    ).not.toBeNull();
+    expect(googleClient({ ...ENV, BACKCAST_GOOGLE_CLIENT_SECRET: " " })).toBeNull();
+    expect(googleClient({})).toBeNull();
   });
 
   it("ask for read-only scopes, and a refresh token from Google every time", () => {
-    const google = authorizeUrl("gsc", appFor("gsc", ENV), "https://t.example/cb", "st");
+    const google = authorizeUrl("gsc", appFor("gsc"), "https://t.example/cb", "st");
     expect(google.origin).toBe("https://accounts.google.com");
     expect(google.searchParams.get("scope")).toBe(
       "openid https://www.googleapis.com/auth/webmasters.readonly",
@@ -67,11 +77,11 @@ describe("oauth apps", () => {
     expect(google.searchParams.get("prompt")).toBe("consent");
     expect(google.searchParams.get("state")).toBe("st");
     expect(google.searchParams.has("client_secret")).toBe(false);
-    const meta = authorizeUrl("meta-ads", appFor("meta-ads", ENV), "https://t.example/cb", "st");
+    const meta = authorizeUrl("meta-ads", appFor("meta-ads"), "https://t.example/cb", "st");
     expect(meta.searchParams.get("scope")).toBe("ads_read");
     const shop = authorizeUrl(
       "shopify",
-      appFor("shopify", ENV),
+      appFor("shopify"),
       "https://t.example/cb",
       "st",
       "example.myshopify.com",
@@ -79,7 +89,7 @@ describe("oauth apps", () => {
     expect(shop.origin).toBe("https://example.myshopify.com");
     expect(shop.searchParams.get("scope")).toBe("read_orders,read_all_orders");
     expect(() =>
-      authorizeUrl("shopify", appFor("shopify", ENV), "https://t.example/cb", "st", "evil.example"),
+      authorizeUrl("shopify", appFor("shopify"), "https://t.example/cb", "st", "evil.example"),
     ).toThrow();
   });
 });
@@ -157,10 +167,8 @@ describe("trading the code", () => {
 
   it("gives Google's refresh token in the shape the paste form takes", async () => {
     const { http, sent } = replies({ body: { access_token: "a", refresh_token: "r-not-real" } });
-    const app = appFor("google-ads", { ...ENV, BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN: "dev" });
-    const creds = await exchangeCode(http, "google-ads", app, "code-1", "https://t.example/cb", {
-      developerToken: "dev",
-    });
+    const app = appFor("google-ads", "dev");
+    const creds = await exchangeCode(http, "google-ads", app, "code-1", "https://t.example/cb", {});
     expect(creds).toEqual({
       clientId: ENV.BACKCAST_GOOGLE_CLIENT_ID,
       clientSecret: ENV.BACKCAST_GOOGLE_CLIENT_SECRET,
@@ -180,7 +188,7 @@ describe("trading the code", () => {
     const creds = await exchangeCode(
       http,
       "meta-ads",
-      appFor("meta-ads", ENV),
+      appFor("meta-ads"),
       "c",
       "https://t.example/cb",
       {},
@@ -197,7 +205,7 @@ describe("trading the code", () => {
     const { http } = replies({
       body: { access_token: "shop-token-not-real", scope: "read_orders" },
     });
-    const app = appFor("shopify", ENV);
+    const app = appFor("shopify");
     expect(
       await exchangeCode(http, "shopify", app, "c", "https://t.example/cb", {
         shop: "example.myshopify.com",
@@ -207,7 +215,7 @@ describe("trading the code", () => {
     const error = await exchangeCode(
       refused.http,
       "ga4",
-      appFor("ga4", ENV),
+      appFor("ga4"),
       "c",
       "https://t.example/cb",
       {},

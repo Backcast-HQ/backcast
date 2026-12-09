@@ -1,10 +1,16 @@
-// Shopify's privacy webhooks: register https://<your domain>/api/shopify/webhooks as the URL for
-// all three in the Shopify app. See lib/shopify-webhooks.ts.
+// Shopify's privacy webhooks for one of a workspace's Shopify apps: the Apps page shows this URL,
+// /api/shopify/webhooks/<workspace>/<app>, to register for all three topics. The app's secret
+// checks the signature; the erase covers every workspace's logins granted to the app's client ID,
+// and erases only those Shopify confirms are revoked. See lib/shopify-webhooks.ts.
 import { createLogger } from "@backcast/core";
-import { eraseShopifyLogins, judgeShopifyLogins, shopifyLoginsFor } from "@backcast/db";
+import {
+  eraseShopifyLogins,
+  judgeShopifyLogins,
+  openPlatformApp,
+  shopifyLoginsFor,
+} from "@backcast/db";
 import { after } from "next/server";
-import { getDb, getSystemDb, getVault } from "../../../../lib/db.ts";
-import { oauthApp } from "../../../../lib/oauth.ts";
+import { getDb, getSystemDb, getVault } from "../../../../../../lib/db.ts";
 import {
   parsePrivacyRequest,
   shopifyGrant,
@@ -12,7 +18,7 @@ import {
   type PrivacyTopic,
   shopifyWebhookValid,
   webhookStale,
-} from "../../../../lib/shopify-webhooks.ts";
+} from "../../../../../../lib/shopify-webhooks.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -39,10 +45,24 @@ async function readCapped(request: Request, max: number): Promise<string | null>
 
 const log = createLogger({ fields: { service: "web", task: "shopify-webhooks" } });
 
-export async function POST(request: Request): Promise<Response> {
-  const app = oauthApp("shopify");
-  // No Shopify app set up, so no webhook can be Shopify's.
-  if (!app) return new Response(null, { status: 404 });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The workspace's Shopify app named in the path, opened, or null when there's no such app. */
+async function shopifyApp(
+  workspaceId: string,
+  appId: string,
+): Promise<{ clientId: string; clientSecret: string } | null> {
+  if (!UUID.test(workspaceId) || !UUID.test(appId)) return null;
+  const app = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
+    openPlatformApp(tx, getVault(), appId, "shopify"),
+  );
+  return app?.clientId ? { clientId: app.clientId, clientSecret: app.secret } : null;
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ workspaceId: string; appId: string }> },
+): Promise<Response> {
   // Privacy payloads are a few kilobytes: refuse anything far bigger before reading or hashing it.
   const length = Number(request.headers.get("content-length") ?? "0");
   if (!Number.isFinite(length) || length > MAX_BODY_BYTES) {
@@ -51,6 +71,10 @@ export async function POST(request: Request): Promise<Response> {
   // Read as a stream and stop at the cap, so a body with no length (chunked) can't be buffered whole.
   const body = await readCapped(request, MAX_BODY_BYTES);
   if (body === null) return new Response(null, { status: 413 });
+  const { workspaceId, appId } = await params;
+  const app = await shopifyApp(workspaceId, appId);
+  // No such Shopify app here, so no webhook to this address can be Shopify's.
+  if (!app) return new Response(null, { status: 404 });
   if (!shopifyWebhookValid(body, request.headers.get("x-shopify-hmac-sha256"), app.clientSecret)) {
     return new Response(null, { status: 401 });
   }

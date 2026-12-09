@@ -144,3 +144,23 @@ export async function resetFixtureConnections(): Promise<void> {
     await link(SYNC_FIXTURE.id, SYNC_FIXTURE.loginId, "klaviyo");
   });
 }
+
+/**
+ * The prefix of every platform app one spec file adds to the demo workspace in one Playwright
+ * project, so spec files running at once never clear each other's apps.
+ */
+export function fixtureAppPrefix(spec: string, project: string): string {
+  return `E2E app (${spec}, ${project})`;
+}
+
+/** Deletes the platform apps one spec file added in one project. */
+export async function deleteFixtureApps(spec: string, project: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from platform_apps where workspace_id = $1 and starts_with(label, $2)", [
+        DEMO_WORKSPACE_ID,
+        fixtureAppPrefix(spec, project),
+      ])
+      .then(() => undefined),
+  );
+}

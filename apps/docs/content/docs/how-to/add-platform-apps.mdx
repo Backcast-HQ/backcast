@@ -1,0 +1,57 @@
+---
+title: Add platform apps
+description: Let people connect Shopify, Meta and Google Ads by signing in, through your own apps.
+---
+
+People can always connect an account by pasting its credentials (see
+[Manage connections](./connections.mdx)). To let them sign in with the platform instead, add your
+own platform apps to the workspace. Open your workspace, then **Apps** in the menu
+(`/w/<workspace>/settings/apps`). Owners and admins add and remove apps; members see the list.
+
+A workspace can have any number of apps of each kind:
+
+- **One app for every brand.** An agency's public Shopify app or its Meta app serves all its
+  brands.
+- **An app per brand.** A Shopify custom app made for one store, or a brand's own Meta app.
+- **Both.** When a platform has more than one app, **Add a connection** asks which one to sign in
+  through.
+
+Each secret is stored encrypted with the workspace's key and never shown again. Accounts already
+connected through an app keep syncing if you remove it; nobody can sign in through it again.
+
+## Shopify apps
+
+1. Create an app in the Shopify Partner Dashboard or Dev Dashboard: a public app to serve many
+   stores, or a custom app for one store.
+2. Give it the `read_orders` and `read_all_orders` scopes, and allow the redirect URL the Apps page
+   shows, `https://<your domain>/api/connect/callback/shopify`.
+3. On the Apps page, under **Shopify apps**, select **Add a Shopify app**. Name it, and paste its
+   **Client ID** and **Client secret**.
+4. The app's card then shows its **compliance webhooks URL**. In the app's configuration, set it as
+   the URL for all three privacy webhooks (customer data request, customer data erasure and shop
+   data erasure). Every Shopify app must answer them; see
+   [Self-hosting](../get-started/self-hosting.mdx#shopifys-privacy-webhooks) for what Backcast does with each.
+
+## Meta apps
+
+1. Create an app in Meta for Developers with Facebook Login for Business and the Marketing API.
+2. Allow the redirect URL the Apps page shows, `https://<your domain>/api/connect/callback/meta`.
+3. Under **Meta apps**, select **Add a Meta app**, and paste its **App ID** and **App secret** from
+   the app's **Settings → Basic**.
+
+People who sign in grant `ads_read` only.
+
+## Google Ads developer tokens
+
+Signing in with Google uses the server's Google OAuth client, which whoever runs Backcast sets up
+(see [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Google Ads also
+needs a developer token, which belongs to a Google Ads manager account.
+
+1. In the manager account, open **API Center** and copy the developer token.
+2. Under **Google Ads developer tokens**, select **Add a developer token**, name it after the
+   manager account, and paste the token.
+
+Add one for each manager account your team works through. An agency whose brands aren't all under
+one manager account adds a token for each, and signs in with as many Google logins as it needs:
+each login reaches the brands its Google account can see, and when you sign in you pick which
+token to make requests under.

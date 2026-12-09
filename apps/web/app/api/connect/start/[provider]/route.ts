@@ -5,10 +5,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { canManageConnections } from "../../../../../lib/connections.ts";
 import { shopDomain } from "../../../../../lib/connectors.ts";
 import { getAuth } from "../../../../../lib/auth.ts";
+import { getVault } from "../../../../../lib/db.ts";
+import { signInApp } from "../../../../../lib/sign-in-apps.ts";
 import {
   authorizeUrl,
   newNonce,
-  oauthApp,
+  OAUTH_PROVIDERS,
   SHOP_DOMAIN,
   signState,
   STATE_TTL_SECONDS,
@@ -35,16 +37,19 @@ export async function GET(
   const query = request.nextUrl.searchParams;
   const slug = query.get("slug") ?? "";
   const brandId = query.get("brandId") ?? "";
-  const app = oauthApp(provider);
-  if (!app || !slug || !UUID.test(brandId)) return notFound();
+  // The workspace app to sign in through: required except for Google's own client.
+  const appId = query.get("app") || undefined;
+  if (!OAUTH_PROVIDERS[provider] || !slug || !UUID.test(brandId)) return notFound();
+  if (appId !== undefined && !UUID.test(appId)) return notFound();
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return NextResponse.redirect(new URL("/sign-in", request.url));
   const ctx = await requireWorkspace(slug);
-  const allowed = await inWorkspace(
-    ctx,
-    async (tx, role) => canManageConnections(role) && (await getBrand(tx, brandId)) !== null,
+  const app = await inWorkspace(ctx, async (tx, role) =>
+    canManageConnections(role) && (await getBrand(tx, brandId)) !== null
+      ? signInApp(tx, getVault(), provider, appId)
+      : null,
   );
-  if (!allowed) return notFound();
+  if (!app) return notFound();
 
   const back = new URL(`/w/${ctx.workspace.slug}/b/${brandId}/connections/new`, request.url);
   back.searchParams.set("provider", provider);
@@ -65,6 +70,7 @@ export async function GET(
       nonce,
       expires: Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS,
       ...(shop ? { shop } : {}),
+      ...(app.appId ? { app: app.appId } : {}),
     },
     stateSecret(),
   );

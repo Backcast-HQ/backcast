@@ -199,21 +199,40 @@ links the login. Secret fields are password inputs that are never filled back in
 are logged and worded for people, never shown raw. The master key is read on first save, so a
 server without `BACKCAST_MASTER_KEY` says so then.
 
-When the operator has set a platform's app (`BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`,
-`BACKCAST_META_APP_ID` and `_SECRET`, `BACKCAST_SHOPIFY_CLIENT_ID` and `_SECRET`; Google Ads also needs
-`BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`), the form offers **Sign in with** that platform first
-(`lib/oauth.ts`). `GET /api/connect/start/<provider>` checks the role, signs a `state` (HMAC under a
-key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace and brand with a ten
+When there's an app to sign in through (`lib/sign-in-apps.ts`: the operator's Google client,
+`BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`, for GA4 and Search Console; for Google Ads, that client
+plus one of the workspace's developer tokens; for Meta and Shopify, one of the workspace's apps from
+**Apps**), the form offers **Sign in with** that platform first (`lib/oauth.ts`), with a picker
+when there's more than one app. `GET /api/connect/start/<provider>?app=<id>` checks the role and that
+the app is this workspace's, signs a `state` (HMAC under a
+key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace, brand and app with a ten
 minute expiry and a nonce, sets the nonce in an HttpOnly cookie scoped to the callbacks, and sends
 the person to the platform with the narrowest scopes it offers (read-only, except Google Ads'
 `adwords`, as Ads has no read-only scope). `GET /api/connect/callback/<google|meta|shopify>`
-needs that same session and cookie, uses the nonce once, checks Shopify's HMAC, trades the code,
+needs that same session and cookie, uses the nonce once, opens the app the state names (a removed
+app fails the sign-in), checks Shopify's HMAC, trades the code,
 and hands the credentials to the same `addLogin` as a paste; then the account picker. Failures come
 back as a fixed word in `?oauth=`, never platform text.
 
 The e2e spec makes the e2e user an admin of the demo workspace and adds two CSV fixture connections
 to change (`e2e/fixtures.ts`; CSV feeds no metric, so the Overview specs never see them), so it
 needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
+
+## Apps
+
+`/w/<slug>/settings/apps`, under "Apps" in the workspace's menu, lists the workspace's own platform
+apps in three sections: Shopify apps, Meta apps, Google Ads developer tokens. Any number of each
+(`platform_apps`, migration 0022). Owners and admins add and remove them; members see the list. The
+server actions check the role on every call and validate with `lib/platform-app-forms.ts`.
+
+- Each card shows the name and the public id (Meta's app ID, Shopify's client ID); a developer
+  token shows only that it's stored encrypted. Secrets are sealed under
+  `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
+- A Shopify app's card shows its compliance webhooks URL,
+  `/api/shopify/webhooks/<workspace>/<app>`, and each section shows the redirect URL to allow.
+- Adding the same Meta or Shopify app (same client ID) twice in a workspace is refused.
+- Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
+  own copy of what they refresh with, so they keep syncing.
 
 ## API keys
 

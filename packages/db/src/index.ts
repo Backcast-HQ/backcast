@@ -83,6 +83,14 @@ export {
 } from "./api-keys.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
+  addPlatformApp,
+  listPlatformApps,
+  openPlatformApp,
+  removePlatformApp,
+  type NewPlatformApp,
+  type PlatformApp,
+} from "./platform-apps.ts";
+export {
   advisoryLock,
   SIGN_UP_LOCK_KEY,
   type AdvisoryLock,

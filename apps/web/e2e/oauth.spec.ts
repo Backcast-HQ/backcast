@@ -1,15 +1,21 @@
 import { expect, test } from "@playwright/test";
-import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { DEMO_BRAND_ID, deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
+import { addPlatformApp, expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// Signing in with a platform, as far as the redirect to it. The e2e app runs with fake Google and
-// Shopify apps (BACKCAST_GOOGLE_CLIENT_ID and the like; see CI), so the buttons and start routes
-// render; nothing here reaches a platform.
+// Signing in with a platform, as far as the redirect to it. The e2e app runs with a fake Google
+// client (BACKCAST_GOOGLE_CLIENT_ID; see CI), and specs add fake Shopify apps and developer tokens
+// to the workspace, so the buttons and start routes render; nothing here reaches a platform.
 const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 const START = `/api/connect/start`;
 
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
+  await deleteFixtureApps("oauth", info.project.name);
+});
+
+// eslint-disable-next-line no-empty-pattern
+test.afterAll(async ({}, info) => {
+  await deleteFixtureApps("oauth", info.project.name);
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -57,6 +63,11 @@ test("a callback with a state this browser didn't start goes nowhere", async ({ 
 test("Shopify asks for the shop first, and refuses one that isn't a myshopify domain", async ({
   page,
 }, info) => {
+  await addPlatformApp(page, "Shopify app", {
+    label: `${fixtureAppPrefix("oauth", info.project.name)} shop`,
+    clientId: `e2e-oauth-shop-${info.project.name}`,
+    secret: "e2e-only-shopify-secret",
+  });
   await page.goto(`${CONNECTIONS}/new?provider=shopify`);
   const form = page
     .locator("form")
@@ -76,4 +87,44 @@ test("platforms with no app set offer pasting only", async ({ page }) => {
   await page.goto(`${CONNECTIONS}/new?provider=klaviyo`);
   await expect(page.getByLabel("Private API key")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sign in with/ })).toHaveCount(0);
+});
+
+test("Google Ads signs in under the developer token picked, from any of several", async ({
+  page,
+  request,
+}, info) => {
+  const prefix = fixtureAppPrefix("oauth", info.project.name);
+  for (const n of ["one", "two"]) {
+    await addPlatformApp(page, "developer token", {
+      label: `${prefix} manager ${n}`,
+      secret: `e2e-only-token-${n}`,
+    });
+  }
+  await page.goto(`${CONNECTIONS}/new?provider=google-ads`);
+  const picker = page.getByRole("combobox", { name: "Developer token" });
+  const options = await picker.locator("option").allTextContents();
+  expect(options).toEqual(
+    expect.arrayContaining([`${prefix} manager one`, `${prefix} manager two`]),
+  );
+  await expectAccessible(page);
+  await screenshot(page, info, "oauth-google-ads-tokens");
+  // The token picked goes into the start request, and the state carries it.
+  await picker.selectOption({ label: `${prefix} manager two` });
+  const chosen = await picker.inputValue();
+  const res = await request.get(
+    `${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}&app=${chosen}`,
+    { maxRedirects: 0 },
+  );
+  expect(res.status()).toBe(307);
+  expect(new URL(res.headers().location ?? "").origin).toBe("https://accounts.google.com");
+  // Without a token, or with one that isn't this workspace's, there's nothing to start.
+  const none = await request.get(`${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}`, {
+    maxRedirects: 0,
+  });
+  expect(none.status()).toBe(404);
+  const other = await request.get(
+    `${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}&app=00000000-0000-4000-8000-000000000000`,
+    { maxRedirects: 0 },
+  );
+  expect(other.status()).toBe(404);
 });
