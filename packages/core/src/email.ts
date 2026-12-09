@@ -1,0 +1,170 @@
+// Outgoing email over SMTP, which every provider speaks (Mailgun, Amazon SES, Postmark, SendGrid,
+// Resend, Microsoft 365, Gmail, your own server), so Backcast needs no code for any one of them.
+// Set BACKCAST_SMTP_URL and BACKCAST_EMAIL_FROM; without them Backcast sends nothing. Shared by the
+// web app (invitations) and the worker (connection alerts), so it's its own entry point,
+// `@backcast/core/email`, kept out of anything a browser bundle imports.
+import nodemailer, { type Transporter } from "nodemailer";
+import { createLogger } from "./log.ts";
+
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  text: string;
+  /** Optional: alerts are plain text only. */
+  html?: string;
+}
+
+export interface EmailSettings {
+  /** smtp://user:pass@host:587 (STARTTLS) or smtps://user:pass@host:465 (TLS). */
+  url: string;
+  /** The sender, e.g. "Backcast <reports@example.com>". */
+  from: string;
+}
+
+/** The SMTP settings, or null when email isn't set up. A malformed value throws, naming the variable. */
+export function emailSettings(env: Record<string, string | undefined>): EmailSettings | null {
+  const url = env.BACKCAST_SMTP_URL?.trim();
+  if (!url) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("BACKCAST_SMTP_URL isn't a URL: use smtp://user:password@host:587");
+  }
+  if (parsed.protocol !== "smtp:" && parsed.protocol !== "smtps:") {
+    throw new Error("BACKCAST_SMTP_URL must start with smtp:// or smtps://");
+  }
+  const from = env.BACKCAST_EMAIL_FROM?.trim();
+  if (!from) throw new Error("BACKCAST_EMAIL_FROM must be set with BACKCAST_SMTP_URL");
+  // Emailed links must open from someone else's inbox: an absolute address, not a path.
+  if (!appBaseUrl(env)) {
+    throw new Error("BACKCAST_BASE_URL must be the app's full address (https://…) to send email");
+  }
+  return { url, from };
+}
+
+/** The app's own address for links in email, without a trailing slash, or null if unusable. */
+export function appBaseUrl(env: Record<string, string | undefined>): string | null {
+  let base: URL;
+  try {
+    base = new URL(env.BACKCAST_BASE_URL ?? "");
+  } catch {
+    return null;
+  }
+  if (base.protocol !== "https:" && base.protocol !== "http:") return null;
+  return base.href.replace(/\/+$/, "");
+}
+
+/** Escapes text for HTML. */
+export const escapeHtml = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
+  );
+
+/** Any dot a mail client might read as one in an address. */
+const DOT = "[.。．｡]";
+const HOSTLIKE = new RegExp(`${DOT}[\\p{L}\\p{N}]*\\p{L}`, "u");
+/** A dotted address of numbers: 192.0.2.10, which mail clients link too. */
+const IPV4 = /\d+\.\d+\.\d+\.\d+/;
+const CUT = new RegExp(`[:/@\\\\]|${DOT}`, "u");
+
+/**
+ * A name from a person or a platform, made safe to mail: one line of at most `max` characters,
+ * and any word in it that could be a web address (a dot followed by a letter, in any script) cut
+ * before its first dot, colon, slash or at sign: "evil.example/login" becomes "evil", ".evil.com"
+ * goes. So a name can't put a link in front of someone from the install's own address. "Acme 2.0"
+ * stays.
+ */
+export function clipName(value: string, max = 60): string {
+  const line = value
+    // Invisible characters (zero-width spaces, soft hyphens) could hide a dot from the checks.
+    .replace(/\p{Cf}/gu, "")
+    .split(/\s+/)
+    .map((word) => {
+      // A scheme goes first, so "https://evil.example" leaves "evil", not "https".
+      const bare = word.replace(/^[^:]*:\/\//, "");
+      return bare !== word || HOSTLIKE.test(word) || IPV4.test(word)
+        ? (bare.split(CUT)[0] ?? "")
+        : word;
+    })
+    .filter((word) => word !== "")
+    .join(" ")
+    .trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+
+/**
+ * Whether a failed send surely sent nothing: nodemailer names the SMTP step that failed, and every
+ * step before DATA (connecting, greeting, TLS, login, sender, recipients) hands over no message.
+ * A failure during or after DATA, or one it can't place, may have been delivered.
+ */
+export function sentNothing(error: unknown): boolean {
+  const { code, command } = (error ?? {}) as { code?: unknown; command?: unknown };
+  if (typeof command === "string") {
+    return /^(CONN|EHLO|HELO|LHLO|STARTTLS|AUTH\b|MAIL FROM|RCPT TO)/i.test(command);
+  }
+  return (
+    typeof code === "string" && ["EAUTH", "EDNS", "ETLS", "EENVELOPE", "ECONFIG"].includes(code)
+  );
+}
+
+const log = createLogger({ fields: { task: "email" } });
+
+let transport: { url: string; mailer: Transporter } | undefined;
+let warned = false;
+
+/** The settings, or null when unset or wrong: a mistake is logged (once), and email stays off. */
+function settings(): EmailSettings | null {
+  try {
+    return emailSettings(process.env);
+  } catch (error) {
+    if (!warned) {
+      warned = true;
+      // The message names the variable, never its value.
+      log.error("email is off: fix its settings", {
+        problem: error instanceof Error ? error.message : "unknown",
+      });
+    }
+    return null;
+  }
+}
+
+/**
+ * Whether this install can send email. Settings that are set but wrong count as no email, so
+ * whatever would send falls back (a link to copy, a log line) instead of failing.
+ */
+export function canSendEmail(): boolean {
+  return settings() !== null;
+}
+
+/** Whether the SMTP server is on this machine, where there's no network to protect. */
+function loopback(url: string): boolean {
+  const host = new URL(url).hostname;
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+}
+
+/** Short limits, so an unreachable server fails a request in seconds, not minutes. */
+const TIMEOUTS = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
+
+/**
+ * Sends one message. Throws when sending fails; the error never carries the SMTP password (the
+ * URL isn't in nodemailer's messages, and callers log only the error's class).
+ */
+export async function sendEmail(message: EmailMessage): Promise<void> {
+  const current = settings();
+  if (!current) throw new Error("email isn't set up (BACKCAST_SMTP_URL)");
+  if (transport?.url !== current.url) {
+    transport = {
+      url: current.url,
+      mailer: nodemailer.createTransport({
+        url: current.url,
+        ...TIMEOUTS,
+        // smtp:// must upgrade with STARTTLS before logging in, so a stripped offer fails instead
+        // of sending the password in the clear. A relay on this machine may skip it.
+        requireTLS: new URL(current.url).protocol === "smtp:" && !loopback(current.url),
+      }),
+    };
+  }
+  await transport.mailer.sendMail({ from: current.from, ...message });
+}

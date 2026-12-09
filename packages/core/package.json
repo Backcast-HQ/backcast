@@ -6,16 +6,19 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./email": "./src/email.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "openapi": "tsx scripts/openapi.ts"
   },
   "dependencies": {
+    "nodemailer": "^10.6.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15"
   }
