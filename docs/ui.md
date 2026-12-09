@@ -42,6 +42,11 @@ layout applies it before the first paint.
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a
 modal panel; from 1024 px the same menu is a sidebar.
 
+A hosted deployment can add links to the end of a workspace's menu (the `workspaceLinks` host
+service, `lib/workspace-nav.ts`). They're plain links, never the current page, and only paths or
+http(s) URLs get through (`lib/host-links.ts`). A host's refusal on a form (`brandAllowance`) shows
+in the form's danger `Alert`, with the host's link after the reason.
+
 ## Signing in
 
 Email and password, on Better Auth (ADR 0007). The first person to sign up sets up the install;

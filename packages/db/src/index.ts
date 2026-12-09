@@ -24,6 +24,7 @@ export {
   getBrand,
   getLeadEvents,
   listBrands,
+  lockActiveBrandCount,
   NotAMemberError,
   setLeadEvents,
   updateBrand,

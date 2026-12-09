@@ -2,7 +2,7 @@
 // workspaces apart, but `withWorkspace` trusts the id it's given; these helpers are how the app
 // checks the person is a member before it reads a workspace's data.
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
 import {
   brands,
   memberships,
@@ -208,6 +208,26 @@ export async function createBrand(
     });
   if (!row) throw new Error("the brand was not saved");
   return row;
+}
+
+/**
+ * Locks the workspace's row until the transaction ends, then counts its active (not archived)
+ * brands. Run inside withMember, before adding a brand when a limit applies: a second add in the
+ * same workspace waits here until the first commits or rolls back, so two adds at once can't both
+ * pass a limit. Other writes in the workspace don't wait (the lock is `FOR NO KEY UPDATE`).
+ */
+export async function lockActiveBrandCount(tx: ScopedTx, workspaceId: string): Promise<number> {
+  const locked = await tx
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .for("no key update");
+  if (locked.length === 0) throw new Error("the workspace was not found");
+  const [row] = await tx
+    .select({ n: count() })
+    .from(brands)
+    .where(and(eq(brands.workspaceId, workspaceId), isNull(brands.archivedAt)));
+  return row?.n ?? 0;
 }
 
 export interface BrandChanges {
