@@ -95,9 +95,11 @@ punctuation and spaces made `_`: a column headed `Offline leads` is `custom.offl
 longer than 64 characters is cut and ends in a short hash. When two columns of a sheet make the
 same key, each gets a hash added, as does a header that makes none (such as `$$`), so no two
 columns are added up as one. It adds
-up over days and over every connected sheet of the brand with the same header, and a blank cell is
+up over days and over every connected sheet of the brand whose column makes the same key, and a blank cell is
 no data, not zero. The [query API](./query-the-api.mdx) reads custom metrics; dashboards can't
-show them yet. A header renamed in the sheet makes a new metric from the next sync.
+show them yet. A header renamed in the sheet makes a new metric, and so does adding a column whose header
+makes the same key as one already mapped (both then get hashed keys). Either is a new mapping,
+so Backcast reads the sheet's whole history again under it.
 
 ## What each connection shows
 

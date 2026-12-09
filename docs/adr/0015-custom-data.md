@@ -34,7 +34,7 @@ sheet can't get a table of its own, and the catalog can't list its metrics in ad
   as one: when two make the same key, each gets the key and `_` and a hash of its header, and a
   header that makes no key gets `column_` and its hash. That doesn't depend on column order (raw's
   jsonb doesn't keep it). A column added later that clashes with one already loaded moves that one
-  to its hashed key, which is new from the next sync: never two columns under one key. The same
+  to its hashed key: a mapping change syncs the sheet's whole history again, so every day moves, never two columns under one key. The same
   plain key in two of a brand's sheets is one metric, summed
   across them, as the catalog's inputs are summed across accounts.
 - **The mapping** `sheets/table_daily → wh.custom_daily` lives in
