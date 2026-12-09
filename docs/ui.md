@@ -117,7 +117,7 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 ## Brand settings
 
-`/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name. The brand's halves show as sections only when it has them: **Online sales** for a store, **Leads** for lead generation, both for both. A missing half is a dashed **Add online sales** / **Add leads** button (`changeBrandPart`, `withPart` in `lib/business-types.ts`); a present half has **Remove** only when the other half exists, so a brand keeps one. In the Leads section they tick which GA4 key events count as leads (from those its GA4 reported in the last 90 days, or typed); members read them. The reporting time zone and currency are shown, not editable.
+`/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name. The brand's halves show as sections only when it has them: **Online sales** for a store, **Leads** for lead generation, both for both. A missing half is a dashed **Add online sales** / **Add leads** button (`changeBrandPart`, `withPart` in `lib/business-types.ts`); a present half has **Remove** only when the other half exists, so a brand keeps one. The Leads section says how many key events count and links to **Lead events** on the Fields page, where they're chosen. The reporting time zone and currency are shown, not editable.
 
 ## Brand Overview
 
@@ -159,6 +159,12 @@ action checks the role and the brand in the transaction that changes the field, 
 
 The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
 it at the end.
+
+**Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
+tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it
+hasn't reported yet one at a time (`LeadEventsForm` in `components/fields/`). Each added name is
+checked against `EVENT_NAME` as it's added, with the problem announced in `#lead-error`, and shows
+as a removable chip. A reported name typed in ticks its box instead. Members read the list.
 
 ## Efforts
 
