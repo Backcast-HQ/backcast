@@ -45,7 +45,7 @@ SDKs (connector SDK, API SDKs) are Apache-2.0, with their own LICENSE file in ea
 
 ## Data model
 
-Workspace > Client > Engagement > Effort, with Targets on Engagements and Efforts. Workspace is the tenant. Every platform campaign, email send and flow with data on a connection in reports becomes an effort after its sync, live and unassigned to an engagement until a team assigns it. Each target is internal or client-visible, and the semantic layer enforces which a reader gets (ADR 0011).
+Workspace > Client > Engagement > Effort, with Targets on Engagements and Efforts. ADR 0012 (accepted) renames Client to **Brand** everywhere and a client-visible target to `shared`; one rename PR will do it. Until then the code says client: don't add new `client` names you don't need. Workspace is the tenant. Every platform campaign, email send and flow with data on a connection in reports becomes an effort after its sync, live and unassigned to an engagement until a team assigns it. Each target is internal or client-visible, and the semantic layer enforces which a reader gets (ADR 0011).
 
 - Every table carries `workspace_id`, and RLS applies everywhere, warehouse included.
 - Warehouse schemas: `raw` (connector output as landed, kept for replay), `wh` (cleaned facts and dimensions), `agg` (rollups dashboards read).

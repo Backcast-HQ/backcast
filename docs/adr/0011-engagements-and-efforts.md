@@ -3,6 +3,8 @@
 - Status: Accepted
 - Amends: [0004](0004-core-data-model.md): removes initiatives; efforts belong to a client and
   may have no engagement.
+- Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
+  beyond the team is `shared`.
 - Date: 2026-12-07
 
 ## Context

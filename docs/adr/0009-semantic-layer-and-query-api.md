@@ -1,6 +1,8 @@
 # 0009. Semantic layer bindings and the query API
 
 - Status: Accepted
+- Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
+  beyond the team is `shared`.
 - Date: 2026-12-07
 
 ## Context
