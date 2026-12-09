@@ -1,6 +1,6 @@
-# 0017. The system role crosses workspaces through policies, not BYPASSRLS
+# 0018. The system role crosses workspaces through policies, not BYPASSRLS
 
-- Status: Proposed
+- Status: Accepted
 - Amends: [0001](0001-tenancy-and-rls.md), [0007](0007-auth.md): `backcast_system` no longer has
   `BYPASSRLS`; every table with row level security gives it a `system_all` policy instead, the sign-in
   tables included.

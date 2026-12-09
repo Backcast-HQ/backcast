@@ -22,6 +22,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0015](0015-custom-data.md)                             | Custom data: one long fact table                    | Accepted |
 | [0016](0016-purchases-are-chosen-conversion-actions.md) | Purchases are the brand's chosen conversion actions | Accepted |
 | [0017](0017-plugin-host-services.md)                    | Plugin host services                                | Proposed |
-| [0017](0017-system-role-policies.md)                    | The system role crosses workspaces through policies | Proposed |
+| [0018](0018-system-role-policies.md)                    | The system role crosses workspaces through policies | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
