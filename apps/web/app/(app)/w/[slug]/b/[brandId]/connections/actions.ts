@@ -4,6 +4,7 @@ import {
   listBrandConnections,
   queueSync,
   removeConnection,
+  sendConnectionPurge,
   setConnectionSwitches,
 } from "@backcast/db";
 import { createLogger } from "@backcast/core";
@@ -13,7 +14,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { canManageConnections, syncBlocked } from "../../../../../../../lib/connections.ts";
 import { WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
-import { getJobQueue } from "../../../../../../../lib/jobs.ts";
+import { getConnectionPurgeQueue, getJobQueue } from "../../../../../../../lib/jobs.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
 const switchForm = z.object({
@@ -107,7 +108,9 @@ const removeLog = createLogger({ fields: { service: "web", task: "remove-connect
 
 /**
  * Removes a connection and the data it synced, after the person confirmed it on the page. Owners
- * and admins only, checked here on every call. The logins it used stay for their other accounts.
+ * and admins only, checked here on every call. The connection leaves every page and report when
+ * this returns, with its efforts settled and, if asked, the logins only it used deleted; a worker
+ * job deletes its data afterwards (issue #25).
  */
 export async function removeConnectionAction(
   _prev: RemoveConnectionState,
@@ -147,6 +150,21 @@ export async function removeConnectionAction(
     connectionId,
     ...outcome,
   });
+  // Its data goes in the background. A send that fails is sent again by the worker's sweep.
+  try {
+    await sendConnectionPurge(await getConnectionPurgeQueue(), {
+      workspaceId: ctx.workspace.id,
+      connectionId,
+    });
+  } catch (error) {
+    removeLog.error(
+      "remove connection: couldn't queue the purge; the worker's sweep sends it if DATABASE_SYSTEM_URL is set",
+      {
+        connectionId,
+        error,
+      },
+    );
+  }
   revalidatePath(`/w/${slug}/b/${brandId}`, "layout");
   return {};
 }

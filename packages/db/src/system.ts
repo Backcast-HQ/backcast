@@ -2,6 +2,7 @@
 // method here, never a general query, so what crosses the tenant boundary is easy to review.
 import type { TargetVisibility } from "./schema/goals.ts";
 import { and, eq, gte, isNull, lt, max, sql } from "drizzle-orm";
+import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
@@ -119,6 +120,13 @@ export interface SystemDatabase {
     from: Date,
     to: Date,
   ): Promise<{ workspaceId: string; id: string; receivedAt: Date }[]>;
+  /**
+   * Connections removed before `before` and not yet purged, oldest first: the sweep sends each
+   * one's purge again, in case a send was lost or its retries ran out.
+   */
+  pendingConnectionPurges(
+    before: Date,
+  ): Promise<{ workspaceId: string; connectionId: string; removedAt: Date }[]>;
   close(): Promise<void>;
 }
 
@@ -351,6 +359,19 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         )
         .orderBy(shopifyRedactions.receivedAt)
         .limit(5000);
+    },
+    async pendingConnectionPurges(before) {
+      const rows = await db
+        .select({
+          workspaceId: connections.workspaceId,
+          connectionId: connections.id,
+          removedAt: connections.removedAt,
+        })
+        .from(connections)
+        .where(lt(connections.removedAt, before))
+        .orderBy(connections.removedAt)
+        .limit(5000);
+      return rows.flatMap((r) => (r.removedAt ? [{ ...r, removedAt: r.removedAt }] : []));
     },
     async workspaceIds() {
       const rows = await db.select({ id: workspaces.id }).from(workspaces);

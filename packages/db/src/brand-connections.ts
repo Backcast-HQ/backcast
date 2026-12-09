@@ -58,7 +58,7 @@ const connectionColumns = {
   inReports: connections.inReports,
 };
 
-/** The brand's connections, by provider and name, with their logins and streams. */
+/** The brand's connections, by provider and name, with their logins and streams. Removed ones are left out. */
 export async function listBrandConnections(
   tx: ScopedTx,
   brandId: string,
@@ -66,7 +66,7 @@ export async function listBrandConnections(
   const rows = await tx
     .select(connectionColumns)
     .from(connections)
-    .where(eq(connections.brandId, brandId))
+    .where(and(eq(connections.brandId, brandId), isNull(connections.removedAt)))
     .orderBy(asc(connections.provider), asc(connections.name), asc(connections.id));
   return withHealth(tx, rows);
 }
@@ -95,8 +95,9 @@ export async function listWorkspaceConnections(tx: ScopedTx): Promise<WorkspaceC
       brands,
       and(eq(brands.workspaceId, connections.workspaceId), eq(brands.id, connections.brandId)),
     )
-    // An archived brand is gone from every page, its connections with it.
-    .where(isNull(brands.archivedAt))
+    // An archived brand is gone from every page, its connections with it; so is a removed
+    // connection, while its purge runs.
+    .where(and(isNull(brands.archivedAt), isNull(connections.removedAt)))
     .orderBy(
       asc(brands.name),
       asc(brands.id),
@@ -174,7 +175,7 @@ export interface ConnectionSwitches {
 
 /**
  * Turns a brand's connection's loading (`enabled`) or reporting (`inReports`) on or off. Returns
- * whether the connection was found. The caller checks the person may change it.
+ * whether the connection was found; a removed one isn't. The caller checks the person may change it.
  */
 export async function setConnectionSwitches(
   tx: ScopedTx,
@@ -185,7 +186,13 @@ export async function setConnectionSwitches(
   const rows = await tx
     .update(connections)
     .set({ ...switches, updatedAt: new Date() })
-    .where(and(eq(connections.brandId, brandId), eq(connections.id, connectionId)))
+    .where(
+      and(
+        eq(connections.brandId, brandId),
+        eq(connections.id, connectionId),
+        isNull(connections.removedAt),
+      ),
+    )
     .returning({ id: connections.id });
   return rows.length > 0;
 }
@@ -203,9 +210,21 @@ export interface NewConnection {
 }
 
 /**
+ * The brand had this account connected, and that connection was removed: its data is still being
+ * deleted, so the account can't be connected again until that's done.
+ */
+export class ConnectionRemovingError extends Error {
+  override readonly name = "ConnectionRemovingError";
+  constructor() {
+    super("this account's removed connection is still being deleted");
+  }
+}
+
+/**
  * Adds a brand's connection to a platform account, or refreshes the one it already has (same
  * provider and account): its name, config, zone and currency. Its switches and history stay.
- * Returns the connection's id. The caller checks the person may add it.
+ * Returns the connection's id. Throws ConnectionRemovingError while the brand's removed connection
+ * to the account is still being purged. The caller checks the person may add it.
  */
 export async function saveConnection(
   tx: ScopedTx,
@@ -236,9 +255,11 @@ export async function saveConnection(
         connections.externalAccountId,
       ],
       set: { ...fields, updatedAt: new Date() },
+      // A removed connection is never brought back: its purge would go on deleting its data.
+      setWhere: isNull(connections.removedAt),
     })
     .returning({ id: connections.id });
-  if (!row) throw new Error("saveConnection: the connection wasn't written");
+  if (!row) throw new ConnectionRemovingError();
   return row.id;
 }
 
@@ -253,13 +274,6 @@ export interface RemovedConnection {
   logins: number;
 }
 
-/**
- * Removes a brand's connection and everything it synced: its raw and wh rows, sync state and login
- * links all go with it (their foreign keys cascade). With `removeLogins`, logins that reached no
- * other connection go too, with their sealed credentials; otherwise every login stays for the
- * workspace (ADR 0010). The efforts it fed are returned for the caller to settle. Returns null
- * when the brand has no such connection. The caller checks the person may remove it.
- */
 /** Ids in batches small enough for one statement's bind parameters. */
 export function batches<T>(items: readonly T[], size = 1000): T[][] {
   const out: T[][] = [];
@@ -267,6 +281,56 @@ export function batches<T>(items: readonly T[], size = 1000): T[][] {
   return out;
 }
 
+/**
+ * Locks the efforts a connection's campaigns belong to, in id order as mergeEfforts locks them,
+ * and returns their ids. The caller holds the connection's row lock already. A merge that commits
+ * while this waits can move a campaign to an effort not yet locked, so it reads again until the
+ * set holds still. Locks taken on a later round can be out of order with the first; a deadlock that
+ * causes is aborted by Postgres and tried again by the caller.
+ */
+export async function lockConnectionEfforts(
+  tx: ScopedTx,
+  brandId: string,
+  connectionId: string,
+): Promise<string[]> {
+  const locked = new Set<string>();
+  for (;;) {
+    const linked = await tx
+      .selectDistinct({ effortId: effortLinks.effortId })
+      .from(effortLinks)
+      .where(and(eq(effortLinks.brandId, brandId), eq(effortLinks.connectionId, connectionId)));
+    const fresh = linked
+      .map((l) => l.effortId)
+      .filter((id) => !locked.has(id))
+      .sort();
+    if (fresh.length === 0) break;
+    // In batches, so an account with tens of thousands of efforts stays under Postgres's limit on
+    // bind parameters; the batches go in id order too.
+    for (const batch of batches(fresh)) {
+      await tx
+        .select({ id: efforts.id })
+        .from(efforts)
+        .where(and(eq(efforts.brandId, brandId), inArray(efforts.id, batch)))
+        .orderBy(asc(efforts.id))
+        .for("update");
+    }
+    for (const id of fresh) locked.add(id);
+  }
+  // Every effort locked, including any a merge emptied meanwhile: settling one that no longer
+  // holds a campaign from this account changes nothing it shouldn't.
+  return [...locked].sort();
+}
+
+/**
+ * Removes a brand's connection, at once as far as anyone can see: it's marked removed, which turns
+ * off its loading and reporting for good and hides it from every page, and its campaigns leave
+ * their efforts. Its login links go, and with `removeLogins`, logins that reach no other connection
+ * go too, with their sealed credentials; otherwise every login stays for the workspace (ADR 0010).
+ * The data it synced stays until the `connection.purge` job deletes it in batches, then the
+ * connection (`finishConnectionPurge`); the caller queues that job once this commits. The efforts
+ * it fed are returned for the caller to settle. Returns null when the brand has no such connection,
+ * or it's removed already. The caller checks the person may remove it.
+ */
 export async function removeConnection(
   tx: ScopedTx,
   brandId: string,
@@ -293,46 +357,33 @@ export async function removeConnection(
         .for("update");
     }
   }
-  // Then the connection: a discovery adding a link to it, or a login being linked to it (whose
-  // foreign key checks need a share lock on this row), waits until this commits, so nothing it
-  // adds meanwhile is missed below. A sync or discovery already holding some of its rows can deadlock
-  // with this instead; Postgres aborts one, and the caller tries again (a sync retries anyway).
+  // Then the connection: a discovery (which locks this row first and skips a removed connection),
+  // or a login being linked to it (whose foreign key checks need a share lock on this row), waits
+  // until this commits, or this waits for it; either way nothing it adds is missed below. Any link
+  // that still turns up later is settled when the purge deletes the connection.
   const found = await tx
     .select({ id: connections.id })
     .from(connections)
-    .where(and(eq(connections.brandId, brandId), eq(connections.id, connectionId)))
+    .where(
+      and(
+        eq(connections.brandId, brandId),
+        eq(connections.id, connectionId),
+        isNull(connections.removedAt),
+      ),
+    )
     .for("update");
   if (found.length === 0) return null;
-  // The efforts its campaigns belong to, locked in id order as mergeEfforts locks them. A merge
-  // that commits while this waits can move a campaign to an effort not yet locked, so read again
-  // until the set holds still. Locks taken on a later round can be out of order with the first;
-  // a deadlock that causes is aborted by Postgres and tried again by the caller.
-  const locked = new Set<string>();
-  for (;;) {
-    const linked = await tx
-      .selectDistinct({ effortId: effortLinks.effortId })
-      .from(effortLinks)
-      .where(and(eq(effortLinks.brandId, brandId), eq(effortLinks.connectionId, connectionId)));
-    const fresh = linked
-      .map((l) => l.effortId)
-      .filter((id) => !locked.has(id))
-      .sort();
-    if (fresh.length === 0) break;
-    // In batches, so an account with tens of thousands of efforts stays under Postgres's limit on
-    // bind parameters; the batches go in id order too.
-    for (const batch of batches(fresh)) {
-      await tx
-        .select({ id: efforts.id })
-        .from(efforts)
-        .where(and(eq(efforts.brandId, brandId), inArray(efforts.id, batch)))
-        .orderBy(asc(efforts.id))
-        .for("update");
-    }
-    for (const id of fresh) locked.add(id);
-  }
+  const locked = await lockConnectionEfforts(tx, brandId, connectionId);
+  // Its campaigns leave their efforts now, so the efforts can be settled now; its data waits.
   await tx
-    .delete(connections)
+    .delete(effortLinks)
+    .where(and(eq(effortLinks.brandId, brandId), eq(effortLinks.connectionId, connectionId)));
+  await tx
+    .update(connections)
+    .set({ removedAt: new Date(), enabled: false, inReports: false, updatedAt: new Date() })
     .where(and(eq(connections.brandId, brandId), eq(connections.id, connectionId)));
+  // No login serves it any more, so none counts as used by it below, and it's never due a sync.
+  await tx.delete(connectionLogins).where(eq(connectionLogins.connectionId, connectionId));
   let removedLogins = 0;
   if (opts.removeLogins && loginIds.length > 0) {
     const gone = await tx
@@ -359,7 +410,5 @@ export async function removeConnection(
       .returning({ id: logins.id });
     removedLogins = gone.length;
   }
-  // Every effort locked, including any a merge emptied meanwhile: settling one that no longer
-  // holds a campaign from this account changes nothing it shouldn't.
-  return { efforts: [...locked].sort(), logins: removedLogins };
+  return { efforts: locked, logins: removedLogins };
 }

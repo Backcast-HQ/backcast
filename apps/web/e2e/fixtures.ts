@@ -284,7 +284,7 @@ export async function addRemoveFixture(project: "phone" | "desktop"): Promise<vo
       `insert into connections
          (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
        values ($1, $2, $3, 'csv', $4, 'E2E removable file', false, false)
-       on conflict (id) do nothing`,
+       on conflict (id) do update set removed_at = null`,
       [DEMO_WORKSPACE_ID, id, DEMO_BRAND_ID, account],
     );
     await c.query(
@@ -295,6 +295,29 @@ export async function addRemoveFixture(project: "phone" | "desktop"): Promise<vo
       [DEMO_WORKSPACE_ID, id],
     );
   });
+}
+
+/**
+ * Whether the removable connection is still in use (not removed), and whether a purge job was
+ * queued for it. No worker runs in e2e, so the job's own work is tested in the worker's tests.
+ */
+export async function removeFixtureState(
+  project: "phone" | "desktop",
+): Promise<{ live: boolean; purgeQueued: boolean }> {
+  let state = { live: true, purgeQueued: false };
+  await inDemo(async (c) => {
+    const found = await c.query<{ live: boolean; queued: boolean }>(
+      `select exists (select 1 from connections where id = $1 and removed_at is null) as live,
+              exists (select 1 from pgboss.job
+                      where name = 'connection.purge' and singleton_key = $1::text) as queued`,
+      [REMOVE_FIXTURES[project].id],
+    );
+    state = {
+      live: found.rows[0]?.live ?? true,
+      purgeQueued: found.rows[0]?.queued ?? false,
+    };
+  });
+  return state;
 }
 
 /** How many rows the removable connection still has: itself plus its synced data. */

@@ -16,6 +16,7 @@ export async function discoverAfterSync(
         brandId: connections.brandId,
         provider: connections.provider,
         inReports: connections.inReports,
+        removedAt: connections.removedAt,
       })
       .from(connections)
       .innerJoin(
@@ -24,8 +25,12 @@ export async function discoverAfterSync(
       )
       .where(
         and(eq(connections.workspaceId, req.workspaceId), eq(connections.id, req.connectionId)),
-      );
+      )
+      // Held until this commits, so a removal (which locks the row for update) either waits for
+      // this discovery or is seen by it: never an effort made for a connection just removed.
+      .for("key share", { of: connections });
     if (!connection) return { skipped: "no such connection in this workspace" };
+    if (connection.removedAt) return { skipped: "connection was removed" };
     // A connection left out of reports adds nothing a report reads, so it makes no efforts.
     if (!connection.inReports) return { skipped: "connection is not in reports" };
     return discoverEfforts(

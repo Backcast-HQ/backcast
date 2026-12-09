@@ -4,6 +4,7 @@ import {
   FIXTURE_CONNECTIONS,
   REMOVE_FIXTURES,
   removeFixtureRows,
+  removeFixtureState,
   makeDemoAdmin,
   resetFixtureConnections,
   SYNC_FIXTURE,
@@ -119,8 +120,9 @@ test("an admin removes a connection and its data, after confirming", async ({ pa
   await expect(confirm).toBeHidden();
   await open.click();
   await confirm.click();
+  // Gone from the page at once; its data goes in a background job.
   await expect(card).toHaveCount(0);
-  expect(await removeFixtureRows(project)).toBe(0);
+  expect(await removeFixtureState(project)).toEqual({ live: false, purgeQueued: true });
   await expect(cards.filter({ hasText: "555-000-1234" })).toHaveCount(1);
 });
 

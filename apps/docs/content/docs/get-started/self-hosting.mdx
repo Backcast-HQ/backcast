@@ -203,6 +203,16 @@ copy of the app in a second workspace would never hear about its stores.
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.
 
+### Removed connections
+
+Removing a connection under a brand's **Connections** takes it out of every page, report and sync
+at once. The worker then deletes the data it synced, one table and one month at a time, and finally
+the connection itself (a `connection.purge` job, retried with backoff). Every 15 minutes it sends the
+job again for any removed connection still there, so a restart or a failed send only delays it; one
+still there after a day is logged at error level ("still not purged"). That sweep needs
+`DATABASE_SYSTEM_URL` on the worker. Until the purge finishes, the same account can't be connected
+to that brand again.
+
 ## Backups
 
 The `backup` service runs `pg_dump` every 24 hours into the `backups` volume and keeps the newest

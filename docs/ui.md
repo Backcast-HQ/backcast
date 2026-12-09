@@ -220,11 +220,18 @@ started yet. A failure to queue is logged and said plainly.
 **Remove…** (owners and admins) opens an inline confirmation in the card, a `<details>` like
 removing a member, so it works without JavaScript and never uses a browser dialog. The button says
 **Remove connection and its data**, because the two can't be parted: every raw, wh and sync table
-references the connection with `on delete cascade`. `removeConnection` in `@backcast/db` deletes the
-connection (and with it its data, sync state and login links) and, when the box is ticked (the
-default), the logins no other connection uses and nobody signed in with in the last hour (one may be in the account picker), with their sealed credentials. It locks the
-connection, the efforts it fed and those logins first, so a discovery, a merge or a new link can't
-slip in. `settleRemovedEfforts` in `@backcast/goals` then, in the same transaction, deletes the
+references the connection with `on delete cascade`. `removeConnection` in `@backcast/db` marks the
+connection removed (`removed_at`, migration 0033, which also keeps loading and reporting off for
+good), so it leaves the page, reports and syncs at once. It deletes its effort links and login links
+and, when the box is ticked (the default), the logins no other connection uses and nobody signed in
+with in the last hour (one may be in the account picker), with their sealed credentials. It locks
+those logins, the connection and the efforts it fed first, in that order, so a discovery, a merge or
+a new link can't slip in. The action then queues `connection.purge` (issue #25): the worker deletes
+the connection's raw and wh rows a table and a month at a time, each in its own transaction, then
+locks the connection and any efforts a late discovery linked, deletes it and settles those efforts.
+A sweep sends the job again every 15 minutes for removed connections still there. While a purge is
+pending, connecting the same account to the brand again says to try again in a few minutes
+(`ConnectionRemovingError`). `settleRemovedEfforts` in `@backcast/goals` then, in the same transaction, deletes the
 efforts that held only that one campaign and are still as discovery left them (discovered, active,
 unassigned, no target, never renamed, merged into, dated, owned, budgeted or given a goal type), and
 redates the ones left from the campaigns they still hold unless a person set their dates. The

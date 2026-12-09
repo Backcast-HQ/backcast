@@ -14,6 +14,7 @@ import {
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
 import { connectors } from "./connectors.ts";
+import { startConnectionPurges } from "./connection-purge.ts";
 import { addDays, RECENT_DAYS } from "@backcast/goals";
 import { discoverAfterSync } from "./discover.ts";
 import { demoEnabled, startDemo } from "./demo.ts";
@@ -113,6 +114,12 @@ try {
   await startShopRedactions({ boss, db, vault, system, log });
 } catch (error) {
   log.error("could not start Shopify shop/redact jobs", { error });
+  Sentry.captureException(error);
+}
+try {
+  await startConnectionPurges({ boss, db, system, log });
+} catch (error) {
+  log.error("could not start the removed connection purge jobs", { error });
   Sentry.captureException(error);
 }
 if (connectors.size === 0) {

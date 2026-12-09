@@ -18,6 +18,7 @@ import {
   TransientError,
 } from "@backcast/connectors-sdk";
 import {
+  ConnectionRemovingError,
   credentialStore,
   getLogin,
   holdLogin,
@@ -297,6 +298,9 @@ export async function connectAccount(
 /** What to tell the person when a step fails. Platform details go to the log, not the page. */
 export function failureMessage(error: unknown, platform: string): string {
   if (error instanceof ConnectError) return error.message;
+  if (error instanceof ConnectionRemovingError) {
+    return "This account was removed from the brand a moment ago, and its old data is still being deleted. Try again in a few minutes.";
+  }
   if (error instanceof MasterKeyError) {
     return "Backcast can't store credentials yet: the server has no master key (BACKCAST_MASTER_KEY). Ask whoever runs this install to set one.";
   }

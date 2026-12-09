@@ -168,6 +168,44 @@ describe.runIf(adminUrl)("migrations", () => {
     }
   });
 
+  it("0033 keeps a removed connection off, and its down deletes removed connections", async () => {
+    const ws = "00000000-0000-4000-8000-000000000021";
+    const brand = "00000000-0000-4000-8000-000000000022";
+    const [live, removed] = [
+      "00000000-0000-4000-8000-000000000023",
+      "00000000-0000-4000-8000-000000000024",
+    ];
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0033')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    const insert = (id: string, account: string, removedAt: string | null, on: boolean) =>
+      c.query(
+        `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name,
+           enabled, in_reports, removed_at)
+         values ($1, $2, $3, 'meta-ads', $4, 'a', $5, $5, $6)`,
+        [ws, id, brand, account, on, removedAt],
+      );
+    await insert(live, "act_1", null, true);
+    await insert(removed, "act_2", new Date().toISOString(), false);
+    // A removed connection never loads data or answers a query again.
+    await expect(
+      c.query("update connections set in_reports = true where id = $1", [removed]),
+    ).rejects.toThrow(/connections_removed_off/);
+    const migration = loadMigrations().find((m) => m.id === "0033_connection_removed");
+    if (!migration) throw new Error("0033_connection_removed is missing");
+    await c.query(migration.down);
+    const { rows } = await c.query<{ id: string }>(
+      "select id from connections where workspace_id = $1",
+      [ws],
+    );
+    expect(rows).toEqual([{ id: live }]);
+    await c.query(migration.up);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
   it("matches the Drizzle schema: same tables, columns, types and nullability", async () => {
     const tables = Object.values(allTables) as PgTable[];
     expect(await publicTables(c)).toEqual(tables.map(qualified).sort());

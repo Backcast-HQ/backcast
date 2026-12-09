@@ -131,6 +131,13 @@ export const jobs = {
   shopifyRedact: defineJob("shopify.redact", { workspaceId: z.uuid(), redactionId: z.uuid() }),
   /** Sends shopify.redact again for requests not yet done. Runs on a schedule. */
   shopifyRedactSweep: defineJob("shopify.redact_sweep", {}),
+  /** Deletes a removed connection's data in batches, then the connection (issue #25). */
+  connectionPurge: defineJob("connection.purge", {
+    workspaceId: z.uuid(),
+    connectionId: z.uuid(),
+  }),
+  /** Sends connection.purge again for removed connections still there. Runs on a schedule. */
+  connectionPurgeSweep: defineJob("connection.purge_sweep", {}),
 } as const;
 
 const checkDefined = (name: unknown) => {
@@ -186,6 +193,30 @@ export function sendShopRedaction(
   ids: { workspaceId: string; redactionId: string },
 ): Promise<string | null> {
   return sendJob(boss, jobs.shopifyRedact, ids, { singletonKey: ids.redactionId });
+}
+
+/**
+ * The purge queue, made by whichever starts first, the web app (which sends) or the worker. One
+ * queued and one running per connection (singletonKey), retried with backoff; the sweep sends it
+ * again after that, until the connection is gone.
+ */
+export async function createConnectionPurgeQueue(boss: PgBoss): Promise<void> {
+  await boss.createQueue(jobs.connectionPurge.name, {
+    policy: "stately",
+    retryLimit: 5,
+    retryDelay: 60,
+    retryBackoff: true,
+    // Each batch is its own transaction, so a purge cut off here resumes where it stopped.
+    expireInSeconds: 60 * 60,
+  });
+}
+
+/** Queues a removed connection's purge, at most one queued per connection. */
+export function sendConnectionPurge(
+  boss: PgBoss,
+  ids: { workspaceId: string; connectionId: string },
+): Promise<string | null> {
+  return sendJob(boss, jobs.connectionPurge, ids, { singletonKey: ids.connectionId });
 }
 
 /**
