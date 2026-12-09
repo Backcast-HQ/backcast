@@ -3,7 +3,12 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { APP_ROLE, ensureRoles, migrateUp, SYSTEM_ROLE } from "@backcast/db";
-import { createAuth } from "../src/index.ts";
+import {
+  createAuth,
+  microsoftEmailVerified,
+  MICROSOFT_CONSUMER_TENANT,
+  socialSignUpAllowed,
+} from "../src/index.ts";
 
 const adminUrl = process.env.DATABASE_URL;
 if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
@@ -103,6 +108,32 @@ describe.runIf(adminUrl)("auth", () => {
     }
   });
 
+  it("lets Google or Microsoft make an account only for an invited address they vouch for", async () => {
+    const ws = "00000000-0000-4000-8000-00000000a002";
+    await admin.query("insert into workspaces (id, name, slug) values ($1, 'Social', 'social')", [
+      ws,
+    ]);
+    await admin.query(
+      `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+       values ($1, gen_random_uuid(), 'social@example.com', 'member', md5('a') || md5('b'), now() + interval '1 day')`,
+      [ws],
+    );
+    const pool = new pg.Pool({ connectionString: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD) });
+    try {
+      expect(
+        await socialSignUpAllowed({ email: "Social@Example.com", emailVerified: true }, pool),
+      ).toBe(true);
+      expect(
+        await socialSignUpAllowed({ email: "social@example.com", emailVerified: false }, pool),
+      ).toBe(false);
+      expect(
+        await socialSignUpAllowed({ email: "stranger@example.com", emailVerified: true }, pool),
+      ).toBe(false);
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("signs in with the right password only, and resolves the session from its cookie", async () => {
     await expect(
       created.auth.api.signInEmail({
@@ -192,6 +223,22 @@ describe.runIf(adminUrl)("auth", () => {
 
     const signOut = await post("/sign-out", {}, cookie);
     expect(signOut.status).not.toBe(404);
+  });
+
+  it("trusts a Microsoft email only when Microsoft verified it", () => {
+    const email = "sam@contoso.com";
+    expect(microsoftEmailVerified({ email, tid: "some-work-tenant" })).toBe(false);
+    expect(microsoftEmailVerified({ email, email_verified: true })).toBe(true);
+    expect(microsoftEmailVerified({ email, verified_primary_email: ["SAM@contoso.com"] })).toBe(
+      true,
+    );
+    expect(microsoftEmailVerified({ email, verified_primary_email: ["other@contoso.com"] })).toBe(
+      false,
+    );
+    expect(
+      microsoftEmailVerified({ email: "sam@outlook.com", tid: MICROSOFT_CONSUMER_TENANT }),
+    ).toBe(true);
+    expect(microsoftEmailVerified({ tid: MICROSOFT_CONSUMER_TENANT })).toBe(false);
   });
 
   it("refuses a short secret", () => {

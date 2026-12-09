@@ -1,22 +1,32 @@
-import { Card } from "@backcast/ui";
+import { Alert, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { safeNext } from "../../../lib/auth-messages.ts";
+import { signInProviders } from "../../../lib/auth.ts";
+import { safeNext, socialErrorMessage } from "../../../lib/auth-messages.ts";
 import { currentUser } from "../../../lib/session.ts";
 import { AuthForm } from "../auth-form.tsx";
+import { SocialButtons } from "../social-buttons.tsx";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next } = await searchParams;
+  const { next, error } = await searchParams;
   const target = safeNext(next);
   if (await currentUser()) redirect(target);
+  const refused = socialErrorMessage(error);
+  const back = target === "/" ? {} : { next: target };
   return (
     <>
       <Card className="flex flex-col gap-5 p-5 sm:p-6">
         <h1 className="font-display text-2xl font-bold tracking-[-0.02em]">Sign in</h1>
-        <AuthForm mode="sign-in" {...(target === "/" ? {} : { next: target })} />
+        {refused ? (
+          <Alert tone="danger" role="alert">
+            {refused}
+          </Alert>
+        ) : null}
+        <SocialButtons providers={signInProviders()} {...back} />
+        <AuthForm mode="sign-in" {...back} />
       </Card>
       <p className="text-center text-sm text-muted">
         Setting up Backcast?{" "}

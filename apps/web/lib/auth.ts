@@ -12,7 +12,13 @@ function created(): ReturnType<typeof createAuth> {
     throw new Error("DATABASE_SYSTEM_URL, BACKCAST_AUTH_SECRET and BACKCAST_BASE_URL must be set");
   }
   // nextCookies lets server actions (the sign-in forms) set the session cookie.
-  instance = createAuth({ systemDatabaseUrl, secret, baseURL, plugins: [nextCookies()] });
+  instance = createAuth({
+    systemDatabaseUrl,
+    secret,
+    baseURL,
+    socialProviders: socialProviders(),
+    plugins: [nextCookies()],
+  });
   return instance;
 }
 
@@ -24,4 +30,32 @@ export function getAuth(): Auth {
 /** Runs a sign-up under the lock that keeps two sign-ups from both becoming the first account. */
 export function serializeSignUp<T>(fn: () => Promise<T>): Promise<T> {
   return created().serializeSignUp(fn);
+}
+
+const pair = (id: string, secret: string) => {
+  const clientId = process.env[id];
+  const clientSecret = process.env[secret];
+  return clientId && clientSecret ? { clientId, clientSecret } : undefined;
+};
+
+/**
+ * Google and Microsoft sign-in, each when the operator has set its app. Google's is the same OAuth
+ * client that connects Google accounts; Microsoft's is an app registration in Microsoft Entra.
+ */
+function socialProviders(): NonNullable<Parameters<typeof createAuth>[0]["socialProviders"]> {
+  const google = pair("BACKCAST_GOOGLE_CLIENT_ID", "BACKCAST_GOOGLE_CLIENT_SECRET");
+  const microsoft = pair("BACKCAST_MICROSOFT_CLIENT_ID", "BACKCAST_MICROSOFT_CLIENT_SECRET");
+  const tenantId = process.env.BACKCAST_MICROSOFT_TENANT_ID;
+  return {
+    ...(google ? { google } : {}),
+    ...(microsoft ? { microsoft: { ...microsoft, ...(tenantId ? { tenantId } : {}) } } : {}),
+  };
+}
+
+export type SocialProvider = "google" | "microsoft";
+
+/** The sign-in providers this install offers, in the order the buttons show. */
+export function signInProviders(): SocialProvider[] {
+  const all = socialProviders();
+  return (["google", "microsoft"] as const).filter((p) => all[p] !== undefined);
 }

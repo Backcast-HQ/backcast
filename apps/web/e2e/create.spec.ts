@@ -250,7 +250,7 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   await expect(them.getByText(`invited as admin, for ${invitee}`)).toBeVisible();
   await expectAccessible(them);
   await screenshot(them, info, "invite-signed-out");
-  await them.getByRole("link", { name: "Create your account" }).click();
+  await them.getByRole("link", { name: "Create your account with a password" }).click();
   await expect(them.getByLabel("Email")).toHaveValue(invitee);
   await them.getByLabel("Your name").fill("Invited Person");
   await them.getByLabel("Password").fill("correct horse battery staple");

@@ -16,6 +16,16 @@ export interface AuthConfig {
    * the install, and after them only addresses with an open invitation to a workspace.
    */
   allowSignUp?: (email: string, db: pg.Pool) => Promise<boolean>;
+  /**
+   * Sign-in with Google or Microsoft, for each one the operator has set up. Either can sign in
+   * someone who already has an account with that email (Google's, or Microsoft's when verified),
+   * and sign up someone with an open invitation. The first account is always made with a password.
+   */
+  socialProviders?: {
+    google?: { clientId: string; clientSecret: string };
+    /** `tenantId`: "common" (the default) for any work, school or personal account. */
+    microsoft?: { clientId: string; clientSecret: string; tenantId?: string };
+  };
   /** Framework glue, such as Better Auth's `nextCookies()` so Next server actions set cookies. */
   plugins?: BetterAuthPlugin[];
 }
@@ -27,7 +37,34 @@ export async function onlyFirstUser(_email: string, db: pg.Pool): Promise<boolea
 
 /** The first person, or anyone invited to a workspace whose invitation is still open. */
 export async function firstOrInvited(email: string, db: pg.Pool): Promise<boolean> {
-  if (await onlyFirstUser(email, db)) return true;
+  return (await onlyFirstUser(email, db)) || invited(email, db);
+}
+
+/** Microsoft's tenant for personal accounts (Outlook.com, Hotmail): it verifies their addresses. */
+export const MICROSOFT_CONSUMER_TENANT = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+/**
+ * Whether Microsoft vouches for the email on a sign-in. A work or school tenant's admin can set any
+ * address on an account, so its email is trusted only when the token says it's verified; a personal
+ * account's is verified by Microsoft. Untrusted, it can sign in to an account it's already linked to,
+ * but never link itself to another or make a new one.
+ */
+export function microsoftEmailVerified(profile: Record<string, unknown>): boolean {
+  const email = typeof profile.email === "string" ? profile.email.toLowerCase() : "";
+  const listed = (claim: unknown) =>
+    Array.isArray(claim) && claim.some((e) => typeof e === "string" && e.toLowerCase() === email);
+  if (profile.email_verified === true || profile.email_verified === "true") return true;
+  if (
+    email &&
+    (listed(profile.verified_primary_email) || listed(profile.verified_secondary_email))
+  ) {
+    return true;
+  }
+  return Boolean(email) && profile.tid === MICROSOFT_CONSUMER_TENANT;
+}
+
+/** Whether an address has an open invitation to any workspace. */
+async function invited(email: string, db: pg.Pool): Promise<boolean> {
   const { rows } = await db.query<{ invited: boolean }>(
     `select exists (
        select 1 from invitations
@@ -36,6 +73,17 @@ export async function firstOrInvited(email: string, db: pg.Pool): Promise<boolea
     [email.trim().toLowerCase()],
   );
   return rows[0]?.invited === true;
+}
+
+/**
+ * Whether a Google or Microsoft sign-in may make a new account: only for an address with an open
+ * invitation, and only when the provider vouches for it.
+ */
+export async function socialSignUpAllowed(
+  user: { email: string; emailVerified: boolean },
+  db: pg.Pool,
+): Promise<boolean> {
+  return user.emailVerified && (await invited(user.email, db));
 }
 
 const timestamps = { createdAt: "created_at", updatedAt: "updated_at" } as const;
@@ -58,6 +106,7 @@ export function createAuth(config: AuthConfig) {
   if (config.secret.length < 32) throw new Error("the auth secret must be at least 32 characters");
   const pool = new pg.Pool({ connectionString: config.systemDatabaseUrl, max: 5 });
   const allowSignUp = config.allowSignUp ?? firstOrInvited;
+  const { google, microsoft } = config.socialProviders ?? {};
   // allowSignUp and Better Auth's insert of the user are separate statements, so two sign-ups at
   // once could both pass the check (two first users). Every sign-up holds one advisory lock from
   // just before the check until the sign-up is done. The user-create hook takes it (after the
@@ -87,6 +136,21 @@ export function createAuth(config: AuthConfig) {
     telemetry: { enabled: false },
     disabledPaths: [...DISABLED_PATHS],
     plugins: config.plugins ?? [],
+    socialProviders: {
+      ...(google ? { google: { ...google, prompt: "select_account" as const } } : {}),
+      ...(microsoft
+        ? {
+            microsoft: {
+              ...microsoft,
+              tenantId: microsoft.tenantId || "common",
+              prompt: "select_account" as const,
+              mapProfileToUser: (profile: Record<string, unknown>) => ({
+                emailVerified: microsoftEmailVerified(profile),
+              }),
+            },
+          }
+        : {}),
+    },
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
     advanced: {
       database: { generateId: "uuid" },
@@ -131,11 +195,22 @@ export function createAuth(config: AuthConfig) {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => {
+          before: async (user, context) => {
             const scope = signUpScope.getStore();
             if (!scope) {
-              // A programming error, not a refusal: call auth.api.signUpEmail through serializeSignUp.
-              throw new Error("sign-up must run inside serializeSignUp");
+              // Not a password sign-up, so a Google or Microsoft one: only for an invited address
+              // the provider vouches for. It's never the first account, so it needs no lock.
+              // The OAuth callback, or an ID token posted to sign-in: both are the provider's word.
+              const path = context?.path ?? "";
+              const social = path.startsWith("/callback/") || path === "/sign-in/social";
+              if (!social) throw new Error("sign-up must run inside serializeSignUp");
+              const email = user.email.toLowerCase();
+              if (
+                !(await socialSignUpAllowed({ email, emailVerified: user.emailVerified }, pool))
+              ) {
+                throw new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
+              }
+              return { data: { ...user, email } };
             }
             scope.lock ??= await signUpLock.acquire();
             const email = user.email.toLowerCase();

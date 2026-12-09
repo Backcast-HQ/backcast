@@ -3,7 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getAuth, serializeSignUp } from "../../lib/auth.ts";
+import { getAuth, serializeSignUp, signInProviders } from "../../lib/auth.ts";
 import { authErrorMessage, safeNext } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
 import { Throttle } from "../../lib/throttle.ts";
@@ -116,4 +116,21 @@ export async function signOut(): Promise<void> {
     for (const name of SESSION_COOKIES) if (jar.has(name)) jar.delete(name);
   }
   redirect("/sign-in");
+}
+
+/**
+ * Starts sign-in with Google or Microsoft: off to the provider, then back to `next`. A sign-in the
+ * provider or Backcast refuses comes back to the sign-in page, which says why.
+ */
+export async function signInWith(provider: string, form: FormData): Promise<void> {
+  const chosen = signInProviders().find((p) => p === provider);
+  if (!chosen) redirect("/sign-in");
+  const next = safeNext(form.get("next"));
+  const back = next === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(next)}`;
+  const { url } = await getAuth().api.signInSocial({
+    body: { provider: chosen, callbackURL: next, errorCallbackURL: back, newUserCallbackURL: next },
+    headers: await headers(),
+  });
+  if (!url) redirect(back);
+  redirect(url);
 }
