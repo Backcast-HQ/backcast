@@ -92,3 +92,29 @@ async function asSystem(fn: (client: pg.Client) => Promise<unknown>): Promise<bo
     await client.end();
   }
 }
+
+/**
+ * Gives a brand a GA4 connection in reports that recorded these key events on 2026-11-20, inside
+ * the 90 days its settings look back from the e2e clock. False when there's no system URL.
+ */
+export async function seedKeyEvents(brandId: string, names: readonly string[]): Promise<boolean> {
+  return asSystem(async (client) => {
+    const connectionId = randomUUID();
+    await client.query(
+      `insert into connections
+         (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
+       select workspace_id, $2, id, 'ga4', 'properties/e2e', 'E2E analytics', true, true
+       from brands where id = $1`,
+      [brandId, connectionId],
+    );
+    for (const [i, name] of names.entries()) {
+      await client.query(
+        `insert into wh.web_key_event_daily
+           (workspace_id, connection_id, date, channel_group, event_name, source_tz, key_events, run_id)
+         select workspace_id, $2, '2026-11-20', 'Direct', $3, 'UTC', $4, $5
+         from brands where id = $1`,
+        [brandId, connectionId, name, 10 * (names.length - i), randomUUID()],
+      );
+    }
+  });
+}
