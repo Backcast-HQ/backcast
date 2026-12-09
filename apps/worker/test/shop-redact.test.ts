@@ -146,6 +146,16 @@ describe.runIf(adminUrl)("carryOutShopRedaction", () => {
     expect(await exists(A, ids.connA)).toBe(true);
   });
 
+  it("without the sweep to try again, leaves an unanswered login for review at once", async () => {
+    const id = await record(A, new Date("2026-12-06T18:00:00Z"));
+    expect(
+      await carryOutShopRedaction(
+        { db: conn, vault, log: quiet, grant: async () => "unknown" },
+        { workspaceId: A, redactionId: id },
+      ),
+    ).toBe("review");
+  });
+
   it("retries on a failure, leaving the request to be done", async () => {
     const id = await record(A, new Date("2026-12-07T00:00:00Z"));
     await expect(

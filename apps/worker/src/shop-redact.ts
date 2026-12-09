@@ -130,7 +130,9 @@ export async function carryOutShopRedaction(
   // Shopify couldn't say whether a token is revoked (an outage, a timeout): within the first day,
   // try again later rather than leave it for a person. What was erased stays erased.
   const age = (deps.now?.() ?? new Date()).getTime() - request.receivedAt.getTime();
-  if (unanswered > 0 && age < RETRY_UNANSWERED_MS) {
+  // Only with the sweep (the system role) can it be tried again for a whole day; without it, the
+  // job's own few retries would run out and leave the request open, so it goes to review now.
+  if (unanswered > 0 && deps.system && age < RETRY_UNANSWERED_MS) {
     log.warn("shopify shop/redact: Shopify didn't answer for some logins; trying again later", {
       shop,
       redactionId: ids.redactionId,

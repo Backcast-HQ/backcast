@@ -198,7 +198,7 @@ copy of the app in a second workspace would never hear about its stores.
   erase, and tries again for up to a day when Shopify can't say whether a token is revoked (an
   outage), before leaving that login for a person. Every 15 minutes it sends any request not yet
   done again; one still not done after a day is logged at error level ("still not done") on each
-  try. That sweep needs `DATABASE_SYSTEM_URL` on the worker.
+  try. That sweep, and waiting out an outage, need `DATABASE_SYSTEM_URL` on the worker; without it, a login Shopify can't answer for goes to review at once.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.
