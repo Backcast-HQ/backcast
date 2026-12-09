@@ -85,9 +85,13 @@ export async function POST(request: Request): Promise<Response> {
   // would need a table of pending requests; until then, the "received" log is the record.)
   const shop = req.shop;
   // Logged before any work, so a run cut short (a deploy, a crash) can still be found and repeated.
-  log.warn("shopify shop/redact received: erasing this store's data", { shop });
+  log.warn("shopify shop/redact received: erasing this store's data", {
+    shop,
+    // Shopify always sends it; without it the replay check couldn't run.
+    ...(request.headers.get("x-shopify-triggered-at") ? {} : { triggeredAt: "missing" }),
+  });
   after(async () => {
-    const totals = { connections: 0, logins: 0, unreadable: 0 };
+    const totals = { connections: 0, logins: 0, unreadable: 0, unmarked: 0 };
     let workspaceIds: string[];
     try {
       workspaceIds = await getSystemDb().workspaceIds();
@@ -105,6 +109,7 @@ export async function POST(request: Request): Promise<Response> {
         totals.connections += done.connections;
         totals.logins += done.logins;
         totals.unreadable += done.unreadable;
+        totals.unmarked += done.unmarked;
       } catch (error) {
         failed += 1;
         // Shopify won't send it again: this needs a person. Running it again is safe.
@@ -115,8 +120,9 @@ export async function POST(request: Request): Promise<Response> {
         });
       }
     }
-    if (failed > 0 || totals.unreadable > 0) {
-      // Logins whose credentials wouldn't open may hold this store's token: someone must look.
+    if (failed > 0 || totals.unreadable > 0 || totals.unmarked > 0) {
+      // Logins that wouldn't open, or that record no app, may hold this store's token and data
+      // from this app: someone must look, and delete them if they came from signing in.
       log.error("shopify shop/redact incomplete: check this store's logins by hand", {
         shop,
         ...totals,

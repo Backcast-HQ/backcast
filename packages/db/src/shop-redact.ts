@@ -26,11 +26,15 @@ export interface ShopRedaction {
   /** Shopify logins whose credentials wouldn't open, so couldn't be checked: left alone, with
    * every connection they serve. */
   unreadable: number;
+  /** Shopify logins for the store that record no app: saved before the app was recorded, either
+   * signed in or pasted, which can't be told apart. Left alone, with every connection they serve. */
+  unmarked: number;
 }
 
 /**
- * Erases what Backcast's Shopify app got from one store in this workspace. Only a pasted login (the
- * store's own custom app) is someone else's; everything else for the store goes:
+ * Erases what Backcast's Shopify app got from one store in this workspace. A pasted login (the
+ * store's own custom app) is someone else's, and one that records no app or won't open can't be
+ * judged: those stay, with what they serve. Everything else for the store goes:
  *
  * - the Shopify logins for the store, connected or not, with their sealed credentials;
  * - the store's connections, which take all their data with them (raw, wh and agg rows, sync
@@ -59,6 +63,7 @@ export async function redactShopifyShop(
   const ours: string[] = [];
   const theirs: string[] = [];
   let unreadable = 0;
+  let unmarked = 0;
   for (const login of shopify) {
     let credentials: unknown;
     try {
@@ -72,10 +77,14 @@ export async function redactShopifyShop(
     }
     const c = (credentials ?? {}) as { shop?: unknown; clientId?: unknown };
     if (c.shop !== shopDomain) continue;
-    // Another app's only when it was pasted: anything else, whichever client id (or none) it
-    // records, came from Backcast's sign-in, this app or an earlier one. Erasing too much is the
-    // safe side.
-    if (c.clientId === PASTED_SHOPIFY_APP) theirs.push(login.id);
+    // Pasted: the store's own app, kept. Any client id: Backcast's sign-in, this app or an
+    // earlier one, erased.
+    if (typeof c.clientId !== "string") {
+      // Saved before the app was recorded: this app's sign-in or a pasted custom-app token, and
+      // nothing tells which. Kept, with what it serves, and reported for a person to decide.
+      unmarked += 1;
+      theirs.push(login.id);
+    } else if (c.clientId === PASTED_SHOPIFY_APP) theirs.push(login.id);
     else ours.push(login.id);
   }
 
@@ -96,5 +105,5 @@ export async function redactShopifyShop(
     )
     .returning({ id: connections.id });
   if (ours.length > 0) await tx.delete(logins).where(inArray(logins.id, ours));
-  return { connections: gone.length, logins: ours.length, unreadable };
+  return { connections: gone.length, logins: ours.length, unreadable, unmarked };
 }

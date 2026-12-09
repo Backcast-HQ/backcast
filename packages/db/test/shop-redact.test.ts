@@ -41,7 +41,8 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     otherLoginA: randomUUID(), // our app, OTHER
     oldAppA: randomUUID(), // SHOP, from an earlier client id of our own app: still ours
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
-    legacyA: randomUUID(), // SHOP, with no app recorded (signed in before it was): counts as ours
+    legacyA: randomUUID(), // SHOP, with no app recorded: can't be judged, so kept and reported
+    legacyConnA: randomUUID(), // the connection only it serves
     orphanA: randomUUID(), // a connection to SHOP with no login left
     brokenA: randomUUID(), // credentials that won't open, serving a connection to SHOP
     brokenConnA: randomUUID(),
@@ -63,12 +64,20 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       const brand2 = randomUUID(); // a second brand, for the custom app's connection
       const brand3 = randomUUID(); // and a third, for one with no login
       const brand4 = randomUUID(); // and a fourth, for one only the broken login serves
+      const brand5 = randomUUID(); // and a fifth, for one only the unmarked login serves
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx.insert(workspaces).values({ id: ws, name: "ws", slug: `ws-${ws.slice(0, 8)}` });
         await tx.insert(brands).values({
           workspaceId: ws,
           id: brandId,
           name: "brand",
+          reportingTimeZone: "UTC",
+          reportingCurrency: "USD",
+        });
+        await tx.insert(brands).values({
+          workspaceId: ws,
+          id: brand5,
+          name: "brand 5",
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
@@ -128,6 +137,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
               connection(ids.customA, SHOP, "shopify", brand2),
               connection(ids.orphanA, SHOP, "shopify", brand3),
               connection(ids.brokenConnA, SHOP, "shopify", brand4),
+              connection(ids.legacyConnA, SHOP, "shopify", brand5),
               connection(ids.otherA, OTHER),
               connection(ids.metaA, SHOP, "meta-ads"),
             ]);
@@ -163,6 +173,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
               { ...link(ids.customA, ids.loginA), priority: 1 },
               link(ids.otherA, ids.otherLoginA),
               link(ids.brokenConnA, ids.brokenA),
+              link(ids.legacyConnA, ids.legacyA),
             ]);
         } else {
           await tx.insert(connections).values(connection(ids.shopB, SHOP));
@@ -197,16 +208,16 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
 
   it("erases what the app got from the store, one workspace at a time", async () => {
     // The connection our app serves and the one with no login; our app's logins for the store
-    // (one never connected), the one with no app recorded and one from our app's earlier id. The broken login is counted and
+    // (one never connected) and one from our app's earlier id. The broken login is counted and
     // skipped, not fatal.
-    expect(await redact(A)).toEqual({ connections: 2, logins: 4, unreadable: 1 });
+    expect(await redact(A)).toEqual({ connections: 2, logins: 3, unreadable: 1, unmarked: 1 });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
       // The custom app's connection to the same store (which our login also served), the other
       // store and the Meta account stay.
       // So does the connection the unreadable login serves: nothing goes on a guess.
       expect(left.map((c) => c.id).sort()).toEqual(
-        [ids.customA, ids.otherA, ids.metaA, ids.brokenConnA].sort(),
+        [ids.customA, ids.otherA, ids.metaA, ids.brokenConnA, ids.legacyConnA].sort(),
       );
       // The shared connection keeps only the custom app's login.
       const links = await tx
@@ -216,15 +227,15 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       expect(links.map((l) => l.loginId)).toEqual([ids.customLoginA]);
       const kept = await tx.select({ id: logins.id }).from(logins);
       expect(kept.map((l) => l.id).sort()).toEqual(
-        [ids.customLoginA, ids.otherLoginA, ids.brokenA].sort(),
+        [ids.customLoginA, ids.otherLoginA, ids.brokenA, ids.legacyA].sort(),
       );
     });
     // B's connection to the store is untouched until B's own turn.
     await conn.tenant.withWorkspace(B, async (tx) => {
       expect(await tx.select({ id: connections.id }).from(connections)).toHaveLength(1);
     });
-    expect(await redact(B)).toEqual({ connections: 1, logins: 1, unreadable: 0 });
+    expect(await redact(B)).toEqual({ connections: 1, logins: 1, unreadable: 0, unmarked: 0 });
     // Again: nothing left to do.
-    expect(await redact(A)).toEqual({ connections: 0, logins: 0, unreadable: 1 });
+    expect(await redact(A)).toEqual({ connections: 0, logins: 0, unreadable: 1, unmarked: 1 });
   });
 });
