@@ -1,5 +1,18 @@
 # @backcast/db
 
+## 0.7.0
+
+### Minor Changes
+
+- ab2e475: Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.
+- c074482: A connected sheet's number columns load into the warehouse as custom metrics (`custom.<header>`), which the query API reads (ADR 0015, migration 0032).
+- b087552: Adding a connection offers the workspace's saved logins for that platform first, under **Use a saved login**, so connecting another brand's account doesn't mean signing in or pasting credentials again. `listLogins` in `@backcast/db` lists a workspace's logins for one provider, without their credentials.
+
+### Patch Changes
+
+- Updated dependencies [c074482]
+  - @backcast/core@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

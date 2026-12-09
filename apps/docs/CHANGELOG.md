@@ -1,5 +1,12 @@
 # @backcast/docs
 
+## 0.7.0
+
+### Minor Changes
+
+- ab2e475: Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.
+- b087552: Adding a connection offers the workspace's saved logins for that platform first, under **Use a saved login**, so connecting another brand's account doesn't mean signing in or pasting credentials again. `listLogins` in `@backcast/db` lists a workspace's logins for one provider, without their credentials.
+
 ## 0.6.0
 
 ### Minor Changes

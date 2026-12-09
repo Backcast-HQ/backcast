@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-meta-ads",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Meta Ads connector",
   "license": "AGPL-3.0-only",

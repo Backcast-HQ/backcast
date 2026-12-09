@@ -1,5 +1,19 @@
 # @backcast/warehouse
 
+## 0.7.0
+
+### Minor Changes
+
+- c074482: A connected sheet's number columns load into the warehouse as custom metrics (`custom.<header>`), which the query API reads (ADR 0015, migration 0032).
+
+### Patch Changes
+
+- Updated dependencies [ab2e475]
+- Updated dependencies [c074482]
+- Updated dependencies [b087552]
+  - @backcast/db@0.7.0
+  - @backcast/connectors-sdk@0.7.0
+
 ## 0.6.0
 
 ### Patch Changes
