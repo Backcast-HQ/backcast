@@ -6,6 +6,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
+/**
+ * The client id recorded with a pasted Shopify token: it came from the store's own custom app, so
+ * it's never the sign-in app's, and shop/redact keeps it. The connector only reads a client id
+ * alongside a refresh token and secret, which a pasted login doesn't have.
+ */
+export const PASTED_SHOPIFY_APP = "pasted";
+
 export const PRIVACY_TOPICS = [
   "customers/data_request",
   "customers/redact",

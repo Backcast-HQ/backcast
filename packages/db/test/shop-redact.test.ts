@@ -133,7 +133,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
               ].map(login),
             );
           await putCredentials(tx, vault, ws, ids.loginA, creds(SHOP, APP));
-          await putCredentials(tx, vault, ws, ids.customLoginA, creds(SHOP, "custom-app-id"));
+          await putCredentials(tx, vault, ws, ids.customLoginA, creds(SHOP, "pasted"));
           await putCredentials(tx, vault, ws, ids.legacyA, creds(SHOP));
           await putCredentials(tx, vault, ws, ids.otherLoginA, creds(OTHER, APP));
           await putCredentials(tx, vault, ws, ids.pendingA, creds(SHOP, APP));

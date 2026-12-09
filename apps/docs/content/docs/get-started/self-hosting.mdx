@@ -134,9 +134,8 @@ its values are set.
     return or erase.
   - When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
     be erased. Backcast answers at once, then, in every workspace, deletes that store's Shopify
-    logins and connections, with all the data loaded from them. Only a connection served by
-    another app's login that records its client id, such as a custom app with expiring tokens,
-    stays.
+    logins and connections, with all the data loaded from them. A connection made by pasting
+    the store's own custom-app token stays (one pasted before v0.5 isn't marked, and goes too).
   - Each request is logged when it arrives (`shopify shop/redact received`). If the erasure fails
     or skips anything, the server logs an error naming the store. Check for it: Shopify doesn't
     send the request again.
