@@ -63,10 +63,24 @@ function compile(pattern: string): RE2JS {
   return RE2JS.compile(pattern, RE2JS.CASE_INSENSITIVE);
 }
 
+/**
+ * The highest count a pattern may repeat by, as in a{20}. RE2's time is linear in the text but
+ * grows with the compiled pattern too, which a large count inflates.
+ */
+export const MAX_REPEAT = 100;
+/** The most of a value a pattern reads. Campaign names are far shorter. */
+const MAX_TESTED = 500;
+
 /** Why a pattern can't be used, or null when it can. */
 export function patternProblem(pattern: string): string | null {
   if (pattern.length === 0) return "can't be empty";
   if (pattern.length > MAX_PATTERN) return `at most ${MAX_PATTERN} characters`;
+  const counts = pattern.replace(/\\./g, "").matchAll(/\{(\d+)(?:,(\d*))?\}/g);
+  for (const [, low, high] of counts) {
+    if (Number(low) > MAX_REPEAT || Number(high ?? 0) > MAX_REPEAT) {
+      return `repeat counts go up to ${MAX_REPEAT}`;
+    }
+  }
   try {
     compile(pattern);
     return null;
@@ -81,7 +95,7 @@ export function patternProblem(pattern: string): string | null {
 /** A test for whether a pattern occurs in a text. The pattern must have passed patternProblem. */
 export function patternTest(pattern: string): (text: string) => boolean {
   const re = compile(pattern);
-  return (text) => re.matcher(text).find();
+  return (text) => re.matcher(text.slice(0, MAX_TESTED)).find();
 }
 
 export const FieldCondition = z.discriminatedUnion("op", [
