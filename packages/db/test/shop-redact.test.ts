@@ -43,7 +43,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
     legacyA: randomUUID(), // SHOP, with no app recorded: can't be judged, so kept and reported
     legacyConnA: randomUUID(), // the connection only it serves
-    orphanA: randomUUID(), // a connection to SHOP with no login left
+    orphanA: randomUUID(), // a connection to SHOP with no login: kept and reported
     brokenA: randomUUID(), // credentials that won't open, serving a connection to SHOP
     brokenConnA: randomUUID(),
     loginB: randomUUID(),
@@ -211,17 +211,23 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
   });
 
   it("erases what the app got from the store, one workspace at a time", async () => {
-    // The connection our app serves and the one with no login; our app's logins for the store
+    // The connection our app serves (the one with no login is reported); our app's logins for the store
     // (one never connected). The broken login is counted and
     // skipped, not fatal.
-    expect(await redact(A)).toEqual({ connections: 2, logins: 2, unreadable: 1, unclear: 2 });
+    expect(await redact(A)).toEqual({
+      connections: 1,
+      logins: 2,
+      unreadable: 1,
+      unclear: 2,
+      loose: 1,
+    });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
       // The custom app's connection to the same store (which our login also served), the other
       // store and the Meta account stay.
       // So does the connection the unreadable login serves: nothing goes on a guess.
       expect(left.map((c) => c.id).sort()).toEqual(
-        [ids.customA, ids.otherA, ids.metaA, ids.brokenConnA, ids.legacyConnA].sort(),
+        [ids.customA, ids.otherA, ids.metaA, ids.brokenConnA, ids.legacyConnA, ids.orphanA].sort(),
       );
       // The shared connection keeps only the custom app's login.
       const links = await tx
@@ -240,10 +246,28 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     });
     // A store that came back: B's login, made after the uninstall, stays and is reported.
     uninstalledBy = new Date(Date.now() - 3_600_000);
-    expect(await redact(B)).toEqual({ connections: 0, logins: 0, unreadable: 0, unclear: 1 });
+    expect(await redact(B)).toEqual({
+      connections: 0,
+      logins: 0,
+      unreadable: 0,
+      unclear: 1,
+      loose: 0,
+    });
     uninstalledBy = new Date(Date.now() + 3_600_000);
-    expect(await redact(B)).toEqual({ connections: 1, logins: 1, unreadable: 0, unclear: 0 });
+    expect(await redact(B)).toEqual({
+      connections: 1,
+      logins: 1,
+      unreadable: 0,
+      unclear: 0,
+      loose: 0,
+    });
     // Again: nothing left to do.
-    expect(await redact(A)).toEqual({ connections: 0, logins: 0, unreadable: 1, unclear: 2 });
+    expect(await redact(A)).toEqual({
+      connections: 0,
+      logins: 0,
+      unreadable: 1,
+      unclear: 2,
+      loose: 1,
+    });
   });
 });

@@ -32,6 +32,8 @@ export interface ShopRedaction {
    * to a different app, or one made after the uninstall (the store came back).
    */
   unclear: number;
+  /** Connections to the store with no login, so no telling which app loaded them. Left alone. */
+  loose: number;
 }
 
 /**
@@ -41,8 +43,9 @@ export interface ShopRedaction {
  * what they serve. Everything else for the store goes:
  *
  * - the Shopify logins for the store, connected or not, with their sealed credentials;
- * - the store's connections, which take all their data with them (raw, wh and agg rows, sync
- *   state and effort links cascade), including any with no login left.
+ * - the store's connections those logins serve, which take all their data with them (raw, wh and
+ *   agg rows, sync state and effort links cascade). A connection with no login is reported, not
+ *   erased.
  *
  * A connection a pasted login serves isn't this app's data, and stays, even when one of our logins
  * served it too: it only loses that login.
@@ -98,8 +101,12 @@ export async function redactShopifyShop(
     }
   }
 
-  // Every connection to the store, unless another app's login (or one that wouldn't open) serves
-  // it: those stay, and only lose our logins (their links go with them). One with no login goes.
+  // The store's connections our logins serve, unless another login serves them too: those stay,
+  // and only lose ours (their links go with them).
+  const servedByOurs = tx
+    .select({ id: connectionLogins.connectionId })
+    .from(connectionLogins)
+    .where(inArray(connectionLogins.loginId, ours.length > 0 ? ours : [NONE]));
   const keptByOthers = tx
     .select({ id: connectionLogins.connectionId })
     .from(connectionLogins)
@@ -110,10 +117,31 @@ export async function redactShopifyShop(
       and(
         eq(connections.provider, "shopify"),
         eq(connections.externalAccountId, shopDomain),
+        inArray(connections.id, servedByOurs),
         notInArray(connections.id, keptByOthers),
       ),
     )
     .returning({ id: connections.id });
+  // A connection to the store with no login at all: nothing says where its data came from.
+  const loose = await tx
+    .select({ id: connections.id })
+    .from(connections)
+    .where(
+      and(
+        eq(connections.provider, "shopify"),
+        eq(connections.externalAccountId, shopDomain),
+        notInArray(
+          connections.id,
+          tx.select({ id: connectionLogins.connectionId }).from(connectionLogins),
+        ),
+      ),
+    );
   if (ours.length > 0) await tx.delete(logins).where(inArray(logins.id, ours));
-  return { connections: gone.length, logins: ours.length, unreadable, unclear };
+  return {
+    connections: gone.length,
+    logins: ours.length,
+    unreadable,
+    unclear,
+    loose: loose.length,
+  };
 }

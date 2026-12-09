@@ -14,6 +14,8 @@ const send = (request: APIRequestContext, topic: string, payload: object, secret
       "content-type": "application/json",
       "x-shopify-topic": topic,
       "x-shopify-hmac-sha256": createHmac("sha256", secret).update(body).digest("base64"),
+      // As Shopify sends it: shop/redact without it isn't acted on.
+      "x-shopify-triggered-at": new Date().toISOString(),
     },
     data: body,
   });

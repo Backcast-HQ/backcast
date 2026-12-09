@@ -85,18 +85,21 @@ export async function POST(request: Request): Promise<Response> {
   // would need a table of pending requests; until then, the "received" log is the record.)
   const shop = req.shop;
   // Logged before any work, so a run cut short (a deploy, a crash) can still be found and repeated.
-  log.warn("shopify shop/redact received: erasing this store's data", {
-    shop,
-    // Shopify always sends it; without it the replay check couldn't run.
-    ...(request.headers.get("x-shopify-triggered-at") ? {} : { triggeredAt: "missing" }),
-  });
-  // Shopify sends this 48 hours after the uninstall; an hour more allows for clock and delivery.
+  log.warn("shopify shop/redact received: erasing this store's data", { shop });
+  // Shopify sends this 48 hours after the uninstall, always with the time it was triggered. The
+  // header isn't signed, so without it (or with a time to come) it's not acted on: a replay could
+  // otherwise reach logins the store has made since.
   const triggered = Date.parse(request.headers.get("x-shopify-triggered-at") ?? "");
-  const uninstalledBy = new Date(
-    (Number.isFinite(triggered) ? triggered : Date.now()) - 49 * 3_600_000,
-  );
+  if (!Number.isFinite(triggered) || triggered > Date.now() + 5 * 60_000) {
+    log.error("shopify shop/redact with no usable trigger time: not erased, check it by hand", {
+      shop,
+    });
+    return new Response(null, { status: 200 });
+  }
+  // An hour more than Shopify's 48 allows for clocks and delivery.
+  const uninstalledBy = new Date(triggered - 49 * 3_600_000);
   after(async () => {
-    const totals = { connections: 0, logins: 0, unreadable: 0, unclear: 0 };
+    const totals = { connections: 0, logins: 0, unreadable: 0, unclear: 0, loose: 0 };
     let workspaceIds: string[];
     try {
       workspaceIds = await getSystemDb().workspaceIds();
@@ -115,6 +118,7 @@ export async function POST(request: Request): Promise<Response> {
         totals.logins += done.logins;
         totals.unreadable += done.unreadable;
         totals.unclear += done.unclear;
+        totals.loose += done.loose;
       } catch (error) {
         failed += 1;
         // Shopify won't send it again: this needs a person. Running it again is safe.
@@ -125,7 +129,7 @@ export async function POST(request: Request): Promise<Response> {
         });
       }
     }
-    if (failed > 0 || totals.unreadable > 0 || totals.unclear > 0) {
+    if (failed > 0 || totals.unreadable > 0 || totals.unclear > 0 || totals.loose > 0) {
       // Logins that wouldn't open or couldn't be judged may hold this store's token and data from
       // this app: someone must look, and delete them if they came from signing in before.
       log.error("shopify shop/redact incomplete: check this store's logins by hand", {
