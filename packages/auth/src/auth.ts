@@ -12,8 +12,8 @@ export interface AuthConfig {
   /** Public URL of the web app, e.g. https://backcast.example.com. */
   baseURL: string;
   /**
-   * Whether this email may create an account. The default lets only the first person in: they set
-   * up the install, and everyone after joins by invitation (which will extend this check).
+   * Whether this email may create an account. The default lets in the first person, who sets up
+   * the install, and after them only addresses with an open invitation to a workspace.
    */
   allowSignUp?: (email: string, db: pg.Pool) => Promise<boolean>;
   /** Framework glue, such as Better Auth's `nextCookies()` so Next server actions set cookies. */
@@ -23,6 +23,19 @@ export interface AuthConfig {
 export async function onlyFirstUser(_email: string, db: pg.Pool): Promise<boolean> {
   const { rows } = await db.query<{ any: boolean }>("select exists (select 1 from users) as any");
   return !rows[0]?.any;
+}
+
+/** The first person, or anyone invited to a workspace whose invitation is still open. */
+export async function firstOrInvited(email: string, db: pg.Pool): Promise<boolean> {
+  if (await onlyFirstUser(email, db)) return true;
+  const { rows } = await db.query<{ invited: boolean }>(
+    `select exists (
+       select 1 from invitations
+       where email = $1 and accepted_at is null and revoked_at is null and expires_at > now()
+     ) as invited`,
+    [email.trim().toLowerCase()],
+  );
+  return rows[0]?.invited === true;
 }
 
 const timestamps = { createdAt: "created_at", updatedAt: "updated_at" } as const;
@@ -44,7 +57,7 @@ export const DISABLED_PATHS = [
 export function createAuth(config: AuthConfig) {
   if (config.secret.length < 32) throw new Error("the auth secret must be at least 32 characters");
   const pool = new pg.Pool({ connectionString: config.systemDatabaseUrl, max: 5 });
-  const allowSignUp = config.allowSignUp ?? onlyFirstUser;
+  const allowSignUp = config.allowSignUp ?? firstOrInvited;
   // allowSignUp and Better Auth's insert of the user are separate statements, so two sign-ups at
   // once could both pass the check (two first users). Every sign-up holds one advisory lock from
   // just before the check until the sign-up is done. The user-create hook takes it (after the

@@ -7,8 +7,10 @@ import pg from "pg";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
+import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
-import { brands } from "./schema/tenancy.ts";
+import { brands, memberships, workspaces } from "./schema/tenancy.ts";
+import { hashInvitationToken } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
 
 export interface DueSync {
@@ -44,6 +46,19 @@ export interface ApiKeyIdentity {
   targetVisibility: TargetVisibility;
 }
 
+/** What an invitation link leads to, for the page that opens it. */
+export interface InvitationView {
+  workspaceName: string;
+  workspaceSlug: string;
+  email: string;
+  role: InvitationRole;
+  state: "open" | "expired" | "accepted" | "revoked";
+}
+
+export type AcceptOutcome =
+  | { ok: true; workspaceSlug: string }
+  | { ok: false; reason: "invalid" | "expired" | "accepted" | "revoked" | "wrong_email" };
+
 /** last_used_at is written at most this often per key, so busy keys don't write on every call. */
 const LAST_USED_EVERY_MS = 60_000;
 
@@ -68,6 +83,21 @@ export interface SystemDatabase {
    * one transaction. Returns how many rows were written.
    */
   saveFxRates(rows: readonly FxRateRow[]): Promise<number>;
+  /**
+   * The invitation a link's token belongs to, in any workspace, or null if none does. Says only
+   * what the invitation page shows: whose workspace, for which address, and whether it still works.
+   */
+  invitationByToken(token: string, now?: Date): Promise<InvitationView | null>;
+  /**
+   * Accepts an open invitation for the signed-in user, whose email must be the one invited: adds
+   * them to the workspace with its role (or leaves their role alone if they're in it already) and
+   * marks it accepted, in one transaction.
+   */
+  acceptInvitation(
+    token: string,
+    user: { id: string; email: string },
+    now?: Date,
+  ): Promise<AcceptOutcome>;
   /** Deletes query log rows made before this time, in every workspace. Returns how many. */
   sweepQueryLogs(before: Date): Promise<number>;
   close(): Promise<void>;
@@ -122,6 +152,72 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         brandId: row.brandId,
         targetVisibility: row.targetVisibility,
       };
+    },
+    async invitationByToken(token, now = new Date()) {
+      const [row] = await db
+        .select({
+          workspaceName: workspaces.name,
+          workspaceSlug: workspaces.slug,
+          email: invitations.email,
+          role: invitations.role,
+          expiresAt: invitations.expiresAt,
+          acceptedAt: invitations.acceptedAt,
+          revokedAt: invitations.revokedAt,
+        })
+        .from(invitations)
+        .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
+        .where(eq(invitations.tokenHash, hashInvitationToken(token)));
+      if (!row) return null;
+      const state = row.acceptedAt
+        ? "accepted"
+        : row.revokedAt
+          ? "revoked"
+          : row.expiresAt <= now
+            ? "expired"
+            : "open";
+      return {
+        workspaceName: row.workspaceName,
+        workspaceSlug: row.workspaceSlug,
+        email: row.email,
+        role: row.role,
+        state,
+      };
+    },
+    async acceptInvitation(token, user, now = new Date()) {
+      return db.transaction(async (tx) => {
+        // Locked, so the same link accepted twice at once joins once.
+        const [row] = await tx
+          .select({
+            workspaceId: invitations.workspaceId,
+            id: invitations.id,
+            email: invitations.email,
+            role: invitations.role,
+            expiresAt: invitations.expiresAt,
+            acceptedAt: invitations.acceptedAt,
+            revokedAt: invitations.revokedAt,
+            slug: workspaces.slug,
+          })
+          .from(invitations)
+          .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
+          .where(eq(invitations.tokenHash, hashInvitationToken(token)))
+          .for("update", { of: invitations });
+        if (!row) return { ok: false, reason: "invalid" } as const;
+        if (row.acceptedAt) return { ok: false, reason: "accepted" } as const;
+        if (row.revokedAt) return { ok: false, reason: "revoked" } as const;
+        if (row.expiresAt <= now) return { ok: false, reason: "expired" } as const;
+        if (row.email !== user.email.trim().toLowerCase()) {
+          return { ok: false, reason: "wrong_email" } as const;
+        }
+        await tx
+          .insert(memberships)
+          .values({ workspaceId: row.workspaceId, userId: user.id, role: row.role })
+          .onConflictDoNothing();
+        await tx
+          .update(invitations)
+          .set({ acceptedAt: now, acceptedBy: user.id })
+          .where(and(eq(invitations.workspaceId, row.workspaceId), eq(invitations.id, row.id)));
+        return { ok: true, workspaceSlug: row.slug } as const;
+      });
     },
     async dueSyncs(opts) {
       if (opts.providers.length === 0) return [];

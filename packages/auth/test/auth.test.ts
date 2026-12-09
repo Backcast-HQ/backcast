@@ -81,6 +81,28 @@ describe.runIf(adminUrl)("auth", () => {
     expect(rows).toHaveLength(0);
   });
 
+  it("lets in an address with an open invitation, and no other", async () => {
+    const ws = "00000000-0000-4000-8000-00000000a001";
+    await admin.query("insert into workspaces (id, name, slug) values ($1, 'Invites', 'invites')", [
+      ws,
+    ]);
+    const invite = (email: string, extra: string) =>
+      admin.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at ${extra ? ", revoked_at" : ""})
+         values ($1, gen_random_uuid(), $2, 'member', md5(random()::text) || md5(random()::text),
+                 ${email.startsWith("expired") ? "now() - interval '1 day'" : "now() + interval '7 days'"}
+                 ${extra ? ", now()" : ""})`,
+        [ws, email],
+      );
+    await invite("invited@example.com", "");
+    await invite("revoked@example.com", "revoked");
+    await invite("expired@example.com", "");
+    expect((await signUp("Invited@Example.com")).user.email).toBe("invited@example.com");
+    for (const email of ["revoked@example.com", "expired@example.com"]) {
+      await expect(signUp(email)).rejects.toMatchObject({ status: "FORBIDDEN" });
+    }
+  });
+
   it("signs in with the right password only, and resolves the session from its cookie", async () => {
     await expect(
       created.auth.api.signInEmail({

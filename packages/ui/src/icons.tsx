@@ -1,7 +1,7 @@
 import type { SVGProps } from "react";
 
 // Contour icons: 24 grid, 1.5 stroke, round joins, drawn on Lucide's grid. Paths are from the kit;
-// menu, sun and the chevrons follow the same grid for gaps the kit doesn't cover.
+// menu, sun, members and the chevrons follow the same grid for gaps the kit doesn't cover.
 const PATHS = {
   overview: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
   target:
@@ -23,6 +23,7 @@ const PATHS = {
   share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8",
   filter: "M4 5h16l-6 8v6l-4-2v-4z",
   code: "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14",
+  members: "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21c0-3.9 3.1-7 7-7s7 3.1 7 7M19 8v6M16 11h6",
   moon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
   sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   menu: "M4 6h16M4 12h16M4 18h16",

@@ -268,3 +268,11 @@ test-only passwords and secrets set in the workflow, on Playwright's bundled Chr
 (`E2E_CHANNEL=chromium`). When a test fails, the job uploads its traces and screenshots as the
 `playwright-results` artifact; open a trace with `pnpm --filter @backcast/web exec playwright
 show-trace <file>`.
+
+## Members
+
+`/w/<slug>/settings/members`, in the workspace menu. Owners and admins invite by email and role (member or admin; owners are made by changing a role), and get the link once, with **Copy link**, as API keys show a key. Members are listed owners first, each with **Change role** (owners only) and **Remove…** or **Leave…** (owners anyone, admins members, anyone themselves; never the only owner). Open invitations are under **Waiting to join** with **Revoke**.
+
+## Invitation
+
+`/invite/<token>`, outside sign-in (proxy.ts lets it through) and sent with no referrer. Signed out: **Create your account** (sign-up with the address filled in, returning here) or **Sign in**. Signed in as the invited address: **Join <workspace>**. Signed in as someone else: says whose it is and offers **Sign out**. Expired, used or revoked links say so.

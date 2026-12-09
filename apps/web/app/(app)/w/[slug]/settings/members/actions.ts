@@ -1,0 +1,155 @@
+"use server";
+
+import {
+  AlreadyMemberError,
+  createInvitation,
+  LastOwnerError,
+  memberRole,
+  MEMBERSHIP_ROLES,
+  removeMember,
+  revokeInvitation,
+  setMemberRole,
+} from "@backcast/db";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import {
+  canChangeRoles,
+  canInvite,
+  canRemove,
+  invitationLink,
+  parseInvite,
+} from "../../../../../../lib/members.ts";
+import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+
+export interface InviteState {
+  /** The invitation link, shown once. Lives only in this response; never stored or logged. */
+  link?: string;
+  /** Who it's for, to say which invitation the link is. */
+  invited?: string;
+  error?: string;
+  field?: "email" | "role";
+  /** What was typed and picked, kept after an error. */
+  email?: string;
+  role?: string;
+}
+
+export interface MemberActionState {
+  error?: string;
+}
+
+const text = (form: FormData, key: string) => {
+  const value = form.get(key);
+  return typeof value === "string" ? value : "";
+};
+
+/**
+ * Invites someone by email. A server action can be called directly, so the role is checked here,
+ * in the same transaction as the insert, not only by hiding the form.
+ */
+export async function inviteMember(
+  slug: string,
+  _prev: InviteState,
+  form: FormData,
+): Promise<InviteState> {
+  const ctx = await requireWorkspace(slug);
+  const typed = { email: text(form, "email"), role: text(form, "role") };
+  const result = await inWorkspace(ctx, async (tx, role) => {
+    const parsed = parseInvite(typed, role);
+    if (!parsed.ok) return parsed;
+    try {
+      const made = await createInvitation(tx, {
+        workspaceId: ctx.workspace.id,
+        invitedBy: ctx.user.id,
+        ...parsed.data,
+      });
+      return { ok: true as const, token: made.token, email: parsed.data.email };
+    } catch (error) {
+      if (error instanceof AlreadyMemberError) {
+        return {
+          ok: false as const,
+          field: "email" as const,
+          error: `${parsed.data.email} is already in this workspace.`,
+        };
+      }
+      throw error;
+    }
+  });
+  if (!result.ok) return { error: result.error, field: result.field, ...typed };
+  revalidatePath(`/w/${slug}/settings/members`);
+  const base = process.env.BACKCAST_BASE_URL ?? "";
+  return { link: invitationLink(base, result.token), invited: result.email };
+}
+
+/** Revokes an open invitation, so its link stops working. Owners and admins only. */
+export async function revokeInvite(slug: string, id: string): Promise<void> {
+  const ctx = await requireWorkspace(slug);
+  await inWorkspace(ctx, async (tx, role) => {
+    if (!canInvite(role)) throw new Error("Only owners and admins can revoke invitations");
+    await revokeInvitation(tx, id);
+  });
+  revalidatePath(`/w/${slug}/settings/members`);
+}
+
+/** Changes a member's role. Owners only; a workspace always keeps an owner. */
+export async function changeRole(
+  slug: string,
+  userId: string,
+  _prev: MemberActionState,
+  form: FormData,
+): Promise<MemberActionState> {
+  const ctx = await requireWorkspace(slug);
+  const next = text(form, "role");
+  const role = MEMBERSHIP_ROLES.find((r) => r === next);
+  if (!role) return { error: "Choose owner, admin or member." };
+  const outcome = await inWorkspace(ctx, async (tx, actor) => {
+    if (!canChangeRoles(actor)) return "forbidden" as const;
+    try {
+      return (await setMemberRole(tx, userId, role)) ? ("done" as const) : ("gone" as const);
+    } catch (error) {
+      if (error instanceof LastOwnerError) return "last_owner" as const;
+      throw error;
+    }
+  });
+  if (outcome === "forbidden") return { error: "Only owners can change roles." };
+  if (outcome === "last_owner") {
+    return { error: "A workspace needs an owner. Make someone else an owner first." };
+  }
+  revalidatePath(`/w/${slug}`, "layout");
+  return {};
+}
+
+/**
+ * Takes someone out of the workspace: an owner anyone, an admin only members, and anyone
+ * themselves. Someone who leaves goes back to their workspaces.
+ */
+export async function removeFromWorkspace(
+  slug: string,
+  userId: string,
+  _prev: MemberActionState,
+  _form: FormData,
+): Promise<MemberActionState> {
+  const ctx = await requireWorkspace(slug);
+  const outcome = await inWorkspace(ctx, async (tx, actorRole) => {
+    const targetRole = await memberRole(tx, userId);
+    if (!targetRole) return "gone" as const;
+    const allowed = canRemove(
+      { id: ctx.user.id, role: actorRole },
+      { id: userId, role: targetRole },
+    );
+    if (!allowed) return "forbidden" as const;
+    try {
+      await removeMember(tx, userId);
+      return "done" as const;
+    } catch (error) {
+      if (error instanceof LastOwnerError) return "last_owner" as const;
+      throw error;
+    }
+  });
+  if (outcome === "forbidden") return { error: "You can't remove this person." };
+  if (outcome === "last_owner") {
+    return { error: "A workspace needs an owner. Make someone else an owner first." };
+  }
+  if (userId === ctx.user.id) redirect("/?all");
+  revalidatePath(`/w/${slug}`, "layout");
+  return {};
+}

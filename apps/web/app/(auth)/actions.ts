@@ -97,7 +97,8 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
   } catch (error) {
     return { error: authErrorMessage(error, "sign-up"), email, name };
   }
-  redirect("/");
+  // Back to the invitation that brought them, if one did.
+  redirect(safeNext(form.get("next")));
 }
 
 // Better Auth's session cookies, plain and with the __Secure- prefix it uses over HTTPS.

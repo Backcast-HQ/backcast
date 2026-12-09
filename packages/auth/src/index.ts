@@ -1,1 +1,8 @@
-export { createAuth, DISABLED_PATHS, onlyFirstUser, type Auth, type AuthConfig } from "./auth.ts";
+export {
+  createAuth,
+  DISABLED_PATHS,
+  firstOrInvited,
+  onlyFirstUser,
+  type Auth,
+  type AuthConfig,
+} from "./auth.ts";
