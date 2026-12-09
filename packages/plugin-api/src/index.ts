@@ -4,6 +4,9 @@
 import type { AuthConfig } from "@backcast/auth";
 import type { MasterKeyring } from "@backcast/db";
 
+/** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
+export type SlugVerdict = { ok: true } | { ok: false; reason: string };
+
 /**
  * Services a host supplies in place of the core's defaults. Every one is optional: with none set,
  * the core behaves as a self-hosted install. Each may be set by one plugin only.
@@ -26,6 +29,14 @@ export interface HostServices {
     allowSignUp?: AuthConfig["allowSignUp"];
     allowSocialSignUp?: AuthConfig["allowSocialSignUp"];
   };
+  /**
+   * Which workspace addresses (slugs) may be taken, on top of the core's own rules: the core has
+   * already checked the slug's shape and, with workspace subdomains, kept the shared host's label.
+   * Called when someone makes a workspace; slugs can't be changed after. The demo workspace
+   * (`demo`, loaded with BACKCAST_DEMO) isn't checked. A thrown error refuses the
+   * slug and fails the request, so a policy that can't decide never lets one through.
+   */
+  slugPolicy?: (slug: string) => SlugVerdict | Promise<SlugVerdict>;
 }
 
 export type HostServiceName = keyof HostServices;

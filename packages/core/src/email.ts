@@ -55,6 +55,26 @@ export function appBaseUrl(env: Record<string, string | undefined>): string | nu
   return base.href.replace(/\/+$/, "");
 }
 
+/**
+ * A workspace's own address for links in email, without a trailing slash, or null if the app's
+ * isn't usable: `<base>/w/<slug>`, or `<scheme>//<slug>.<domain>[:port]` with workspace subdomains
+ * (BACKCAST_WORKSPACE_DOMAIN, which the web app checks at startup).
+ */
+export function workspaceBaseUrl(
+  env: Record<string, string | undefined>,
+  slug: string,
+): string | null {
+  const base = appBaseUrl(env);
+  if (!base) return null;
+  const label = encodeURIComponent(slug);
+  const domain = env.BACKCAST_WORKSPACE_DOMAIN?.trim()
+    .toLowerCase()
+    .replace(/^\.+|\.+$/g, "");
+  if (!domain) return `${base}/w/${label}`;
+  const shared = new URL(base);
+  return `${shared.protocol}//${label}.${domain}${shared.port ? `:${shared.port}` : ""}`;
+}
+
 /** Escapes text for HTML. */
 export const escapeHtml = (s: string) =>
   s.replace(
