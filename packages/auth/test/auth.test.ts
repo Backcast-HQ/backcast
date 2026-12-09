@@ -304,6 +304,24 @@ describe.runIf(adminUrl)("auth", () => {
       expect(back.location).toMatch(/^\/sign-in\?error=account_not_linked/);
     });
 
+    it("refuses a posted ID token: sign-in goes through the redirect only", async () => {
+      const res = await google.auth.handler(
+        new Request(`${BASE}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: BASE },
+          body: JSON.stringify({
+            provider: "google",
+            idToken: {
+              token: idToken({ sub: "g-id", email: "googler@example.com", email_verified: true }),
+            },
+          }),
+        }),
+      );
+      // Refused as unsupported, before any check of the token itself.
+      expect(res.status).toBe(404);
+      expect(await res.text()).toContain("ID_TOKEN_NOT_SUPPORTED");
+    });
+
     it("sends a callback with no matching sign-in to the sign-in page", async () => {
       const back = await google.auth.handler(
         new Request(`${BASE}/api/auth/callback/google?code=c&state=made-up`),
@@ -405,26 +423,19 @@ describe.runIf(adminUrl)("auth", () => {
     expect(signOut.status).not.toBe(404);
   });
 
-  it("trusts a Microsoft email only when Microsoft verified it", () => {
+  it("trusts a Microsoft email only when Microsoft verified its domain (xms_edov)", () => {
     const email = "sam@contoso.com";
-    // An explicit "not verified" wins, even from the personal-account tenant.
-    expect(
-      microsoftEmailVerified({
-        email: "a@outlook.com",
-        email_verified: false,
-        tid: CONSUMER_TENANT,
-      }),
-    ).toBe(false);
+    expect(microsoftEmailVerified({ email, xms_edov: true })).toBe(true);
+    expect(microsoftEmailVerified({ email, xms_edov: "1" })).toBe(true);
+    // No claim, or a claim that says no: the tenant's say-so isn't proof.
     expect(microsoftEmailVerified({ email, tid: "some-work-tenant" })).toBe(false);
-    expect(microsoftEmailVerified({ email, email_verified: true })).toBe(true);
-    expect(microsoftEmailVerified({ email, verified_primary_email: ["SAM@contoso.com"] })).toBe(
-      true,
-    );
-    expect(microsoftEmailVerified({ email, verified_primary_email: ["other@contoso.com"] })).toBe(
-      false,
-    );
+    expect(microsoftEmailVerified({ email, xms_edov: false })).toBe(false);
+    expect(microsoftEmailVerified({ email, verified_primary_email: [email] })).toBe(false);
+    // The personal-account tenant proves nothing by itself either.
     expect(microsoftEmailVerified({ email: "sam@outlook.com", tid: CONSUMER_TENANT })).toBe(false);
-    expect(microsoftEmailVerified({ tid: CONSUMER_TENANT })).toBe(false);
+    // An explicit "not verified" wins, and there's nothing to trust without an address.
+    expect(microsoftEmailVerified({ email, xms_edov: true, email_verified: false })).toBe(false);
+    expect(microsoftEmailVerified({ xms_edov: true })).toBe(false);
   });
 
   it("refuses a short secret", () => {

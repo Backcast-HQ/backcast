@@ -51,22 +51,16 @@ export async function onlyFirstUser(_email: string, db: pg.Pool): Promise<boolea
 }
 
 /**
- * Whether Microsoft vouches for the email on a sign-in. Its `email` claim alone proves nothing: a
- * work or school tenant's admin can set any address, and Microsoft documents the claim as
- * unverified. So it counts only when the token says so, in `email_verified` or in the optional
- * `verified_primary_email` and `verified_secondary_email` claims. Unvouched, it can sign in to an
- * account it's already linked to, but never link itself to another or make a new one.
+ * Whether Microsoft vouches for the email on a sign-in. Its `email` claim alone proves nothing: any
+ * tenant's admin can put any address on an account (the "nOAuth" problem). Microsoft's answer is
+ * the optional `xms_edov` claim, true when the address's domain is verified as the tenant's own,
+ * so that's what counts. An explicit `email_verified: false` refuses either way. Unvouched, it can
+ * sign in to an account it's already linked to, but never link itself to another or make a new one.
  */
 export function microsoftEmailVerified(profile: Record<string, unknown>): boolean {
-  const email = typeof profile.email === "string" ? profile.email.toLowerCase() : "";
-  if (!email) return false;
-  // An explicit claim decides, either way.
-  if (profile.email_verified !== undefined) {
-    return profile.email_verified === true || profile.email_verified === "true";
-  }
-  const listed = (claim: unknown) =>
-    Array.isArray(claim) && claim.some((e) => typeof e === "string" && e.toLowerCase() === email);
-  return listed(profile.verified_primary_email) || listed(profile.verified_secondary_email);
+  if (typeof profile.email !== "string" || profile.email === "") return false;
+  if (profile.email_verified === false || profile.email_verified === "false") return false;
+  return profile.xms_edov === true || profile.xms_edov === "true" || profile.xms_edov === "1";
 }
 
 /**
@@ -172,7 +166,10 @@ export function createAuth(config: AuthConfig) {
     disabledPaths: [...DISABLED_PATHS],
     plugins: config.plugins ?? [],
     socialProviders: {
-      ...(google ? { google: { ...google, prompt: "select_account" as const } } : {}),
+      // Redirect sign-in only: a posted ID token (`/sign-in/social` with idToken) is refused.
+      ...(google
+        ? { google: { ...google, prompt: "select_account" as const, disableIdTokenSignIn: true } }
+        : {}),
       ...(microsoft
         ? {
             microsoft: {
@@ -183,6 +180,7 @@ export function createAuth(config: AuthConfig) {
               disableDefaultScope: true,
               scope: ["openid", "profile", "email"],
               disableProfilePhoto: true,
+              disableIdTokenSignIn: true,
               mapProfileToUser: (profile: Record<string, unknown>) => ({
                 emailVerified: microsoftEmailVerified(profile),
               }),
@@ -259,9 +257,8 @@ export function createAuth(config: AuthConfig) {
               // Not a password sign-up, so a Google or Microsoft one: by default only for an
               // invited address the provider vouches for. It's never the first account, so it
               // needs no lock.
-              // The OAuth callback, or an ID token posted to sign-in: both are the provider's word.
-              const path = context?.path ?? "";
-              const social = path.startsWith("/callback/") || path === "/sign-in/social";
+              // Only Better Auth's OAuth callback: ID-token sign-in is off.
+              const social = context?.path?.startsWith("/callback/") ?? false;
               if (!social) throw new Error("sign-up must run inside serializeSignUp");
               const email = user.email.toLowerCase();
               if (!(await allowSocialSignUp({ email, emailVerified: user.emailVerified }, pool))) {
