@@ -13,6 +13,14 @@ test("the demo brand's settings offer the key events its analytics reported", as
   const events = page.getByRole("group", { name: /Key events from Google Analytics/ });
   await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeVisible();
   await expect(events.getByRole("checkbox", { name: "purchase" })).toBeVisible();
+
+  // A failed save keeps what was ticked and typed; nothing is saved.
+  await events.getByRole("checkbox", { name: "sign_up" }).check();
+  await page.getByLabel("Other event names").fill("not-a-name");
+  await page.getByRole("button", { name: "Save leads" }).click();
+  await expect(page.locator("#lead-error")).toContainText(`"not-a-name" isn't a GA4 event name`);
+  await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeChecked();
+  await expect(page.getByLabel("Other event names")).toHaveValue("not-a-name");
 });
 
 for (const theme of ["light", "dark"] as const) {

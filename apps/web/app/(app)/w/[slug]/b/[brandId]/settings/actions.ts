@@ -59,10 +59,10 @@ export async function saveLeadEvents(
   const ctx = await requireWorkspace(slug);
   const ticked = form.getAll("event").filter((v): v is string => typeof v === "string");
   const typed = text(form, "otherEvents");
+  // Echoed back on any error, so a failed save doesn't undo what was ticked and typed.
+  const values = { event: ticked.join(","), otherEvents: typed };
   const parsed = parseLeadEvents(ticked, typed);
-  if (!parsed.ok) {
-    return { error: parsed.error, field: "otherEvents", values: { otherEvents: typed } };
-  }
+  if (!parsed.ok) return { error: parsed.error, field: "otherEvents", values };
   const outcome = await inWorkspace(ctx, async (tx, role) => {
     if (!canAddBrands(role)) return "forbidden" as const;
     return (await setLeadEvents(tx, brandId, parsed.events))
@@ -70,9 +70,9 @@ export async function saveLeadEvents(
       : ("missing" as const);
   });
   if (outcome === "forbidden") {
-    return { error: "Only the workspace's owners and admins can change a brand." };
+    return { error: "Only the workspace's owners and admins can change a brand.", values };
   }
-  if (outcome === "missing") return { error: "This brand is gone or archived." };
+  if (outcome === "missing") return { error: "This brand is gone or archived.", values };
   revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
   return { saved: true };
 }

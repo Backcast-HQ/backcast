@@ -22,6 +22,9 @@ export function LeadEventsForm({
   locale: string | undefined;
 }) {
   const [state, formAction, pending] = useActionState<BrandSettingsState, FormData>(action, {});
+  // After a failed save, what was ticked then; otherwise what's saved.
+  const ticked =
+    state.values?.event !== undefined ? state.values.event.split(",").filter(Boolean) : chosen;
   const seenNames = new Set(seen.map((e) => e.name));
   const unseen = chosen.filter((n) => !seenNames.has(n));
   const count = new Intl.NumberFormat(locale);
@@ -47,7 +50,7 @@ export function LeadEventsForm({
                 type="checkbox"
                 name="event"
                 value={e.name}
-                defaultChecked={chosen.includes(e.name)}
+                defaultChecked={ticked.includes(e.name)}
                 className="size-5 shrink-0 accent-(--action)"
               />
               <span className="font-mono">{e.name}</span>

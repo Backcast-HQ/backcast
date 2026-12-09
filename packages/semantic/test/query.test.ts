@@ -590,8 +590,8 @@ describe.runIf(adminUrl)("queryMetrics", () => {
           keyEvent("2026-03-02", "Direct", "form_submit_quote", "3"),
           keyEvent("2026-03-02", "Organic Search", "form_submit_quote", "2"),
           keyEvent("2026-03-02", "Direct", "newsletter_sign_up", "40"),
-          keyEvent("2026-03-03", "Paid Search", "call_click", "1"),
-          keyEvent("2026-03-03", "Direct", "purchase", "9"),
+          keyEvent("2026-03-02", "Paid Search", "call_click", "1"),
+          keyEvent("2026-03-02", "Direct", "purchase", "9"),
         ]),
     );
     try {
@@ -601,14 +601,15 @@ describe.runIf(adminUrl)("queryMetrics", () => {
       expect(values.leads).toBe("6");
       expect(Number(values.cost_per_lead)).toBeCloseTo(Number(values.spend) / 6, 6);
       expect(warnings.filter((w) => w.code === "unbound_metric")).toEqual([]);
-      // By day: a day the source reported none of the chosen events is 0, not missing.
+      // By day: a day GA4 reported (it has sessions) with no key events at all is 0, not missing;
+      // a day with nothing from GA4 is no data.
       const days = await query({
         metrics: ["leads"],
         from: "2026-03-02",
         to: "2026-03-04",
         granularity: "day",
       });
-      expect(days.rows.map((r) => r.values.leads)).toEqual(["5", "1", null]);
+      expect(days.rows.map((r) => r.values.leads)).toEqual(["6", "0", null]);
     } finally {
       await inA((tx) => setLeadEvents(tx, brand, []));
     }
