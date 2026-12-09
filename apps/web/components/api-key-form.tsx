@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { createKey, type NewKeyState } from "../app/(app)/w/[slug]/settings/api-keys/actions.ts";
 import { ALL_BRANDS } from "../lib/api-key-forms.ts";
 import { useMarkNew } from "./new-marks.tsx";
@@ -265,9 +265,6 @@ function Choice({
 /** The new key, shown once, with Copy and Done. */
 function NewToken({ made, onDone }: { made: Made; onDone: () => void }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
-  const copyButton = useRef<HTMLButtonElement>(null);
-  // The form that had focus is gone: start on Copy, the next thing to do.
-  useEffect(() => copyButton.current?.focus(), []);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(made.token);
@@ -303,9 +300,7 @@ function NewToken({ made, onDone }: { made: Made; onDone: () => void }) {
         <Button variant="secondary" onClick={onDone}>
           Done
         </Button>
-        <Button ref={copyButton} onClick={copy}>
-          {copied === "yes" ? "Copied" : "Copy key"}
-        </Button>
+        <Button onClick={copy}>{copied === "yes" ? "Copied" : "Copy key"}</Button>
       </ModalButtons>
     </div>
   );

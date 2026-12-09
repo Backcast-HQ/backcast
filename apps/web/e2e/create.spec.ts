@@ -243,7 +243,9 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   await dialog.getByRole("button", { name: "Send invitation" }).click();
   const sent = page.getByRole("dialog", { name: `Invitation emailed to ${invitee}` });
   await expect(sent).toBeVisible();
-  await expect(sent.getByRole("button", { name: "Copy link" })).toBeFocused();
+  await expect(
+    sent.getByRole("heading", { name: `Invitation emailed to ${invitee}` }),
+  ).toBeFocused();
   const link = await sent.getByTestId("invite-link").textContent();
   expect(link).toMatch(new RegExp(`/invite/[A-Za-z0-9_-]{43}$`));
   // The email that arrived carries the same link, and names the workspace.

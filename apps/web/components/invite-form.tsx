@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import type { InviteState } from "../app/(app)/w/[slug]/settings/members/actions.ts";
 import { ROLE_COPY } from "../lib/members.ts";
 import { useMarkNew } from "./new-marks.tsx";
@@ -154,9 +154,6 @@ function InviteForm({
 function NewLink({ invited, onDone }: { invited: Invited; onDone: () => void }) {
   const { link, email, emailed } = invited;
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
-  const copyButton = useRef<HTMLButtonElement>(null);
-  // The form that had focus is gone: start on Copy, the next thing to do.
-  useEffect(() => copyButton.current?.focus(), []);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
@@ -168,13 +165,13 @@ function NewLink({ invited, onDone }: { invited: Invited; onDone: () => void }) 
   return (
     <div className="flex flex-col gap-4">
       {emailed === "failed" ? (
-        <Alert tone="warning">
+        <Alert tone="warning" role="alert">
           The email didn&apos;t send. Check the server&apos;s email settings, and send this link
           yourself for now.
         </Alert>
       ) : null}
       {emailed === "limited" ? (
-        <Alert tone="warning">
+        <Alert tone="warning" role="alert">
           The hourly limit on invitation emails is reached, so this one wasn&apos;t emailed. Send
           them this link yourself.
         </Alert>
@@ -205,9 +202,7 @@ function NewLink({ invited, onDone }: { invited: Invited; onDone: () => void }) 
         <Button variant="secondary" onClick={onDone}>
           Done
         </Button>
-        <Button ref={copyButton} onClick={copy}>
-          {copied === "yes" ? "Copied" : "Copy link"}
-        </Button>
+        <Button onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</Button>
       </ModalButtons>
     </div>
   );
