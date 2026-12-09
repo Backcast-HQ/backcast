@@ -188,14 +188,17 @@ test("an old session cookie doesn't loop, and sign-in won't send anyone off the 
   for (const next of ["http://evil.example/", "http://acme.backcast.test.evil.example/"]) {
     await context.clearCookies();
     await page.goto("/sign-in");
+    await page.getByLabel("Email").fill(OWNER.email);
+    await page.getByLabel("Password").fill(OWNER.password);
     await page.locator("form:has(input[type=password])").evaluate((form, value) => {
       const input = document.createElement("input");
       Object.assign(input, { type: "hidden", name: "next", value });
       form.append(input);
     }, next);
-    await page.getByLabel("Email").fill(OWNER.email);
-    await page.getByLabel("Password").fill(OWNER.password);
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/sign-in"));
     await page.getByRole("button", { name: "Sign in" }).click();
+    // The forged target did reach the server.
+    expect((await sent).postData() ?? "").toContain(next);
     await expect(page).not.toHaveURL(/\/sign-in/);
     expect(new URL(page.url()).hostname, next).toMatch(/^[a-z0-9-]+\.backcast\.test$/);
   }
