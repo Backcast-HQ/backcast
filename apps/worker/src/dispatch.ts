@@ -88,7 +88,11 @@ export async function dispatch(
     if (!found) break;
     due = await ask();
   }
-  due = due.filter((d) => !skip.has(d.workspaceId));
+  // After the last round, workspaces the last query brought that weren't asked about wait for the
+  // next dispatch: they may be read only too.
+  due = due.filter(
+    (d) => !skip.has(d.workspaceId) && (!deps.readOnly || checked.has(d.workspaceId)),
+  );
   if (skip.size > 0) deps.log.info("read-only workspaces skipped", { workspaces: skip.size });
   let queued = 0;
   for (const next of due) {

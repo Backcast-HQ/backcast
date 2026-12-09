@@ -93,6 +93,21 @@ describe("server actions in a read-only workspace", () => {
     expect(asked).toHaveBeenCalledWith({ id: WS.acme.id, slug: WS.acme.slug });
   });
 
+  it("refuse what they can't read a workspace from, with a host service set", async () => {
+    host(() => ({ mode: "full" }));
+    const { ran, action } = await wrap();
+    const unchecked = { error: expect.stringMatching(/couldn't be checked/) };
+    // No slug at all.
+    expect(await action({}, form([]))).toEqual(unchecked);
+    // A list or Map posted where a form belongs: the action's Object.fromEntries would still
+    // find a slug the guard can't see.
+    expect(await action({}, [["slug", "acme"]])).toEqual(unchecked);
+    expect(await action({}, new Map([["slug", "acme"]]))).toEqual(unchecked);
+    expect(await action("acme", new Map())).toEqual(unchecked);
+    expect(ran).not.toHaveBeenCalled();
+    expect(await action("acme", { draft: true }, 3, false)).toEqual({ done: true });
+  });
+
   it("let a member leave", async () => {
     host(() => READ_ONLY);
     const { ran, action } = await wrap<[string, string]>({

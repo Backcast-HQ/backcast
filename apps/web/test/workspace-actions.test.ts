@@ -29,8 +29,12 @@ const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/v1/query/route.ts": "the read API, which read-only workspaces keep",
 };
 
+/** Build output, installed packages and test results: not the app's source. */
+const SKIP_DIRS = new Set(["node_modules", ".next", "test-results", "playwright-report", "test"]);
+
 function files(dir: string, keep: (path: string) => boolean): string[] {
   return readdirSync(dir).flatMap((name) => {
+    if (SKIP_DIRS.has(name)) return [];
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return files(path, keep);
     return keep(path) ? [relative(WEB, path)] : [];

@@ -36,7 +36,8 @@ export interface WorkspaceActionOptions<A extends unknown[]> {
  * Wraps a server action that changes a workspace. Before it runs, each workspace its arguments
  * name is checked (membership, then the host's access, both once per request); if any is read
  * only, the action doesn't run and `refused` turns the host's message into what the form shows.
- * An action whose arguments name no workspace runs as it would, and fails its own checks.
+ * It fails closed: arguments it can't read a workspace from (no slug, or a list or Map posted
+ * where a form belongs, which the action could still read a slug from) are refused.
  */
 export function workspaceAction<A extends unknown[], R>(
   refused: (message: string) => NoInfer<R>,
@@ -46,7 +47,9 @@ export function workspaceAction<A extends unknown[], R>(
   return async (...args: A): Promise<R> => {
     // With no host service every workspace is full access: nothing to ask.
     if (!hostServices().workspaceAccess) return action(...args);
-    for (const slug of actionSlugs(args)) {
+    const slugs = actionSlugs(args);
+    if (slugs.length === 0 || !args.every(readableArg)) return refused(UNCHECKED);
+    for (const slug of slugs) {
       const ctx = await requireWorkspace(slug);
       const access = await workspaceAccess(ctx.workspace.id, ctx.workspace.slug);
       if (access.mode === "read_only" && !options.allowReadOnly?.(ctx, ...args)) {
@@ -55,6 +58,21 @@ export function workspaceAction<A extends unknown[], R>(
     }
     return action(...args);
   };
+}
+
+const UNCHECKED =
+  "That change couldn't be checked against this workspace. Reload the page and try again.";
+
+/**
+ * An argument the guard reads in full: a primitive, a form, or a plain object (a form's previous
+ * state, a draft). Not an array, Map or other object, from which an action's own
+ * `Object.fromEntries` or `.get` could read a slug the guard didn't see.
+ */
+export function readableArg(arg: unknown): boolean {
+  if (arg === null || typeof arg !== "object") return typeof arg !== "function";
+  if (arg instanceof FormData) return true;
+  const proto: unknown = Object.getPrototypeOf(arg);
+  return proto === Object.prototype || proto === null;
 }
 
 /** The refusal for an action whose form shows `error`. */

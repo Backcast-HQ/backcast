@@ -65,6 +65,15 @@ describe("dispatching with read-only workspaces", () => {
     ]);
   });
 
+  it("queues nothing it hasn't asked about when read-only workspaces outlast the rounds", async () => {
+    // Each pass holds one workspace (limit 2), and every workspace but the last is read only.
+    const names = Array.from({ length: 10 }, (_, i) => `w${i}`);
+    const { system } = fakeSystem(names, 2);
+    const readOnly = vi.fn(async (w: { id: string }) => w.id !== "w9");
+    expect(await dispatch({ boss, system, providers: ["p"], log, readOnly })).toBe(0);
+    expect(queued).toEqual([]);
+  });
+
   it("syncs a workspace whose host check throws, and logs it", async () => {
     const { system } = fakeSystem(["a"]);
     const readOnly = async () => {
