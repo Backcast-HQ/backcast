@@ -83,6 +83,8 @@ export async function runQuery(
             ...base,
             from: request.from,
             to: request.to,
+            // The same periods as the first answer, even if a day completed in between.
+            periods: main.periods,
             groups,
           });
           response.rows = again.rows;

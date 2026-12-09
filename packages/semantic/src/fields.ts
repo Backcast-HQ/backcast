@@ -8,6 +8,7 @@
  * - "Is not" and "is none of" match a null field. Every other test fails on one.
  * - A rule answering "part N" of a field doesn't match when that part is missing or blank.
  */
+import { patternTest } from "@backcast/core/fields";
 import type { CampaignField, FieldCondition, FieldOutput, FieldRule } from "@backcast/core/fields";
 
 /** What a rule can read from a campaign. */
@@ -28,20 +29,19 @@ const CAMPAIGN_KEYS = new Set<string>([
   "account_name",
 ]);
 
-const patterns = new Map<string, RegExp>();
-function pattern(source: string): RegExp {
-  let re = patterns.get(source);
-  if (!re) {
-    re = new RegExp(source, "i");
+// Patterns run on RE2 (linear time), compiled once each.
+const patterns = new Map<string, (text: string) => boolean>();
+function pattern(source: string): (text: string) => boolean {
+  let test = patterns.get(source);
+  if (!test) {
+    test = patternTest(source);
     if (patterns.size > 500) patterns.clear();
-    patterns.set(source, re);
+    patterns.set(source, test);
   }
-  return re;
+  return test;
 }
 
 const lower = (s: string) => s.toLowerCase();
-/** The most of a field a pattern reads. Campaign names are far shorter. */
-const MAX_TESTED = 1000;
 
 /**
  * The values of every field for one campaign, computed on demand and remembered. `value(key)`
@@ -83,8 +83,7 @@ export function fieldValues(fields: FieldSet, campaign: Campaign): (key: string)
       case "has_parts":
         return v !== null && v.split(c.delimiter).length >= c.parts;
       case "matches":
-        // Saving refuses slow patterns; the length cap bounds what any pattern can cost.
-        return v !== null && pattern(c.pattern).test(v.slice(0, MAX_TESTED));
+        return v !== null && pattern(c.pattern)(v);
     }
   };
 
