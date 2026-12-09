@@ -4,7 +4,7 @@
 // each transaction to its workspace.
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { connectionLogins, connections, loginCredentials, logins } from "./schema/connections.ts";
-import { credentialsContext } from "./secrets/credentials.ts";
+import { credentialsContext, lockLoginCredentials } from "./secrets/credentials.ts";
 import type { Vault } from "./secrets/vault.ts";
 import type { ScopedTx } from "./tenant.ts";
 
@@ -48,6 +48,8 @@ export interface ShopLogin {
   id: string;
   createdAt: Date;
   credentials: { shop?: unknown; clientId?: unknown } | null;
+  /** The sealed credentials as read: erasing checks they haven't changed since. */
+  sealed: string;
 }
 
 /** Step one, in a transaction: the workspace's Shopify logins for the store, opened. */
@@ -68,28 +70,40 @@ export async function shopifyLoginsFor(
       ),
     )
     .where(eq(logins.provider, "shopify"));
+  // The logins serving a connection to the store: the only way to place one that won't open.
+  const serving = new Set(
+    (
+      await tx
+        .select({ id: connectionLogins.loginId })
+        .from(connectionLogins)
+        .innerJoin(connections, eq(connections.id, connectionLogins.connectionId))
+        .where(
+          and(eq(connections.provider, "shopify"), eq(connections.externalAccountId, shopDomain)),
+        )
+    ).map((r) => r.id),
+  );
   const found: ShopLogin[] = [];
   for (const login of shopify) {
+    const base = { id: login.id, createdAt: login.createdAt, sealed: login.sealed };
     let credentials: ShopLogin["credentials"];
     try {
       const opened = await vault.decrypt(tx, login.sealed, credentialsContext(login.id));
       credentials = (JSON.parse(opened.reveal()) ?? {}) as NonNullable<ShopLogin["credentials"]>;
     } catch {
-      // Can't tell whose it is: kept, with what it serves, for a person to check.
-      found.push({ id: login.id, createdAt: login.createdAt, credentials: null });
+      // Can't tell whose it is: kept, with what it serves, and reported if it serves this store.
+      if (serving.has(login.id)) found.push({ ...base, credentials: null });
       continue;
     }
-    if (credentials.shop === shopDomain) {
-      found.push({ id: login.id, createdAt: login.createdAt, credentials });
-    }
+    if (credentials.shop === shopDomain) found.push({ ...base, credentials });
   }
   return found;
 }
 
 /**
  * Step two, outside any transaction: which logins are this app's to erase. Only one that records
- * `app.clientId`, was made before the uninstall, and whose token Shopify refuses. A pasted login
- * (the store's own custom app) is someone else's; anything else can't be judged, and stays.
+ * `app.clientId` (or no app, as sign-in saved before apps were recorded), was made before the
+ * uninstall, and whose grant Shopify says is gone. A pasted login (the store's own custom app) is
+ * someone else's; anything else can't be judged, and stays.
  */
 export async function judgeShopifyLogins(
   found: readonly ShopLogin[],
@@ -104,8 +118,8 @@ export async function judgeShopifyLogins(
      */
     grant: (credentials: unknown) => Promise<"revoked" | "live" | "unknown">;
   },
-): Promise<{ ours: string[]; unreadable: number; unclear: number }> {
-  const ours: string[] = [];
+): Promise<{ ours: ShopLogin[]; unreadable: number; unclear: number }> {
+  const ours: ShopLogin[] = [];
   let unreadable = 0;
   let unclear = 0;
   for (const login of found) {
@@ -114,11 +128,11 @@ export async function judgeShopifyLogins(
     } else if (login.credentials.clientId === PASTED_SHOPIFY_APP) {
       // The store's own custom app: kept, and not reported.
     } else if (
-      login.credentials.clientId === app.clientId &&
+      (login.credentials.clientId === app.clientId || login.credentials.clientId === undefined) &&
       login.createdAt <= app.uninstalledBy &&
       (await app.grant(login.credentials)) === "revoked"
     ) {
-      ours.push(login.id);
+      ours.push(login);
     } else {
       unclear += 1;
     }
@@ -136,10 +150,26 @@ export async function judgeShopifyLogins(
 export async function eraseShopifyLogins(
   tx: ScopedTx,
   shopDomain: string,
-  ours: readonly string[],
+  judged: readonly ShopLogin[],
 ): Promise<{ connections: number; logins: number; loose: number; shared: number }> {
   if (!SHOP_DOMAIN.test(shopDomain)) throw new Error("not a myshopify.com domain");
-  const mine = ours.length > 0 ? [...ours] : [NONE];
+  // Only logins unchanged since they were judged: one signed in again meanwhile holds a new grant.
+  // The credentials lock keeps a sign-in or refresh from landing between this check and the delete.
+  const ours: string[] = [];
+  for (const login of judged) {
+    const [row] = await tx
+      .select({ workspaceId: loginCredentials.workspaceId, sealed: loginCredentials.sealed })
+      .from(loginCredentials)
+      .where(eq(loginCredentials.loginId, login.id));
+    if (!row) continue;
+    await lockLoginCredentials(tx, row.workspaceId, login.id);
+    const [now] = await tx
+      .select({ sealed: loginCredentials.sealed })
+      .from(loginCredentials)
+      .where(eq(loginCredentials.loginId, login.id));
+    if (now?.sealed === login.sealed) ours.push(login.id);
+  }
+  const mine = ours.length > 0 ? ours : [NONE];
   const ofStore = and(
     eq(connections.provider, "shopify"),
     eq(connections.externalAccountId, shopDomain),

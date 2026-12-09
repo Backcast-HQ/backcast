@@ -45,7 +45,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     oldAppA: randomUUID(), // SHOP, granted to another app: kept and reported
     liveA: randomUUID(), // our app, SHOP, but Shopify still honours its token: kept and reported
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
-    legacyA: randomUUID(), // SHOP, with no app recorded: can't be judged, so kept and reported
+    legacyA: randomUUID(), // SHOP, signed in before apps were recorded: ours once Shopify refuses it
     legacyConnA: randomUUID(), // the connection only it serves
     orphanA: randomUUID(), // a connection to SHOP with no login: kept and reported
     brokenA: randomUUID(), // credentials that won't open, serving a connection to SHOP
@@ -226,15 +226,39 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     await expect(redact(A, "evil.example.com")).rejects.toThrow("myshopify.com");
   });
 
+  it("reports a login that won't open only for the store it serves", async () => {
+    // The broken login serves a connection to SHOP, not OTHER.
+    const found = await conn.tenant.withWorkspace(A, (tx) => shopifyLoginsFor(tx, vault, OTHER));
+    expect(found.some((l) => l.credentials === null)).toBe(false);
+  });
+
+  it("leaves a login that changed after it was judged: signed in again, it's a new grant", async () => {
+    const found = await conn.tenant.withWorkspace(B, (tx) => shopifyLoginsFor(tx, vault, SHOP));
+    const judged = await judgeShopifyLogins(found, {
+      clientId: APP,
+      uninstalledBy,
+      grant: async () => "revoked",
+    });
+    const [login] = judged.ours;
+    if (!login || judged.ours.length !== 1) throw new Error("expected B's one login");
+    // Meanwhile, someone signs in again and the same login gets new credentials.
+    await conn.tenant.withWorkspace(B, (tx) =>
+      putCredentials(tx, vault, B, login.id, creds(SHOP, APP, "shpat_new")),
+    );
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => eraseShopifyLogins(tx, SHOP, judged.ours)),
+    ).toMatchObject({ connections: 0, logins: 0 });
+  });
+
   it("erases what the app got from the store, one workspace at a time", async () => {
-    // The connection our app serves (the one with no login is reported); our app's logins for the store
-    // (one never connected). The broken login is counted and
-    // skipped, not fatal.
+    // The connections only our app's logins serve (the one with no login is reported); our app's
+    // logins for the store, one never connected and one saved before apps were recorded. The
+    // broken login is counted and skipped, not fatal.
     expect(await redact(A)).toEqual({
-      connections: 1,
-      logins: 2,
+      connections: 2,
+      logins: 3,
       unreadable: 1,
-      unclear: 3,
+      unclear: 2,
       loose: 1,
       shared: 1,
     });
@@ -244,7 +268,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       // store and the Meta account stay.
       // So does the connection the unreadable login serves: nothing goes on a guess.
       expect(left.map((c) => c.id).sort()).toEqual(
-        [ids.customA, ids.otherA, ids.metaA, ids.brokenConnA, ids.legacyConnA, ids.orphanA].sort(),
+        [ids.customA, ids.otherA, ids.metaA, ids.brokenConnA, ids.orphanA].sort(),
       );
       // The shared connection keeps only the custom app's login.
       const links = await tx
@@ -254,14 +278,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       expect(links.map((l) => l.loginId)).toEqual([ids.customLoginA]);
       const kept = await tx.select({ id: logins.id }).from(logins);
       expect(kept.map((l) => l.id).sort()).toEqual(
-        [
-          ids.customLoginA,
-          ids.otherLoginA,
-          ids.brokenA,
-          ids.legacyA,
-          ids.oldAppA,
-          ids.liveA,
-        ].sort(),
+        [ids.customLoginA, ids.otherLoginA, ids.brokenA, ids.oldAppA, ids.liveA].sort(),
       );
     });
     // B's connection to the store is untouched until B's own turn.
@@ -292,7 +309,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       connections: 0,
       logins: 0,
       unreadable: 1,
-      unclear: 3,
+      unclear: 2,
       loose: 1,
       shared: 0,
     });
