@@ -37,4 +37,14 @@ describe("isActive", () => {
     expect(isActive("/", { href: "/" })).toBe(true);
     expect(isActive("/w/demo", { href: "/" })).toBe(false);
   });
+
+  it("matches pages under a root item, where a nearer item doesn't", () => {
+    const items = [
+      { href: "/", label: "Brands", icon: "brands", root: true },
+      { href: "/settings/members", label: "Members", icon: "members" },
+    ] as const;
+    expect(isActive("/b/1/report", items[0])).toBe(true);
+    expect(activeHref("/b/1/report", items)).toBe("/");
+    expect(activeHref("/settings/members", items)).toBe("/settings/members");
+  });
 });

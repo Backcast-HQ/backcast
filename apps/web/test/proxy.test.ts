@@ -73,6 +73,13 @@ describe("with workspace subdomains", () => {
     expect(new URL(location(res) ?? "").pathname).toBe("/sign-in");
   });
 
+  it("lets a signed-out server action through, for its own check to answer", () => {
+    on();
+    const res = proxy(request(`${ACME}/b/1/settings`, { method: "POST" }));
+    expect(rewrite(res)).toBe(`${ACME}/w/acme/b/1/settings`);
+    expect(location(res)).toBeNull();
+  });
+
   it("answers the same for a slug that may not be a workspace", () => {
     on();
     const res = proxy(request("http://nobody-here.backcast.test:3461/"));

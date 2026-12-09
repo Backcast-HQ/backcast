@@ -70,15 +70,18 @@ function onWorkspaceHost(request: NextRequest, config: WorkspaceDomain, slug: st
   const moved = toWorkspaceHost(request, config);
   if (moved) return moved;
   const origin = workspaceOrigin(config, slug);
+  const rewrite = new URL(`/w/${slug}${pathname === "/" ? "" : pathname}${search}`, request.url);
+  // A server action (a POST) can't follow a redirect to another host: let it through, and the
+  // action's own requireUser sends the page to sign-in.
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const forwarded = new Headers(request.headers);
+    forwarded.set(PATH_HEADER, `${origin}${pathname}${search}`);
+    return NextResponse.rewrite(rewrite, { request: { headers: forwarded } });
+  }
   // Signed out: sign in on the shared host, then come back here. Which slugs are workspaces isn't
   // checked, so this answers the same whether this one exists or not; signed in, a workspace the
   // person isn't in is a 404 either way (requireWorkspace).
-  return signedIn(
-    request,
-    `${origin}${pathname}${search}`,
-    new URL(`/w/${slug}${pathname === "/" ? "" : pathname}${search}`, request.url),
-    config.shared,
-  );
+  return signedIn(request, `${origin}${pathname}${search}`, rewrite, config.shared);
 }
 
 /**
