@@ -65,7 +65,8 @@ export async function shopifyLoginsFor(
   const shopify = await tx
     .select({ id: logins.id, createdAt: logins.createdAt, sealed: loginCredentials.sealed })
     .from(logins)
-    .innerJoin(
+    // Left: a login with no credentials row can't be read either, but may still serve the store.
+    .leftJoin(
       loginCredentials,
       and(
         eq(loginCredentials.workspaceId, logins.workspaceId),
@@ -87,9 +88,10 @@ export async function shopifyLoginsFor(
   );
   const found: ShopLogin[] = [];
   for (const login of shopify) {
-    const base = { id: login.id, createdAt: login.createdAt, sealed: login.sealed };
+    const base = { id: login.id, createdAt: login.createdAt, sealed: login.sealed ?? "" };
     let credentials: ShopLogin["credentials"];
     try {
+      if (login.sealed === null) throw new Error("no credentials");
       const opened = await vault.decrypt(tx, login.sealed, credentialsContext(login.id));
       credentials = (JSON.parse(opened.reveal()) ?? {}) as NonNullable<ShopLogin["credentials"]>;
     } catch {

@@ -151,13 +151,10 @@ export async function POST(request: Request): Promise<Response> {
         });
       }
     }
-    if (
-      failed > 0 ||
-      totals.unreadable > 0 ||
-      totals.unclear > 0 ||
-      totals.loose > 0 ||
-      totals.shared > 0
-    ) {
+    // Everything counted but not erased: any of it means a person must look.
+    const { connections: _c, logins: _l, ...left } = totals;
+    const skipped = Object.values(left).reduce((sum, n) => sum + n, 0);
+    if (failed > 0 || skipped > 0) {
       // Logins that wouldn't open or couldn't be judged may hold this store's token and data from
       // this app: someone must look, and delete them if they came from signing in before.
       log.error("shopify shop/redact incomplete: check this store's logins by hand", {

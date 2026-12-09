@@ -226,6 +226,50 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     await expect(redact(A, "evil.example.com")).rejects.toThrow("myshopify.com");
   });
 
+  it("reports a login with no credentials at all when it serves the store", async () => {
+    const bare = randomUUID();
+    const brand = randomUUID();
+    const conn6 = randomUUID();
+    await conn.tenant.withWorkspace(B, async (tx) => {
+      await tx.insert(brands).values({
+        workspaceId: B,
+        id: brand,
+        name: "bare brand",
+        reportingTimeZone: "UTC",
+        reportingCurrency: "USD",
+      });
+      await tx.insert(logins).values({
+        workspaceId: B,
+        id: bare,
+        provider: "shopify",
+        label: "Shopify",
+        identityKey: bare,
+      });
+      await tx.insert(connections).values({
+        workspaceId: B,
+        id: conn6,
+        brandId: brand,
+        provider: "shopify",
+        externalAccountId: SHOP,
+        name: SHOP,
+      });
+      await tx.insert(connectionLogins).values({
+        workspaceId: B,
+        connectionId: conn6,
+        loginId: bare,
+        provider: "shopify",
+        priority: 0,
+      });
+    });
+    const found = await conn.tenant.withWorkspace(B, (tx) => shopifyLoginsFor(tx, vault, SHOP));
+    expect(found.find((l) => l.id === bare)?.credentials).toBeNull();
+    await conn.tenant.withWorkspace(B, async (tx) => {
+      await tx.delete(connections).where(eq(connections.id, conn6));
+      await tx.delete(logins).where(eq(logins.id, bare));
+      await tx.delete(brands).where(eq(brands.id, brand));
+    });
+  });
+
   it("reports a login that won't open only for the store it serves", async () => {
     // The broken login serves a connection to SHOP, not OTHER.
     const found = await conn.tenant.withWorkspace(A, (tx) => shopifyLoginsFor(tx, vault, OTHER));
