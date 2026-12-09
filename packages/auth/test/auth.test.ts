@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { APP_ROLE, ensureRoles, migrateUp, SYSTEM_ROLE } from "@backcast/db";
+import { APP_ROLE, ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
 import { createAuth } from "../src/index.ts";
 
 const adminUrl = process.env.DATABASE_URL;
@@ -56,9 +56,10 @@ describe.runIf(adminUrl)("auth", () => {
     await root.end();
   });
 
-  const signUp = (email: string, password = PASSWORD) =>
-    created.serializeSignUp(() =>
-      created.auth.api.signUpEmail({ body: { email, password, name: "Owner" } }),
+  const signUp = (email: string, password = PASSWORD, invitationToken?: string) =>
+    created.serializeSignUp(
+      () => created.auth.api.signUpEmail({ body: { email, password, name: "Owner" } }),
+      invitationToken ? { invitationToken } : {},
     );
 
   it("lets the first person sign up, with the password hashed in accounts", async () => {
@@ -79,6 +80,44 @@ describe.runIf(adminUrl)("auth", () => {
     await expect(signUp("second@example.com")).rejects.toMatchObject({ status: "FORBIDDEN" });
     const { rows } = await admin.query("select 1 from users where email = 'second@example.com'");
     expect(rows).toHaveLength(0);
+  });
+
+  it("lets in someone with an open invitation's link for that address, and no other", async () => {
+    const ws = "00000000-0000-4000-8000-00000000a001";
+    await admin.query("insert into workspaces (id, name, slug) values ($1, 'Invites', 'invites')", [
+      ws,
+    ]);
+    const invite = async (email: string, token: string, state: "open" | "revoked" | "expired") => {
+      await admin.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at, revoked_at)
+         values ($1, gen_random_uuid(), $2, 'member', $3,
+                 now() + ($4 || ' days')::interval, $5)`,
+        [
+          ws,
+          email,
+          hashInvitationToken(token),
+          state === "expired" ? "-1" : "7",
+          state === "revoked" ? new Date() : null,
+        ],
+      );
+    };
+    await invite("invited@example.com", "token-invited", "open");
+    await invite("revoked@example.com", "token-revoked", "revoked");
+    await invite("expired@example.com", "token-expired", "expired");
+    // Knowing the address was invited isn't enough, nor is another invitation's link.
+    await expect(signUp("invited@example.com")).rejects.toMatchObject({ status: "FORBIDDEN" });
+    await expect(signUp("invited@example.com", PASSWORD, "token-revoked")).rejects.toMatchObject({
+      status: "FORBIDDEN",
+    });
+    expect((await signUp("Invited@Example.com", PASSWORD, "token-invited")).user.email).toBe(
+      "invited@example.com",
+    );
+    await expect(signUp("revoked@example.com", PASSWORD, "token-revoked")).rejects.toMatchObject({
+      status: "FORBIDDEN",
+    });
+    await expect(signUp("expired@example.com", PASSWORD, "token-expired")).rejects.toMatchObject({
+      status: "FORBIDDEN",
+    });
   });
 
   it("signs in with the right password only, and resolves the session from its cookie", async () => {

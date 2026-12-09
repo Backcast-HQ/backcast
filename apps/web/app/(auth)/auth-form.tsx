@@ -8,7 +8,16 @@ import { signIn, signUp, type AuthField, type AuthFormState } from "./actions.ts
  * The sign-in and sign-up form. A server action does the work, so it submits without JavaScript
  * too; with it, the button shows progress and errors appear without a reload.
  */
-export function AuthForm({ mode, next }: { mode: "sign-in" | "sign-up"; next?: string }) {
+export function AuthForm({
+  mode,
+  next,
+  email,
+}: {
+  mode: "sign-in" | "sign-up";
+  next?: string;
+  /** Filled in to start with: the address an invitation was for. */
+  email?: string;
+}) {
   const [state, action, pending] = useActionState<AuthFormState, FormData>(
     mode === "sign-in" ? signIn : signUp,
     {},
@@ -50,7 +59,7 @@ export function AuthForm({ mode, next }: { mode: "sign-in" | "sign-up"; next?: s
           type="email"
           autoComplete="email"
           required
-          defaultValue={state.email}
+          defaultValue={state.email ?? email}
           {...invalid("email")}
         />
       </Field>

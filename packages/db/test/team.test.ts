@@ -1,0 +1,175 @@
+// A workspace's people: members see each other only inside their workspace, a workspace always
+// keeps an owner, and an invitation link joins only the address it was made for, once.
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  AlreadyMemberError,
+  connect,
+  createInvitation,
+  LastOwnerError,
+  listInvitations,
+  listMembers,
+  memberships,
+  removeMember,
+  revokeInvitation,
+  setMemberRole,
+  systemDatabase,
+  users,
+  withMember,
+  workspaces,
+  type Connection,
+  type ScopedTx,
+  type SystemDatabase,
+} from "../src/index.ts";
+import { adminUrl, migratedDatabase } from "./support.ts";
+
+const A = randomUUID();
+const B = randomUUID();
+const owner = randomUUID(); // owner of A
+const admin = randomUUID(); // admin of A
+const outsider = randomUUID(); // member of B only
+const newcomer = randomUUID(); // member of nothing yet
+
+describe.runIf(adminUrl)("team", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  let system: SystemDatabase;
+  const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_team");
+    conn = connect(db.appUrl, { max: 4 });
+    system = systemDatabase(db.systemUrl);
+    for (const [id, email, name] of [
+      [owner, "owner@example.com", "Olive"],
+      [admin, "admin@example.com", "Ada"],
+      [outsider, "outsider@example.com", "Otto"],
+      [newcomer, "new@example.com", "Nia"],
+    ] as const) {
+      await conn.tenant.withUser(id, (tx) => tx.insert(users).values({ id, email, name }));
+    }
+    await inA(async (tx) => {
+      await tx.insert(workspaces).values({ id: A, name: "Alpha", slug: "team-alpha" });
+      await tx.insert(memberships).values([
+        { workspaceId: A, userId: owner, role: "owner" },
+        { workspaceId: A, userId: admin, role: "admin" },
+      ]);
+    });
+    await conn.tenant.withWorkspace(B, async (tx) => {
+      await tx.insert(workspaces).values({ id: B, name: "Beta", slug: "team-beta" });
+      await tx.insert(memberships).values({ workspaceId: B, userId: outsider, role: "owner" });
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await system?.close();
+    await conn?.close();
+    await db?.drop();
+  });
+
+  it("lists a workspace's members, owners first, and no one from another workspace", async () => {
+    const members = await withMember(conn.tenant, admin, A, (tx) => listMembers(tx));
+    expect(members.map((m) => [m.name, m.email, m.role])).toEqual([
+      ["Olive", "owner@example.com", "owner"],
+      ["Ada", "admin@example.com", "admin"],
+    ]);
+    // Outside a workspace, a user still sees only themselves.
+    const seen = await conn.tenant.withUser(admin, (tx) => tx.select().from(users));
+    expect(seen.map((u) => u.id)).toEqual([admin]);
+  });
+
+  it("keeps at least one owner", async () => {
+    await expect(inA((tx) => setMemberRole(tx, owner, "admin"))).rejects.toThrow(LastOwnerError);
+    await expect(inA((tx) => removeMember(tx, owner))).rejects.toThrow(LastOwnerError);
+    // With a second owner, the first can step down.
+    expect(await inA((tx) => setMemberRole(tx, admin, "owner"))).toBe(true);
+    expect(await inA((tx) => setMemberRole(tx, owner, "admin"))).toBe(true);
+    await expect(inA((tx) => removeMember(tx, admin))).rejects.toThrow(LastOwnerError);
+    // Back as it was.
+    await inA((tx) => setMemberRole(tx, owner, "owner"));
+    await inA((tx) => setMemberRole(tx, admin, "admin"));
+    expect(await inA((tx) => setMemberRole(tx, outsider, "admin"))).toBe(false);
+  });
+
+  it("invites by address, once per address, and never someone already in", async () => {
+    await expect(
+      inA((tx) =>
+        createInvitation(tx, {
+          workspaceId: A,
+          email: "Admin@Example.com",
+          role: "member",
+          invitedBy: owner,
+        }),
+      ),
+    ).rejects.toThrow(AlreadyMemberError);
+    const first = await inA((tx) =>
+      createInvitation(tx, {
+        workspaceId: A,
+        email: " New@Example.com",
+        role: "member",
+        invitedBy: owner,
+      }),
+    );
+    const second = await inA((tx) =>
+      createInvitation(tx, {
+        workspaceId: A,
+        email: "new@example.com",
+        role: "admin",
+        invitedBy: admin,
+      }),
+    );
+    const open = await inA((tx) => listInvitations(tx));
+    expect(open.map((i) => [i.id, i.email, i.role, i.expired])).toEqual([
+      [second.id, "new@example.com", "admin", false],
+    ]);
+    // The first link was replaced.
+    expect(await system.invitationByToken(first.token)).toMatchObject({ state: "revoked" });
+    // Workspace B sees none of A's invitations.
+    expect(await conn.tenant.withWorkspace(B, (tx) => listInvitations(tx))).toEqual([]);
+    expect(await inA((tx) => revokeInvitation(tx, second.id))).toBe(true);
+    expect(await inA((tx) => revokeInvitation(tx, second.id))).toBe(false);
+  });
+
+  it("joins only the invited address, once, before the link expires", async () => {
+    const { token } = await inA((tx) =>
+      createInvitation(tx, {
+        workspaceId: A,
+        email: "new@example.com",
+        role: "member",
+        invitedBy: owner,
+      }),
+    );
+    expect(await system.invitationByToken(token)).toEqual({
+      workspaceName: "Alpha",
+      workspaceSlug: "team-alpha",
+      email: "new@example.com",
+      role: "member",
+      state: "open",
+    });
+    expect(await system.invitationByToken("not-a-token")).toBeNull();
+    expect(
+      await system.acceptInvitation(token, { id: outsider, email: "outsider@example.com" }),
+    ).toEqual({
+      ok: false,
+      reason: "wrong_email",
+    });
+    const later = new Date(Date.now() + 8 * 86_400_000);
+    expect(
+      await system.acceptInvitation(token, { id: newcomer, email: "new@example.com" }, later),
+    ).toEqual({
+      ok: false,
+      reason: "expired",
+    });
+    const [a, b] = await Promise.all([
+      system.acceptInvitation(token, { id: newcomer, email: "NEW@example.com" }),
+      system.acceptInvitation(token, { id: newcomer, email: "new@example.com" }),
+    ]);
+    expect([a, b]).toContainEqual({ ok: true, workspaceSlug: "team-alpha" });
+    expect([a, b]).toContainEqual({ ok: false, reason: "accepted" });
+    const members = await inA((tx) => listMembers(tx));
+    expect(members.find((m) => m.userId === newcomer)?.role).toBe("member");
+    expect(await inA((tx) => listInvitations(tx))).toEqual([]);
+    // And now they can be taken out again.
+    expect(await inA((tx) => removeMember(tx, newcomer))).toBe(true);
+  });
+});

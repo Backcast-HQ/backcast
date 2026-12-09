@@ -216,3 +216,62 @@ test("a lead generation brand's settings offer the key events its analytics repo
   await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeChecked();
   await expect(page.getByLabel("Other event names")).toHaveValue("not-a-name");
 });
+
+test("an owner invites someone, who opens the link, makes an account and joins", async ({
+  page,
+  browser,
+}, info) => {
+  const slug = freshSlug(info, "team");
+  await createWorkspace(page, "Team Test", slug);
+  await page.goto(`/w/${slug}/settings/members`);
+  await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
+  const people = page.getByRole("list", { name: "Members" });
+  await expect(people.getByRole("listitem")).toHaveCount(1);
+  // The only owner can't leave.
+  await expect(people).toContainText("(you)");
+  await expect(people.getByText("Leave…")).toHaveCount(0);
+
+  const invitee = `${slug}@example.com`;
+  await page.getByLabel("Email", { exact: true }).fill(invitee.toUpperCase());
+  await page.getByLabel("Role", { exact: true }).selectOption("admin");
+  await page.getByRole("button", { name: "Make invitation link" }).click();
+  const link = await page.getByTestId("invite-link").textContent();
+  expect(link).toMatch(new RegExp(`/invite/[A-Za-z0-9_-]{43}$`));
+  await expect(page.getByRole("list", { name: "Invitations" })).toContainText(invitee);
+  await expectAccessible(page);
+  await screenshot(page, info, "members-invited");
+
+  // The invited person, signed out, in a browser of their own.
+  const theirs = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const them = await theirs.newPage();
+  const path = new URL(link ?? "").pathname;
+  await them.goto(path);
+  await expect(them.getByRole("heading", { level: 1 })).toHaveText("Join Team Test");
+  await expect(them.getByText(`invited as admin, for ${invitee}`)).toBeVisible();
+  await expectAccessible(them);
+  await screenshot(them, info, "invite-signed-out");
+  await them.getByRole("link", { name: "Create your account" }).click();
+  await expect(them.getByLabel("Email")).toHaveValue(invitee);
+  await them.getByLabel("Your name").fill("Invited Person");
+  await them.getByLabel("Password").fill("correct horse battery staple");
+  await them.getByRole("button", { name: "Create account" }).click();
+  // Back on the invitation, signed in as the address it's for.
+  await expect(them).toHaveURL(new RegExp(`${path}$`));
+  await them.getByRole("button", { name: "Join Team Test" }).click();
+  await expect(them).toHaveURL(new RegExp(`/w/${slug}$`));
+
+  // The link works once.
+  await them.goto(path);
+  await expect(them.getByText("This invitation has already been used.")).toBeVisible();
+  await theirs.close();
+
+  // The owner sees them as an admin, and can take them out again.
+  await page.goto(`/w/${slug}/settings/members`);
+  await expect(people.getByRole("listitem")).toHaveCount(2);
+  const row = people.getByRole("listitem").filter({ hasText: "Invited Person" });
+  await expect(row).toContainText("Admin");
+  await expect(page.getByRole("list", { name: "Invitations" })).toHaveCount(0);
+  await row.getByText("Remove…").click();
+  await row.getByRole("button", { name: "Remove Invited Person" }).click();
+  await expect(people.getByRole("listitem")).toHaveCount(1);
+});

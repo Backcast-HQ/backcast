@@ -1,0 +1,97 @@
+"use client";
+
+import type { MembershipRole } from "@backcast/db";
+import { Alert, Button } from "@backcast/ui";
+import { useActionState } from "react";
+import type { MemberActionState } from "../app/(app)/w/[slug]/settings/members/actions.ts";
+import { ROLE_COPY } from "../lib/members.ts";
+
+type Action = (prev: MemberActionState, form: FormData) => Promise<MemberActionState>;
+
+const SELECT =
+  "h-10 min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
+
+/** An owner's control for one member's role. */
+export function RoleForm({
+  action,
+  role,
+  name,
+  id,
+}: {
+  action: Action;
+  role: MembershipRole;
+  name: string;
+  id: string;
+}) {
+  const [state, formAction, pending] = useActionState<MemberActionState, FormData>(action, {});
+  return (
+    <form action={formAction} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor={`${id}-role`} className="sr-only">
+          Role for {name}
+        </label>
+        <select id={`${id}-role`} name="role" defaultValue={role} className={SELECT}>
+          {(["owner", "admin", "member"] as const).map((r) => (
+            <option key={r} value={r}>
+              {ROLE_COPY[r].label}
+            </option>
+          ))}
+        </select>
+        <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+          Change role
+        </Button>
+      </div>
+      {state.error ? (
+        <Alert tone="danger" role="alert">
+          {state.error}
+        </Alert>
+      ) : null}
+    </form>
+  );
+}
+
+/** Removes someone, or lets a person leave, after a second click. */
+export function RemoveForm({
+  action,
+  self,
+  name,
+  id,
+}: {
+  action: Action;
+  self: boolean;
+  name: string;
+  id: string;
+}) {
+  const [state, formAction, pending] = useActionState<MemberActionState, FormData>(action, {});
+  return (
+    <details className="group">
+      <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-sm px-3 text-[13px] font-semibold text-danger hover:bg-danger-bg [&::-webkit-details-marker]:hidden">
+        <span className="group-open:hidden">{self ? "Leave…" : "Remove…"}</span>
+        <span className="hidden group-open:inline">Cancel</span>
+      </summary>
+      <form action={formAction} className="mt-2 flex flex-col gap-2">
+        <p id={`${id}-remove`} className="text-sm text-text-2">
+          {self
+            ? "Leave this workspace? You'll need a new invitation to come back."
+            : `Remove ${name}? They lose access to this workspace at once.`}
+        </p>
+        {state.error ? (
+          <Alert tone="danger" role="alert">
+            {state.error}
+          </Alert>
+        ) : null}
+        <div>
+          <Button
+            type="submit"
+            variant="danger"
+            size="sm"
+            disabled={pending}
+            aria-describedby={`${id}-remove`}
+          >
+            {self ? "Leave workspace" : `Remove ${name}`}
+          </Button>
+        </div>
+      </form>
+    </details>
+  );
+}
