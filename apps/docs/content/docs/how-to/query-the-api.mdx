@@ -40,7 +40,9 @@ stops it at once.
 
 ## Ask for what you need
 
-- **`metrics`**: 1 to 50 catalog keys.
+- **`metrics`**: 1 to 50 catalog keys, or custom keys such as `custom.offline_leads` for a
+  connected sheet's number columns (see [Connect a Google Sheet](./connections.mdx#connect-a-google-sheet)).
+  A custom metric is a plain sum, never converted, and null where no sheet has a value.
 - **`from`, `to`**: inclusive days in the brand's reporting time zone, at most 1096 days.
 - **`granularity`**: `day`, `week` (weeks start Monday), `month` or `total`.
 - **`revenue_scope`**: `whole_store` (default) or `attributed`. Attributed orders and revenue count

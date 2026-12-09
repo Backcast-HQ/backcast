@@ -8,6 +8,7 @@
   `revenue` are the brand's chosen conversion actions.
 - Amended by: [0014](0014-custom-dimensions.md): a query can group or filter campaign-level
   metrics by one custom dimension.
+- Amended by: [0015](0015-custom-data.md): `custom.<key>` metrics read mapped sheet columns.
 - Date: 2026-12-07
 
 ## Context

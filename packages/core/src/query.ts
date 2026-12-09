@@ -28,13 +28,23 @@ const Id = z.guid();
 export const QueryRequest = z
   .object({
     brand_id: Id.meta({ description: "The brand to report on." }),
-    /** Catalog metric keys. Unknown keys are refused. */
+    /** Catalog metric keys, or `custom.` keys from mapped sheet columns (ADR 0015). */
     metrics: z
-      .array(z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "a metric key"))
+      .array(
+        z
+          .string()
+          .regex(
+            /^(?:[a-z][a-z0-9_]{0,63}|custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?)$/u,
+            "a metric key",
+          ),
+      )
       .min(1)
       .max(MAX_QUERY_METRICS)
       .refine((m) => new Set(m).size === m.length, "each metric once")
-      .meta({ description: "Catalog metric keys, each once. Unknown keys are refused." }),
+      .meta({
+        description:
+          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value.",
+      }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
       description: `The first day, inclusive, in the brand's reporting time zone. Not before ${EARLIEST_QUERY_DAY}.`,

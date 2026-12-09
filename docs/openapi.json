@@ -94,8 +94,11 @@
             "minItems": 1,
             "maxItems": 50,
             "type": "array",
-            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
-            "description": "Catalog metric keys, each once. Unknown keys are refused.",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)$"
+            },
+            "description": "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value.",
             "uniqueItems": true
           },
           "from": {

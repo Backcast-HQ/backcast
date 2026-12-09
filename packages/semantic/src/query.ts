@@ -23,8 +23,8 @@ import { aggregate, type DailyValues } from "./aggregate.ts";
 import { resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import {
-  getMetric,
   inputsOf,
+  metricDefinition,
   REVENUE_BASES,
   REVENUE_SCOPES,
   type RevenueBasis,
@@ -578,7 +578,7 @@ function valueFor(
 }
 
 function metricOf(key: string) {
-  const metric = getMetric(key);
+  const metric = metricDefinition(key);
   if (!metric) throw new QueryError(`unknown metric ${key}`);
   return metric;
 }
@@ -586,7 +586,7 @@ function metricOf(key: string) {
 function checkQuery(query: MetricQuery): void {
   if (query.metrics.length === 0) throw new QueryError("ask for at least one metric");
   for (const key of query.metrics) {
-    if (!getMetric(key)) throw new QueryError(`unknown metric ${key}`);
+    if (!metricDefinition(key)) throw new QueryError(`unknown metric ${key}`);
   }
   for (const day of [query.from, query.to]) {
     if (!isDay(day)) throw new QueryError(`${day} is not a date (YYYY-MM-DD)`);
@@ -641,7 +641,7 @@ async function readBinding(
   const only = b.connectionIds;
   const reading = only ? ids.filter((id) => only.includes(id)) : ids;
   if (reading.length === 0) return [];
-  const where = and(inArray(b.connectionId, reading), between(b.date, from, to));
+  const where = and(inArray(b.connectionId, reading), between(b.date, from, to), b.rows);
   const value = b.filter
     ? sql`coalesce(sum(${b.measure}) filter (where ${b.filter}), 0)`
     : sql`sum(${b.measure})`;

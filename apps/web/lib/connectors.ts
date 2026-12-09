@@ -168,7 +168,7 @@ export function providerSetup(id: string): ProviderSetup | undefined {
 export const WORKER_PROVIDERS: ReadonlySet<string> = new Set(PROVIDERS.map((p) => p.id));
 
 /**
- * Platforms whose rows the worker loads and keeps in raw, but that no report reads yet: custom
- * data has no warehouse table. The same set as the worker's RAW_ONLY.
+ * Platforms whose data is custom (ADR 0015): each number column is a `custom.` metric the query
+ * API reads, which dashboards can't pick yet.
  */
-export const RAW_ONLY_PROVIDERS: ReadonlySet<string> = new Set(["sheets"]);
+export const CUSTOM_DATA_PROVIDERS: ReadonlySet<string> = new Set(["sheets"]);

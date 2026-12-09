@@ -5,6 +5,7 @@ import {
   date,
   foreignKey,
   integer,
+  jsonb,
   numeric,
   pgSchema,
   primaryKey,
@@ -365,6 +366,30 @@ export const emailFlowDaily = whSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.flowId, t.sendChannel] }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * Custom data (migration 0032, ADR 0015): one mapped number column of a kept table (a sheet) per
+ * day and set of text values. `metric` is the key after `custom.`; `value` is exact, any scale.
+ */
+export const customDaily = whSchema.table(
+  "custom_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    dimsKey: text("dims_key").notNull(),
+    metric: text("metric").notNull(),
+    label: text("label").notNull(),
+    dimensions: jsonb("dimensions").$type<Record<string, string | null>>().notNull().default({}),
+    sourceTz: sourceTz(),
+    value: numeric("value").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.dimsKey, t.metric] }),
     factKeys(t),
   ],
 );

@@ -22,9 +22,6 @@ function register<Config, Credentials>(
   return connector as unknown as ConnectorDefinition<unknown, unknown>;
 }
 
-/** Providers whose rows stay in raw for now: every sync lands them, nothing maps them to wh. */
-export const RAW_ONLY: ReadonlySet<string> = new Set(["sheets"]);
-
 export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknown>> = new Map(
   [
     register(shopify),

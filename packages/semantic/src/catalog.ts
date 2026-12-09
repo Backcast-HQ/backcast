@@ -158,6 +158,34 @@ export function getMetric(key: string): MetricDefinition | undefined {
   return BY_KEY.get(key);
 }
 
+/**
+ * Custom metrics (ADR 0015): `custom.` and the key a sheet column's header makes, such as
+ * `custom.offline_leads`. They aren't in the catalog, because people name them: each is a sum over
+ * days and connections, with no currency and no direction of its own.
+ */
+export const CUSTOM_METRIC_PREFIX = "custom.";
+const CUSTOM_KEY =
+  /^custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?$/u;
+
+export function isCustomMetricKey(key: string): boolean {
+  return CUSTOM_KEY.test(key);
+}
+
+/** A catalog metric, or the definition of a custom one; undefined for anything else. */
+export function metricDefinition(key: string): MetricDefinition | undefined {
+  const metric = getMetric(key);
+  if (metric) return metric;
+  if (!isCustomMetricKey(key)) return undefined;
+  return {
+    key,
+    label: key.slice(CUSTOM_METRIC_PREFIX.length),
+    unit: "count",
+    direction: "neutral",
+    aggregation: "sum",
+    additive: true,
+  };
+}
+
 export function isRate(metric: MetricDefinition): metric is RateMetric {
   return metric.aggregation === "ratio";
 }

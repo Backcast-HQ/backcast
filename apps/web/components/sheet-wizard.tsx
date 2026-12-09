@@ -319,8 +319,10 @@ function SheetMapping({ target, link, read }: { target: Target; link: string; re
         </ul>
       ) : null}
       <p className="text-xs text-muted">
-        Backcast checks the mapping against the sheet again before connecting. Its rows load on
-        every sync and are kept, but reports don&apos;t read sheets yet.
+        Backcast checks the mapping against the sheet again before connecting. Each number column
+        becomes a custom metric named after its header, such as{" "}
+        <code className="font-mono">custom.spend</code>, that the query API reads. Dashboards
+        can&apos;t show custom metrics yet.
       </p>
       <Button
         type="submit"

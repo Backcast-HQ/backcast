@@ -331,9 +331,9 @@ warns about rows with no date and non-numbers in a number column. **Connect shee
 column's header with its role; `connectSheet` reads the tab again, refuses if the headers changed,
 checks the mapping, and saves through `connectSource` in `lib/connect.ts`: the connection is the
 tab (`<spreadsheet id>!<tab>`, so tabs are separate and reconnecting one remaps it), named after the
-spreadsheet (and tab, when there's more than one), with the range and columns as its config. The
-worker syncs sheets into raw only (`RAW_ONLY` in the worker, `RAW_ONLY_PROVIDERS` here), and the
-connection's card says its rows are kept but not in reports yet. Screens: `sheet-link-*`,
+spreadsheet (and tab, when there's more than one), with the range and columns as its config. Each
+number column loads into `wh.custom_daily` as a `custom.` metric (ADR 0015), and the connection's
+card (`CUSTOM_DATA_PROVIDERS`) says so, and that dashboards can't show them yet. Screens: `sheet-link-*`,
 `sheet-mapping-*`.
 
 The sheet spec runs the wizard end to end against a stand-in for Google's token, userinfo and

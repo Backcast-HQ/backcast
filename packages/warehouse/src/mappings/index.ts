@@ -13,6 +13,15 @@ import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
+import { sheetsTableDaily } from "./sheets.ts";
+
+export {
+  CUSTOM_METRIC_MAX,
+  customMetricKeys,
+  customMetricSlug,
+  sheetsTableDaily,
+  tableDaily,
+} from "./sheets.ts";
 
 export { ga4KeyEvents, ga4Sessions, keyEventsDaily, sessionsByChannelDaily } from "./ga4.ts";
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
@@ -67,6 +76,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(gscQueries),
   entry(klaviyoCampaigns),
   entry(klaviyoFlows),
+  entry(sheetsTableDaily),
 ];
 
 /** The loader for a provider's stream, if it has a window mapping. */
