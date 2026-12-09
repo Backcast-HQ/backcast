@@ -56,12 +56,13 @@ checked, locked, counted or shown.
   scheduled syncs; members can still leave and owners can still delete the workspace.
 - A link from `brandAllowance` or `workspaceLinks` that isn't a path on this host or an `http` or
   `https` URL is dropped.
-- `GET /api/auth/get-session` answers with a session that includes the signed-in user's id and email for the session
-  cookie, and with no session (never a sign-in redirect) without one.
+- `GET /api/auth/get-session` answers the session cookie with a session that includes the
+  signed-in user's id and email, and with no session (never a sign-in redirect) without one.
 
 (1) Added with the billing hooks, in progress: `brandAllowance` and `workspaceLinks` in an open
-pull request, `workspaceAccess` and the documented session check in a pull request to follow, stacked on that one. This
-ADR records them as specified; the rows are checked against the code as each merges.
+pull request, `workspaceAccess` and the documented session check in a pull request to follow,
+stacked on that one. This ADR records them as specified; the rows are checked against the code as
+each merges.
 
 **What breaks a service.** Each of these is a breaking change:
 
