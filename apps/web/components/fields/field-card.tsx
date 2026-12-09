@@ -1,10 +1,11 @@
 "use client";
 
 import type { FieldCondition } from "@backcast/core/fields";
-import { Alert, Badge, Button, Card, cn } from "@backcast/ui";
+import { Alert, Badge, Button, Card, cn, useToast } from "@backcast/ui";
 import { useState, useTransition } from "react";
 import {
   removeField,
+  shareField,
   saveField,
   setFieldEnabled,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/actions.ts";
@@ -30,18 +31,21 @@ export function FieldCard({
   target: { slug: string; brandId: string };
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"remove" | "share" | null>(null);
   const [pending, startTransition] = useTransition();
   const labels = new Map(context.fields.map((f) => [f.key, f.label]));
   const others = new Map(context.fields.filter((f) => f.key !== field.key).map((f) => [f.key, f]));
   const reads = fieldReads(field).map((f) => fieldLabel(f, labels));
   const readBy = context.fields.filter((f) => customReads(f).includes(field.key));
-  const run = (change: () => Promise<{ error?: string }>) => {
+  const toast = useToast();
+  /** Runs a change; a success says `done` in a toast, a failure stays on the card. */
+  const run = (change: () => Promise<{ error?: string }>, done?: string) => {
     setError(null);
     startTransition(async () => {
       const result = await change();
       if (result.error) setError(result.error);
-      setConfirming(false);
+      else if (done) toast(done);
+      setConfirming(null);
     });
   };
   const headingId = `field-${field.key}`;
@@ -144,7 +148,7 @@ export function FieldCard({
 
       {editable && field.source === "brand" ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {confirming ? (
+          {confirming === "remove" ? (
             <>
               <span className="text-sm">
                 {field.overridesTemplate
@@ -159,14 +163,41 @@ export function FieldCard({
               >
                 {field.overridesTemplate ? "Reset" : "Remove"}
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
+              <Button variant="secondary" size="sm" onClick={() => setConfirming(null)}>
                 Keep it
               </Button>
             </>
+          ) : confirming === "share" ? (
+            <>
+              <span className="text-sm">
+                Make these rules the workspace&apos;s {field.label}? Every brand without its own
+                gets them, and new brands start with them.
+              </span>
+              <Button
+                size="sm"
+                disabled={pending}
+                onClick={() =>
+                  run(
+                    () => shareField(target.slug, target.brandId, field.key),
+                    `${field.label} is now the workspace's, for every brand.`,
+                  )
+                }
+              >
+                Use for every brand
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setConfirming(null)}>
+                Not now
+              </Button>
+            </>
           ) : (
-            <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
-              {field.overridesTemplate ? "Reset to the workspace's" : "Remove field"}
-            </Button>
+            <>
+              <Button variant="ghost" size="sm" onClick={() => setConfirming("remove")}>
+                {field.overridesTemplate ? "Reset to the workspace's" : "Remove field"}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setConfirming("share")}>
+                Use for every brand
+              </Button>
+            </>
           )}
         </div>
       ) : null}

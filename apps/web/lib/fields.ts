@@ -249,3 +249,14 @@ export function outputText(o: FieldOutput | null, labels: ReadonlyMap<string, st
   if ("value" in o) return `“${o.value}”`;
   return `part ${o.part} of ${fieldLabel(o.field, labels)}, split on “${o.delimiter}”`;
 }
+
+const plural = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}s`);
+
+/** What a copy did, in words. */
+export function copiedText(result: { copied: number; skipped: number }): string {
+  if (result.copied === 0 && result.skipped === 0) return "That brand has no fields of its own.";
+  const copied = `Copied ${plural(result.copied, "field")}.`;
+  return result.skipped > 0
+    ? `${copied} Kept ${plural(result.skipped, "field")} this brand already had.`
+    : copied;
+}
