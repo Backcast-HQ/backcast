@@ -9,22 +9,10 @@ for trying Backcast out. For real use, follow [Self-hosting](./self-hosting.mdx)
 ## Requirements
 
 - Docker
-- A checkout of the Backcast repository
 
 ## Run it
 
 <Steps>
-<Step>
-
-### Build the image
-
-From the repository root:
-
-```sh
-docker build --target quickstart -t backcast:quickstart .
-```
-
-</Step>
 <Step>
 
 ### Start the container
@@ -32,8 +20,13 @@ docker build --target quickstart -t backcast:quickstart .
 ```sh
 docker run -d --name backcast -p 3000:3000 \
   -v backcast:/data --restart unless-stopped \
-  backcast:quickstart
+  ghcr.io/backcast-hq/backcast:quickstart
 ```
+
+It runs on Intel and Arm machines, Apple silicon included. To pin a release, use its version
+instead, such as `ghcr.io/backcast-hq/backcast:0.4.0-quickstart`. To build it yourself from a
+checkout of the repository, run `docker build --target quickstart -t backcast:quickstart .` and
+start `backcast:quickstart` instead.
 
 </Step>
 <Step>
