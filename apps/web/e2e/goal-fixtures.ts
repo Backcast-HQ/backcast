@@ -64,13 +64,16 @@ export async function resetFixtureGoals(project: string): Promise<void> {
 export const CREATED_PREFIX = "E2E created";
 
 /**
- * For the engagements spec: makes sure the project's fixture engagement is there, and removes the
- * engagements the spec made in that project. It leaves the fixture efforts alone, since the efforts
+ * For the engagements spec: makes sure the project's fixture engagement is there with no targets,
+ * and removes the engagements the spec made in that project. It leaves the fixture efforts alone, since the efforts
  * spec may be changing them at the same time.
  */
 export async function resetEngagementFixtures(project: string): Promise<void> {
   await inDemo(async (c) => {
     await upsertEngagement(c, project);
+    await c.query(`delete from targets where engagement_id = $1`, [
+      fixtureGoals(project).engagement.id,
+    ]);
     await c.query(`delete from engagements where client_id = $1 and name like $2`, [
       DEMO_CLIENT_ID,
       `${CREATED_PREFIX} (${project})%`,
