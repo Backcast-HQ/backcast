@@ -52,6 +52,23 @@ describe("resolveHostServices", () => {
     expect(services.masterKeyring?.()).toBe(keyring);
   });
 
+  it("treats the workspace services like any other: one plugin each", () => {
+    const brandAllowance = () => ({ ok: true }) as const;
+    const workspaceLinks = () => [];
+    const services = resolveHostServices([
+      definePlugin({ name: "limits", services: { brandAllowance } }),
+      definePlugin({ name: "links", services: { workspaceLinks } }),
+    ]);
+    expect(services.brandAllowance).toBe(brandAllowance);
+    expect(services.workspaceLinks).toBe(workspaceLinks);
+    expect(() =>
+      resolveHostServices([
+        definePlugin({ name: "first", services: { brandAllowance } }),
+        definePlugin({ name: "second", services: { brandAllowance } }),
+      ]),
+    ).toThrow(/"first" and "second" both set the host service "brandAllowance"/);
+  });
+
   it("refuses two plugins with the same name", () => {
     expect(() => resolveHostServices([{ name: "twin" }, { name: "twin" }])).toThrow(
       /Two plugins are named "twin"/,

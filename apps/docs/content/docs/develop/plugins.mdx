@@ -71,11 +71,13 @@ A host service replaces one of the core's defaults. Every service is optional, a
 by one plugin only: if two plugins set the same service, the web app and the worker refuse to start
 and name both plugins.
 
-| Service         | Replaces                                               | Used by       |
-| --------------- | ------------------------------------------------------ | ------------- |
-| `masterKeyring` | The master key from `BACKCAST_MASTER_KEY`              | web, worker   |
-| `auth`          | Who may create an account (first person, then invited) | web (sign-up) |
-| `slugPolicy`    | Nothing: adds rules for workspace addresses            | web (create)  |
+| Service          | Replaces                                               | Used by         |
+| ---------------- | ------------------------------------------------------ | --------------- |
+| `masterKeyring`  | The master key from `BACKCAST_MASTER_KEY`              | web, worker     |
+| `auth`           | Who may create an account (first person, then invited) | web (sign-up)   |
+| `slugPolicy`     | Nothing: adds rules for workspace addresses            | web (create)    |
+| `brandAllowance` | Nothing: may refuse a new brand                        | web (add brand) |
+| `workspaceLinks` | Nothing: adds links to the workspace's menu            | web (menu)      |
 
 ### masterKeyring
 
@@ -111,6 +113,62 @@ definePlugin({
       ["www", "docs", "status"].includes(slug)
         ? { ok: false, reason: "That address is reserved. Try another." }
         : { ok: true },
+  },
+});
+```
+
+### Links from a host
+
+`brandAllowance` and `workspaceLinks` hand the core links to show (`{ label, href }`). An `href` is
+either a path on the current host (`/help`) or an absolute `http` or `https` URL, so a link can lead
+to the host's own pages on another host. Anything else (`javascript:`, `data:`, a protocol-relative
+`//elsewhere`, or an href with spaces in it) is dropped rather than shown, and so is a link with no
+label. Labels are cut to 80 characters.
+
+### brandAllowance
+
+A function given the workspace (`{ id, slug }`) and how many active brands it has (archived ones
+don't count), returning `{ ok: true }` or `{ ok: false, reason, action? }`, or a promise of either.
+It's asked when an owner or admin adds a brand, after the form's own checks.
+
+The core asks it inside the transaction that adds the brand, after locking the workspace's row, so
+a second add in the same workspace waits until the first is done. Two adds at once can't both pass a
+limit. Answer quickly, since that second add is waiting. A refusal shows its `reason` on the form,
+and its `action`, if any, as a link after it. If the function throws, the brand isn't added and the
+request fails. With no plugin, nothing is locked or counted.
+
+```ts
+definePlugin({
+  name: "@example/brand-limit",
+  services: {
+    brandAllowance: async (workspace, activeBrands) =>
+      activeBrands < (await brandLimit(workspace.id))
+        ? { ok: true }
+        : {
+            ok: false,
+            reason: "This workspace has as many brands as it can have.",
+            action: { label: "See your options", href: `https://host.example/${workspace.slug}` },
+          },
+  },
+});
+```
+
+### workspaceLinks
+
+A function given the workspace (`{ id, slug }`) and the signed-in member's role (`owner`, `admin` or
+`member`), returning a list of links, or a promise of one. They appear at the end of the workspace's
+menu, after its settings pages, as plain links (they're never marked as the current page). It's
+asked on each page of the workspace, so keep it fast. Return links only for the roles that should
+see them. If it throws, the error is logged and the menu shows no host links.
+
+```ts
+definePlugin({
+  name: "@example/account-link",
+  services: {
+    workspaceLinks: (workspace, role) =>
+      role === "member"
+        ? []
+        : [{ label: "Account", href: `https://host.example/account/${workspace.slug}` }],
   },
 });
 ```

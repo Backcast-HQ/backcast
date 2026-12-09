@@ -11,6 +11,11 @@ export interface NavItem {
    * home is "/" on its own host (workspace subdomains), and its brands' pages are under it.
    */
   root?: boolean;
+  /**
+   * A host's link (packages/plugin-api: workspaceLinks), to pages outside the app: a plain link,
+   * never the current page.
+   */
+  host?: boolean;
 }
 
 /** Whether a nav item is the current page: its path, or (unless exact) a page under it. */
@@ -34,6 +39,7 @@ export function isActive(
 export function activeHref(pathname: string, items: readonly NavItem[]): string | undefined {
   let best: string | undefined;
   for (const item of items) {
+    if (item.host) continue;
     if (isActive(pathname, item) && (best === undefined || item.href.length > best.length)) {
       best = item.href;
     }

@@ -1,6 +1,7 @@
 // Creating workspaces and brands through the app role, under RLS: the creator owns a new
 // workspace, and a brand lands only in the workspace whose transaction adds it.
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   brands,
@@ -8,6 +9,7 @@ import {
   createBrand,
   createWorkspace,
   listBrands,
+  lockActiveBrandCount,
   memberships,
   NotAMemberError,
   postgresError,
@@ -114,5 +116,47 @@ describe.runIf(adminUrl)("creating workspaces and brands", () => {
     expect(rows).toEqual([]);
     const ws = await conn.tenant.withWorkspace(a.id, (tx) => tx.select().from(workspaces));
     expect(ws).toHaveLength(1);
+  });
+
+  it("counts the active brands under a lock that makes a second add wait", async () => {
+    const a = await createWorkspace(conn.tenant, alice, { name: "Larch", slug: "larch" });
+    await withMember(conn.tenant, alice, a.id, (tx) => createBrand(tx, a.id, NEW_BRAND));
+    const archived = await withMember(conn.tenant, alice, a.id, (tx) =>
+      createBrand(tx, a.id, { ...NEW_BRAND, name: "Old Tea" }),
+    );
+    await conn.tenant.withWorkspace(a.id, (tx) =>
+      tx.update(brands).set({ archivedAt: new Date() }).where(eq(brands.id, archived.id)),
+    );
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let firstCounted!: () => void;
+    const counted = new Promise<void>((resolve) => (firstCounted = resolve));
+    const first = withMember(conn.tenant, alice, a.id, async (tx) => {
+      const n = await lockActiveBrandCount(tx, a.id);
+      firstCounted();
+      await gate;
+      await createBrand(tx, a.id, { ...NEW_BRAND, name: "Second Tea" });
+      return n;
+    });
+    await counted;
+    let secondDone = false;
+    const second = withMember(conn.tenant, alice, a.id, (tx) =>
+      lockActiveBrandCount(tx, a.id),
+    ).finally(() => (secondDone = true));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(secondDone).toBe(false);
+    release();
+    // The archived brand doesn't count; the second count sees the first add once it commits.
+    expect(await first).toBe(1);
+    expect(await second).toBe(2);
+  });
+
+  it("can't lock or count another workspace's brands", async () => {
+    const a = await createWorkspace(conn.tenant, alice, { name: "Lime", slug: "lime" });
+    const b = await createWorkspace(conn.tenant, bob, { name: "Linden", slug: "linden" });
+    await withMember(conn.tenant, bob, b.id, (tx) => createBrand(tx, b.id, NEW_BRAND));
+    const attempt = withMember(conn.tenant, alice, a.id, (tx) => lockActiveBrandCount(tx, b.id));
+    await expect(attempt).rejects.toThrow("the workspace was not found");
   });
 });
