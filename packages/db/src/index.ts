@@ -114,4 +114,9 @@ export {
   type Member,
   type OpenInvitation,
 } from "./team.ts";
-export { redactShopifyShop, SHOP_DOMAIN, type ShopRedaction } from "./shop-redact.ts";
+export {
+  PASTED_SHOPIFY_APP,
+  redactShopifyShop,
+  SHOP_DOMAIN,
+  type ShopRedaction,
+} from "./shop-redact.ts";

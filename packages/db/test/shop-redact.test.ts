@@ -39,6 +39,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     loginA: randomUUID(), // our app, SHOP
     customLoginA: randomUUID(), // a pasted custom-app token for SHOP
     otherLoginA: randomUUID(), // our app, OTHER
+    oldAppA: randomUUID(), // SHOP, from an earlier client id of our own app: still ours
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
     legacyA: randomUUID(), // SHOP, with no app recorded (signed in before it was): counts as ours
     orphanA: randomUUID(), // a connection to SHOP with no login left
@@ -129,12 +130,14 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
                 ids.otherLoginA,
                 ids.pendingA,
                 ids.legacyA,
+                ids.oldAppA,
                 ids.brokenA,
               ].map(login),
             );
           await putCredentials(tx, vault, ws, ids.loginA, creds(SHOP, APP));
           await putCredentials(tx, vault, ws, ids.customLoginA, creds(SHOP, "pasted"));
           await putCredentials(tx, vault, ws, ids.legacyA, creds(SHOP));
+          await putCredentials(tx, vault, ws, ids.oldAppA, creds(SHOP, "our-old-app-id"));
           await putCredentials(tx, vault, ws, ids.otherLoginA, creds(OTHER, APP));
           await putCredentials(tx, vault, ws, ids.pendingA, creds(SHOP, APP));
           await tx.insert(loginCredentials).values({
@@ -166,7 +169,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
   });
 
   const redact = (ws: string, shop = SHOP) =>
-    conn.tenant.withWorkspace(ws, (tx) => redactShopifyShop(tx, vault, shop, APP));
+    conn.tenant.withWorkspace(ws, (tx) => redactShopifyShop(tx, vault, shop));
 
   it("lists every workspace for the system role", async () => {
     const system = systemDatabase(db.systemUrl);
@@ -183,9 +186,9 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
 
   it("erases what the app got from the store, one workspace at a time", async () => {
     // The connection our app serves and the one with no login; our app's logins for the store
-    // (one never connected) and the one with no app recorded. The broken login is counted and
+    // (one never connected), the one with no app recorded and one from our app's earlier id. The broken login is counted and
     // skipped, not fatal.
-    expect(await redact(A)).toEqual({ connections: 2, logins: 3, unreadable: 1 });
+    expect(await redact(A)).toEqual({ connections: 2, logins: 4, unreadable: 1 });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
       // The custom app's connection to the same store (which our login also served), the other

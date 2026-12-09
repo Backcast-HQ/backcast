@@ -7,6 +7,8 @@ import { getDb, getSystemDb, getVault } from "../../../../lib/db.ts";
 import { oauthApp } from "../../../../lib/oauth.ts";
 import {
   parsePrivacyRequest,
+  PRIVACY_TOPICS,
+  type PrivacyTopic,
   shopifyWebhookValid,
   webhookStale,
 } from "../../../../lib/shopify-webhooks.ts";
@@ -30,9 +32,16 @@ export async function POST(request: Request): Promise<Response> {
     });
     return new Response(null, { status: 200 });
   }
-  const req = parsePrivacyRequest(request.headers.get("x-shopify-topic"), body);
-  // Signed, but not a request Backcast acts on: acknowledged so Shopify doesn't retry it.
-  if (!req) return new Response(null, { status: 200 });
+  const topic = request.headers.get("x-shopify-topic");
+  const req = parsePrivacyRequest(topic, body);
+  if (!req) {
+    // A signed privacy request Backcast couldn't read would otherwise vanish: Shopify won't retry.
+    if (PRIVACY_TOPICS.includes(topic as PrivacyTopic)) {
+      log.error("shopify privacy request unreadable: handle it by hand", { topic });
+    }
+    // Signed, but not a request Backcast acts on: acknowledged so Shopify doesn't retry it.
+    return new Response(null, { status: 200 });
+  }
   if (req.topic !== "shop/redact") {
     // Nothing to send or erase: Backcast never loads a Shopify customer's details. Logged without
     // the payload, which names the customer.
@@ -63,7 +72,7 @@ export async function POST(request: Request): Promise<Response> {
     for (const workspaceId of workspaceIds) {
       try {
         const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
-          redactShopifyShop(tx, getVault(), shop, app.clientId),
+          redactShopifyShop(tx, getVault(), shop),
         );
         totals.connections += done.connections;
         totals.logins += done.logins;

@@ -10,6 +10,13 @@ import type { ScopedTx } from "./tenant.ts";
 /** A uuid no row has, so an empty list still makes valid SQL. */
 const NONE = "00000000-0000-0000-0000-000000000000";
 
+/**
+ * The client id recorded with a pasted Shopify token: it came from the store's own custom app, not
+ * Backcast's sign-in app, so shop/redact keeps it. The connector reads a client id only alongside
+ * a refresh token and secret, which a pasted login doesn't have.
+ */
+export const PASTED_SHOPIFY_APP = "pasted";
+
 /** A store's own domain, as Shopify names it and as its connections record it. */
 export const SHOP_DOMAIN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 
@@ -21,22 +28,20 @@ export interface ShopRedaction {
 }
 
 /**
- * Erases what the app `clientId` got from one Shopify store in this workspace. Only a login whose
- * credentials name a different app is someone else's; everything else for the store goes:
+ * Erases what Backcast's Shopify app got from one store in this workspace. Only a pasted login (the
+ * store's own custom app) is someone else's; everything else for the store goes:
  *
  * - the Shopify logins for the store, connected or not, with their sealed credentials;
  * - the store's connections, which take all their data with them (raw, wh and agg rows, sync
  *   state and effort links cascade), including any with no login left.
  *
- * A connection served by another app's login, such as a store's own custom app with its client id
- * recorded, isn't this app's data, and stays, even when one of our logins served it too: it only
- * loses that login.
+ * A connection a pasted login serves isn't this app's data, and stays, even when one of our logins
+ * served it too: it only loses that login.
  */
 export async function redactShopifyShop(
   tx: ScopedTx,
   vault: Vault,
   shopDomain: string,
-  clientId: string,
 ): Promise<ShopRedaction> {
   if (!SHOP_DOMAIN.test(shopDomain)) throw new Error("not a myshopify.com domain");
   const shopify = await tx
@@ -64,9 +69,10 @@ export async function redactShopifyShop(
     }
     const c = (credentials ?? {}) as { shop?: unknown; clientId?: unknown };
     if (c.shop !== shopDomain) continue;
-    // Another app's only when the credentials say so: a login with no app recorded (signed in
-    // before it was, or a pasted token) counts as ours. Erasing too much is the safe side.
-    if (typeof c.clientId === "string" && c.clientId !== clientId) theirs.push(login.id);
+    // Another app's only when it was pasted: anything else, whichever client id (or none) it
+    // records, came from Backcast's sign-in, this app or an earlier one. Erasing too much is the
+    // safe side.
+    if (c.clientId === PASTED_SHOPIFY_APP) theirs.push(login.id);
     else ours.push(login.id);
   }
 
