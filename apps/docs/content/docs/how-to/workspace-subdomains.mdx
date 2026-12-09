@@ -64,6 +64,15 @@ after sign-in.
 A workspace on a domain of its own (rather than a subdomain) couldn't share this cookie, and would
 need a sign-in handoff from the shared host. That isn't built.
 
+## Google, Microsoft and connected accounts
+
+Every OAuth redirect URI stays on the shared host (`BACKCAST_BASE_URL`). If turning this on
+doesn't change that address, nothing changes in Google Cloud, Microsoft Entra, Meta or Shopify; if
+it does (the shared host must sit directly under the domain), register the new redirect URIs. A sign-in started from a workspace's page carries
+that page with it and comes back there afterwards; connecting an account comes back to the
+workspace it was started from. Backcast only returns to the shared host or a workspace's host on
+the same domain: any other address sends people home instead.
+
 ## Behind a reverse proxy
 
 Pass the original `Host` header through to the web app (Caddy and most proxies do by default): it's

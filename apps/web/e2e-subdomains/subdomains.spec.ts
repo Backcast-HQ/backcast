@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import pg from "pg";
 import { expectAccessible, openMenu, screenshot } from "../e2e/support.ts";
 
@@ -56,6 +56,70 @@ async function signUpOrIn(page: Page): Promise<void> {
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(signedIn).toBeAttached();
   }
+}
+
+/** Makes acme, as the owner's, in a context of its own. */
+async function createAcme(browser: Browser, shared: string, acme: string): Promise<void> {
+  const context = await browser.newContext({ baseURL: shared });
+  const page = await context.newPage();
+  await signUpOrIn(page);
+  await page.goto("/workspaces/new");
+  await page.getByLabel("Workspace name").fill("Acme");
+  await page.getByLabel("Address").fill("acme");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page).toHaveURL(`${acme}/`);
+  await context.close();
+}
+
+/**
+ * Answers the browser's trip to Google as Google would after the person agreed: back to the
+ * redirect URI with the state and a code. e2e/fake-google-sign-in.mjs, loaded into the app, trades
+ * the code for `email`.
+ */
+async function fakeGoogle(page: Page, email: string, shared: string): Promise<void> {
+  await page.route("https://accounts.google.com/**", async (route) => {
+    const asked = new URL(route.request().url());
+    const back = new URL(asked.searchParams.get("redirect_uri") ?? "");
+    // Google's callback stays on the shared host, whichever host the sign-in started on.
+    expect(`${back.origin}${back.pathname}`).toBe(`${shared}/api/auth/callback/google`);
+    back.searchParams.set("state", asked.searchParams.get("state") ?? "");
+    back.searchParams.set("code", `e2e-sign-in.${Buffer.from(email).toString("base64url")}`);
+    await route.fulfill({ status: 302, headers: { location: back.href } });
+  });
+}
+
+/**
+ * Sends a connector's sign-in back from Google refused. The start route answers with a redirect to
+ * Google, which the browser would follow unseen, so the spec makes that request itself, keeps the
+ * cookie it sets, and sends the browser on to the callback as Google would.
+ */
+async function refuseConnectorSignIn(page: Page, shared: string): Promise<void> {
+  const sharedURL = new URL(shared);
+  await page.route("**/api/connect/start/**", async (route) => {
+    const asked = new URL(route.request().url());
+    // (Its hop from the workspace's host to the shared one is proxy.ts's, checked in
+    // test/proxy.test.ts: Node can't reach the workspace's host to see it here.)
+    // Node can't resolve the test domain: the app's own address, which it serves as the shared host.
+    const start = new URL(`${asked.pathname}${asked.search}`, `http://127.0.0.1:${sharedURL.port}`);
+    const res = await route.fetch({ url: start.href, maxRedirects: 0 });
+    for (const header of res.headersArray().filter((h) => h.name.toLowerCase() === "set-cookie")) {
+      const [pair = "", ...attributes] = header.value.split(";");
+      const [name = "", value = ""] = pair.trim().split("=");
+      const path =
+        attributes
+          .map((a) => a.trim())
+          .find((a) => /^path=/i.test(a))
+          ?.slice(5) ?? "/";
+      await page.context().addCookies([{ name, value, domain: sharedURL.hostname, path }]);
+    }
+    const google = new URL(res.headers().location ?? "");
+    expect(google.origin).toBe("https://accounts.google.com");
+    const back = new URL(google.searchParams.get("redirect_uri") ?? "");
+    expect(back.origin).toBe(shared);
+    back.searchParams.set("state", google.searchParams.get("state") ?? "");
+    back.searchParams.set("error", "access_denied");
+    await route.fulfill({ status: 302, headers: { location: back.href } });
+  });
 }
 
 test.beforeEach(async () => {
@@ -123,16 +187,7 @@ test("signed out, a workspace's page goes to sign-in on the shared host, and bac
   baseURL,
 }, info) => {
   const { shared, workspace } = hosts(baseURL);
-  // Make sure acme exists, as the owner's.
-  const setupContext = await browser.newContext({ baseURL: shared });
-  const setup = await setupContext.newPage();
-  await signUpOrIn(setup);
-  await setup.goto("/workspaces/new");
-  await setup.getByLabel("Workspace name").fill("Acme");
-  await setup.getByLabel("Address").fill("acme");
-  await setup.getByRole("button", { name: "Create workspace" }).click();
-  await expect(setup).toHaveURL(`${workspace("acme")}/`);
-  await setupContext.close();
+  await createAcme(browser, shared, workspace("acme"));
 
   const context = await browser.newContext({
     baseURL: shared,
@@ -202,5 +257,86 @@ test("an old session cookie doesn't loop, and sign-in won't send anyone off the 
     await expect(page).not.toHaveURL(/\/sign-in/);
     expect(new URL(page.url()).hostname, next).toMatch(/^[a-z0-9-]+\.backcast\.test$/);
   }
+  await context.close();
+});
+
+test("Google sign-in started from a workspace's page comes back to it, and nowhere else", async ({
+  browser,
+  baseURL,
+}, info) => {
+  const { shared, workspace } = hosts(baseURL);
+  await createAcme(browser, shared, workspace("acme"));
+  // Better Auth links a Google sign-in to an existing account only once its address is verified,
+  // which a password sign-up doesn't do; an operator's would be, through an invitation's email.
+  await asSystem((client) =>
+    client.query("update users set email_verified = true where email = $1", [OWNER.email]),
+  );
+  const context = await browser.newContext({
+    baseURL: shared,
+    viewport: info.project.use.viewport ?? { width: 1280, height: 900 },
+  });
+  const page = await context.newPage();
+  await fakeGoogle(page, OWNER.email, shared);
+  await page.goto(`${workspace("acme")}/brands/new`);
+  await expect(page).toHaveURL(new RegExp(`^${shared}/sign-in\\?next=`));
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  // Google's callback is on the shared host; the sign-in returns to the page it started from.
+  await expect(page).toHaveURL(`${workspace("acme")}/brands/new`);
+  await expect(page.getByRole("heading", { level: 1, name: "Add a brand" })).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "subdomains-google-return");
+
+  // A forged return target is dropped before the trip to Google: back home, on the domain.
+  for (const next of ["http://evil.example/", "http://acme.backcast.test.evil.example/"]) {
+    await context.clearCookies();
+    // The page drops it before the form, so it goes in the form here, as a forged post would.
+    await page.goto("/sign-in");
+    const google = page.getByRole("button", { name: "Continue with Google" });
+    await expect(google).toBeEnabled();
+    await page.locator("form", { has: google }).evaluate((form, value) => {
+      const input = document.createElement("input");
+      Object.assign(input, { type: "hidden", name: "next", value });
+      form.append(input);
+    }, next);
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/sign-in"));
+    await google.click();
+    expect((await sent).postData() ?? "").toContain(next);
+    // Through Google and back, signed in, on one of the domain's own hosts.
+    await expect(page).not.toHaveURL(/\/sign-in|accounts\.google\.com/);
+    expect(new URL(page.url()).hostname, next).toMatch(/^[a-z0-9-]+\.backcast\.test$/);
+  }
+  await context.close();
+});
+
+test("connecting a Google account returns to the workspace's host", async ({
+  browser,
+  baseURL,
+}, info) => {
+  const { shared, workspace } = hosts(baseURL);
+  await createAcme(browser, shared, workspace("acme"));
+  const context = await browser.newContext({
+    baseURL: workspace("acme"),
+    viewport: info.project.use.viewport ?? { width: 1280, height: 900 },
+  });
+  const page = await context.newPage();
+  await page.goto(`${shared}/sign-in`);
+  await page.getByLabel("Email").fill(OWNER.email);
+  await page.getByLabel("Password").fill(OWNER.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(`${workspace("acme")}/`);
+  await page.goto("/brands/new");
+  await page.getByLabel("Brand name").fill("Subdomain Brand");
+  await page.getByRole("radio", { name: /Lead generation/ }).check();
+  await page.getByRole("button", { name: "Add brand" }).click();
+  await expect(page).toHaveURL(new RegExp(`^${workspace("acme")}/b/[0-9a-f-]{36}$`));
+  const brand = new URL(page.url()).pathname;
+
+  // The connector's start and callback stay on the shared host; the state names the workspace.
+  await refuseConnectorSignIn(page, shared);
+  await page.goto(`${brand}/connections/new?provider=ga4`);
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect(page).toHaveURL(
+    `${workspace("acme")}${brand}/connections/new?provider=ga4&oauth=denied`,
+  );
   await context.close();
 });
