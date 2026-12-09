@@ -6,6 +6,8 @@
 - Amended by: [0011](0011-engagements-and-efforts.md): no initiatives; efforts are created from
   platform campaigns, belong to a client and may have no engagement; targets sit on engagements
   or efforts and are internal or client-visible. 0011 holds those tables' columns.
+- Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
+  beyond the team is `shared`.
 - Date: 2026-12-07
 
 ## Context

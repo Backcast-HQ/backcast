@@ -1,6 +1,8 @@
 # 0002. Warehouse layout, grain and restatement
 
 - Status: Accepted
+- Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
+  beyond the team is `shared`.
 - Date: 2026-12-07
 
 ## Context
