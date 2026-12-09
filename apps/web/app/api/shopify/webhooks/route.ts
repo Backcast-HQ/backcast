@@ -2,7 +2,8 @@
 // all three in the Shopify app. See lib/shopify-webhooks.ts.
 import { createLogger } from "@backcast/core";
 import { redactShopifyShop } from "@backcast/db";
-import { getDb, getSystemDb } from "../../../../lib/db.ts";
+import { after } from "next/server";
+import { getDb, getSystemDb, getVault } from "../../../../lib/db.ts";
 import { oauthApp } from "../../../../lib/oauth.ts";
 import { parsePrivacyRequest, shopifyWebhookValid } from "../../../../lib/shopify-webhooks.ts";
 
@@ -30,17 +31,26 @@ export async function POST(request: Request): Promise<Response> {
     });
     return new Response(null, { status: 200 });
   }
-  // Every workspace that connected the store, each in its own transaction under RLS. A failure
-  // answers 500, so Shopify sends it again; finished workspaces have nothing left to delete.
-  let connections = 0;
-  let logins = 0;
-  for (const workspaceId of await getSystemDb().workspaceIds()) {
-    const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
-      redactShopifyShop(tx, req.shop),
-    );
-    connections += done.connections;
-    logins += done.logins;
-  }
-  log.info("shopify shop/redact: store data erased", { shop: req.shop, connections, logins });
+  // Shopify wants an answer within seconds, and an install may have many workspaces: answer now,
+  // then erase. Each workspace runs in its own transaction under RLS, and a run is idempotent.
+  // (A job can't carry the shop: job payloads hold only ids and dates, ADR 0008.)
+  const shop = req.shop;
+  after(async () => {
+    let connections = 0;
+    let logins = 0;
+    try {
+      for (const workspaceId of await getSystemDb().workspaceIds()) {
+        const done = await getDb().tenant.withWorkspace(workspaceId, (tx) =>
+          redactShopifyShop(tx, getVault(), shop),
+        );
+        connections += done.connections;
+        logins += done.logins;
+      }
+      log.info("shopify shop/redact: store data erased", { shop, connections, logins });
+    } catch (error) {
+      // Shopify won't send it again: this needs a person. Running it again is safe.
+      log.error("shopify shop/redact failed: erase this store's data by hand", { shop, error });
+    }
+  });
   return new Response(null, { status: 200 });
 }

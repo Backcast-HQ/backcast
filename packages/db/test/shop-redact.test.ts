@@ -1,6 +1,6 @@
 // Shopify's shop/redact: a store's connections, their data and their now-unused logins go, in each
 // workspace that had them, and nothing else does.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -8,9 +8,12 @@ import {
   connect,
   connectionLogins,
   connections,
+  envMasterKeyring,
   logins,
+  putCredentials,
   redactShopifyShop,
   systemDatabase,
+  Vault,
   workspaces,
   type Connection,
 } from "../src/index.ts";
@@ -24,6 +27,7 @@ const OTHER = "staying-store.myshopify.com";
 describe.runIf(adminUrl)("redacting a Shopify store", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
+  let vault: Vault;
   const ids = {
     shopA: randomUUID(),
     otherA: randomUUID(),
@@ -32,11 +36,16 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     loginA: randomUUID(), // signs in to SHOP only
     sharedA: randomUUID(), // a login that also serves OTHER
     loginB: randomUUID(),
+    pendingA: randomUUID(), // signed in to SHOP, never connected
+    pendingOtherA: randomUUID(), // signed in to OTHER, never connected
   };
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_shop_redact");
     conn = connect(db.appUrl, { max: 2 });
+    vault = new Vault(
+      envMasterKeyring({ BACKCAST_MASTER_KEY: randomBytes(32).toString("base64") }),
+    );
     for (const ws of [A, B]) {
       const brandId = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
@@ -78,7 +87,25 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
               shop(ids.otherA, OTHER),
               shop(ids.metaA, SHOP, "meta-ads"),
             ]);
-          await tx.insert(logins).values([login(ids.loginA), login(ids.sharedA)]);
+          await tx
+            .insert(logins)
+            .values([
+              login(ids.loginA),
+              login(ids.sharedA),
+              login(ids.pendingA),
+              login(ids.pendingOtherA),
+            ]);
+          for (const [id, shopDomain] of [
+            [ids.loginA, SHOP],
+            [ids.sharedA, OTHER],
+            [ids.pendingA, SHOP],
+            [ids.pendingOtherA, OTHER],
+          ] as const) {
+            await putCredentials(tx, vault, ws, id, {
+              credentials: { shop: shopDomain, accessToken: "shpat_test" },
+              expiresAt: null,
+            });
+          }
           await tx
             .insert(connectionLogins)
             .values([
@@ -89,6 +116,10 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
         } else {
           await tx.insert(connections).values(shop(ids.shopB, SHOP));
           await tx.insert(logins).values(login(ids.loginB));
+          await putCredentials(tx, vault, ws, ids.loginB, {
+            credentials: { shop: SHOP, accessToken: "shpat_test" },
+            expiresAt: null,
+          });
           await tx.insert(connectionLogins).values(link(ids.shopB, ids.loginB));
         }
       });
@@ -111,22 +142,23 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
 
   it("refuses anything but a myshopify.com domain", async () => {
     await expect(
-      conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, "evil.example.com")),
+      conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, vault, "evil.example.com")),
     ).rejects.toThrow("myshopify.com");
   });
 
-  it("removes the store's connections and their unused logins, one workspace at a time", async () => {
-    expect(await conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, SHOP))).toEqual({
+  it("removes the store's connections and its unused logins, one workspace at a time", async () => {
+    // Its connection; the login only it used; the login signed in to it but never connected.
+    expect(await conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, vault, SHOP))).toEqual({
       connections: 1,
-      logins: 1,
+      logins: 2,
     });
     await conn.tenant.withWorkspace(A, async (tx) => {
       const left = await tx.select({ id: connections.id }).from(connections);
       // The other store and the Meta account that happens to share the name stay.
       expect(left.map((c) => c.id).sort()).toEqual([ids.otherA, ids.metaA].sort());
       const kept = await tx.select({ id: logins.id }).from(logins);
-      // The login that still serves the other store stays.
-      expect(kept.map((l) => l.id)).toEqual([ids.sharedA]);
+      // The login that still serves the other store stays, and so does one pending for it.
+      expect(kept.map((l) => l.id).sort()).toEqual([ids.sharedA, ids.pendingOtherA].sort());
       const links = await tx
         .select()
         .from(connectionLogins)
@@ -137,12 +169,12 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     await conn.tenant.withWorkspace(B, async (tx) => {
       expect(await tx.select({ id: connections.id }).from(connections)).toHaveLength(1);
     });
-    expect(await conn.tenant.withWorkspace(B, (tx) => redactShopifyShop(tx, SHOP))).toEqual({
+    expect(await conn.tenant.withWorkspace(B, (tx) => redactShopifyShop(tx, vault, SHOP))).toEqual({
       connections: 1,
       logins: 1,
     });
     // Again: nothing left to do.
-    expect(await conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, SHOP))).toEqual({
+    expect(await conn.tenant.withWorkspace(A, (tx) => redactShopifyShop(tx, vault, SHOP))).toEqual({
       connections: 0,
       logins: 0,
     });
