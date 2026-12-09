@@ -12,11 +12,12 @@ export function BrandTabs({ base }: { base: string }) {
     { href: base, label: "Overview", exact: true },
     { href: `${base}/efforts`, label: "Efforts" },
     { href: `${base}/engagements`, label: "Engagements" },
+    { href: `${base}/report`, label: "Report" },
     { href: `${base}/connections`, label: "Connections" },
     { href: `${base}/settings`, label: "Settings" },
   ];
   return (
-    <nav aria-label="Brand" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+    <nav aria-label="Brand" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 print:hidden">
       <ul className="flex min-w-max gap-1 border-b border-border">
         {tabs.map((tab) => {
           const active = isActive(pathname, tab);
