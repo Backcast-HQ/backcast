@@ -61,6 +61,11 @@ export interface MetricQuery {
   groupBy?: string;
   /** Count only campaigns whose custom dimension has one of these values (null: no value). */
   filter?: { dimension: string; values: readonly (string | null)[] };
+  /**
+   * With `groupBy`: groups to answer even where the range has no rows for them, so a comparison
+   * lists the same groups on both sides.
+   */
+  groups?: readonly (string | null)[];
 }
 
 export type QueryWarning =
@@ -221,6 +226,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     return sums;
   };
   if (!split?.groupBy) groupOf(ALL);
+  else for (const g of query.groups ?? []) groupOf(groupKey(g));
   const reported = new Map<string, Set<string>>(); // input -> days its source reported
   const currencies = new Set<string>();
   const zones = new Map<string, Set<string>>(); // connection -> source zones not the brand's

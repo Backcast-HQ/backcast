@@ -70,26 +70,28 @@ export async function runQuery(
     response.compare_rows = [];
     if (first && last) {
       const range = { from: first.from, to: last.to };
-      const compared = await queryMetrics(tx, { ...base, ...range, periods: shifted });
-      response.compare_rows = compared.rows;
+      let compared = await queryMetrics(tx, { ...base, ...range, periods: shifted });
       if (request.group_by) {
-        // Both sides list every group either has, so compare_rows[i] still matches rows[i].
-        const groups = groupsOf([...main.rows, ...compared.rows], request.group_by);
-        response.rows = padGroups(
-          main.rows,
-          main.periods,
-          request.group_by,
-          groups,
-          request.metrics,
-        );
-        response.compare_rows = padGroups(
-          compared.rows,
-          shifted,
-          request.group_by,
-          groups,
-          request.metrics,
-        );
+        // Both sides answer every group either has, so compare_rows[i] still matches rows[i]. A
+        // side is asked again for the groups it lacked, so they get 0 on days their source
+        // reported, as they would in their own range, not null.
+        const key = request.group_by;
+        const groups = groupsOf([...main.rows, ...compared.rows], key);
+        const lacks = (rows: readonly PeriodRow[]) => groupsOf(rows, key).length < groups.length;
+        if (lacks(main.rows)) {
+          const again = await queryMetrics(tx, {
+            ...base,
+            from: request.from,
+            to: request.to,
+            groups,
+          });
+          response.rows = again.rows;
+        }
+        if (lacks(compared.rows)) {
+          compared = await queryMetrics(tx, { ...base, ...range, periods: shifted, groups });
+        }
       }
+      response.compare_rows = compared.rows;
       response.meta.compare_range = range;
       response.meta.compare_warnings = dedupe(compared.warnings.map(toWire));
     }
@@ -114,29 +116,6 @@ function groupsOf(rows: readonly PeriodRow[], key: string): (string | null)[] {
   const values = new Set(rows.map((r) => r.dimensions?.[key] ?? null));
   return [...values].sort((a, b) =>
     a === null || b === null ? (a === b ? 0 : a === null ? 1 : -1) : a.localeCompare(b),
-  );
-}
-
-/** A row per period per group, in order; a group a period has no row for is all nulls. */
-export function padGroups(
-  rows: readonly PeriodRow[],
-  periods: readonly { from: string; to: string }[],
-  key: string,
-  groups: readonly (string | null)[],
-  metrics: readonly string[],
-): PeriodRow[] {
-  const byKey = new Map(
-    rows.map((r) => [`${r.from}|${JSON.stringify(r.dimensions?.[key] ?? null)}`, r]),
-  );
-  return periods.flatMap((p) =>
-    groups.map(
-      (g) =>
-        byKey.get(`${p.from}|${JSON.stringify(g)}`) ?? {
-          ...p,
-          dimensions: { [key]: g },
-          values: Object.fromEntries(metrics.map((m) => [m, null])),
-        },
-    ),
   );
 }
 

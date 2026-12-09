@@ -40,6 +40,8 @@ function pattern(source: string): RegExp {
 }
 
 const lower = (s: string) => s.toLowerCase();
+/** The most of a field a pattern reads. Campaign names are far shorter. */
+const MAX_TESTED = 1000;
 
 /**
  * The values of every field for one campaign, computed on demand and remembered. `value(key)`
@@ -81,7 +83,8 @@ export function fieldValues(fields: FieldSet, campaign: Campaign): (key: string)
       case "has_parts":
         return v !== null && v.split(c.delimiter).length >= c.parts;
       case "matches":
-        return v !== null && pattern(c.pattern).test(v);
+        // Saving refuses slow patterns; the length cap bounds what any pattern can cost.
+        return v !== null && pattern(c.pattern).test(v.slice(0, MAX_TESTED));
     }
   };
 

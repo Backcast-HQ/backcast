@@ -226,13 +226,13 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
       rows.map((r) => [r.dimensions?.channel, r.values.spend]);
     expect(groups(response.rows)).toEqual([
       ["Paid search", "20"],
-      ["Paid social", null],
+      ["Paid social", "0"], // Meta reported 03-03 (m2), so 0, as in a query of its own
       [null, "5"],
     ]);
     expect(groups(response.compare_rows ?? [])).toEqual([
       ["Paid search", "40"],
       ["Paid social", "40"],
-      [null, null],
+      [null, "0"], // Meta reported 03-02 (m1)
     ]);
   });
 
