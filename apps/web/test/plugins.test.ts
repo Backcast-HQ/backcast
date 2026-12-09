@@ -144,3 +144,43 @@ describe("with workspace subdomains", () => {
     expect(authConfigs[0]).not.toHaveProperty("trustedOrigins");
   });
 });
+
+describe("workspace addresses", () => {
+  it("allows any well-formed slug with no plugins and no workspace subdomains", async () => {
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "");
+    const { workspaceSlugAllowed } = await import("../lib/plugins.ts");
+    expect(await workspaceSlugAllowed("app")).toEqual({ ok: true });
+    expect(await workspaceSlugAllowed("acme")).toEqual({ ok: true });
+  });
+
+  it("keeps the shared host's label with workspace subdomains", async () => {
+    vi.stubEnv("BACKCAST_BASE_URL", "https://app.example.com");
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+    const { workspaceSlugAllowed } = await import("../lib/plugins.ts");
+    expect(await workspaceSlugAllowed("app")).toMatchObject({ ok: false });
+    expect(await workspaceSlugAllowed("acme")).toEqual({ ok: true });
+  });
+
+  it("asks a host's slug policy, and fails closed when it throws", async () => {
+    registered.push(
+      definePlugin({
+        name: "policy",
+        services: {
+          slugPolicy: async (slug) => {
+            if (slug === "broken") throw new Error("policy service down");
+            return slug === "www"
+              ? { ok: false, reason: "That address is reserved." }
+              : { ok: true };
+          },
+        },
+      }),
+    );
+    const { workspaceSlugAllowed } = await import("../lib/plugins.ts");
+    expect(await workspaceSlugAllowed("www")).toEqual({
+      ok: false,
+      reason: "That address is reserved.",
+    });
+    expect(await workspaceSlugAllowed("acme")).toEqual({ ok: true });
+    await expect(workspaceSlugAllowed("broken")).rejects.toThrow("policy service down");
+  });
+});

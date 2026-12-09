@@ -27,7 +27,11 @@ import { getSystemDb } from "../../../../../../lib/db.ts";
 import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
 import { invitationEmail, sentNothing } from "../../../../../../lib/email-settings.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
-import { sharedUrl } from "../../../../../../lib/workspace-hosts.ts";
+import {
+  sharedUrl,
+  workspaceDomain,
+  workspaceOrigin,
+} from "../../../../../../lib/workspace-hosts.ts";
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
 
@@ -130,7 +134,10 @@ export async function inviteMember(
   });
   if (!result.ok) return { error: result.error, field: result.field, ...typed };
   revalidatePath(`/w/${slug}/settings/members`);
-  const base = process.env.BACKCAST_BASE_URL ?? "";
+  // With workspace subdomains the link names the workspace's own host, which hands /invite to the
+  // shared host; either way the invitation is accepted there.
+  const config = workspaceDomain();
+  const base = config ? workspaceOrigin(config, slug) : (process.env.BACKCAST_BASE_URL ?? "");
   const link = invitationLink(base, result.token);
   if (!emails) return { link, invited: result.email };
   if (result.limited) return { link, invited: result.email, emailed: "limited" };

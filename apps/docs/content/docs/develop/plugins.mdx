@@ -75,6 +75,7 @@ and name both plugins.
 | --------------- | ------------------------------------------------------ | ------------- |
 | `masterKeyring` | The master key from `BACKCAST_MASTER_KEY`              | web, worker   |
 | `auth`          | Who may create an account (first person, then invited) | web (sign-up) |
+| `slugPolicy`    | Nothing: adds rules for workspace addresses            | web (create)  |
 
 ### masterKeyring
 
@@ -92,3 +93,24 @@ With it set, `BACKCAST_MASTER_KEY` isn't read.
 `@backcast/auth`. If you set `allowSignUp`, set `allowSocialSignUp` too: otherwise sign-up through
 Google or Microsoft makes no accounts. Password sign-ups still run one at a time, so the policy can
 count accounts without two sign-ups racing past it.
+
+### slugPolicy
+
+A function given a new workspace's address (its slug), returning `{ ok: true }` or
+`{ ok: false, reason }`, or a promise of either. The reason is shown on the form. It's called when a
+workspace is created, after the core's own checks: the slug's shape and, with
+[workspace subdomains](../how-to/workspace-subdomains.mdx), the shared host's label. Slugs can't be
+changed after, so this is the only place a policy applies. If it throws, the workspace isn't
+created. The demo workspace (`demo`, loaded with `BACKCAST_DEMO`) isn't checked.
+
+```ts
+definePlugin({
+  name: "@example/reserved-addresses",
+  services: {
+    slugPolicy: (slug) =>
+      ["www", "docs", "status"].includes(slug)
+        ? { ok: false, reason: "That address is reserved. Try another." }
+        : { ok: true },
+  },
+});
+```

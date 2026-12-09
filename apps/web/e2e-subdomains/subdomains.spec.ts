@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import pg from "pg";
-import { expectAccessible, openMenu, screenshot } from "../e2e/support.ts";
+import { expectAccessible, lastMailTo, openMenu, screenshot } from "../e2e/support.ts";
 
 // Workspace subdomains end to end (playwright.subdomains.config.ts): sign up on the shared host,
 // create a workspace, land on its own host still signed in, and stay out of one you're not in.
@@ -122,8 +122,14 @@ async function refuseConnectorSignIn(page: Page, shared: string): Promise<void> 
   });
 }
 
+/** Invited people's addresses, one per run and project. */
+const INVITEE_DOMAIN = "invitees.subdomains.e2e.test";
+
 test.beforeEach(async () => {
-  await asSystem((client) => client.query("delete from workspaces where slug = any($1)", [SLUGS]));
+  await asSystem(async (client) => {
+    await client.query("delete from workspaces where slug = any($1)", [SLUGS]);
+    await client.query("delete from users where email like $1", [`%@${INVITEE_DOMAIN}`]);
+  });
 });
 
 test("one sign-in on the shared host opens a workspace on its own subdomain", async ({
@@ -339,4 +345,74 @@ test("connecting a Google account returns to the workspace's host", async ({
     `${workspace("acme")}${brand}/connections/new?provider=ga4&oauth=denied`,
   );
   await context.close();
+});
+
+test("an invitation links to the workspace's own host, and joining it opens no other", async ({
+  browser,
+  baseURL,
+}, info) => {
+  const { shared, workspace } = hosts(baseURL);
+  const acme = workspace("acme");
+  await createAcme(browser, shared, acme);
+  const viewport = info.project.use.viewport ?? { width: 1280, height: 900 };
+  const ownerContext = await browser.newContext({ baseURL: acme, viewport });
+  const page = await ownerContext.newPage();
+  await page.goto(`${shared}/sign-in`);
+  await page.getByLabel("Email").fill(OWNER.email);
+  await page.getByLabel("Password").fill(OWNER.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(`${acme}/`);
+
+  const invitee = `${info.project.name}-${Date.now().toString(36)}@${INVITEE_DOMAIN}`;
+  await page.goto("/settings/members");
+  const dialog = page.getByRole("dialog", { name: "Invite someone" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Invite someone" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await dialog.getByLabel("Email", { exact: true }).fill(invitee);
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  const sent = page.getByRole("dialog", { name: `Invitation emailed to ${invitee}` });
+  await expect(sent).toBeVisible();
+  const link = (await sent.getByTestId("invite-link").textContent()) ?? "";
+  // On the workspace's own host, in the dialog and in the email.
+  expect(link).toMatch(new RegExp(`^${acme}/invite/[A-Za-z0-9_-]{43}$`));
+  expect(await lastMailTo(invitee)).toContain(link);
+  await expectAccessible(page);
+  await screenshot(page, info, "subdomains-invited");
+  await ownerContext.close();
+
+  // The invited person follows it: accepted on the shared host, then into acme.
+  const theirs = await browser.newContext({ baseURL: shared, viewport });
+  const them = await theirs.newPage();
+  await them.goto(link);
+  await expect(them).toHaveURL(new RegExp(`^${shared}/invite/`));
+  await them.getByRole("link", { name: "Create your account with a password" }).click();
+  await them.getByLabel("Your name").fill("Invited Person");
+  await them.getByLabel("Password").fill("e2e-only-password-not-secret");
+  await them.getByRole("button", { name: "Create account" }).click();
+  await them.getByRole("button", { name: "Join Acme" }).click();
+  await expect(them).toHaveURL(`${acme}/`);
+  await expect(them.getByRole("heading", { level: 1, name: "Brands" })).toBeVisible();
+
+  // A member of acme only: beta's host is a 404 to them.
+  await asSystem((client) =>
+    client.query("insert into workspaces (id, name, slug) values ($1, 'Beta', 'beta')", [
+      randomUUID(),
+    ]),
+  );
+  const beta = await them.goto(`${workspace("beta")}/`);
+  expect(beta?.status()).toBe(404);
+  await theirs.close();
+});
+
+test("the shared host's address can't be taken by a workspace", async ({ page, baseURL }) => {
+  const { shared } = hosts(baseURL);
+  await signUpOrIn(page);
+  await page.goto("/workspaces/new");
+  await page.getByLabel("Workspace name").fill("App");
+  await page.getByLabel("Address").fill(new URL(shared).hostname.split(".")[0] ?? "");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.locator("#form-error")).toContainText("kept for signing in");
+  await expect(page).toHaveURL(`${shared}/workspaces/new`);
 });

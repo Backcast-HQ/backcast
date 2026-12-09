@@ -3,7 +3,7 @@
 // off, once per episode. One job per email, recorded as it's sent and retried only when the SMTP
 // server surely took nothing, so a person gets each alert once (twice only if the database fails
 // to record a send that worked). Without email set up, the alert is logged instead.
-import { appBaseUrl, clipName, sentNothing, type EmailMessage } from "@backcast/core/email";
+import { clipName, sentNothing, workspaceBaseUrl, type EmailMessage } from "@backcast/core/email";
 import {
   alertRecipient,
   checkConnectionAlert,
@@ -132,17 +132,16 @@ export function connectionAlertEmail(input: {
   alert: ConnectionAlertDetails;
   /** The platform's name for people, e.g. "Google Ads". */
   platform: string;
-  /** The app's address, e.g. "https://backcast.example.com". */
-  base: string;
+  /** The workspace's own address, e.g. "https://backcast.example.com/w/acme" (workspaceBaseUrl). */
+  workspace: string;
   now: Date;
 }): EmailMessage {
-  const { alert, platform, base } = input;
+  const { alert, platform, workspace: home } = input;
   const account = clipName(alert.connectionName) || "an account";
   const brand = clipName(alert.brandName) || "a brand";
   const workspace = clipName(alert.workspaceName) || "your workspace";
-  const slug = encodeURIComponent(alert.workspaceSlug);
-  const link = `${base}/w/${slug}/b/${alert.brandId}/connections#connection-${alert.connectionId}`;
-  const settings = `${base}/w/${slug}/settings/notifications`;
+  const link = `${home}/b/${alert.brandId}/connections#connection-${alert.connectionId}`;
+  const settings = `${home}/settings/notifications`;
   const footer = [
     `You get these emails as an owner or admin of ${workspace} on Backcast. To turn them off: ${settings}`,
   ];
@@ -213,8 +212,8 @@ export async function sendAlertEmail(
       if (alert.closedAt) return "skipped";
       throw new Error("connection alert not marked yet; retrying");
     }
-    const base = appBaseUrl(deps.env ?? process.env);
-    if (!deps.canSend() || !base) {
+    const home = workspaceBaseUrl(deps.env ?? process.env, alert.workspaceSlug);
+    if (!deps.canSend() || !home) {
       log.warn("connection alert not emailed: email isn't set up (BACKCAST_SMTP_URL)", fields);
       return "skipped";
     }
@@ -225,7 +224,7 @@ export async function sendAlertEmail(
       kind: job.kind,
       alert,
       platform: deps.platform(alert.provider),
-      base,
+      workspace: home,
       now: deps.now?.() ?? new Date(),
     });
     try {

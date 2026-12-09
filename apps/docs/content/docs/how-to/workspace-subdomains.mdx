@@ -10,7 +10,7 @@ installs don't need it.
 
 ## Turn it on
 
-Set two variables:
+Set two variables, on the web app and the worker alike (the worker uses them for links in email):
 
 ```bash
 BACKCAST_BASE_URL=https://app.example.com
@@ -72,6 +72,19 @@ it does (the shared host must sit directly under the domain), register the new r
 that page with it and comes back there afterwards; connecting an account comes back to the
 workspace it was started from. Backcast only returns to the shared host or a workspace's host on
 the same domain: any other address sends people home instead.
+
+## Links in email
+
+Invitations and connection alerts link to the workspace's own host, such as
+`https://acme.example.com`. An invitation is still accepted on the shared host: the workspace's
+host hands `/invite/...` over to it. Addresses registered with platforms (OAuth redirect URIs and
+Shopify's webhooks) stay on the shared host.
+
+## Workspace addresses
+
+A workspace can't take the shared host's label (`app` in `app.example.com`) as its address. Its
+address can't be changed after it's created, so links in email, bookmarks and anything shared keep
+working.
 
 ## Behind a reverse proxy
 

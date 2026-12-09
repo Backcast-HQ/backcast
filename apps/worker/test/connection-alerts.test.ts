@@ -2,7 +2,7 @@
 // once per episode; without email it logs instead; each email re-checks its recipient, says what
 // broke without the error itself, and retries only when the SMTP server surely took nothing.
 import { randomUUID } from "node:crypto";
-import type { EmailMessage } from "@backcast/core/email";
+import { workspaceBaseUrl, type EmailMessage } from "@backcast/core/email";
 import {
   brands,
   connect,
@@ -54,7 +54,7 @@ describe("connectionAlertEmail", () => {
       kind: "down",
       alert,
       platform: "Google Ads",
-      base: BASE,
+      workspace: `${BASE}/w/example`,
       now: new Date("2026-12-01T12:00:00Z"),
       ...over,
     });
@@ -410,5 +410,27 @@ describe.runIf(adminUrl)("connection alerts in the worker", () => {
     const job: AlertEmailJob = { workspaceId: ws, alertId, userId: owner, kind: "down" };
     expect(await sendAlertEmail(deps, job)).toBe("skipped");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("workspaceBaseUrl", () => {
+  it("links to the workspace's path, or its own host with workspace subdomains", () => {
+    expect(workspaceBaseUrl({ BACKCAST_BASE_URL: BASE }, "acme")).toBe(`${BASE}/w/acme`);
+    expect(
+      workspaceBaseUrl(
+        { BACKCAST_BASE_URL: "https://app.example.com", BACKCAST_WORKSPACE_DOMAIN: "example.com" },
+        "acme",
+      ),
+    ).toBe("https://acme.example.com");
+    expect(
+      workspaceBaseUrl(
+        {
+          BACKCAST_BASE_URL: "http://app.backcast.test:3461/",
+          BACKCAST_WORKSPACE_DOMAIN: ".backcast.test.",
+        },
+        "acme",
+      ),
+    ).toBe("http://acme.backcast.test:3461");
+    expect(workspaceBaseUrl({}, "acme")).toBeNull();
   });
 });

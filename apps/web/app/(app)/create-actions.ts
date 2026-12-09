@@ -6,6 +6,7 @@ import { getDb } from "../../lib/db.ts";
 import { requireUser } from "../../lib/session.ts";
 import { canAddBrands, parseNewBrand, parseNewWorkspace } from "../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../lib/workspace.ts";
+import { workspaceSlugAllowed } from "../../lib/plugins.ts";
 import { workspacePath, workspaceUrl } from "../../lib/workspace-hosts.ts";
 
 export interface CreateFormState {
@@ -30,6 +31,8 @@ export async function createWorkspaceAction(
   const values = { name: text(form, "name"), slug: text(form, "slug") };
   const parsed = parseNewWorkspace(values);
   if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
+  const allowed = await workspaceSlugAllowed(parsed.data.slug);
+  if (!allowed.ok) return { error: allowed.reason, field: "slug", values };
   try {
     await createWorkspace(getDb().tenant, user.id, parsed.data);
   } catch (error) {
