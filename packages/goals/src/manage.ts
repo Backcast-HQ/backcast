@@ -616,6 +616,45 @@ export async function setTargetValue(
   });
 }
 
+export interface TargetVersion {
+  value: string;
+  validFrom: string;
+  /** The day the next value took over, or null for the value in force now. */
+  validTo: string | null;
+}
+
+/**
+ * A target's values over time, latest first: what it was, from when, until when. A `client` reader
+ * never receives an internal target's history: it gets GoalNotFoundError, as for no target at all.
+ */
+export async function listTargetVersions(
+  tx: ScopedTx,
+  clientId: string,
+  targetId: string,
+  opts: { reader: TargetReader },
+): Promise<TargetVersion[]> {
+  const [target] = await tx
+    .select({ id: targets.id })
+    .from(targets)
+    .where(
+      and(
+        eq(targets.clientId, clientId),
+        eq(targets.id, targetId),
+        opts.reader === "client" ? eq(targets.visibility, "client") : undefined,
+      ),
+    );
+  if (!target) throw new GoalNotFoundError("no such target");
+  return tx
+    .select({
+      value: targetVersions.value,
+      validFrom: targetVersions.validFrom,
+      validTo: targetVersions.validTo,
+    })
+    .from(targetVersions)
+    .where(eq(targetVersions.targetId, targetId))
+    .orderBy(desc(targetVersions.validFrom));
+}
+
 /** Makes a target client-visible, or internal again. An explicit change, never a side effect. */
 export async function setTargetVisibility(
   tx: ScopedTx,

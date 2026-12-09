@@ -29,6 +29,7 @@ import {
   listEfforts,
   listEngagements,
   listTargets,
+  listTargetVersions,
   mergeEfforts,
   renameEffort,
   setEffortDates,
@@ -373,6 +374,23 @@ describe.runIf(adminUrl)("managing goals", () => {
       }),
     );
     await inA((tx) => setTargetValue(tx, client, shared, "25000", "2026-03-01"));
+    // The history, latest first, each value with the days it held.
+    const history = [
+      { value: "25000.000000", validFrom: "2026-03-01", validTo: null },
+      { value: "20000.000000", validFrom: "2026-01-01", validTo: "2026-03-01" },
+    ];
+    const versions = (reader: "internal" | "client", id = shared, of = client) =>
+      inA((tx) => listTargetVersions(tx, of, id, { reader }));
+    expect(await versions("internal")).toEqual(history);
+    expect(await versions("client")).toEqual(history);
+    // A client reader gets no internal target's history, and no hint that it exists.
+    expect(await versions("internal", internal)).toHaveLength(1);
+    await expect(versions("client", internal)).rejects.toThrow(GoalNotFoundError);
+    // Nor does another client's or workspace's reader.
+    await expect(versions("internal", shared, other)).rejects.toThrow(GoalNotFoundError);
+    await expect(
+      inB((tx) => listTargetVersions(tx, client, shared, { reader: "internal" })),
+    ).rejects.toThrow(GoalNotFoundError);
     const on = (day: string, reader: "internal" | "client") =>
       inA((tx) => listTargets(tx, client, { reader, day, effortId: e }));
     expect((await on("2026-02-15", "internal")).map((t) => [t.metricKey, t.value])).toEqual([
