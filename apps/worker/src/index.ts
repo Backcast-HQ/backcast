@@ -20,6 +20,7 @@ import { demoEnabled, startDemo } from "./demo.ts";
 import { startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
 import { startQueryLogSweep } from "./query-logs.ts";
+import { ShopifyUnansweredError, startShopRedactions } from "./shop-redact.ts";
 import { DEFAULT_TIMEOUT_MS, syncConnection } from "./sync.ts";
 
 const log = createLogger({ fields: { service: "worker" } });
@@ -58,6 +59,11 @@ const boss = jobQueue(url, {
   schedule: true,
   // pg-boss stores only the error's class; the full error goes to the log and Sentry.
   onJobError: (job, error) => {
+    // Waiting out a Shopify outage is expected, and retried: not an error to report.
+    if (error instanceof ShopifyUnansweredError) {
+      log.warn("job will be tried again", { job, error });
+      return;
+    }
     log.error("job failed", { job, error });
     Sentry.captureException(error);
   },
@@ -101,6 +107,13 @@ if (system) {
   }
 } else {
   log.warn("query logs aren't swept: DATABASE_SYSTEM_URL is not set");
+}
+// Run with or without the system role; only their sweep needs it.
+try {
+  await startShopRedactions({ boss, db, vault, system, log });
+} catch (error) {
+  log.error("could not start Shopify shop/redact jobs", { error });
+  Sentry.captureException(error);
 }
 if (connectors.size === 0) {
   log.info("no connectors registered; syncs are off");

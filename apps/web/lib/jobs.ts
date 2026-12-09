@@ -1,6 +1,6 @@
 import "server-only";
 import { createLogger } from "@backcast/core";
-import { createSyncQueue, jobQueue } from "@backcast/db";
+import { createShopRedactQueue, createSyncQueue, jobQueue } from "@backcast/db";
 
 type JobQueue = ReturnType<typeof jobQueue>;
 
@@ -10,6 +10,7 @@ const log = createLogger({ fields: { service: "web", task: "jobs" } });
 // and kept on globalThis so dev reloads reuse it instead of opening another pool each time.
 const holder = globalThis as typeof globalThis & {
   backcastJobQueue?: Promise<JobQueue> | undefined;
+  backcastShopRedactQueue?: Promise<void> | undefined;
 };
 
 export function getJobQueue(): Promise<JobQueue> {
@@ -28,4 +29,15 @@ export function getJobQueue(): Promise<JobQueue> {
     throw error;
   });
   return holder.backcastJobQueue;
+}
+
+/** The job queue with the shop/redact queue made, so a request can be queued before the worker starts. */
+export async function getShopRedactQueue(): Promise<JobQueue> {
+  const boss = await getJobQueue();
+  holder.backcastShopRedactQueue ??= createShopRedactQueue(boss).catch((error: unknown) => {
+    holder.backcastShopRedactQueue = undefined;
+    throw error;
+  });
+  await holder.backcastShopRedactQueue;
+  return boss;
 }

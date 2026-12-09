@@ -127,6 +127,10 @@ export const jobs = {
   fxRefresh: defineJob("fx.refresh", {}),
   /** Deletes query log rows past their keeping time. Runs on a schedule. */
   queryLogsSweep: defineJob("query_logs.sweep", {}),
+  /** Carries out one recorded Shopify shop/redact request. */
+  shopifyRedact: defineJob("shopify.redact", { workspaceId: z.uuid(), redactionId: z.uuid() }),
+  /** Sends shopify.redact again for requests not yet done. Runs on a schedule. */
+  shopifyRedactSweep: defineJob("shopify.redact_sweep", {}),
 } as const;
 
 const checkDefined = (name: unknown) => {
@@ -159,6 +163,29 @@ export function sendJob<S extends JobPayloadShape>(
   options?: SendOptions,
 ): Promise<string | null> {
   return boss.send(job.name, job.payload.parse(payload), options);
+}
+
+/**
+ * The shop/redact queue, made by whichever starts first, the web app (which sends) or the worker.
+ * One queued and one running per request (singletonKey), retried with backoff; the sweep sends it
+ * again after that, until it's done.
+ */
+export async function createShopRedactQueue(boss: PgBoss): Promise<void> {
+  await boss.createQueue(jobs.shopifyRedact.name, {
+    policy: "stately",
+    retryLimit: 5,
+    retryDelay: 60,
+    retryBackoff: true,
+    expireInSeconds: 30 * 60,
+  });
+}
+
+/** Queues a recorded shop/redact request's job, at most one queued per request. */
+export function sendShopRedaction(
+  boss: PgBoss,
+  ids: { workspaceId: string; redactionId: string },
+): Promise<string | null> {
+  return sendJob(boss, jobs.shopifyRedact, ids, { singletonKey: ids.redactionId });
 }
 
 /**
