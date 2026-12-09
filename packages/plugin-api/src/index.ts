@@ -11,7 +11,9 @@ import type { MasterKeyring } from "@backcast/db";
 export interface HostServices {
   /**
    * The keyring that wraps workspace data keys (ADR 0006), in place of the one read from
-   * BACKCAST_MASTER_KEY. Called once per process, when the vault is first needed.
+   * BACKCAST_MASTER_KEY. The web app calls it when the vault is first needed, and again after it
+   * fails; the worker calls it at startup. It must settle within KEYRING_TIMEOUT_MS, or the
+   * attempt fails.
    */
   masterKeyring?: () => MasterKeyring | Promise<MasterKeyring>;
   /**
@@ -36,6 +38,28 @@ export interface BackcastPlugin {
 /** Declares a plugin. It returns its argument; the point is the type check. */
 export function definePlugin(plugin: BackcastPlugin): BackcastPlugin {
   return plugin;
+}
+
+/** How long a host's keyring may take to come up before the attempt fails. */
+export const KEYRING_TIMEOUT_MS = 30_000;
+
+/**
+ * Makes the host's keyring, failing if it takes longer than `timeoutMs`: a key service that never
+ * answers would otherwise hold every credential operation, or the worker's startup, forever.
+ */
+export function startHostKeyring(
+  make: NonNullable<HostServices["masterKeyring"]>,
+  timeoutMs = KEYRING_TIMEOUT_MS,
+): Promise<MasterKeyring> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's master keyring took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+    timer.unref();
+  });
+  return Promise.race([Promise.resolve().then(make), timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Two plugins set the same host service, or two share a name. Thrown at startup. */

@@ -9,6 +9,7 @@ import {
   type Connection,
   type SystemDatabase,
 } from "@backcast/db";
+import { startHostKeyring } from "@backcast/plugin-api";
 import { hostServices } from "./plugins.ts";
 
 let app: Connection | undefined;
@@ -44,9 +45,10 @@ export function getVault(): Vault {
     vault = new Vault(envMasterKeyring());
     return vault;
   }
-  const keyring = Promise.resolve().then(hosted);
+  const keyring = startHostKeyring(hosted);
   const made = new Vault(keyring);
-  // A keyring that failed to come up (its key service unreachable, say) is tried again next time.
+  // A keyring that failed or timed out coming up (its key service unreachable, say) is tried again
+  // next time.
   keyring.catch(() => {
     if (vault === made) vault = undefined;
   });

@@ -60,6 +60,7 @@ A function that returns a `MasterKeyring` (from `@backcast/db`), or a promise of
 wraps and unwraps each workspace's data key, as described in
 [Rotate the master key](/docs/how-to/rotate-the-master-key). The web app calls it when it first needs
 the vault, and calls it again if it failed; the worker calls it at startup and stops if it fails.
+Either way, a keyring that takes longer than 30 seconds to come up counts as failed.
 With it set, `BACKCAST_MASTER_KEY` isn't read.
 
 ### auth

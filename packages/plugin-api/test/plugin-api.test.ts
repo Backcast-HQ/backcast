@@ -4,6 +4,7 @@ import {
   definePlugin,
   PluginConflictError,
   resolveHostServices,
+  startHostKeyring,
   type HostServices,
 } from "../src/index.ts";
 
@@ -54,6 +55,28 @@ describe("resolveHostServices", () => {
   it("refuses two plugins with the same name", () => {
     expect(() => resolveHostServices([{ name: "twin" }, { name: "twin" }])).toThrow(
       /Two plugins are named "twin"/,
+    );
+  });
+});
+
+describe("startHostKeyring", () => {
+  it("hands back the keyring the plugin made, sync or async", async () => {
+    await expect(startHostKeyring(() => keyring)).resolves.toBe(keyring);
+    await expect(startHostKeyring(async () => keyring)).resolves.toBe(keyring);
+  });
+
+  it("fails when making the keyring fails, thrown or rejected", async () => {
+    await expect(
+      startHostKeyring(() => {
+        throw new Error("no key service");
+      }),
+    ).rejects.toThrow(/no key service/);
+    await expect(startHostKeyring(() => Promise.reject(new Error("down")))).rejects.toThrow(/down/);
+  });
+
+  it("fails a keyring that never comes up, rather than waiting forever", async () => {
+    await expect(startHostKeyring(() => new Promise<MasterKeyring>(() => {}), 20)).rejects.toThrow(
+      /took longer than 20 ms/,
     );
   });
 });
