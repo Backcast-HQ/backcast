@@ -64,3 +64,31 @@ them.
 Backcast syncs every connection about once an hour. To sync one sooner, owners and admins use **Sync
 now** on it. It's offered when the connection loads data and has a working login that isn't
 waiting to retry after a failure. If a sync is already queued or running, another isn't added.
+
+## Remove a connection
+
+Owners and admins can remove a connection: open **Remove…** on it, read what goes, and choose
+**Remove connection and its data**. This can't be undone. It deletes:
+
+- the connection and every row of data it synced, so its numbers leave every report and
+  dashboard;
+- its sync history;
+- efforts found only in this account that are just as discovery left them. An effort that's in an
+  engagement, archived, has a target, an owner, a budget or a goal type, or that someone renamed,
+  dated or merged campaigns into, stays, with no data, for you to archive or reassign. (An effort
+  that was in an engagement and is no longer, or was archived and restored, counts as untouched.)
+  An effort that still
+  holds campaigns from another account stays, and its dates follow those campaigns unless you set
+  them;
+- with **Also delete its logins that no other connection uses** ticked (it is by default), the
+  logins only this connection used, and the credentials saved with them. A login signed in with in
+  the last hour stays, in case someone is connecting another account with it. Untick it to keep them
+  for connecting other accounts later.
+
+Removing a login from Backcast doesn't revoke its access at the platform. To cut it off there too,
+remove Backcast's app in the platform's own settings (for a Shopify custom app, uninstall it or
+rotate its token).
+
+A connection's data can't be kept without the connection. To stop syncing an account but keep what
+it loaded, turn **Load new data** off instead. Connecting the same account again later starts it
+from scratch, with a fresh first sync.

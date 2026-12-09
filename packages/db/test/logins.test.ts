@@ -10,6 +10,7 @@ import {
   connect,
   connectionLogins,
   connections,
+  holdLogin,
   loginCredentials,
   logins,
   postgresError,
@@ -165,6 +166,11 @@ describe.runIf(adminUrl)("logins and connection links", () => {
       const { rows } = await raw.query(`select * from ${table}`);
       expect(rows, table).toEqual([]);
     }
+  });
+
+  it("holds only its own workspace's login", async () => {
+    expect(await inA((tx) => holdLogin(tx, ids.loginA))).toBe(true);
+    expect(await conn.tenant.withWorkspace(B, (tx) => holdLogin(tx, ids.loginA))).toBe(false);
   });
 
   it("refuses links across workspaces or providers", async () => {

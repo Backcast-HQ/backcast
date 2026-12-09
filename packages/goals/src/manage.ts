@@ -3,6 +3,7 @@
 // checked as well, so a request for one brand can't touch another's rows.
 import { randomUUID } from "node:crypto";
 import {
+  batches,
   effortLinks,
   efforts,
   engagements,
@@ -355,6 +356,11 @@ export async function setEffortStatus(
 /**
  * Merges efforts into one: their links move to `intoId`, and each emptied effort is archived, never
  * deleted, so its history and targets survive.
+ *
+ * It locks every effort involved before moving links, as removing a connection does, so the two
+ * wait for each other. A discovery updating the same links first can still deadlock with it:
+ * Postgres aborts one transaction, nothing is half done, and the caller should run it again on
+ * error 40P01 (as the remove-connection action does).
  */
 export async function mergeEfforts(
   tx: ScopedTx,
@@ -365,11 +371,18 @@ export async function mergeEfforts(
   const from = fromIds.filter((id) => id !== intoId);
   await requireEfforts(tx, brandId, [intoId, ...from]);
   if (from.length === 0) return;
+  // Every effort involved, in id order, before any link moves: removeConnection locks efforts the
+  // same way, so the two wait for each other instead of deadlocking on the links.
+  await tx
+    .select({ id: efforts.id })
+    .from(efforts)
+    .where(and(eq(efforts.brandId, brandId), inArray(efforts.id, [intoId, ...from])))
+    .orderBy(asc(efforts.id))
+    .for("update");
   const [into] = await tx
     .select({ status: efforts.status, datesEdited: efforts.datesEdited })
     .from(efforts)
-    .where(and(eq(efforts.brandId, brandId), eq(efforts.id, intoId)))
-    .for("update");
+    .where(and(eq(efforts.brandId, brandId), eq(efforts.id, intoId)));
   if (into?.status !== "active") {
     throw new GoalRuleError("campaigns can only be merged into an active effort; restore it first");
   }
@@ -377,6 +390,10 @@ export async function mergeEfforts(
     .update(effortLinks)
     .set({ effortId: intoId })
     .where(and(eq(effortLinks.brandId, brandId), inArray(effortLinks.effortId, from)));
+  await tx
+    .update(efforts)
+    .set({ merged: true, updatedAt: new Date() })
+    .where(and(eq(efforts.brandId, brandId), eq(efforts.id, intoId)));
   await setEffortStatus(tx, brandId, from, "archived");
   // Its dates now span every campaign it holds, unless a person set them.
   if (!into.datesEdited) {
@@ -392,6 +409,101 @@ export async function mergeEfforts(
         .where(and(eq(efforts.brandId, brandId), eq(efforts.id, intoId)));
     }
   }
+}
+
+/**
+ * Tidies the efforts a removed connection fed, in the transaction that removed it, with the efforts
+ * still locked by `removeConnection` (@backcast/db). An effort that held only that campaign and is
+ * still as discovery left it goes: discovered, active, unassigned, no target, never renamed, merged
+ * into, dated, owned, budgeted or given a goal type. Every other effort stays. One that still has
+ * campaigns from other accounts gets its dates from those, unless a person set them. Returns how
+ * many were deleted.
+ */
+export async function settleRemovedEfforts(
+  tx: ScopedTx,
+  brandId: string,
+  effortIds: readonly string[],
+): Promise<number> {
+  let deleted = 0;
+  const through = addDays(new Date().toISOString().slice(0, 10), -1);
+  // In batches, so an account with tens of thousands of efforts stays under Postgres's limit on
+  // bind parameters.
+  for (const ids of batches(effortIds)) {
+    const rows = await tx
+      .select({
+        id: efforts.id,
+        origin: efforts.origin,
+        status: efforts.status,
+        engagementId: efforts.engagementId,
+        nameEdited: efforts.nameEdited,
+        merged: efforts.merged,
+        datesEdited: efforts.datesEdited,
+        startsOn: efforts.startsOn,
+        endsOn: efforts.endsOn,
+        ownerId: efforts.ownerId,
+        budget: efforts.budget,
+        goalType: efforts.goalType,
+      })
+      .from(efforts)
+      .where(and(eq(efforts.brandId, brandId), inArray(efforts.id, ids)));
+    const left = new Map<string, { firstDay: string | null; lastDay: string | null }[]>();
+    for (const l of await tx
+      .select({
+        effortId: effortLinks.effortId,
+        firstDay: effortLinks.firstDay,
+        lastDay: effortLinks.lastDay,
+      })
+      .from(effortLinks)
+      .where(and(eq(effortLinks.brandId, brandId), inArray(effortLinks.effortId, ids)))) {
+      left.set(l.effortId, [...(left.get(l.effortId) ?? []), l]);
+    }
+    const targeted = new Set(
+      (
+        await tx
+          .selectDistinct({ effortId: targets.effortId })
+          .from(targets)
+          .where(and(eq(targets.brandId, brandId), inArray(targets.effortId, ids)))
+      ).map((t) => t.effortId),
+    );
+    const untouched = rows
+      .filter(
+        (e) =>
+          !e.merged &&
+          e.origin === "discovered" &&
+          e.status === "active" &&
+          e.engagementId === null &&
+          !e.nameEdited &&
+          !e.datesEdited &&
+          e.ownerId === null &&
+          e.budget === null &&
+          e.goalType === null &&
+          !targeted.has(e.id) &&
+          !left.has(e.id),
+      )
+      .map((e) => e.id);
+    if (untouched.length > 0) {
+      await tx
+        .delete(efforts)
+        .where(and(eq(efforts.brandId, brandId), inArray(efforts.id, untouched)));
+      deleted += untouched.length;
+    }
+    // Every effort that stays, unless a person set its dates: its dates come from the campaigns
+    // it still holds. With none, or none with days yet, the old ones came from the removed account.
+    const gone = new Set(untouched);
+    for (const e of rows) {
+      if (e.datesEdited || gone.has(e.id)) continue;
+      const dates = datesFromLinks(left.get(e.id) ?? [], through) ?? {
+        startsOn: null,
+        endsOn: null,
+      };
+      if (dates.startsOn === e.startsOn && dates.endsOn === e.endsOn) continue;
+      await tx
+        .update(efforts)
+        .set({ ...dates, updatedAt: new Date() })
+        .where(and(eq(efforts.brandId, brandId), eq(efforts.id, e.id)));
+    }
+  }
+  return deleted;
 }
 
 /** Deletes an effort with no links. One with links is archived instead (ADR 0011). */

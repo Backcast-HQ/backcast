@@ -52,6 +52,19 @@ export async function saveLogin(
 }
 
 /**
+ * Holds a login for the rest of the transaction (a share lock), so removing it waits until this
+ * commits. False when it's gone.
+ */
+export async function holdLogin(tx: ScopedTx, loginId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: logins.id })
+    .from(logins)
+    .where(eq(logins.id, loginId))
+    .for("share");
+  return rows.length > 0;
+}
+
+/**
  * Links a login to a connection of its provider, tried after the connection's other logins.
  * Linking it again changes nothing. A login of another provider or workspace links nothing.
  * Returns whether a link was made.

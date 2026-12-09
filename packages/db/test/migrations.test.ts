@@ -75,6 +75,55 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(await migrateUp(c)).toEqual(all);
   });
 
+  it("0024 marks efforts merged before it as merged", async () => {
+    await migrateDown(c, "0023_shopify_redactions");
+    const ws = "00000000-0000-4000-8000-000000000001";
+    const brand = "00000000-0000-4000-8000-000000000002";
+    const conn = "00000000-0000-4000-8000-000000000003";
+    const [merged, single] = [
+      "00000000-0000-4000-8000-000000000004",
+      "00000000-0000-4000-8000-000000000005",
+    ];
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0022')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'meta-ads', 'act_1', 'a')`,
+      [ws, conn, brand],
+    );
+    for (const id of [merged, single]) {
+      await c.query(
+        `insert into efforts (workspace_id, id, brand_id, name, channel, origin)
+         values ($1, $2, $3, 'e', 'paid_social', 'discovered')`,
+        [ws, id, brand],
+      );
+    }
+    for (const [external, effort] of [
+      ["1", merged],
+      ["2", merged],
+      ["3", single],
+    ]) {
+      await c.query(
+        `insert into effort_links (workspace_id, brand_id, connection_id, object_type, external_id, effort_id)
+         values ($1, $2, $3, 'ad_campaign', $4, $5)`,
+        [ws, brand, conn, external, effort],
+      );
+    }
+    expect(await migrateUp(c)).toContain("0024_effort_merged");
+    const { rows } = await c.query<{ id: string; merged: boolean }>(
+      "select id, merged from efforts order by id",
+    );
+    expect(rows).toEqual([
+      { id: merged, merged: true },
+      { id: single, merged: false },
+    ]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
   it("matches the Drizzle schema: same tables, columns, types and nullability", async () => {
     const tables = Object.values(allTables) as PgTable[];
     expect(await publicTables(c)).toEqual(tables.map(qualified).sort());

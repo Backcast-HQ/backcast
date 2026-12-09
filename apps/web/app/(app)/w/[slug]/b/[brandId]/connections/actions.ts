@@ -1,7 +1,13 @@
 "use server";
 
-import { listBrandConnections, queueSync, setConnectionSwitches } from "@backcast/db";
+import {
+  listBrandConnections,
+  queueSync,
+  removeConnection,
+  setConnectionSwitches,
+} from "@backcast/db";
 import { createLogger } from "@backcast/core";
+import { settleRemovedEfforts } from "@backcast/goals";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -78,4 +84,67 @@ export async function syncNow(_prev: SyncNowState, form: FormData): Promise<Sync
     log.warn("sync now: couldn't queue", { connectionId, error });
     return { message: "Couldn't queue a sync. Try again shortly." };
   }
+}
+
+export interface RemoveConnectionState {
+  error?: string;
+}
+
+const removeForm = syncForm.extend({ removeLogins: z.literal("on").optional() });
+
+/** Postgres's error code, on the error or the driver error it wraps. */
+function pgCode(error: unknown): string | undefined {
+  for (let e = error; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return undefined;
+}
+
+const removeLog = createLogger({ fields: { service: "web", task: "remove-connection" } });
+
+/**
+ * Removes a connection and the data it synced, after the person confirmed it on the page. Owners
+ * and admins only, checked here on every call. The logins it used stay for their other accounts.
+ */
+export async function removeConnectionAction(
+  _prev: RemoveConnectionState,
+  form: FormData,
+): Promise<RemoveConnectionState> {
+  const parsed = removeForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "That connection wasn't found." };
+  const { slug, brandId, connectionId, removeLogins } = parsed.data;
+  const ctx = await requireWorkspace(slug);
+  const attempt = () =>
+    inWorkspace(ctx, async (tx, role) => {
+      if (!canManageConnections(role)) return "forbidden" as const;
+      const removed = await removeConnection(tx, brandId, connectionId, {
+        removeLogins: removeLogins === "on",
+      });
+      if (!removed) return null;
+      const efforts = await settleRemovedEfforts(tx, brandId, removed.efforts);
+      return { efforts, logins: removed.logins };
+    });
+  // A sync, discovery or merge on the same rows can deadlock with the removal, and Postgres then
+  // aborts one of them. Nothing is half done: the transaction rolls back, so it's tried again.
+  let outcome: Awaited<ReturnType<typeof attempt>>;
+  for (let tries = 1; ; tries += 1) {
+    try {
+      outcome = await attempt();
+      break;
+    } catch (error) {
+      if (pgCode(error) === "40P01" && tries < 3) continue;
+      removeLog.warn("remove connection failed", { connectionId, error });
+      return { error: "Couldn't remove the connection. Try again shortly." };
+    }
+  }
+  if (outcome === "forbidden") return { error: "Only owners and admins can remove a connection." };
+  if (!outcome) return { error: "That connection wasn't found. It may have been removed already." };
+  removeLog.info("connection removed", {
+    workspaceId: ctx.workspace.id,
+    connectionId,
+    ...outcome,
+  });
+  revalidatePath(`/w/${slug}/b/${brandId}`, "layout");
+  return {};
 }

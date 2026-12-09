@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
+  addRemoveFixture,
   FIXTURE_CONNECTIONS,
+  REMOVE_FIXTURES,
+  removeFixtureRows,
   makeDemoAdmin,
   resetFixtureConnections,
   SYNC_FIXTURE,
@@ -35,7 +38,8 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     await page.goto(CONNECTIONS);
     const list = page.getByRole("list", { name: "Connections" });
-    await expect(list.locator("> li")).toHaveCount(9);
+    // At least nine: the other project's removal spec may have added its connection for a moment.
+    await expect(list.locator("> li").nth(8)).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `connections-${theme}`);
   });
@@ -92,6 +96,32 @@ test("an admin queues a sync of a connection the worker would sync", async ({ pa
       cards.filter({ hasText: text }).getByRole("button", { name: /^Sync now/ }),
     ).toHaveCount(0);
   }
+});
+
+test("an admin removes a connection and its data, after confirming", async ({ page }, info) => {
+  const project = info.project.name === "phone" ? "phone" : "desktop";
+  await addRemoveFixture(project);
+  expect(await removeFixtureRows(project)).toBe(2);
+  await page.goto(CONNECTIONS);
+  const cards = page.getByRole("list", { name: "Connections" }).locator("> li");
+  const card = cards.filter({ hasText: REMOVE_FIXTURES[project].account });
+  const open = card.getByText("Remove…");
+  await open.click();
+  const confirm = card.getByRole("button", { name: "Remove connection and its data" });
+  await expect(confirm).toBeVisible();
+  await expect(card).toContainText("It can't be undone.");
+  await expect(
+    card.getByRole("checkbox", { name: /Also delete its logins that no other connection uses/ }),
+  ).toBeChecked();
+  await expectAccessible(page);
+  // Cancelling closes it again with nothing removed.
+  await card.getByText("Cancel").click();
+  await expect(confirm).toBeHidden();
+  await open.click();
+  await confirm.click();
+  await expect(card).toHaveCount(0);
+  expect(await removeFixtureRows(project)).toBe(0);
+  await expect(cards.filter({ hasText: "555-000-1234" })).toHaveCount(1);
 });
 
 test("a brand that isn't in the workspace has no connections page", async ({ page }) => {

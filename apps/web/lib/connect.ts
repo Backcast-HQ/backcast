@@ -20,6 +20,7 @@ import {
 import {
   credentialStore,
   getLogin,
+  holdLogin,
   linkLogin,
   markLoginReauth,
   MasterKeyError,
@@ -274,6 +275,11 @@ export async function connectAccount(
   const checked = await connector.check({ ...ctx, accountTimeZone: zone ?? "UTC" });
   if (!checked.ok) throw new ConnectError(`${setup.name} said: ${checked.reason}`);
   return deps.write(async (tx) => {
+    // The login can be removed while the platform calls above run (removing a connection can
+    // take its logins). Held from here, so that waits; gone already, nothing is saved.
+    if (!(await holdLogin(tx, loginId))) {
+      throw new ConnectError("That login was removed meanwhile. Sign in again to connect it.");
+    }
     const connectionId = await saveConnection(tx, deps.workspaceId, {
       brandId,
       provider: setup.id,
