@@ -167,3 +167,18 @@ export {
   SHOP_DOMAIN,
   type ShopRedaction,
 } from "./shop-redact.ts";
+export {
+  copyBrandFields,
+  createField,
+  deleteField,
+  FieldRuleError,
+  listBrandFields,
+  listFieldTemplates,
+  makeFieldTemplate,
+  setBrandFieldEnabled,
+  setTemplateEnabled,
+  updateField,
+  type BrandField,
+  type CustomField,
+  type FieldInput,
+} from "./custom-dimensions.ts";

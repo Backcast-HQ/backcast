@@ -8,6 +8,7 @@ import {
   syncState,
 } from "./connections.ts";
 import { effortLinks, efforts, engagements, targetVersions, targets } from "./goals.ts";
+import { customDimensions } from "./fields.ts";
 import { invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
 import { brandPurchaseActions } from "./purchase-actions.ts";
@@ -37,6 +38,7 @@ import { brands, memberships, users, workspaces } from "./tenancy.ts";
 export * from "./auth.ts";
 export * from "./api-keys.ts";
 export * from "./connections.ts";
+export * from "./fields.ts";
 export * from "./goals.ts";
 export * from "./invitations.ts";
 export * from "./platform-apps.ts";
@@ -90,4 +92,5 @@ export const allTables = {
   platformApps,
   shopifyRedactions,
   brandPurchaseActions,
+  customDimensions,
 };

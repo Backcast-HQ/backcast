@@ -35,3 +35,20 @@ export {
   QueryTarget,
   QueryWarning,
 } from "./query.ts";
+export {
+  CAMPAIGN_FIELDS,
+  customReads,
+  FIELD_OPERATORS,
+  FieldCondition,
+  FieldDefinition,
+  FieldKey,
+  FieldOutput,
+  fieldReads,
+  FieldRule,
+  MAX_PART,
+  MAX_PATTERN,
+  patternProblem,
+  referenceProblem,
+  type CampaignField,
+  type FieldOperator,
+} from "./fields.ts";
