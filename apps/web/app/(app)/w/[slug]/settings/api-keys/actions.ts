@@ -11,6 +11,8 @@ export interface NewKeyState {
   token?: string;
   /** The made key's name, to say which key the token is for. */
   made?: string;
+  /** The made key's id, to mark it as new in the list. Not secret: the list shows it too. */
+  keyId?: string;
   error?: string;
   field?: KeyField;
   /** What was typed and picked, kept after an error so a retry doesn't widen the key. */
@@ -60,7 +62,7 @@ export async function createKey(_prev: NewKeyState, form: FormData): Promise<New
     };
   }
   revalidatePath(`/w/${slug}/settings/api-keys`);
-  return { token: result.token, made: result.name };
+  return { token: result.token, made: result.name, keyId: result.keyId };
 }
 
 /**

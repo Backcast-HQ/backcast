@@ -45,10 +45,11 @@
   --danger: #b4362f;
   --danger-hover: #8e2a24;
   --danger-bg: #f8e3e0;
-  --info: #2b5583;
-  --info-bg: #e3ecf6;
-  --info-border: #bcd0e8;
-  --info-text: #1f3f63;
+  /* Notices: a spruce-tinted surface, ink words and a spruce icon (not the kit's Glacier blue). */
+  --info: #2f6b5a;
+  --info-bg: #eef4f1;
+  --info-border: #afcbbf;
+  --info-text: #16302a;
   --hit: #a84b2f;
   --hit-bg: #fdf1ec;
   --tip: #16302a;
@@ -68,7 +69,11 @@
 
 /*
  * Dark, from the kit's dark dashboard. Not in the kit, derived from its scales: --disabled,
- * --ghost-hover, --secondary-hover*, --danger-hover, the --info-* banner colors and --viz-5.
+ * --ghost-hover, --secondary-hover*, --danger-hover, the --info-* notice colors and --viz-5.
+ *
+ * The --info-* notice colors come from the Spruce scale in both themes, on purpose: the kit's
+ * Glacier blue banner clashed with the green UI, most of all in dark mode. Glacier stays a chart
+ * color (--viz-2) only.
  */
 .dark {
   color-scheme: dark;
@@ -103,10 +108,10 @@
   --danger: #f08a80;
   --danger-hover: #f5bba6;
   --danger-bg: #3d1e1b;
-  --info: #8fb4dd;
-  --info-bg: #16263a;
-  --info-border: #2b5583;
-  --info-text: #c9dbef;
+  --info: #7fb3a1;
+  --info-bg: #183a32;
+  --info-border: #2f6b5a;
+  --info-text: #e8eeea;
   --hit: #f5bba6;
   --hit-bg: #3d221a;
   --tip: #e8eeea;

@@ -1,47 +1,150 @@
 "use client";
 
-import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { Alert, Badge, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
+import {
+  createContext,
+  useActionState,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createKey, type NewKeyState } from "../app/(app)/w/[slug]/settings/api-keys/actions.ts";
 import { ALL_BRANDS } from "../lib/api-key-forms.ts";
 
 const SELECT =
   "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
 
+interface NewKeys {
+  ids: ReadonlySet<string>;
+  add: (keyId: string) => void;
+}
+
+const NewKeysContext = createContext<NewKeys>({ ids: new Set(), add: () => {} });
+
 /**
- * Makes an API key. A server action does the work, so it submits without JavaScript too. The new
- * key's token comes back in the action's answer only, is shown once with a copy button, and is
- * gone once the person is done with it or leaves the page.
+ * Remembers the keys made since the page was opened, so the list can mark them "New". Client
+ * state only: a reload forgets them, as it should.
  */
-export function ApiKeyForm({
+export function NewKeysProvider({ children }: { children: ReactNode }) {
+  const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
+  const add = (keyId: string) => setIds((prev) => new Set(prev).add(keyId));
+  return <NewKeysContext value={{ ids, add }}>{children}</NewKeysContext>;
+}
+
+/** "New", on a key made since the page was opened. */
+export function NewKeyBadge({ keyId }: { keyId: string }) {
+  const { ids } = useContext(NewKeysContext);
+  return ids.has(keyId) ? <Badge tone="info">New</Badge> : null;
+}
+
+interface Made {
+  name: string;
+  keyId: string;
+  token: string;
+}
+
+/**
+ * "Make a key": a dialog with the form. Once the key is made the same dialog shows it, once, with
+ * a copy button; closing it puts the token away for good and moves focus to the new key in the
+ * list, marked "New".
+ */
+export function MakeKeyButton({
   slug,
   brands,
 }: {
   slug: string;
   brands: readonly { id: string; name: string }[];
 }) {
+  const newKeys = useContext(NewKeysContext);
+  const [made, setMade] = useState<Made | null>(null);
+  const [sending, setSending] = useState(false);
+  return (
+    <Modal
+      title={made ? "Copy your key now" : "Make an API key"}
+      // Closing while the key is being made would drop the only answer with its token, and once
+      // it shows, a stray Escape or click outside mustn't lose it: only Done closes it then.
+      locked={sending || made !== null}
+      onClosed={() => {
+        if (made) {
+          const keyId = made.keyId;
+          // The list has the key by now: the action refreshed the page behind the dialog.
+          requestAnimationFrame(() => document.getElementById(`key-${keyId}-name`)?.focus());
+        }
+        setMade(null);
+        setSending(false);
+      }}
+      trigger={(open) => (
+        <Button size="sm" onClick={open}>
+          Make a key
+        </Button>
+      )}
+    >
+      {(close) =>
+        made ? (
+          <NewToken made={made} onDone={close} />
+        ) : (
+          <KeyForm
+            slug={slug}
+            brands={brands}
+            onCancel={close}
+            onSending={setSending}
+            onMade={(m) => {
+              newKeys.add(m.keyId);
+              setMade(m);
+            }}
+          />
+        )
+      }
+    </Modal>
+  );
+}
+
+/**
+ * Makes an API key through a server action. The token comes back in the action's answer only
+ * and goes straight up to the dialog.
+ */
+function KeyForm({
+  slug,
+  brands,
+  onCancel,
+  onSending,
+  onMade,
+}: {
+  slug: string;
+  brands: readonly { id: string; name: string }[];
+  onCancel: () => void;
+  onSending: (sending: boolean) => void;
+  onMade: (made: Made) => void;
+}) {
   const [state, action, pending] = useActionState<NewKeyState, FormData>(createKey, {});
-  // Each answer starts the fields afresh (React resets the form after an action anyway).
+  useEffect(() => {
+    onSending(pending);
+  }, [pending]);
+  // Each answer starts the fields afresh from it (React resets the form after an action anyway).
   const [seen, setSeen] = useState(state);
   const [round, setRound] = useState(0);
   if (state !== seen) {
     setSeen(state);
     setRound((r) => r + 1);
   }
+  useEffect(() => {
+    if (state.token && state.keyId) {
+      onMade({ name: state.made ?? "", keyId: state.keyId, token: state.token });
+    }
+    // Only a new answer reports a key, never a new onMade.
+  }, [state]);
   return (
-    <div className="flex flex-col gap-4">
-      {state.token ? (
-        <NewToken key={`token-${round}`} name={state.made ?? ""} token={state.token} />
-      ) : null}
-      <KeyFields
-        key={`form-${round}`}
-        slug={slug}
-        brands={brands}
-        state={state}
-        action={action}
-        pending={pending}
-      />
-    </div>
+    <KeyFields
+      key={round}
+      slug={slug}
+      brands={brands}
+      state={state}
+      action={action}
+      pending={pending}
+      onCancel={onCancel}
+    />
   );
 }
 
@@ -51,12 +154,14 @@ function KeyFields({
   state,
   action,
   pending,
+  onCancel,
 }: {
   slug: string;
   brands: readonly { id: string; name: string }[];
   state: NewKeyState;
   action: (form: FormData) => void;
   pending: boolean;
+  onCancel: () => void;
 }) {
   // After an error, start from what was picked. A brand no longer on offer starts at no choice,
   // never at "All brands", so a retry can't quietly widen the key.
@@ -70,7 +175,7 @@ function KeyFields({
       ? { "aria-invalid": true as const, "aria-describedby": "key-form-error" }
       : {};
   return (
-    <form action={action} className="flex max-w-xl flex-col gap-4" aria-label="Make an API key">
+    <form action={action} className="flex flex-col gap-4" aria-label="Make an API key">
       {state.error ? (
         <Alert tone="danger" role="alert" id="key-form-error">
           {state.error}
@@ -140,11 +245,11 @@ function KeyFields({
       ) : scope ? (
         <p className="text-xs text-muted">A key for one brand only sees shared targets.</p>
       ) : null}
-      <div>
-        <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+      <ModalButtons onCancel={onCancel} busy={pending}>
+        <Button type="submit" disabled={pending}>
           {pending ? "Making key…" : "Make key"}
         </Button>
-      </div>
+      </ModalButtons>
     </form>
   );
 }
@@ -187,50 +292,51 @@ function Choice({
   );
 }
 
-/** The new key, shown once. */
-function NewToken({ name, token }: { name: string; token: string }) {
-  const [copied, setCopied] = useState(false);
-  const [done, setDone] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-  if (done) return null;
+/** The new key, shown once, with Copy and Done. */
+function NewToken({ made, onDone }: { made: Made; onDone: () => void }) {
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
+  const copyButton = useRef<HTMLButtonElement>(null);
+  // The form that had focus is gone: start on Copy, the next thing to do.
+  useEffect(() => copyButton.current?.focus(), []);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(token);
-      setCopied(true);
+      await navigator.clipboard.writeText(made.token);
+      setCopied("yes");
     } catch {
-      setCopied(false);
+      setCopied("failed");
     }
   };
   return (
-    <section
-      aria-labelledby="new-key-heading"
-      className="flex flex-col gap-3 rounded-[10px] border border-info-border bg-info-bg px-3.5 py-3 text-info-text"
-    >
-      <h3 id="new-key-heading" ref={heading} tabIndex={-1} className="text-sm font-semibold">
-        Copy “{name}” now
-      </h3>
-      <p className="text-sm">
-        This is the only time the key is shown. Only a hash of it is stored, so it can&apos;t be
-        shown again. If it&apos;s lost, revoke it and make another.
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-text-2">
+        “<span className="font-semibold text-text">{made.name}</span>” is ready. This is the only
+        time its key is shown: only a hash of it is stored. If it&apos;s lost, revoke it and make
+        another.
       </p>
-      <code
-        data-testid="new-key-token"
-        className="block rounded-md border border-border bg-surface px-3 py-2 font-mono text-[13px] break-all text-text select-all"
-      >
-        {token}
-      </code>
-      <div className="flex flex-wrap items-center gap-2.5">
-        <Button variant="secondary" size="sm" onClick={copy}>
-          {copied ? "Copied" : "Copy key"}
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setDone(true)}>
-          Done
-        </Button>
-        <span role="status" className="text-xs">
-          {copied ? "Copied to the clipboard." : ""}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-medium">Your key</span>
+        <code
+          data-testid="new-key-token"
+          className="block rounded-md border border-border-strong bg-sunken px-3 py-2.5 font-mono text-[13px] break-all text-text select-all"
+        >
+          {made.token}
+        </code>
+        <span role="status" className="min-h-4 text-xs text-muted">
+          {copied === "yes"
+            ? "Copied to the clipboard."
+            : copied === "failed"
+              ? "Couldn't copy. Select the key and copy it yourself."
+              : ""}
         </span>
       </div>
-    </section>
+      <ModalButtons>
+        <Button variant="secondary" onClick={onDone}>
+          Done
+        </Button>
+        <Button ref={copyButton} onClick={copy}>
+          {copied === "yes" ? "Copied" : "Copy key"}
+        </Button>
+      </ModalButtons>
+    </div>
   );
 }
