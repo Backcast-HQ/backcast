@@ -245,7 +245,18 @@ describe.runIf(adminUrl)("AI settings and conversations", () => {
       inputTokens: 99,
       outcome: "stopped",
     });
-    for (const change of [{ userId: member }, { brandId: null }, { createdAt: new Date(0) }]) {
+    // Another workspace can't fill in A's row: RLS shows it no row to change.
+    await conn.tenant.withWorkspace(B, (tx) =>
+      tx.update(aiUsage).set({ inputTokens: 0 }).where(eq(aiUsage.id, id)),
+    );
+    expect((await inA((tx) => tx.select().from(aiUsage)))[0]?.inputTokens).toBe(99);
+    for (const change of [
+      { userId: member },
+      { brandId: null },
+      { createdAt: new Date(0) },
+      { workspaceId: B },
+      { provider: "openai" },
+    ]) {
       await expect(
         inA((tx) => tx.update(aiUsage).set(change).where(eq(aiUsage.id, id))),
       ).rejects.toThrow();
