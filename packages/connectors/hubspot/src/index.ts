@@ -239,6 +239,9 @@ export function dealRowOf(
   };
 }
 
+/** The first day the warehouse holds. */
+const EARLIEST_DAY = "2000-01-01";
+
 /**
  * Deals changed in the window, each whole, plus a tombstone for each deal HubSpot archived in it.
  * A backfill reads by last change too, not creation: a deal created years ago and won last month
@@ -260,7 +263,14 @@ export async function readDeals(ctx: Ctx, window: DateWindow): Promise<DealRow[]
     to,
   )) {
     // A change can be to a deal of any age, and replaces the whole deal.
-    rows.set(rec.id, dealRowOf(rec, ctx.accountTimeZone, account, labels));
+    const row = dealRowOf(rec, ctx.accountTimeZone, account, labels);
+    // A creation date before 2000, or after a change to the deal, is a bad import (a 0 or a typo):
+    // the warehouse holds no such day, so the deal is left out rather than stop every deal syncing.
+    if (row.date < EARLIEST_DAY || row.date > window.to) {
+      ctx.log("hubspot deal with an impossible creation date left out", { deal: rec.id });
+      continue;
+    }
+    rows.set(rec.id, row);
   }
   for (const rec of await listArchived(ctx, "deals")) {
     const at = isoOf(rec.archivedAt);

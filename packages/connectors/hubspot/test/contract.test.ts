@@ -15,7 +15,7 @@ import {
 } from "@backcast/connectors-sdk/testing";
 import { mappings } from "@backcast/warehouse";
 import { describe, expect, it } from "vitest";
-import { classifyHubSpotError, connector } from "../src/index.ts";
+import { classifyHubSpotError, connector, readDeals } from "../src/index.ts";
 import recordings from "./fixtures/recordings.json" with { type: "json" };
 import { replay, type Exchange } from "./replay.ts";
 
@@ -149,6 +149,27 @@ describe("hubspot deals", () => {
       isClosed: true,
       closedAt: "2026-12-02T11:00:00.000Z",
     });
+  });
+
+  it("loads a deal of any age that changed in a backfill window, on its own day", async () => {
+    const rows = await readDeals(context(), { from: "2026-12-01", to: "2026-12-06" });
+    // Made in June, changed in the window: loaded whole, on the day it was made.
+    expect(rows.find((r) => r.dealId === "602")).toMatchObject({ date: "2026-06-01" });
+  });
+
+  it("leaves out a deal whose creation date is impossible, rather than stop every deal", async () => {
+    const bad = (recordings as Exchange[]).map((e) => {
+      const body = e.response.body as { results?: { id: string; properties: object }[] };
+      if (!e.request.url.endsWith("/deals/search") || !body.results) return e;
+      const results = body.results.map((r) =>
+        r.id === "603"
+          ? { ...r, properties: { ...r.properties, createdate: "1970-01-01T00:00:00.000Z" } }
+          : r,
+      );
+      return { ...e, response: { body: { ...body, results } } };
+    });
+    const rows = await readDeals(context(bad), { from: "2026-12-01", to: "2026-12-06" });
+    expect(rows.map((r) => r.dealId).sort()).toEqual(["601", "602", "604"]);
   });
 
   it("refuses a token that reaches another portal", async () => {

@@ -25,8 +25,8 @@ It syncs three streams, about once an hour:
 - **`contact_daily`**: new contacts per day, by lifecycle stage and original source. These are
   counts, not people: no names, emails or other contact details land in Backcast. A contact's stage
   and source are as they stand when read.
-- **`deals`**: every deal, replaced whole whenever it changes, so a deal that moves stage or closes
-  is right on every day, however old. A deal deleted or merged away in HubSpot is removed on the
+- **`deals`**: each deal changed in the last year, then each one again whenever it changes,
+  replaced whole, so a deal that moves stage or closes is right on every day, however old. A deal deleted or merged away in HubSpot is removed on the
   next sync.
 - **`marketing_emails`**: each published marketing email, on the day it was published, with its
   lifetime counts. Each one becomes an [effort](../how-to/efforts.mdx) to assign to an engagement.
@@ -35,6 +35,8 @@ How much it loads, and how it keeps it right:
 
 - **History.** A new connection loads a year: contacts created in the last year, every deal changed
   in it (so every deal won or lost in it, however old the deal), and the emails published in it.
+  Deals created and pipeline created before that year count only the older deals someone has
+  changed since, so read them for the last year.
 - **Each run re-reads 60 days**, as contacts change stage, deals change and emails gather opens.
   After 60 days a day of contacts and an email's counts keep what they had; a deal is read again
   whenever it changes.
