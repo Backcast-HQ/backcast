@@ -236,7 +236,6 @@ export function isRate(metric: MetricDefinition): metric is RateMetric {
   return metric.aggregation === "ratio";
 }
 
-/** The inputs a metric is built from: itself for an input, numerator and denominator for a rate. */
 /** Joins an input to the one whose rows it's read on: `spend~video_views`. */
 export const PAIRED = "~";
 
@@ -256,6 +255,7 @@ export function baseInput(key: string): string {
   return key.split(PAIRED)[0] ?? key;
 }
 
+/** The inputs a metric is built from: itself for an input, numerator and denominator for a rate. */
 export function inputsOf(metric: MetricDefinition): string[] {
   return isRate(metric)
     ? [partKey(metric, "numerator"), partKey(metric, "denominator")]
