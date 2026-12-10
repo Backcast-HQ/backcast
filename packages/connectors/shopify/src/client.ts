@@ -32,9 +32,11 @@ export const credentialsSchema = z.object({
   /** The app the token was granted to, as signing in records it, or "pasted". */
   clientId: z.string().min(1).optional(),
   /**
-   * The app's secret, which a refresh needs. Never stored with the login: the core adds it from
-   * the workspace's Shopify app when it opens the credentials, and strips it before saving them.
-   * Kept last, so credentials parsed here and credentials opened by the core list keys alike.
+   * The app's secret, which a refresh needs. For a sign-in, never stored with the login: the core
+   * lends it from the workspace's Shopify app when it opens the credentials, and strips it before
+   * saving them. For a pasted Dev Dashboard app's client ID and secret (the client credentials
+   * grant, with no refresh token), it's the login's own, stored sealed. Kept last, so credentials
+   * parsed here and credentials opened by the core list keys alike.
    */
   clientSecret: z.string().min(1).optional(),
 });
@@ -224,6 +226,72 @@ export function expiringToken(
 }
 
 /**
+ * Shopify won't grant the app a token for the store by its client credentials: the app isn't in
+ * the store's Shopify organization, isn't installed on it, or the ID or secret is wrong.
+ */
+export class ShopifyClientCredentialsError extends ReauthRequiredError {
+  override readonly name: string = "ShopifyClientCredentialsError";
+}
+
+const clientCredentialsAnswer = z.object({
+  access_token: z.string().min(1),
+  /** Always 86399 (24 hours), Shopify says; read rather than assumed. */
+  expires_in: z.number().positive(),
+});
+
+/**
+ * The client credentials grant: a Dev Dashboard app installed on a store in its own Shopify
+ * organization trades its client ID and secret for an access token that lasts 24 hours. There's
+ * no refresh token: the same request again gets the next one. Shopify allows it only for stores in
+ * the app's organization.
+ */
+export async function clientCredentialsToken(
+  ctx: Pick<CallContext, "credentials" | "http" | "signal">,
+  now: () => number = Date.now,
+): Promise<{ credentials: Credentials; expiresAt: string }> {
+  const { shop, clientId, clientSecret } = ctx.credentials;
+  if (clientId === undefined || clientSecret === undefined) {
+    throw new ReauthRequiredError("This Shopify login has no client ID and secret");
+  }
+  let res: Response;
+  try {
+    res = await ctx.http(
+      new Request(`https://${shop}/admin/oauth/access_token`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: "client_credentials",
+        }).toString(),
+        signal: ctx.signal,
+      }),
+    );
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    throw new TransientError(`Shopify token request failed: ${(error as Error).message}`);
+  }
+  if (res.status >= 500 || res.status === 429) {
+    throw new TransientError(`Shopify token request returned ${res.status}`);
+  }
+  if (!res.ok) {
+    // shop_not_permitted, application_cannot_be_found, a wrong secret or an uninstalled app.
+    throw new ShopifyClientCredentialsError(
+      `Shopify refused the app's client credentials for the store (${res.status})`,
+    );
+  }
+  const body = clientCredentialsAnswer.safeParse(await res.json().catch(() => null));
+  if (!body.success) throw new TransientError("Shopify's token answer couldn't be read");
+  return {
+    credentials: { shop, accessToken: body.data.access_token, clientId, clientSecret },
+    expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+  };
+}
+
+/**
  * Trades an expiring offline token's refresh token for a new pair. Shopify rotates the refresh
  * token on every refresh, so the new one must be saved before the old is used again; the core's
  * lock and save-before-use make that safe. A refresh token Shopify refuses, or one past its own
@@ -241,6 +309,10 @@ export async function refreshToken(
     clientSecret,
   } = ctx.credentials;
   if (token === undefined) {
+    // A Dev Dashboard app's own client ID and secret, pasted: a new 24-hour token each time.
+    if (clientId !== undefined && clientSecret !== undefined) {
+      return clientCredentialsToken(ctx, now);
+    }
     throw new ReauthRequiredError(
       "This Shopify token can't be refreshed; reconnect the shop for an expiring token",
     );

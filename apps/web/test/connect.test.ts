@@ -344,6 +344,98 @@ describe.runIf(adminUrl)("connecting an account", () => {
     ).not.toBe(old);
   });
 
+  it("connects a Shopify store by a pasted app's client ID and secret, or an older token", async () => {
+    const setup = providerSetup("shopify");
+    if (!setup) throw new Error("shopify must be set up");
+    const shop = "org-shop.myshopify.com";
+    const asked: string[] = [];
+    const shopDeps: ConnectDeps = {
+      ...deps,
+      http: async (request) => {
+        const body = await request.text();
+        asked.push(new URLSearchParams(body).get("grant_type") ?? "graphql");
+        if (request.url.endsWith("/admin/oauth/access_token")) {
+          return Response.json({
+            access_token: "cc-token",
+            scope: "read_orders",
+            expires_in: 86399,
+          });
+        }
+        return Response.json({
+          data: {
+            shop: { name: "Org", ianaTimezone: "UTC", currencyCode: "USD", myshopifyDomain: shop },
+          },
+        });
+      },
+    };
+    // Both ways in one form: the client ID and secret win when both are filled in, so a token
+    // left in the closed disclosure (or put there by a password manager) never overrides them;
+    // the older token is read when the main way isn't filled in.
+    expect(
+      readCredentials(setup, {
+        shop,
+        clientId: "app",
+        clientSecret: "secret",
+        accessToken: "shpat_left_behind",
+      }),
+    ).toEqual({ shop, clientId: "app", clientSecret: "secret" });
+    expect(readCredentials(setup, { shop, clientId: "", accessToken: "shpat_x" })).toEqual({
+      shop,
+      accessToken: "shpat_x",
+    });
+    expect(() => readCredentials(setup, { shop, clientId: "app" })).toThrow(
+      "Client secret is required.",
+    );
+    // A shop that isn't a domain is named before Shopify is asked.
+    const bad = await addLogin(shopDeps, setup, {
+      shop: "not a domain",
+      clientId: "app",
+      clientSecret: "secret",
+    }).catch((e) => e);
+    expect(bad).toBeInstanceOf(ConnectError);
+    expect(bad.message).toContain("Shop domain");
+    expect(asked).toEqual([]);
+
+    const id = await addLogin(shopDeps, setup, {
+      shop,
+      clientId: "org-app",
+      clientSecret: "org-app-secret",
+    });
+    expect(asked[0]).toBe("client_credentials");
+    const [row] = (
+      await raw.query("select expires_at from login_credentials where login_id = $1", [id])
+    ).rows as { expires_at: Date }[];
+    // A day from the paste, by the server's clock.
+    expect(row?.expires_at.getTime()).toBeGreaterThan(Date.now() + 86_000_000);
+    // The login's own secret is kept, and survives a refresh's save.
+    const store = credentialStore(conn, vault, A);
+    await store.withLock(id, async (stored, save) => {
+      expect(stored.credentials).toEqual({
+        shop,
+        accessToken: "cc-token",
+        clientId: "org-app",
+        clientSecret: "org-app-secret",
+      });
+      await save({ ...stored, expiresAt: "2026-12-08T12:00:00Z" });
+    });
+    expect(
+      await store.withLock(
+        id,
+        async (s) => (s.credentials as { clientSecret?: string }).clientSecret,
+      ),
+    ).toBe("org-app-secret");
+    // Pasting the app's rotated secret updates the same login, so its connections keep working.
+    expect(
+      await addLogin(shopDeps, setup, { shop, clientId: "org-app", clientSecret: "rotated" }),
+    ).toBe(id);
+    expect(
+      await store.withLock(
+        id,
+        async (s) => (s.credentials as { clientSecret?: string }).clientSecret,
+      ),
+    ).toBe("rotated");
+  });
+
   it("trades a refresh token for an access token first, and keys the login by identity", async () => {
     const id = await addLogin(deps, oauthSetup, { refreshToken: "refresh-1" });
     expect(refreshedWith).toEqual({ refreshToken: "refresh-1", accessToken: "" });

@@ -38,7 +38,12 @@ import {
 } from "./sales.ts";
 import { ORDER_ROWS_QUERY, orderRow, type OrderRow, orderRowOf, orderRowsPage } from "./orders.ts";
 
-export { expiringToken, shopifyHttpError, ShopifyGrantGoneError } from "./client.ts";
+export {
+  expiringToken,
+  ShopifyClientCredentialsError,
+  shopifyHttpError,
+  ShopifyGrantGoneError,
+} from "./client.ts";
 export { orderRowOf } from "./orders.ts";
 export { isTruncated, ordersSearch, saleRows } from "./sales.ts";
 export type { Config, Credentials, OrderRow, SaleRow };

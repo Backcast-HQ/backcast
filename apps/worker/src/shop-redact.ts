@@ -17,7 +17,11 @@ import {
   type SystemDatabase,
   type Vault,
 } from "@backcast/db";
-import { connector as shopify, ShopifyGrantGoneError } from "@backcast/connector-shopify";
+import {
+  connector as shopify,
+  ShopifyClientCredentialsError,
+  ShopifyGrantGoneError,
+} from "@backcast/connector-shopify";
 import { freshCredentials } from "@backcast/connectors-sdk";
 import type { PgBoss } from "pg-boss";
 
@@ -61,15 +65,20 @@ export async function shopifyGrant(
 ): Promise<"revoked" | "live" | "unknown"> {
   let parsed = shopify.credentialsSchema.safeParse(credentials);
   if (!parsed.success || !shopify.listAccounts) return "unknown";
-  const expiring = parsed.data.refreshToken !== undefined;
+  // An expiring offline token, or a pasted app's 24-hour client-credentials token: either may have
+  // lapsed, so a 401 proves nothing until it's fresh.
+  const pasted = parsed.data.refreshToken === undefined;
+  const expiring = !pasted || parsed.data.clientSecret !== undefined;
   if (expiring) {
     if (!fresh) return "unknown";
     try {
       parsed = shopify.credentialsSchema.safeParse(await fresh());
     } catch (error) {
-      // Only Shopify's own refusal of the refresh token proves the grant is gone: no app secret
-      // to refresh with, or an outage, says nothing about the store.
-      return error instanceof ShopifyGrantGoneError ? "revoked" : "unknown";
+      // Only Shopify's own refusal proves the grant is gone: no app secret to refresh with, or an
+      // outage, says nothing about the store. A pasted app's client credentials are only asked
+      // about when it's the very app the store uninstalled, so a refused grant means just that.
+      if (error instanceof ShopifyGrantGoneError) return "revoked";
+      return pasted && error instanceof ShopifyClientCredentialsError ? "revoked" : "unknown";
     }
     if (!parsed.success) return "unknown";
   }

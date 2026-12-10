@@ -49,7 +49,7 @@ const SETUPS: readonly ProviderSetup[] = [
     name: "Shopify",
     connector: as(shopify),
     pasteHelp:
-      "In the store's admin, create a custom app with the read_orders and read_all_orders scopes, install it, and copy its Admin API access token.",
+      "In the Shopify Dev Dashboard of the store's own organization, create an app with the read_orders and read_all_orders scopes, release a version, install it on the store, and copy its client ID and secret from Settings. Backcast gets a new token from them every day.",
     fields: [
       {
         name: "shop",
@@ -58,8 +58,19 @@ const SETUPS: readonly ProviderSetup[] = [
         help: "Such as example.myshopify.com",
         normalize: shopDomain,
       },
-      { name: "accessToken", label: "Admin API access token", secret: true },
+      { name: "clientId", label: "Client ID", secret: false, choice: "main" },
+      { name: "clientSecret", label: "Client secret", secret: true, choice: "main" },
+      {
+        name: "accessToken",
+        label: "Admin API access token",
+        secret: true,
+        choice: "older",
+        help: "From an app created in the store's admin before 2026, which shows it under API credentials.",
+      },
     ],
+    // A client ID and secret hold no token yet: Shopify's client credentials grant makes one.
+    refreshFirst: (pasted) => pasted.clientSecret !== undefined,
+    olderChoice: "I have a token from an older custom app",
     configFor: (a) => ({ shop: a.id }),
     emptyHelp:
       "A Shopify token belongs to one store. If the store isn't listed, the app may have been uninstalled: sign in or paste a new token.",

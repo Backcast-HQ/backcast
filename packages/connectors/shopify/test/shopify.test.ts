@@ -11,6 +11,7 @@ import { credentialsSchema, graphql, refreshToken } from "../src/client.ts";
 import {
   connector,
   expiringToken,
+  ShopifyClientCredentialsError,
   ShopifyGrantGoneError,
   orderRowOf,
   type OrderRow,
@@ -417,6 +418,56 @@ describe("expiring offline tokens", () => {
     expect(noSecret).toBeInstanceOf(ReauthRequiredError);
     expect(noSecret).not.toBeInstanceOf(ShopifyGrantGoneError);
     expect(server.requests).toHaveLength(0);
+  });
+
+  it("gets a 24-hour token from a pasted app's client ID and secret", async () => {
+    const server = replay(tokens);
+    // As the core hands over a paste: unparsed, with no access token yet.
+    const pasted = await connector.refresh?.({
+      loginId: "new",
+      credentials: {
+        shop,
+        accessToken: "",
+        clientId: "demo-org-app",
+        clientSecret: "demo-org-secret",
+      },
+      http: server.http,
+      log: () => {},
+      signal: new AbortController().signal,
+    });
+    expect(pasted?.credentials).toEqual({
+      shop,
+      accessToken: "demo-cc-access",
+      clientId: "demo-org-app",
+      clientSecret: "demo-org-secret",
+    });
+    const lasts = Date.parse(pasted?.expiresAt ?? "") - Date.now();
+    expect(lasts).toBeGreaterThan(86_000_000);
+    expect(lasts).toBeLessThanOrEqual(86_399_000);
+    expect(Object.fromEntries(new URLSearchParams(server.requests.at(-1)?.body))).toEqual({
+      client_id: "demo-org-app",
+      client_secret: "demo-org-secret",
+      grant_type: "client_credentials",
+    });
+  });
+
+  it("names Shopify's same-organization rule when it won't grant client credentials", async () => {
+    const error = await refreshToken(
+      {
+        credentials: credentialsSchema.parse({
+          shop,
+          accessToken: "x",
+          clientId: "demo-other-org-app",
+          clientSecret: "demo-org-secret",
+        }),
+        http: replay(tokens).http,
+        signal: new AbortController().signal,
+      },
+      () => NOW,
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(ShopifyClientCredentialsError);
+    expect(error).not.toBeInstanceOf(ShopifyGrantGoneError);
+    expect(error.message).not.toContain("demo-org-secret");
   });
 
   it("tries again after an outage, which spends no refresh token", async () => {
