@@ -42,6 +42,7 @@ import {
   type ProviderSetup,
 } from "../lib/connect.ts";
 import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
+import { providerSetup } from "../lib/connectors.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -277,6 +278,70 @@ describe.runIf(adminUrl)("connecting an account", () => {
       async (stored) => stored.credentials,
     );
     expect(credentials).toEqual({ apiKey: `${KEY}-granted`, clientId: "app-client-id" });
+  });
+
+  it("keys a Shopify sign-in by the app's grant on the shop, moving an older login onto it", async () => {
+    const setup = providerSetup("shopify");
+    if (!setup) throw new Error("shopify must be set up");
+    const shop = "keyed-shop.myshopify.com";
+    const shopDeps: ConnectDeps = {
+      ...deps,
+      http: async () =>
+        Response.json({
+          data: {
+            shop: {
+              name: "Keyed",
+              ianaTimezone: "UTC",
+              currencyCode: "USD",
+              myshopifyDomain: shop,
+            },
+          },
+        }),
+    };
+    // Signed in before expiring tokens: a token that never expires, keyed by its fingerprint.
+    const old = await addLogin(
+      shopDeps,
+      setup,
+      { shop, accessToken: "shpat_old" },
+      { grantedTo: "shop-app" },
+    );
+    const signIn = (n: number) =>
+      addLogin(
+        shopDeps,
+        setup,
+        {
+          shop,
+          accessToken: `shpat_${n}`,
+          refreshToken: `shprt_${n}`,
+          refreshTokenExpiresAt: "2027-03-07T12:00:00.000Z",
+        },
+        { grantedTo: "shop-app", expiresAt: "2026-12-07T13:00:00.000Z" },
+      );
+    // New tokens every time, but the same login: the old one, now refreshing.
+    expect(await signIn(1)).toBe(old);
+    expect(await signIn(2)).toBe(old);
+    const [row] = (
+      await raw.query("select c.expires_at from login_credentials c where c.login_id = $1", [old])
+    ).rows as { expires_at: Date }[];
+    expect(row?.expires_at.toISOString()).toBe("2026-12-07T13:00:00.000Z");
+    const stored = await credentialStore(conn, vault, A).withLock(old, async (s) => s.credentials);
+    expect(stored).toEqual({
+      shop,
+      accessToken: "shpat_2",
+      refreshToken: "shprt_2",
+      refreshTokenExpiresAt: "2027-03-07T12:00:00.000Z",
+      // No app named shop-app in the workspace, so no secret is lent.
+      clientId: "shop-app",
+    });
+    // Another app's sign-in to the same shop is another login.
+    expect(
+      await addLogin(
+        shopDeps,
+        setup,
+        { shop, accessToken: "shpat_x", refreshToken: "shprt_x" },
+        { grantedTo: "other-app", expiresAt: "2026-12-07T13:00:00.000Z" },
+      ),
+    ).not.toBe(old);
   });
 
   it("trades a refresh token for an access token first, and keys the login by identity", async () => {

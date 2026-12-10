@@ -5,6 +5,7 @@
 // client, and pairs with a one-time nonce in a cookie, so it works once, in the browser that
 // started it. Scopes are read-only.
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { expiringToken } from "@backcast/connector-shopify";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
@@ -286,11 +287,17 @@ async function tiktokToken(http: Http, app: OAuthApp, code: string): Promise<str
   return body.data.data.access_token;
 }
 
+/** Credentials a sign-in granted, and when their access token expires (null: it doesn't). */
+export interface Granted {
+  credentials: Record<string, string>;
+  expiresAt: string | null;
+}
+
 /**
  * Trades the authorization code for credentials in the shape the paste form takes, so the same
  * checks save the login. Google: a refresh token. Meta: a long-lived user token. Shopify: an
- * offline access token for the shop. TikTok: an access token, with the app's id and secret, which
- * listing its advertisers needs.
+ * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
+ * with the app's id and secret, which listing its advertisers needs.
  */
 export async function exchangeCode(
   http: Http,
@@ -299,7 +306,8 @@ export async function exchangeCode(
   code: string,
   redirectUri: string,
   extra: { shop?: string },
-): Promise<Record<string, string>> {
+  now: () => number = Date.now,
+): Promise<Granted> {
   const app_ = { client_id: app.clientId, client_secret: app.clientSecret };
   if (app.family === "google") {
     const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
@@ -312,9 +320,12 @@ export async function exchangeCode(
     );
     if (!body.success) throw new TokenExchangeError("Google sent no refresh token");
     return {
-      clientId: app.clientId,
-      clientSecret: app.clientSecret,
-      refreshToken: body.data.refresh_token,
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+      },
+      expiresAt: null,
     };
   }
   if (app.family === "meta") {
@@ -332,20 +343,61 @@ export async function exchangeCode(
       }),
     );
     if (!long.success) throw new TokenExchangeError("Meta sent no long-lived token");
-    return { accessToken: long.data.access_token, appSecret: app.clientSecret };
+    return {
+      credentials: { accessToken: long.data.access_token, appSecret: app.clientSecret },
+      expiresAt: null,
+    };
   }
   if (app.family === "tiktok") {
     return {
-      accessToken: await tiktokToken(http, app, code),
-      appId: app.clientId,
-      appSecret: app.clientSecret,
+      credentials: {
+        accessToken: await tiktokToken(http, app, code),
+        appId: app.clientId,
+        appSecret: app.clientSecret,
+      },
+      expiresAt: null,
     };
   }
   const shop = extra.shop;
   if (!shop || !SHOP_DOMAIN.test(shop)) throw new TokenExchangeError("no shop to finish with");
-  const body = z
-    .object({ access_token: z.string().min(1) })
-    .safeParse(await postForm(http, `https://${shop}/admin/oauth/access_token`, { ...app_, code }));
-  if (!body.success) throw new TokenExchangeError("Shopify sent no access token");
-  return { shop, accessToken: body.data.access_token };
+  const { expiresAt, refreshTokenExpiresAt, ...tokens } = await exchangeShopifyCode(
+    http,
+    app,
+    code,
+    shop,
+    now,
+  );
+  return {
+    credentials: { shop, ...tokens, ...(refreshTokenExpiresAt ? { refreshTokenExpiresAt } : {}) },
+    expiresAt,
+  };
+}
+
+/**
+ * Shopify's half of the exchange, with the expiry it needs kept. An expiring offline token, which
+ * every app created since 2026-12-01 must use (and public apps since 2026-04-01): `expiring=1`
+ * asks for an access token that lasts an hour and a refresh token that lasts 90 days.
+ */
+export async function exchangeShopifyCode(
+  http: Http,
+  app: Pick<OAuthApp, "clientId" | "clientSecret">,
+  code: string,
+  shop: string,
+  now: () => number = Date.now,
+): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string | undefined;
+  expiresAt: string;
+}> {
+  if (!SHOP_DOMAIN.test(shop)) throw new TokenExchangeError("no shop to finish with");
+  const answer = await postForm(http, `https://${shop}/admin/oauth/access_token`, {
+    client_id: app.clientId,
+    client_secret: app.clientSecret,
+    code,
+    expiring: "1",
+  });
+  const granted = expiringToken(answer, now());
+  if (!granted) throw new TokenExchangeError("Shopify sent no expiring access token");
+  return granted;
 }

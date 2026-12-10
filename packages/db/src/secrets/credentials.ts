@@ -3,7 +3,9 @@
 // package doesn't depend on the SDK.
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { loginCredentials } from "../schema/connections.ts";
+import { platformAppSecret } from "../platform-apps.ts";
+import { loginCredentials, logins } from "../schema/connections.ts";
+import type { PlatformAppKind } from "../schema/platform-apps.ts";
 import { postgresError, type Connection, type ScopedTx } from "../tenant.ts";
 import type { Vault } from "./vault.ts";
 
@@ -77,6 +79,44 @@ export class CredentialsBusyError extends Error {
   }
 }
 
+/**
+ * Logins that refresh with their workspace app's secret rather than a copy of it: the login
+ * records the app's client ID, and the store lends the secret to the connector while the login is
+ * open, never saving it with the login. One copy of the secret, so rotating it in Settings, Apps
+ * reaches every login at once. Shopify's expiring offline tokens (every app made since
+ * 2026-12-01) refresh hourly with the app's secret.
+ */
+const APP_SECRETS: Readonly<Record<string, { kind: PlatformAppKind; field: string }>> = {
+  shopify: { kind: "shopify", field: "clientSecret" },
+};
+
+/** Client IDs that name no workspace app (a token pasted from the store's own custom app). */
+const NOT_AN_APP = new Set(["pasted"]);
+
+async function withAppSecret(
+  tx: ScopedTx,
+  vault: Vault,
+  lent: { kind: PlatformAppKind; field: string },
+  credentials: unknown,
+): Promise<unknown> {
+  if (credentials === null || typeof credentials !== "object") return credentials;
+  const { clientId, refreshToken } = credentials as { clientId?: unknown; refreshToken?: unknown };
+  // Only a login with something to refresh, granted to one of the workspace's apps.
+  if (typeof clientId !== "string" || NOT_AN_APP.has(clientId) || refreshToken === undefined) {
+    return credentials;
+  }
+  const secret = await platformAppSecret(tx, vault, lent.kind, clientId);
+  const bare = without(credentials, lent.field) as Record<string, unknown>;
+  // Last, as the connector's schema lists it, so both put keys in the same order.
+  return secret === null ? bare : { ...bare, [lent.field]: secret };
+}
+
+function without(credentials: unknown, field: string): unknown {
+  if (credentials === null || typeof credentials !== "object") return credentials;
+  const { [field]: _dropped, ...rest } = credentials as Record<string, unknown>;
+  return rest;
+}
+
 /** How long to wait for another holder before giving up with CredentialsBusyError. */
 const LOCK_WAIT_SECONDS = 30;
 /**
@@ -131,16 +171,25 @@ export function credentialStore(
           );
         if (!row) throw new MissingCredentialsError(loginId);
         const opened = await vault.decrypt(tx, row.sealed, context(loginId));
+        const [login] = await tx
+          .select({ provider: logins.provider })
+          .from(logins)
+          .where(eq(logins.id, loginId));
+        const lent = login ? APP_SECRETS[login.provider] : undefined;
+        const credentials = JSON.parse(opened.reveal()) as unknown;
         const stored: StoredLoginCredentials = {
-          credentials: JSON.parse(opened.reveal()) as unknown,
+          credentials: lent ? await withAppSecret(tx, vault, lent, credentials) : credentials,
           expiresAt: row.expiresAt?.toISOString() ?? null,
         };
         let open = true;
         const save = async (next: StoredLoginCredentials) => {
           if (!open)
             throw new Error(`credentials for login ${loginId}: save called after the lock`);
+          const kept = lent
+            ? { ...next, credentials: without(next.credentials, lent.field) }
+            : next;
           await db.tenant.withWorkspace(workspaceId, (saveTx) =>
-            putCredentials(saveTx, vault, workspaceId, loginId, next),
+            putCredentials(saveTx, vault, workspaceId, loginId, kept),
           );
         };
         try {

@@ -94,6 +94,23 @@ export async function openPlatformApp(
 }
 
 /**
+ * The secret of the workspace's app of this kind with this client ID, or null when it has none.
+ * For refreshing a login granted to the app, which records only the client ID.
+ */
+export async function platformAppSecret(
+  tx: ScopedTx,
+  vault: Vault,
+  kind: PlatformAppKind,
+  clientId: string,
+): Promise<string | null> {
+  const [row] = await tx
+    .select({ id: platformApps.id })
+    .from(platformApps)
+    .where(and(eq(platformApps.kind, kind), eq(platformApps.clientId, clientId)));
+  return row ? ((await openPlatformApp(tx, vault, row.id, kind))?.secret ?? null) : null;
+}
+
+/**
  * Renames an app, and replaces its secret when one is given (after the platform rotated it). The
  * client ID stays: a different one is a different app, and Shopify's privacy erase finds the
  * logins an app granted by it. Returns whether the workspace has the app.
@@ -115,8 +132,10 @@ export async function updatePlatformApp(
 }
 
 /**
- * Removes an app. Logins made through it keep working: each holds its own copy of what it needs
- * to refresh. Returns whether an app was removed.
+ * Removes an app. Logins made through it keep working where each holds its own copy of what it
+ * needs to refresh (Google, Meta, TikTok). A Shopify login with an expiring token refreshes with
+ * the app's secret, read from here, so it needs signing in again within the hour. Returns whether
+ * an app was removed.
  */
 export async function removePlatformApp(tx: ScopedTx, id: string): Promise<boolean> {
   const rows = await tx
