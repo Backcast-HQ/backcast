@@ -1,5 +1,26 @@
 # @backcast/goals
 
+## 0.10.0
+
+### Minor Changes
+
+- c15f87f: Add the TikTok Ads connector: daily campaign spend, impressions, clicks and conversions per
+  advertiser, loaded into the same ad tables as Google Ads and Meta. Workspaces can add TikTok apps
+  under Apps and connect advertisers by signing in with TikTok or pasting a token, then pick them
+  from the account picker. Every TikTok campaign becomes an effort after its sync, and TikTok's
+  website purchases can be chosen as the brand's purchases.
+
+### Patch Changes
+
+- fd0182b: Engagements show how many active efforts they have. The count read the effort's own columns instead of the engagement's, so every engagement said it had none.
+- Updated dependencies [95b4a4f]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/db@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

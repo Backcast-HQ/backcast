@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-ga4",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "GA4 connector",
   "license": "AGPL-3.0-only",
