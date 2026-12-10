@@ -122,20 +122,23 @@ an install that keeps everything. Only the retention job calls it, and only when
 - Every writer to `raw`, `wh` and `agg` holds a shared advisory lock while it writes: syncs and the
   demo load today, and any later writer (a replay, the job that recomputes Shopify report dates
   after a reporting-zone change, an `agg` rebuild) must too. The job takes the same lock
-  exclusively before it lists partitions and holds it until it's done. It never drops a month a
-  sync is writing to, and a sync that starts meanwhile waits for it. Postgres queues a shared
-  request behind a waiting exclusive one, so a steady stream of syncs can't keep the job out.
-  If the job can't get the lock within ten minutes it fails, and pg-boss tries it again later.
-  The shared lock is taken once per job, at its outermost writer, never again by a load inside it:
-  a nested request on another connection would queue behind a waiting exclusive one that waits on
-  the outer holder, and neither would move.
-  Its key is a fixed number above 2^32, so it can't meet the per-table keys, which are table oids.
-- The cost: while the job waits for a long sync (a backfill) to finish, syncs that start meanwhile
-  wait behind it, up to fifteen minutes, then fail and are retried like any other failed sync. The
-  job runs once a day at a quiet hour, holds the lock for a few seconds a round once it has it
-  (about two seconds more for each table a long read blocks), and takes no lock
-  at all when neither setting is set. Each sync holds the shared lock on a connection of its own, so
-  syncs in one worker still run side by side.
+  exclusively for each round of drops, and works out its cutoffs under it, so it never drops a
+  month a sync is writing to.
+- The job never waits in line for the lock. Postgres queues a shared request behind a waiting
+  exclusive one, so a job waiting behind a long sync would hold up every sync that starts after
+  it. Instead it tries for the lock without waiting, and while a sync holds it, tries again every
+  fifteen seconds, for 25 minutes in all (the longest a sync runs). If syncs held the warehouse all
+  that time it fails, and pg-boss tries it again half an hour later. The cost is that a worker whose
+  syncs always overlap could keep the job out for a day; the next day's run tries again.
+- A sync waits for the lock at most two minutes, which covers a round of drops (seconds, plus two
+  for each table a long read blocks). That wait counts inside the sync's own 25-minute deadline,
+  so the sync still ends within its pg-boss expiry. Each sync holds the shared lock on a connection
+  of its own, so syncs in one worker still run side by side. The job takes no lock at all when
+  neither setting is set.
+- The shared lock is taken once per job, at its outermost writer, never again by a load inside it,
+  so one job uses one lock connection.
+- The lock's key is a fixed number above 2^32, so it can't meet the per-table keys, which are table
+  oids.
 - Backups (the compose stack's `backup` service) keep dropped months until they rotate out.
 
 ### No resurrection, and nothing cleared that can't be refilled
@@ -224,7 +227,7 @@ retention setting (N months)", with the plan's limit as N.
   fetching it again, and some platforms no longer hold that history. A month dropped from `wh` is
   gone from dashboards, the API and exports.
 - Loads carry one more check while retention is on, and syncs one more lock and one more
-  connection each. Once a day, syncs may wait while the job waits for a long sync (above).
+  connection each. Syncs wait only while the job drops a round of months, seconds a day (above).
 - Dropping a month briefly blocks reads and writes of its table: at most two seconds while the
   detach waits for its lock (then it gives up and tries later), and a few milliseconds once it has
   it.
