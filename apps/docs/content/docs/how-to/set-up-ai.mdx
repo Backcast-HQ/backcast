@@ -50,6 +50,35 @@ The assistant sends the provider aggregated metrics and the names of the brand's
 efforts, campaigns, custom dimensions and connections, with the questions people ask. It never
 sends credentials or Shopify customer data. Pick a provider whose terms fit that.
 
+## How answers are checked
+
+The assistant answers from the same read tools as the [MCP server](./connect-mcp-clients.mdx),
+as the person asking, on the brand they're looking at. It can't change anything.
+
+- Every number in an answer must come from a tool result in that answer, or from the assistant's
+  own exact arithmetic tool, which it uses for changes, percent changes, ratios and sums.
+- When the answer is done, Backcast runs its queries again and checks each number against the
+  fresh results, rounded or cut at the precision written. A number it can't trace, such as one
+  the model worked out in its head, is flagged, and the answer says how many couldn't be checked.
+  If the data changed while it answered, the answer is marked out of date.
+- Dates, periods, numbers you typed yourself, small counts ("the top 3 campaigns"), ids and names
+  in quotes aren't checked.
+- Text in the data, such as campaign names, goes to the model marked as data. The model is told
+  never to follow it.
+
+Answers are drafts for you to read; check a flagged number before you pass it on.
+
+## What's saved
+
+- Each person's conversations are saved for them alone: other members, owners included, can't
+  see them. A conversation keeps the questions, the answers, which tools ran with what input and
+  the check's flags, never the tool results. Deleting a conversation deletes it for good, and
+  leaving a workspace deletes your conversations there.
+- Each answer adds a usage row: who asked, on which brand, the model, the tokens the provider
+  reported, which tools ran and how the check went. Never the text. The monthly token limit
+  counts these rows from the first of the month (UTC).
+- One person can ask 30 questions in 10 minutes. An answer can call tools at most 8 times.
+
 ## Models on your own network
 
 A base URL may point at your own network, so a model you run on the same machine or network works.

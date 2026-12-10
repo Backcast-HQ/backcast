@@ -1,0 +1,238 @@
+// The number check (ADR 0024): after an answer finishes, every number it states must trace to a
+// value in the turn's tool results, re-run, or to a `compute` result whose inputs trace. Numbers
+// that don't are flagged; the chat shows them, and features that publish text block on them.
+import Decimal from "decimal.js";
+import type { ComputeInput } from "./compute.ts";
+
+/** A number as the answer states it. */
+export interface StatedNumber {
+  /** The characters it was written with, such as `$1.2M` or `12.5%`. */
+  text: string;
+  start: number;
+  end: number;
+  /** The digits as written, without grouping: `1.2` for `$1.2M`. */
+  digits: string;
+  /** How many places after the point were written. */
+  places: number;
+  /** 1, or 1e3, 1e6, 1e9 for a `k`, `M` or `B` suffix. */
+  scale: number;
+  percent: boolean;
+  /** Written with a currency symbol or code. */
+  money: boolean;
+  /** Written with thousands separators. */
+  grouped: boolean;
+}
+
+export interface CheckInput {
+  /** The answer. */
+  text: string;
+  /** What the person wrote in this conversation: numbers they typed aren't checked. */
+  typed: readonly string[];
+  /** Every result of the turn's data tools, as re-run. */
+  results: readonly unknown[];
+  /** The turn's `compute` calls that answered, in order. */
+  computes: readonly { input: ComputeInput; result: string }[];
+  /** Plural words that name a metric (`orders`, `clicks`): a count before one is checked. */
+  metricWords?: ReadonlySet<string>;
+}
+
+export interface CheckResult {
+  /** How many numbers were checked. */
+  checked: number;
+  /** The ones that don't trace, in the order they appear. */
+  flagged: { text: string; start: number; end: number }[];
+}
+
+const MONTH =
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const ORD = "(?:st|nd|rd|th)?";
+
+/** Spans that hold digits but no stated number: ids, dates, times and periods. */
+const NOT_NUMBERS: RegExp[] = [
+  // UUIDs.
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,
+  // ISO days and instants, and year-months.
+  /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g,
+  /\b\d{4}-\d{2}\b/g,
+  // Days written with slashes.
+  /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
+  // Ranges of days by name: "1 to 19 March", "1-19 Mar", "March 1 to 19", "Mar 1–19".
+  new RegExp(
+    `\\b\\d{1,2}${ORD}\\s*(?:-|–|to|and|through|until)\\s*\\d{1,2}${ORD}\\s+(?:of\\s+)?${MONTH}\\b`,
+    "gi",
+  ),
+  new RegExp(
+    `\\b${MONTH}\\.?\\s+\\d{1,2}${ORD}\\s*(?:-|–|to|and|through|until)\\s*\\d{1,2}${ORD}\\b`,
+    "gi",
+  ),
+  // Days and months by name: "Mar 5", "5 March 2026", "March 2026", "Mar 5, 2026".
+  new RegExp(`\\b${MONTH}\\.?\\s+\\d{1,2}${ORD}(?:,?\\s+\\d{4})?\\b`, "gi"),
+  new RegExp(`\\b\\d{1,2}${ORD}\\s+(?:of\\s+)?${MONTH}\\.?(?:,?\\s+\\d{4})?\\b`, "gi"),
+  new RegExp(`\\b${MONTH}\\.?\\s+\\d{4}\\b`, "gi"),
+  // Times of day.
+  /\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?/gi,
+  /\b\d{1,2}\s?[ap]\.?m\.?(?![a-z])/gi,
+  // Periods: "last 30 days", "a 7-day window", "12 months", "week 3", "Q3" (a word joined to it).
+  /\b\d+(?:\s|-)(?:days?|weeks?|months?|quarters?|years?|hours?|minutes?)\b/gi,
+  /\b(?:days?|weeks?|months?|quarters?|years?)\s+\d{1,2}\b/gi,
+  // List markers at the start of a line.
+  /^[ \t]*\d{1,3}[.)](?=\s)/gm,
+];
+
+/**
+ * A number: an optional currency symbol or code, a sign, digits (grouped or not, with a point),
+ * and an optional percent sign or k, M, B suffix, or an `x` (a multiple, as ROAS is written). A
+ * number joined to letters ("Q3", "1st", "v2") isn't one.
+ */
+const NUMBER =
+  /(?<![\p{L}\p{N}_.])(?<code>\b(?:USD|EUR|GBP|CAD|AUD|NZD|JPY|CHF|SEK|NOK|DKK|PLN|INR|BRL|MXN|ZAR|SGD|HKD|AED)\s)?(?<sign1>[-−+])?(?<sym>[$€£¥₹])?\s?(?<sign2>[-−+])?(?<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?<suf>\s?%|\s?(?:k|K|M|B|bn)(?![\p{L}])|x(?![\p{L}]))?(?![\p{L}\p{N}_]|\.\d)/gu;
+
+const SCALE: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, B: 1e9, bn: 1e9 };
+
+/** Blanks `[start, end)` in `masked`, keeping every other index where it was. */
+function blank(masked: string[], start: number, end: number) {
+  for (let i = start; i < end; i++) masked[i] = " ";
+}
+
+/** Every number written in `text`, leaving out ids, dates, times, periods and list markers. */
+export function findNumbers(text: string, names: ReadonlySet<string> = new Set()): StatedNumber[] {
+  // One entry per UTF-16 unit, so spans line up with `text`'s indexes.
+  const masked = text.split("");
+  for (const re of NOT_NUMBERS) {
+    for (const m of text.matchAll(re)) blank(masked, m.index, m.index + m[0].length);
+  }
+  // A quoted name a tool returned ("Spring Sale 2026", `Campaign 12`) is a name, not numbers.
+  if (names.size > 0) {
+    for (const m of text.matchAll(/"([^"\n]{1,200})"|“([^”\n]{1,200})”|`([^`\n]{1,200})`/g)) {
+      const inner = (m[1] ?? m[2] ?? m[3] ?? "").trim().toLowerCase();
+      if (names.has(inner)) blank(masked, m.index, m.index + m[0].length);
+    }
+  }
+  const scan = masked.join("");
+  const found: StatedNumber[] = [];
+  for (const m of scan.matchAll(NUMBER)) {
+    const g = m.groups ?? {};
+    const num = g.num as string;
+    const suffix = (g.suf ?? "").trim();
+    const digits = num.replace(/,/g, "");
+    // `\s?` may take a space before the digits when nothing else leads: leave it off the span.
+    const written = m[0].trim();
+    const start = m.index + m[0].length - m[0].trimStart().length;
+    found.push({
+      text: written,
+      start,
+      end: start + written.length,
+      digits,
+      places: digits.includes(".") ? (digits.split(".")[1] as string).length : 0,
+      scale: SCALE[suffix] ?? 1,
+      percent: suffix === "%",
+      money: Boolean(g.sym || g.code),
+      grouped: num.includes(","),
+    });
+  }
+  return found;
+}
+
+/** Whether `n` is a plain whole number: no point, grouping, currency or suffix. */
+const bare = (n: StatedNumber) =>
+  n.places === 0 && !n.grouped && !n.money && !n.percent && n.scale === 1;
+
+/** Words before a small number that make it a list count: "top 3", "the first 2". */
+const COUNT_BEFORE = /\b(?:top|bottom|best|worst|first|last|next|these|those|all)\s+$/i;
+
+/** Whether a number is a count that isn't checked: up to 10, before a plural that isn't a metric. */
+function isListCount(text: string, n: StatedNumber, metricWords: ReadonlySet<string>): boolean {
+  if (!bare(n) || Number(n.digits) > 10) return false;
+  if (COUNT_BEFORE.test(text.slice(Math.max(0, n.start - 12), n.start))) return true;
+  const next = /^\s+([\p{L}-]+)/u.exec(text.slice(n.end))?.[1]?.toLowerCase();
+  if (!next || next.length < 3 || !next.endsWith("s") || next.endsWith("ss")) return false;
+  return !metricWords.has(next);
+}
+
+/** Values in tool results: every number and decimal string, and the ids and names among them. */
+function collect(results: readonly unknown[]) {
+  const values: Decimal[] = [];
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  const walk = (v: unknown, key: string) => {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      values.push(new Decimal(v));
+      if (key === "id" || key.endsWith("_id")) ids.add(String(v));
+    } else if (typeof v === "string") {
+      if (/^-?\d+(\.\d+)?$/.test(v)) values.push(new Decimal(v));
+      if (key === "id" || key.endsWith("_id") || key.endsWith("_ids")) ids.add(v.toLowerCase());
+      else if (/\d/.test(v) && v.length <= 200) names.add(v.trim().toLowerCase());
+    } else if (Array.isArray(v)) {
+      for (const item of v) walk(item, key);
+    } else if (v && typeof v === "object") {
+      for (const [k, item] of Object.entries(v)) walk(item, k);
+    }
+  };
+  for (const r of results) walk(r, "");
+  return { values, ids, names };
+}
+
+/** Whether `value` rounds or truncates to `n` at the precision written, scaled the same way. */
+function tracesTo(value: Decimal, n: StatedNumber): boolean {
+  const stated = new Decimal(n.digits).abs();
+  const base = value.abs().div(n.scale);
+  // A percent can be a percent value as returned, or a ratio written as one.
+  const candidates = n.percent ? [base, base.times(100)] : [base];
+  return candidates.some(
+    (c) =>
+      c.toDecimalPlaces(n.places, Decimal.ROUND_HALF_UP).equals(stated) ||
+      c.toDecimalPlaces(n.places, Decimal.ROUND_DOWN).equals(stated),
+  );
+}
+
+/** A number as a stated number, for tracing a `compute` input written exactly as passed. */
+function asStated(digits: string): StatedNumber {
+  const d = digits.replace(/^-/, "");
+  return {
+    text: digits,
+    start: 0,
+    end: 0,
+    digits: d,
+    places: d.includes(".") ? (d.split(".")[1] as string).length : 0,
+    scale: 1,
+    percent: false,
+    money: false,
+    grouped: false,
+  };
+}
+
+/** Checks an answer's numbers against the turn's results. */
+export function checkNumbers(input: CheckInput): CheckResult {
+  const { values, ids, names } = collect(input.results);
+  const metricWords = input.metricWords ?? new Set<string>();
+  const traces = (n: StatedNumber) => values.some((v) => tracesTo(v, n));
+
+  // A compute result counts as a value once every input it was given traces; it may build on an
+  // earlier one, so go round until nothing new traces.
+  const pending = [...input.computes];
+  for (let added = true; added && pending.length > 0;) {
+    added = false;
+    for (let i = 0; i < pending.length; i++) {
+      const c = pending[i];
+      if (c && c.input.values.every((v) => traces(asStated(v)))) {
+        values.push(new Decimal(c.result));
+        pending.splice(i--, 1);
+        added = true;
+      }
+    }
+  }
+
+  const typed = new Set(
+    input.typed.flatMap((t) => findNumbers(t).map((n) => new Decimal(n.digits).toString())),
+  );
+  const result: CheckResult = { checked: 0, flagged: [] };
+  for (const n of findNumbers(input.text, names)) {
+    if (bare(n) && n.digits.length === 4 && +n.digits >= 1900 && +n.digits <= 2100) continue;
+    if (typed.has(new Decimal(n.digits).toString())) continue;
+    if (bare(n) && ids.has(n.digits)) continue;
+    if (isListCount(input.text, n, metricWords)) continue;
+    result.checked++;
+    if (!traces(n)) result.flagged.push({ text: n.text, start: n.start, end: n.end });
+  }
+  return result;
+}

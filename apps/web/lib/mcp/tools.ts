@@ -1,7 +1,8 @@
-// What each MCP read tool answers for an API key (ADR 0021). Everything runs in the key's
-// workspace under RLS, through the semantic layer and the db and goals helpers, and obeys the key's
-// scope as /v1/query does: one brand for a brand-scoped key, and targets only as the key may read
-// them. Each function returns the tool's output, or an ApiError body for the caller to send.
+// What each read tool answers for a reader (ADR 0021): an API key on the MCP server, or a person
+// on one brand in the in-app assistant (ADR 0024). Everything runs in the reader's workspace under
+// RLS, through the semantic layer and the db and goals helpers, and obeys the reader's scope as
+// /v1/query does: one brand for a brand-scoped reader, and targets only as the reader may see them.
+// Each function returns the tool's output, or an ApiError body for the caller to send.
 import type {
   ApiError,
   ListBrandsOutput,
@@ -25,7 +26,6 @@ import {
   listBrandConnections,
   listBrandFields,
   listBrands,
-  type ApiKeyIdentity,
   type BrandSummary,
   type Connection,
   type ScopedTx,
@@ -47,8 +47,18 @@ import {
 import { appNow } from "../clock.ts";
 import { completeThrough, connectionKind, lastError, lastSynced } from "../connections.ts";
 import { todayIn } from "../overview.ts";
-import { readerOf } from "../query-api.ts";
 import { loadTargetProgress, type ProgressView } from "../target-progress.ts";
+
+/**
+ * Who a tool answers for: an API key on the MCP server (keyReader), or a person reading one brand
+ * in the assistant. `brandId` null reads every brand in the workspace.
+ */
+export interface ToolReader {
+  workspaceId: string;
+  brandId: string | null;
+  /** Which targets it may see (ADR 0011). */
+  targets: "internal" | "shared";
+}
 
 export interface ToolDeps {
   db: Connection;
@@ -68,21 +78,21 @@ const refuse = <T>(code: ApiError["error"]["code"], message: string): ToolOutcom
 export const DEFAULT_EFFORTS = 100;
 
 /**
- * Runs `read` for one brand the key may read, in its workspace. A brand-scoped key naming another
- * brand is `forbidden`, as in /v1/query; a brand that isn't in the workspace, or is archived, is
- * `not_found`.
+ * Runs `read` for one brand the reader may read, in its workspace. A brand-scoped reader naming
+ * another brand is `forbidden`, as in /v1/query; a brand that isn't in the workspace, or is
+ * archived, is `not_found`.
  */
 async function forBrand<T>(
   deps: ToolDeps,
-  key: ApiKeyIdentity,
+  reader: ToolReader,
   brandId: string,
   read: (tx: ScopedTx, brand: BrandSummary) => Promise<T>,
 ): Promise<ToolOutcome<T>> {
   // Ids compare case-blind: the schema accepts either case, Postgres returns lowercase.
-  if (key.brandId !== null && key.brandId.toLowerCase() !== brandId.toLowerCase()) {
+  if (reader.brandId !== null && reader.brandId.toLowerCase() !== brandId.toLowerCase()) {
     return refuse("forbidden", "This key can only read its own brand.");
   }
-  return deps.db.tenant.withWorkspace(key.workspaceId, async (tx) => {
+  return deps.db.tenant.withWorkspace(reader.workspaceId, async (tx) => {
     const brand = await getBrand(tx, brandId.toLowerCase());
     if (!brand) return refuse<T>("not_found", "No such brand for this key.");
     return ok(await read(tx, brand));
@@ -91,11 +101,11 @@ async function forBrand<T>(
 
 export async function listBrandsTool(
   deps: ToolDeps,
-  key: ApiKeyIdentity,
+  reader: ToolReader,
 ): Promise<ToolOutcome<ListBrandsOutput>> {
-  const brands = await deps.db.tenant.withWorkspace(key.workspaceId, async (tx) => {
-    if (key.brandId === null) return listBrands(tx);
-    const brand = await getBrand(tx, key.brandId);
+  const brands = await deps.db.tenant.withWorkspace(reader.workspaceId, async (tx) => {
+    if (reader.brandId === null) return listBrands(tx);
+    const brand = await getBrand(tx, reader.brandId);
     return brand ? [brand] : [];
   });
   return ok({
@@ -125,12 +135,12 @@ export function toolMetric(m: MetricDefinition): ToolMetric {
 
 export async function listMetricsTool(
   deps: ToolDeps,
-  key: ApiKeyIdentity,
+  reader: ToolReader,
   input: ListMetricsInput,
 ): Promise<ToolOutcome<ListMetricsOutput>> {
   const metrics = METRICS.map(toolMetric);
   if (input.brand_id === undefined) return ok({ metrics });
-  return forBrand(deps, key, input.brand_id, async (tx, brand) => ({
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => ({
     metrics,
     // What a query reads, as its meta.custom_metrics says: connections in reports only.
     custom_metrics: (await customMetricSources(tx, brand.id)).flatMap(({ metric, connections }) => {
@@ -144,10 +154,10 @@ export async function listMetricsTool(
 
 export function listDimensionsTool(
   deps: ToolDeps,
-  key: ApiKeyIdentity,
+  reader: ToolReader,
   input: ListDimensionsInput,
 ): Promise<ToolOutcome<ListDimensionsOutput>> {
-  return forBrand(deps, key, input.brand_id, async (tx, brand) => ({
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => ({
     // Only the enabled ones: a query refuses the others.
     dimensions: (await listBrandFields(tx, brand.id))
       .filter((f) => f.enabled)
@@ -181,18 +191,17 @@ export function toolPacing(view: ProgressView | undefined): ToolTarget["pacing"]
  */
 export function targetPacingTool(
   deps: ToolDeps,
-  key: ApiKeyIdentity,
+  reader: ToolReader,
   input: TargetPacingInput,
 ): Promise<ToolOutcome<TargetPacingOutput>> {
-  const reader = readerOf(key);
   const now = (deps.now ?? appNow)();
-  return forBrand(deps, key, input.brand_id, async (tx, brand) => {
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => {
     const today = todayIn(brand.reportingTimeZone, now);
     const engagements = new Map(
       (await listEngagements(tx, brand.id, { status: "active" })).map((e) => [e.id, e]),
     );
     const listed = await listTargets(tx, brand.id, {
-      reader,
+      reader: reader.targets,
       day: today,
       ...(input.engagement_id ? { engagementId: input.engagement_id.toLowerCase() } : {}),
     });
@@ -214,7 +223,7 @@ export function targetPacingTool(
     );
     const history = new Map<string, TargetVersion[]>();
     for (const t of targets) {
-      history.set(t.id, await listTargetVersions(tx, brand.id, t.id, { reader }));
+      history.set(t.id, await listTargetVersions(tx, brand.id, t.id, { reader: reader.targets }));
     }
     const progress = await loadTargetProgress(
       tx,
@@ -247,10 +256,10 @@ export function targetPacingTool(
 
 export function listEngagementsTool(
   deps: ToolDeps,
-  key: ApiKeyIdentity,
+  reader: ToolReader,
   input: ListEngagementsInput,
 ): Promise<ToolOutcome<ListEngagementsOutput>> {
-  return forBrand(deps, key, input.brand_id, async (tx, brand) => ({
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => ({
     engagements: (
       await listEngagements(tx, brand.id, input.status ? { status: input.status } : {})
     ).map((e) => ({
@@ -266,14 +275,14 @@ export function listEngagementsTool(
 
 export async function listEffortsTool(
   deps: ToolDeps,
-  key: ApiKeyIdentity,
+  reader: ToolReader,
   input: ListEffortsInput,
 ): Promise<ToolOutcome<ListEffortsOutput>> {
   if (input.active_from && input.active_to && input.active_from > input.active_to) {
     return refuse("invalid_request", "active_from is after active_to.");
   }
   const limit = input.limit ?? DEFAULT_EFFORTS;
-  return forBrand(deps, key, input.brand_id, async (tx, brand) => {
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => {
     // One more than asked, to tell whether there are more.
     const efforts = await listEfforts(tx, brand.id, {
       limit: limit + 1,
@@ -304,10 +313,10 @@ export async function listEffortsTool(
 
 export function syncStatusTool(
   deps: ToolDeps,
-  key: ApiKeyIdentity,
+  reader: ToolReader,
   input: SyncStatusInput,
 ): Promise<ToolOutcome<SyncStatusOutput>> {
-  return forBrand(deps, key, input.brand_id, async (tx, brand) => ({
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => ({
     // Names, states and fixed error codes: never a credential, a login, or a platform's own text.
     connections: (await listBrandConnections(tx, brand.id)).map((c) => ({
       id: c.id,

@@ -19,6 +19,21 @@ export {
   type SaveAiSettingsOutcome,
 } from "./ai-settings.ts";
 export {
+  aiAsksSince,
+  aiTokensSince,
+  appendMessages,
+  conversationTitle,
+  createConversation,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  recordAiUsage,
+  type AiConversationSummary,
+  type AiMessage,
+  type AiUsageRow,
+  type NewAiMessage,
+} from "./ai-conversations.ts";
+export {
   connect,
   ping,
   postgresError,

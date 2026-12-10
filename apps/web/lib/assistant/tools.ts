@@ -1,0 +1,133 @@
+// The assistant's read tools (ADR 0024): the MCP server's eight, run in process through the same
+// functions and schemas, as a person on one brand. A call naming another brand is refused as it is
+// for a brand-scoped key.
+import "server-only";
+import type { DataTool, ToolAnswer } from "@backcast/ai";
+import {
+  ListBrandsInput,
+  ListDimensionsInput,
+  ListEffortsInput,
+  ListEngagementsInput,
+  ListMetricsInput,
+  MAX_QUERY_DAYS,
+  QueryRequest,
+  SyncStatusInput,
+  TargetPacingInput,
+} from "@backcast/core";
+import { METRICS } from "@backcast/semantic";
+import type { z } from "zod";
+import {
+  listBrandsTool,
+  listDimensionsTool,
+  listEffortsTool,
+  listEngagementsTool,
+  listMetricsTool,
+  syncStatusTool,
+  targetPacingTool,
+  type ToolDeps,
+  type ToolOutcome,
+  type ToolReader,
+} from "../mcp/tools.ts";
+import { queryAs, type QueryApiDeps } from "../query-api.ts";
+
+export type AssistantToolDeps = ToolDeps & Pick<QueryApiDeps, "report">;
+
+const answer = <T extends Record<string, unknown>>(outcome: ToolOutcome<T>): ToolAnswer =>
+  outcome.ok ? { ok: true, result: outcome.result } : { ok: false, error: outcome.error };
+
+/** One tool: its schema parses the model's input before `run` sees it. */
+function readTool<S extends z.ZodType>(
+  description: string,
+  input: S,
+  run: (input: z.infer<S>) => Promise<ToolAnswer>,
+): DataTool {
+  return {
+    description,
+    input,
+    run: async (raw) => {
+      const parsed = input.safeParse(raw);
+      if (!parsed.success) {
+        return {
+          ok: false,
+          error: {
+            error: { code: "invalid_request", message: "The input doesn't match the schema." },
+          },
+        };
+      }
+      return run(parsed.data);
+    },
+  };
+}
+
+/** The read tools, answering as `reader`. */
+export function assistantTools(
+  deps: AssistantToolDeps,
+  reader: ToolReader,
+): Record<string, DataTool> {
+  const tools = { db: deps.db, ...(deps.now ? { now: deps.now } : {}) };
+  return {
+    list_brands: readTool(
+      "The brand this conversation is about, with its id, currency, time zone and business type.",
+      ListBrandsInput,
+      async () => answer(await listBrandsTool(tools, reader)),
+    ),
+    list_metrics: readTool(
+      "The metric catalog: each metric's key, unit, which way is good news, and how it adds up. With brand_id, also the brand's custom metrics.",
+      ListMetricsInput,
+      async (input) => answer(await listMetricsTool(tools, reader, input)),
+    ),
+    list_dimensions: readTool(
+      "The brand's custom dimensions, which sort its campaigns into groups; query_metrics can split by one or filter on its values.",
+      ListDimensionsInput,
+      async (input) => answer(await listDimensionsTool(tools, reader, input)),
+    ),
+    query_metrics: readTool(
+      `Metrics for the brand over a range of days (at most ${MAX_QUERY_DAYS}), by day, week, month or in total, optionally compared with the period before or a year earlier, split by a custom dimension, with targets. Values are exact decimal strings in the brand's currency; null is no data. Rows stop at meta.complete_through; read meta.warnings.`,
+      QueryRequest,
+      async (input) => {
+        const { outcome } = await queryAs(
+          {
+            db: deps.db,
+            ...(deps.now ? { now: deps.now } : {}),
+            ...(deps.report ? { report: deps.report } : {}),
+          },
+          reader,
+          input,
+        );
+        return outcome.ok
+          ? { ok: true, result: outcome.result as unknown as Record<string, unknown> }
+          : { ok: false, error: outcome.error };
+      },
+    ),
+    target_pacing: readTool(
+      "The brand's targets on its active engagements and efforts, with the value in force today and how each is pacing.",
+      TargetPacingInput,
+      async (input) => answer(await targetPacingTool(tools, reader, input)),
+    ),
+    list_engagements: readTool(
+      "The brand's engagements: the scopes of work its efforts and targets belong to.",
+      ListEngagementsInput,
+      async (input) => answer(await listEngagementsTool(tools, reader, input)),
+    ),
+    list_efforts: readTool(
+      "The brand's efforts, newest first: its platform campaigns, email sends and flows. Filter by engagement, status, channel or the days they ran.",
+      ListEffortsInput,
+      async (input) => answer(await listEffortsTool(tools, reader, input)),
+    ),
+    sync_status: readTool(
+      "The brand's connections and whether their data is current, to explain a gap or a sync_behind warning.",
+      SyncStatusInput,
+      async (input) => answer(await syncStatusTool(tools, reader, input)),
+    ),
+  };
+}
+
+/** Plural words in the catalog's labels (`orders`, `clicks`): a small count before one is checked. */
+export const METRIC_WORDS: ReadonlySet<string> = new Set(
+  METRICS.flatMap((m) =>
+    m.label
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((w) => w.length > 3 && w.endsWith("s") && !w.endsWith("ss")),
+  ),
+);

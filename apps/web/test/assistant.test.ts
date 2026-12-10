@@ -1,0 +1,317 @@
+// Asking the assistant (ADR 0024), end to end in process against a fake model: the brand check, the
+// read tools as the person on their brand, the number check, the private conversation, the usage
+// row, and the limits. No provider, no network.
+import { randomBytes, randomUUID } from "node:crypto";
+import { MockLanguageModelV4 } from "ai/test";
+import {
+  adCampaignDaily,
+  aiUsage,
+  brands,
+  connect,
+  connections,
+  envMasterKeyring,
+  getConversation,
+  memberships,
+  saveAiSettings,
+  users,
+  Vault,
+  workspaces,
+  type Connection,
+} from "@backcast/db";
+import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ask, RATE_LIMIT, STOPPED, type AskDeps } from "../lib/assistant/ask.ts";
+
+vi.mock("server-only", () => ({}));
+
+const A = randomUUID();
+const B = randomUUID();
+const brand = randomUUID();
+const other = randomUUID(); // a second brand in A
+const brandB = randomUUID();
+const ana = randomUUID();
+const ben = randomUUID();
+const connection = randomUUID();
+const now = () => new Date("2026-03-20T12:00:00Z");
+
+const usage = {
+  inputTokens: { total: 100, noCache: 100, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 20, text: 20, reasoning: undefined },
+};
+type Step = { call?: { tool: string; input: unknown }; text?: string };
+
+/** A model that plays `steps` in order, keeping the prompts it was sent. */
+function scripted(steps: Step[]) {
+  const prompts: unknown[] = [];
+  let at = 0;
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompts.push(options.prompt);
+      const step = steps[Math.min(at++, steps.length - 1)] ?? {};
+      const content = step.call
+        ? [
+            {
+              type: "tool-call",
+              toolCallId: `c${at}`,
+              toolName: step.call.tool,
+              input: JSON.stringify(step.call.input),
+            },
+          ]
+        : [{ type: "text", text: step.text ?? "" }];
+      return {
+        content,
+        finishReason: { unified: step.call ? "tool-calls" : "stop", raw: undefined },
+        usage,
+        warnings: [],
+      } as never;
+    },
+  });
+  return { model, prompts };
+}
+
+const spendQuery = (brandId: string) => ({
+  tool: "query_metrics",
+  input: {
+    brand_id: brandId,
+    metrics: ["spend"],
+    from: "2026-03-01",
+    to: "2026-03-19",
+    granularity: "total",
+  },
+});
+
+describe.runIf(adminUrl)("ask", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  let vault: Vault;
+  const deps = (steps: Step[]): AskDeps & { prompts: unknown[] } => {
+    const { model, prompts } = scripted(steps);
+    return { db: conn, vault, now, model: () => model, prompts };
+  };
+  const question = (over: Partial<Parameters<typeof ask>[1]> = {}) => ({
+    workspaceId: A,
+    userId: ben,
+    brandId: brand,
+    conversationId: null,
+    question: "What did we spend this month?",
+    ...over,
+  });
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_web_assistant");
+    conn = connect(db.appUrl, { max: 2 });
+    vault = new Vault(
+      envMasterKeyring({
+        BACKCAST_MASTER_KEY: randomBytes(32).toString("base64"),
+      } as unknown as NodeJS.ProcessEnv),
+    );
+    const admin = new pg.Client({ connectionString: db.url });
+    await admin.connect();
+    await admin.query(
+      "select ensure_month_partitions('wh.ad_campaign_daily'::regclass, '2026-03-01', '2026-03-31')",
+    );
+    await admin.end();
+    for (const [id, email] of [
+      [ana, "ana@example.com"],
+      [ben, "ben@example.com"],
+    ] as const) {
+      await conn.tenant.withUser(id, (tx) => tx.insert(users).values({ id, email }));
+    }
+    for (const [ws, brands_] of [
+      [A, [brand, other]],
+      [B, [brandB]],
+    ] as const) {
+      await conn.tenant.withWorkspace(ws, async (tx) => {
+        await tx.insert(workspaces).values({ id: ws, name: "w", slug: `as${ws.slice(0, 8)}` });
+        await tx.insert(memberships).values([
+          { workspaceId: ws, userId: ana, role: "owner" },
+          { workspaceId: ws, userId: ben, role: "member" },
+        ]);
+        for (const id of brands_) {
+          await tx.insert(brands).values({
+            workspaceId: ws,
+            id,
+            name: id === brand ? "Acme" : "Other",
+            reportingTimeZone: "UTC",
+            reportingCurrency: "USD",
+          });
+        }
+      });
+    }
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.insert(connections).values({
+        workspaceId: A,
+        id: connection,
+        brandId: brand,
+        provider: "google-ads",
+        externalAccountId: "1",
+        name: "Google",
+      });
+      for (const date of ["2026-03-10", "2026-03-11"]) {
+        await tx.insert(adCampaignDaily).values({
+          workspaceId: A,
+          connectionId: connection,
+          date,
+          campaignId: "c1",
+          sourceTz: "UTC",
+          currency: "USD",
+          impressions: 1000,
+          clicks: 10,
+          spend: "100.50",
+          runId: randomUUID(),
+        });
+      }
+      await saveAiSettings(tx, vault, A, {
+        provider: "openai_compatible",
+        model: "local-model",
+        baseUrl: "http://localhost:11434/v1",
+        key: "none",
+        monthlyTokenLimit: null,
+        updatedBy: ana,
+      });
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await conn?.close();
+    await db?.drop();
+  });
+
+  it("answers from the brand's data, checks the numbers, and saves a private conversation", async () => {
+    const d = deps([
+      { call: spendQuery(brand) },
+      { text: "You spent $201.00 from 1 to 19 March." },
+    ]);
+    const first = await ask(d, question());
+    expect(first).toMatchObject({
+      ok: true,
+      outcome: "answered",
+      text: "You spent $201.00 from 1 to 19 March.",
+      byModel: true,
+      check: { checked: 1, flagged: [], stale: false },
+      model: "local-model",
+    });
+    if (!first.ok) throw new Error("unreachable");
+    // The system prompt names the brand as data, with today in its zone.
+    const system = JSON.stringify((d.prompts[0] as { content: string }[])[0]);
+    expect(system).toContain(brand);
+    expect(system).toContain("2026-03-20");
+
+    const saved = await conn.tenant.withWorkspaceUser(A, ben, (tx) =>
+      getConversation(tx, A, ben, first.conversationId),
+    );
+    expect(saved?.title).toBe("What did we spend this month?");
+    expect(saved?.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(saved?.messages[1]).toMatchObject({
+      toolCalls: [{ tool: "query_metrics" }],
+      checked: { outcome: "answered", checked: 1, flagged: [] },
+      model: "local-model",
+    });
+    // Nobody else sees it: not an owner, not by id.
+    expect(
+      await conn.tenant.withWorkspaceUser(A, ana, (tx) =>
+        getConversation(tx, A, ana, first.conversationId),
+      ),
+    ).toBeNull();
+
+    // A follow-up sends the earlier text, never the earlier tool results.
+    const d2 = deps([{ text: "Ask me for a period." }]);
+    const second = await ask(
+      d2,
+      question({ conversationId: first.conversationId, question: "And?" }),
+    );
+    expect(second).toMatchObject({ ok: true, conversationId: first.conversationId });
+    const sent = d2.prompts[0] as { role: string }[];
+    expect(sent.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(JSON.stringify(sent)).not.toContain('backcast-data tool=\\"query_metrics');
+
+    // Ana can't continue Ben's conversation.
+    expect(
+      await ask(
+        deps([{ text: "x" }]),
+        question({ userId: ana, conversationId: first.conversationId }),
+      ),
+    ).toMatchObject({ ok: false, reason: "not_found" });
+  });
+
+  it("flags a number that isn't in the results, and records the usage", async () => {
+    const result = await ask(
+      deps([{ call: spendQuery(brand) }, { text: "You spent $250 this month." }]),
+      question(),
+    );
+    expect(result).toMatchObject({ ok: true, check: { checked: 1, flagged: [{ text: "$250" }] } });
+    const rows = await conn.tenant.withWorkspace(A, (tx) => tx.select().from(aiUsage));
+    expect(rows.at(-1)).toMatchObject({
+      userId: ben,
+      brandId: brand,
+      provider: "openai_compatible",
+      inputTokens: 200,
+      outputTokens: 40,
+      tools: ["query_metrics"],
+      numbersChecked: 1,
+      numbersFlagged: 1,
+      outcome: "answered",
+    });
+  });
+
+  it("reads only the brand it's on: another brand in the workspace is forbidden", async () => {
+    const d = deps([{ call: spendQuery(other) }, { text: "I can't read that brand." }]);
+    await ask(d, question());
+    expect(JSON.stringify(d.prompts[1])).toContain("forbidden");
+  });
+
+  it("refuses a brand outside the workspace, and a workspace that isn't set up", async () => {
+    expect(await ask(deps([]), question({ brandId: brandB }))).toMatchObject({
+      ok: false,
+      reason: "not_found",
+    });
+    expect(await ask(deps([]), question({ workspaceId: B, brandId: brandB }))).toMatchObject({
+      ok: false,
+      reason: "not_set_up",
+    });
+    expect(await ask(deps([]), question({ question: "  " }))).toMatchObject({ reason: "empty" });
+  });
+
+  it("says so when the model gives no answer within the limits", async () => {
+    const result = await ask(
+      { ...deps([{ call: spendQuery(brand) }]), limits: { toolCalls: 1 } },
+      question(),
+    );
+    expect(result).toMatchObject({ ok: true, outcome: "stopped", text: STOPPED, byModel: false });
+  });
+
+  it("holds a person to the rate, and the workspace to its monthly tokens", async () => {
+    // Ana has asked nothing; fill her window.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.insert(aiUsage).values(
+        Array.from({ length: RATE_LIMIT }, () => ({
+          workspaceId: A,
+          id: randomUUID(),
+          userId: ana,
+          brandId: brand,
+          provider: "openai_compatible",
+          model: "local-model",
+          outcome: "answered" as const,
+          createdAt: new Date("2026-03-20T11:55:00Z"),
+        })),
+      ),
+    );
+    expect(await ask(deps([]), question({ userId: ana }))).toMatchObject({
+      ok: false,
+      reason: "rate_limited",
+    });
+    // A limit below what the month has used stops everyone.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      saveAiSettings(tx, vault, A, {
+        provider: "openai_compatible",
+        model: "local-model",
+        baseUrl: "http://localhost:11434/v1",
+        key: "none",
+        monthlyTokenLimit: 100,
+        updatedBy: ana,
+      }),
+    );
+    expect(await ask(deps([]), question())).toMatchObject({ ok: false, reason: "over_limit" });
+  });
+});
