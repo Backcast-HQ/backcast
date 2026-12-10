@@ -12,7 +12,8 @@ export const SIGN_UP_LOCK_KEY = 0x7469_7070_0001;
 
 /**
  * The lock between warehouse writes and data retention (ADR 0025): syncs and the demo load hold it
- * shared while they write, and the retention job holds it alone while it drops months.
+ * shared while they write, and the retention job takes it alone, without waiting (`tryRun`), while
+ * it drops months.
  */
 export const RETENTION_LOCK_KEY = 0x7469_7070_0002;
 
@@ -46,6 +47,11 @@ export interface AdvisoryLock {
   acquire(): Promise<HeldLock>;
   /** Runs `fn` while holding the lock, and releases it however `fn` ends. */
   run<T>(fn: () => Promise<T>): Promise<T>;
+  /**
+   * Runs `fn` only if the lock is free now, never waiting for it, so a caller that wants it alone
+   * doesn't make shared holders queue behind its wait. `ran` says whether it did.
+   */
+  tryRun<T>(fn: () => Promise<T>): Promise<{ ran: true; value: T } | { ran: false }>;
   close(): Promise<void>;
 }
 
@@ -63,9 +69,9 @@ export function advisoryLock(
   if (!Number.isSafeInteger(key)) throw new Error("an advisory lock key is a safe integer");
   const timeoutMs = options.timeoutMs ?? 10_000;
   const shared = options.shared ?? false;
-  const [lockFn, unlockFn] = shared
-    ? ["pg_advisory_lock_shared", "pg_advisory_unlock_shared"]
-    : ["pg_advisory_lock", "pg_advisory_unlock"];
+  const [lockFn, tryFn, unlockFn] = shared
+    ? ["pg_advisory_lock_shared", "pg_try_advisory_lock_shared", "pg_advisory_unlock_shared"]
+    : ["pg_advisory_lock", "pg_try_advisory_lock", "pg_advisory_unlock"];
   const pool = new pg.Pool({
     connectionString: url,
     max: options.connections ?? 1,
@@ -75,7 +81,9 @@ export function advisoryLock(
   pool.on("error", () => {});
   const id = String(key);
 
-  async function acquire(): Promise<HeldLock> {
+  async function acquire(): Promise<HeldLock>;
+  async function acquire(noWait: true): Promise<HeldLock | null>;
+  async function acquire(noWait = false): Promise<HeldLock | null> {
     const client = await pool.connect();
     let held = false;
     let released = false;
@@ -92,7 +100,17 @@ export function advisoryLock(
     try {
       // A wait past this fails with lock_not_available (55P03) instead of hanging.
       await client.query(`set lock_timeout = ${Math.floor(timeoutMs)}`);
-      await client.query(`select ${lockFn}($1::bigint)`, [id]);
+      if (noWait) {
+        const got = await client.query<{ got: boolean }>(`select ${tryFn}($1::bigint) as got`, [
+          id,
+        ]);
+        if (got.rows[0]?.got !== true) {
+          done(false);
+          return null;
+        }
+      } else {
+        await client.query(`select ${lockFn}($1::bigint)`, [id]);
+      }
       held = true;
     } catch (error) {
       done(true);
@@ -123,6 +141,15 @@ export function advisoryLock(
       const lock = await acquire();
       try {
         return await fn();
+      } finally {
+        await lock.release();
+      }
+    },
+    async tryRun(fn) {
+      const lock = await acquire(true);
+      if (!lock) return { ran: false };
+      try {
+        return { ran: true, value: await fn() };
       } finally {
         await lock.release();
       }

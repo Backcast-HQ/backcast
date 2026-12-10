@@ -105,6 +105,30 @@ describe.runIf(adminUrl)("advisoryLock", () => {
     expect(events.slice(2)).toEqual(["alone", "shared late"]);
   });
 
+  it("tryRun never waits: it skips while shared holders run, and never holds them up", async () => {
+    const shared = advisoryLock(adminUrl ?? "", KEY, { shared: true, connections: 2 });
+    opened.push(shared);
+    const alone = open();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let started = false;
+    const one = shared.run(async () => {
+      started = true;
+      await held;
+    });
+    await expect.poll(() => started).toBe(true);
+    let ran = false;
+    expect(await alone.tryRun(async () => void (ran = true))).toEqual({ ran: false });
+    expect(ran).toBe(false);
+    // Nothing queued: a second shared holder gets in at once.
+    const at = Date.now();
+    await shared.run(async () => {});
+    expect(Date.now() - at).toBeLessThan(2_000);
+    release();
+    await one;
+    expect(await alone.tryRun(async () => "dropped")).toEqual({ ran: true, value: "dropped" });
+  });
+
   it("refuses a key Postgres can't take exactly", () => {
     expect(() => advisoryLock(adminUrl ?? "", 2 ** 60)).toThrow(/safe integer/);
   });

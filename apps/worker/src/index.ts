@@ -220,14 +220,14 @@ if (connectors.size === 0) {
     readOnly: workspaceAccess
       ? async (workspace) => (await workspaceAccess(workspace)).mode === "read_only"
       : undefined,
-    // Held shared for the whole run, when retention is on, so the daily job waits for it.
-    sync: (job) =>
-      writing(async () => {
-        const { signal: jobSignal, from, to, ...req } = job;
+    // Held shared for the whole run, when retention is on, so the daily job waits for it. One
+    // deadline for the whole job, the wait for that lock included, inside its pg-boss expiry;
+    // pg-boss aborts the job's signal itself when the job expires or the worker stops.
+    sync: (job) => {
+      const signal = AbortSignal.any([job.signal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]);
+      return writing(async () => {
+        const { signal: _jobSignal, from, to, ...req } = job;
         const deps = { db, vault, connectors, log };
-        // One deadline for the whole job, inside its pg-boss expiry; pg-boss aborts the job's
-        // signal itself when the job expires or the worker stops.
-        const signal = AbortSignal.any([jobSignal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]);
         let history = false;
         if (from !== undefined && to !== undefined) {
           // A range a person asked for, in pieces; what time cut off is queued again.
@@ -285,7 +285,8 @@ if (connectors.size === 0) {
           log.error("effort discovery failed", { ...req, error });
           Sentry.captureException(error);
         }
-      }),
+      });
+    },
   });
   log.info("sync dispatcher started", { connectors: [...connectors.keys()] });
 }
