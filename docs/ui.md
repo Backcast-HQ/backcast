@@ -42,6 +42,13 @@ layout applies it before the first paint.
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a
 modal panel; from 1024 px the same menu is a sidebar.
 
+The sidebar is a column as tall as the page (the shell is at least the viewport's height), so its
+`bg-sidebar` background and border run to the bottom of any page, however long. The menu inside it
+sticks to the top of the viewport and scrolls on its own when it's taller than the screen. The
+phone panel is at least the dialog's height and grows with its menu, so a menu taller than the
+screen scrolls on the same background. `e2e/shell.spec.ts` checks both on the demo's Efforts page,
+many screens long: `docs/screenshots/shell-long-*` and `shell-menu-long-*`.
+
 A hosted deployment can add links to the end of a workspace's menu (the `workspaceLinks` host
 service, `lib/workspace-nav.ts`). They're plain links, never the current page, and only paths or
 http(s) URLs get through (`lib/host-links.ts`). A host's refusal on a form (`brandAllowance`) shows

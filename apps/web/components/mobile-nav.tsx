@@ -51,7 +51,9 @@ export function MobileNav({ children }: { children: ReactNode }) {
         }}
         className="m-0 ml-auto h-dvh max-h-dvh w-[min(320px,88vw)] max-w-none bg-transparent p-0 text-text backdrop:bg-black/40"
       >
-        <div className="flex h-full flex-col gap-5 border-l border-border bg-sidebar px-3.5 py-4">
+        {/* At least the dialog's height, and taller with its content (the dialog scrolls), so the
+            background never stops partway down a long menu. */}
+        <div className="flex min-h-full flex-col gap-5 border-l border-border bg-sidebar px-3.5 py-4">
           <div className="flex justify-end">
             <button
               type="button"
