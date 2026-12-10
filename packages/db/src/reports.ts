@@ -416,8 +416,8 @@ export async function listReportHistory(
 }
 
 /**
- * Copies a history entry into the draft. The draft it replaces is kept in history first, so
- * restoring never loses work. Null when there's no such report or entry.
+ * Copies a history entry into the draft, as a new entry naming the one it restored. The draft it
+ * replaces stays in history, so restoring never loses work. Null when there's no such report or entry.
  */
 export async function restoreReportVersion(
   tx: ScopedTx,
@@ -429,16 +429,10 @@ export async function restoreReportVersion(
     .where(and(eq(reportVersions.reportId, change.id), eq(reportVersions.id, change.entryId)));
   if (!entry) return null;
   const definition = check(entry.definition);
-  const before = await getReport(tx, change.brandId, change.id);
-  if (!before) return null;
+  // The draft being replaced is already the report's latest entry: every change that sets the
+  // draft (make, save, publish, discard, restore, and the migration) records it as it goes.
   const claimed = await claim(tx, change, { name: entry.name, definition });
   if (!claimed) return null;
-  await addEntry(tx, {
-    reportId: change.id,
-    name: before.name,
-    definition: before.definition,
-    userId: change.userId,
-  });
   await addEntry(tx, {
     reportId: change.id,
     name: entry.name,

@@ -195,6 +195,9 @@ describe.runIf(adminUrl)("report versions", () => {
     expect(restored).toMatchObject({ definition: first, publishedVersion: 1 });
     const [restoredEntry, kept] = await history(draft);
     expect(restoredEntry).toMatchObject({ version: null, restoredFrom: published.id });
+    // The replaced draft is its saver's own entry, kept once.
+    expect(kept).toMatchObject({ version: null, savedBy: "Ada", restoredFrom: null });
+    expect((await history(draft)).map((e) => e.version)).toEqual([null, null, 1, null]);
     const keptDefinition = await inA((tx) =>
       tx
         .select({ definition: reportVersions.definition })
@@ -253,6 +256,15 @@ describe.runIf(adminUrl)("report versions", () => {
         publishedVersion: 1,
         updatedAt: report.updatedAt,
       });
+    });
+
+    it("shows nothing with no workspace set", async () => {
+      const seen = await conn.tenant.withUser(userA, async (tx) => ({
+        published: await getPublishedReport(tx, brandA, report.id),
+        history: await listReportHistory(tx, brandA, report.id),
+        rows: await tx.select().from(reportVersions),
+      }));
+      expect(seen).toEqual({ published: null, history: [], rows: [] });
     });
 
     it("can't write a history row into another workspace", async () => {

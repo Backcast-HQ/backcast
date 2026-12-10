@@ -315,6 +315,12 @@ describe.runIf(adminUrl)("migrations", () => {
     );
     expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
 
+    // A report made after 0044 and never published goes on the way down: readers never saw it.
+    await c.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition)
+       values ($1, gen_random_uuid(), $2, 'Never published', '{"version": 1}'::jsonb)`,
+      [ws, brand],
+    );
     // A draft that was never published is dropped on the way down; readers keep version 1.
     await c.query(
       `update reports set name = 'Draft', definition = '{"version": 1, "draft": true}' where id = $1`,
@@ -326,6 +332,8 @@ describe.runIf(adminUrl)("migrations", () => {
       report,
     ]);
     expect(after).toEqual([{ name: "Monthly", definition: { version: 1 } }]);
+    const { rows: left } = await c.query("select name from reports where workspace_id = $1", [ws]);
+    expect(left).toEqual([{ name: "Monthly" }]);
     await c.query(migration.up);
     await c.query("delete from workspaces where id = $1", [ws]);
   });
