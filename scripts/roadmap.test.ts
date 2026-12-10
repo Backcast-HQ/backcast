@@ -83,6 +83,12 @@ describe("mdxText", () => {
     expect(mdxText("set `a {b} <c>` now")).toBe("set `a {b} <c>` now");
   });
 
+  it("shows bare web and email addresses as code, so they aren't linked", () => {
+    expect(mdxText("see www.x.com, https://y.org/a`b and a@b.co")).toBe(
+      "see `www.x.com,` `https://y.org/ab` and `a@b.co`",
+    );
+  });
+
   it("escapes a stray backtick and anything that would start a list", () => {
     expect(mdxText("a ` b")).toBe("a \\` b");
     expect(mdxText("- item")).toBe("\\- item");

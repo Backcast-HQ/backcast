@@ -1,16 +1,15 @@
 name: Roadmap
 
 # Rebuilds the docs' Roadmap page and the website's roadmap.json from GitHub issues labelled
-# `roadmap` (scripts/roadmap.mjs): nightly, when a release is published, and when a roadmap issue is
-# labelled, unlabelled, closed or reopened. Any change goes to one bot PR, "chore: update the
+# `roadmap` (scripts/roadmap.mjs): nightly, and when a roadmap issue is labelled, unlabelled, closed
+# or reopened. A new release shows up in the next nightly run: a release event runs on its tag, which
+# the `release` environment refuses. Any change goes to one bot PR, "chore: update the
 # roadmap", from the bot/roadmap branch. It never pushes to main and never tags.
 on:
   schedule:
     - cron: "23 5 * * *"
   issues:
     types: [labeled, unlabeled, closed, reopened]
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +40,7 @@ jobs:
     permissions:
       contents: read
       issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,8 +102,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --create "$BRANCH"
+          # CI asks every PR that changes a package for a changeset. An empty one says the docs
+          # change needs no release note; its name comes from the output, so each update adds its own.
           # shellcheck disable=SC2086
-          git add -- $FILES
+          name="roadmap-$(cat $FILES | sha256sum | cut -c1-12)"
+          printf -- '---\n---\n' > ".changeset/$name.md"
+          # shellcheck disable=SC2086
+          git add -- $FILES ".changeset/$name.md"
           git commit --quiet --message "chore: update the roadmap"
           # The branch is the bot's own and always rebuilt from main, so it's replaced each time.
           git push --quiet --force \

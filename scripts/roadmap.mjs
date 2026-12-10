@@ -88,19 +88,30 @@ function truncate(text, max) {
 
 /**
  * Text that MDX renders as written: code spans kept, and everything else escaped so it can't
- * become JSX, an expression, a link, emphasis or a list. Issue titles and bodies go through this.
+ * become JSX, an expression, a link (bare addresses included), emphasis or a list. Issue titles
+ * and bodies go through this.
  */
 export function mdxText(text) {
   return String(text)
     .replace(/\s+/g, " ")
     .trim()
     .split(/(`[^`]+`)/)
+    .map((part, i) => (i % 2 === 1 ? part : escapeProse(part, i === 0)))
+    .join("");
+}
+
+// GitHub-flavoured Markdown turns a bare web or email address into a link on its own, and no
+// escape stops it. Such a word is shown as code instead, which is never linked.
+const BARE_ADDRESS = /(\S*(?::\/\/|www\.|@)\S*)/i;
+
+function escapeProse(text, atStart) {
+  return text
+    .split(BARE_ADDRESS)
     .map((part, i) => {
-      if (i % 2 === 1) return part;
-      return part
-        .replace(/[\\`*_{}[\]()<>#|~!&]/g, "\\$&")
-        .replace(/^[-+=]/, "\\$&")
-        .replace(/^(\d+)\./, "$1\\.");
+      if (i % 2 === 1) return `\`${part.replace(/`/g, "")}\``;
+      let out = part.replace(/[\\`*_{}[\]()<>#|~!&]/g, "\\$&");
+      if (atStart && i === 0) out = out.replace(/^[-+=]/, "\\$&").replace(/^(\d+)\./, "$1\\.");
+      return out;
     })
     .join("");
 }

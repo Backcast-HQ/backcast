@@ -53,9 +53,8 @@ The [roadmap](https://docs.backcasthq.com/roadmap) is built from GitHub issues, 
 behind them. `scripts/roadmap.mjs` reads every open issue labelled `roadmap`, roadmap issues
 closed as done, and the last three releases, and writes the docs' Roadmap page and the
 [roadmap feed](https://docs.backcasthq.com/develop/roadmap-feed) the website reads. The Roadmap
-workflow runs it nightly, when a release is published, and when a roadmap issue is labelled,
-unlabelled, closed or reopened, and opens or updates one bot PR, `chore: update the roadmap`, with
-any change. Don't edit those two files by hand.
+workflow runs it nightly and when a roadmap issue is labelled, unlabelled, closed or reopened,
+and opens or updates one bot PR, `chore: update the roadmap`, with any change. Don't edit those two files by hand.
 
 - **Labels.** `roadmap` puts an issue on the roadmap. `stage: now`, `stage: next` or
   `stage: later` says when (an issue with none shows under Later). `area: connectors`, `reports`,
