@@ -62,12 +62,12 @@ and a resolver in the web app; the table, the token and the public page don't ch
 starting at the value saved with the link; locked controls stay as saved. A saved report's builder
 marks each control (date range, comparison, dimension filters and so on) interactive or locked in
 the report's definition (ADR 0019). The monthly report and the Overview have no builder definition
-yet, so their interactive controls are the date range and the comparison (another complete month on
-the report; the range and comparison on the Overview) until they become starter reports; the
-Overview's charted metric is locked. A reader's choice lives only in the page's URL. The server
-checks it against the view's control definitions, ignores every other parameter, and never lets it
-widen the scope: it stays inside the link's brand, with shared targets only, and never changes the
-link.
+yet. Until they become starter reports, the monthly report's one interactive control is its month
+(another complete month, one of those the team's page offers), and the Overview's are its date range
+and comparison; the Overview's charted metric is locked. A reader's choice lives only in the page's
+URL. The server checks it against the view's control definitions, ignores every other parameter, and
+never lets it widen the scope: it stays inside the link's brand, with shared targets only, and never
+changes the link.
 
 **Who reads what.** A shared view reads through the semantic layer as the reader `shared` (ADR
 0011), always. The scope comes from the link's row: its workspace, its brand and its view. From the
@@ -154,8 +154,8 @@ propose theirs when they're built.
 
 A maintainer accepted this ADR on December 9, 2026, and settled its open questions:
 
-- Any member of the workspace makes links. Owners and admins see and revoke every link; members see
-  and revoke their own.
+- Any member of the workspace makes links. Owners and admins see, copy and revoke every link;
+  members see, copy and revoke their own.
 - A reader gets exactly the controls the view's definition marks interactive, with their saved
   values as defaults; locked ones stay fixed. Choices are checked on the server against the
   definitions and never widen the scope: the link's brand, shared targets only, and no other query
