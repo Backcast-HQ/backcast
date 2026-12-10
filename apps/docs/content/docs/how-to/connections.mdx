@@ -159,7 +159,8 @@ To read files from your own network on a server you host yourself, see
   - **Loaded**: it has data but no login is linked at all, as with the demo workspace's
     connections. It doesn't sync, but the data already loaded stays. It's never treated as down.
   - **Failing**: a stream's last syncs failed. Backcast keeps retrying, waiting longer each time.
-  - **Waiting for quota**: the platform's daily allowance ran out; syncing resumes when it resets.
+  - **Waiting for quota**: the platform's allowance ran out, for the account or for every login
+    that can reach it (such as a Meta user's own call limit); syncing resumes when it resets.
   - **Paused**: loading is turned off.
 - **Each stream**: when it last synced cleanly, and the last day its data is complete through.
 - **The last error**, when a stream's last sync failed: when, which stream, and why, in a short
