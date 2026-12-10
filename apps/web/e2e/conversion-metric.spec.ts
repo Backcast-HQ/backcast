@@ -30,7 +30,7 @@ test("a Klaviyo connection's conversion metric is chosen from the account's metr
   await card.getByRole("link", { name: "Conversion metric: E2E Klaviyo account" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Conversion metric" })).toBeVisible();
   await expect(page.getByText("This account has no Placed Order metric")).toBeVisible();
-  const select = page.getByLabel("Conversion metric");
+  const select = page.getByRole("combobox", { name: "Conversion metric", exact: true });
   await expect(select.locator("option")).toHaveText([
     "Choose a metric",
     "Opened Email (Klaviyo)",
@@ -48,7 +48,7 @@ test("a Klaviyo connection's conversion metric is chosen from the account's metr
   await page.getByRole("button", { name: "Save conversion metric" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Connections/ })).toBeVisible();
   await card.getByRole("link", { name: "Conversion metric: E2E Klaviyo account" }).click();
-  await expect(page.getByLabel("Conversion metric")).toHaveValue("E2eOrd");
+  await expect(page.getByRole("combobox", { name: "Conversion metric", exact: true })).toHaveValue("E2eOrd");
 
   await page.goto(CONNECTIONS);
   await card.getByText("Remove…").click();
