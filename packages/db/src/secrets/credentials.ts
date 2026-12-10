@@ -98,6 +98,9 @@ const APP_SECRETS: Readonly<Record<string, { kind: PlatformAppKind; field: strin
  */
 const EXCHANGE_OFFLINE_TOKEN = "exchangeOfflineToken";
 
+/** How long after Shopify refused an exchange before the next read asks again. */
+const EXCHANGE_RETRY_AFTER_MS = 24 * 60 * 60_000;
+
 /** Client IDs that name no workspace app (a token pasted from the store's own custom app). */
 const NOT_AN_APP = new Set(["pasted"]);
 
@@ -124,6 +127,15 @@ async function withAppSecret(
   // works until Shopify refuses it, and a failed lend must not mark the login for a sign-in.
   if (refreshToken === undefined) {
     if (typeof record.accessToken !== "string" || record.accessToken.length === 0) {
+      return as(credentials);
+    }
+    // Shopify refused the exchange lately: the token is kept and still used, and asked about again
+    // a day later rather than on every read.
+    const refusedAt = (credentials as Record<string, unknown>).offlineExchangeRefusedAt;
+    if (
+      typeof refusedAt === "string" &&
+      Date.now() - Date.parse(refusedAt) < EXCHANGE_RETRY_AFTER_MS
+    ) {
       return as(credentials);
     }
     const secret = await platformAppSecret(tx, vault, app.kind, clientId);
