@@ -74,11 +74,34 @@ and worker start after it, on every start.
 | `BACKCAST_MICROSOFT_CLIENT_ID`, `BACKCAST_MICROSOFT_CLIENT_SECRET` | off                                   | Your Microsoft Entra app registration, so your team signs in to Backcast with Microsoft                                                                                                                                                                        |
 | `BACKCAST_MICROSOFT_TENANT_ID`                                     | `common`                              | Limit Microsoft sign-in to your own tenant's accounts by setting its ID. `common` allows any work, school or personal account                                                                                                                                  |
 | `BACKCAST_WORKSPACE_DOMAIN`                                        | off                                   | Serve each workspace on its own subdomain of this domain. The web server must be bound to `0.0.0.0` (the image's default): bound to a loopback address such as `127.0.0.1` it refuses to start. See [Workspace subdomains](../how-to/workspace-subdomains.mdx) |
+| `BACKCAST_CSV_ALLOW_PRIVATE`                                       | `off`                                 | Set to `on`, on the web app and the worker, to let CSV links reach addresses on your own network. See [Read CSV files from your own network](#read-csv-files-from-your-own-network)                                                                            |
 
 <Callout type="warn" title="Keep a copy of the master key">
   Backups don't contain `BACKCAST_MASTER_KEY`. A backup restored without it has no usable
   credentials, and every connection needs reconnecting. Store the key somewhere other than the
   server and its backups.
+</Callout>
+
+## Read CSV files from your own network
+
+A CSV connection reads a link a person in a workspace typed, from the web app and the worker,
+which sit next to your database. So by default Backcast connects only to public addresses: a link,
+or a redirect, whose host resolves to a private, loopback or link-local address is refused, as
+are names such as `localhost`, `files.lan` or a Compose service. The check is made on the address
+each connection actually goes to, so a name that changes address after it's checked can't get
+round it.
+
+If you keep CSV files on a server on your own network, such as `https://nas.lan/exports/spend.csv`,
+set `BACKCAST_CSV_ALLOW_PRIVATE=on` for both the `web` and `worker` services. Links must still use
+`https`.
+
+<Callout type="warn" title="Only when everyone who can add connections is trusted">
+  With `BACKCAST_CSV_ALLOW_PRIVATE=on`, anyone who can add a connection in any workspace can make
+  the server read addresses on its own network, such as the database, another service's admin page
+  or, on a cloud host, the metadata service at `169.254.169.254`, and see what comes back as a
+  file's columns. Turn it on only when you trust everyone who can add connections, and limit what
+  the web and worker containers can reach. Never turn it on for a hosted deployment with outside
+  workspaces.
 </Callout>
 
 ## Send email

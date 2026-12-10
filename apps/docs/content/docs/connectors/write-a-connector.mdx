@@ -38,7 +38,10 @@ export const connector = defineConnector<Config, Credentials>({
 
 ## Rules
 
-- All network calls go through `ctx.http`, so tests can replay recordings.
+- All network calls go through `ctx.http`, so tests can replay recordings. One exception, accepted
+  by a maintainer: the CSV connector fetches a customer's link through its own address-checked
+  fetch, because a framework's `fetch` wrapper can drop the check. Issue #71 tracks moving that
+  check into `ctx.http` so the exception can go.
 - Throw `ReauthRequiredError` for expired or revoked credentials, `RateLimitedError` (with
   Retry-After when given) for 429s, `TransientError` for timeouts and 5xx, `PermanentError` for
   bad config, and `QuotaExhaustedError` (with `resetsAt` when known) for a quota that won't refill

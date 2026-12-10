@@ -8,6 +8,7 @@ import {
   parseDate,
   previewCsv,
   refuseUrl,
+  replayHttp,
   tableColumns,
 } from "../src/index.ts";
 import { z } from "zod";
@@ -15,10 +16,23 @@ import { z } from "zod";
 describe("refuseUrl", () => {
   it.each([
     "https://files.example.com/a.csv",
-    "https://203.0.113.10/a.csv",
-    "https://[2001:db8::1]/a.csv",
+    "https://93.184.215.14/a.csv",
+    "https://[2606:4700:4700::1111]/a.csv",
   ])("allows %s", (url) => {
     expect(refuseUrl(url)).toBeNull();
+  });
+
+  it("allows private hosts only when a self-hoster turns them on, and https always", () => {
+    for (const url of [
+      "https://192.168.1.20/a.csv",
+      "https://nas.lan/a.csv",
+      "https://files/a.csv",
+      "https://[fd00::5]/a.csv",
+    ]) {
+      expect(refuseUrl(url, false)).not.toBeNull();
+      expect(refuseUrl(url, true)).toBeNull();
+    }
+    expect(refuseUrl("http://192.168.1.20/a.csv", true)).toBe("must use https");
   });
 
   it.each([
@@ -34,6 +48,14 @@ describe("refuseUrl", () => {
     ["https://[::1]/a.csv", "names an address that isn't public"],
     ["https://[fd00::5]/a.csv", "names an address that isn't public"],
     ["https://[::ffff:10.0.0.1]/a.csv", "names an address that isn't public"],
+    ["https://[::ffff:a9fe:a9fe]/a.csv", "names an address that isn't public"],
+    ["https://[64:ff9b::a9fe:a9fe]/a.csv", "names an address that isn't public"],
+    ["https://[2002:a00:1::]/a.csv", "names an address that isn't public"],
+    ["https://[::127.0.0.1]/a.csv", "names an address that isn't public"],
+    ["https://127.1/a.csv", "names an address that isn't public"],
+    ["https://0177.0.0.1/a.csv", "names an address that isn't public"],
+    ["https://100.64.0.1/a.csv", "names an address that isn't public"],
+    ["https://0.0.0.0/a.csv", "names an address that isn't public"],
     ["https://postgres:5432/", "names a host on the local network"],
     ["https://localhost/a.csv", "names a host on the local network"],
     ["https://metadata.google.internal/", "names a host on the local network"],
@@ -129,7 +151,7 @@ describe("review fixes", () => {
     const ctx = testContext({
       config: { url, dateColumn: "Date", dimensions: [], measures: ["Spend"] },
       credentials: {},
-      http: async () => new Response(""),
+      http: replayHttp(async () => new Response("")),
     });
     expect((await connector.describeAccount?.(ctx))?.name).toBe("100%.csv");
   });
@@ -153,10 +175,10 @@ describe("previewCsv", () => {
   const file = "https://files.example.com/reports/Daily%20spend.csv";
   const at = (body: string, status = 200) => {
     const seen: (string | null)[] = [];
-    const http = async (req: Request) => {
+    const http = replayHttp(async (req: Request) => {
       seen.push(req.headers.get("authorization"));
       return new Response(body, { status });
-    };
+    });
     return { http, seen, signal: new AbortController().signal };
   };
 
@@ -214,10 +236,10 @@ describe("a CSV login", () => {
 
   it("sends its header only to its own origin, never to a link elsewhere", async () => {
     const seen: string[] = [];
-    const http = async (req: Request) => {
+    const http = replayHttp(async (req: Request) => {
       seen.push(req.url);
       return new Response("Date,Spend\n");
-    };
+    });
     await expect(
       previewCsv({ http, signal, credentials: login }, "https://elsewhere.example.net/a.csv"),
     ).rejects.toThrow("the CSV URL isn't on https://files.example.com");
@@ -238,17 +260,18 @@ describe("a CSV login", () => {
   });
 
   it("blames a 401 on the login only when the answering request carried its header", async () => {
-    const away = async (req: Request) =>
+    const away = replayHttp(async (req: Request) =>
       req.url === file
         ? new Response(null, {
             status: 302,
             headers: { location: "https://cdn.example.net/a.csv" },
           })
-        : new Response("no", { status: 401 });
+        : new Response("no", { status: 401 }),
+    );
     await expect(
       previewCsv({ http: away, signal, credentials: login }, file),
     ).rejects.toBeInstanceOf(AccessDeniedError);
-    const http = async () => new Response("no", { status: 401 });
+    const http = replayHttp(async () => new Response("no", { status: 401 }));
     await expect(previewCsv({ http, signal, credentials: {} }, file)).rejects.toBeInstanceOf(
       AccessDeniedError,
     );
@@ -281,5 +304,15 @@ describe("guessFormat", () => {
       dateOrder: "mdy",
       decimalSeparator: ".",
     });
+  });
+});
+
+describe("a redirect to a broken address", () => {
+  it("is the file's lasting problem, not a retry", async () => {
+    const http = async () =>
+      new Response(null, { status: 302, headers: { location: "https://[bad" } });
+    await expect(
+      guardedGet(http, "https://files.example.com/a.csv", {}, new AbortController().signal),
+    ).rejects.toThrow(new PermanentError("the CSV URL redirects to an address that isn't a URL"));
   });
 });

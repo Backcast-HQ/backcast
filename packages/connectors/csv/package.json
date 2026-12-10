@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@backcast/connectors-sdk": "workspace:*",
+    "ipaddr.js": "^2.5.0",
+    "undici": "^7.30.5",
     "zod": "^4.6.7"
   }
 }

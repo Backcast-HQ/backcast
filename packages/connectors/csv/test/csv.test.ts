@@ -7,7 +7,7 @@ import {
   testContext,
 } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
-import { connector, detectDelimiter, parseCsv } from "../src/index.ts";
+import { connector, detectDelimiter, parseCsv, replayHttp } from "../src/index.ts";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -25,7 +25,7 @@ const context = (body = fixture("daily-spend.csv"), status = 200) =>
       authorization: "Bearer fixture-file-token",
       origin: "https://files.example.com",
     },
-    http: recordedHttp([{ url: URL_, status, body }]),
+    http: replayHttp(recordedHttp([{ url: URL_, status, body }])),
   });
 
 describeConnectorContract(connector, { today: "2026-12-07", context: () => context() });
