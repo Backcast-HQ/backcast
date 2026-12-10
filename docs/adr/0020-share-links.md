@@ -1,6 +1,6 @@
 # 0020. Share links
 
-- Status: Proposed
+- Status: Accepted
 - Extends: [0011](0011-engagements-and-efforts.md), [0012](0012-brand-not-client.md): a share
   link is a reader outside the team, so it only ever gets shared targets.
 - Date: 2026-12-09
@@ -24,8 +24,9 @@ The maintainer's earlier tool has share links. What it does well, and what this 
 
 Where it falls short, and what this design does instead:
 
-- It kept a sealed copy of every token so staff could copy a link again. Anyone holding the
-  database and the app's key could then open every live link. Here only a hash is stored.
+- It kept every token sealed with one app-wide key, so anyone holding the database and that key
+  could open every live link. Here the copy is sealed with each workspace's own data key, wrapped
+  by the master key, the same envelope as connector credentials.
 - Its token was looked up by the hash in an index, not compared in constant time.
 - Nothing limited how fast anyone could try links or load a shared page.
 - Any staff member could revoke any link, with no workspace check.
@@ -54,24 +55,31 @@ time it opens; a link whose controls no longer parse doesn't open. No kind has a
 control, so a link can't ask for them. A new kind is a new value in the table's check constraint
 and a resolver in the web app; the table, the token and the public page don't change.
 
+**What a reader may change.** The date range and the comparison, nothing else: another complete
+month on the monthly report, and the range and comparison on the Overview. The brand, the view, the
+charted metric and the targets shown stay as the team saved them. The reader's choice lives only in
+the page's URL, is checked against the same lists the team's pages offer, and never changes the
+link.
+
 **Who reads what.** A shared view reads through the semantic layer as the reader `shared` (ADR
-0011), always. The scope comes from the link's row: its workspace, its brand and its view. Nothing
-in the URL but the token reaches the query, so a reader can't widen it with a parameter. The type
-the loader takes has no way to say `internal`, and a database test proves that an internal target
-never comes back through a link.
+0011), always. The scope comes from the link's row: its workspace, its brand and its view. From the
+URL, only the token and a date range or comparison from a fixed list (above) reach the query, so a
+reader can't widen the scope with a parameter. The type the loader takes has no way to say
+`internal`, and a database test proves that an internal target never comes back through a link.
 
 **Tokens.** A link's token is `<link id>_<secret>`: a 16-character public id that finds the row,
-and 32 random bytes (base64url, 43 characters). Only a SHA-256 of the secret is stored, and it's
-compared with `timingSafeEqual`. This is how API keys already work (ADR 0009). The full link is
-shown once, when it's made, to copy; afterwards nobody can see it, the team included. A team that
-loses a link makes a new one and revokes the old.
+and 32 random bytes (base64url, 43 characters). A SHA-256 of the secret finds and checks the link,
+compared with `timingSafeEqual`, as API keys are (ADR 0009). So the team can copy a live link again
+later, the whole token is also kept sealed with the workspace's data key (`token_sealed`, ADR 0006's
+envelope). Opening a link never reads the sealed copy; only a member's list does, for a live link
+the member may see. Neither the token nor its sealed copy is ever logged.
 
 **The table.** `share_links` carries `workspace_id`, row level security with the usual
-`workspace_isolation` policy, and a `system_all` policy (ADR 0018). Columns: the link id, the
-brand, the view (`view_kind`, `view_id`, `controls`), an optional label, the secret's hash, who
-made it and when, an optional `expires_at`, `revoked_at`, `view_count` and `last_viewed_at`.
-Revoked links are kept, so the list shows who had access and until when. Deleting a brand deletes
-its links; archiving one stops them.
+`workspace_isolation` policy, and a `system_all` policy (ADR 0018). Columns: the link id, the brand,
+the view (`view_kind`, `view_id`, `controls`), an optional label, the secret's hash, the sealed
+token, who made it and when, an optional `expires_at`, `revoked_at`, `view_count` and
+`last_viewed_at`. Revoked links are kept, so the list shows who had access and until when. Deleting
+a brand deletes its links; archiving one stops them.
 
 **Opening a link.** The token is checked as `backcast_system`, the one named system method
 `shareLinkByToken`, because the workspace isn't known until the link is found. It answers the
@@ -108,8 +116,8 @@ view count). Making a link is a change, wrapped in `workspaceAction`, so it's re
 host's message. Revoking stays open, like leaving: a read-only workspace must still be able to cut
 off access.
 
-**Roles.** Owners and admins make and revoke links, as they make and revoke API keys: both hand the
-brand's numbers to someone outside the team. Members see the list.
+**Roles.** Any member makes links: sending a report is ordinary work. Owners and admins see,
+copy and revoke every link in the workspace; a member sees, copies and revokes their own.
 
 **Edition line.** The core has links for every view, the public page, print and the footer. The
 page's frame (header, footer, not-found page) is one component that takes the brand's name and the
@@ -124,17 +132,20 @@ propose theirs when they're built.
 
 - A team can send any brand's report or Overview to someone without a login, and cut it off at
   once.
-- A leaked database holds no working link. The cost is that a link can't be copied again after it's
-  made.
+- The team can copy a live link again whenever it's needed. A leaked database alone holds no working
+  link; it takes the database and the master key together.
 - Saved reports from the builder get links by adding a kind and a resolver, not a new table.
 - Every shared page is a database read with no sign-in. The rate limit and `no-store` keep that
   bounded; as with sign-in, several web processes each count their own requests.
 - The core makes no server-side PDF; printing depends on the reader's browser.
 
-## Open questions
+## Settled at acceptance
 
-- Should members, not just owners and admins, make links?
-- Should a reader be able to change a link's month or range, or only see what the team saved? This
-  ADR says only what the team saved.
-- Is "a link can't be copied again" the right trade? The alternative is to keep a copy sealed with
-  the workspace's data key (ADR 0006), as the earlier tool did.
+A maintainer accepted this ADR on December 9, 2026, and settled its open questions:
+
+- Any member of the workspace makes links. Owners and admins see and revoke every link; members see
+  and revoke their own.
+- A reader may change the date range and the comparison only; everything else stays as saved, and
+  only shared targets ever show.
+- The token is kept sealed with the workspace's data key, beside the hash used to find it, so the
+  team can copy a link again. Neither is ever logged.
