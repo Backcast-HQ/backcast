@@ -1,7 +1,6 @@
 "use server";
 
 import {
-  canKeepKey,
   getAiSettings,
   openAiKey,
   removeAiSettings,
@@ -17,7 +16,12 @@ import {
   normalBaseUrl,
   type AiField,
 } from "../../../../../../lib/ai-forms.ts";
-import { KEY_AGAIN, runConnectionTest, type TestState } from "../../../../../../lib/ai-settings.ts";
+import {
+  KEY_AGAIN,
+  keyModeFor,
+  runConnectionTest,
+  type TestState,
+} from "../../../../../../lib/ai-settings.ts";
 import { getVault } from "../../../../../../lib/db.ts";
 import { asError, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
@@ -59,16 +63,10 @@ export const saveAi = workspaceAction(
       if (!canManageAi(role)) return "forbidden" as const;
       const next = { provider, baseUrl: normalBaseUrl(baseUrl) };
       const saved = await getAiSettings(tx, ctx.workspace.id);
-      // A blank key keeps the saved one when it may; an OpenAI-compatible endpoint may have none.
-      const keyMode = key
-        ? { set: key }
-        : canKeepKey(saved, next) || (saved?.hasKey && provider !== "openai_compatible")
-          ? ("keep" as const)
-          : ("none" as const);
       return saveAiSettings(tx, getVault(), ctx.workspace.id, {
         ...next,
         model,
-        key: keyMode,
+        key: keyModeFor(saved, next, key),
         monthlyTokenLimit: monthlyTokenLimit ?? null,
         updatedBy: ctx.user.id,
       });

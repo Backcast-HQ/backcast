@@ -13,7 +13,7 @@ import {
   type LanguageModel,
 } from "@backcast/ai";
 import { Secret } from "@backcast/core";
-import { canKeepKey, type AiSettings } from "@backcast/db";
+import { canKeepKey, type AiSettings, type AiSettingsInput } from "@backcast/db";
 import { normalBaseUrl, type AiField, type AiSettingsForm } from "./ai-forms.ts";
 
 export interface TestState {
@@ -35,6 +35,22 @@ export interface ConnectionTestDeps {
   /** For tests: the model to call, in place of the provider's. */
   model?: (key: Secret | null) => LanguageModel;
   timeoutMs?: number;
+}
+
+/**
+ * What a save does with the key: a typed key replaces it; a blank one keeps the saved key when it
+ * may, and asks for it again when a saved key can't follow a changed provider or base URL; an
+ * OpenAI-compatible endpoint, or a first save, goes on with none (saving refuses a named provider
+ * without one, asking for the key).
+ */
+export function keyModeFor(
+  saved: AiSettings | null,
+  next: { provider: AiSettingsForm["provider"]; baseUrl: string | null },
+  key: string | undefined,
+): AiSettingsInput["key"] {
+  if (key) return { set: key };
+  if (canKeepKey(saved, next)) return "keep";
+  return saved?.hasKey && next.provider !== "openai_compatible" ? "keep" : "none";
 }
 
 export const KEY_AGAIN =

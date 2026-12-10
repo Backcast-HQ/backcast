@@ -7,7 +7,7 @@ import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { aiEnabled, AiSettingsForm, canManageAi, normalBaseUrl } from "../lib/ai-forms.ts";
-import { KEY_AGAIN, runConnectionTest } from "../lib/ai-settings.ts";
+import { KEY_AGAIN, keyModeFor, runConnectionTest } from "../lib/ai-settings.ts";
 import { workspaceNav } from "../lib/workspace-nav.ts";
 
 vi.mock("server-only", () => ({}));
@@ -154,6 +154,23 @@ describe("runConnectionTest", () => {
       error: "Enter the API key.",
       field: "key",
     });
+  });
+
+  it("keeps, replaces or asks for the key on save as the settings allow", () => {
+    const same = { provider: "anthropic" as const, baseUrl: null };
+    expect(keyModeFor(saved(), same, "sk-new")).toEqual({ set: "sk-new" });
+    expect(keyModeFor(saved(), same, undefined)).toBe("keep");
+    // A first save with a named provider and no key: none, which saving refuses with "Enter".
+    expect(keyModeFor(null, same, undefined)).toBe("none");
+    // A saved key can't follow another provider: "keep", which saving refuses with KEY_AGAIN.
+    expect(keyModeFor(saved(), { provider: "openai", baseUrl: null }, undefined)).toBe("keep");
+    // A keyless endpoint saved before, now a named provider: none, so it asks for the key.
+    expect(keyModeFor(saved({ hasKey: false }), { provider: "openai", baseUrl: null }, "")).toBe(
+      "none",
+    );
+    // An OpenAI-compatible endpoint may go on without one.
+    const local = { provider: "openai_compatible" as const, baseUrl: "http://localhost:1234/v1" };
+    expect(keyModeFor(saved(), local, undefined)).toBe("none");
   });
 
   it("asks for the key again when the saved settings changed after the check", async () => {

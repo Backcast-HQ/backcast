@@ -268,10 +268,17 @@ function SettingsForm({
 export function RemoveAiButton({ slug }: { slug: string }) {
   const descId = useId();
   const toast = useToast();
+  // A refusal stays in the dialog, as an alert: the toast is for what was done.
+  const [error, setError] = useState<string | null>(null);
   const remove = (close: () => void) => async (form: FormData) => {
-    const { error } = await removeAi(form);
+    const outcome = await removeAi(form);
+    if (outcome.error) {
+      setError(outcome.error);
+      return;
+    }
+    setError(null);
     close();
-    toast(error ?? "Removed the AI settings.");
+    toast("Removed the AI settings.");
     setTimeout(() => document.getElementById("ai-heading")?.focus(), 50);
   };
   return (
@@ -290,6 +297,7 @@ export function RemoveAiButton({ slug }: { slug: string }) {
             The assistant stops answering in this workspace, and the saved key is deleted.
             People&apos;s saved conversations stay.
           </p>
+          {error ? <Alert tone="danger">{error}</Alert> : null}
           <ModalButtons onCancel={close}>
             <Button type="submit" variant="danger" aria-describedby={descId}>
               Remove settings

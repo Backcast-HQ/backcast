@@ -33,14 +33,20 @@ const METADATA_V6 = ["fd00:ec2::254", "fd20:ce::254"].map((a) =>
 
 /** Whether an IPv4 address, as four bytes, is a metadata service's. */
 function metadataV4(a: number, b: number, c: number, d: number): boolean {
-  // 169.254.0.0/16 holds AWS's, Google's and Azure's; 100.100.100.200 is Alibaba Cloud's.
-  return (a === 169 && b === 254) || (a === 100 && b === 100 && c === 100 && d === 200);
+  const is = (w: number, x: number, y: number, z: number) =>
+    a === w && b === x && c === y && d === z;
+  // 169.254.0.0/16 holds AWS's, Google's and Azure's; then Alibaba Cloud's, Oracle Cloud's older
+  // one, and Azure's WireServer, which is in public address space.
+  return (
+    (a === 169 && b === 254) || is(100, 100, 100, 200) || is(192, 0, 0, 192) || is(168, 63, 129, 16)
+  );
 }
 
 /**
  * Whether an address is a cloud metadata service's: IPv4 link-local (169.254.0.0/16), Alibaba
  * Cloud's 100.100.100.200, AWS's and Google Cloud's IPv6 ones (fd00:ec2::254, fd20:ce::254), and
- * IPv6 forms that carry one of those IPv4 addresses (mapped, compatible, NAT64, 6to4).
+ * IPv6 forms that carry one of those IPv4 addresses (mapped, compatible, NAT64, 6to4). Oracle
+ * Cloud's 192.0.0.192 and Azure's WireServer 168.63.129.16 too.
  */
 export function isMetadataAddress(address: string): boolean {
   let parsed: ipaddr.IPv4 | ipaddr.IPv6;
@@ -60,8 +66,20 @@ export function isMetadataAddress(address: string): boolean {
   const v4 = (at: number) => metadataV4(b[at] ?? 0, b[at + 1] ?? 0, b[at + 2] ?? 0, b[at + 3] ?? 0);
   // ::a.b.c.d, ::ffff:a.b.c.d, ::ffff:0:a.b.c.d
   if (zero(0, 8) && v4(12)) return true;
-  // 64:ff9b::a.b.c.d and 64:ff9b:1::/48 (NAT64)
+  // 64:ff9b::a.b.c.d (NAT64), and any /96 inside 64:ff9b:1::/48 (local-use NAT64)
   if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && v4(12)) return true;
+  // 64:ff9b:1::/48 itself, with the address in bytes 6-7 and 9-10 (RFC 6052)
+  if (
+    b[0] === 0 &&
+    b[1] === 0x64 &&
+    b[2] === 0xff &&
+    b[3] === 0x9b &&
+    b[4] === 0 &&
+    b[5] === 1 &&
+    metadataV4(b[6] ?? 0, b[7] ?? 0, b[9] ?? 0, b[10] ?? 0)
+  ) {
+    return true;
+  }
   // 2002:a.b.c.d::/48 (6to4)
   if (b[0] === 0x20 && b[1] === 0x02 && v4(2)) return true;
   return false;

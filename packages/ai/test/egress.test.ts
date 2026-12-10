@@ -35,6 +35,9 @@ describe("isMetadataAddress", () => {
     "100.100.100.200",
     "::ffff:100.100.100.200",
     "64:ff9b::6464:64c8",
+    "192.0.0.192",
+    "168.63.129.16",
+    "64:ff9b:1:a9fe:a9:fe00::",
   ])("refuses %s", (address) => {
     expect(isMetadataAddress(address)).toBe(true);
   });
@@ -178,9 +181,9 @@ describe("aiFetch", () => {
     expect((await byName("127.0.0.1", true)).status).toBe(200);
     expect(seen).toHaveLength(1);
     // The same name resolving to cloud metadata, or to a private address with private URLs off.
-    await expect(byName("169.254.169.254", true)).rejects.toThrow();
-    await expect(byName("100.100.100.200", true)).rejects.toThrow();
-    await expect(byName("127.0.0.1", false)).rejects.toThrow();
+    await expect(byName("169.254.169.254", true)).rejects.toBeInstanceOf(RefusedUrlError);
+    await expect(byName("100.100.100.200", true)).rejects.toBeInstanceOf(RefusedUrlError);
+    await expect(byName("127.0.0.1", false)).rejects.toBeInstanceOf(RefusedUrlError);
     expect(seen).toHaveLength(1);
   });
 });
