@@ -1,7 +1,8 @@
 # 0022. Warehouse facts for organic, local, merchant, CRM and SEO sources
 
 - Status: Proposed
-- Amends: [0002](0002-warehouse.md) (new `wh` tables, two new metric aggregations),
+- Amends: [0002](0002-warehouse.md) (new `wh` tables, two new metric aggregations, `last`
+  per subject),
   [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics),
   [0011](0011-engagements-and-efforts.md) (HubSpot marketing emails become efforts)
 - Date: 2026-12-09
@@ -28,8 +29,8 @@ What Signal learned, and this ADR keeps:
   10" summed over a month is keyword-days, not keywords.
 - **Access is the slow part.** A Google Cloud project gets zero Business Profile quota until Google
   approves an access request. The Merchant API needs the project registered with a merchant account
-  before any call works. Semrush bills per line, and daily Position Tracking drained a 2M-unit
-  package in six days, so Signal reads it weekly.
+  before any call works. Semrush bills per line, and daily Position Tracking used up a unit package
+  within days, so Signal reads it weekly.
 - **Names keep channels apart.** A free-listing click is neither a paid click nor an organic search
   click; Signal prefixes its measures so they can't be summed into `clicks`.
 
@@ -45,6 +46,12 @@ instead of a parallel one. Every table follows ADR 0002: `workspace_id` and `con
 and grants on the parent only, month partitions on the date column, `numeric(20, 6)` money with
 `currency`, `run_id`, and a `source_tz` (or, for record grain, `report_tz`). A platform figure a
 provider doesn't report is `null`, never 0: no data, not zero.
+
+Restatement windows below ADR 0002's 60-day default are declared per stream with their evidence,
+as GA4 (7 days) and Search Console (5) already are; the evidence here is Signal's measured
+windows. Where there is none, the default stands. ADR 0002's zero-row safety check holds a run
+only when the window held rows before, so a quiet stream (a portal that sent no email in the
+window) isn't held for review on every run.
 
 Every source below is **core** (AGPL, own credentials). Nothing here is PRO. The PRO features
 that read these facts, as the build plan has it, are alerts on ceiling metrics (a ranking drop, a
@@ -69,8 +76,9 @@ of totals, but every review is dated, so history can be rebuilt from the list.
 - `wh.local_location_daily` (day, totals): key (`connection_id`, `date`, `location_id`).
   `call_clicks`, `website_clicks`, `direction_requests`, `bookings`, `conversations`,
   `impressions_search_desktop`, `impressions_search_mobile`, `impressions_maps_desktop`,
-  `impressions_maps_mobile`, all `bigint`. A location-day with every value 0 has no row (Signal:
-  otherwise a row per location per day forever). Restatement 7 days (Signal's window). `source_tz`
+  `impressions_maps_mobile`, all `bigint`. A location-day the API reports is stored even when every value is 0: the
+  platform said zero, which is data, and a quiet week must read as 0, not as no data. The rows
+  are small. Restatement 7 days (Signal's window). `source_tz`
   is provisionally `utc`, because Google doesn't document the Performance API's day; the
   connector PR verifies it against the Profile's own insights before shipping and fixes it if
   that's wrong.
@@ -132,35 +140,37 @@ Instagram, TikTok and LinkedIn Pages extend them later by adding nullable column
   `watch_minutes numeric`, `likes`, `comments`, `shares`, `followers_gained`, `followers_lost`.
   Gained and lost are both stored: netting them at load throws away the difference between churn
   and growth. `source_tz` `America/Los_Angeles` (YouTube Analytics reports Pacific days; verify in
-  the connector PR). Reporting lag 2 days, restatement 7, backfill 12 months.
+  the connector PR). Reporting lag 2 days, restatement 60 (the default; one request per window), backfill 12
+  months.
 - `wh.social_post_daily` (day, capped re-cut of `social_account_daily`): key adds `post_id` and
   `folded`. The top 200 videos a day by views, and one `(other)` row, flagged `folded`, holding the
   channel total less the listed videos, computed by the connector from the same day's channel row.
-  Never used for totals.
+  Never used for totals. Restatement 7 days, since it costs a request per day.
 - `wh.social_account_snapshot` (snapshot): `date`, `account_id`, `followers`, `posts`. Dated the
-  day read, not backfilled. YouTube rounds public subscriber counts, but the owner's own grant
-  reads the exact figure.
+  day read, not backfilled. The Data API rounds subscriber counts to three significant figures,
+  so `followers` is labelled approximate; the connector PR checks whether the owner's grant reads
+  an exact figure and drops the label if it does.
 
 **Catalog.**
 
-| Metric                  | Kind                                                               | Direction |
-| ----------------------- | ------------------------------------------------------------------ | --------- |
-| `video_views`           | sum                                                                | up        |
-| `watch_minutes`         | sum                                                                | up        |
-| `average_view_duration` | ratio `watch_minutes / video_views`, ×60 to seconds                | up        |
-| `likes`                 | sum                                                                | up        |
-| `comments`              | sum                                                                | up        |
-| `shares`                | sum                                                                | up        |
-| `engagements`           | existing input, bound to `likes + comments + shares` after summing | up        |
-| `followers_gained`      | existing input, bound to `followers_gained`                        | up        |
-| `followers_lost`        | sum                                                                | down      |
-| `net_followers`         | **difference** `followers_gained − followers_lost`                 | up        |
-| `followers`             | last (snapshot)                                                    | up        |
+| Metric                  | Kind                                                | Direction |
+| ----------------------- | --------------------------------------------------- | --------- |
+| `video_views`           | sum                                                 | up        |
+| `watch_minutes`         | sum                                                 | up        |
+| `average_view_duration` | ratio `watch_minutes / video_views`, ×60 to seconds | up        |
+| `likes`                 | sum                                                 | up        |
+| `comments`              | sum                                                 | up        |
+| `shares`                | sum                                                 | up        |
+| `followers_gained`      | existing input, bound to `followers_gained`         | up        |
+| `followers_lost`        | sum                                                 | down      |
+| `net_followers`         | **difference** `followers_gained − followers_lost`  | up        |
+| `followers`             | last (snapshot)                                     | up        |
 
-The existing `engagement_rate` (`engagements / reach`) stays unbound for YouTube, which reports
-no reach. `video_views` is not `page_views` or `views` of any other kind. A per-video engagement rate
-(`engagements / video_views`) is left to a later ADR with the other social platforms, so
-engagement rate means one thing across them.
+The existing `engagements` and `engagement_rate` (`engagements / reach`) stay unbound for YouTube.
+Binding YouTube's likes, comments and shares into `engagements` now would inflate the rate once
+Meta organic binds `reach`, dividing two providers' engagements by one provider's reach. Both wait
+for the organic social ADR, so engagement means one thing across platforms. `video_views` is not
+`page_views` or `views` of any other kind.
 
 **Efforts.** Videos aren't discovered as efforts. An active channel posts several a week, and
 Shorts make it dozens, which would bury the unassigned list ADR 0011 already worries about. A
@@ -238,7 +248,9 @@ changes reach all history, not only a trailing window.
   no name, email, phone or company), `created_at`, `report_date` (created in the brand's reporting
   zone), `report_tz`, `lifecycle_stage`, `original_source`, `became_customer_at` (nullable). Partitioned
   on `report_date`. Synced incrementally by `lastmodifieddate`; the load replaces each returned
-  contact's row. Deletions and merges come from the CRM's archived list on each sync.
+  contact's row. Deletions and merges come from the CRM's archived list on each sync. That list
+  keeps about 90 days and omits permanent (GDPR) deletes, so a weekly job also lists every live
+  contact id and deletes rows for ids no longer there.
 - `wh.crm_deals` (record): `deal_id`, `created_at`, `created_report_date`, `closed_at`,
   `closed_report_date` (both nullable), `report_tz`, `pipeline_id`, `stage_id`, `is_closed`,
   `is_won`, `amount numeric(20, 6)`, `currency` (the portal's company currency, read from the
@@ -247,11 +259,12 @@ changes reach all history, not only a trailing window.
   shows its new name on all history.
 - **Marketing email reuses `wh.email_campaigns` and `wh.email_campaign_daily`** with
   `send_channel` `email`: one row per email, dated the portal-local day it was published,
-  carrying its lifetime counters (`recipients` is HubSpot's `sent`). Restated for 30 days, after
-  which the counters freeze, as Klaviyo's do at 60. HubSpot attributes no orders to an email, so
+  carrying its lifetime counters (`recipients` is HubSpot's `sent`). Restated for 60 days, as
+  Klaviyo is, after which the counters freeze. HubSpot attributes no orders to an email, so
   this ADR makes `conversion_metric_id`, `conversions` and `conversion_value` nullable on
   `email_campaign_daily` (null: the provider doesn't attribute) instead of writing a false 0.
-  Klaviyo rows keep them filled; a check enforces that by provider.
+  The loader enforces that Klaviyo rows keep them filled; the table has no provider column for a
+  database check to read. `currency` holds the portal's company currency.
 
 **Catalog.**
 
@@ -265,9 +278,10 @@ changes reach all history, not only a trailing window.
 | `deals_closed`      | sum, on `closed_report_date`, `is_closed`        | neutral   |
 | `won_revenue`       | sum of `amount`, won, on `closed_report_date`    | up        |
 | `deal_win_rate`     | ratio `deals_won / deals_closed`                 | up        |
-| `average_deal_size` | ratio `won_revenue / deals_won`, currency        | up        |
+| `average_deal_size` | ratio `won_revenue / won_deals_with_amount`      | up        |
 
-The email metrics (`delivered`, `opens`, `email_clicks`, `unsubscribes` and their rates) bind to
+`won_deals_with_amount` is an input counting won deals that have an amount, so deals with no
+amount don't pull the average down. The email metrics (`delivered`, `opens`, `email_clicks`, `unsubscribes` and their rates) bind to
 HubSpot through the existing email tables. `won_revenue` is not `revenue`: Shopify stays the
 ground truth for store revenue, and a deal is not an order. Leads stay the brand's chosen key
 events (ADR 0013); whether a HubSpot lifecycle stage can be chosen as one is an open question.
@@ -331,7 +345,11 @@ connections only; competitor rows are reachable through a `domain` dimension for
 The keyword counts are levels: summed across days they'd be keyword-days, so the headline is the
 last day. Average rank and visibility are means over keyword-days, ratios of sums, which is what
 "average position this month" means. The monthly metrics follow ADR 0002: a result row that covers
-exactly one stored month gets the value; any other gets null and a warning. Semrush Rank isn't
+exactly one stored month gets the value; any other gets null and a warning.
+
+The ratios' inputs are catalog inputs, each a sum over `rank_keyword_daily`:
+`rank_position_sum` (sum of `position` where it isn't null), `ranked_keyword_days` (rows with a
+position), `visibility_sum` (sum of `visibility`) and `tracked_keyword_days` (all rows). Semrush Rank isn't
 stored: it's a global ordinal and no aggregate of it means anything.
 
 **Efforts.** None. Keywords and tags aren't campaigns. A technical SEO effort is made by hand and
@@ -347,15 +365,19 @@ before the connection is saved.
 
 All in `packages/semantic`, the shared contract this ADR asks to change:
 
-- The metrics in the tables above, and bindings for the existing `engagements`,
+- The metrics in the tables above, and bindings for the existing
   `followers_gained`, `keywords_top_3` and `keywords_top_10`.
 - Two aggregations beside `sum`, `last` and `ratio`:
   - `difference`: `a − b`, each summed first (`net_followers`). A ratio can't express it, and
     storing a net figure loses the churn.
   - `cumulative`: a sum over all rows up to the period's last day, not only the period's
     (`reviews_total`, and the rating inputs). A rate may divide two cumulatives.
-- Bindings filter rows (marketing method, `is_won`, connection role), as `Binding.rows` already
-  allows for custom data (ADR 0015).
+- `last` takes the latest day per subject (connection, and tracking campaign or account), then
+  sums across subjects. Today it takes the single latest day of the merged series, so two
+  Semrush campaigns, or two YouTube channels, last read on different days would count only one.
+- Bindings narrow rows with `Binding.filter` (marketing method, `is_won`), so a day with only
+  excluded rows reads 0, not no data, and pick the `own` Semrush connections with
+  `connectionIds`.
 
 ### Build order
 
@@ -371,13 +393,13 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
 4. **Google Business Profile.** Its access approval takes the longest, so the request is filed
    when this ADR is accepted and the build waits for approval. It brings the `cumulative`
    aggregation.
-5. **Semrush.** It costs the user money per sync, and its headline metrics need the `last` and
-   month-grain paths tested first on the sources above. Search Console already covers organic
+5. **Semrush.** It costs the user money per sync. It brings the month-grain read path and the
+   per-subject `last`, which is safer to build once `last` already serves YouTube followers. Search Console already covers organic
    search for brands without a Semrush plan.
 
 ## Consequences
 
-- Seventeen new `wh` tables, each with its migration, up and down tests and tenant isolation tests.
+- Eighteen new `wh` tables, each with its migration, up and down tests and tenant isolation tests.
   Provider-neutral names mean Ahrefs, DataForSEO, Meta organic, TikTok and Salesforce extend tables
   rather than add them, but each extension still needs its own ADR for new columns.
 - Two new aggregations touch the query compiler, targets and pacing. Cumulative and last metrics
