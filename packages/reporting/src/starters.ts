@@ -58,6 +58,65 @@ function byChannel(ctx: StarterContext, module: Module): Module[] {
   return ctx.dimensions.includes("channel") ? [module] : [];
 }
 
+/** The brand type's headline metrics, as the Overview and the monthly report show them. */
+export function headlineMetrics(t: BrandType): string[] {
+  if (t === "online_store") {
+    return ["revenue", "orders", "aov", "sessions", "spend", "roas", "cost_per_order", "ctr"];
+  }
+  if (t === "lead_generation") {
+    return [
+      "leads",
+      "cost_per_lead",
+      "sessions",
+      "spend",
+      "clicks",
+      "ctr",
+      "organic_sessions",
+      "search_clicks",
+    ];
+  }
+  return ["revenue", "orders", "roas", "leads", "cost_per_lead", "sessions", "spend", "ctr"];
+}
+
+/**
+ * The monthly report (ADR 0019): the brand type's headline numbers against the comparison and
+ * against the same month a year before, how each target did, and the first headline metric by day.
+ */
+const monthly: Starter = {
+  key: "monthly",
+  name: "Monthly report",
+  description:
+    "Headline numbers against the month before and a year before, targets, and the first by day.",
+  suits: ALL,
+  providers: [],
+  tab: (ctx) => {
+    const headline = headlineMetrics(ctx.brandType);
+    return {
+      id: "monthly",
+      name: "Monthly report",
+      modules: [
+        { id: "monthly-headline", type: "kpis", metrics: headline, targets: true },
+        {
+          id: "monthly-year",
+          type: "kpis",
+          title: "Against a year before",
+          metrics: headline,
+          ignore_controls: ["compare"],
+          compare: "previous_year",
+        },
+        { id: "monthly-targets", type: "targets" },
+        {
+          id: "monthly-daily",
+          type: "chart",
+          chart: "line",
+          metrics: [headline[0] ?? "sessions"],
+          granularity: "day",
+        },
+      ],
+    };
+  },
+};
+
 const summary: Starter = {
   key: "summary",
   name: "Summary",
@@ -339,6 +398,7 @@ const leadsStarter: Starter = {
 
 /** Every starter in code, in the order the picker lists them. */
 export const STARTERS: readonly Starter[] = [
+  monthly,
   summary,
   siteTraffic,
   paidMedia,

@@ -14,7 +14,11 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
-import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
+import {
+  monthlyDefinition,
+  startDefinition,
+  START_BLANK,
+} from "../../../../../../../lib/report-start.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -144,6 +148,47 @@ export const saveReportAction = workspaceAction(
 );
 
 /** Deletes one of the brand's reports and goes back to the list. Any member may. */
+/**
+ * "Save as a report" on the monthly report: a saved report from the Monthly report starter, set to
+ * the month on screen, opened in the builder for the team to change.
+ */
+export const saveMonthlyReportAction = workspaceAction(
+  asError,
+  async function saveMonthlyReportAction(form: FormData): Promise<{ error: string }> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z
+      .object({ ...ref, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), name: Name })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      if (issue?.path[0] !== "name") notFound();
+      return { error: issue.message };
+    }
+    const { slug, brandId, month, name } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const made = await inWorkspace(ctx, async (tx) => {
+      const brand = await getBrand(tx, brandId);
+      if (!brand) return null;
+      const fields = await listBrandFields(tx, brandId);
+      const definition = monthlyDefinition(
+        { brandType: brand.businessType, dimensions: fields.map((f) => f.key) },
+        month,
+      );
+      if (!definition) return null;
+      return createReport(tx, {
+        brandId,
+        name,
+        definition,
+        templateKey: "monthly",
+        userId: ctx.user.id,
+      });
+    });
+    if (!made) notFound();
+    revalidatePath(reportsPath(slug, brandId));
+    redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
+  },
+);
+
 export const deleteReportAction = workspaceAction(
   asError,
   async function deleteReportAction(form: FormData): Promise<{ error: string }> {
