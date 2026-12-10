@@ -27,7 +27,10 @@ import {
 } from "@backcast/ui";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { saveReportAction } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
+import {
+  publishReportAction,
+  saveReportAction,
+} from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import {
   addFilterControl,
   addStarterTab,
@@ -70,6 +73,7 @@ export function ReportBuilder({
   initialName,
   initial,
   loadedAt: firstLoadedAt,
+  publishedVersion: firstPublished,
   viewHref,
   metrics,
   dimensions,
@@ -82,6 +86,8 @@ export function ReportBuilder({
   initialName: string;
   initial: ReportDefinition;
   loadedAt: string;
+  /** The version readers see; null until the first publish. */
+  publishedVersion: number | null;
   viewHref: string;
   metrics: readonly MetricOption[];
   dimensions: readonly Choice[];
@@ -93,6 +99,7 @@ export function ReportBuilder({
   const [definition, setDefinition] = useState(initial);
   const [tabId, setTabId] = useState(initial.tabs[0]?.id ?? "");
   const [loadedAt, setLoadedAt] = useState(firstLoadedAt);
+  const [published, setPublished] = useState(firstPublished);
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<{
     tone: "saved" | "error";
@@ -139,6 +146,39 @@ export function ReportBuilder({
   const tab = definition.tabs.find((t) => t.id === tabId) ?? definition.tabs[0];
   const metricLabel = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
   const dimensionLabel = (key: string) => dimensions.find((d) => d.key === key)?.label ?? key;
+
+  // Publishes what's saved: with unsaved edits the button waits for a save, so readers get exactly
+  // the draft the person saw.
+  const publish = () => {
+    const form = new FormData();
+    form.set("slug", slug);
+    form.set("brandId", brandId);
+    form.set("reportId", reportId);
+    form.set("loadedAt", loadedAt);
+    startSaving(async () => {
+      let answer: Awaited<ReturnType<typeof publishReportAction>>;
+      try {
+        answer = await publishReportAction(form);
+      } catch {
+        setStatus({ tone: "error", text: "The report couldn't be published. Try again." });
+        return;
+      }
+      if ("published" in answer && answer.published) {
+        setLoadedAt(answer.updatedAt);
+        setPublished(answer.version);
+        setStatus({
+          tone: "saved",
+          text: `Published as version ${answer.version}. Readers see it now.`,
+        });
+      } else if ("error" in answer) {
+        setStatus({
+          tone: "error",
+          text: answer.error,
+          ...(answer.problems ? { problems: answer.problems } : {}),
+        });
+      }
+    });
+  };
 
   const save = () => {
     const checked = checkDefinition(definition);
@@ -207,11 +247,24 @@ export function ReportBuilder({
           <Button onClick={save} disabled={saving}>
             {saving ? "Saving…" : "Save"}
           </Button>
+          <Button
+            variant="secondary"
+            onClick={publish}
+            disabled={saving || dirty}
+            aria-describedby="report-published"
+          >
+            Publish
+          </Button>
           <Button variant="secondary" asChild>
             <Link href={viewHref}>View report</Link>
           </Button>
         </div>
       </div>
+      <p id="report-published" className="text-sm text-text-2">
+        {published === null
+          ? "Not published yet: only your team can see this report. Save, then Publish to share it."
+          : `Readers see version ${published}. Saves change the draft; Publish to show them.`}
+      </p>
       <div aria-live="polite" className="text-sm">
         {status?.tone === "saved" ? <p className="text-text-2">{status.text}</p> : null}
         {status?.tone === "error" ? (

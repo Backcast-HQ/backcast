@@ -1,16 +1,22 @@
-// Saved reports (ADR 0019, migration 0035), through the RLS-scoped transaction. Run each inside
-// withMember. A definition is checked by @backcast/reporting before it's written and refused with
+// Saved reports (ADR 0019, migrations 0035 and 0044), through the RLS-scoped transaction. Run each
+// inside withMember. A report's name and definition are its draft; readers read only a published
+// version, through getPublishedReport. Every save and publish is kept in report_versions. A definition is checked by @backcast/reporting before it's written and refused with
 // its problems in words; one read back is the caller's to read with `readDefinition`, so a module a
 // later release no longer understands shows its problem instead of failing the report.
 import { checkDefinition, type ReportDefinition } from "@backcast/reporting";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { reports } from "./schema/reports.ts";
+import { reports, reportVersions } from "./schema/reports.ts";
 import { users } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 export const MAX_REPORT_NAME = 120;
 const TEMPLATE_KEY = /^[a-z0-9][a-z0-9-]{0,62}$/;
+/** A save replaces its person's own draft save from less than this long ago, so autosave adds
+ * about one history entry per stretch of editing. */
+export const COALESCE_MINUTES = 5;
+/** Unpublished history entries kept per report; older ones are pruned on save. */
+export const KEEP_DRAFT_SAVES = 200;
 
 /** A report that can't be saved as asked, with every reason in words. */
 export class ReportInvalidError extends Error {
@@ -36,6 +42,8 @@ export interface ReportSummary {
   brandId: string;
   name: string;
   templateKey: string | null;
+  /** The version readers see; null until the first publish. */
+  publishedVersion: number | null;
   updatedAt: Date;
   /** The name or email of whoever saved it last, while they're still a member. */
   updatedBy: string | null;
@@ -52,6 +60,7 @@ const summary = {
   brandId: reports.brandId,
   name: reports.name,
   templateKey: reports.templateKey,
+  publishedVersion: reports.publishedVersion,
   updatedAt: reports.updatedAt,
   updatedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
 };
@@ -124,47 +133,320 @@ export async function createReport(tx: ScopedTx, input: NewReport): Promise<Stor
     createdBy: input.userId,
     updatedBy: input.userId,
   });
+  await addEntry(tx, { reportId: id, name, definition, userId: input.userId });
   const made = await getReport(tx, input.brandId, id);
   if (!made) throw new Error("the report just made can't be read back");
   return made;
 }
 
-export interface ReportSave {
-  brandId: string;
-  id: string;
+export interface ReportSave extends ReportChange {
   name: string;
   definition: unknown;
-  /** The `updatedAt` the editor loaded. The save is refused if someone saved since. */
+}
+
+/** Which report a change is to, and the `updatedAt` the person last saw. */
+export interface ReportChange {
+  brandId: string;
+  id: string;
+  /** The change is refused if anyone changed the report since. */
   loadedAt: Date;
   userId: string;
 }
 
 /**
- * Saves a whole report over what's stored, if nobody saved it since it was loaded. Returns the
- * saved report, or null when the brand has no such report. Throws ReportConflictError when someone
- * saved first, and ReportInvalidError when it can't be saved.
+ * Takes the report for a change, if nobody changed it since `loadedAt`: sets what's given, a new
+ * `updatedAt` and who changed it, and returns the row as it now is. Null when the brand has no such
+ * report; ReportConflictError when someone changed it first.
+ */
+async function claim(
+  tx: ScopedTx,
+  change: ReportChange,
+  set: { name?: string; definition?: ReportDefinition; publishedVersion?: ReturnType<typeof sql> },
+): Promise<{ name: string; definition: unknown; publishedVersion: number | null } | null> {
+  // Timestamps are kept to the microsecond and a Date to the millisecond, so compare at that.
+  const [row] = await tx
+    .update(reports)
+    .set({ ...set, updatedBy: change.userId, updatedAt: sql`now()` })
+    .where(
+      and(
+        eq(reports.brandId, change.brandId),
+        eq(reports.id, change.id),
+        sql`date_trunc('milliseconds', ${reports.updatedAt}) = ${change.loadedAt.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({
+      name: reports.name,
+      definition: reports.definition,
+      publishedVersion: reports.publishedVersion,
+    });
+  if (row) return row;
+  const current = await getReport(tx, change.brandId, change.id);
+  if (!current) return null;
+  throw new ReportConflictError(current.updatedAt, current.updatedBy);
+}
+
+/** Adds a history entry: a publish when `version` is given, else a save of the draft. */
+async function addEntry(
+  tx: ScopedTx,
+  entry: {
+    reportId: string;
+    name: string;
+    definition: unknown;
+    userId: string;
+    version?: number;
+    restoredFrom?: string;
+  },
+): Promise<void> {
+  await tx.insert(reportVersions).values({
+    workspaceId: sql`app_workspace_id()`,
+    id: randomUUID(),
+    reportId: entry.reportId,
+    version: entry.version ?? null,
+    name: entry.name,
+    definition: entry.definition,
+    savedBy: entry.userId,
+    restoredFrom: entry.restoredFrom ?? null,
+    // The clock, not the transaction's start, so two entries one change writes keep their order.
+    savedAt: sql`clock_timestamp()`,
+  });
+}
+
+/**
+ * Records a save of the draft: it replaces the report's latest entry when that's the same
+ * person's draft save from the last few minutes (not a publish, not a restore), else it's a new
+ * entry. Then prunes draft saves beyond the newest KEEP_DRAFT_SAVES; published entries stay.
+ */
+async function recordSave(
+  tx: ScopedTx,
+  reportId: string,
+  name: string,
+  definition: unknown,
+  userId: string,
+): Promise<void> {
+  const [latest] = await tx
+    .select({
+      id: reportVersions.id,
+      version: reportVersions.version,
+      savedBy: reportVersions.savedBy,
+      restoredFrom: reportVersions.restoredFrom,
+      recent: sql<boolean>`${reportVersions.savedAt} > now() - make_interval(mins => ${COALESCE_MINUTES})`,
+    })
+    .from(reportVersions)
+    .where(eq(reportVersions.reportId, reportId))
+    .orderBy(desc(reportVersions.savedAt), desc(reportVersions.id))
+    .limit(1);
+  if (
+    latest &&
+    latest.version === null &&
+    latest.savedBy === userId &&
+    latest.restoredFrom === null &&
+    latest.recent
+  ) {
+    await tx
+      .update(reportVersions)
+      .set({ name, definition, savedAt: sql`clock_timestamp()` })
+      .where(eq(reportVersions.id, latest.id));
+  } else {
+    await addEntry(tx, { reportId, name, definition, userId });
+  }
+  await tx.execute(sql`
+    delete from report_versions
+    where report_id = ${reportId}
+      and version is null
+      and id not in (
+        select id from report_versions
+        where report_id = ${reportId} and version is null
+        order by saved_at desc, id desc
+        limit ${KEEP_DRAFT_SAVES}
+      )`);
+}
+
+/**
+ * Saves the draft over what's stored, if nobody changed the report since it was loaded, and keeps
+ * the save in history. Readers see none of it until it's published. Returns the saved report, or
+ * null when the brand has no such report. Throws ReportConflictError when someone changed it
+ * first, and ReportInvalidError when it can't be saved.
  */
 export async function saveReport(tx: ScopedTx, input: ReportSave): Promise<StoredReport | null> {
   const name = checkName(input.name);
   const definition = check(input.definition);
-  // Timestamps are kept to the microsecond and a Date to the millisecond, so compare at that.
-  const updated = await tx
-    .update(reports)
-    .set({ name, definition, updatedBy: input.userId, updatedAt: sql`now()` })
-    .where(
+  const claimed = await claim(tx, input, { name, definition });
+  if (!claimed) return null;
+  await recordSave(tx, input.id, name, definition, input.userId);
+  return getReport(tx, input.brandId, input.id);
+}
+
+/**
+ * Publishes the draft as the next version, exactly as the person saw it (the change is refused if
+ * the report changed since). Readers see it from now on. Null when there's no such report.
+ */
+export async function publishReport(
+  tx: ScopedTx,
+  change: ReportChange,
+): Promise<StoredReport | null> {
+  const claimed = await claim(tx, change, {
+    publishedVersion: sql`coalesce(${reports.publishedVersion}, 0) + 1`,
+  });
+  if (!claimed) return null;
+  // The draft was checked when it was saved; check again, as a format change may have come since.
+  check(claimed.definition);
+  await addEntry(tx, {
+    reportId: change.id,
+    name: claimed.name,
+    definition: claimed.definition,
+    userId: change.userId,
+    version: claimed.publishedVersion ?? 1,
+  });
+  return getReport(tx, change.brandId, change.id);
+}
+
+/** A report's version that readers see. */
+export interface PublishedReport {
+  id: string;
+  brandId: string;
+  name: string;
+  /** As published: read it with `readDefinition` from @backcast/reporting. */
+  definition: unknown;
+  version: number;
+  publishedAt: Date;
+  publishedBy: string | null;
+}
+
+/**
+ * The latest published version of one of the brand's reports, or null when there's no such report
+ * or it has never been published. Everything outside the builder reads a report through this.
+ */
+export async function getPublishedReport(
+  tx: ScopedTx,
+  brandId: string,
+  id: string,
+): Promise<PublishedReport | null> {
+  const [row] = await tx
+    .select({
+      id: reports.id,
+      brandId: reports.brandId,
+      name: reportVersions.name,
+      definition: reportVersions.definition,
+      version: reportVersions.version,
+      publishedAt: reportVersions.savedAt,
+      publishedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+    })
+    .from(reports)
+    .innerJoin(
+      reportVersions,
       and(
-        eq(reports.brandId, input.brandId),
-        eq(reports.id, input.id),
-        sql`date_trunc('milliseconds', ${reports.updatedAt}) = ${input.loadedAt.toISOString()}::timestamptz`,
+        eq(reportVersions.workspaceId, reports.workspaceId),
+        eq(reportVersions.reportId, reports.id),
+        eq(reportVersions.version, reports.publishedVersion),
       ),
     )
-    .returning({ id: reports.id });
-  if (updated.length === 0) {
-    const current = await getReport(tx, input.brandId, input.id);
-    if (!current) return null;
-    throw new ReportConflictError(current.updatedAt, current.updatedBy);
+    .leftJoin(users, eq(users.id, reportVersions.savedBy))
+    .where(and(eq(reports.brandId, brandId), eq(reports.id, id)));
+  if (!row || row.version === null) return null;
+  return { ...row, version: row.version };
+}
+
+/**
+ * Puts the draft back to the latest published version. Refused (ReportInvalidError) before the
+ * first publish, as there's nothing to go back to. Null when there's no such report.
+ */
+export async function discardDraft(
+  tx: ScopedTx,
+  change: ReportChange,
+): Promise<StoredReport | null> {
+  const published = await getPublishedReport(tx, change.brandId, change.id);
+  if (!published) {
+    if (!(await getReport(tx, change.brandId, change.id))) return null;
+    throw new ReportInvalidError([
+      "This report hasn't been published, so there's no draft to discard.",
+    ]);
   }
-  return getReport(tx, input.brandId, input.id);
+  const claimed = await claim(tx, change, {
+    name: published.name,
+    definition: check(published.definition),
+  });
+  if (!claimed) return null;
+  await addEntry(tx, {
+    reportId: change.id,
+    name: published.name,
+    definition: published.definition,
+    userId: change.userId,
+  });
+  return getReport(tx, change.brandId, change.id);
+}
+
+/** One entry of a report's history. */
+export interface ReportHistoryEntry {
+  id: string;
+  /** The version a publish made; null for a save of the draft. */
+  version: number | null;
+  name: string;
+  savedAt: Date;
+  savedBy: string | null;
+  /** The entry this one restored, while it's still kept. */
+  restoredFrom: string | null;
+}
+
+/** A report's history, newest first: every kept save and every publish. Empty for no such report. */
+export async function listReportHistory(
+  tx: ScopedTx,
+  brandId: string,
+  id: string,
+): Promise<ReportHistoryEntry[]> {
+  return tx
+    .select({
+      id: reportVersions.id,
+      version: reportVersions.version,
+      name: reportVersions.name,
+      savedAt: reportVersions.savedAt,
+      savedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+      restoredFrom: reportVersions.restoredFrom,
+    })
+    .from(reportVersions)
+    .innerJoin(
+      reports,
+      and(
+        eq(reports.workspaceId, reportVersions.workspaceId),
+        eq(reports.id, reportVersions.reportId),
+      ),
+    )
+    .leftJoin(users, eq(users.id, reportVersions.savedBy))
+    .where(and(eq(reports.brandId, brandId), eq(reports.id, id)))
+    .orderBy(desc(reportVersions.savedAt), desc(reportVersions.id));
+}
+
+/**
+ * Copies a history entry into the draft. The draft it replaces is kept in history first, so
+ * restoring never loses work. Null when there's no such report or entry.
+ */
+export async function restoreReportVersion(
+  tx: ScopedTx,
+  change: ReportChange & { entryId: string },
+): Promise<StoredReport | null> {
+  const [entry] = await tx
+    .select({ name: reportVersions.name, definition: reportVersions.definition })
+    .from(reportVersions)
+    .where(and(eq(reportVersions.reportId, change.id), eq(reportVersions.id, change.entryId)));
+  if (!entry) return null;
+  const definition = check(entry.definition);
+  const before = await getReport(tx, change.brandId, change.id);
+  if (!before) return null;
+  const claimed = await claim(tx, change, { name: entry.name, definition });
+  if (!claimed) return null;
+  await addEntry(tx, {
+    reportId: change.id,
+    name: before.name,
+    definition: before.definition,
+    userId: change.userId,
+  });
+  await addEntry(tx, {
+    reportId: change.id,
+    name: entry.name,
+    definition,
+    userId: change.userId,
+    restoredFrom: change.entryId,
+  });
+  return getReport(tx, change.brandId, change.id);
 }
 
 /** Deletes one of the brand's reports. False when there was no such report. */

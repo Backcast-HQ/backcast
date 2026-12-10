@@ -69,11 +69,17 @@ test("a member builds a report, saves it and sees it", async ({ page }, info) =>
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("list", { name: "Filters" })).toContainText("Filter by platform");
 
+  // Publish waits for a save, so readers get exactly what was saved.
+  await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(page.getByText("Not published yet")).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Published as version 1.")).toBeVisible();
 
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
   await expect(page.getByRole("group", { name: "Platform" })).toBeVisible();
