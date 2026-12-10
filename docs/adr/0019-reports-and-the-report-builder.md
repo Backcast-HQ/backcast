@@ -315,7 +315,7 @@ It's a route handler in the app, behind the same membership checks as the page.
 Share links are a separate decision (ADR 0020). Whatever a link is, its page renders a saved report
 read-only with the same renderer, with these rules from this ADR:
 
-- The route resolves the link to one report and its brand, and renders that report's stored
+- The route resolves the link to one report and its brand, and renders that report's latest published
   definition. It never takes a definition, tab list or module from the request.
 - The reader is `shared`, set by the route.
 - It shows exactly the controls the report marks interactive, read from the URL (`tab`, `c`) as
@@ -400,7 +400,9 @@ and lists every save with a way to restore it. The builder should do the same.
 or more published versions, numbered 1, 2, 3 and so on. The builder saves the draft automatically
 as you edit: after a pause of about a second, and when you leave the page. **Publish** makes the
 draft the next version. **Discard** puts the draft back to the latest published version.
-**View** opens the published report.
+**View** opens the published report. Until the first publish there's nothing to discard to or
+view, so neither is offered. A new report, whether blank, from a starter or saved from the
+monthly report with **Save as a report**, starts as an unpublished draft.
 
 **Who reads what.**
 
@@ -413,29 +415,45 @@ draft the next version. **Discard** puts the draft back to the latest published 
 - A report that has never been published shows its draft to the team only, labelled **Draft, not
   published**. Nothing outside the app can read it:
   - a share link can't be made to it;
-  - an existing link to it answers like a link that doesn't open;
-  - the API, MCP and AI don't list it.
-- CSV export and printing use the version the page is showing.
+  - the API, MCP and AI don't list it, and asking for it by id answers not found;
+  - as a defensive check, a link that somehow names it answers like a link that doesn't open.
+    No path leads there: nothing unpublishes a report, and the migration publishes every
+    existing one.
+- CSV export and printing use the version the page is showing. The shared view's handlers
+  always read through `getPublishedReport`. In the app, the CSV route reads the published version
+  unless a signed-in member asks for the draft (`draft=1`, from the builder's preview). The
+  shared view never accepts `draft`.
 
 **Share links follow the latest published version.** A link names a report, not a version. When
 a new version is published, the link shows it the next time it's opened. A link never shows a
-draft.
+draft. A link's saved control values (ADR 0020) are read against the version it opens: a value
+for a control that version no longer has, or now locks, is dropped, and the version's default
+stands. Publishing a version never stops a link from opening.
 
 **History.** Every save of the draft is kept as an entry in the report's history, along with
 every publish. Each entry records the name, the definition, who saved it and when.
 
-- Saves are coalesced so autosave doesn't keep one entry per pause. While the same person keeps
-  saving, their latest unpublished entry is replaced, until five minutes have passed since that
-  entry was first made. Then a new entry starts.
+- Saves are coalesced so autosave doesn't keep one entry per pause. A save replaces the
+  report's most recent history entry only if that entry is a draft save by the same person, made
+  less than five minutes ago. Otherwise it adds a new entry. A publish always adds its own
+  entry.
 - **Restore** copies an entry into the draft. The draft being replaced is saved to history first,
   so restoring never loses work.
-- Published entries are kept for good. Unpublished entries beyond the latest 200 of a report are
-  pruned, oldest first.
+- Published entries are kept for good. On each save, unpublished entries beyond the latest 200
+  of a report are pruned, oldest first.
 
-**Conflicts.** The draft keeps the conflict check this ADR already has: each save sends the
-`updated_at` it was loaded at. If someone else saved since, the save is refused, and the builder
-says who saved and offers to reload. Their draft is in history either way. Publish acts on the
-draft as saved, so it needs no check of its own beyond the save before it.
+**Conflicts.** Every change to a report sends the `updated_at` the builder last saw, and is
+refused if the report has changed since. That covers a save, **Publish**, **Discard** and
+**Restore**. Each of them sets a new `updated_at` and returns it, and the builder sends that with
+its next request, so a person's own autosaves never conflict with each other. Publishing therefore
+publishes exactly the draft the person saw. When a change is refused, the builder:
+
+- says who saved;
+- stops autosaving;
+- keeps the refused edits on the page.
+
+The other person's save is in history. The refused edits are not, and reloading drops them, so the
+builder says that before it reloads.
 
 **Storage.** One migration, `0044`:
 
@@ -443,25 +461,33 @@ draft as saved, so it needs no check of its own beyond the save before it.
 - `reports.name` and `reports.definition` become the draft. The table doesn't otherwise change.
 - `report_versions` holds history. It's a tenant table with RLS and `system_all`, like `reports`.
   Its columns:
-  - `workspace_id`, `report_id`, `id`, with a composite foreign key to `reports`, deleted with
-    the report;
+  - `workspace_id`, `id`: the primary key (`workspace_id`, `id`), as on every tenant table;
+  - `report_id`, with a composite foreign key (`workspace_id`, `report_id`) to `reports`,
+    deleted with the report;
   - `version`: the version number for a publish, null for a draft save;
   - `name` and `definition`, checked by the same schema before they're written;
   - `saved_by` and `saved_at`;
-  - `restored_from`: nullable, the entry a restore copied.
+  - `restored_from`: nullable, the entry a restore copied, by a composite foreign key that's set
+    to null when that entry is pruned.
 - A unique index on (`workspace_id`, `report_id`, `version`) where `version` is not null.
-- Existing reports are published as version 1 by the migration. What they show today is what
-  readers see after it.
-- Down drops the table and the column.
+- Up publishes every existing report as version 1. It adds one `report_versions` row per
+  report, with `version` 1, `name` and `definition` copied from the report, `saved_by` from
+  `updated_by` and `saved_at` from `updated_at`. It then sets `published_version` to 1. What
+  readers see today is what they see after it.
+- Down first copies each report's latest published version back into `reports.name` and
+  `reports.definition`, so the old single-definition model keeps showing readers only what was
+  published. It then drops the table and the column. Unpublished drafts are lost on down.
 
 The definition format doesn't change. The database helpers gain `publishReport`,
 `discardDraft`, `listReportHistory`, `restoreReportVersion` and `getPublishedReport`. Readers go
 through `getPublishedReport` only.
 
-**Combo charts.** A future `combo` module, with bars and a line, may use two value axes only
-when its two series have different units. Each axis is labelled with its unit, and one axis never
-carries two units. Two series in the same unit share one axis. This keeps the rule that different
-units never share an axis, while allowing the spend-and-ROAS chart people ask for.
+**One unit per axis.** This makes explicit what the renderer already does. A `chart` module
+draws each metric on its own chart, with its own value axis, so two units never share an axis.
+**Combo charts:** a future `combo` module, with bars and a line, may put two series on one chart
+with two value axes, but only when the series have different units. Each axis is labelled with
+its unit. Two series in the same unit share one axis. No chart has more than two value axes. That
+allows the spend-and-ROAS chart people ask for without ever putting two units on one axis.
 
 ### Consequences
 
