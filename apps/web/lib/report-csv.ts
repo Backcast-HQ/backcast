@@ -3,6 +3,42 @@
 // spreadsheet would read as a formula is written as text.
 import type { QueryResponse } from "@backcast/core";
 import type { DataModule } from "@backcast/reporting";
+import { breakdownBars, tableLines } from "./report-view.ts";
+
+interface CsvRow {
+  label: (string | null)[];
+  values: Record<string, string | null | undefined>;
+  previous?: Record<string, string | null | undefined> | undefined;
+}
+
+/**
+ * The rows the module shows, in its order: a table sorted and cut as the page does
+ * (`tableLines`), a breakdown chart's bars largest first and cut to its limit (`breakdownBars`),
+ * anything else as the query gave it.
+ */
+function shownRows(module: DataModule, main: QueryResponse): CsvRow[] {
+  if (module.type === "table") {
+    const byBreakdown = "breakdown" in module.rows;
+    return tableLines(module, main, (r) => r.from).lines.map((line) => ({
+      label: byBreakdown ? [line.label] : [line.from, line.to],
+      values: line.values,
+      previous: line.previous,
+    }));
+  }
+  if (module.type === "chart" && module.breakdown) {
+    const metric = module.metrics[0] ?? "";
+    return breakdownBars(main, module.breakdown, metric, module.limit).bars.map((bar) => ({
+      label: [bar.label],
+      values: { [metric]: bar.amount },
+      previous: { [metric]: bar.previous },
+    }));
+  }
+  return main.rows.map((row, i) => ({
+    label: [row.from, row.to],
+    values: row.values,
+    previous: main.compare_rows?.[i]?.values,
+  }));
+}
 
 /** A number as the query API gives it: exact decimal, maybe negative. Never a formula. */
 const DECIMAL = /^-?\d+(\.\d+)?$/;
@@ -31,7 +67,6 @@ export function moduleCsv(
     totals?: QueryResponse | undefined;
     metricLabel: (key: string) => string;
     dimensionLabel: (key: string) => string;
-    valueLabel: (dimension: string, value: string | null) => string;
   },
 ): string {
   const breakdown =
@@ -47,18 +82,15 @@ export function moduleCsv(
     ...(compared ? module.metrics.map((m) => `${opts.metricLabel(m)} (compared)`) : []),
   ];
   const lines = [csvLine(head)];
-  main.rows.forEach((row, i) => {
-    const before = main.compare_rows?.[i];
+  for (const row of shownRows(module, main)) {
     lines.push(
       csvLine([
-        ...(breakdown
-          ? [opts.valueLabel(breakdown, row.dimensions?.[breakdown] ?? null)]
-          : [row.from, row.to]),
+        ...row.label,
         ...module.metrics.map((m) => row.values[m] ?? null),
-        ...(compared ? module.metrics.map((m) => before?.values[m] ?? null) : []),
+        ...(compared ? module.metrics.map((m) => row.previous?.[m] ?? null) : []),
       ]),
     );
-  });
+  }
   const total = opts.totals?.rows[0];
   if (total) {
     const before = opts.totals?.compare_rows?.[0];
@@ -70,7 +102,8 @@ export function moduleCsv(
       ]),
     );
   }
-  return `${lines.join("\r\n")}\r\n`;
+  // A byte order mark, so a spreadsheet reads the file as UTF-8.
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
 /** A file name from the module's title: letters, numbers and hyphens. */

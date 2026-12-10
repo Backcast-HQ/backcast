@@ -149,7 +149,9 @@ test("a module's numbers download as CSV, for the view on screen", async ({ page
   expect(res.status()).toBe(200);
   expect(res.headers()["content-type"]).toContain("text/csv");
   expect(res.headers()["content-disposition"]).toContain("e2e-report-view-by-platform.csv");
-  const lines = (await res.text()).trim().split("\r\n");
+  const text = await res.text();
+  expect(text.startsWith("\uFEFF")).toBe(true);
+  const lines = text.slice(1).trim().split("\r\n");
   expect(lines[0]).toBe(
     "Platform,Spend,Clicks,Click-through rate,Spend (compared),Clicks (compared),Click-through rate (compared)",
   );

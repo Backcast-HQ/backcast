@@ -8,11 +8,7 @@ import { todayIn } from "../../../../../../../../../lib/overview.ts";
 import { reportBuilderEnabled } from "../../../../../../../../../lib/report-builder.ts";
 import { csvFileName, moduleCsv } from "../../../../../../../../../lib/report-csv.ts";
 import { runReportTab } from "../../../../../../../../../lib/report-run.ts";
-import {
-  dimensionLabel,
-  metricInfo,
-  valueLabel,
-} from "../../../../../../../../../lib/report-view.ts";
+import { dimensionLabel, metricInfo } from "../../../../../../../../../lib/report-view.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,7 +72,6 @@ export async function GET(
         totals: totals?.ok ? totals.response : undefined,
         metricLabel: (key) => metricInfo(key).label,
         dimensionLabel: (key) => dimensionLabel(key, names),
-        valueLabel,
       }),
     };
   });
