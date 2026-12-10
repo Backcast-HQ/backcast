@@ -50,7 +50,7 @@ jobs:
         run: |
           # Apply pending changesets in this throwaway checkout, then show the releases they'd make,
           # missed ones included.
-          pnpm changeset version
+          pnpm version-packages
           node scripts/release.mjs --dry-run
 
       - name: Release app token
@@ -78,7 +78,7 @@ jobs:
         with:
           # An app's PR triggers CI, unlike one opened with GITHUB_TOKEN, so the Version PR is checked.
           github-token: ${{ steps.app-token.outputs.token }}
-          version-script: pnpm changeset version
+          version-script: pnpm version-packages
           publish-script: node scripts/release.mjs
           pr-title: "chore: version packages"
           commit-message: "chore: version packages"

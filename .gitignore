@@ -58,3 +58,6 @@ playwright-report/
 
 # personal agent instructions (Claude Code reads CLAUDE.local.md; other tools have their own)
 CLAUDE.local.md
+
+# Upgrade test work files (.github/scripts/upgrade-test.sh)
+.upgrade-test/

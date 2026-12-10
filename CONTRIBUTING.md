@@ -47,6 +47,53 @@ those rules. The short version:
   accessibility checks.
 - Run `pnpm lint && pnpm typecheck && pnpm test` before pushing. CI runs the same checks.
 
+## Upgrade notes
+
+Self-hosters read the [upgrade notes](https://docs.backcasthq.com/get-started/upgrade-notes)
+before they upgrade, and those notes come from changesets. When your change means someone running
+Backcast must do something when they upgrade to the release that carries it, such as set a new
+required variable, grant a permission, or upgrade several databases together, say so in your
+changeset in its own paragraph starting `Upgrade:`:
+
+```md
+---
+"@backcast/db": minor
+---
+
+Connections can be archived (migration 0042).
+
+Upgrade: none
+```
+
+```md
+Upgrade: set `BACKCAST_EXAMPLE_URL` on the worker before you start the new version, or it
+refuses to start.
+```
+
+Write it for the person upgrading: what to do and when. Put code and placeholders in backticks,
+since the paragraph lands in an MDX page. `Upgrade: none` says you checked and nothing is
+needed.
+
+- **On pull requests**, CI warns (never fails) when a change touches `docker/` or the Dockerfile,
+  database role setup, a migration that changes roles or database grants, or reads a new
+  environment variable, and no changeset in it has an `Upgrade:` paragraph. Add one, or
+  `Upgrade: none`.
+- **In the Version Packages PR**, `pnpm version-packages` adds the new version's section to the
+  upgrade notes page with every `Upgrade:` paragraph from that version's changelogs, or "No
+  action needed". Edit the wording there before it merges if it needs it.
+- **On release**, the same paragraphs head the GitHub release's notes, whichever package's
+  changelog they're in.
+
+### The upgrade test
+
+`.github/workflows/upgrade.yml` runs on pull requests that touch `packages/db/migrations/`,
+`docker/` or the Dockerfile, and on the Version Packages PR. It starts the previous release's
+Compose stack and published image with the demo workspace, upgrades it to the PR's image and
+Compose file the way the upgrade guide says, and checks the migrate step, `/api/health`, the
+worker and an API read of the demo's orders. Run it locally with
+`.github/scripts/upgrade-test.sh start v0.9.0`, then `upgrade <your image>` and `down`; set
+`UPGRADE_PORT` if port 3000 is taken.
+
 ## License
 
 The core is AGPL-3.0-only. SDK packages are Apache-2.0 and carry their own LICENSE file. By
