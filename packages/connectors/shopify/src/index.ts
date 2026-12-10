@@ -163,8 +163,9 @@ export const connector = defineConnector<Config, Credentials>({
 
   refresh: (ctx) => refreshToken(ctx),
   // Access tokens last an hour, and nothing refreshes them partway through a run: start every run
-  // with at least 50 minutes left, so a long backfill doesn't outlive its token twice and read as
-  // a dead login. A refresh costs one request.
+  // with at least 50 minutes left. The worker cuts each sync job off at 25 minutes
+  // (DEFAULT_TIMEOUT_MS), so no run outlives its token and reads as a dead login. A refresh costs
+  // one request.
   refreshMarginSeconds: 3000,
 
   // A shop token reaches exactly one shop.
