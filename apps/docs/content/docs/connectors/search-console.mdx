@@ -76,13 +76,13 @@ clicks would be counted twice.
 
 ## Troubleshooting
 
-| What you see                                     | Usual cause on Search Console                                                                                                         | What to do                                                                    |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| **Needs a login**                                | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed).                                    | Sign in with Google again as the same account.                                |
-| **Failing**, "No login could reach the account." | The Google account was removed from the property, or it's listed but unverified (Google's `siteUnverifiedUser`), which reads no data. | Add it again under **Settings → Users and permissions**, or verify ownership. |
-| "The platform refused the request."              | The Google Search Console API isn't enabled in the client's project.                                                                  | Enable it.                                                                    |
-| The newest days are missing                      | Search Console hasn't finished them: Backcast waits three days.                                                                       | Nothing: they arrive as Google finishes them.                                 |
-| The login lists no properties                    | The Google account isn't a user of any property, or only an unverified one.                                                           | Add it in the property's settings, or type the property.                      |
+| What you see                                                   | Usual cause on Search Console                                                                                                         | What to do                                                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed).                                    | Sign in with Google again as the same account.                                |
+| **Failing**, "The login no longer has access to this account." | The Google account was removed from the property, or it's listed but unverified (Google's `siteUnverifiedUser`), which reads no data. | Add it again under **Settings → Users and permissions**, or verify ownership. |
+| "The platform refused the request."                            | The Google Search Console API isn't enabled in the client's project.                                                                  | Enable it.                                                                    |
+| The newest days are missing                                    | Search Console hasn't finished them: Backcast waits three days.                                                                       | Nothing: they arrive as Google finishes them.                                 |
+| The login lists no properties                                  | The Google account isn't a user of any property, or only an unverified one.                                                           | Add it in the property's settings, or type the property.                      |
 
 Search Console allows 1,200 queries a minute per site and per user; Backcast stays well under it.
 
