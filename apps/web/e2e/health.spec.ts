@@ -16,12 +16,28 @@ const HEALTH = "/w/demo/health";
 const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 
 const projectOf = (name: string) => (name === "phone" ? "phone" : "desktop");
-const rows = (page: Page) => page.getByRole("table", { name: "Connections" }).locator("tbody > tr");
+const table = (page: Page) => page.getByRole("table", { name: "Connections" });
+// The data rows: each has an actions row under it, which holds no row header.
+const rows = (page: Page) =>
+  table(page)
+    .locator("tbody > tr")
+    .filter({ has: page.getByRole("rowheader") });
 
-/** The row's actions sit in a disclosure, so open it before clicking one. */
-async function openActions(row: Locator) {
-  const details = row.locator("details");
-  if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+/** A row's actions open in the row under it. Opens them, and returns that row. */
+async function openActions(page: Page, name: string): Promise<Locator> {
+  const button = table(page).getByRole("button", { name: `Actions: ${name}` });
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  const id = await button.getAttribute("aria-controls");
+  return page.locator(`[id="${id}"]`);
+}
+
+/** The cell of `row` under the column headed `header`, found by its position in the header row. */
+async function cellUnder(page: Page, row: Locator, header: string): Promise<Locator> {
+  const headers = await table(page).locator("thead th").allInnerTexts();
+  const index = headers.findIndex((h) => h.trim() === header);
+  expect(index, `a column headed ${header}`).toBeGreaterThanOrEqual(0);
+  return row.locator(":scope > th, :scope > td").nth(index);
 }
 
 // Each project resets only its own fixture, so one project's reset never lands in the middle of
@@ -59,13 +75,29 @@ test("each connection shows its state, last sync, complete day and last error", 
 }, info) => {
   await page.goto(HEALTH);
   const card = rows(page).filter({ hasText: HEALTH_FIXTURES[projectOf(info.project.name)].name });
-  await expect(card).toContainText("Failing");
-  await expect(card).toContainText("Klaviyo");
-  // The oldest stream's last clean sync, in the brand's zone, named.
-  await expect(card).toContainText("Dec 13, 9:00 AM EST");
-  await expect(card).toContainText("Dec 12, 2026");
-  await expect(card).toContainText("Last error (Campaign performance daily, Dec 14, 9:00 AM EST)");
-  await expect(card).toContainText("The platform refused the request.");
+  // The row's header names the connection and its platform, and nothing else.
+  await expect(card.getByRole("rowheader")).toContainText("Klaviyo");
+  await expect(card.getByRole("rowheader")).not.toContainText("Last error");
+  const state = await cellUnder(page, card, "State");
+  await expect(state).toBeVisible();
+  await expect(state).toContainText("Failing");
+  await expect(state).toContainText("Last error (Campaign performance daily, Dec 14, 9:00 AM EST)");
+  await expect(state).toContainText("The platform refused the request.");
+  // The oldest stream's last clean sync, in the brand's zone, named: on a phone in one line under
+  // the state, labelled; on a desktop in its own column.
+  if (info.project.name === "phone") {
+    await expect(
+      state.getByText("Last synced Dec 13, 9:00 AM EST. Complete through Dec 12, 2026."),
+    ).toBeVisible();
+  } else {
+    const synced = await cellUnder(page, card, "Last synced");
+    await expect(synced).toBeVisible();
+    await expect(synced).toHaveText("Dec 13, 9:00 AM EST");
+    const complete = await cellUnder(page, card, "Complete through");
+    await expect(complete).toBeVisible();
+    await expect(complete).toHaveText("Dec 12, 2026");
+    await expect(state.getByText(/^Last synced/)).toBeHidden();
+  }
   // The demo's connections have no login at all, which isn't a fault. (Other specs' loginless
   // fixtures are CSV files, and may be paused.)
   const noLogin = rows(page).filter({ hasText: "No login is linked, so it doesn't sync." });
@@ -110,20 +142,24 @@ test("an admin pauses and resumes loading, and queues a sync, from Health", asyn
   const fixture = HEALTH_FIXTURES[project].name;
   await page.goto(HEALTH);
   const card = rows(page).filter({ hasText: fixture });
-  await openActions(card);
-  const loading = card.getByRole("switch", { name: "Load new data" });
+  const actions = await openActions(page, fixture);
+  const loading = actions.getByRole("switch", { name: "Load new data" });
   await loading.click();
   await expect(loading).toHaveAttribute("aria-checked", "false");
   await expect(card).toContainText("Paused");
-  // A paused connection isn't offered a sync.
-  await expect(card.getByRole("button", { name: /^Sync now/ })).toHaveCount(0);
+  // A paused connection isn't offered a sync, and its actions stay open through the refresh.
+  await expect(actions.getByRole("button", { name: /^Sync now/ })).toHaveCount(0);
+  await expect(actions).toBeVisible();
   await loading.click();
   await expect(loading).toHaveAttribute("aria-checked", "true");
   await expect(card).toContainText("Failing");
-  await card.getByRole("button", { name: `Sync now: ${fixture}` }).click();
-  await expect(card.locator(`#sync-${HEALTH_FIXTURES[project].id}`)).toHaveText(
-    /^(Sync queued|A sync is already queued)/,
-  );
+  await actions.getByRole("button", { name: `Sync now: ${fixture}` }).click();
+  // Said in a toast, outside the actions, so closing them first doesn't lose it.
+  await table(page)
+    .getByRole("button", { name: `Actions: ${fixture}` })
+    .click();
+  await expect(actions).toBeHidden();
+  await expect(toast(page)).toHaveText(/^(Sync queued|A sync is already queued)/);
 });
 
 test("opens a connection on its brand's page, which shows the last error too", async ({
@@ -131,9 +167,8 @@ test("opens a connection on its brand's page, which shows the last error too", a
 }, info) => {
   const f = HEALTH_FIXTURES[projectOf(info.project.name)];
   await page.goto(`${HEALTH}?show=failing`);
-  const row = rows(page).filter({ hasText: f.name });
-  await openActions(row);
-  await row.getByRole("link", { name: `Open connection: ${f.name}` }).click();
+  const actions = await openActions(page, f.name);
+  await actions.getByRole("link", { name: `Open connection: ${f.name}` }).click();
   await expect(page).toHaveURL(new RegExp(`/w/demo/b/${BRAND}/connections#connection-${f.id}$`));
   const card = page.locator(`#connection-${f.id}`);
   await expect(card).toBeInViewport();
@@ -145,8 +180,7 @@ test("opens a connection on its brand's page, which shows the last error too", a
 test("an admin queues a backfill of a date range from Health", async ({ page }, info) => {
   const f = HEALTH_FIXTURES[projectOf(info.project.name)];
   await page.goto(`${HEALTH}?show=failing`);
-  const card = rows(page).filter({ hasText: f.name });
-  await openActions(card);
+  const card = await openActions(page, f.name);
   await card.getByRole("button", { name: `Backfill: ${f.name}` }).click();
   const dialog = page.getByRole("dialog", { name: "Load days again" });
   await expect(dialog).toBeVisible();
@@ -195,6 +229,22 @@ test("Cancel closes the backfill dialog without queuing anything", async ({ page
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/^Backfill queued/)).toHaveCount(0);
+});
+
+test("a row's actions open under it, full width, and stay accessible", async ({ page }, info) => {
+  const f = HEALTH_FIXTURES[projectOf(info.project.name)];
+  await page.goto(`${HEALTH}?show=failing`);
+  const actions = await openActions(page, f.name);
+  await expect(actions.getByRole("switch", { name: "Load new data" })).toBeVisible();
+  // The open actions don't widen the table: nothing scrolls sideways.
+  const wrapper = table(page).locator("xpath=..");
+  const { scroll, client } = await wrapper.evaluate((el) => ({
+    scroll: el.scrollWidth,
+    client: el.clientWidth,
+  }));
+  expect(scroll).toBeLessThanOrEqual(client);
+  await expectAccessible(page);
+  await screenshot(page, info, "health-actions-open");
 });
 
 /** The calendar day `n` days from `day`. */

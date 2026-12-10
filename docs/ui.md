@@ -532,10 +532,16 @@ login** (`connectionKind`, the same rule as the state word); anything else shows
 is a row of links with counts, `aria-current` on the one showing, so a view is a URL and it works
 without JavaScript. A filter with nothing in it says so in an empty state.
 
-Owners and admins get **Load new data** (the same switch and server action as Connections, which
-revalidates both pages), **Sync now** and **Backfill…** where the worker would sync it; everyone
-gets **Open
-connection**, to `connections#connection-<id>` on the brand's page. Signal's warehouse page showed
+Each row's header cell holds only the connection's name and platform (a screen reader repeats it
+for every cell); the state cell holds the state word, the last error and the login note, and on
+phones the last sync and complete day in one labelled line. A row's **Actions** button
+(`aria-expanded`, `components/health-actions.tsx`) opens its actions in a full-width row under it
+(`<td colSpan>`), so they never widen the table on a phone. Owners and admins get **Load new
+data** (the same switch and server action as Connections, which revalidates both pages), **Sync
+now** and **Backfill…** where the worker would sync it; everyone gets **Open connection**, to
+`connections#connection-<id>` on the brand's page. Sync now's answer comes in a toast there, as
+Backfill's does, since the actions can be closed before it arrives. Pages are 25 rows, linked by
+`healthHref`, which keeps the filter and leaves out `page=1`. Signal's warehouse page showed
 the platform's raw error text and ran syncs held open in the browser; here errors are fixed
 sentences and syncs are queued jobs.
 
