@@ -28,6 +28,7 @@ import {
   envMasterKeyring,
   linkLogin,
   logins,
+  MissingCredentialsError,
   putCredentials,
   rawRecords,
   saveLogin,
@@ -42,7 +43,13 @@ import { mappings } from "@backcast/warehouse";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { madeComplete, syncConnection, syncErrorCode, type SyncDeps } from "../src/sync.ts";
+import {
+  madeComplete,
+  noLoginLeftCode,
+  syncConnection,
+  syncErrorCode,
+  type SyncDeps,
+} from "../src/sync.ts";
 
 const TZ = "America/New_York";
 const NOW = "2026-12-01T15:00:00.000Z";
@@ -249,6 +256,23 @@ describe("syncErrorCode", () => {
     expect(syncErrorCode(new Error("boom"))).toBe("unknown");
     // A spent quota is a wait, not a failure.
     expect(syncErrorCode(new QuotaExhaustedError("quota"))).toBeNull();
+  });
+});
+
+describe("noLoginLeftCode", () => {
+  const denied = new AccessDeniedError("403");
+  it("says the account lost access when every login was refused for it", () => {
+    expect(noLoginLeftCode([denied])).toBe("access_denied");
+    expect(noLoginLeftCode([denied, new AccessDeniedError("403 again")])).toBe("access_denied");
+  });
+
+  it("asks for a sign-in when any login needs one, or none could be tried", () => {
+    expect(noLoginLeftCode([denied, new ReauthRequiredError("401")])).toBe("no_login");
+    expect(noLoginLeftCode([new ReauthRequiredError("401"), denied])).toBe("no_login");
+    expect(noLoginLeftCode([denied, new MissingCredentialsError("none")])).toBe("no_login");
+    // A broken refresh is the login's too.
+    expect(noLoginLeftCode([denied, new PermanentError("refresh broke")])).toBe("no_login");
+    expect(noLoginLeftCode([])).toBe("no_login");
   });
 });
 
@@ -560,9 +584,14 @@ describe.runIf(adminUrl)("syncConnection", () => {
     for (const loginId of [login.google, login.backup]) {
       expect((await linkOf(ids.fallback, loginId))?.failures).toBe(1);
     }
+    // Every login was refused for this account: its access needs restoring, not a sign-in.
     const [state] = await stateOf(ids.fallback);
-    expect(state?.lastError).toBe("no_login");
+    expect(state?.lastError).toBe("access_denied");
     expect(state?.lastErrorAt?.toISOString()).toBe(NOW);
+    // Neither login is marked as needing reauth, so their other accounts carry on.
+    expect(await statusOf(login.google)).toBe("ok");
+    expect(await statusOf(login.backup)).toBe("ok");
+    expect(await linkOf(ids.google, login.google)).toMatchObject({ failures: 0, notBefore: null });
     expect(
       await syncConnection(deps, {
         workspaceId: A,
@@ -570,6 +599,18 @@ describe.runIf(adminUrl)("syncConnection", () => {
         mode: "incremental",
       }),
     ).toEqual({ skipped: "no login can serve the connection now" });
+  });
+
+  it("asks for a sign-in when one login is refused and the other needs reauth", async () => {
+    failFor.set("fresh", new AccessDeniedError("denied"));
+    failFor.set("backup", new ReauthRequiredError("revoked"));
+    failFor.set("backup-fresh", new ReauthRequiredError("revoked"));
+    const outcome = await sync(ids.fallback);
+    expect(outcome.streams[0]).toMatchObject({ status: "failing" });
+    const [state] = await stateOf(ids.fallback);
+    expect(state?.lastError).toBe("no_login");
+    expect(await statusOf(login.google)).toBe("ok");
+    expect(await statusOf(login.backup)).toBe("reauth_required");
   });
 
   it("refreshes a backup login's early-revoked token before giving up on it", async () => {

@@ -88,6 +88,19 @@ function failsTheLogin(error: unknown): boolean {
 }
 
 /**
+ * Why a stream failed when no login was left to serve it, from what each login tried this run
+ * failed with. Every one refused by the platform for this account: the account's access is what
+ * needs fixing, not a sign-in (`access_denied`). Anything else, a login needing reauth above all,
+ * or no login to try at all: `no_login`.
+ */
+export function noLoginLeftCode(errors: readonly unknown[]): SyncError {
+  if (errors.length > 0 && errors.every((e) => e instanceof AccessDeniedError)) {
+    return "access_denied";
+  }
+  return "no_login";
+}
+
+/**
  * Why a stream failed, as the fixed code sync_state keeps (migration 0031): never the message,
  * which can quote the platform's response. Null for a spent quota, which the stream's status
  * already says and which isn't a failure.
@@ -252,7 +265,11 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   };
 
   // Records a failure where it belongs: on the login when it's dead, on the link otherwise.
+  // What each login that couldn't serve the connection failed with this run, so the stream's
+  // code says what to fix when none is left (`noLoginLeftCode`).
+  const loginErrors: unknown[] = [];
   const loginFailed = async (loginId: string, error: unknown) => {
+    loginErrors.push(error);
     log.warn("login can't serve the connection", { loginId, error: describe(error) });
     if (error instanceof ReauthRequiredError || error instanceof MissingCredentialsError) {
       await inWorkspace((tx) => markLoginReauth(tx, workspaceId, loginId));
@@ -310,7 +327,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   const noLoginLeft = () =>
     `no login could serve the connection${lastLoginError === undefined ? "" : `: ${describe(lastLoginError)}`}`;
 
-  if (!(await nextLogin())) return failAll("no_login", noLoginLeft());
+  if (!(await nextLogin())) return failAll(noLoginLeftCode(loginErrors), noLoginLeft());
   const servedBy = new Set<string>();
   let loginsLeft = true;
 
@@ -343,7 +360,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         nextState(previous, { ok: false, status: "failing" }),
         { rows: 0, whRows: 0, error: noLoginLeft() },
         undefined,
-        "no_login",
+        noLoginLeftCode(loginErrors),
       );
       continue;
     }
@@ -471,7 +488,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
           ? null
           : "held"
         : loginError !== undefined
-          ? "no_login"
+          ? noLoginLeftCode(loginErrors)
           : refused
             ? "bad_data"
             : syncErrorCode(result.error);
