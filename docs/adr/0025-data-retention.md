@@ -160,7 +160,8 @@ Every writer goes through these loads, or clips the same way:
 - A `raw` window (restatement, backfill) is clipped to `raw`'s oldest kept day, and rows before it
   aren't landed, so no partition is made for them. A group (an order) lands only its kept days.
 - A `wh` window load (restatement, backfill, a replay from `raw`) is clipped the same way to its
-  own floor before it creates partitions, deletes or inserts. A window entirely before it loads
+  own floor before it creates partitions, deletes or inserts. Its rows keep their `raw` day, so the
+  floor needs no margin. A window entirely before it loads
   nothing.
 - A rewrite of Shopify report dates (after a reporting-zone change) leaves out rows whose new
   date falls in a month past the limit, as a group load does. The other way round is lost: a line
@@ -170,9 +171,10 @@ Every writer goes through these loads, or clips the same way:
   it's a few hours of one day, once per zone change.
 - A `wh` group load (Shopify, restated by order) maps every line of an order but deletes and
   inserts only the lines dated from its floor. An order from before the limit that changes today
-  lands its new lines, and its old ones stay as they are. When `raw`'s limit sets the floor, it
-  starts two days later, since a line's report day (in the brand's zone) can be a day after its
-  `raw` day.
+  lands its new lines, and its old ones stay as they are. When `raw`'s limit sets the floor (it's
+  shorter than the `wh` limit, or the two are equal), it starts two days later, since a line's
+  report day (in the brand's zone) can be a day or two after its `raw` day (in the shop's zone).
+  Shopify tables are only ever loaded this way, never by window.
 
 The cost: with a `raw` limit shorter than the `wh` limit (or `raw` limited and `wh` not), a
 backfill that reaches past the `raw` limit (Search Console reads 16 months) fills `wh` only as far
