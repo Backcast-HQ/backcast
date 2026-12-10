@@ -144,10 +144,20 @@ test("a report starts from the starters that suit the brand, and a tab from one"
   const name = `${PREFIX} starters ${info.project.name} ${Date.now()}`;
   await newReport(page, name, "All starters");
   // The demo brand is an online store: its starters, a tab each, and no Leads tab.
-  for (const tab of ["Summary", "Site traffic", "Paid media", "Organic search", "Store sales"]) {
+  for (const tab of [
+    "Monthly report",
+    "Summary",
+    "Site traffic",
+    "Paid media",
+    "Organic search",
+    "Store sales",
+  ]) {
     await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
   }
   await expect(page.getByRole("button", { name: "Leads", exact: true })).toHaveCount(0);
+  // The Monthly report tab comes first and is open.
+  await expect(page.getByRole("button", { name: "Monthly report", pressed: true })).toBeVisible();
+  await page.getByRole("button", { name: "Summary", exact: true }).click();
   await expect(page.getByRole("list", { name: "Modules on Summary" })).toContainText("Headline");
 
   await page.getByRole("button", { name: "Add tab" }).click();
@@ -161,7 +171,21 @@ test("a report starts from the starters that suit the brand, and a tab from one"
   await expect(page.getByText("Saved.")).toBeVisible();
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page.getByRole("link", { name: "Paid media", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Summary", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+});
+
+test("the monthly report saves as a report set to its month", async ({ page }, info) => {
+  await page.goto(`${REPORTS.replace(/\/reports$/, "/report")}?month=2026-10`);
+  await page.getByRole("button", { name: "Save as a report" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save as a report" });
+  await dialog.getByLabel("Name").fill(`${PREFIX} monthly ${info.project.name} ${Date.now()}`);
+  await dialog.getByRole("button", { name: "Save report" }).click();
+  await page.waitForURL(/\/reports\/[0-9a-f-]+\/edit$/);
+  await expect(page.getByRole("button", { name: "Monthly report", pressed: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Modules on Monthly report" })).toContainText(
+    "Against a year before",
+  );
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -183,5 +207,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("dialog", { name: "New report" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-new-${theme}`);
+    await page.goto(REPORTS.replace(/\/reports$/, "/report"));
+    await page.getByRole("button", { name: "Save as a report" }).click();
+    await expect(page.getByRole("dialog", { name: "Save as a report" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-save-monthly-${theme}`);
   });
 }

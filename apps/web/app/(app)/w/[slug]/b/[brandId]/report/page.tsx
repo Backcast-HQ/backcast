@@ -12,6 +12,8 @@ import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { todayIn } from "../../../../../../../lib/overview.ts";
 import { monthLabel, parseReportView, recentMonths } from "../../../../../../../lib/report.ts";
 import { loadReport } from "../../../../../../../lib/report-data.ts";
+import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
+import { SaveMonthlyButton } from "../../../../../../../components/reports/report-dialogs.tsx";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
@@ -46,7 +48,20 @@ export default async function ReportPage({
   const { brand } = report;
   return (
     <>
-      <PageHeader eyebrow={brand.name} title={`Report: ${monthLabel(view.month, locale)}`} />
+      <PageHeader
+        eyebrow={brand.name}
+        title={`Report: ${monthLabel(view.month, locale)}`}
+        actions={
+          reportBuilderEnabled() ? (
+            <SaveMonthlyButton
+              slug={ctx.workspace.slug}
+              brandId={brand.id}
+              month={view.month}
+              name={`Report: ${monthLabel(view.month, locale)}`}
+            />
+          ) : null
+        }
+      />
       <PrintInLight />
       <ReportControls
         view={view}
