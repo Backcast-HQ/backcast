@@ -122,7 +122,9 @@ goes through these loads, or clips the same way:
 - A rewrite of Shopify report dates (after a reporting-zone change) leaves out rows whose new
   date falls in a month past the limit, as a group load does. The other way round is lost: a line
   whose old date was in a dropped month can't move into the first kept day, so that day may come
-  up a little short after a zone change unless the rewrite reads it back from `raw`.
+  up a little short after a zone change, with no warning, unless the rewrite reads it back from
+  `raw` (which only holds it when the `raw` limit is longer than the `wh` limit). That's accepted:
+  it's a few hours of one day, once per zone change.
 - A replay from `raw` that no sync just landed is clipped to the later of the two oldest kept
   months, `wh`'s and `raw`'s, so it never empties `wh` rows for months `raw` no longer holds.
 - A group load (Shopify, restated by order) maps every line of an order but deletes and inserts
@@ -133,7 +135,8 @@ goes through these loads, or clips the same way:
 order lands all of it in `raw` so `wh` can be built from it, and the next run drops `raw`'s old
 month again. The same goes for a stream whose backfill reaches further than the `raw` limit (Search
 Console reads 16 months): its first backfill lands those months in `raw`, and the job drops them
-again. Only the first backfill does this; later syncs read recent days. The restatement guard (ADR 0002) runs on `raw`, which isn't clipped, so its row
+again. Only a backfill does this (a new connection's first syncs, or a stream whose state was
+reset), a chunk per run; incremental syncs read recent days. The restatement guard (ADR 0002) runs on `raw`, which isn't clipped, so its row
 counts are unchanged.
 
 ### What people see
