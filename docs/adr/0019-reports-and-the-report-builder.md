@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Amends: [0009](0009-semantic-layer-and-query-api.md): the query API gains built-in breakdowns by
-  `platform` and `campaign_name`, and `filter` may be a list, all of which must match. Both are additive.
+  `platform` and `campaign_name`, and `filter` may be a list, all of which must match. Both are
+  additive.
 - Date: 2026-12-09
 
 ## Context
@@ -56,11 +57,26 @@ same schemas the server saves with.
 ```jsonc
 {
   "version": 1,
-  "controls": {
-    "range": "last_month", // a preset, or { "from": "2026-11-01", "to": "2026-11-30" }
-    "compare": "previous_period", // previous_period | previous_year | none
-    "filter": { "dimension": "channel" }, // optional: a dropdown viewers filter the report with
-  },
+  "controls": [
+    // a preset, or { "from": "2026-11-01", "to": "2026-11-30" }
+    { "id": "dates", "type": "date_range", "default": "last_month", "interactive": true },
+    { "id": "vs", "type": "compare", "default": "previous_period", "interactive": true },
+    // a dimension filter: built in, or one of the brand's custom dimensions
+    {
+      "id": "platform",
+      "type": "filter",
+      "dimension": "platform",
+      "default": [],
+      "interactive": true,
+    },
+    {
+      "id": "funnel",
+      "type": "filter",
+      "dimension": "funnel",
+      "default": ["Top"],
+      "interactive": false,
+    },
+  ],
   "tabs": [
     {
       "id": "summary",
@@ -109,12 +125,15 @@ same schemas the server saves with.
 
 Every data module also takes:
 
-- `filter`: count only rows whose custom dimension has one of these values, as the query API's
-  `filter` (ADR 0014).
+- `filters`: up to five fixed filters of its own, each a dimension (built in or custom) and the
+  values it keeps, sent with the report's filter controls as the query API's list of filters.
+- `ignore_controls`: the ids of report controls this module doesn't follow. A module that ignores
+  the date range control takes its own fixed `range`; one that ignores the comparison control takes
+  its own `compare`.
+- `range` and `compare`: the module's own, fixed, used only when it ignores the report's control.
 - `revenue_scope` and `revenue_basis`, as the query API takes them (ADR 0009, 0016).
 - `directions`: per metric, `up`, `down` or `neutral`, overriding the catalog's default for how a
   change is coloured and worded.
-- `compare`: `report` (the default: follow the report's comparison) or `none`.
 
 There are no module formulas. A ratio a report needs belongs in the catalog, so every module,
 target, export, the API and the AI compute it the same way. A custom metric is a sheet column
@@ -122,27 +141,54 @@ target, export, the API and the AI compute it the same way. A custom metric is a
 
 ### Controls
 
-What a viewer picks is kept in the URL, so a link carries the view it was copied from:
+The person building a report decides what its controls are and which of them a viewer can change.
+A report's `controls` is a list, up to 12, in the order they show above the tabs:
+
+| Type         | Holds                                                                                   | Default                                    |
+| ------------ | --------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `date_range` | the days every module reads (exactly one per report)                                    | a preset, or fixed `from` and `to` days    |
+| `compare`    | what every module compares with (exactly one per report)                                | `previous_period`, `previous_year`, `none` |
+| `filter`     | a dimension (`platform`, `campaign_name` or a custom dimension) and the values it keeps | values; empty keeps every value            |
+
+- Every control has an `id`, an optional `label`, a `default` and an `interactive` flag. An
+  interactive control is one a viewer can change, in the app and on a share link. A locked one is
+  fixed at its saved default for everyone, and shows as a plain statement ("Platform: Meta Ads"),
+  not a picker.
+- Presets are `last_7_days`, `last_28_days`, `last_30_days`, `last_90_days`, `this_month`,
+  `last_month`, `this_quarter`, `last_quarter`, `year_to_date` and `last_12_months`. Each ends
+  yesterday in the brand's reporting time zone; the semantic layer cuts any range to complete days
+  and says so (ADR 0009).
+- A filter control applies to every data module that doesn't ignore it. A module with its own
+  filter on the same dimension keeps the values both allow; with nothing in common it shows
+  nothing, and says why. Filters on different dimensions all apply.
+- The in-house tool's controls also had a numeric slider and a text search, both over GA4 fields
+  read live; Backcast reads the warehouse through the semantic layer, whose filters keep listed
+  values, so neither has a counterpart. It has no metric toggles.
+
+What a viewer picks in an interactive control is kept in the URL, so a link carries the view it
+was copied from:
 
 - `tab`: the tab's id.
-- `range`: a preset (`last_7_days`, `last_28_days`, `last_30_days`, `last_90_days`,
-  `this_month`, `last_month`, `this_quarter`, `last_quarter`, `year_to_date`,
-  `last_12_months`) or `custom` with `from` and `to`.
-- `compare`: `previous_period`, `previous_year` or `none`.
-- `f`: the values picked in the report's filter control, when it has one.
+- `c`: JSON keyed by control id: a preset name or `{ "from", "to" }` for the date range, a mode
+  for the comparison, a list of values for a filter.
 
-Presets end yesterday in the brand's reporting time zone; the semantic layer cuts any range to
-complete days and says so (ADR 0009). Anything unreadable in the URL falls back to the report's
-defaults. One parser reads the URL for the team's view and for a shared view.
+One parser, in `packages/reporting`, reads the URL for the team's view and for a shared view. It
+keeps a value only for a control that is interactive and only in that control's shape: a value for
+a locked control, an unknown id, or a malformed value is dropped and the default stands. So a
+viewer can change only what the builder made interactive, and only within it:
 
-The report's filter control offers the values of one custom dimension. A pick applies to every
-data module. A module with its own filter on the same dimension keeps the values both allow; on
-another dimension both apply, sent as a list of filters that must all match (below).
+- A filter's values only ever narrow what's read, and only on the control's own dimension, inside
+  the report's brand. The picker offers the values the brand's data has for that dimension in the
+  range (a query grouped by it), and a value typed into the URL that the brand doesn't have simply
+  matches nothing.
+- No control can change which brand, metrics, modules or targets a report reads. Internal targets
+  never reach a shared view (below), whatever the controls say.
 
 ### How modules compile to semantic queries
 
-`packages/reporting` compiles a module, the resolved range, the comparison and the filter pick into
-one or more `QueryRequest`s (the query API's request, `packages/core`). It's a pure function, unit
+`packages/reporting` compiles a module and the controls' values (each interactive one as the viewer
+set it, each locked one at its default, those the module ignores left out) into one or more
+`QueryRequest`s (the query API's request, `packages/core`). It's a pure function, unit
 tested type by type:
 
 | Module                 | Requests                                                                                                             |
@@ -157,11 +203,10 @@ tested type by type:
 Rules the compiler and the runner keep:
 
 - The server builds every request from the stored definition and the URL's controls. The browser
-  never sends a query, a metric or a dimension, so a viewer can change the range, the comparison
-  and the values picked in the report's filter control, but never ask for a metric, dimension or
-  module the report doesn't show. The range is the viewer's to choose, up to the query API's
-  limit (1096 days, nothing before 2000); whether a shared view may be bounded to fewer days is
-  ADR 0020's call.
+  never sends a query, a metric or a dimension, so a viewer can change only the controls the
+  report makes interactive, and never ask for a metric, dimension or module the report doesn't
+  show. An interactive date range is the viewer's to choose, up to the query API's limit (1096
+  days, nothing before 2000); a builder who wants a fixed period locks the control.
 - Requests run through `runQuery` in process, inside `withWorkspace`, exactly as `POST /v1/query`
   does. Identical requests within one render run once.
 - Totals rows are their own request, never a sum of the rows in the browser, so a rate's total is a
@@ -267,7 +312,8 @@ read-only with the same renderer, with these rules from this ADR:
 - The route resolves the link to one report and its brand, and renders that report's stored
   definition. It never takes a definition, tab list or module from the request.
 - The reader is `shared`, set by the route.
-- The URL's controls (`tab`, `range`, `compare`, `f`) work as in the app. `internal` is ignored.
+- It shows exactly the controls the report marks interactive, read from the URL (`tab`, `c`) as
+  in the app; locked controls stay at their defaults. `internal` is ignored.
 - No builder, no **Save as a report**, no links into the app.
 - Whether a shared view offers CSV is ADR 0020's call; if it does, it uses the same handler with
   the `shared` reader.
@@ -313,14 +359,19 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
    connection's provider) and `campaign_name` (the platform's campaign, by name), amending ADR 0009. `group_by` and a filter's `dimension` take either one or a custom dimension's key. The
    keys can't collide: both are campaign field names, which custom dimension keys refuse (ADR
    0014). `platform` splits every bound input, since every fact row has a connection;
-   `campaign_name` splits only inputs
-   read per campaign, like a custom dimension. This is additive to `/v1/query`.
+   `campaign_name` splits only inputs read per campaign, like a custom dimension. This is additive
+   to `/v1/query`.
 2. **More than one filter.** The query API's `filter` also takes a list of filters, all of which
-   must match. A single filter object still means what it meant. A module's own filter and the
-   report's control are both sent.
+   must match. A single filter object still means what it meant. A module's own filters and the
+   report's filter controls are all sent.
 3. **Draft and publish.** Later. Edits save directly, and a shared view shows what's saved. A
    `report_versions` table and a **Publish** button can be added without changing the definition.
 4. **Who can edit.** Any workspace member can create, edit and delete reports. Brand-scoped roles
    are PRO.
+
+5. **Controls are the builder's.** After acceptance, a maintainer set how controls work: the report
+   holds its controls (date range, comparison, and filters on any dimension), each with a default
+   and an interactive flag, and a viewer, on a share link too, can change only the interactive
+   ones. Modules can ignore a control or carry fixed filters of their own (Controls, above).
 
 The flag `BACKCAST_REPORT_BUILDER`, off by default, stands.
