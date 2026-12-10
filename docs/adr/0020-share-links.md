@@ -159,7 +159,7 @@ A maintainer accepted this ADR on December 9, 2026, and settled its open questio
 - A reader gets exactly the controls the view's definition marks interactive, with their saved
   values as defaults; locked ones stay fixed. Choices are checked on the server against the
   definitions and never widen the scope: the link's brand, shared targets only, and no other query
-  parameter. Views without a builder definition (the monthly report and the Overview) have the date
-  range and the comparison as their interactive controls until they become starter reports.
+  parameter. Until they become starter reports, the monthly report's one interactive control is its
+  month and the Overview's are its date range and comparison.
 - The token is kept sealed with the workspace's data key, beside the hash used to check it, so the
   team can copy a link again. Neither is ever logged.
