@@ -68,6 +68,20 @@ export async function useTheme(page: Page, theme: Theme): Promise<void> {
 }
 
 /**
+ * Opens the Share dialog. The button needs JavaScript, and a click that lands before the page has
+ * hydrated does nothing (likely right after a `goto` on `next dev`), so it clicks again until the
+ * dialog shows.
+ */
+export async function openShareDialog(page: Page): Promise<Locator> {
+  const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(dialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  return dialog;
+}
+
+/**
  * Opens the phone menu. The button needs JavaScript, and a click that lands before the page has
  * hydrated does nothing (likely on a cold `next dev`), so it clicks again until the menu shows.
  */
