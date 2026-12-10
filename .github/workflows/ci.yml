@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# A PR's newer push cancels its older run. On main every commit runs to the end, so each
+# merged commit, and each release tag, shows its own result instead of a cancelled run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
