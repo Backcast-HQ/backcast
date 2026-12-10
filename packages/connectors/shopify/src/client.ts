@@ -393,13 +393,15 @@ async function exchangeOrKeep(
     return await exchangeOfflineToken(ctx, now);
   } catch (error) {
     if (!(error instanceof ReauthRequiredError)) throw error;
-    // Parsed, which drops the core's mark and lists keys in the schema's order (the lent secret
-    // last, as the core opens it), so a later comparison of the two lists them alike.
-    const credentials = credentialsSchema.parse({
+    // Parsed, which drops the core's mark. Credentials the schema refuses can't be kept as they
+    // are: the refusal stands. A read whose token turns out dead gets a 401, and the worker's
+    // second read settles it.
+    const kept = credentialsSchema.safeParse({
       ...ctx.credentials,
       offlineExchangeRefusedAt: new Date(now()).toISOString(),
     });
-    return { credentials, expiresAt: null };
+    if (!kept.success) throw error;
+    return { credentials: kept.data, expiresAt: null };
   }
 }
 

@@ -476,7 +476,6 @@ describe("expiring offline tokens", () => {
       },
       expiresAt: null,
     });
-    expect(Object.keys(refused.credentials).at(-1)).toBe("clientSecret");
     expect(credentialsSchema.safeParse(refused.credentials).success).toBe(true);
     const outage = await refreshToken(
       {

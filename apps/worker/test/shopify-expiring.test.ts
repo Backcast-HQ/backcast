@@ -330,6 +330,23 @@ describe.runIf(adminUrl)("Shopify expiring offline tokens", () => {
     // The next read within a day uses the token without asking Shopify again.
     expect(await refresh(id, refuses)).toMatchObject({ accessToken: "demo-offline-kept" });
     expect(asked).toBe(1);
+    // A day on, it's asked again, and the refusal's time moves on.
+    const dayAgo = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
+    await conn.tenant.withWorkspace(ws, (tx) =>
+      putCredentials(tx, vault, ws, id, {
+        credentials: {
+          shop: SHOP,
+          accessToken: "demo-offline-kept",
+          clientId: APP,
+          offlineExchangeRefusedAt: dayAgo,
+        },
+        expiresAt: null,
+      }),
+    );
+    expect(await refresh(id, refuses)).toMatchObject({ accessToken: "demo-offline-kept" });
+    expect(asked).toBe(2);
+    const later = (await sealed(id))?.credentials as { offlineExchangeRefusedAt?: string };
+    expect(Date.parse(later.offlineExchangeRefusedAt ?? "")).toBeGreaterThan(Date.parse(dayAgo));
   });
 
   it("leaves a non-expiring sign-in alone when its app is no longer in the workspace", async () => {
