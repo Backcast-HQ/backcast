@@ -35,7 +35,10 @@ const userB = randomUUID();
 
 const definition: ReportDefinition = {
   version: 1,
-  controls: { range: "last_month", compare: "previous_period" },
+  controls: [
+    { id: "range", type: "date_range", default: "last_month", interactive: true },
+    { id: "compare", type: "compare", default: "previous_period", interactive: true },
+  ],
   tabs: [
     {
       id: "summary",
@@ -154,7 +157,10 @@ describe.runIf(adminUrl)("reports", () => {
     );
     const changed: ReportDefinition = {
       ...definition,
-      controls: { range: "last_90_days", compare: "none" },
+      controls: [
+        { id: "range", type: "date_range", default: "last_90_days", interactive: false },
+        { id: "compare", type: "compare", default: "none", interactive: false },
+      ],
     };
     const first = await inA((tx) =>
       saveReport(tx, {

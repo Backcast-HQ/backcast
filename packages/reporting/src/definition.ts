@@ -1,17 +1,22 @@
 // The report definition (ADR 0019): versioned JSON, checked by these schemas in the browser as it's
 // edited and on the server before it's saved. Each module type is its own schema, so a setting can
 // only be stored on a module that uses it. Nothing here touches a database.
-import { FieldKey } from "@backcast/core/fields";
 import {
-  Day,
-  EARLIEST_QUERY_DAY,
-  MAX_QUERY_DAYS,
+  DimensionKey,
+  MAX_QUERY_FILTERS,
   MetricKey,
   QUERY_REVENUE_BASES,
   QUERY_REVENUE_SCOPES,
 } from "@backcast/core/query";
 import { z } from "zod";
-import { daysIn, RANGE_PRESETS } from "./dates.ts";
+import {
+  COMPARES,
+  ControlId,
+  Controls,
+  MAX_CONTROLS,
+  MAX_FILTER_VALUES,
+  ReportRange,
+} from "./controls.ts";
 
 /** The format's version. A later one ships with an upgrade from this one (`readDefinition`). */
 export const DEFINITION_VERSION = 1;
@@ -20,7 +25,6 @@ export const MAX_TABS = 12;
 export const MAX_MODULES_PER_TAB = 40;
 export const MAX_TITLE = 120;
 export const MAX_TEXT = 5_000;
-export const MAX_FILTER_VALUES = 200;
 
 /** Unique in its report; the builder mints it. Lowercase, so it reads well in a URL. */
 export const ModuleId = z
@@ -44,13 +48,10 @@ export type ModuleGranularity = (typeof GRANULARITIES)[number];
 export const PERIODS = ["day", "week", "month"] as const;
 export type Period = (typeof PERIODS)[number];
 
-export const COMPARES = ["previous_period", "previous_year", "none"] as const;
-export type Compare = (typeof COMPARES)[number];
-
-/** Rows whose custom dimension holds one of these values (null: "(not set)"), as the query API. */
+/** Rows whose dimension holds one of these values (null: "(not set)"), as the query API. */
 export const ModuleFilter = z
   .object({
-    dimension: FieldKey,
+    dimension: DimensionKey,
     values: z.array(z.string().max(200).nullable()).min(1).max(MAX_FILTER_VALUES),
   })
   .strict();
@@ -74,13 +75,30 @@ const base = {
 /** Settings every module that reads metrics has. */
 const data = {
   ...base,
-  filter: ModuleFilter.optional(),
+  /** Fixed filters of the module's own, each on its own dimension, applied with the report's. */
+  filters: z
+    .array(ModuleFilter)
+    .min(1)
+    .max(MAX_QUERY_FILTERS)
+    .refine(
+      (f) => new Set(f.map((x) => x.dimension)).size === f.length,
+      "filter each dimension once",
+    )
+    .optional(),
+  /** Report controls this module doesn't follow, by id. */
+  ignore_controls: z
+    .array(ControlId)
+    .max(MAX_CONTROLS)
+    .refine((ids) => new Set(ids).size === ids.length, "each control once")
+    .optional(),
+  /** The module's own fixed range: only when it ignores the report's date range control. */
+  range: ReportRange.optional(),
+  /** The module's own fixed comparison: only when it ignores the report's comparison control. */
+  compare: z.enum(COMPARES).optional(),
   revenue_scope: z.enum(QUERY_REVENUE_SCOPES).optional(),
   revenue_basis: z.enum(QUERY_REVENUE_BASES).optional(),
   /** Per metric: which way is good news, overriding the catalog's default. */
   directions: z.record(MetricKey, z.enum(DIRECTIONS)).optional(),
-  /** `report` (the default) follows the report's comparison; `none` shows no comparison. */
-  compare: z.enum(["report", "none"]).optional(),
 };
 
 /** Directions name only metrics the module shows. */
@@ -114,8 +132,8 @@ export const ChartModule = z
     metrics: metricList(1, 4),
     /** Over time. Ignored with a breakdown, which has one bar per value. */
     granularity: z.enum(GRANULARITIES).optional(),
-    /** One custom dimension: a bar per value, for one metric. */
-    breakdown: FieldKey.optional(),
+    /** `platform`, `campaign_name` or a custom dimension: a bar per value, for one metric. */
+    breakdown: DimensionKey.optional(),
     /** With a breakdown: the largest this many values; the rest are one "Other" bar. */
     limit: z.number().int().min(1).max(50).optional(),
   })
@@ -135,7 +153,7 @@ export const ChartModule = z
   });
 
 export const TableRows = z.union([
-  z.object({ breakdown: FieldKey }).strict(),
+  z.object({ breakdown: DimensionKey }).strict(),
   z.object({ period: z.enum(PERIODS) }).strict(),
 ]);
 export type TableRows = z.infer<typeof TableRows>;
@@ -207,33 +225,6 @@ export function isDataModule(m: Module): m is DataModule {
   return m.type === "kpis" || m.type === "chart" || m.type === "table";
 }
 
-export const ReportRange = z.union([
-  z.enum(RANGE_PRESETS),
-  z
-    .object({ from: Day, to: Day })
-    .strict()
-    .refine((r) => r.from <= r.to, { message: "from is after to", path: ["from"] })
-    .refine((r) => r.from >= EARLIEST_QUERY_DAY, {
-      message: `from is before ${EARLIEST_QUERY_DAY}`,
-      path: ["from"],
-    })
-    .refine((r) => daysIn(r) <= MAX_QUERY_DAYS, {
-      message: `a range covers at most ${MAX_QUERY_DAYS} days`,
-      path: ["to"],
-    }),
-]);
-export type ReportRange = z.infer<typeof ReportRange>;
-
-export const Controls = z
-  .object({
-    range: ReportRange,
-    compare: z.enum(COMPARES),
-    /** A dropdown of one custom dimension's values that viewers filter the report with. */
-    filter: z.object({ dimension: FieldKey, label: Title.optional() }).strict().optional(),
-  })
-  .strict();
-export type Controls = z.infer<typeof Controls>;
-
 const tabShape = <M extends z.ZodType>(module: M) =>
   z
     .object({
@@ -245,7 +236,7 @@ const tabShape = <M extends z.ZodType>(module: M) =>
     })
     .strict();
 
-const definitionShape = <M extends z.ZodType>(module: M) =>
+const definitionShape = <M extends z.ZodType>(module: M, onSave: boolean) =>
   z
     .object({
       version: z.literal(DEFINITION_VERSION),
@@ -257,6 +248,8 @@ const definitionShape = <M extends z.ZodType>(module: M) =>
     })
     .strict()
     .superRefine((d, ctx) => {
+      // On read, a module that no longer fits the controls still renders; the compiler copes.
+      if (onSave) checkModuleControls(d.controls, d.tabs, ctx);
       const tabs = new Set<string>();
       const modules = new Set<string>();
       d.tabs.forEach((tab, t) => {
@@ -283,8 +276,86 @@ const definitionShape = <M extends z.ZodType>(module: M) =>
       });
     });
 
+/**
+ * What a module says about the report's controls must fit them: it ignores only controls the
+ * report has, takes its own range or comparison exactly when it ignores that control, and its
+ * filters with the report's filter controls fit in one query.
+ */
+function checkModuleControls(
+  controls: Controls,
+  tabs: readonly { modules: readonly unknown[] }[],
+  ctx: z.RefinementCtx,
+) {
+  const byId = new Map(controls.map((c) => [c.id, c] as const));
+  const rangeId = controls.find((c) => c.type === "date_range")?.id;
+  const compareId = controls.find((c) => c.type === "compare")?.id;
+  tabs.forEach((tab, t) => {
+    tab.modules.forEach((raw, i) => {
+      const m = raw as {
+        type?: unknown;
+        ignore_controls?: unknown;
+        range?: unknown;
+        compare?: unknown;
+        filters?: unknown;
+      };
+      if (m.type !== "kpis" && m.type !== "chart" && m.type !== "table") return;
+      const at = (...rest: (string | number)[]) => ["tabs", t, "modules", i, ...rest];
+      const ignored = new Set(
+        Array.isArray(m.ignore_controls)
+          ? m.ignore_controls.filter((x): x is string => typeof x === "string")
+          : [],
+      );
+      for (const id of ignored) {
+        if (!byId.has(id)) {
+          ctx.addIssue({
+            code: "custom",
+            message: `the report has no control "${id}"`,
+            path: at("ignore_controls"),
+          });
+        }
+      }
+      const own = [
+        ["range", rangeId, "date range"],
+        ["compare", compareId, "comparison"],
+      ] as const;
+      for (const [key, id, words] of own) {
+        const ignores = id !== undefined && ignored.has(id);
+        if (ignores && m[key] === undefined) {
+          ctx.addIssue({
+            code: "custom",
+            message: `a module that ignores the report's ${words} sets its own`,
+            path: at(key),
+          });
+        } else if (!ignores && m[key] !== undefined) {
+          ctx.addIssue({
+            code: "custom",
+            message: `a module sets its own ${words} only when it ignores the report's`,
+            path: at(key),
+          });
+        }
+      }
+      const dimensions = new Set<string>();
+      if (Array.isArray(m.filters)) {
+        for (const f of m.filters as { dimension?: unknown }[]) {
+          if (typeof f?.dimension === "string") dimensions.add(f.dimension);
+        }
+      }
+      for (const c of controls) {
+        if (c.type === "filter" && !ignored.has(c.id)) dimensions.add(c.dimension);
+      }
+      if (dimensions.size > MAX_QUERY_FILTERS) {
+        ctx.addIssue({
+          code: "custom",
+          message: `with the report's filters, a module filters at most ${MAX_QUERY_FILTERS} dimensions`,
+          path: at("filters"),
+        });
+      }
+    });
+  });
+}
+
 /** A whole definition, every module checked: what a save must pass. */
-export const ReportDefinition = definitionShape(Module);
+export const ReportDefinition = definitionShape(Module, true);
 export type ReportDefinition = z.infer<typeof ReportDefinition>;
 
 /** A module as read back: parsed, or the reason it can't be shown, so the rest of its tab still renders. */
@@ -304,7 +375,7 @@ export interface ReadDefinition {
 }
 
 /** A stored definition with its modules left unchecked, so each is checked on its own. */
-const Envelope = definitionShape(z.looseObject({ id: z.unknown().optional() }));
+const Envelope = definitionShape(z.looseObject({ id: z.unknown().optional() }), false);
 
 /**
  * Reads a stored definition. The report's frame (version, controls, tabs) must parse; each module
@@ -361,7 +432,10 @@ const PATH_WORDS: Record<string, string> = {
   limit: "Limit",
   sort: "Sort",
   rows: "Rows",
-  filter: "Filter",
+  filters: "Filters",
+  ignore_controls: "Ignored controls",
+  default: "Default",
+  dimension: "Dimension",
   body: "Text",
   title: "Title",
   name: "Name",
@@ -378,7 +452,11 @@ function issueText(issue: z.core.$ZodIssue, root: unknown): string {
   const path = [...issue.path];
   while (path.length > 0) {
     const key = path.shift();
-    if (key === "tabs" && typeof path[0] === "number") {
+    if (key === "controls" && typeof path[0] === "number") {
+      const c = path.shift() as number;
+      parts.push(`Control ${c + 1}`);
+      node = (node as { controls?: unknown[] })?.controls?.[c];
+    } else if (key === "tabs" && typeof path[0] === "number") {
       const t = path.shift() as number;
       parts.push(`Tab ${t + 1}`);
       node = (node as { tabs?: unknown[] })?.tabs?.[t];

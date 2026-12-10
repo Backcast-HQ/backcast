@@ -1,17 +1,21 @@
 // How a module becomes query API requests (ADR 0019). Pure: the server calls it with the stored
-// module and the view's controls, and runs what it returns through `runQuery`. The browser never
-// sends a query, so a viewer can narrow a report but never make it read something it doesn't show.
-import type { QueryRequest } from "@backcast/core/query";
+// module and the view's resolved controls, and runs what it returns through `runQuery`. The browser
+// never sends a query, so a viewer can change only the controls a report makes interactive, never
+// make it read something it doesn't show.
+import { MAX_QUERY_FILTERS, type QueryRequest } from "@backcast/core/query";
+import { resolveRange, type Compare, type Controls, type ResolvedControls } from "./controls.ts";
 import { autoGranularity, daysIn, type DayRange } from "./dates.ts";
-import type { Compare, DataModule, Module, ModuleFilter } from "./definition.ts";
+import type { DataModule, Module } from "./definition.ts";
 
-/** What the view adds to every module: the brand, the days, the comparison and the filter pick. */
+/** What the view gives every module: the brand, its today, and the report's controls. */
 export interface CompileContext {
   brandId: string;
-  range: DayRange;
-  compare: Compare;
-  /** The report's filter control and what the viewer picked in it, if anything. */
-  pick?: { dimension: string; values: readonly (string | null)[] } | null;
+  /** Today in the brand's reporting zone, for a module's own preset range. */
+  today: string;
+  /** The report's controls, for the defaults a module that ignores one falls back on. */
+  controls: Controls;
+  /** Each control's value in this view (`resolveControls`). */
+  resolved: ResolvedControls;
 }
 
 /**
@@ -26,68 +30,117 @@ export interface CompiledQuery {
 }
 
 export type CompileNote =
-  /** The module has its own filter on another dimension, so the report's control doesn't reach it. */
-  | { code: "not_filtered_by_control"; dimension: string }
-  /** The module's filter and the control's pick have no value in common: nothing can match. */
-  | { code: "filter_excludes_all"; dimension: string };
+  /** The module's filter and a control's on the same dimension have no value in common. */
+  | { code: "filter_excludes_all"; dimension: string }
+  /** More dimensions filtered than one query takes; the module isn't read. */
+  | { code: "too_many_filters" };
 
 export interface CompiledModule {
+  /** The days and comparison the module reads: the report's, or its own when it ignores them. */
+  range: DayRange;
+  compare: Compare;
   queries: CompiledQuery[];
   notes: CompileNote[];
 }
 
-/** The filter a module runs with: its own, the control's pick, or the values both allow. */
-export function effectiveFilter(
-  own: ModuleFilter | undefined,
-  pick: CompileContext["pick"],
-): { filter: ModuleFilter | undefined; note: CompileNote | null } {
-  const picked = pick && pick.values.length > 0 ? pick : null;
-  if (!picked) return { filter: own, note: null };
-  if (!own)
-    return { filter: { dimension: picked.dimension, values: [...picked.values] }, note: null };
-  if (own.dimension !== picked.dimension) {
-    return { filter: own, note: { code: "not_filtered_by_control", dimension: picked.dimension } };
+interface Filter {
+  dimension: string;
+  values: (string | null)[];
+}
+
+/**
+ * The filters a module runs with: its own and every report filter control it follows that has
+ * values. Two on one dimension keep the values both allow. Empty control values filter nothing.
+ */
+export function moduleFilters(
+  module: DataModule,
+  resolved: ResolvedControls,
+): { filters: Filter[]; note: CompileNote | null } {
+  const ignored = new Set(module.ignore_controls ?? []);
+  const byDimension = new Map<string, (string | null)[]>();
+  const add = (dimension: string, values: readonly (string | null)[]) => {
+    const had = byDimension.get(dimension);
+    if (!had) {
+      byDimension.set(dimension, [...values]);
+      return;
+    }
+    const allowed = new Set(values);
+    byDimension.set(
+      dimension,
+      had.filter((v) => allowed.has(v)),
+    );
+  };
+  for (const f of module.filters ?? []) add(f.dimension, f.values);
+  for (const f of resolved.filters) {
+    if (!ignored.has(f.id) && f.values.length > 0) add(f.dimension, f.values);
   }
-  const allowed = new Set(picked.values);
-  const values = own.values.filter((v) => allowed.has(v));
-  if (values.length === 0) {
-    return { filter: undefined, note: { code: "filter_excludes_all", dimension: own.dimension } };
+  const filters = [...byDimension].map(([dimension, values]) => ({ dimension, values }));
+  const empty = filters.find((f) => f.values.length === 0);
+  if (empty) {
+    return { filters: [], note: { code: "filter_excludes_all", dimension: empty.dimension } };
   }
-  return { filter: { dimension: own.dimension, values }, note: null };
+  if (filters.length > MAX_QUERY_FILTERS) {
+    return { filters: [], note: { code: "too_many_filters" } };
+  }
+  return { filters, note: null };
+}
+
+/** The days a module reads: the report's date range, or its own if it ignores the report's. */
+function moduleRange(module: DataModule, ctx: CompileContext): DayRange {
+  const { range } = ctx.resolved;
+  if (!module.ignore_controls?.includes(range.id)) return range.days;
+  const fallback = ctx.controls.find((c) => c.type === "date_range")?.default ?? "last_month";
+  return resolveRange(module.range ?? fallback, ctx.today);
+}
+
+/** The comparison a module draws: the report's, or its own (none, unset) if it ignores it. */
+function moduleCompare(module: DataModule, ctx: CompileContext): Compare {
+  const { compare } = ctx.resolved;
+  if (!module.ignore_controls?.includes(compare.id)) return compare.value;
+  return module.compare ?? "none";
 }
 
 /** Past this many days a KPI's trend line is by week, so it stays readable. */
 const SPARK_DAILY_DAYS = 92;
 
 export function compileModule(module: Module, ctx: CompileContext): CompiledModule {
-  if (module.type === "text" || module.type === "targets") return { queries: [], notes: [] };
-  const { filter, note } = effectiveFilter(module.filter, ctx.pick);
-  const notes = note ? [note] : [];
-  if (note?.code === "filter_excludes_all") return { queries: [], notes };
+  if (module.type === "text" || module.type === "targets") {
+    return {
+      range: ctx.resolved.range.days,
+      compare: ctx.resolved.compare.value,
+      queries: [],
+      notes: [],
+    };
+  }
+  const range = moduleRange(module, ctx);
+  const compare = moduleCompare(module, ctx);
+  const { filters, note } = moduleFilters(module, ctx.resolved);
+  if (note) return { range, compare, queries: [], notes: [note] };
 
-  const compare = module.compare === "none" || ctx.compare === "none" ? undefined : ctx.compare;
+  const [only] = filters;
+  const filter = filters.length > 1 ? { filter: filters } : only ? { filter: only } : {};
   const request = (
     granularity: QueryRequest["granularity"],
     extra: Partial<QueryRequest> = {},
   ): QueryRequest => ({
     brand_id: ctx.brandId,
     metrics: [...module.metrics],
-    from: ctx.range.from,
-    to: ctx.range.to,
+    from: range.from,
+    to: range.to,
     granularity,
     ...(module.revenue_scope ? { revenue_scope: module.revenue_scope } : {}),
     ...(module.revenue_basis ? { revenue_basis: module.revenue_basis } : {}),
-    ...(filter ? { filter: { dimension: filter.dimension, values: [...filter.values] } } : {}),
+    ...filter,
     ...extra,
   });
-  const compared = compare ? { compare } : {};
+  const compared = compare === "none" ? {} : { compare };
 
-  return { queries: queriesFor(module, ctx, request, compared), notes };
+  return { range, compare, queries: queriesFor(module, range, request, compared), notes: [] };
 }
 
 function queriesFor(
   module: DataModule,
-  ctx: CompileContext,
+  range: DayRange,
   request: (g: QueryRequest["granularity"], extra?: Partial<QueryRequest>) => QueryRequest,
   compared: Partial<QueryRequest>,
 ): CompiledQuery[] {
@@ -100,7 +153,7 @@ function queriesFor(
         },
       ];
       if (module.spark) {
-        const g = daysIn(ctx.range) > SPARK_DAILY_DAYS ? "week" : "day";
+        const g = daysIn(range) > SPARK_DAILY_DAYS ? "week" : "day";
         queries.push({ role: "spark", request: request(g) });
       }
       return queries;
@@ -115,7 +168,7 @@ function queriesFor(
       return [
         {
           role: "main",
-          request: request(g === "auto" ? autoGranularity(ctx.range) : g, compared),
+          request: request(g === "auto" ? autoGranularity(range) : g, compared),
         },
       ];
     }

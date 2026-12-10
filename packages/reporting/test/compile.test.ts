@@ -1,14 +1,27 @@
 import { QueryRequest } from "@backcast/core/query";
 import { describe, expect, it } from "vitest";
-import { compileModule, effectiveFilter, requestKey, type CompileContext } from "../src/compile.ts";
+import { compileModule, requestKey, type CompileContext } from "../src/compile.ts";
+import { resolveControls, type Controls, type ResolvedControls } from "../src/controls.ts";
 import type { Module } from "../src/definition.ts";
 
 const brandId = "00000000-0000-4000-8000-000000000001";
+const controls: Controls = [
+  { id: "dates", type: "date_range", default: "last_month", interactive: true },
+  { id: "vs", type: "compare", default: "previous_period", interactive: true },
+];
+const TODAY = "2026-12-09";
 const ctx: CompileContext = {
   brandId,
-  range: { from: "2026-11-01", to: "2026-11-30" },
-  compare: "previous_period",
+  today: TODAY,
+  controls,
+  resolved: resolveControls(controls, {}, TODAY),
 };
+/** The context with some resolved values changed, as a viewer's picks would. */
+const view = (r: Partial<ResolvedControls>): CompileContext => ({
+  ...ctx,
+  resolved: { ...ctx.resolved, ...r },
+});
+const days = (from: string, to: string) => ({ range: { id: "dates", days: { from, to } } });
 const span = { brand_id: brandId, from: "2026-11-01", to: "2026-11-30" };
 
 /** Every request a module makes must be one the query API accepts. */
@@ -45,7 +58,7 @@ describe("compileModule", () => {
   it("KPIs over a long range trend by week, and ask no targets unless shown", () => {
     const { queries } = compile(
       { id: "k", type: "kpis", metrics: ["spend"], spark: true },
-      { ...ctx, range: { from: "2026-01-01", to: "2026-11-30" } },
+      view(days("2026-01-01", "2026-11-30")),
     );
     expect(queries[0]?.request.targets).toBeUndefined();
     expect(queries[1]?.request.granularity).toBe("week");
@@ -59,7 +72,7 @@ describe("compileModule", () => {
         request: { ...span, metrics: ["sessions"], granularity: "day", compare: "previous_period" },
       },
     ]);
-    const year = { ...ctx, range: { from: "2025-12-01", to: "2026-11-30" } };
+    const year = view(days("2025-12-01", "2026-11-30"));
     expect(compile(line, year).queries[0]?.request.granularity).toBe("month");
     expect(compile({ ...line, granularity: "week" }).queries[0]?.request.granularity).toBe("week");
   });
@@ -115,13 +128,38 @@ describe("compileModule", () => {
     ]);
   });
 
-  it("drops the comparison when the report or the module has none", () => {
+  it("follows the report's comparison, or the module's own when it ignores the report's", () => {
     const m: Module = { id: "k", type: "kpis", metrics: ["spend"] };
-    expect(compile(m, { ...ctx, compare: "none" }).queries[0]?.request.compare).toBeUndefined();
-    expect(compile({ ...m, compare: "none" }).queries[0]?.request.compare).toBeUndefined();
-    expect(compile(m, { ...ctx, compare: "previous_year" }).queries[0]?.request.compare).toBe(
-      "previous_year",
+    const none = view({ compare: { id: "vs", value: "none" } });
+    expect(compile(m, none).queries[0]?.request.compare).toBeUndefined();
+    const year = view({ compare: { id: "vs", value: "previous_year" } });
+    expect(compile(m, year).queries[0]?.request.compare).toBe("previous_year");
+    const own: Module = { ...m, ignore_controls: ["vs"], compare: "none" };
+    expect(compile(own, year)).toMatchObject({ compare: "none" });
+    expect(compile(own, year).queries[0]?.request.compare).toBeUndefined();
+    // Ignoring it with no comparison of its own (a hand-edited row) compares with nothing.
+    expect(compile({ ...m, ignore_controls: ["vs"] }, year).queries[0]?.request.compare).toBe(
+      undefined,
     );
+  });
+
+  it("follows the report's date range, or its own fixed range when it ignores the report's", () => {
+    const m: Module = { id: "k", type: "kpis", metrics: ["spend"] };
+    const picked = view(days("2026-06-01", "2026-06-30"));
+    expect(compile(m, picked)).toMatchObject({ range: { from: "2026-06-01", to: "2026-06-30" } });
+    const ytd: Module = { ...m, ignore_controls: ["dates"], range: "year_to_date" };
+    const compiled = compile(ytd, picked);
+    expect(compiled.range).toEqual({ from: "2026-01-01", to: "2026-12-08" });
+    expect(compiled.queries[0]?.request).toMatchObject({ from: "2026-01-01", to: "2026-12-08" });
+    const fixed: Module = {
+      ...m,
+      ignore_controls: ["dates"],
+      range: { from: "2025-11-01", to: "2025-11-30" },
+    };
+    expect(compile(fixed, picked).range).toEqual({ from: "2025-11-01", to: "2025-11-30" });
+    // Ignored with no range of its own: the control's default, never the viewer's pick.
+    const bare: Module = { ...m, ignore_controls: ["dates"] };
+    expect(compile(bare, picked).range).toEqual({ from: "2026-11-01", to: "2026-11-30" });
   });
 
   it("passes the module's revenue scope and basis", () => {
@@ -139,35 +177,43 @@ describe("compileModule", () => {
   });
 
   it("text and targets modules make no query", () => {
-    expect(compile({ id: "x", type: "text", body: "Hi" })).toEqual({ queries: [], notes: [] });
-    expect(compile({ id: "x", type: "targets" })).toEqual({ queries: [], notes: [] });
+    const none = {
+      range: { from: "2026-11-01", to: "2026-11-30" },
+      compare: "previous_period",
+      queries: [],
+      notes: [],
+    };
+    expect(compile({ id: "x", type: "text", body: "Hi" })).toEqual(none);
+    expect(compile({ id: "x", type: "targets" })).toEqual(none);
   });
 
   describe("filters", () => {
     const own = { dimension: "channel", values: ["Search", "Social"] };
     const kpis: Module = { id: "k", type: "kpis", metrics: ["spend"] };
+    const filters = (...f: { id: string; dimension: string; values: (string | null)[] }[]) =>
+      view({ filters: f });
 
-    it("a module takes the control's pick when it has no filter of its own", () => {
-      const { queries, notes } = compile(kpis, {
-        ...ctx,
-        pick: { dimension: "channel", values: ["Search", null] },
-      });
+    it("a module follows each filter control with values", () => {
+      const { queries, notes } = compile(
+        kpis,
+        filters({ id: "p", dimension: "platform", values: ["meta-ads", null] }),
+      );
       expect(queries[0]?.request.filter).toEqual({
-        dimension: "channel",
-        values: ["Search", null],
+        dimension: "platform",
+        values: ["meta-ads", null],
       });
       expect(notes).toEqual([]);
     });
 
-    it("an empty pick filters nothing", () => {
-      const { queries } = compile(kpis, { ...ctx, pick: { dimension: "channel", values: [] } });
+    it("a control with no values filters nothing", () => {
+      const { queries } = compile(kpis, filters({ id: "p", dimension: "platform", values: [] }));
       expect(queries[0]?.request.filter).toBeUndefined();
     });
 
     it("on the same dimension, keeps the values both allow", () => {
       const { queries } = compile(
-        { ...kpis, filter: own },
-        { ...ctx, pick: { dimension: "channel", values: ["Social", "Email"] } },
+        { ...kpis, filters: [own] },
+        filters({ id: "c", dimension: "channel", values: ["Social", "Email"] }),
       );
       expect(queries[0]?.request.filter).toEqual({ dimension: "channel", values: ["Social"] });
     });
@@ -175,24 +221,48 @@ describe("compileModule", () => {
     it("with nothing in common, makes no query and says why", () => {
       expect(
         compile(
-          { ...kpis, filter: own },
-          { ...ctx, pick: { dimension: "channel", values: ["Email"] } },
+          { ...kpis, filters: [own] },
+          filters({ id: "c", dimension: "channel", values: ["Email"] }),
         ),
-      ).toEqual({ queries: [], notes: [{ code: "filter_excludes_all", dimension: "channel" }] });
+      ).toMatchObject({
+        queries: [],
+        notes: [{ code: "filter_excludes_all", dimension: "channel" }],
+      });
     });
 
-    it("on another dimension, keeps its own filter and says the control doesn't reach it", () => {
+    it("on different dimensions, sends a list that must all match", () => {
       const { queries, notes } = compile(
-        { ...kpis, filter: own },
-        { ...ctx, pick: { dimension: "funnel", values: ["Top"] } },
+        { ...kpis, filters: [own] },
+        filters(
+          { id: "p", dimension: "platform", values: ["google-ads"] },
+          { id: "f", dimension: "funnel", values: ["Top"] },
+        ),
       );
-      expect(queries[0]?.request.filter).toEqual(own);
-      expect(notes).toEqual([{ code: "not_filtered_by_control", dimension: "funnel" }]);
+      expect(queries[0]?.request.filter).toEqual([
+        own,
+        { dimension: "platform", values: ["google-ads"] },
+        { dimension: "funnel", values: ["Top"] },
+      ]);
+      expect(notes).toEqual([]);
     });
 
-    it("never changes the module's own filter object", () => {
+    it("leaves out the controls a module ignores", () => {
+      const { queries } = compile(
+        { ...kpis, ignore_controls: ["p"] },
+        filters(
+          { id: "p", dimension: "platform", values: ["google-ads"] },
+          { id: "f", dimension: "funnel", values: ["Top"] },
+        ),
+      );
+      expect(queries[0]?.request.filter).toEqual({ dimension: "funnel", values: ["Top"] });
+    });
+
+    it("never changes the module's own filter", () => {
       const filter = { dimension: "channel", values: ["Search"] };
-      effectiveFilter(filter, { dimension: "channel", values: ["Search", "Social"] });
+      compile(
+        { ...kpis, filters: [filter] },
+        filters({ id: "c", dimension: "channel", values: ["Social"] }),
+      );
       expect(filter).toEqual({ dimension: "channel", values: ["Search"] });
     });
   });

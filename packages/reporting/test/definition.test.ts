@@ -10,7 +10,19 @@ import {
 
 const valid: ReportDefinition = {
   version: 1,
-  controls: { range: "last_month", compare: "previous_period", filter: { dimension: "channel" } },
+  controls: [
+    { id: "dates", type: "date_range", default: "last_month", interactive: true },
+    { id: "vs", type: "compare", default: "previous_period", interactive: true },
+    { id: "platform", type: "filter", dimension: "platform", default: [], interactive: true },
+    {
+      id: "funnel",
+      type: "filter",
+      label: "Funnel",
+      dimension: "funnel",
+      default: ["Top"],
+      interactive: false,
+    },
+  ],
   tabs: [
     {
       id: "summary",
@@ -49,11 +61,18 @@ const valid: ReportDefinition = {
           rows: { period: "week" },
           metrics: ["gross_sales", "custom.offline_leads"],
           revenue_basis: "gross",
+          ignore_controls: ["dates", "vs", "funnel"],
+          range: "year_to_date",
+          compare: "previous_year",
+          filters: [{ dimension: "campaign_name", values: ["Brand", null] }],
         },
       ],
     },
   ],
 };
+
+const withRange = (range: unknown) =>
+  valid.controls.map((c) => (c.type === "date_range" ? { ...c, default: range } : c));
 
 const withModule = (m: unknown) => ({
   ...valid,
@@ -67,10 +86,7 @@ describe("checkDefinition", () => {
   });
 
   it("accepts a custom range", () => {
-    const d = {
-      ...valid,
-      controls: { range: { from: "2026-11-01", to: "2026-11-30" }, compare: "none" },
-    };
+    const d = { ...valid, controls: withRange({ from: "2026-11-01", to: "2026-11-30" }) };
     expect(checkDefinition(d).ok).toBe(true);
   });
 
@@ -138,9 +154,47 @@ describe("checkDefinition", () => {
       /Rows/,
     ],
     [
-      "a breakdown named like a campaign field",
-      { id: "c", type: "chart", chart: "bar", metrics: ["spend"], breakdown: "platform" },
-      /campaign field/,
+      "a breakdown named like a campaign field that isn't built in",
+      { id: "c", type: "chart", chart: "bar", metrics: ["spend"], breakdown: "campaign_type" },
+      /Breakdown/,
+    ],
+    [
+      "two filters on one dimension",
+      {
+        id: "k",
+        type: "kpis",
+        metrics: ["spend"],
+        filters: [
+          { dimension: "platform", values: ["meta-ads"] },
+          { dimension: "platform", values: ["google-ads"] },
+        ],
+      },
+      /Filters: filter each dimension once/,
+    ],
+    [
+      "ignoring a control the report doesn't have",
+      { id: "k", type: "kpis", metrics: ["spend"], ignore_controls: ["nope"] },
+      /Ignored controls: the report has no control "nope"/,
+    ],
+    [
+      "ignoring the date range without a range of its own",
+      { id: "k", type: "kpis", metrics: ["spend"], ignore_controls: ["dates"] },
+      /Date range: a module that ignores the report's date range sets its own/,
+    ],
+    [
+      "its own comparison while following the report's",
+      { id: "k", type: "kpis", metrics: ["spend"], compare: "none" },
+      /Comparison: a module sets its own comparison only when it ignores the report's/,
+    ],
+    [
+      "more filtered dimensions than one query takes",
+      {
+        id: "k",
+        type: "kpis",
+        metrics: ["spend"],
+        filters: ["a", "b", "c", "d"].map((dimension) => ({ dimension, values: ["x"] })),
+      },
+      /at most 5 dimensions/,
     ],
     ["an empty text module", { id: "x", type: "text", body: "  " }, /write a heading or some text/],
     ["an unknown type", { id: "x", type: "pie", metrics: ["spend"] }, /module 1/],
@@ -201,8 +255,23 @@ describe("checkDefinition", () => {
       { from: "1999-12-30", to: "2000-01-02" },
       "last_week",
     ]) {
-      expect(checkDefinition({ ...valid, controls: { range, compare: "none" } }).ok).toBe(false);
+      expect(checkDefinition({ ...valid, controls: withRange(range) }).ok).toBe(false);
     }
+  });
+
+  it("refuses controls that don't add up", () => {
+    const [dates, vs, platform, funnel] = valid.controls;
+    for (const controls of [
+      [vs, platform],
+      [dates, dates, vs],
+      [dates, vs, platform, { ...platform, id: "platform-2" }],
+      [dates, vs, { ...platform, dimension: "Platform" }],
+      [dates, vs, { ...platform, default: ["x", "x"] }],
+      [dates, { ...vs, interactive: "yes" }],
+    ]) {
+      expect(checkDefinition({ ...valid, controls }).ok).toBe(false);
+    }
+    expect(checkDefinition({ ...valid, controls: [vs, funnel, dates] }).ok).toBe(true);
   });
 
   it("refuses a version it doesn't know", () => {
@@ -231,6 +300,18 @@ describe("readDefinition", () => {
     expect(modules[1]).toMatchObject({ ok: false, id: "trend" });
     expect(modules[1]?.ok === false && modules[1]?.problems[0]).toMatch(/^Chart: /);
     expect(modules[2]).toMatchObject({ ok: true });
+  });
+
+  it("still reads a module that no longer fits the report's controls", () => {
+    const stored = structuredClone(valid) as unknown as { tabs: { modules: unknown[] }[] };
+    stored.tabs[0]?.modules.push({
+      id: "k",
+      type: "kpis",
+      metrics: ["spend"],
+      ignore_controls: ["gone"],
+    });
+    const result = readDefinition(stored);
+    expect(result.ok && result.definition.tabs[0]?.modules.at(-1)?.ok).toBe(true);
   });
 
   it("keeps the rest of a tab when a module has no id", () => {
