@@ -171,7 +171,7 @@ navigation. The bodies are the team's own (`components/report-body.tsx`,
 the Overview with its dates and comparison and plain tiles, since the metric is locked. Only the
 view's interactive controls are read from the URL. Every link that doesn't open gets the one
 `not-found.tsx` (404), whichever reason. `proxy.ts` passes `/r/` on signed out (with workspace
-subdomains, only on the shared host), sets `cache-control: no-store`, `referrer-policy:
+subdomains, only on the shared host), sets `cache-control: private, no-store`, `referrer-policy:
 no-referrer` and `x-robots-tag: noindex, nofollow`, and limits each address (from
 `BACKCAST_TRUSTED_PROXY_HOPS`) to 60 pages a minute; when the address isn't known, each link to 60
 and every request together to 6,000. Past it, a 429 with `retry-after`. With no page margin in print

@@ -8,9 +8,10 @@ import type { ReactNode } from "react";
  */
 export function SharedFrame({ brand, children }: { brand?: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col print:p-[12mm]">
+    <div className="flex min-h-dvh flex-col print:p-[12mm] print:[box-decoration-break:clone]">
       {/* No page margin when printing, so the browser has nowhere to print its header and footer:
-          they'd carry the page's address, which is the link itself. The frame pads instead. */}
+          they'd carry the page's address, which is the link itself. The frame pads instead, on every
+          printed page. */}
       <style>{"@media print { @page { margin: 0; } }"}</style>
       <header className="border-b border-border print:hidden">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
