@@ -39,6 +39,14 @@ Signing in asks Shopify for an expiring offline token: an access token that last
 refresh token that lasts 90 days, which Backcast refreshes and replaces as it syncs. Shopify requires
 them of every app created on or after 1 December 2026, and of public apps created since 1 April 2026. A store that goes 90 days without a sync needs signing in again.
 
+A store signed in before Backcast asked for expiring tokens still holds one that never expires.
+Shopify stops accepting those from public apps on 1 April 2027. The next sync swaps it for an
+expiring pair by itself, as long as the app it was signed in with is still on the Apps page and the
+connection isn't paused. When it can't, because the app was removed, the connection is paused or
+Shopify refused the swap, Connections and Health ask an owner or admin to reconnect the store.
+Reconnecting signs in again with any Shopify app in the workspace and keeps the same connection and
+history. A pasted Admin API token isn't affected.
+
 Add each Shopify app to one workspace only. Shopify calls one webhooks address per app, and each
 workspace answers only for the stores connected in it.
 

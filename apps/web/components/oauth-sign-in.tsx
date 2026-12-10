@@ -46,7 +46,7 @@ export function OAuthSignIn({
   brandId: string;
   outcome: string | undefined;
   /** A shop domain already known, so reconnecting doesn't ask for it again. */
-  shop?: string;
+  shop?: string | undefined;
 }) {
   const message = outcome ? OAUTH_OUTCOMES[outcome] : undefined;
   return (

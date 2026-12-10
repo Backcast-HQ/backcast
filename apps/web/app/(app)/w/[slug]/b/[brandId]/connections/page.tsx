@@ -60,9 +60,12 @@ export default async function ConnectionsPage({
     if (!brand) return null;
     const connections = await listBrandConnections(tx, brandId);
     const custom = connections.some((c) => CUSTOM_DATA_PROVIDERS.has(c.provider));
-    const reconnect = shopifyReconnectOpen(appNow())
-      ? await shopifyConnectionsToReconnect(tx, getVault())
-      : [];
+    // Only owners and admins can reconnect, so only they are told to, and only their pages
+    // open credentials to look.
+    const reconnect =
+      canManageConnections(role) && shopifyReconnectOpen(appNow())
+        ? await shopifyConnectionsToReconnect(tx, getVault(), { brandId })
+        : [];
     return {
       brand,
       role,
@@ -147,7 +150,8 @@ export default async function ConnectionsPage({
                   {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
                   {reconnect.has(c.id) ? (
                     <ShopifyReconnect
-                      href={editable ? shopifyReconnectHref(base, c.externalAccountId) : null}
+                      href={shopifyReconnectHref(base, c.externalAccountId)}
+                      name={c.name}
                     />
                   ) : null}
                   {CUSTOM_DATA_PROVIDERS.has(c.provider) ? (

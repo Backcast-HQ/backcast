@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   brands,
@@ -7,7 +8,9 @@ import {
   connections,
   envMasterKeyring,
   isNonExpiringShopifySignIn,
+  loginCredentials,
   logins,
+  platformApps,
   putCredentials,
   shopifyConnectionsToReconnect,
   Vault,
@@ -40,21 +43,39 @@ describe("a non-expiring Shopify sign-in", () => {
 describe.runIf(adminUrl)("which connections to ask to reconnect", () => {
   const A = randomUUID();
   const B = randomUUID();
+  const TOKEN = "shpat_demo_never_expires";
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
   let vault: Vault;
-  const signIn = randomUUID();
-  const pasted = randomUUID();
-  const expiring = randomUUID();
-  const pastedApp = randomUUID();
-  const removed = randomUUID();
-  const other = randomUUID();
-  const signInConn = randomUUID();
-  const pastedConn = randomUUID();
-  const expiringConn = randomUUID();
-  const pastedAppConn = randomUUID();
-  const removedConn = randomUUID();
-  const otherConn = randomUUID();
+  const brandA = randomUUID();
+  const otherBrandA = randomUUID();
+  const brandB = randomUUID();
+  const old = (clientId?: string, extra: Record<string, unknown> = {}) => ({
+    shop: SHOP,
+    accessToken: TOKEN,
+    ...(clientId === undefined ? {} : { clientId }),
+    ...extra,
+  });
+  // Connections, by what they hold. "ours" is an app the workspace still has; "gone" isn't.
+  const c = {
+    missingApp: randomUUID(),
+    noApp: randomUUID(),
+    exchanges: randomUUID(),
+    refused: randomUUID(),
+    paused: randomUUID(),
+    pasted: randomUUID(),
+    expiring: randomUUID(),
+    pastedApp: randomUUID(),
+    removed: randomUUID(),
+    mixed: randomUUID(),
+    sharedOne: randomUUID(),
+    sharedTwo: randomUUID(),
+    needsSignIn: randomUUID(),
+    unreadable: randomUUID(),
+    otherBrand: randomUUID(),
+    other: randomUUID(),
+    otherOurs: randomUUID(),
+  };
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_shopify_reconnect");
@@ -62,33 +83,11 @@ describe.runIf(adminUrl)("which connections to ask to reconnect", () => {
     vault = new Vault(
       envMasterKeyring({ BACKCAST_MASTER_KEY: randomBytes(32).toString("base64") }),
     );
-    const stored = (credentials: Record<string, unknown>, expiresAt: string | null = null) => ({
-      credentials,
-      expiresAt,
-    });
-    for (const [ws, loginId, connectionId, credentials, expiresAt, gone] of [
-      [A, signIn, signInConn, { shop: SHOP, accessToken: "t", clientId: "app" }, null, false],
-      [A, pasted, pastedConn, { shop: SHOP, accessToken: "t", clientId: "pasted" }, null, false],
-      [
-        A,
-        expiring,
-        expiringConn,
-        { shop: SHOP, accessToken: "t", clientId: "app", refreshToken: "r" },
-        "2026-12-01T00:00:00.000Z",
-        false,
-      ],
-      [
-        A,
-        pastedApp,
-        pastedAppConn,
-        { shop: SHOP, accessToken: "t", clientId: "theirs", clientSecret: "s" },
-        null,
-        false,
-      ],
-      [A, removed, removedConn, { shop: SHOP, accessToken: "t", clientId: "app" }, null, true],
-      [B, other, otherConn, { shop: SHOP, accessToken: "t", clientId: "app" }, null, false],
+    for (const [ws, brandId] of [
+      [A, brandA],
+      [A, otherBrandA],
+      [B, brandB],
     ] as const) {
-      const brandId = randomUUID();
       await conn.tenant.withWorkspace(ws, async (tx) => {
         await tx
           .insert(workspaces)
@@ -101,50 +100,144 @@ describe.runIf(adminUrl)("which connections to ask to reconnect", () => {
           reportingTimeZone: "UTC",
           reportingCurrency: "USD",
         });
-        await tx.insert(connections).values({
+      });
+    }
+    // Only workspace A has the app "ours".
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      const id = randomUUID();
+      await tx.insert(platformApps).values({
+        workspaceId: A,
+        id,
+        kind: "shopify",
+        label: "Ours",
+        clientId: "ours",
+        sealed: await vault.encrypt(tx, "demo-app-secret", `platform_app:${id}`),
+        createdBy: null,
+      });
+    });
+    const connection = (
+      ws: string,
+      brandId: string,
+      id: string,
+      opts: { enabled?: boolean; removed?: boolean } = {},
+    ) =>
+      conn.tenant.withWorkspace(ws, (tx) =>
+        tx.insert(connections).values({
           workspaceId: ws,
-          id: connectionId,
+          id,
           brandId,
           provider: "shopify",
-          externalAccountId: `${connectionId.slice(0, 8)}.myshopify.com`,
+          externalAccountId: `${id.slice(0, 8)}.myshopify.com`,
           name: "shop",
-          enabled: !gone,
-          inReports: !gone,
-          removedAt: gone ? when : null,
-        });
+          enabled: (opts.enabled ?? true) && !opts.removed,
+          inReports: !opts.removed,
+          removedAt: opts.removed ? when : null,
+        }),
+      );
+    const login = (
+      ws: string,
+      serves: string[],
+      credentials: Record<string, unknown>,
+      opts: { expiresAt?: string; status?: "ok" | "reauth_required"; priority?: number } = {},
+    ) =>
+      conn.tenant.withWorkspace(ws, async (tx) => {
+        const loginId = randomUUID();
         await tx.insert(logins).values({
           workspaceId: ws,
           id: loginId,
           provider: "shopify",
           label: "Shopify",
           identityKey: loginId,
+          status: opts.status ?? "ok",
         });
-        await putCredentials(tx, vault, ws, loginId, stored(credentials, expiresAt));
-        await tx.insert(connectionLogins).values({
-          workspaceId: ws,
-          connectionId,
-          loginId,
-          provider: "shopify",
-          priority: 0,
+        await putCredentials(tx, vault, ws, loginId, {
+          credentials,
+          expiresAt: opts.expiresAt ?? null,
         });
+        for (const connectionId of serves) {
+          await tx.insert(connectionLogins).values({
+            workspaceId: ws,
+            connectionId,
+            loginId,
+            provider: "shopify",
+            priority: opts.priority ?? 0,
+          });
+        }
+        return loginId;
       });
+
+    for (const id of Object.values(c)) {
+      if (id === c.other || id === c.otherOurs) await connection(B, brandB, id);
+      else if (id === c.otherBrand) await connection(A, otherBrandA, id);
+      else if (id === c.paused) await connection(A, brandA, id, { enabled: false });
+      else if (id === c.removed) await connection(A, brandA, id, { removed: true });
+      else await connection(A, brandA, id);
     }
-  });
+    await login(A, [c.missingApp], old("gone"));
+    await login(A, [c.noApp], old());
+    await login(A, [c.exchanges], old("ours"));
+    await login(A, [c.refused], old("ours", { offlineExchangeRefusedAt: when.toISOString() }));
+    await login(A, [c.paused], old("ours"));
+    await login(A, [c.pasted], old("pasted"));
+    await login(A, [c.expiring], old("ours", { refreshToken: "r" }), {
+      expiresAt: "2026-12-01T00:00:00.000Z",
+    });
+    await login(A, [c.pastedApp], old("theirs", { clientSecret: "s" }));
+    await login(A, [c.removed], old("gone"));
+    // An old sign-in and a new expiring one on the same store: the new one carries it.
+    await login(A, [c.mixed], old("gone"));
+    await login(A, [c.mixed], old("ours", { refreshToken: "r" }), {
+      expiresAt: "2026-12-01T00:00:00.000Z",
+      priority: 1,
+    });
+    await login(A, [c.sharedOne, c.sharedTwo], old("gone"));
+    await login(A, [c.needsSignIn], old("gone"), { status: "reauth_required" });
+    // Sealed for another login, so it can't be opened under this one.
+    const unreadable = await login(A, [c.unreadable], old("gone"));
+    const donor = await login(A, [], old("gone"));
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      const [from] = await tx
+        .select({ sealed: loginCredentials.sealed })
+        .from(loginCredentials)
+        .where(eq(loginCredentials.loginId, donor));
+      await tx
+        .update(loginCredentials)
+        .set({ sealed: from?.sealed ?? "" })
+        .where(eq(loginCredentials.loginId, unreadable));
+    });
+    await login(A, [c.otherBrand], old("gone"));
+    await login(B, [c.other], old("gone"));
+    // B has no app "ours", so its sign-in won't move by itself.
+    await login(B, [c.otherOurs], old("ours"));
+  }, 120_000);
 
   afterAll(async () => {
     await conn?.close();
     await db?.drop();
   });
 
-  it("names only this workspace's non-expiring sign-ins, and not the credentials", async () => {
+  it("names only this workspace's sign-ins that won't move by themselves, not the credentials", async () => {
     const seen = await conn.tenant.withWorkspace(A, (tx) =>
       shopifyConnectionsToReconnect(tx, vault),
     );
-    expect(seen).toEqual([signInConn]);
-    expect(JSON.stringify(seen)).not.toContain("shpat");
+    expect(new Set(seen)).toEqual(
+      new Set([c.missingApp, c.noApp, c.refused, c.paused, c.sharedOne, c.sharedTwo, c.otherBrand]),
+    );
+    expect(JSON.stringify(seen)).not.toContain(TOKEN);
     const otherSeen = await conn.tenant.withWorkspace(B, (tx) =>
       shopifyConnectionsToReconnect(tx, vault),
     );
-    expect(otherSeen).toEqual([otherConn]);
+    expect(new Set(otherSeen)).toEqual(new Set([c.other, c.otherOurs]));
+  });
+
+  it("keeps to one brand when asked", async () => {
+    const seen = await conn.tenant.withWorkspace(A, (tx) =>
+      shopifyConnectionsToReconnect(tx, vault, { brandId: otherBrandA }),
+    );
+    expect(seen).toEqual([c.otherBrand]);
+    const none = await conn.tenant.withWorkspace(A, (tx) =>
+      shopifyConnectionsToReconnect(tx, vault, { brandId: brandB }),
+    );
+    expect(none).toEqual([]);
   });
 });

@@ -72,7 +72,10 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
     role,
     connections: await listWorkspaceConnections(tx),
     reconnect: new Set(
-      shopifyReconnectOpen(appNow()) ? await shopifyConnectionsToReconnect(tx, getVault()) : [],
+      // Only owners and admins can reconnect, so only they are told to.
+      canManageConnections(role) && shopifyReconnectOpen(appNow())
+        ? await shopifyConnectionsToReconnect(tx, getVault())
+        : [],
     ),
   }));
   const editable = canManageConnections(role);

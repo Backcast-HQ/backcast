@@ -4,6 +4,7 @@
 // re-keys the old login, so the connections it serves keep it.
 import { and, eq, isNull } from "drizzle-orm";
 import { connectionLogins, connections, loginCredentials, logins } from "./schema/connections.ts";
+import { platformApps } from "./schema/platform-apps.ts";
 import { credentialsContext } from "./secrets/credentials.ts";
 import type { Vault } from "./secrets/vault.ts";
 import { PASTED_SHOPIFY_APP, shopifyLoginsFor } from "./shop-redact.ts";
@@ -71,15 +72,27 @@ export function isNonExpiringShopifySignIn(credentials: unknown, expiresAt: Date
 }
 
 /**
- * Connections served by a Shopify sign-in that still holds a non-expiring token. Opens those
- * logins' credentials and returns connection ids only, never the credentials. A removed connection
- * is left out. Run inside withWorkspace.
+ * Connections a person should reconnect before Shopify refuses non-expiring tokens: ones whose
+ * every working login is a sign-in still holding a non-expiring token that won't move on its own.
+ * A sync exchanges such a token itself (#139) while the connection loads data, the login's app is
+ * still in the workspace and Shopify hasn't refused the exchange, so those aren't named. Nor is a
+ * connection with any working login that's fine: an expiring sign-in or pasted app, or a pasted
+ * token (a custom app's, which Shopify keeps accepting). A login that already needs signing in is
+ * the login note's to say. Opens only logins with no expiry, and returns connection ids, never
+ * credentials. A removed connection is left out. Run inside withWorkspace; `brandId` keeps it to
+ * one brand.
  */
-export async function shopifyConnectionsToReconnect(tx: ScopedTx, vault: Vault): Promise<string[]> {
+export async function shopifyConnectionsToReconnect(
+  tx: ScopedTx,
+  vault: Vault,
+  opts: { brandId?: string } = {},
+): Promise<string[]> {
   const rows = await tx
     .select({
       connectionId: connections.id,
+      enabled: connections.enabled,
       loginId: logins.id,
+      expiresAt: loginCredentials.expiresAt,
       sealed: loginCredentials.sealed,
     })
     .from(connectionLogins)
@@ -107,24 +120,68 @@ export async function shopifyConnectionsToReconnect(tx: ScopedTx, vault: Vault):
     .where(
       and(
         eq(logins.provider, "shopify"),
+        eq(logins.status, "ok"),
         isNull(connections.removedAt),
-        isNull(loginCredentials.expiresAt),
+        ...(opts.brandId === undefined ? [] : [eq(connections.brandId, opts.brandId)]),
       ),
     );
-  const judged = new Map<string, boolean>();
-  const reconnect = new Set<string>();
-  for (const row of rows) {
-    let yes = judged.get(row.loginId);
-    if (yes === undefined) {
-      try {
-        const opened = await vault.decrypt(tx, row.sealed, credentialsContext(row.loginId));
-        yes = isNonExpiringShopifySignIn(JSON.parse(opened.reveal()) as unknown, null);
-      } catch {
-        yes = false;
+  const apps = new Set(
+    (
+      await tx
+        .select({ clientId: platformApps.clientId })
+        .from(platformApps)
+        .where(eq(platformApps.kind, "shopify"))
+    ).map((a) => a.clientId),
+  );
+  // Each login opened once, however many connections it serves.
+  const opened = new Map<string, OldSignIn | "fine">();
+  const judge = async (row: (typeof rows)[number]): Promise<OldSignIn | "fine"> => {
+    if (row.expiresAt !== null) return "fine";
+    const known = opened.get(row.loginId);
+    if (known) return known;
+    let found: OldSignIn | "fine" = "fine";
+    try {
+      const open = await vault.decrypt(tx, row.sealed, credentialsContext(row.loginId));
+      const credentials = JSON.parse(open.reveal()) as unknown;
+      if (isNonExpiringShopifySignIn(credentials, null)) {
+        const c = credentials as { clientId?: unknown; offlineExchangeRefusedAt?: unknown };
+        found = {
+          clientId: typeof c.clientId === "string" ? c.clientId : null,
+          refused: c.offlineExchangeRefusedAt !== undefined,
+        };
       }
-      judged.set(row.loginId, yes);
+    } catch {
+      // Can't be opened: no hint either way. The sync says what's wrong with it.
     }
-    if (yes) reconnect.add(row.connectionId);
+    opened.set(row.loginId, found);
+    return found;
+  };
+  const byConnection = new Map<string, { enabled: boolean; old: OldSignIn[]; fine: boolean }>();
+  for (const row of rows) {
+    const entry = byConnection.get(row.connectionId) ?? {
+      enabled: row.enabled,
+      old: [],
+      fine: false,
+    };
+    const judged = await judge(row);
+    if (judged === "fine") entry.fine = true;
+    else entry.old.push(judged);
+    byConnection.set(row.connectionId, entry);
   }
-  return [...reconnect];
+  const reconnect: string[] = [];
+  for (const [connectionId, { enabled, old, fine }] of byConnection) {
+    if (fine || old.length === 0) continue;
+    const movesItself = old.some(
+      (o) => enabled && !o.refused && o.clientId !== null && apps.has(o.clientId),
+    );
+    if (!movesItself) reconnect.push(connectionId);
+  }
+  return reconnect;
+}
+
+interface OldSignIn {
+  /** The app it was granted to, or null for a sign-in saved before apps were recorded. */
+  clientId: string | null;
+  /** Shopify refused to exchange it lately. */
+  refused: boolean;
 }
