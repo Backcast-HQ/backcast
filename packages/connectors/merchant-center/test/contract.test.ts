@@ -78,7 +78,7 @@ describe("merchant center rows", () => {
       clicks: 0,
       impressions: 35,
       conversions: "0",
-      conversionValue: null,
+      conversionValue: "0",
       currency: null,
     });
     for (const method of ["ADS", "AFFILIATE"]) {
@@ -160,6 +160,14 @@ describe("merchant center accounts and logins", () => {
       },
       // Its sub-accounts can't be listed (403): it's offered as itself.
       { id: "2222222", name: "Example Test Shop", timeZone: "UTC", currency: null },
+      // Google refuses the client's unregistered project here: it's still listed, so connecting
+      // it says so, and the login's other accounts aren't lost.
+      {
+        id: "6666666",
+        name: "Example Unregistered Shop",
+        timeZone: "America/Chicago",
+        currency: null,
+      },
     ]);
   });
 

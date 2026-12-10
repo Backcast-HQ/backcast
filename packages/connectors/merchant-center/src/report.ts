@@ -163,8 +163,9 @@ function measures(v: View, date: string): Omit<TotalsRow, "date" | "customerCoun
   if (hasValue && value?.currencyCode === undefined) {
     throw new PermanentError(`Merchant Center sent a conversion value with no currency on ${date}`);
   }
-  // Conversions exist for free listings only. Google leaves a zero out of the response, so an
-  // ORGANIC row without them had none; any other row's are not reported at all.
+  // Conversions and their value exist for free listings only. Google leaves a zero out of the
+  // response (a Price with no amountMicros, or no Price), so an ORGANIC row without them had
+  // none; any other row's are not reported at all.
   const organic = v.marketingMethod === "ORGANIC";
   return {
     marketingMethod: v.marketingMethod,
@@ -172,32 +173,27 @@ function measures(v: View, date: string): Omit<TotalsRow, "date" | "customerCoun
     impressions: v.impressions,
     conversions:
       v.conversions !== undefined ? numberToDecimal(v.conversions) : organic ? "0" : null,
-    conversionValue: hasValue ? microsToDecimal(String(value?.amountMicros)) : null,
-    currency: hasValue ? (value?.currencyCode ?? null) : null,
+    conversionValue: hasValue ? microsToDecimal(String(value?.amountMicros)) : organic ? "0" : null,
+    currency: hasValue || organic ? (value?.currencyCode ?? null) : null,
   };
 }
 
-/** Adds a second row for the same key into the first. Two currencies can't be added. */
-function merge<R extends TotalsRow>(into: R, row: R, key: string): void {
+/** Adds a second row with the same key, currency included, into the first. */
+function merge<R extends TotalsRow>(into: R, row: R): void {
   into.clicks += row.clicks;
   into.impressions += row.impressions;
   if (row.conversions !== null) {
     into.conversions = addDecimal(into.conversions ?? "0", row.conversions);
   }
   if (row.conversionValue !== null) {
-    if (into.currency !== null && into.currency !== row.currency) {
-      throw new PermanentError(
-        `Merchant Center sent conversion values in ${into.currency} and ${row.currency} for ${key}; Backcast stores one currency per row`,
-      );
-    }
     into.conversionValue = addDecimal(into.conversionValue ?? "0", row.conversionValue);
-    into.currency = row.currency;
   }
 }
 
 /**
  * Turns pages into one row per key. Google sends one row per segment combination, but its Price
- * fields can split a combination by currency, so rows sharing a key are added up rather than
+ * fields may split a combination by currency, so the currency is part of each row's key: two
+ * currencies make two rows, never one sum, and rows sharing a whole key are added up rather than
  * trusted to be unique.
  */
 export function totalsRows(pages: readonly ReportPage[]): TotalsRow[] {
@@ -210,9 +206,9 @@ export function totalsRows(pages: readonly ReportPage[]): TotalsRow[] {
         customerCountry: v.customerCountryCode ?? "ZZ",
         ...measures(v, date),
       };
-      const key = `${date} ${row.marketingMethod} ${row.customerCountry}`;
+      const key = `${date} ${row.marketingMethod} ${row.customerCountry} ${row.currency}`;
       const known = out.get(key);
-      if (known) merge(known, row, key);
+      if (known) merge(known, row);
       else out.set(key, row);
     }
   }
@@ -241,9 +237,9 @@ export function productRows(pages: readonly ReportPage[]): ProductRow[] {
         ...attributes,
         ...measures(v, date),
       };
-      const key = `${date} ${row.marketingMethod} ${row.customerCountry} ${row.offerId}`;
+      const key = `${date} ${row.marketingMethod} ${row.customerCountry} ${row.offerId} ${row.currency}`;
       const known = out.get(key);
-      if (known) merge(known, row, key);
+      if (known) merge(known, row);
       else out.set(key, row);
     }
   }

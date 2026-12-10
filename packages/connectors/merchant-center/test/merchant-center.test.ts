@@ -1,4 +1,3 @@
-import { PermanentError } from "@backcast/connectors-sdk";
 import { describe, expect, it } from "vitest";
 import {
   addDecimal,
@@ -92,7 +91,7 @@ describe("totalsRows", () => {
     ]);
   });
 
-  it("adds rows that share a key, and refuses two currencies in one", () => {
+  it("adds rows that share a key, and keeps two currencies as two rows", () => {
     const eur = { amountMicros: "1000000", currencyCode: "EUR" };
     expect(
       totalsRows([
@@ -107,14 +106,30 @@ describe("totalsRows", () => {
         currency: "EUR",
       }),
     ]);
-    expect(() =>
+    expect(
       totalsRows([
         page(
-          row({ conversionValue: eur }),
-          row({ conversionValue: { amountMicros: "1", currencyCode: "USD" } }),
+          row({ clicks: "1", conversionValue: eur }),
+          row({ clicks: "2", conversionValue: { amountMicros: "1", currencyCode: "USD" } }),
         ),
       ]),
-    ).toThrow(PermanentError);
+    ).toEqual([
+      expect.objectContaining({ clicks: 1, conversionValue: "1", currency: "EUR" }),
+      expect.objectContaining({ clicks: 2, conversionValue: "0.000001", currency: "USD" }),
+    ]);
+  });
+
+  it("reads a free listing's missing value as 0, and a Shopping row's as not reported", () => {
+    const [organic, ads] = totalsRows([
+      page(row({ clicks: "4" }), row({ marketingMethod: "ADS", clicks: "5" })),
+    ]);
+    expect(organic).toMatchObject({ conversions: "0", conversionValue: "0", currency: null });
+    expect(ads).toMatchObject({ conversions: null, conversionValue: null, currency: null });
+    expect(
+      totalsRows([
+        page(row({ customerCountryCode: "DE", conversionValue: { currencyCode: "EUR" } })),
+      ])[0],
+    ).toMatchObject({ conversionValue: "0", currency: "EUR" });
   });
 
   it("refuses a value with no currency rather than guess one", () => {

@@ -98,6 +98,7 @@ const listing = (
   conversions: m.conversions,
   conversionValue: m.value ?? null,
   currency: m.value === undefined ? null : "EUR",
+  currencyKey: m.value === undefined ? "" : "EUR",
   runId: run,
 });
 

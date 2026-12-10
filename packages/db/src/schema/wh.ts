@@ -436,8 +436,10 @@ const merchantMeasures = () => ({
   /** Free listings only: null on ADS and AFFILIATE rows, which Google gives none for. */
   conversions: numeric("conversions"),
   conversionValue: money("conversion_value"),
-  /** The conversion value's currency; null when there's no value. */
+  /** The conversion value's currency; null when there's no value, or a zero one without it. */
   currency: char("currency", { length: 3 }),
+  /** The currency as a key column (a primary key can't hold a null): two currencies, two rows. */
+  currencyKey: text("currency_key").notNull(),
 });
 
 /** Merchant Center totals per account day, marketing method and customer country. */
@@ -452,7 +454,14 @@ export const merchantPerformanceDaily = whSchema.table(
   },
   (t) => [
     primaryKey({
-      columns: [t.workspaceId, t.connectionId, t.date, t.marketingMethod, t.customerCountry],
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.marketingMethod,
+        t.customerCountry,
+        t.currencyKey,
+      ],
     }),
     factKeys(t),
   ],
@@ -478,6 +487,7 @@ export const merchantProductDaily = whSchema.table(
         t.marketingMethod,
         t.customerCountry,
         t.offerId,
+        t.currencyKey,
       ],
     }),
     factKeys(t),

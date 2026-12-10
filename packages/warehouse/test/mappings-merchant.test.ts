@@ -68,6 +68,7 @@ describe("merchant center mappings", () => {
       conversions: null,
       conversionValue: null,
       currency: null,
+      currencyKey: "",
     });
   });
 

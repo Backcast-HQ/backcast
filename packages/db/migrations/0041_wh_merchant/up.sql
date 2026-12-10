@@ -38,7 +38,9 @@ create trigger merchant_products_updated_at before update on wh.merchant_product
 
 -- The account's totals per day, marketing method and customer country: what the listing metrics
 -- bind to. Merchant Center offers conversions for free listings only, so an ADS or AFFILIATE row's
--- are null (not reported), never 0. Conversion value is a Price, in the currency it names.
+-- are null (not reported), never 0. Conversion value is a Price, in the currency it names; a
+-- zero value may come without one. Google may split a combination by currency, so the currency
+-- is part of the key: two currencies are two rows, never one sum.
 create table wh.merchant_performance_daily (
   workspace_id uuid not null,
   connection_id uuid not null,
@@ -56,9 +58,12 @@ create table wh.merchant_performance_daily (
   conversion_value numeric(20, 6) check (conversion_value >= 0),
   currency char(3) check (currency ~ '^[A-Z]{3}$'),
   constraint merchant_performance_daily_value_currency
-    check (conversion_value is null or currency is not null),
+    check (conversion_value is null or conversion_value = 0 or currency is not null),
+  -- The currency as a key, '' where there's none: a primary key can't hold a null. A plain column
+  -- kept equal by a check, because month partitions copy constraints but not generated columns.
+  currency_key text not null check (currency_key = coalesce(currency, '')),
   run_id uuid not null,
-  primary key (workspace_id, connection_id, date, marketing_method, customer_country),
+  primary key (workspace_id, connection_id, date, marketing_method, customer_country, currency_key),
   foreign key (workspace_id, connection_id)
     references connections (workspace_id, id) on delete cascade
 ) partition by range (date);
@@ -79,9 +84,12 @@ create table wh.merchant_product_daily (
   conversion_value numeric(20, 6) check (conversion_value >= 0),
   currency char(3) check (currency ~ '^[A-Z]{3}$'),
   constraint merchant_product_daily_value_currency
-    check (conversion_value is null or currency is not null),
+    check (conversion_value is null or conversion_value = 0 or currency is not null),
+  currency_key text not null check (currency_key = coalesce(currency, '')),
   run_id uuid not null,
-  primary key (workspace_id, connection_id, date, marketing_method, customer_country, offer_id),
+  primary key (
+    workspace_id, connection_id, date, marketing_method, customer_country, offer_id, currency_key
+  ),
   foreign key (workspace_id, connection_id)
     references connections (workspace_id, id) on delete cascade
 ) partition by range (date);

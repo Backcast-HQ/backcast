@@ -27,7 +27,7 @@ const measures = {
 };
 const valueHasCurrency = {
   check: (r: { conversionValue: string | null; currency: string | null }) =>
-    r.conversionValue === null || r.currency !== null,
+    r.conversionValue === null || Number(r.conversionValue) === 0 || r.currency !== null,
   message: { message: "a conversion value needs its currency", path: ["currency"] },
 };
 
@@ -78,6 +78,7 @@ function measuresOf(row: Measures, ctx: MapContext) {
     conversions: row.conversions,
     conversionValue: row.conversionValue,
     currency: row.currency,
+    currencyKey: row.currency ?? "",
     runId: ctx.runId,
   };
 }

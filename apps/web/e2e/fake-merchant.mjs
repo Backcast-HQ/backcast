@@ -51,7 +51,11 @@ function answer(url) {
   const path = url.origin + url.pathname;
   if (path === ACCOUNTS) return json(200, { accounts: [...STANDALONE, ADVANCED, UNREGISTERED] });
   const sub = /^(\d+):listSubaccounts$/.exec(path.slice(ACCOUNTS.length + 1));
-  if (sub) return json(200, sub[1] === ADVANCED.accountId ? { accounts: SUBACCOUNTS } : {});
+  if (sub) {
+    // Google refuses the unregistered shop's calls, sub-account listing included.
+    if (sub[1] === UNREGISTERED.accountId) return json(401, NOT_REGISTERED);
+    return json(200, sub[1] === ADVANCED.accountId ? { accounts: SUBACCOUNTS } : {});
+  }
   const one = [...STANDALONE, ...SUBACCOUNTS].find((a) => path === `${ACCOUNTS}/${a.accountId}`);
   if (one) return json(200, one);
   if (path === `${ACCOUNTS}/${UNREGISTERED.accountId}`) return json(401, NOT_REGISTERED);

@@ -49,6 +49,15 @@
               "id": "UTC"
             },
             "languageCode": "en-US"
+          },
+          {
+            "name": "accounts/6666666",
+            "accountId": "6666666",
+            "accountName": "Example Unregistered Shop",
+            "timeZone": {
+              "id": "America/Chicago"
+            },
+            "languageCode": "en-US"
           }
         ]
       }
@@ -125,6 +134,21 @@
         }
       },
       "status": 403
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/accounts/v1/accounts/6666666:listSubaccounts?pageSize=500"
+    },
+    "response": {
+      "body": {
+        "error": {
+          "code": 401,
+          "message": "GCP project with id example-project and number 100000000000 is not registered with the merchant account. Follow these steps https://developers.google.com/merchant/api/guides/quickstart#register_as_a_developer to register the GCP project with the merchant account then try calling the API again in 5 minutes.",
+          "status": "UNAUTHENTICATED"
+        }
+      },
+      "status": 401
     }
   },
   {

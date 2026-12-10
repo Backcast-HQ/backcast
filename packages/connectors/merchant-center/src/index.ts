@@ -7,6 +7,7 @@ import {
   dayIn,
   defineConnector,
   defineStream,
+  PermanentError,
   type AccountContext,
   type AccountInfo,
   type ConnectorContext,
@@ -205,8 +206,10 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       try {
         children = await listAll(ctx, `${ACCOUNTS_URL}/${id}:listSubaccounts`);
       } catch (error) {
-        // A standalone account, or one this user can read but not manage: no sub-accounts to list.
-        if (!(error instanceof AccessDeniedError)) throw error;
+        // A standalone account, one this user can read but not manage, or one Google refuses for
+        // itself (an unregistered project): list it alone, so connecting it names the problem and
+        // the login's other accounts still show. A sign-in or network failure still stops here.
+        if (!(error instanceof AccessDeniedError || error instanceof PermanentError)) throw error;
         children = [];
       }
       if (children.length === 0) {
@@ -232,7 +235,7 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       restatementWindowDays: 60,
       rowSchema: totalsRow,
       measures: MEASURES,
-      key: ["marketingMethod", "customerCountry"],
+      key: ["marketingMethod", "customerCountry", "currency"],
       async read(ctx, { window }) {
         const rows: TotalsRow[] = [];
         for (const chunk of chunks(window)) {
@@ -253,7 +256,7 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       cutOf: "performance_daily",
       rowSchema: productRow,
       measures: MEASURES,
-      key: ["marketingMethod", "customerCountry", "offerId"],
+      key: ["marketingMethod", "customerCountry", "offerId", "currency"],
       async read(ctx, { window }) {
         const rows: ProductRow[] = [];
         for (const chunk of chunks(window)) {

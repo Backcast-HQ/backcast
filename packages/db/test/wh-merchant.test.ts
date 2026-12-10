@@ -38,6 +38,7 @@ const total = (
   conversions: "2.5",
   conversionValue: "123456789012.345678",
   currency: "USD",
+  currencyKey: "USD",
   runId: randomUUID(),
   ...over,
 });
@@ -175,6 +176,7 @@ describe.runIf(adminUrl)("wh merchant", () => {
           conversions: null,
           conversionValue: null,
           currency: null,
+          currencyKey: "",
         }),
       ),
     );
@@ -187,6 +189,48 @@ describe.runIf(adminUrl)("wh merchant", () => {
     expect(row).toMatchObject({ conversions: null, conversionValue: null, currency: null });
   });
 
+  it("keeps one key's two currencies as two rows, and a zero value without one", async () => {
+    await asA((tx) =>
+      tx.insert(merchantPerformanceDaily).values([
+        total(A, connA, {
+          date: "2026-11-08",
+          conversionValue: "10",
+          currency: "EUR",
+          currencyKey: "EUR",
+        }),
+        total(A, connA, {
+          date: "2026-11-08",
+          conversionValue: "20",
+          currency: "GBP",
+          currencyKey: "GBP",
+        }),
+        total(A, connA, {
+          date: "2026-11-08",
+          conversionValue: "0",
+          currency: null,
+          currencyKey: "",
+        }),
+      ]),
+    );
+    const rows = await conn.tenant.withWorkspace(A, (tx) =>
+      tx
+        .select()
+        .from(merchantPerformanceDaily)
+        .where(eq(merchantPerformanceDaily.date, "2026-11-08")),
+    );
+    expect(rows.map((r) => r.currencyKey).sort()).toEqual(["", "EUR", "GBP"]);
+    // The same currency twice is still one row.
+    expect(
+      (
+        await asA((tx) =>
+          tx
+            .insert(merchantPerformanceDaily)
+            .values(total(A, connA, { date: "2026-11-08", currency: "EUR", currencyKey: "EUR" })),
+        )
+      )?.code,
+    ).toBe("23505");
+  });
+
   it("rejects bad methods, countries, zones, negatives and a value with no currency", async () => {
     for (const over of [
       { marketingMethod: "organic" },
@@ -197,6 +241,8 @@ describe.runIf(adminUrl)("wh merchant", () => {
       { conversionValue: "-0.01" },
       { currency: "usd" },
       { currency: null },
+      { currency: null, currencyKey: "" },
+      { currencyKey: "EUR" },
     ]) {
       expect(
         (
