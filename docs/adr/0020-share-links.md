@@ -3,6 +3,8 @@
 - Status: Accepted
 - Extends: [0011](0011-engagements-and-efforts.md), [0012](0012-brand-not-client.md): a share
   link is a reader outside the team, so it only ever gets shared targets.
+  [0017](0017-plugin-host-services.md): in a read-only workspace a shared page still counts its
+  views, and links can still be revoked.
 - Date: 2026-12-09
 
 ## Context
@@ -15,7 +17,7 @@ but this design must leave room for them.
 
 The maintainer's earlier tool has share links. What it does well, and what this design keeps:
 
-- a token of 256 random bits, looked up by its SHA-256;
+- a token of 256 random bits, stored as its SHA-256;
 - one page for every link that doesn't open (unknown, revoked, expired, report gone), so a stranger
   can't tell which links exist;
 - `noindex` and `no-referrer`, so the token stays out of search engines and other sites' logs;
@@ -24,9 +26,10 @@ The maintainer's earlier tool has share links. What it does well, and what this 
 
 Where it falls short, and what this design does instead:
 
-- It kept every token sealed with one app-wide key, so anyone holding the database and that key
-  could open every live link. Here the copy is sealed with each workspace's own data key, wrapped
-  by the master key, the same envelope as connector credentials.
+- It sealed every token with one app-wide key, outside any vault. Here the copy goes through the
+  same vault as connector credentials (ADR 0006): a per-workspace data key wrapped by the master
+  key, with the link named in the sealed value's additional data, so a sealed token copied to
+  another row or workspace won't open.
 - Its token was looked up by the hash in an index, not compared in constant time.
 - Nothing limited how fast anyone could try links or load a shared page.
 - Any staff member could revoke any link, with no workspace check.
@@ -34,8 +37,9 @@ Where it falls short, and what this design does instead:
 - Its PDF needed a separate headless-browser container and a signing secret.
 - Shared pages were light only, and had no print styles of their own.
 
-Two more facts shape the design. Another change (ADR 0019, proposed separately) is adding saved reports from a report
-builder, so a link must not be tied to the one monthly report that exists today. And a host can
+Two more facts shape the design. Another change (ADR 0019, proposed separately) is adding saved
+reports from a report builder, so a link must not be tied to the one monthly report that exists
+today. And a host can
 make a workspace read only (`workspaceAccess`, ADR 0017).
 
 ## Decision
@@ -48,7 +52,7 @@ brand too.
 | ---------------- | ------------ | ------------------------------------------------------ |
 | `brand_report`   | the brand    | `month`: `latest` (rolls forward) or one `YYYY-MM`     |
 | `brand_overview` | the brand    | `range`, `compare` and `metric`, as the Overview takes |
-| `saved_report`   | saved report | added with ADR 0019's table, by the migration after it |
+| `saved_report`   | saved report | planned: added with ADR 0019's table, if it's accepted |
 
 Each kind's controls are a Zod schema in the web app, checked when a link is made and again every
 time it opens; a link whose controls no longer parse doesn't open. No kind has an internal-targets
@@ -68,11 +72,12 @@ reader can't widen the scope with a parameter. The type the loader takes has no 
 `internal`, and a database test proves that an internal target never comes back through a link.
 
 **Tokens.** A link's token is `<link id>_<secret>`: a 16-character public id that finds the row,
-and 32 random bytes (base64url, 43 characters). A SHA-256 of the secret finds and checks the link,
-compared with `timingSafeEqual`, as API keys are (ADR 0009). So the team can copy a live link again
-later, the whole token is also kept sealed with the workspace's data key (`token_sealed`, ADR 0006's
-envelope). Opening a link never reads the sealed copy; only a member's list does, for a live link
-the member may see. Neither the token nor its sealed copy is ever logged.
+and 32 random bytes (base64url, 43 characters). A SHA-256 of the secret checks the link, compared
+with `timingSafeEqual`, as API keys are. So the team can copy a live link again later, the whole
+token is also kept sealed by the vault with the workspace's data key (`token_sealed`, ADR 0006),
+under the context `share-link:<link id>:token`. Opening a link never reads the sealed copy; it's
+opened only when a member asks to copy a live link they may see. Neither the token nor its sealed
+copy is ever logged.
 
 **The table.** `share_links` carries `workspace_id`, row level security with the usual
 `workspace_isolation` policy, and a `system_all` policy (ADR 0018). Columns: the link id, the brand,
@@ -97,8 +102,9 @@ reporting time zone, the zone every number in the report is counted in.
 - `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, a `noindex` robots meta tag,
   and `Cache-Control: private, no-store`;
 - every link that doesn't open gets the same 404 page, which names no workspace or brand;
-- requests are rate limited per client address, in the proxy, with the same in-process counter
-  and the same trusted-proxy rule as sign-in (60 a minute; over it, a 429 with `Retry-After`);
+- requests are rate limited per client address, in the proxy, with the same in-process `Throttle`
+  and trusted-proxy rule (`BACKCAST_TRUSTED_PROXY_HOPS`) that sign-in uses (60 a minute; over it,
+  a 429 with `Retry-After`);
 - light and dark follow the reader's system setting, and the page prints in light;
 - a footer says "Powered by Backcast", linking to backcasthq.com with `rel="noreferrer"`.
 
@@ -147,5 +153,5 @@ A maintainer accepted this ADR on December 9, 2026, and settled its open questio
   and revoke their own.
 - A reader may change the date range and the comparison only; everything else stays as saved, and
   only shared targets ever show.
-- The token is kept sealed with the workspace's data key, beside the hash used to find it, so the
+- The token is kept sealed with the workspace's data key, beside the hash used to check it, so the
   team can copy a link again. Neither is ever logged.

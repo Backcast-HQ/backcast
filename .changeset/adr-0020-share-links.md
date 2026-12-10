@@ -1,4 +1,4 @@
 ---
 ---
 
-Docs only: ADR 0020 proposes share links.
+Docs only: ADR 0020 accepts share links.
