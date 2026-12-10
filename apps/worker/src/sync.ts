@@ -117,10 +117,10 @@ function loginQuotaRefill(error: QuotaExhaustedError, now: string): Date {
 }
 
 /**
- * When no login was left to serve a connection, whether its streams only wait: some login tried
- * this run spent its own quota (Meta's error 17), and no linked login needs signing in again. Then the
- * earliest instant one of those quotas refills, when a login can serve it again; otherwise null,
- * and the streams fail with `noLoginLeftCode`.
+ * When no login was left to serve a connection, whether its streams only wait: a login tried this
+ * run spent its own quota (Meta's error 17), or one skipped is still waiting out its own, and no
+ * linked login needs signing in again. Then the earliest instant one of those quotas refills, when
+ * a login can serve it again; otherwise null, and the streams fail with `noLoginLeftCode`.
  */
 export function loginQuotaWait(
   errors: readonly unknown[],
