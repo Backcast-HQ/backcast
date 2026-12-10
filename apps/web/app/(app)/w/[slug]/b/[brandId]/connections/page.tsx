@@ -20,6 +20,7 @@ import {
   downConnections,
   formatInstant,
   lastError,
+  loginNote,
   providerName,
   streamName,
   streamState,
@@ -121,13 +122,7 @@ export default async function ConnectionsPage({
                     <Badge tone={state.tone}>{state.label}</Badge>
                   </div>
                   {error ? <SyncErrorNote error={error} timeZone={zone} locale={locale} /> : null}
-                  {c.logins.ok === 0 ? (
-                    <p className="text-sm text-text-2">
-                      {c.logins.linked === 0
-                        ? "No login reaches this account, so it can't sync."
-                        : "Every login for this account needs signing in again, so it can't sync."}
-                    </p>
-                  ) : null}
+                  {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
                   {CUSTOM_DATA_PROVIDERS.has(c.provider) ? (
                     <section
                       aria-labelledby={`${id}-name ${id}-feeds`}

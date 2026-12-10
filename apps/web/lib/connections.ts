@@ -79,13 +79,20 @@ export type ConnectionKind = "paused" | "login" | "failing" | "quota" | "new" | 
 
 /**
  * The most pressing thing about a connection that a person can act on. With no working login
- * nothing syncs (ADR 0010), whatever its streams last said.
+ * nothing syncs (ADR 0010), whatever its streams last said. A connection with no login at all (the
+ * demo's) never needs one: it holds data loaded another way, like `connectionDown`, which never
+ * counts it as down.
  */
 export function connectionKind(
   c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
 ): ConnectionKind {
   if (!c.enabled) return "paused";
-  if (c.logins.ok === 0 || c.streams.some((s) => s.status === "reauth_required")) return "login";
+  if (
+    c.logins.linked > 0 &&
+    (c.logins.ok === 0 || c.streams.some((s) => s.status === "reauth_required"))
+  ) {
+    return "login";
+  }
   if (c.streams.some((s) => s.status === "failing")) return "failing";
   if (c.streams.some((s) => s.status === "quota_exhausted")) return "quota";
   if (c.streams.every((s) => s.lastSuccessAt === null)) return "new";
@@ -105,7 +112,21 @@ const CONNECTION_STATES: Record<ConnectionKind, StateWord> = {
 export function connectionState(
   c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
 ): StateWord {
-  return CONNECTION_STATES[connectionKind(c)];
+  const kind = connectionKind(c);
+  // With no login it holds what was loaded and doesn't sync, which isn't a fault.
+  if (kind === "ok" && c.logins.linked === 0) return { label: "Loaded", tone: "neutral" };
+  return CONNECTION_STATES[kind];
+}
+
+/**
+ * Why a connection without a working login can't sync, in a sentence; null when it has one. With
+ * no login at all it isn't a fault, so the words say what stays rather than what's wrong.
+ */
+export function loginNote(c: Pick<BrandConnection, "logins">): string | null {
+  if (c.logins.ok > 0) return null;
+  return c.logins.linked === 0
+    ? "No login is linked, so it doesn't sync. The data already loaded stays in reports."
+    : "Every login for this account needs signing in again, so it can't sync.";
 }
 
 const SYNC_ERROR_WORDS: Record<SyncError, string> = {

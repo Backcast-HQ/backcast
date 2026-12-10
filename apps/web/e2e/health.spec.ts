@@ -9,7 +9,8 @@ import {
 import { expectAccessible, openMenu, screenshot, toast, useTheme } from "./support.ts";
 
 // The workspace's Health page: every connection across the demo's brands. The demo's own
-// connections have no login, so they need one; each project's fixture is failing, with a stored
+// connections have no login at all, so they say "Loaded" and never need one or count as down
+// (other specs' alert fixtures may briefly need one); each project's fixture is failing, with a stored
 // error, a working login and Sync now.
 const HEALTH = "/w/demo/health";
 const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
@@ -59,8 +60,10 @@ test("each connection shows its state, last sync, complete day and last error", 
   await expect(card).toContainText(/Complete through\s*Dec 12, 2026/);
   await expect(card).toContainText("Last error (Campaign performance daily, Dec 14, 9:00 AM EST)");
   await expect(card).toContainText("The platform refused the request.");
-  // The demo's connections have no login.
-  await expect(cards(page).filter({ hasText: "Needs a login" }).first()).toBeVisible();
+  // The demo's connections have no login at all, which isn't a fault.
+  const demo = cards(page).filter({ hasText: "No login is linked, so it doesn't sync." });
+  await expect(demo.first()).toContainText("Loaded");
+  await expect(demo.filter({ hasText: "Needs a login" })).toHaveCount(0);
 });
 
 test("filters to the failing connections and to those needing a login", async ({ page }, info) => {
@@ -80,7 +83,9 @@ test("filters to the failing connections and to those needing a login", async ({
   await filters.getByRole("link", { name: /^Needs a login/ }).click();
   await expect(page).toHaveURL(new RegExp(`${HEALTH}\\?show=login$`));
   await expect(cards(page).filter({ hasText: fixture })).toHaveCount(0);
-  await expect(cards(page).first()).toContainText("Needs a login");
+  // None of the demo's connections: having no login isn't needing one.
+  await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
+  await expect(page.getByText("No login is linked, so it doesn't sync.")).toHaveCount(0);
 
   await filters.getByRole("link", { name: /^All/ }).click();
   await expect(cards(page).filter({ hasText: fixture })).toHaveCount(1);

@@ -516,7 +516,7 @@ describe.runIf(adminUrl)("/mcp", () => {
         {
           id: connection,
           provider: "google-ads",
-          state: "login", // no working login is linked
+          state: "ok", // no login at all, so nobody needs to sign in again
           streams: [{ stream: "campaign_performance_daily", status: "ok" }],
         },
       ]);
