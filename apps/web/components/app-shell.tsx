@@ -33,7 +33,7 @@ export function AppShell({ nav, context, account, home = "/", children }: AppShe
     </>
   );
   return (
-    <div className="lg:flex">
+    <div className="lg:flex lg:min-h-dvh">
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
@@ -46,11 +46,15 @@ export function AppShell({ nav, context, account, home = "/", children }: AppShe
         </Link>
         <MobileNav>{menu}</MobileNav>
       </header>
-      <aside className="sticky top-0 hidden h-dvh print:hidden w-[232px] shrink-0 flex-col gap-[22px] border-r border-border bg-sidebar px-3.5 py-5 lg:flex">
-        <Link href={home} aria-label="Backcast home" className="px-1.5">
-          <Logo />
-        </Link>
-        {menu}
+      {/* The column fills the page's whole height, however long, so its background never stops
+          partway down; the menu inside sticks to the viewport and scrolls on its own if taller. */}
+      <aside className="hidden w-[232px] shrink-0 self-stretch border-r border-border bg-sidebar print:hidden lg:block">
+        <div className="sticky top-0 flex h-dvh flex-col gap-[22px] overflow-y-auto px-3.5 py-5">
+          <Link href={home} aria-label="Backcast home" className="px-1.5">
+            <Logo />
+          </Link>
+          {menu}
+        </div>
       </aside>
       <main
         id="main"

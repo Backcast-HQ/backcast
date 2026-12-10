@@ -154,8 +154,10 @@ To read files from your own network on a server you host yourself, see
 - **Its state**, in a word:
   - **Syncing**: every stream synced cleanly last time.
   - **Not synced yet**: it's waiting for its first sync.
-  - **Needs a login**: no working login reaches the account, so nothing syncs until one is added
-    or signed in again.
+  - **Needs a login**: every login for the account needs signing in again, so nothing syncs until
+    someone does.
+  - **Loaded**: it has data but no login is linked at all, as with the demo workspace's
+    connections. It doesn't sync, but the data already loaded stays. It's never treated as down.
   - **Failing**: a stream's last syncs failed. Backcast keeps retrying, waiting longer each time.
   - **Waiting for quota**: the platform's daily allowance ran out; syncing resumes when it resets.
   - **Paused**: loading is turned off.

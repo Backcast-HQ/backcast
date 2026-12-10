@@ -10,6 +10,31 @@ Read the notes for every version between the one you run and the one you're movi
 A new setting that's off unless you set it needs no action. To use one in Compose, update your
 checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
 
+## 0.10.0
+
+**No action needed.** Run the upgrade as usual.
+
+- **Migrations 0035, 0036, 0037 and 0041** apply on start: tables for saved reports and share
+  links, TikTok and LinkedIn as kinds of workspace app, and Merchant Center facts. None changes a
+  role, or a permission beyond its own new tables.
+- **A new endpoint, `/mcp`, is on.** It's an MCP server for AI assistants: read-only, and it
+  accepts your existing API keys, each within its own scope. If your own proxy lets only some
+  paths through to Backcast, add `/mcp` to use it. See
+  [Connect Claude and other MCP clients](../how-to/connect-mcp-clients.mdx).
+- **The all-in-one image** now offers **Open the demo workspace** again. Upgrading recreates the
+  container, which is all the fix needs; the demo already loaded stays.
+- **The worker gets 30 seconds to stop** in `docker/compose.yml` (`stop_grace_period`), so it
+  can finish running jobs. Update your checkout to the release to get it.
+- **New connectors need no server settings.** Google Merchant Center connects through your Google
+  clients, once their Cloud project is set up for the Merchant API (see
+  [Merchant Center](../connectors/merchant-center.mdx)); TikTok Ads through TikTok apps added
+  under **Apps**.
+- **Previews, off by default:** `BACKCAST_REPORT_BUILDER=on` shows saved reports, and
+  `BACKCAST_SHARE_LINKS=on` lets the team make share links. Both are read by the web app, and
+  `docker/compose.yml` doesn't pass them on yet; leave them off unless you're trying the previews.
+- **`/api/health` also returns the running `version`**, and `backcast --version` prints it.
+  Published images report their release; an image built from a checkout reports `dev`.
+
 ## 0.9.0
 
 **No action needed** for an install with one Backcast database on its Postgres server. Run the

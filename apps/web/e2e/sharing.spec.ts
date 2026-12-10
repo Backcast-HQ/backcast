@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, openShareDialog, screenshot, useTheme } from "./support.ts";
 
 // Share links (ADR 0020), the team's side: making a link from the Report and the Overview, seeing
 // it on the Sharing tab, copying it again and revoking it. The app runs with
@@ -32,9 +32,7 @@ const label = (what: string) =>
   `${prefix(test.info().project.name)}${what} ${randomBytes(3).toString("hex")}`;
 
 async function makeLink(page: Page, name: string, pick?: string): Promise<string> {
-  await page.getByRole("button", { name: "Share", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
-  await expect(dialog).toBeVisible();
+  const dialog = await openShareDialog(page);
   if (pick) await dialog.getByLabel(pick).check();
   await dialog.getByLabel("Label (optional)").fill(name);
   await dialog.getByRole("button", { name: "Make link" }).click();
@@ -94,8 +92,7 @@ test("a live link can be copied again, then revoked", async ({ page }) => {
 test("a link to the Overview keeps the dates on screen", async ({ page }) => {
   const name = label("overview");
   await page.goto(`${BRAND}?range=last-28&compare=previous_year`);
-  await page.getByRole("button", { name: "Share", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
+  const dialog = await openShareDialog(page);
   await expect(dialog).toContainText("Last 28 days, compared with same days last year");
   await dialog.getByLabel("Label (optional)").fill(name);
   await dialog.getByLabel("Works through (optional)").fill("2027-01-31");
@@ -113,8 +110,7 @@ for (const theme of ["light", "dark"] as const) {
   }, info) => {
     await useTheme(page, theme);
     await page.goto(`${BRAND}/report`);
-    await page.getByRole("button", { name: "Share", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Share a read-only link" })).toBeVisible();
+    await openShareDialog(page);
     await expectAccessible(page);
     await screenshot(page, info, `share-dialog-${theme}`, { fullPage: false });
     await page.goto(`${BRAND}/sharing`);

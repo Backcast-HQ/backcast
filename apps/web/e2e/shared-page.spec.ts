@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
-import { E2E_NOW, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { E2E_NOW, expectAccessible, openShareDialog, screenshot, useTheme } from "./support.ts";
 
 // A share link's page (ADR 0020), as the person it was sent to sees it: signed out, read-only,
 // shared targets only, and the same "doesn't work" page for a revoked or expired link. The links
@@ -28,8 +28,7 @@ test.afterAll(async ({}, info) => {
 async function makeLink(page: Page, from: string, pick?: string): Promise<string> {
   const label = `${prefix(test.info().project.name)}${randomBytes(3).toString("hex")}`;
   await page.goto(from);
-  await page.getByRole("button", { name: "Share", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
+  const dialog = await openShareDialog(page);
   if (pick) await dialog.getByLabel(pick).check();
   await dialog.getByLabel("Label (optional)").fill(label);
   await dialog.getByRole("button", { name: "Make link" }).click();
