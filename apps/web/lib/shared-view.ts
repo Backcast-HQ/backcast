@@ -10,7 +10,7 @@ import {
   type SystemDatabase,
 } from "@backcast/db";
 import { loadOverview, type OverviewData } from "./overview-data.ts";
-import { todayIn, type CompareKey, type RangeKey } from "./overview.ts";
+import { todayIn, type CompareKey, type OverviewView, type RangeKey } from "./overview.ts";
 import { loadReport, type ReportData } from "./report-data.ts";
 import { lastCompleteMonth, recentMonths, type ReportView } from "./report.ts";
 import { readerControls, readShareView, type SharedView } from "./share-views.ts";
@@ -25,7 +25,7 @@ export interface SharedScope {
 
 export type SharedData =
   | { kind: "brand_report"; brand: BrandSummary; view: ReportView; report: ReportData }
-  | { kind: "brand_overview"; brand: BrandSummary; overview: OverviewData };
+  | { kind: "brand_overview"; brand: BrandSummary; view: OverviewView; overview: OverviewData };
 
 /** The shared page's URL parameters, as Next gives them. Only interactive controls are read. */
 export type ReaderParams = Readonly<Record<string, string | string[] | undefined>>;
@@ -87,7 +87,7 @@ export async function loadSharedView(
         ...(chosen.compare ? { compare: chosen.compare as CompareKey } : {}),
       };
       const overview = await loadOverview(tx, scope.brandId, controls, now);
-      data = overview && { kind: view.kind, brand, overview };
+      data = overview && { kind: view.kind, brand, view: controls, overview };
     }
     if (data) await recordShareView(tx, scope.workspaceId, scope.linkId, now);
     return data;

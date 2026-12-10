@@ -4,9 +4,7 @@ description: Send a read-only view of a brand's report or Overview to anyone, wi
 ---
 
 <Callout type="warn">
-  Share links are in preview, off unless the server sets `BACKCAST_SHARE_LINKS=on`. This release has
-  the team's side: making, copying and revoking links. The page a link opens comes in the next
-  release; until then, an opened link shows a page-not-found message.
+  Share links are in preview, off unless the server sets `BACKCAST_SHARE_LINKS=on`.
 </Callout>
 
 A share link opens a read-only view of one brand for anyone you send it to, without an account. It
@@ -31,6 +29,20 @@ Select **Make link**, then **Copy link**. Any member of the workspace can make l
 Only what the view lets them: another complete month on a report, and the dates and comparison on
 the Overview. Nothing they change alters the link, and they can never see another brand, internal
 targets or anything you haven't shared.
+
+## What the person you send it to sees
+
+The link opens a page with the brand's name, the report or Overview, and **Powered by Backcast**:
+no menu, no other brands, nothing from your workspace beyond the view. It says **Read-only**, and
+**Print or save as PDF** prints it in the light theme, without the page's controls.
+
+A link that's been revoked or has passed its last day, or was copied only in part, opens a page
+that says it doesn't work, the same page whichever it is.
+
+The page is never cached or indexed by search engines, and never passes its address on to a site
+it links to. Each address can open 60 shared pages a minute; set `BACKCAST_TRUSTED_PROXY_HOPS` (see
+[Self-hosting](../get-started/self-hosting.mdx)) so each reader's address is known, or every reader
+shares a larger allowance.
 
 ## Copy or revoke a link
 

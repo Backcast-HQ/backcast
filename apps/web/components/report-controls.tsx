@@ -15,12 +15,15 @@ export function ReportControls({
   months,
   locale,
   share,
+  internalChoice = true,
 }: {
   view: ReportView;
   months: readonly string[];
   locale?: string | undefined;
   /** The Share button, when share links are on. */
   share?: ReactNode;
+  /** Offer "Include internal targets"; never on a shared page, where only shared ones show. */
+  internalChoice?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-end gap-2.5 print:hidden">
@@ -35,16 +38,18 @@ export function ReportControls({
             ))}
           </select>
         </label>
-        <label className="flex min-h-10 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="internal"
-            value="1"
-            defaultChecked={view.internal}
-            className="size-5 accent-(--action)"
-          />
-          Include internal targets
-        </label>
+        {internalChoice ? (
+          <label className="flex min-h-10 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="internal"
+              value="1"
+              defaultChecked={view.internal}
+              className="size-5 accent-(--action)"
+            />
+            Include internal targets
+          </label>
+        ) : null}
         <Button type="submit" variant="secondary" className="h-10">
           Show
         </Button>
