@@ -5,7 +5,7 @@ import { allTables, ensureRoles, loadMigrations, migrateDown, migrateUp } from "
 import { adminUrl, freshDatabase } from "./support.ts";
 
 // Every schema the migrations write to. Partitions are left out: they come and go with the data.
-const SCHEMAS = ["public", "raw", "wh"];
+const SCHEMAS = ["public", "raw", "wh", "agg"];
 
 /** Tables as schema.name, without the migrations ledger or partitions. */
 async function publicTables(c: pg.Client): Promise<string[]> {
@@ -275,5 +275,54 @@ describe.runIf(adminUrl)("migrations", () => {
     );
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) expect(r, r.name).toMatchObject({ rls: true, forced: true });
+  });
+
+  it("gives every RLS table a system_all policy for backcast_system, and opens none to everyone", async () => {
+    const { rows } = await c.query<{
+      name: string;
+      policy: string;
+      roles: string[];
+      permissive: boolean;
+      cmd: string;
+      using: string | null;
+      check: string | null;
+    }>(
+      `select c.oid::regclass::text as name, p.polname as policy,
+         array(select coalesce(r.rolname::text, 'public') from unnest(p.polroles) u(oid)
+               left join pg_roles r on r.oid = u.oid order by 1) as roles,
+         p.polpermissive as permissive, p.polcmd::text as cmd,
+         pg_get_expr(p.polqual, p.polrelid) as using,
+         pg_get_expr(p.polwithcheck, p.polrelid) as check
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       left join pg_policy p on p.polrelid = c.oid
+       where n.nspname = any($1) and c.relkind in ('r', 'p') and c.relrowsecurity
+         and not c.relispartition`,
+      [SCHEMAS],
+    );
+    const tables = [...new Set(rows.map((r) => r.name))];
+    expect(tables.length).toBeGreaterThan(30);
+    for (const table of tables) {
+      const system = rows.filter((r) => r.name === table && r.policy === "system_all");
+      expect(system, table).toEqual([
+        {
+          name: table,
+          policy: "system_all",
+          roles: ["backcast_system"],
+          permissive: true,
+          cmd: "*",
+          using: "true",
+          check: "true",
+        },
+      ]);
+    }
+    // A policy that lets every row through, for anyone but the system role, would undo isolation.
+    // The one exception is exchange rates: the same for everyone, and read-only to the app.
+    const open = rows.filter(
+      (r) => r.policy !== "system_all" && (r.using === "true" || r.check === "true"),
+    );
+    expect(open.map((r) => [r.name, r.policy, r.cmd])).toEqual([
+      ["wh.fx_rates", "reference_read", "r"],
+    ]);
   });
 });

@@ -1,5 +1,6 @@
-// Named tasks that must see every workspace, run as backcast_system (BYPASSRLS, ADR 0001). Each is a
-// method here, never a general query, so what crosses the tenant boundary is easy to review.
+// Named tasks that must see every workspace, run as backcast_system, which each table's system_all
+// policy lets see every row (ADR 0001). Each is a method here, never a general query, so what
+// crosses the tenant boundary is easy to review.
 import type { TargetVisibility } from "./schema/goals.ts";
 import { and, eq, gte, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
