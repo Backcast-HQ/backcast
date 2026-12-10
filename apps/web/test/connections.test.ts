@@ -9,7 +9,9 @@ import {
   downConnections,
   formatInstant,
   healthFilter,
+  healthPage,
   inHealthFilter,
+  pageSlice,
   lastError,
   lastSynced,
   loginNote,
@@ -127,6 +129,15 @@ describe("health", () => {
     expect(healthFilter(["failing"])).toBe("all");
     expect(healthFilter("nonsense")).toBe("all");
     expect(healthFilter(undefined)).toBe("all");
+    expect(healthPage(undefined)).toBe(1);
+    expect(healthPage("3")).toBe(3);
+    expect(healthPage("0")).toBe(1);
+    expect(healthPage("1.5")).toBe(1);
+    expect(healthPage(["2"])).toBe(2);
+    expect(healthPage(["no"])).toBe(1);
+    const paged = pageSlice(["a", "b", "c", "d", "e"], 2, 2);
+    expect(paged).toEqual({ page: 2, pages: 3, start: 2, items: ["c", "d"] });
+    expect(pageSlice(["a"], 9, 2)).toEqual({ page: 1, pages: 1, start: 0, items: ["a"] });
     const failing = { ...live, streams: [failed("2026-12-01T06:00:00.000Z")] };
     const noLogin = { ...live, logins: { linked: 1, ok: 0, ready: 0 } };
     expect(inHealthFilter(failing, "failing")).toBe(true);
