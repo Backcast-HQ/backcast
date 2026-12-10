@@ -394,7 +394,11 @@ login; one failing stops none. All connected: back to Connections. Some failed: 
 each outcome and keeps the failed ones ticked. **Type an account ID** (a `<details>`, open when
 nothing is listed) skips the list, tidies the ID (`typedId.normalize`), and requires the
 connector's `describeAccount` and `check` to pass. With no accounts, the page says why, from the
-provider's `emptyHelp`. Secret fields are password inputs that are never filled back in; platform errors
+provider's `emptyHelp`. A provider with two ways to paste (`choice` on its fields) keeps the older
+way behind a `<details>` named by `olderChoice`: Shopify asks for a Dev Dashboard app's **Client
+ID** and **Client secret**, and keeps **Admin API access token** under **I have a token from an
+older custom app**; whichever way is filled in is used, and the other's fields are ignored. A
+pasted field the schema refuses is named before the platform is asked. Secret fields are password inputs that are never filled back in; platform errors
 are logged and worded for people, never shown raw. The master key is read on first save, so a
 server without `BACKCAST_MASTER_KEY` says so then.
 

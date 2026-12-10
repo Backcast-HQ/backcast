@@ -96,19 +96,21 @@ const NOT_AN_APP = new Set(["pasted"]);
 async function withAppSecret(
   tx: ScopedTx,
   vault: Vault,
-  lent: { kind: PlatformAppKind; field: string },
+  app: { kind: PlatformAppKind; field: string },
   credentials: unknown,
-): Promise<unknown> {
-  if (credentials === null || typeof credentials !== "object") return credentials;
+): Promise<{ credentials: unknown; lent: boolean }> {
+  const as = (c: unknown) => ({ credentials: c, lent: false });
+  if (credentials === null || typeof credentials !== "object") return as(credentials);
   const { clientId, refreshToken } = credentials as { clientId?: unknown; refreshToken?: unknown };
-  // Only a login with something to refresh, granted to one of the workspace's apps.
+  // Only a login with a refresh token, granted to one of the workspace's apps. A pasted app's
+  // client ID and secret (no refresh token) are the login's own, kept as they are.
   if (typeof clientId !== "string" || NOT_AN_APP.has(clientId) || refreshToken === undefined) {
-    return credentials;
+    return as(credentials);
   }
-  const secret = await platformAppSecret(tx, vault, lent.kind, clientId);
-  const bare = without(credentials, lent.field) as Record<string, unknown>;
+  const secret = await platformAppSecret(tx, vault, app.kind, clientId);
+  const bare = without(credentials, app.field) as Record<string, unknown>;
   // Last, as the connector's schema lists it, so both put keys in the same order.
-  return secret === null ? bare : { ...bare, [lent.field]: secret };
+  return { credentials: secret === null ? bare : { ...bare, [app.field]: secret }, lent: true };
 }
 
 function without(credentials: unknown, field: string): unknown {
@@ -175,19 +177,22 @@ export function credentialStore(
           .select({ provider: logins.provider })
           .from(logins)
           .where(eq(logins.id, loginId));
-        const lent = login ? APP_SECRETS[login.provider] : undefined;
-        const credentials = JSON.parse(opened.reveal()) as unknown;
+        const lends = login ? APP_SECRETS[login.provider] : undefined;
+        const parsed = JSON.parse(opened.reveal()) as unknown;
+        const { credentials, lent } = lends
+          ? await withAppSecret(tx, vault, lends, parsed)
+          : { credentials: parsed, lent: false };
         const stored: StoredLoginCredentials = {
-          credentials: lent ? await withAppSecret(tx, vault, lent, credentials) : credentials,
+          credentials,
           expiresAt: row.expiresAt?.toISOString() ?? null,
         };
         let open = true;
         const save = async (next: StoredLoginCredentials) => {
           if (!open)
             throw new Error(`credentials for login ${loginId}: save called after the lock`);
-          const kept = lent
-            ? { ...next, credentials: without(next.credentials, lent.field) }
-            : next;
+          // A lent secret stays with the app: it's never saved with the login.
+          const kept =
+            lends && lent ? { ...next, credentials: without(next.credentials, lends.field) } : next;
           await db.tenant.withWorkspace(workspaceId, (saveTx) =>
             putCredentials(saveTx, vault, workspaceId, loginId, kept),
           );

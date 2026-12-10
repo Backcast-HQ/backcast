@@ -61,7 +61,9 @@ export async function shopifyGrant(
 ): Promise<"revoked" | "live" | "unknown"> {
   let parsed = shopify.credentialsSchema.safeParse(credentials);
   if (!parsed.success || !shopify.listAccounts) return "unknown";
-  const expiring = parsed.data.refreshToken !== undefined;
+  // An expiring offline token, or a pasted app's 24-hour client-credentials token: either may have
+  // lapsed, so a 401 proves nothing until it's fresh.
+  const expiring = parsed.data.refreshToken !== undefined || parsed.data.clientSecret !== undefined;
   if (expiring) {
     if (!fresh) return "unknown";
     try {

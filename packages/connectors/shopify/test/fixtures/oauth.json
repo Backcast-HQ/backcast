@@ -43,5 +43,25 @@
     "bodyIncludes": ["grant_type=refresh_token", "refresh_token=demo-refresh-outage"],
     "status": 503,
     "body": "Service Unavailable"
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["client_id=demo-org-app", "grant_type=client_credentials"],
+    "body": {
+      "access_token": "demo-cc-access",
+      "scope": "read_orders,read_all_orders",
+      "expires_in": 86399
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["client_id=demo-other-org-app", "grant_type=client_credentials"],
+    "status": 400,
+    "body": {
+      "error": "shop_not_permitted",
+      "error_description": "Client credentials cannot be performed on this shop."
+    }
   }
 ]

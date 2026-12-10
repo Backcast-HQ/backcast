@@ -132,6 +132,7 @@ export default async function NewConnectionPage({
               brandId={brand.id}
               provider={setup.id}
               fields={setup.fields.map(({ normalize: _server, ...field }) => field)}
+              olderChoice={setup.olderChoice}
             />
           </Card>
         </div>

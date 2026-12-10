@@ -297,6 +297,12 @@ describe("shopifyGrant", () => {
       expect(await shopifyGrant(expiring, answer(200), gone)).toBe("revoked");
     });
 
+    it("treats a pasted app's 24-hour token the same: its 401 proves nothing until fresh", async () => {
+      const pasted = { ...creds, clientSecret: "s" };
+      expect(await shopifyGrant(pasted, answer(401))).toBe("unknown");
+      expect(await shopifyGrant(pasted, answer(401), async () => pasted)).toBe("revoked");
+    });
+
     it("is unknown when it can't be refreshed for another reason (the app was removed)", async () => {
       const noApp = async () => {
         throw new ReauthRequiredError("no secret");
