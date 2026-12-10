@@ -1,4 +1,5 @@
 import { BrandTabs } from "../../../../../../components/brand-tabs.tsx";
+import { shareLinksEnabled } from "../../../../../../lib/share-link-forms.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
 /** Every page of one brand opens with its tabs. Each page checks the brand itself. */
@@ -11,6 +12,7 @@ export default async function BrandLayout({
     <>
       <BrandTabs
         base={workspacePath(encodeURIComponent(slug), `/b/${encodeURIComponent(brandId)}`)}
+        sharing={shareLinksEnabled()}
       />
       {children}
     </>

@@ -1,4 +1,5 @@
 import { Button } from "@backcast/ui";
+import type { ReactNode } from "react";
 import { monthLabel, type ReportView } from "../lib/report.ts";
 import { PrintButton } from "./print-button.tsx";
 
@@ -13,10 +14,13 @@ export function ReportControls({
   view,
   months,
   locale,
+  share,
 }: {
   view: ReportView;
   months: readonly string[];
   locale?: string | undefined;
+  /** The Share button, when share links are on. */
+  share?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-end gap-2.5 print:hidden">
@@ -45,6 +49,7 @@ export function ReportControls({
           Show
         </Button>
       </form>
+      {share}
       <PrintButton />
     </div>
   );

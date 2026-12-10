@@ -8,6 +8,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { ConnectionsDown } from "../../../../../../components/connections-down.tsx";
 import { KpiTile } from "../../../../../../components/kpi-tile.tsx";
+import { ShareLinkButton } from "../../../../../../components/share-link-dialog.tsx";
 import { downConnections } from "../../../../../../lib/connections.ts";
 import { ViewControls } from "../../../../../../components/view-controls.tsx";
 import { appNow } from "../../../../../../lib/clock.ts";
@@ -19,8 +20,11 @@ import {
   formatDay,
   formatDays,
   parseView,
+  RANGES,
+  todayIn,
   viewQuery,
 } from "../../../../../../lib/overview.ts";
+import { shareLinksEnabled } from "../../../../../../lib/share-link-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
@@ -84,7 +88,27 @@ export default async function OverviewPage({
         title={brand.name}
       />
       <ConnectionsDown down={down} connectionsHref={`${base}/connections`} />
-      <ViewControls view={view} />
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <ViewControls view={view} />
+        {shareLinksEnabled() ? (
+          <ShareLinkButton
+            slug={ctx.workspace.slug}
+            brandId={brand.id}
+            target={{
+              kind: "brand_overview",
+              range: view.range,
+              compare: view.compare,
+              metric: view.metric,
+              summary:
+                view.compare === "none"
+                  ? RANGES[view.range]
+                  : `${RANGES[view.range]}, compared with ${COMPARES[view.compare].toLowerCase()}`,
+            }}
+            today={todayIn(brand.reportingTimeZone, appNow())}
+            sharingHref={`${base}/sharing`}
+          />
+        ) : null}
+      </div>
       <p className="text-sm text-text-2">
         {shown ? (
           <>

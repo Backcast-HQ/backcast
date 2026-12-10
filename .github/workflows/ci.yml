@@ -76,6 +76,7 @@ jobs:
       BACKCAST_AUTH_SECRET: e2e-only-auth-secret-not-a-real-one-0123456789
       BACKCAST_BASE_URL: http://localhost:3417
       BACKCAST_DEMO: "on"
+      BACKCAST_SHARE_LINKS: "on"
       # Fake platform apps, so the sign-in buttons and start routes render. Nothing calls a platform.
       BACKCAST_GOOGLE_CLIENT_ID: e2e-only-google-client
       BACKCAST_GOOGLE_CLIENT_SECRET: e2e-only-google-secret

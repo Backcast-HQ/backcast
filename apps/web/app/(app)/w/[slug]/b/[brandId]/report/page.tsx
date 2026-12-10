@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { PrintInLight } from "../../../../../../../components/print-button.tsx";
 import { ReportControls } from "../../../../../../../components/report-controls.tsx";
+import { ShareLinkButton } from "../../../../../../../components/share-link-dialog.tsx";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { formatSpan } from "../../../../../../../lib/goals.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
@@ -27,6 +28,8 @@ import {
   describeTarget,
   STATUS_LABELS,
 } from "../../../../../../../lib/targets.ts";
+import { shareLinksEnabled } from "../../../../../../../lib/share-link-forms.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
 export const metadata: Metadata = { title: "Report" };
@@ -82,7 +85,26 @@ export default async function ReportPage({
     <>
       <PageHeader eyebrow={brand.name} title={`Report: ${monthLabel(view.month, locale)}`} />
       <PrintInLight />
-      <ReportControls view={view} months={recentMonths(report.today)} locale={locale} />
+      <ReportControls
+        view={view}
+        months={recentMonths(report.today)}
+        locale={locale}
+        share={
+          shareLinksEnabled() ? (
+            <ShareLinkButton
+              slug={ctx.workspace.slug}
+              brandId={brand.id}
+              target={{
+                kind: "brand_report",
+                month: view.month,
+                monthLabel: monthLabel(view.month, locale),
+              }}
+              today={report.today}
+              sharingHref={workspacePath(ctx.workspace.slug, `/b/${brand.id}/sharing`)}
+            />
+          ) : null
+        }
+      />
       <p className="text-sm text-text-2">
         {formatDays(report.span.from, report.span.to, locale)}
         <span className="text-muted">
