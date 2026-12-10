@@ -60,13 +60,13 @@ serves every brand.
 1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Analytics
    4**.
 2. Choose one way in:
-   - **Use a saved login**: a Google login the workspace already has.
+   - **Use a saved login**: a login the workspace already made for this connector.
    - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
      read-only access to Google Analytics.
-   - **Paste credentials**: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
      with the `openid` and `analytics.readonly` scopes. Then **Check and continue**.
 3. **Pick accounts.** Backcast lists every GA4 property the Google account can view, by name and
-   property ID. Tick the brand's properties and select **Connect**. A property that isn't listed
+   property ID. Tick the brand's properties and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). A property that isn't listed
    can be typed with **Type an account ID**: its property ID, such as `123456789`, from **Admin →
    Property details** in GA4.
 
@@ -74,13 +74,13 @@ Each property becomes its own connection, and its first sync starts within a few
 
 ## Troubleshooting
 
-| What you see                                      | Usual cause on GA4                                                                                                                         | What to do                                                                                                        |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| **Needs a login**                                 | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed), or the login lacks the Analytics scope. | Sign in with Google again as the same account.                                                                    |
-| "The login no longer has access to this account." | The Google account lost its role on the property, or the property was deleted.                                                             | Give it the Viewer role again in GA4's **Admin → Property access management**.                                    |
-| "The platform refused the request."               | The Analytics Data API isn't enabled in the client's project, or the property's time zone changed in GA4.                                  | Enable the API. After a time zone change, connect the property to the brand again: Backcast records the new zone. |
-| **Waiting for quota**                             | The property's hourly or daily GA4 quota ran out. Other tools reading the same property share it.                                          | Nothing: syncing resumes after the reset.                                                                         |
-| The login lists no properties                     | The Google Analytics Admin API is off in the client's project, or the Google account has no GA4 roles.                                     | Enable the Admin API, or type the property ID.                                                                    |
+| What you see                                     | Usual cause on GA4                                                                                                                         | What to do                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed), or the login lacks the Analytics scope. | Sign in with Google again as the same account.                                                                    |
+| **Failing**, "No login could reach the account." | The Google account lost its role on the property, or the property was deleted.                                                             | Give it the Viewer role again in GA4's **Admin → Property access management**.                                    |
+| "The platform refused the request."              | The Analytics Data API isn't enabled in the client's project, or the property's time zone changed in GA4.                                  | Enable the API. After a time zone change, connect the property to the brand again: Backcast records the new zone. |
+| **Waiting for quota**                            | The property's hourly or daily GA4 quota ran out. Other tools reading the same property share it.                                          | Nothing: syncing resumes after the reset.                                                                         |
+| The login lists no properties                    | The Google Analytics Admin API is off in the client's project, or the Google account has no GA4 roles.                                     | Enable the Admin API, or type the property ID.                                                                    |
 
 ## Privacy
 

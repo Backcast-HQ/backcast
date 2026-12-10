@@ -121,12 +121,14 @@ workspace's own.
 
 ## Logins, and pasting instead
 
-Each Google sign-in saves one **login** for the Google account that signed in, which reaches every
-account, property or sheet that Google account can see. Signing in again as the same Google account
-updates that login rather than adding another. An agency whose brands sit under different Google
-accounts signs in once with each.
+Each Google sign-in saves one **login** for the Google account that signed in and the connector it
+signed in for, since each connector asks for its own scope. It reaches every account, property or
+sheet of that kind the Google account can see, for every brand. Signing in again as the same Google
+account updates that login rather than adding another. So an agency signs in once per Google
+connector with each Google account its brands sit under: a GA4 login doesn't appear under **Use a
+saved login** for Search Console.
 
-To paste instead of signing in, pick **Paste credentials** and fill in **OAuth client ID**, **OAuth
+To paste instead of signing in, fill in the form under the sign-in button: **OAuth client ID**, **OAuth
 client secret** and **Refresh token**: a refresh token granted to that client with `openid` and the
 connector's scope, such as one from Google's
 [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) using your own client.

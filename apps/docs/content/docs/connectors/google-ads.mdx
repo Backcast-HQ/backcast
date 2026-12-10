@@ -78,15 +78,15 @@ serves every brand.
 
 1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Ads**.
 2. Choose one way in:
-   - **Use a saved login**: a Google login the workspace already has. One Google login reaches
+   - **Use a saved login**: a Google Ads login the workspace already has. One reaches
      every account its Google account can see, for every brand.
    - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
      access as a Google account that can open the brand's accounts.
-   - **Paste credentials**: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
      granted to that client with the `openid` and `adwords` scopes. Then **Check and continue**.
 3. **Pick accounts.** Backcast lists every account the Google account can open, directly or through
    a manager account, by name and customer ID. Manager accounts themselves aren't listed: they hold
-   no spend. Tick the brand's accounts and select **Connect**. An account that isn't listed can be
+   no spend. Tick the brand's accounts and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). An account that isn't listed can be
    typed with **Type an account ID**: its customer ID, such as `123-456-7890`, from the top of the
    Google Ads screen.
 
@@ -100,7 +100,7 @@ Each account becomes its own connection, and its first sync starts within a few 
 | What you see                                                               | Usual cause on Google Ads                                                                                                                       | What to do                                                                                         |
 | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | **Needs a login**                                                          | Google refused the refresh token: the person revoked access, or the client's consent screen is still in Testing (tokens last 7 days).           | Sign in with Google again as the same account. If it recurs weekly, publish the consent screen.    |
-| "The login no longer has access to this account."                          | The Google account was removed from the account, or from the manager above it, or the manager link was removed.                                 | Give the Google account access again in **Access and security**, or connect through another login. |
+| **Failing**, "No login could reach the account."                           | The Google account was removed from the account, or from the manager above it, or the manager link was removed.                                 | Give the Google account access again in **Access and security**, or connect through another login. |
 | "The platform refused the request."                                        | The Google Ads API isn't enabled in the client's project, the project only has **Test** access, or the account is cancelled or not yet enabled. | Enable the API, apply for Explorer or Basic access, or check the account in Google Ads.            |
 | **Waiting for quota**                                                      | The project's daily calls ran out (Explorer's 2,880 go quickly with many accounts).                                                             | Nothing: syncing resumes after the reset. For many accounts, apply for Basic access.               |
 | The login lists no accounts                                                | The Google account has no access to any Google Ads account, or only to manager accounts with nothing under them.                                | Add the Google account to the accounts or their manager in Google Ads, or type the customer ID.    |
