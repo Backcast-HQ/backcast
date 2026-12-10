@@ -278,6 +278,24 @@ describe("loginQuotaWait", () => {
     expect(loginQuotaWait([new AccessDeniedError("denied")], at)).toBeNull();
     expect(loginQuotaWait([], at)).toBeNull();
   });
+  it("counts a skipped login still waiting out its own quota", () => {
+    const waiting = {
+      status: "ok" as const,
+      lastError: "QuotaExhaustedError",
+      notBefore: "2026-12-01T15:10:00.000Z",
+    };
+    const refused = {
+      status: "ok" as const,
+      lastError: "AccessDeniedError",
+      notBefore: "2026-12-01T15:05:00.000Z",
+    };
+    expect(loginQuotaWait([quota("2026-12-01T17:00:00Z")], at, [waiting])).toBe(
+      "2026-12-01T15:10:00.000Z",
+    );
+    expect(loginQuotaWait([new AccessDeniedError("denied")], at, [waiting, refused])).toBe(
+      "2026-12-01T15:10:00.000Z",
+    );
+  });
 });
 
 describe("noLoginLeftCode", () => {
@@ -707,6 +725,8 @@ describe.runIf(adminUrl)("syncConnection", () => {
     failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
     const outcome = await sync(ids.google);
     expect(outcome.streams[0]).toMatchObject({ status: "quota_exhausted" });
+    // Waiting isn't failing: the outcome carries no error.
+    expect(outcome.streams[0]?.error).toBeUndefined();
     const [state] = await stateOf(ids.google);
     expect(state).toMatchObject({
       status: "quota_exhausted",
@@ -747,6 +767,55 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect(state).toMatchObject({
       status: "quota_exhausted",
       notBefore: new Date("2026-12-01T16:00:00.000Z"),
+    });
+  });
+
+  it("waits for whichever login refills first, counting one still waiting from an earlier run", async () => {
+    // The first login spent its own quota in an earlier run; it refills at 15:30.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx
+        .update(connectionLogins)
+        .set({
+          lastError: "QuotaExhaustedError",
+          notBefore: new Date("2026-12-01T15:30:00Z"),
+        })
+        .where(
+          and(
+            eq(connectionLogins.connectionId, ids.fallback),
+            eq(connectionLogins.loginId, login.google),
+          ),
+        ),
+    );
+    failFor.set("backup", new QuotaExhaustedError("user limit", "2026-12-01T17:00:00Z", "login"));
+    failFor.set(
+      "backup-fresh",
+      new QuotaExhaustedError("user limit", "2026-12-01T17:00:00Z", "login"),
+    );
+    await sync(ids.fallback);
+    expect((await stateOf(ids.fallback))[0]).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T15:30:00Z"),
+    });
+
+    // The backup refused instead: the first login's wait still wins over the refusal.
+    failFor.set("backup", new AccessDeniedError("denied"));
+    failFor.set("backup-fresh", new AccessDeniedError("denied"));
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.delete(syncState);
+      await tx
+        .update(connectionLogins)
+        .set({ failures: 0, notBefore: null, lastError: null })
+        .where(
+          and(
+            eq(connectionLogins.connectionId, ids.fallback),
+            eq(connectionLogins.loginId, login.backup),
+          ),
+        );
+    });
+    await sync(ids.fallback);
+    expect((await stateOf(ids.fallback))[0]).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T15:30:00Z"),
     });
   });
 

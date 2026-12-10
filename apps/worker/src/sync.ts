@@ -125,19 +125,26 @@ function loginQuotaRefill(error: QuotaExhaustedError, now: string): Date {
 export function loginQuotaWait(
   errors: readonly unknown[],
   now: string,
-  untried: readonly Pick<LinkedLogin, "status">[] = [],
+  untried: readonly Pick<LinkedLogin, "status" | "lastError" | "notBefore">[] = [],
 ): string | null {
   const signIn =
     errors.some((e) => e instanceof ReauthRequiredError || e instanceof MissingCredentialsError) ||
     untried.some((l) => l.status !== "ok");
   if (signIn) return null;
-  let earliest: number | null = null;
+  const refills: number[] = [];
   for (const e of errors) {
-    if (!(e instanceof QuotaExhaustedError) || e.scope !== "login") continue;
-    const at = loginQuotaRefill(e, now).getTime();
-    if (earliest === null || at < earliest) earliest = at;
+    if (e instanceof QuotaExhaustedError && e.scope === "login") {
+      refills.push(loginQuotaRefill(e, now).getTime());
+    }
   }
-  return earliest === null ? null : new Date(earliest).toISOString();
+  // A login skipped because it's still waiting out its quota from an earlier run counts too: it
+  // may refill before any spent this run.
+  for (const l of untried) {
+    if (l.lastError === "QuotaExhaustedError" && l.notBefore !== null) {
+      refills.push(Date.parse(l.notBefore));
+    }
+  }
+  return refills.length === 0 ? null : new Date(Math.min(...refills)).toISOString();
 }
 
 /**
@@ -543,7 +550,9 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       result.error === undefined
         ? held
         : loginError !== undefined
-          ? noLoginLeft()
+          ? loginWait !== null
+            ? undefined
+            : noLoginLeft()
           : describe(result.error);
     let code: SyncError | null | undefined =
       result.error === undefined
