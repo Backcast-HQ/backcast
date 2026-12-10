@@ -47,6 +47,29 @@ those rules. The short version:
   accessibility checks.
 - Run `pnpm lint && pnpm typecheck && pnpm test` before pushing. CI runs the same checks.
 
+## The roadmap
+
+The [roadmap](https://docs.backcasthq.com/roadmap) is built from GitHub issues, so it can't fall
+behind them. `scripts/roadmap.mjs` reads every open issue labelled `roadmap`, roadmap issues
+closed as done, and the last three releases, and writes the docs' Roadmap page and the
+[roadmap feed](https://docs.backcasthq.com/develop/roadmap-feed) the website reads. The Roadmap
+workflow runs it nightly, when a release is published, and when a roadmap issue is labelled,
+unlabelled, closed or reopened, and opens or updates one bot PR, `chore: update the roadmap`, with
+any change. Don't edit those two files by hand.
+
+- **Labels.** `roadmap` puts an issue on the roadmap. `stage: now`, `stage: next` or
+  `stage: later` says when (an issue with none shows under Later). `area: connectors`, `reports`,
+  `ai`, `data`, `api`, `ui` or `self-hosting` says where it's listed. `edition: pro` marks it
+  Cloud / PRO; anything without it is in the open source core.
+- **Who sets them.** A maintainer adds `roadmap` and sets the stage, area and edition. To suggest an
+  item, open an issue saying what you need and why.
+- **Voting.** A 👍 on the issue is a vote, and the count shows on the page. Within a stage and area,
+  items are listed by votes. Votes inform the order; they don't set it.
+- **Writing one.** Start the issue with a one to three sentence summary of what it does for a
+  person: the page shows that first paragraph. No dates or promises.
+- **Shipping.** Close the issue as completed when the work ships. It moves to Recently shipped,
+  next to the last three releases' headline changes.
+
 ## Upgrade notes
 
 Self-hosters read the [upgrade notes](https://docs.backcasthq.com/get-started/upgrade-notes)
