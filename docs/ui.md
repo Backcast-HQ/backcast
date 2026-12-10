@@ -322,7 +322,7 @@ restatement, a wh load) have codes of their own. With no login left, the code is
 when the platform refused every linked login for this account, this run or when a skipped
 login's link last failed (`connection_logins.last_error`), with no login needing reauth: its
 access needs restoring, and a refusal backs off only that link, never the login. A login only
-waiting out its own quota counts neither way. Otherwise it's `no_login` (`noLoginLeftCode`). The error's message is never stored: platform
+waiting out its own quota counts neither way. Otherwise it's `no_login` (`noLoginLeftCode`). But when a login tried spent its own quota (Meta's error 17) and no linked login needs reauth, the streams don't fail: they are `quota_exhausted` until the first such quota refills, the platform's reset or an hour (`loginQuotaWait`), and keep their last error. The error's message is never stored: platform
 errors can quote request bodies, account data or tokens, and the column's check refuses anything
 but a code. A failed run sets it, a clean run clears it, and a run that only waited out a quota
 leaves it.

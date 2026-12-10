@@ -45,6 +45,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   madeComplete,
+  loginQuotaWait,
   noLoginLeftCode,
   syncConnection,
   syncErrorCode,
@@ -256,6 +257,26 @@ describe("syncErrorCode", () => {
     expect(syncErrorCode(new Error("boom"))).toBe("unknown");
     // A spent quota is a wait, not a failure.
     expect(syncErrorCode(new QuotaExhaustedError("quota"))).toBeNull();
+  });
+});
+
+describe("loginQuotaWait", () => {
+  const at = "2026-12-01T15:00:00.000Z";
+  const quota = (resetsAt?: string) => new QuotaExhaustedError("user limit", resetsAt, "login");
+  it("waits for the first login quota to refill, an hour when the platform doesn't say", () => {
+    expect(loginQuotaWait([quota("2026-12-01T17:00:00Z"), quota()], at)).toBe(
+      "2026-12-01T16:00:00.000Z",
+    );
+    expect(
+      loginQuotaWait([new AccessDeniedError("denied"), quota("2026-12-01T15:20:00Z")], at),
+    ).toBe("2026-12-01T15:20:00.000Z");
+  });
+  it("doesn't wait when a login needs signing in again, or no login spent its own quota", () => {
+    expect(loginQuotaWait([quota(), new ReauthRequiredError("revoked")], at)).toBeNull();
+    expect(loginQuotaWait([quota()], at, [{ status: "reauth_required" }])).toBeNull();
+    expect(loginQuotaWait([new QuotaExhaustedError("account limit")], at)).toBeNull();
+    expect(loginQuotaWait([new AccessDeniedError("denied")], at)).toBeNull();
+    expect(loginQuotaWait([], at)).toBeNull();
   });
 });
 
@@ -682,14 +703,61 @@ describe.runIf(adminUrl)("syncConnection", () => {
     });
   });
 
-  it("doesn't make the other streams wait on a login's quota when no login is left", async () => {
+  it("waits for a login's own quota when no login is left, rather than failing", async () => {
     failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
     const outcome = await sync(ids.google);
-    expect(outcome.streams[0]).toMatchObject({ status: "failing" });
-    expect(outcome.streams[0]?.waitingUntil).toBeUndefined();
-    expect(outcome.streams[0]?.error).toMatch(/no login could serve.*QuotaExhaustedError/);
+    expect(outcome.streams[0]).toMatchObject({ status: "quota_exhausted" });
     const [state] = await stateOf(ids.google);
-    expect(state?.status).toBe("failing");
+    expect(state).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T16:00:00.000Z"),
+      consecutiveFailures: 0,
+      lastError: null,
+    });
+    // The login itself still works: only its link waits.
+    expect(await statusOf(login.google)).toBe("ok");
+  });
+
+  it("waits an hour for a login's quota when the platform doesn't say when it resets", async () => {
+    failFor.set("fresh", new QuotaExhaustedError("user limit", undefined, "login"));
+    await sync(ids.google);
+    const [state] = await stateOf(ids.google);
+    expect(state).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T16:00:00.000Z"),
+    });
+  });
+
+  it("waits when the login's quota runs out as it refreshes", async () => {
+    refreshFailsWith = new QuotaExhaustedError("user limit", "2026-12-01T15:30:00Z", "login");
+    await sync(ids.google);
+    const [state] = await stateOf(ids.google);
+    expect(state).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T15:30:00.000Z"),
+    });
+  });
+
+  it("waits on one login's quota even when the other login is refused", async () => {
+    failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
+    failFor.set("backup", new AccessDeniedError("denied"));
+    failFor.set("backup-fresh", new AccessDeniedError("denied"));
+    await sync(ids.fallback);
+    const [state] = await stateOf(ids.fallback);
+    expect(state).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T16:00:00.000Z"),
+    });
+  });
+
+  it("asks for a sign-in over a login's quota when the other login needs one", async () => {
+    failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
+    failFor.set("backup", new ReauthRequiredError("revoked"));
+    failFor.set("backup-fresh", new ReauthRequiredError("revoked"));
+    await sync(ids.fallback);
+    const [state] = await stateOf(ids.fallback);
+    expect(state).toMatchObject({ status: "failing", lastError: "no_login" });
+    expect(await statusOf(login.backup)).toBe("reauth_required");
   });
 
   it("marks a login with no credentials as needing reauth, and fails its streams", async () => {
