@@ -14,6 +14,8 @@ export interface AppShellProps {
   sections?: ReactNode;
   /** Below the nav, above the theme toggle: the account menu. */
   account?: ReactNode;
+  /** The very foot of the menu, under the theme toggle: the running version. */
+  footer?: ReactNode;
   /** Where the logo goes: "/", or the shared host's workspace list with workspace subdomains. */
   home?: string;
   children: ReactNode;
@@ -23,7 +25,15 @@ export interface AppShellProps {
  * The signed-in layout (kit: Dashboard). Phones get a top bar with a menu; from 1024 px the menu
  * becomes a 232 px sidebar.
  */
-export function AppShell({ nav, context, sections, account, home = "/", children }: AppShellProps) {
+export function AppShell({
+  nav,
+  context,
+  sections,
+  account,
+  footer,
+  home = "/",
+  children,
+}: AppShellProps) {
   const menu = (
     <>
       {context}
@@ -32,6 +42,7 @@ export function AppShell({ nav, context, sections, account, home = "/", children
       <div className="mt-auto flex flex-col gap-1">
         {account}
         <ThemeToggle />
+        {footer}
       </div>
     </>
   );

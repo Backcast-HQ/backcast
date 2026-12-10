@@ -37,6 +37,10 @@ People pick light or dark with the toggle at the foot of the menu; with no choic
 setting decides. The choice is kept in `localStorage`, and a small inline script in the root
 layout applies it before the first paint.
 
+Under the toggle, signed-in pages show the running version in muted mono, "Backcast v0.10.0" or
+"Backcast dev", linking that release on GitHub or the releases list (`versionLink` in
+`lib/version.ts`, from `BACKCAST_VERSION` as `/api/health` reads it). Share links don't.
+
 ## Layout
 
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a

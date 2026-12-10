@@ -245,6 +245,8 @@ long data change finish. Its upgrade notes would name it, so check before you sk
 
 ## Checking the upgrade
 
+Check the version at the bottom of the sidebar, or at /api/health.
+
 - **Health and version.** `https://<your domain>/api/health` answers
   `{"ok":true,"version":"0.10.0"}` with the version running. Versions before 0.10.0 answer
   `{"ok":true}` only; check those with `docker compose -f docker/compose.yml images`, which lists
