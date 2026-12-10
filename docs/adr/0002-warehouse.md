@@ -5,6 +5,11 @@
   beyond the team is `shared`.
 - Amended by: [0015](0015-custom-data.md): `wh.custom_daily` holds mapped sheet columns, one
   row per metric.
+- Amended by: [0025](0025-data-retention.md): retention is optional, with no default; two
+  settings drop whole monthly partitions of `raw`, and of `wh` with `agg`, past a limit. While one
+  is set, `raw` and `wh` loads (Shopify's order loads included) touch only the months kept, and a
+  `wh` load never clears a month `raw` can no longer refill. `agg` tables are
+  range-partitioned by month like `wh`, so the same rule removes their old months.
 - Date: 2026-12-07
 
 ## Context
@@ -33,7 +38,8 @@ cent.
   `workspace_id`, `connection_id`, `stream`, `date`, `row_key` (the stream's key values),
   `group_key` (its `restateBy` value, if any), `run_id` and `landed_at`. Restated exactly like
   `wh`, so it always holds the latest version of each row. Kept so `wh` can be rebuilt without
-  calling the platform again. Retention is a setting (default 25 months).
+  calling the platform again. Retention is optional and unset by default, which keeps everything
+  (ADR 0025).
 - `wh`: cleaned, typed facts and dimensions. One fact table per subject, not one generic table:
   for example `wh.ad_campaign_daily`, `wh.ad_conversion_action_daily`, `wh.shopify_sales`,
   `wh.shopify_orders`, `wh.web_sessions_daily`, `wh.search_device_daily`,
@@ -162,12 +168,14 @@ reports only complete periods by default. Conversions are always filtered by typ
 
 - FX source: the worker fetches the ECB's daily reference rates (#60); self-hosters can turn
   that off with `BACKCAST_FX=off` and load their own.
+- Retention (ADR 0025, December 10, 2026): no default for `raw`, `wh` or `agg`. `BACKCAST_RAW_RETENTION_MONTHS` and
+  `BACKCAST_WH_RETENTION_MONTHS` are unset unless an install sets them, from 13 to 1200 months.
+  Per-workspace retention for Cloud plans is left for a host service and not built.
 
 ## Open questions
 
 These are follow-ups outside the decision; answering one tunes a setting or adds to the design
 without changing what was decided.
 
-- `raw` retention default (25 months here) and whether Cloud plans differ.
 - Shopify orders when the shop's time zone differs from the client's reporting zone: orders are
   bucketed into the reporting zone, so totals by day won't match Shopify's own reports there.
