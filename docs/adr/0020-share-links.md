@@ -136,8 +136,9 @@ view's title, so a host could later dress it with its own branding through a plu
 No such service is added now; PRO's white label pages, custom domains and reader logins will
 propose theirs when they're built.
 
-**Behind a flag until the page ships.** The team's screens come before the public page, behind
-`BACKCAST_SHARE_LINKS=on`, off by default. The change that adds the public page removes the flag.
+**Behind a flag until it all ships.** The team's screens come before the public page, behind
+`BACKCAST_SHARE_LINKS=on`, off by default, and so does the page at first. A small change of its own
+removes the flag once the page has run on main, so turning share links on is one clean commit.
 
 ## Consequences
 
