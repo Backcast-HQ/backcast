@@ -149,8 +149,11 @@ an install that keeps everything. Only the retention job calls it, and only when
   job takes no lock at all when neither setting is set.
 - Postgres lets go of a session's advisory locks when its connection ends. The job checks its lock
   is still held before each drop, and stops if it isn't. Lock connections send TCP keepalives from
-  30 seconds idle, so a NAT or load balancer doesn't drop them quietly, and a dead one fails in
-  minutes rather than leaving a lock held on the server for hours. The job also stops when pg-boss
+  30 seconds idle, both ways, so a NAT or load balancer doesn't drop them quietly, and the server
+  ends a dead idle session, and its lock, in about a minute. A session waiting in line doesn't
+  read its socket, so the server also checks its client every ten seconds while it waits
+  (`client_connection_check_interval`, where the platform supports it; elsewhere `lock_timeout`
+  bounds the wait). The job also stops when pg-boss
   aborts it, so a retry never runs beside it.
 - The shared lock is taken once per job, at its outermost writer, never again by a load inside it,
   so one job uses one lock connection.
@@ -185,7 +188,9 @@ Every writer goes through these loads, or clips the same way:
   whose old date was in a dropped month can't move into the first kept day, so that day may come
   up a little short after a zone change, with no warning, unless the rewrite reads it back from
   `raw` (which only holds it when the `raw` limit is longer than the `wh` limit). That's accepted:
-  it's a few hours of one day, once per zone change.
+  it's a few hours of one day, once per zone change. Near a floor two days after `raw`'s (below),
+  the rewrite also deletes a group's lines dated before the floor whose new date is on or after it,
+  so a line never counts twice; no zone-change path exists yet, and the one that's built must.
 - A `wh` group load (Shopify, restated by order) maps every line of an order but deletes and
   inserts only the lines dated from its floor. An order from before the limit that changes today
   lands its new lines, and its old ones stay as they are. When `raw`'s limit sets the floor (it's
