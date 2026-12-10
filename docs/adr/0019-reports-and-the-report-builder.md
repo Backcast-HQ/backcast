@@ -158,7 +158,7 @@ A report's `controls` is a list, up to 12, in the order they show above the tabs
   `last_month`, `this_quarter`, `last_quarter`, `year_to_date` and `last_12_months`. Each ends
   yesterday in the brand's reporting time zone; the semantic layer cuts any range to complete days
   and says so (ADR 0009).
-- A filter control applies to every data module that doesn't ignore it. A module with its own
+- A report has at most one filter control per dimension. A filter control applies to every data module that doesn't ignore it. A module with its own
   filter on the same dimension keeps the values both allow; with nothing in common it shows
   nothing, and says why. Filters on different dimensions all apply.
 - The in-house tool's controls also had a numeric slider and a text search, both over GA4 fields
@@ -177,10 +177,13 @@ keeps a value only for a control that is interactive and only in that control's 
 a locked control, an unknown id, or a malformed value is dropped and the default stands. So a
 viewer can change only what the builder made interactive, and only within it:
 
-- A filter's values only ever narrow what's read, and only on the control's own dimension, inside
-  the report's brand. The picker offers the values the brand's data has for that dimension in the
-  range (a query grouped by it), and a value typed into the URL that the brand doesn't have simply
-  matches nothing.
+- A viewer's pick in an interactive filter replaces its default, on that control's own dimension
+  only, and can be as wide as every value (an empty pick). A builder who wants a scope fixed locks
+  the control or puts a fixed filter on the module; a viewer can't change either.
+- The picker offers the values the brand's data has for that dimension in the range, read with the
+  report's locked filters applied, so it never lists a value they keep out. A value typed into the
+  URL that the brand doesn't have simply matches nothing.
+- A filter whose value is empty keeps every value: the compiler sends no filter for it.
 - No control can change which brand, metrics, modules or targets a report reads. Internal targets
   never reach a shared view (below), whatever the controls say.
 
@@ -368,7 +371,6 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
    `report_versions` table and a **Publish** button can be added without changing the definition.
 4. **Who can edit.** Any workspace member can create, edit and delete reports. Brand-scoped roles
    are PRO.
-
 5. **Controls are the builder's.** After acceptance, a maintainer set how controls work: the report
    holds its controls (date range, comparison, and filters on any dimension), each with a default
    and an interactive flag, and a viewer, on a share link too, can change only the interactive
