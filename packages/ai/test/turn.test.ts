@@ -16,7 +16,7 @@ type Step = {
   calls?: { tool: string; input: unknown }[];
   text?: string;
   /** How the step ends, when not by its content. */
-  finish?: "length";
+  finish?: "length" | "other";
   /** The provider fails on this step instead. */
   fail?: boolean;
 };
@@ -271,6 +271,58 @@ describe("runTurn", () => {
       outcome: "failed",
       usage: { inputTokens: 100, outputTokens: 20 },
     });
+  });
+
+  it("fails, keeping what it used, when the answer can't be checked", async () => {
+    // A tool rerun that throws is only stale; this one hands back a result the check can't read:
+    // it gives way on its second read, after the stale comparison.
+    let runs = 0;
+    const flaky: DataTool = {
+      description: "Spend.",
+      input: z.object({}),
+      run: async () => {
+        if (runs++ === 0) return ok({ spend: "12345.67" });
+        let reads = 0;
+        return ok({
+          get spend() {
+            if (reads++ > 0) throw new Error("unreadable");
+            return "12345.67";
+          },
+        });
+      },
+    };
+    const reported: unknown[] = [];
+    const { model } = scripted([
+      { calls: [{ tool: "spend", input: {} }] },
+      { text: "Spend was $12,345.67." },
+    ]);
+    const result = await runTurn({
+      model,
+      system: "system",
+      history: [],
+      question: "Spend?",
+      tools: { spend: flaky },
+      report: (e) => reported.push(e),
+    });
+    expect(result).toMatchObject({
+      outcome: "failed",
+      text: "",
+      toolCalls: [{ tool: "spend" }],
+      usage: { inputTokens: 200, outputTokens: 40 },
+    });
+    expect(reported).toHaveLength(1);
+  });
+
+  it("takes an answer a server ended with another reason, and drops NUL", async () => {
+    const { model } = scripted([{ text: "No data\u0000 yet.", finish: "other" }]);
+    const result = await runTurn({
+      model,
+      system: "system",
+      history: [],
+      question: "Spend?",
+      tools: {},
+    });
+    expect(result).toMatchObject({ outcome: "answered", text: "No data yet." });
   });
 
   it("treats an answer cut off at the length limit as no answer", async () => {

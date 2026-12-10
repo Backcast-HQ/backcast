@@ -337,7 +337,7 @@ describe.runIf(adminUrl)("ask", () => {
           model: "local-model",
           outcome: "answered" as const,
           // The windows run on the database's clock, not the app's.
-          createdAt: new Date(Date.now() - 60_000),
+          createdAt: new Date(Date.now() - 1000),
         })),
       ),
     );

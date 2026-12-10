@@ -158,6 +158,8 @@ describe("checkNumbers", () => {
       result: "-72.97",
     };
     expect(flagged("Down 73% on the month.", { computes: [fall] })).toEqual([]);
+    // A bullet or a dash before a number isn't a minus.
+    expect(flagged("- 1,234 orders\n- Meta Ads - 3.70 ROAS")).toEqual([]);
     // Written with a minus, it needs a negative value.
     expect(flagged("Spend changed by -$12,345.67.")).toEqual(["-$12,345.67"]);
     expect(flagged("A change of -73%.", { computes: [fall] })).toEqual([]);
@@ -180,10 +182,17 @@ describe("checkNumbers", () => {
   it("checks numbers near words that only look like dates, years or plurals", () => {
     expect(flagged("In March 87 orders came in, this month 45 orders.")).toEqual(["87", "45"]);
     expect(flagged("Meta drove 2050 orders in 2026.")).toEqual(["2050"]);
+    expect(flagged("Orders rose to 2050 orders; a total of 1950 orders.")).toEqual([
+      "2050",
+      "1950",
+    ]);
+    expect(check("2026 sales were strong; in 2026 orders rose.").checked).toBe(0);
     expect(flagged("Orders were 7 this week; ROAS was 9 versus 3.70.")).toEqual(["7", "9"]);
     expect(flagged("All 8 orders came from Meta.")).toEqual(["8"]);
-    // Still not checked: the #1 campaign, a day in March.
+    // Still not checked: the #1 campaign, days and periods before a plural, 3 ads.
     expect(check("The #1 campaign peaked on March 5.").checked).toBe(0);
+    expect(check("On March 31 sales were up. Mar 1–19 orders were steady.").checked).toBe(0);
+    expect(check("Weeks 2 and 3 were slow; 3 ads ran.").checked).toBe(0);
   });
 
   it("leaves out a typed number only as typed: scale and percent count", () => {

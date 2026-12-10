@@ -184,6 +184,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
     tools,
     metricWords: METRIC_WORDS,
     ...(deps.limits ? { limits: deps.limits } : {}),
+    ...(deps.report ? { report: deps.report } : {}),
   });
 
   // What the answer used, filled in before anything else can fail, in its own transaction.
@@ -237,13 +238,15 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
 }
 
 /**
- * runTurn, with a throw (a tool's bug, the database going away mid-check) as a failed turn, so
- * the usage row is still filled in and the person gets an answer to show.
+ * runTurn, with a throw it didn't expect as a failed turn, so the usage row is still filled in
+ * and the person gets an answer to show. runTurn handles provider and check failures itself and
+ * keeps what they used; this is only a last resort.
  */
 async function runTurnSafely(req: Parameters<typeof runTurn>[0]): Promise<TurnResult> {
   try {
     return await runTurn(req);
-  } catch {
+  } catch (error) {
+    req.report?.(error);
     return {
       outcome: "failed",
       text: "",

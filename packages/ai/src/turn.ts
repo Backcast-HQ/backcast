@@ -22,6 +22,8 @@ export type ToolAnswer =
   | { ok: false; error: { error: { code: string; message: string } } };
 
 /** A read tool, run as the person on their brand. The check re-runs it with the same input. */
+const UNFINISHED = new Set(["tool-calls", "length", "content-filter"]);
+
 export interface DataTool {
   description: string;
   input: z.ZodType;
@@ -56,6 +58,8 @@ export interface TurnRequest {
   metricWords?: ReadonlySet<string>;
   limits?: Partial<TurnLimits>;
   abortSignal?: AbortSignal;
+  /** Told of a bug in checking an answer; never of a provider's error, which can hold a key. */
+  report?: (error: unknown) => void;
 }
 
 /** A tool call the answer made: its name and input, and whether it answered. */
@@ -167,9 +171,11 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
         usage.outputTokens += step.usage.outputTokens ?? 0;
       },
     });
-    text = result.text.trim();
-    // An answer cut off at the length limit, or filtered, isn't one.
-    finished = result.finishReason === "stop" && text.length > 0;
+    // Postgres refuses NUL in text: take it out before the check, so its spans match what's saved.
+    text = result.text.replaceAll("\u0000", "").trim();
+    // An answer cut off at the length limit, or filtered, isn't one. Others ("other" from some
+    // OpenAI-compatible servers) are.
+    finished = !UNFINISHED.has(result.finishReason) && text.length > 0;
   } catch (error) {
     // Past the limit the model was told to answer, and called a tool again: no answer in time.
     if (ToolChoiceViolationError.isInstance(error)) {
@@ -186,18 +192,33 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
   }
   if (!finished) return { outcome: "stopped", text, toolCalls: calls, check: null, usage };
 
-  const fresh = await rerun(req.tools, data);
-  const typed = [
-    ...req.history.filter((m) => m.role === "user").map((m) => m.content),
-    req.question,
-  ];
-  const check = checkNumbers({
-    text,
-    typed,
-    results: fresh.results,
-    computes,
-    ...(req.metricWords ? { metricWords: req.metricWords } : {}),
-  });
+  let check: { checked: number; flagged: { text: string; start: number; end: number }[] };
+  let fresh: { results: unknown[]; stale: boolean };
+  try {
+    fresh = await rerun(req.tools, data);
+    const typed = [
+      ...req.history.filter((m) => m.role === "user").map((m) => m.content),
+      req.question,
+    ];
+    check = checkNumbers({
+      text,
+      typed,
+      results: fresh.results,
+      computes,
+      ...(req.metricWords ? { metricWords: req.metricWords } : {}),
+    });
+  } catch (error) {
+    // An answer that can't be checked isn't shown; what the turn used still counts.
+    req.report?.(error);
+    return {
+      outcome: "failed",
+      text: "",
+      toolCalls: calls,
+      check: null,
+      usage,
+      error: { kind: "unknown", message: "Backcast couldn't check the answer's numbers." },
+    };
+  }
   return {
     outcome: "answered",
     text,

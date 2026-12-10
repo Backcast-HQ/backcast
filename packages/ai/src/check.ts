@@ -51,7 +51,7 @@ const MONTH =
 const ORD = "(?:st|nd|rd|th)?";
 /** A day of the month. */
 const DAY = "(?:3[01]|[12]\\d|0?[1-9])";
-/** Not followed by a plural word or a percent: "March 5" is a day, "March 87 orders" isn't. */
+/** Not followed by a plural word or a percent: "week 3" is a period, "month 45 orders" isn't. */
 const NOT_A_COUNT = "(?!\\s*%|\\s+[a-z]+s\\b)";
 const RANGE = "\\s*(?:-|–|to|and|through|until)\\s*";
 
@@ -66,9 +66,10 @@ const NOT_NUMBERS: RegExp[] = [
   /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
   // Ranges of days by name: "1 to 19 March", "1-19 Mar", "March 1 to 19", "Mar 1–19".
   new RegExp(`\\b${DAY}${ORD}${RANGE}${DAY}${ORD}\\s+(?:of\\s+)?${MONTH}\\b`, "gi"),
-  new RegExp(`\\b${MONTH}\\.?\\s+${DAY}${ORD}${RANGE}${DAY}${ORD}\\b${NOT_A_COUNT}`, "gi"),
-  // Days and months by name: "Mar 5", "5 March 2026", "March 2026", "Mar 5, 2026".
-  new RegExp(`\\b${MONTH}\\.?\\s+${DAY}${ORD}(?:,?\\s+\\d{4})?\\b${NOT_A_COUNT}`, "gi"),
+  new RegExp(`\\b${MONTH}\\.?\\s+${DAY}${ORD}${RANGE}${DAY}${ORD}\\b`, "gi"),
+  // Days and months by name: "Mar 5", "5 March 2026", "March 2026", "Mar 5, 2026". Only a day
+  // of the month: "In March 87 orders came in" keeps its count.
+  new RegExp(`\\b${MONTH}\\.?\\s+${DAY}${ORD}(?:,?\\s+\\d{4})?\\b`, "gi"),
   new RegExp(`\\b${DAY}${ORD}\\s+(?:of\\s+)?${MONTH}\\.?(?:,?\\s+\\d{4})?\\b`, "gi"),
   new RegExp(`\\b${MONTH}\\.?\\s+\\d{4}\\b`, "gi"),
   // Times of day.
@@ -76,7 +77,10 @@ const NOT_NUMBERS: RegExp[] = [
   /\b\d{1,2}\s?[ap]\.?m\.?(?![a-z])/gi,
   // Periods: "last 30 days", "a 7-day window", "12 months", "week 3", "Q3" (a word joined to it).
   /\b\d+(?:\s|-)(?:days?|weeks?|months?|quarters?|years?|hours?|minutes?)\b/gi,
-  new RegExp(`\\b(?:day|week|month|quarter)\\s+\\d{1,2}\\b${NOT_A_COUNT}`, "gi"),
+  new RegExp(
+    `\\b(?:days?|weeks?|months?|quarters?|years?)\\s+\\d{1,2}(?:\\s*(?:-|–|to|and)\\s*\\d{1,2})?\\b${NOT_A_COUNT}`,
+    "gi",
+  ),
   // List markers at the start of a line, and rankings: "#1".
   /^[ \t]*\d{1,3}[.)](?=\s)/gm,
   /#\d+\b/g,
@@ -91,7 +95,7 @@ const CURRENCY_CODE = "USD|EUR|GBP|CAD|AUD|NZD|JPY|CHF|SEK|NOK|DKK|PLN|INR|BRL|M
  * ("Q3", "1st", "v2") isn't one.
  */
 const NUMBER = new RegExp(
-  `(?<![\\p{L}\\p{N}_.#])(?<code>\\b(?:${CURRENCY_CODE})\\s)?(?<sign1>[-−+])?(?<sym>[$€£¥₹])?\\s?(?<sign2>[-−+])?` +
+  `(?<![\\p{L}\\p{N}_.#])(?<code>\\b(?:${CURRENCY_CODE})\\s)?(?<sign1>[-−+](?=[$€£¥₹\\d]))?(?<sym>[$€£¥₹])?\\s?(?<sign2>[-−+](?=\\d))?` +
     `(?<num>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)` +
     `(?<suf>\\s?%|\\s(?:percent|per cent)\\b|\\s?(?:pp|pts?)(?![\\p{L}])|\\s?(?:k|K|M|MM|m|mm|mn|B|bn)(?![\\p{L}])|\\s(?:thousand|million|billion)\\b|[xX](?![\\p{L}]))?` +
     `(?![\\p{L}\\p{N}_]|\\.\\d)`,
@@ -194,7 +198,7 @@ const nextWord = (text: string, n: StatedNumber) =>
   /^\s+([\p{L}-]+)/u.exec(text.slice(n.end))?.[1]?.toLowerCase();
 
 const isPlural = (word: string | undefined) =>
-  !!word && word.length >= 4 && word.endsWith("s") && !word.endsWith("ss") && !NOT_PLURAL.has(word);
+  !!word && word.length >= 3 && word.endsWith("s") && !word.endsWith("ss") && !NOT_PLURAL.has(word);
 
 /** Whether a number is a count that isn't checked: up to 10, before a plural that isn't a metric. */
 function isListCount(text: string, n: StatedNumber, metricWords: ReadonlySet<string>): boolean {
@@ -206,18 +210,18 @@ function isListCount(text: string, n: StatedNumber, metricWords: ReadonlySet<str
   return isPlural(next);
 }
 
-/** Words before a number that make it a year: "in 2026", "since 2024". */
-const YEAR_BEFORE = new RegExp(
-  `\\b(?:in|since|during|of|for|from|to|until|through|by|year|fy|${MONTH}\\.?)\\s+$`,
-  "i",
-);
+/** Words before a number that make it a year, whatever follows: "in 2026 orders rose". */
+const YEAR_BEFORE = new RegExp(`\\b(?:in|since|during|year|fy|${MONTH}\\.?)\\s+$`, "i");
 
-/** Whether a bare number is a year: 1900 to 2100, introduced as one or not counting anything. */
+/**
+ * Whether a bare number is a year: 1900 to 2100, introduced as one ("in 2026") or not counting a
+ * metric ("2026 sales were", but not "rose to 2050 orders").
+ */
 function isYear(text: string, n: StatedNumber, metricWords: ReadonlySet<string>): boolean {
   if (!bare(n) || n.digits.length !== 4 || +n.digits < 1900 || +n.digits > 2100) return false;
   if (YEAR_BEFORE.test(text.slice(Math.max(0, n.start - 12), n.start))) return true;
   const next = nextWord(text, n);
-  return !(next && (metricWords.has(next) || isPlural(next)));
+  return !(next && metricWords.has(next));
 }
 
 /** A typed number's identity: its digits, scale and whether it's a percent. */
