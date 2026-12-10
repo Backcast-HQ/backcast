@@ -8,13 +8,37 @@ import {
   type NewReportState,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 
-/** "New report": names it, makes it empty, and opens it in the builder. */
-export function NewReportButton({ slug, brandId }: { slug: string; brandId: string }) {
+/** A choice of what a new report starts with: blank, every starter, or one starter. */
+export interface StartOption {
+  key: string;
+  name: string;
+  description: string;
+  /** The metrics it shows, by label. */
+  metrics?: string | undefined;
+  /** Why the brand can't fill it yet, when it can't. */
+  missing?: string | undefined;
+}
+
+/**
+ * "New report": a name and what it starts with (blank, the starters that suit the brand, or one
+ * starter), then the builder opens on it.
+ */
+export function NewReportButton({
+  slug,
+  brandId,
+  choices,
+  initial,
+}: {
+  slug: string;
+  brandId: string;
+  choices: readonly StartOption[];
+  initial: string;
+}) {
   const [sending, setSending] = useState(false);
   return (
     <Modal
       title="New report"
-      description="Name it now; you add tabs, numbers, charts and tables next."
+      description="Name it and pick what it starts with. You can change everything next."
       locked={sending}
       onClosed={() => setSending(false)}
       trigger={(open) => (
@@ -24,7 +48,14 @@ export function NewReportButton({ slug, brandId }: { slug: string; brandId: stri
       )}
     >
       {(close) => (
-        <NewReportForm slug={slug} brandId={brandId} onCancel={close} onSending={setSending} />
+        <NewReportForm
+          slug={slug}
+          brandId={brandId}
+          choices={choices}
+          initial={initial}
+          onCancel={close}
+          onSending={setSending}
+        />
       )}
     </Modal>
   );
@@ -33,11 +64,15 @@ export function NewReportButton({ slug, brandId }: { slug: string; brandId: stri
 function NewReportForm({
   slug,
   brandId,
+  choices,
+  initial,
   onCancel,
   onSending,
 }: {
   slug: string;
   brandId: string;
+  choices: readonly StartOption[];
+  initial: string;
   onCancel: () => void;
   onSending: (sending: boolean) => void;
 }) {
@@ -67,6 +102,35 @@ function NewReportForm({
             : {})}
         />
       </Field>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1.5 text-[13px] font-medium">Start with</legend>
+        {choices.map((c) => {
+          const id = `new-report-start-${c.key}`;
+          return (
+            <div key={c.key} className="flex items-start gap-2.5">
+              <input
+                type="radio"
+                id={id}
+                name="start"
+                value={c.key}
+                defaultChecked={(state.start ?? initial) === c.key}
+                aria-describedby={`${id}-help`}
+                className="mt-0.5 size-4 shrink-0 accent-action"
+              />
+              <div className="flex flex-col gap-0.5">
+                <label htmlFor={id} className="text-sm font-medium">
+                  {c.name}
+                </label>
+                <span id={`${id}-help`} className="text-xs text-muted">
+                  {c.description}
+                  {c.metrics ? <span className="block">Shows {c.metrics}.</span> : null}
+                  {c.missing ? <span className="block text-warning-text">{c.missing}</span> : null}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </fieldset>
       <ModalButtons onCancel={onCancel} busy={pending}>
         <Button type="submit" disabled={pending}>
           {pending ? "Making report…" : "Make report"}

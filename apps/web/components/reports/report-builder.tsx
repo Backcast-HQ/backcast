@@ -12,6 +12,7 @@ import {
   type ModuleType,
   type RangePreset,
   type ReportDefinition,
+  type StarterTab,
 } from "@backcast/reporting";
 import {
   Alert,
@@ -29,6 +30,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { saveReportAction } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import {
   addFilterControl,
+  addStarterTab,
   addTab,
   blankModule,
   canAddModule,
@@ -72,6 +74,7 @@ export function ReportBuilder({
   metrics,
   dimensions,
   engagements,
+  starters = [],
 }: {
   slug: string;
   brandId: string;
@@ -83,6 +86,8 @@ export function ReportBuilder({
   metrics: readonly MetricOption[];
   dimensions: readonly Choice[];
   engagements: readonly Choice[];
+  /** Each starter's tab for this brand, for Add tab. */
+  starters?: readonly { key: string; name: string; tab: StarterTab }[];
 }) {
   const [name, setName] = useState(initialName);
   const [definition, setDefinition] = useState(initial);
@@ -251,8 +256,12 @@ export function ReportBuilder({
             title="Add a tab"
             trigger="Add tab"
             disabled={!canAddTab(definition)}
-            onDone={(n) => {
-              const added = addTab(definition, n);
+            starters={starters}
+            onDone={(n, starterKey) => {
+              const starter = starters.find((st) => st.key === starterKey);
+              const added = starter
+                ? addStarterTab(definition, { ...starter.tab, name: n })
+                : addTab(definition, n);
               edit(added.definition);
               setTabId(added.id);
             }}
@@ -596,18 +605,25 @@ function TabNameDialog({
   trigger,
   initial = "",
   disabled = false,
+  starters,
   onDone,
 }: {
   title: string;
   trigger: string;
   initial?: string;
   disabled?: boolean;
-  onDone: (name: string) => void;
+  /** Offered as what the tab starts with; absent, the dialog only names it. */
+  starters?: readonly { key: string; name: string }[];
+  onDone: (name: string, starterKey?: string) => void;
 }) {
   const id = useId();
+  const offer = starters !== undefined && starters.length > 0;
+  // Blank needs a name; a starter can lend its own.
+  const [picked, setPicked] = useState("");
   return (
     <Modal
       title={title}
+      onClosed={() => setPicked("")}
       trigger={(open) => (
         <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
           {trigger}
@@ -619,20 +635,46 @@ function TabNameDialog({
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            const value = String(new FormData(e.currentTarget).get("name") ?? "").trim();
+            const form = new FormData(e.currentTarget);
+            const starterKey = String(form.get("start") ?? "");
+            const picked = starters?.find((st) => st.key === starterKey);
+            const value = String(form.get("name") ?? "").trim() || picked?.name || "";
             if (value === "") return;
-            onDone(value);
+            onDone(value, picked?.key);
             close();
           }}
         >
-          <Field id={`${id}-name`} label="Tab name">
+          {offer ? (
+            <Field id={`${id}-start`} label="Start with">
+              <select
+                id={`${id}-start`}
+                name="start"
+                className={SELECT}
+                value={picked}
+                onChange={(e) => setPicked(e.target.value)}
+              >
+                <option value="">Blank</option>
+                {starters.map((st) => (
+                  <option key={st.key} value={st.key}>
+                    {st.name} starter
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          <Field
+            id={`${id}-name`}
+            label="Tab name"
+            help={offer && picked !== "" ? "Leave it empty to use the starter's name." : undefined}
+          >
             <Input
               id={`${id}-name`}
               name="name"
-              required
+              required={!offer || picked === ""}
               maxLength={120}
               defaultValue={initial}
               autoComplete="off"
+              aria-describedby={offer && picked !== "" ? `${id}-name-help` : undefined}
             />
           </Field>
           <ModalButtons onCancel={close}>

@@ -1,4 +1,4 @@
-import { getBrand, listReports } from "@backcast/db";
+import { getBrand, listBrandConnections, listBrandFields, listReports } from "@backcast/db";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -9,6 +9,7 @@ import { LinkList, LinkListItem } from "../../../../../../../components/list.tsx
 import { NewReportButton } from "../../../../../../../components/reports/report-dialogs.tsx";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
+import { START_ALL, startChoices } from "../../../../../../../lib/report-start.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
@@ -26,10 +27,19 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
   const data = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    return { brand, reports: await listReports(tx, brandId) };
+    const [reports, fields, connections] = await Promise.all([
+      listReports(tx, brandId),
+      listBrandFields(tx, brandId),
+      listBrandConnections(tx, brandId),
+    ]);
+    const choices = startChoices(
+      { brandType: brand.businessType, dimensions: fields.map((f) => f.key) },
+      new Set(connections.filter((c) => c.inReports).map((c) => c.provider)),
+    );
+    return { brand, reports, choices };
   });
   if (!data) notFound();
-  const { brand, reports } = data;
+  const { brand, reports, choices } = data;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const saved = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
@@ -42,7 +52,14 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
           </Link>
         }
         title="Reports"
-        actions={<NewReportButton slug={ctx.workspace.slug} brandId={brand.id} />}
+        actions={
+          <NewReportButton
+            slug={ctx.workspace.slug}
+            brandId={brand.id}
+            choices={choices}
+            initial={START_ALL}
+          />
+        }
       />
       <p className="max-w-prose text-sm text-text-2">
         Reports you save for this brand: tabs of numbers, charts, tables and targets, with the date

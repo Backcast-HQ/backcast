@@ -76,9 +76,24 @@ understanding one of its settings, says what's wrong, and the rest of the report
 
 ### Build a report
 
-On the **Reports** tab, select **New report**, give it a name, and select **Make report**. The
-builder opens on the new report, with one tab and no modules. Any member of the workspace can make,
-change and delete a brand's reports.
+On the **Reports** tab, select **New report**, give it a name, pick what it starts with, and select
+**Make report**. The builder opens on the new report. Any member of the workspace can make, change
+and delete a brand's reports.
+
+**Start with** offers:
+
+- **All starters**: a tab for each starter that suits the brand's type, set to last month compared
+  with the month before. This is the default.
+- **Blank**: one empty tab.
+- One starter: **Summary**, **Site traffic**, **Paid media**, **Organic search**, **Email**,
+  **Store sales** or **Leads**, listed with those that suit the brand first.
+
+Starters are written for the brand's type (set in its settings): an online store's Summary leads
+with revenue and orders, a lead generation brand's with leads and cost per lead, and a brand that's
+both shows both. Paid media adds spend by channel when the brand has a field called `channel`. A
+starter the brand has no connection for yet says which it needs; you can still pick it, and its
+numbers show no data until one is added. A report made from a starter is yours to change: later
+releases that change a starter don't change reports already made from it.
 
 - **Report name**: shown at the top of the report and in the list.
 - **Controls**: the dates the report starts on and what it compares with, and for each, whether
@@ -86,7 +101,8 @@ change and delete a brand's reports.
   filter by platform, campaign or one of your fields with **Add a filter by…**; readers pick its
   values, and it starts at every value.
 - **Tabs**: **Add tab**, **Rename**, move a tab earlier or later, or remove it with its modules. A
-  report keeps at least one tab.
+  report keeps at least one tab. **Add tab** can start the tab blank or from a starter; leave its
+  name empty to use the starter's.
 - **Modules**: **Add module** asks which kind, then its settings. Pick metrics from the catalog or
   your custom metrics from sheets and CSV files, in the order they should show. Each module can
   be full width, half or a third of a wide screen; on a phone every module is full width. Under
