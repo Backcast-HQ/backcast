@@ -67,9 +67,9 @@ const SELECT =
   "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 /**
- * What a brand's ad platform conversions are made of, for one complete month: every Google Ads and
- * Meta conversion action, its category, count, share and value, and whether Google's actions add
- * up to its own total. Owners and admins tick which actions count as purchases (ADR 0016); the page
+ * What a brand's ad platform conversions are made of, for one complete month: every Google Ads,
+ * Meta, TikTok and LinkedIn conversion action, its category, count, share and value, and whether
+ * Google's actions add up to its own total. Owners and admins tick which actions count as purchases (ADR 0016); the page
  * says what that choice adds up to, and where it would count the same purchases twice. Action and
  * account names are platform data, rendered as text only.
  */
@@ -199,8 +199,8 @@ export default async function ConversionsPage({
             </Button>
           }
         >
-          Connect the brand&apos;s Google Ads, Meta or TikTok account, and each conversion action it
-          records shows here.
+          Connect the brand&apos;s Google Ads, Meta, TikTok or LinkedIn account, and each conversion
+          action it records shows here.
         </EmptyState>
       ) : (
         <>
@@ -325,6 +325,8 @@ function SourceCard({
       "Meta's standard events, each counted once across the pixel, app and offline, in its own attribution setting.",
     "tiktok-ads":
       "TikTok's website purchases, from its pixel, and the event each ad group optimizes for, in TikTok's attribution setting.",
+    "linkedin-ads":
+      "LinkedIn's Insight Tag conversions, every kind summed, and Lead Gen Form leads, in each conversion's own attribution window.",
   };
   const others = OVERLAPPING[source.provider] ?? {
     title: `Other types ${providerName(source.provider)} reports`,

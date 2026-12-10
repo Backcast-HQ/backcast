@@ -15,6 +15,7 @@ import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
+import { linkedinCampaignActions, linkedinCampaignReport } from "./linkedin-ads.ts";
 import { tiktokCampaignActions, tiktokCampaignReport } from "./tiktok-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
@@ -50,6 +51,14 @@ export {
   metaCampaignActions,
   metaCampaignInsights,
 } from "./meta-ads.ts";
+export {
+  linkedinActionCategory,
+  linkedinActionName,
+  linkedinCampaignActions,
+  linkedinCampaignActionsDaily,
+  linkedinCampaignReport,
+  linkedinCampaignReportDaily,
+} from "./linkedin-ads.ts";
 export {
   tiktokActionCategory,
   tiktokActionName,
@@ -90,6 +99,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(metaCampaignActions),
   entry(tiktokCampaignReport),
   entry(tiktokCampaignActions),
+  entry(linkedinCampaignReport),
+  entry(linkedinCampaignActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
   entry(gscDevices),

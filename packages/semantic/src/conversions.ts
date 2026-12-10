@@ -1,7 +1,7 @@
 /**
  * What each ad platform's conversions are made of, for one brand: every conversion action its
- * Google Ads, Meta and TikTok accounts in reports recorded over a range, with its category, count and
- * value, and Google's own headline total to check the parts against. Read from the conversion
+ * Google Ads, Meta, TikTok and LinkedIn accounts in reports recorded over a range, with its category,
+ * count and value, and Google's own headline total to check the parts against. Read from the conversion
  * re-cut (`wh.ad_conversion_action_daily`) with the same rules as `queryMetrics`: complete days
  * only, amounts converted to the brand's currency on each row's own day. Runs inside
  * withWorkspace, so RLS keeps it to one workspace.
@@ -30,7 +30,12 @@ import {
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
 /** The platforms that land conversions by action. */
-export const CONVERSION_PROVIDERS = ["google-ads", "meta-ads", "tiktok-ads"] as const;
+export const CONVERSION_PROVIDERS = [
+  "google-ads",
+  "meta-ads",
+  "tiktok-ads",
+  "linkedin-ads",
+] as const;
 export type ConversionProvider = (typeof CONVERSION_PROVIDERS)[number];
 
 export interface ConversionActionLine {
@@ -43,13 +48,25 @@ export interface ConversionActionLine {
   conversions: string;
   /** In the brand's currency; null when a day's amount had no exchange rate. */
   value: string | null;
-  /**
-   * Whether it adds up with the other lines. Every Google action is its own count. Meta reports one
-   * conversion under several overlapping types (pixel, app, offline and their deduplicated `omni_`
-   * total) and custom conversions that slice a pixel event; only the one deduplicated type per
-   * category Backcast classifies adds up.
-   */
+  /** Whether it adds up with the other lines: see `isAddable`. */
   addable: boolean;
+}
+
+/**
+ * Platforms whose actions never count one conversion twice, so every one adds up: each Google
+ * action is its own count, and LinkedIn's website conversions happen on the site while its Lead Gen
+ * Form leads happen on LinkedIn.
+ */
+const DISJOINT_ACTIONS: ReadonlySet<string> = new Set(["google-ads", "linkedin-ads"]);
+
+/**
+ * Whether an action adds up with the account's other actions. Meta reports one conversion under
+ * several overlapping types (pixel, app, offline and their deduplicated `omni_` total) and custom
+ * conversions that slice a pixel event, and TikTok's optimization events repeat its purchases
+ * wherever an ad group optimizes for them: there only the types Backcast classifies add up.
+ */
+export function isAddable(provider: string, category: string): boolean {
+  return DISJOINT_ACTIONS.has(provider) || category !== "DEFAULT";
 }
 
 export interface ConversionSource {
@@ -90,7 +107,7 @@ interface Row {
 }
 
 /**
- * Every conversion action of the brand's Google Ads, Meta and TikTok connections in reports, from `from`
+ * Every conversion action of the brand's Google Ads, Meta, TikTok and LinkedIn connections in reports, from `from`
  * through `to` (inclusive reporting days), cut to complete days.
  */
 export async function conversionBreakdown(
@@ -217,7 +234,7 @@ export async function conversionBreakdown(
         category: latest.category,
         conversions: s.conversions,
         value: s.value,
-        addable: provider === "google-ads" || latest.category !== "DEFAULT",
+        addable: isAddable(provider, latest.category),
       };
     });
     lines.sort(

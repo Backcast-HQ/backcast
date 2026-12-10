@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify or TikTok to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok or LinkedIn to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -9,7 +9,7 @@ import { expiringToken } from "@backcast/connector-shopify";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
-export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok";
+export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok" | "linkedin";
 
 export interface OAuthApp {
   clientId: string;
@@ -61,6 +61,8 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   // TikTok fixes an app's permissions when the app is made, and its sign-in takes no scopes: the
   // app should have only Ad Account Management (read) and Reporting.
   "tiktok-ads": { family: "tiktok", scopes: [] },
+  // LinkedIn's ad scopes are read-only; r_basicprofile names the member, which keys the login.
+  "linkedin-ads": { family: "linkedin", scopes: ["r_ads", "r_ads_reporting", "r_basicprofile"] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
 };
 
@@ -217,6 +219,15 @@ export function authorizeUrl(
     }).toString();
     return url;
   }
+  if (app.family === "linkedin") {
+    const url = new URL(LINKEDIN_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
   if (!shop || !SHOP_DOMAIN.test(shop)) throw new Error(`${provider}: a shop domain is needed`);
   const url = new URL(`https://${shop}/admin/oauth/authorize`);
   url.search = new URLSearchParams({ ...params, scope: app.scopes.join(",") }).toString();
@@ -261,6 +272,9 @@ async function postForm(http: Http, url: string, body: Record<string, string>): 
   return res.json();
 }
 
+export const LINKEDIN_AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
+export const LINKEDIN_TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
+
 export const TIKTOK_TOKEN_URL =
   "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/";
 
@@ -297,7 +311,8 @@ export interface Granted {
  * Trades the authorization code for credentials in the shape the paste form takes, so the same
  * checks save the login. Google: a refresh token. Meta: a long-lived user token. Shopify: an
  * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
- * with the app's id and secret, which listing its advertisers needs.
+ * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
+ * which the save trades for an access token as Google's is.
  */
 export async function exchangeCode(
   http: Http,
@@ -354,6 +369,27 @@ export async function exchangeCode(
         accessToken: await tiktokToken(http, app, code),
         appId: app.clientId,
         appSecret: app.clientSecret,
+      },
+      expiresAt: null,
+    };
+  }
+  if (app.family === "linkedin") {
+    // LinkedIn sends a refresh token only to apps it allows programmatic refresh, which the
+    // Advertising API product brings; without one the login would die in 60 days.
+    const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
+      await postForm(http, LINKEDIN_TOKEN_URL, {
+        ...app_,
+        code,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }),
+    );
+    if (!body.success) throw new TokenExchangeError("LinkedIn sent no refresh token");
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
       },
       expiresAt: null,
     };
