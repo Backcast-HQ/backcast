@@ -6,7 +6,8 @@
 - Amended by: [0015](0015-custom-data.md): `wh.custom_daily` holds mapped sheet columns, one
   row per metric.
 - Amended by: [0025](0025-data-retention.md): retention is optional, with no default; two
-  settings drop whole monthly partitions of `raw`, and of `wh` with `agg`, past a limit.
+  settings drop whole monthly partitions of `raw`, and of `wh` with `agg`, past a limit. While one
+  is set, `wh` loads (and Shopify's order loads) touch only the months kept.
 - Date: 2026-12-07
 
 ## Context

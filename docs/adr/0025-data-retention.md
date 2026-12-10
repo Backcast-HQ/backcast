@@ -2,7 +2,10 @@
 
 - Status: Accepted
 - Amends: [0002](0002-warehouse.md): `raw` has no default retention. Two optional settings, one
-  for `raw` and one for `wh` (with `agg`), drop whole monthly partitions past a limit.
+  for `raw` and one for `wh` (with `agg`), drop whole monthly partitions past a limit. While one is
+  set, `wh` loads are clipped to the months kept: a window load stops at the oldest kept month, and
+  a Shopify order load replaces only the lines dated in kept months, not every line of the order.
+  `agg` tables are partitioned by month like `wh`.
 - Date: 2026-12-10
 
 ## Context
@@ -49,6 +52,10 @@ past the rules, so the worker's job can't drop a partition by itself.
   table in those schemas, record tables such as `wh.shopify_orders` included, not only daily facts.
 - Dimension tables (campaigns, actions, flows, efforts and the like) are never partitioned and
   never dropped.
+- No `agg` table exists yet. When one is added, it is range-partitioned by month on its day with
+  `<table>_pYYYYMM` partitions, like `wh`, so the same job removes its old months. A rollup that
+  can't be partitioned that way needs its own rule in its ADR before it ships, or dashboards
+  reading it would keep showing removed months.
 - A partition for the current month or a future month is never touched. The function below refuses
   one even if a caller asks.
 
@@ -61,9 +68,16 @@ Migration 0043 adds `public.drop_expired_partition(partition text, cutoff date)`
 2. checks that it names a partition whose parent is a partitioned table in `raw`, `wh` or `agg`,
    that its name is the parent's name plus `_pYYYYMM`, and that its bounds are exactly that month;
 3. checks that the month ends on or before `cutoff`, and that `cutoff` itself is no later than the
-   first of the current month less twelve months, so no caller can drop inside the minimum;
-4. detaches the partition and drops it, waiting at most a few seconds for locks, and returns the
+   first of the current month in UTC less twelve months, so no caller can drop inside the minimum;
+4. detaches the partition and drops it, waiting at most five seconds for locks, and returns the
    parent, the month's range and the planner's row estimate.
+
+Detaching and dropping take an access exclusive lock on the parent, so reads and writes of that
+table, in every workspace, wait for it. The wait is short: the drop itself is quick, the function
+gives up after five seconds rather than queue behind a long read (the job tries that month again
+on its next run), and the job calls it once per partition, each in its own transaction, so no lock
+is held across partitions. `DETACH ... CONCURRENTLY` would avoid the lock, but it can't run inside a
+function or a transaction.
 
 Its `search_path` is fixed to `pg_catalog, pg_temp`. `EXECUTE` is revoked from `public` and granted
 to `backcast_system` only. Anything it refuses raises an error and changes nothing.
@@ -79,21 +93,29 @@ to `backcast_system` only. Anything it refuses raises an error and changes nothi
   sync is writing to, and a sync that starts meanwhile waits for it. Postgres queues a shared
   request behind a waiting exclusive one, so a steady stream of syncs can't keep the job out.
   If the job can't get the lock within ten minutes it fails, and pg-boss tries it again later.
+- The cost: while the job waits for a long sync (a backfill) to finish, syncs that start meanwhile
+  wait behind it, up to fifteen minutes, then fail and are retried like any other failed sync. The
+  job runs once a day at a quiet hour, holds the lock for seconds once it has it, and takes no lock
+  at all when neither setting is set. Each sync holds the shared lock on a connection of its own, so
+  syncs in one worker still run side by side.
 - Backups (the compose stack's `backup` service) keep dropped months until they rotate out.
 
 ### No resurrection
 
 Nothing writes `wh` rows for a month past the `wh` limit, whatever reads them:
 
-- A window load (restatement, backfill, a replay from `raw`) is clipped to the oldest month kept
-  before it creates partitions, deletes or inserts. A window entirely past the limit loads nothing.
+- A window load (restatement, backfill) is clipped to the oldest month `wh` keeps before it creates
+  partitions, deletes or inserts. A window entirely past the limit loads nothing.
+- A replay from `raw` that no sync just landed is clipped to the later of the two oldest kept
+  months, `wh`'s and `raw`'s, so it never empties `wh` rows for months `raw` no longer holds.
 - A group load (Shopify, restated by order) maps every line of an order but deletes and inserts
   only the lines dated in kept months. An order from before the limit that changes today lands its
   new lines, and its old ones stay gone.
 
 `raw` is not clipped. When the `raw` limit is shorter than the `wh` limit, a sync that reads an old
 order lands all of it in `raw` so `wh` can be built from it, and the next run drops `raw`'s old
-month again. A replay from `raw` rebuilds only the months `raw` still holds.
+month again. The restatement guard (ADR 0002) runs on `raw`, which isn't clipped, so its row
+counts are unchanged.
 
 ### What people see
 
@@ -118,7 +140,9 @@ built: the settings stay install-wide, and a host that needs more files a core r
 - A `raw` limit trades rebuilds for space. A month dropped from `raw` can only come back by
   fetching it again, and some platforms no longer hold that history. A month dropped from `wh` is
   gone from dashboards, the API and exports.
-- Loads carry one more check, and syncs one more lock, while retention is on.
+- Loads carry one more check while retention is on, and syncs one more lock and one more
+  connection each. Once a day, syncs may wait while the job waits for a long sync (above).
+- Dropping a month briefly blocks reads and writes of its table, for at most five seconds.
 - A new partitioned table in `raw`, `wh` or `agg` is covered without further work, as long as it
   follows the `<table>_pYYYYMM` naming `ensure_month_partitions` already uses.
 
