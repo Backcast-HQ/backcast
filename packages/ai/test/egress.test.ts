@@ -3,7 +3,9 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { guardedDispatcher } from "@backcast/connector-csv";
 import {
+  addressPolicy,
   aiFetch,
   isMetadataAddress,
   privateUrlsAllowed,
@@ -29,6 +31,10 @@ describe("isMetadataAddress", () => {
     "64:ff9b::a9fe:a9fe",
     "2002:a9fe:a9fe::1",
     "[fd00:ec2::254]",
+    "fd20:ce::254",
+    "100.100.100.200",
+    "::ffff:100.100.100.200",
+    "64:ff9b::6464:64c8",
   ])("refuses %s", (address) => {
     expect(isMetadataAddress(address)).toBe(true);
   });
@@ -152,5 +158,29 @@ describe("aiFetch", () => {
 
   it("refuses the local server when private URLs are off", async () => {
     await expect(post("/ok", false)).rejects.toBeInstanceOf(RefusedUrlError);
+  });
+
+  // A name that resolves to a refused address: the check runs on the address connected to.
+  const byName = (address: string, allowPrivate: boolean) => {
+    const port = new URL(base).port;
+    const dispatcher = guardedDispatcher({
+      resolve: async () => [{ address, family: 4 }],
+      allow: addressPolicy(allowPrivate),
+    });
+    return aiFetch({ allowPrivate, dispatcher })(`http://model.example.com:${port}/ok`, {
+      method: "POST",
+      body: "{}",
+    });
+  };
+
+  it("checks the address a name resolves to, not only the URL", async () => {
+    seen.length = 0;
+    expect((await byName("127.0.0.1", true)).status).toBe(200);
+    expect(seen).toHaveLength(1);
+    // The same name resolving to cloud metadata, or to a private address with private URLs off.
+    await expect(byName("169.254.169.254", true)).rejects.toThrow();
+    await expect(byName("100.100.100.200", true)).rejects.toThrow();
+    await expect(byName("127.0.0.1", false)).rejects.toThrow();
+    expect(seen).toHaveLength(1);
   });
 });

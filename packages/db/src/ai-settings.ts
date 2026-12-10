@@ -138,19 +138,24 @@ export async function removeAiSettings(tx: ScopedTx, workspaceId: string): Promi
 }
 
 /**
- * The saved key, for the server to call the provider with these settings, as a Secret that logs
- * as `[redacted]`. Null when none is saved.
+ * The saved key, for the server to call `expected`'s provider and base URL with, as a Secret that
+ * logs as `[redacted]`. Null when none is saved, or when the saved settings name another provider
+ * or base URL than the caller checked: they may have changed since, and a key is only ever sent
+ * where it was saved for. It's opened under `expected`'s context, so a row changed underneath
+ * fails closed too.
  */
 export async function openAiKey(
   tx: ScopedTx,
   vault: Vault,
   workspaceId: string,
+  expected: { provider: AiProvider; baseUrl: string | null },
 ): Promise<Secret | null> {
   const found = await row(tx, workspaceId);
   if (!found?.sealedKey) return null;
+  if (found.provider !== expected.provider || found.baseUrl !== expected.baseUrl) return null;
   return vault.decrypt(
     tx,
     found.sealedKey,
-    aiKeyContext(workspaceId, found.provider, found.baseUrl),
+    aiKeyContext(workspaceId, expected.provider, expected.baseUrl),
   );
 }

@@ -25,7 +25,11 @@ export interface TestState {
 
 export interface ConnectionTestDeps {
   /** Opens the saved key; called only when the form may use it. */
-  openSavedKey: () => Promise<Secret | null>;
+  /** The saved key, only if it was saved for exactly this provider and base URL. */
+  openSavedKey: (expected: {
+    provider: AiSettingsForm["provider"];
+    baseUrl: string | null;
+  }) => Promise<Secret | null>;
   /** For tests: the fetch provider calls go through. Default: aiFetch. */
   fetch?: FetchFunction;
   /** For tests: the model to call, in place of the provider's. */
@@ -64,8 +68,11 @@ export async function runConnectionTest(
   };
   let key: Secret | null = null;
   if (form.key) key = new Secret(form.key);
-  else if (canKeepKey(saved, settings)) key = await deps.openSavedKey();
-  else if (saved?.hasKey && PROVIDER_COPY[form.provider].needsKey) {
+  else if (canKeepKey(saved, settings)) {
+    key = await deps.openSavedKey({ provider: settings.provider, baseUrl: settings.baseUrl });
+    // The settings changed since they were checked: say so rather than test without the key.
+    if (!key) return { error: KEY_AGAIN, field: "key" };
+  } else if (saved?.hasKey && PROVIDER_COPY[form.provider].needsKey) {
     return { error: KEY_AGAIN, field: "key" };
   }
   if (!key && PROVIDER_COPY[form.provider].needsKey) {

@@ -136,6 +136,8 @@ describe("runConnectionTest", () => {
     expect(await runConnectionTest(form(), saved(), deps)).toMatchObject({ result: { ok: true } });
     expect(keys).toEqual([KEY, SAVED_KEY]);
     expect(openSavedKey).toHaveBeenCalledTimes(1);
+    // It asks for the key of exactly the settings it checked.
+    expect(openSavedKey).toHaveBeenCalledWith({ provider: "anthropic", baseUrl: null });
 
     // Another base URL, or another provider, with a blank key: the saved key isn't opened.
     for (const changed of [
@@ -152,6 +154,17 @@ describe("runConnectionTest", () => {
       error: "Enter the API key.",
       field: "key",
     });
+  });
+
+  it("asks for the key again when the saved settings changed after the check", async () => {
+    // openAiKey answers null when the row no longer matches what was checked: never test without.
+    const keys: (string | null)[] = [];
+    const deps = { openSavedKey: async () => null, model: calling(keys) };
+    expect(await runConnectionTest(form(), saved(), deps)).toEqual({
+      error: KEY_AGAIN,
+      field: "key",
+    });
+    expect(keys).toEqual([]);
   });
 
   it("runs an OpenAI-compatible endpoint without a key, never with another endpoint's", async () => {

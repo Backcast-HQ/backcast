@@ -26,10 +26,21 @@ export class RefusedUrlError extends Error {
   override readonly name = "RefusedUrlError";
 }
 
+/** Cloud metadata services' IPv6 addresses: AWS's and Google Cloud's. */
+const METADATA_V6 = ["fd00:ec2::254", "fd20:ce::254"].map((a) =>
+  ipaddr.parse(a).toNormalizedString(),
+);
+
+/** Whether an IPv4 address, as four bytes, is a metadata service's. */
+function metadataV4(a: number, b: number, c: number, d: number): boolean {
+  // 169.254.0.0/16 holds AWS's, Google's and Azure's; 100.100.100.200 is Alibaba Cloud's.
+  return (a === 169 && b === 254) || (a === 100 && b === 100 && c === 100 && d === 200);
+}
+
 /**
- * Whether an address is a cloud metadata service's: IPv4 link-local (169.254.0.0/16, which holds
- * AWS's, Google's and Azure's), AWS's IPv6 one (fd00:ec2::254), and IPv6 forms that carry a
- * link-local IPv4 address (mapped, compatible, NAT64, 6to4).
+ * Whether an address is a cloud metadata service's: IPv4 link-local (169.254.0.0/16), Alibaba
+ * Cloud's 100.100.100.200, AWS's and Google Cloud's IPv6 ones (fd00:ec2::254, fd20:ce::254), and
+ * IPv6 forms that carry one of those IPv4 addresses (mapped, compatible, NAT64, 6to4).
  */
 export function isMetadataAddress(address: string): boolean {
   let parsed: ipaddr.IPv4 | ipaddr.IPv6;
@@ -38,12 +49,15 @@ export function isMetadataAddress(address: string): boolean {
   } catch {
     return false;
   }
-  if (parsed.kind() === "ipv4") return parsed.range() === "linkLocal";
+  if (parsed.kind() === "ipv4") {
+    const [a = 0, b = 0, c = 0, d = 0] = parsed.toByteArray();
+    return metadataV4(a, b, c, d);
+  }
   const v6 = parsed as ipaddr.IPv6;
-  if (v6.toNormalizedString() === ipaddr.parse("fd00:ec2::254").toNormalizedString()) return true;
+  if (METADATA_V6.includes(v6.toNormalizedString())) return true;
   const b = v6.toByteArray();
   const zero = (from: number, to: number) => b.slice(from, to).every((x) => x === 0);
-  const v4 = (at: number) => b[at] === 169 && b[at + 1] === 254;
+  const v4 = (at: number) => metadataV4(b[at] ?? 0, b[at + 1] ?? 0, b[at + 2] ?? 0, b[at + 3] ?? 0);
   // ::a.b.c.d, ::ffff:a.b.c.d, ::ffff:0:a.b.c.d
   if (zero(0, 8) && v4(12)) return true;
   // 64:ff9b::a.b.c.d and 64:ff9b:1::/48 (NAT64)

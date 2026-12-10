@@ -34,6 +34,9 @@ const owner = randomUUID();
 const member = randomUUID();
 const brandA = randomUUID();
 const KEY = "sk-not-a-real-key-" + randomUUID();
+/** The settings A's key is saved for, and B's keyless local endpoint. */
+const SAVED = { provider: "anthropic" as const, baseUrl: null };
+const LOCAL = { provider: "openai_compatible" as const, baseUrl: "http://localhost:11434/v1" };
 
 const input = (over: Partial<AiSettingsInput> = {}): AiSettingsInput => ({
   provider: "anthropic",
@@ -110,7 +113,7 @@ describe.runIf(adminUrl)("AI settings and conversations", () => {
     expect(JSON.stringify(settings)).not.toContain(KEY);
     expect(Object.keys(settings ?? {})).not.toContain("sealedKey");
 
-    const opened = await inA((tx) => openAiKey(tx, vault, A));
+    const opened = await inA((tx) => openAiKey(tx, vault, A, SAVED));
     expect(opened?.reveal()).toBe(KEY);
     // The Secret never prints itself.
     expect(String(opened)).toBe("[redacted]");
@@ -121,7 +124,7 @@ describe.runIf(adminUrl)("AI settings and conversations", () => {
     expect(
       await inA((tx) => saveAiSettings(tx, vault, A, input({ model: "other", key: "keep" }))),
     ).toEqual({ ok: true });
-    expect((await inA((tx) => openAiKey(tx, vault, A)))?.reveal()).toBe(KEY);
+    expect((await inA((tx) => openAiKey(tx, vault, A, SAVED)))?.reveal()).toBe(KEY);
 
     // Pointing the saved key at another server, or another provider, needs the key again.
     for (const changed of [
@@ -153,8 +156,23 @@ describe.runIf(adminUrl)("AI settings and conversations", () => {
     } finally {
       await admin.end();
     }
-    await expect(inA((tx) => openAiKey(tx, vault, A))).rejects.toThrow();
+    const moved = { provider: "anthropic" as const, baseUrl: "https://elsewhere.example.com" };
+    await expect(inA((tx) => openAiKey(tx, vault, A, moved))).rejects.toThrow();
+    // Asked for the settings it was saved for, it sees the row no longer matches and opens nothing.
+    expect(await inA((tx) => openAiKey(tx, vault, A, SAVED))).toBeNull();
     await inA((tx) => saveAiSettings(tx, vault, A, input()));
+  });
+
+  it("opens the key only for the provider and base URL the caller checked", async () => {
+    // Settings that changed after a caller checked them never send the new key to the old place.
+    for (const expected of [
+      { provider: "openai_compatible" as const, baseUrl: "https://attacker.example.com/v1" },
+      { provider: "openai" as const, baseUrl: null },
+      { provider: "anthropic" as const, baseUrl: "https://gateway.example.com/v1" },
+    ]) {
+      expect(await inA((tx) => openAiKey(tx, vault, A, expected))).toBeNull();
+    }
+    expect((await inA((tx) => openAiKey(tx, vault, A, SAVED)))?.reveal()).toBe(KEY);
   });
 
   it("needs a key for a named provider, and none for an OpenAI-compatible endpoint", async () => {
@@ -170,7 +188,7 @@ describe.runIf(adminUrl)("AI settings and conversations", () => {
     expect(await conn.tenant.withWorkspace(B, (tx) => saveAiSettings(tx, vault, B, local))).toEqual(
       { ok: true },
     );
-    expect(await conn.tenant.withWorkspace(B, (tx) => openAiKey(tx, vault, B))).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => openAiKey(tx, vault, B, LOCAL))).toBeNull();
     // The database refuses an OpenAI-compatible endpoint without its address.
     await expect(
       conn.tenant.withWorkspace(B, (tx) =>
@@ -183,7 +201,7 @@ describe.runIf(adminUrl)("AI settings and conversations", () => {
     const fromB = await conn.tenant.withWorkspace(B, (tx) => tx.select().from(aiSettings));
     expect(fromB.map((r) => r.workspaceId)).toEqual([B]);
     expect(await conn.tenant.withWorkspace(B, (tx) => getAiSettings(tx, A))).toBeNull();
-    expect(await conn.tenant.withWorkspace(B, (tx) => openAiKey(tx, vault, A))).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => openAiKey(tx, vault, A, SAVED))).toBeNull();
     expect(await conn.tenant.withWorkspace(B, (tx) => removeAiSettings(tx, A))).toBe(false);
     // Writing a row for another workspace is refused by the policy.
     await expect(

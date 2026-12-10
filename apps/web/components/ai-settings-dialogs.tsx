@@ -68,10 +68,13 @@ function SettingsForm({
   // The form is sent from handlers rather than its `action`, so React doesn't reset it after
   // Test connection and lose what was typed before Save.
   const formRef = useRef<HTMLFormElement>(null);
-  const send = (action: (form: FormData) => void) => {
+  // Which ran last, so an older save's error doesn't outlive a newer test, or the other way.
+  const [last, setLast] = useState<"save" | "test" | null>(null);
+  const send = (which: "save" | "test", action: (form: FormData) => void) => {
     const form = formRef.current;
     if (!form || !form.reportValidity()) return;
     const data = new FormData(form);
+    setLast(which);
     startTransition(() => action(data));
   };
   const [baseUrl, setBaseUrl] = useState(saved?.baseUrl ?? "");
@@ -80,8 +83,9 @@ function SettingsForm({
   const prefix = useId();
   const id = (field: string) => `${prefix}-${field}`;
   const copy = PROVIDER_COPY[provider];
-  // The error to show: the last save's, or the last test's when it was a form problem.
-  const error = state.error ? state : test.error ? test : null;
+  // The error to show: the latest action's, when it was a form problem.
+  const latest = last === "save" ? state : last === "test" ? test : null;
+  const error = latest?.error ? latest : null;
   const errorField: AiField | undefined = error?.field;
   const fieldError = (field: AiField) => (errorField === field ? error?.error : undefined);
   const invalid = (field: AiField) =>
@@ -103,7 +107,7 @@ function SettingsForm({
       ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
-        send(save);
+        send("save", save);
       }}
       className="flex flex-col gap-4"
       aria-label="AI provider settings"
@@ -242,7 +246,12 @@ function SettingsForm({
         ) : null}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="button" variant="secondary" onClick={() => send(runTest)} disabled={busy}>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => send("test", runTest)}
+          disabled={busy}
+        >
           {testing ? "Testing…" : "Test connection"}
         </Button>
         <ModalButtons onCancel={onCancel} busy={saving}>
@@ -260,9 +269,9 @@ export function RemoveAiButton({ slug }: { slug: string }) {
   const descId = useId();
   const toast = useToast();
   const remove = (close: () => void) => async (form: FormData) => {
-    await removeAi(form);
+    const { error } = await removeAi(form);
     close();
-    toast("Removed the AI settings.");
+    toast(error ?? "Removed the AI settings.");
     setTimeout(() => document.getElementById("ai-heading")?.focus(), 50);
   };
   return (

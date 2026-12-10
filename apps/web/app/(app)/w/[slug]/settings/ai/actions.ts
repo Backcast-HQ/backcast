@@ -19,7 +19,7 @@ import {
 } from "../../../../../../lib/ai-forms.ts";
 import { KEY_AGAIN, runConnectionTest, type TestState } from "../../../../../../lib/ai-settings.ts";
 import { getVault } from "../../../../../../lib/db.ts";
-import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
+import { asError, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 
 export interface SaveState {
@@ -62,7 +62,7 @@ export const saveAi = workspaceAction(
       // A blank key keeps the saved one when it may; an OpenAI-compatible endpoint may have none.
       const keyMode = key
         ? { set: key }
-        : canKeepKey(saved, next) || provider !== "openai_compatible"
+        : canKeepKey(saved, next) || (saved?.hasKey && provider !== "openai_compatible")
           ? ("keep" as const)
           : ("none" as const);
       return saveAiSettings(tx, getVault(), ctx.workspace.id, {
@@ -99,16 +99,23 @@ export const testAi = workspaceAction(
     );
     if (saved === "forbidden") return { error: "Only owners and admins can test AI settings." };
     return runConnectionTest(parsed.form, saved as AiSettings | null, {
-      openSavedKey: () =>
+      openSavedKey: (expected) =>
         inWorkspace(ctx, (tx, role) =>
-          canManageAi(role) ? openAiKey(tx, getVault(), ctx.workspace.id) : Promise.resolve(null),
+          canManageAi(role)
+            ? openAiKey(tx, getVault(), ctx.workspace.id, expected)
+            : Promise.resolve(null),
         ),
     });
   },
 );
 
-/** Turns the assistant off: removes the settings and the saved key. Owners and admins only. */
-export const removeAi = workspaceAction(nothing, async function removeAi(form: FormData) {
+/**
+ * Turns the assistant off: removes the settings and the saved key. Owners and admins only. Says
+ * why when it didn't, so the page never claims a removal that a refusal stopped.
+ */
+export const removeAi = workspaceAction(asError, async function removeAi(form: FormData): Promise<{
+  error?: string;
+}> {
   if (!aiEnabled()) notFound();
   const slug = form.get("slug");
   if (typeof slug !== "string" || !slug) notFound();
@@ -116,6 +123,7 @@ export const removeAi = workspaceAction(nothing, async function removeAi(form: F
   const outcome = await inWorkspace(ctx, async (tx, role) =>
     canManageAi(role) ? removeAiSettings(tx, ctx.workspace.id) : ("forbidden" as const),
   );
-  if (outcome === "forbidden") throw new Error("Only owners and admins can remove AI settings");
+  if (outcome === "forbidden") return { error: "Only owners and admins can remove AI settings." };
   revalidatePath(`/w/${slug}/settings/ai`);
+  return {};
 });
