@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { expectAccessible, openMenu, screenshot, useTheme, type Theme } from "./support.ts";
+import {
+  appMenu,
+  expectAccessible,
+  openMenu,
+  screenshot,
+  useTheme,
+  type Theme,
+} from "./support.ts";
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
   test(`the app shell is accessible in ${theme} mode`, async ({ page }, info) => {
@@ -39,6 +46,14 @@ test("the phone menu closes when the sidebar takes over", async ({ page }, info)
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden();
   // The page isn't left inert behind an invisible modal.
   await page.getByRole("complementary").getByRole("link", { name: "Brands" }).click();
+});
+
+test("the foot of the menu names the running version and links its release", async ({ page }) => {
+  await page.goto("/");
+  // The e2e server sets no BACKCAST_VERSION, as a build from a checkout doesn't.
+  const version = (await appMenu(page)).getByRole("link", { name: "Backcast dev" });
+  await expect(version).toBeVisible();
+  await expect(version).toHaveAttribute("href", "https://github.com/Backcast-HQ/backcast/releases");
 });
 
 test("the theme toggle switches and remembers", async ({ page }, info) => {
