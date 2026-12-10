@@ -113,6 +113,15 @@ export function advisoryLock(
       await client.query(
         "set tcp_keepalives_idle = 30; set tcp_keepalives_interval = 10; set tcp_keepalives_count = 3",
       );
+      // Keepalives aren't read while a session waits for a lock: this has the server check the
+      // client is still there every ten seconds while it waits, so a dead process's queued request
+      // doesn't hold up syncs until its lock_timeout. Postgres 14+, and only where the platform
+      // supports it; elsewhere the wait is bounded by lock_timeout alone.
+      try {
+        await client.query("set client_connection_check_interval = '10s'");
+      } catch {
+        // Not supported here.
+      }
       if (noWait) {
         const got = await client.query<{ got: boolean }>(`select ${tryFn}($1::bigint) as got`, [
           id,

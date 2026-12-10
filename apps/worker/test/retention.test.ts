@@ -231,6 +231,24 @@ describe("runRetention", () => {
     expect(h.calls.at(-1)).toBe("unlock");
   });
 
+  it("leaves a set-aside table for the next run when syncs hold the lock in a later turn", async () => {
+    const found = [expired("raw.records_p202410", "2024-10-01", "2024-11-01")];
+    const busy = Object.assign(new Error("canceling statement due to lock timeout"), {
+      code: "55P03",
+    });
+    // The first turn finds a read on the table; every later try finds syncs holding the lock.
+    const h = harness({ rawMonths: 13, whMonths: null }, found, async () => {
+      throw busy;
+    });
+    let turns = 0;
+    const tryRun = h.deps.lock.tryRun;
+    h.deps.lock.tryRun = async (fn) => (turns++ === 0 ? tryRun(fn) : { ran: false });
+    expect(await runRetention(h.deps)).toEqual({ dropped: 0, failed: 1 });
+    // It never waits in line after the first turn.
+    expect(h.calls).not.toContain("wait in line");
+    expect(h.logged.map(([msg]) => msg)).toContain("could not drop a warehouse month");
+  });
+
   it("stops dropping once the lock's connection is lost", async () => {
     const found = [
       expired("raw.records_p202409", "2024-09-01", "2024-10-01"),
