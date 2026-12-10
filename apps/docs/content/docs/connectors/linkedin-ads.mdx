@@ -20,7 +20,7 @@ Clicks are LinkedIn's chargeable clicks, Campaign Manager's **Clicks**.
 To see the conversion actions, open the brand, then **Conversions**. LinkedIn lists **Leads (Lead
 Gen Forms)**, classed as leads, and **Website conversions (Insight Tag)**. Website conversions add
 up every conversion the campaign tracks, whatever its kind (a purchase, a sign-up, a download), so
-they're listed but never count as purchases.
+neither counts as a purchase unless you tick it there.
 
 Engagement and video counts are stored as LinkedIn sent them, ready for when reports can show them.
 Ratios (CTR, CPC, CPM, cost per lead) are never stored: Backcast works them out from the counts, so
@@ -56,12 +56,15 @@ new connection loads the last year.
    and complete the access form
    ([Quick start](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start#step-1-apply-for-api-access)).
    LinkedIn reviews each request and doesn't publish how long that takes; the **Products** tab
-   shows its status. If LinkedIn turns it down, it asks you to create a new app and apply again.
+   shows its status.
    An approved app starts on the **Development** tier, which reads every ad account the signed-in
    member has a role on, with no limit on accounts, and can change up to five. Backcast only reads,
-   so Development is all it needs. The **Standard** tier, for apps that manage campaigns on many
-   accounts, takes a support ticket with a video of the app editing campaigns
+   so Development is all it needs
    ([Access tiers](https://learn.microsoft.com/en-us/linkedin/marketing/integrations/marketing-tiers)).
+   The **Standard** tier, for apps that manage campaigns on many accounts, takes a support ticket
+   ([Increasing access](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access#how-to-upgrade-your-access-tier))
+   with a video of the app creating, editing or optimizing campaigns
+   ([Quick start](https://learn.microsoft.com/en-us/linkedin/marketing/quick-start#step-2-get-started-with-the-advertising-api)).
    The Advertising API brings the `r_ads`, `r_ads_reporting` and `r_basicprofile` scopes Backcast
    asks for, and lets the app hold refresh tokens.
 4. **Allow the redirect URL.** On the app's **Auth** tab, under **OAuth 2.0 settings**, add the
@@ -84,15 +87,21 @@ A workspace can hold more than one LinkedIn app, such as one per brand. See
 1. Open the brand, then **Connections**, and select **Add a connection**. Pick **LinkedIn Ads**.
 2. Select **Sign in with LinkedIn**, and sign in as a member with a role on the ad accounts.
 3. **Pick accounts.** Backcast lists every ad account the member has a role on in Campaign Manager.
-   Tick the ones that belong to this brand and select **Connect**. If an account isn't listed,
-   select **Type an account ID instead** and enter the number beside its name in Campaign Manager.
+   Tick the ones that belong to this brand and select **Connect**, which names how many you
+   ticked. If an account isn't listed, select **Type an account ID instead** and enter the number
+   beside its name in Campaign Manager.
    Each account becomes its own connection, and its first sync starts within a few minutes.
 
 For the next brand, choose the same login under **Use a saved login** instead of signing in again.
 
-To paste instead of signing in, generate a token for your app with the three scopes in the
-Developer Portal's **OAuth 2.0 tools**, and paste the app's **Client ID** and **Client secret** with
-the **Refresh token** it returns.
+Signing in is the simple route. To paste instead, you need a refresh token for your app with the
+three scopes: LinkedIn returns one with the access token when an app approved for the Advertising
+API completes its
+[sign-in flow](https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens).
+LinkedIn's
+[Token Generator](https://learn.microsoft.com/en-us/linkedin/shared/authentication/developer-portal-tools)
+is documented as giving an access token only. Paste the app's **Client ID** and **Client secret**
+with the **Refresh token**.
 
 Access tokens last 60 days, and Backcast refreshes them before they run out. The refresh token
 itself lasts a year from sign-in, and refreshing doesn't extend it
@@ -100,29 +109,30 @@ itself lasts a year from sign-in, and refreshing doesn't extend it
 
 ## Troubleshooting
 
-| What you see                                                                                                                          | What it means and what to do                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A connection says **Needs a login**                                                                                                   | LinkedIn stopped accepting the login. Most often its refresh token reached the end of its year; it's also what happens when the member removes the app's access, or LinkedIn revokes the token. Open the brand, then **Connections**, add a connection with **Sign in with LinkedIn** again, and pick the same accounts.       |
-| **LinkedIn Ads refused these credentials. Check them, or sign in again, and try again.** when connecting                              | The pasted refresh token is expired, revoked, or for a different app than the pasted client. Generate a new one for the same app, or sign in instead.                                                                                                                                                                          |
-| A connection's last error says **The login no longer has access to this account.**                                                    | The member lost their role on the ad account, or the app lost the Advertising API. Give them a role again under **Manage access** in Campaign Manager (Viewer is enough), or connect the account through a member who has one.                                                                                                 |
-| **These credentials work, but LinkedIn Ads won't let them read that account.**                                                        | The same when connecting: often the app's **Advertising API** request isn't approved yet. Check its status on the app's **Products** tab.                                                                                                                                                                                      |
-| **LinkedIn Ads listed no accounts for this login**                                                                                    | The member has no role on any ad account. Give them a role in Campaign Manager and try again, or type the ad account's ID if they have a role on it that LinkedIn didn't list.                                                                                                                                                 |
-| **The platform didn't answer after several tries. It's tried again later.**, or **LinkedIn Ads is limiting requests**                 | LinkedIn was down, or the app reached its daily call limit. Limits are per app and per member, reset at midnight UTC, and show on the app's **Analytics** tab in the Developer Portal ([Rate limits](https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits)). The next sync tries again on its own. |
-| **The platform refused the request.**, or **LinkedIn Ads turned the request down. Check the credentials and the app they belong to.** | LinkedIn rejected the request in a way a retry won't fix: the app's client secret was reset, or the API version Backcast uses was retired. If the secret was reset, select **Edit** on the app under **Apps** and paste it as the **New client secret**; if that's not it, tell us in an issue.                                |
+| What you see                                                                                                                          | What it means and what to do                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A connection says **Needs a login**                                                                                                   | LinkedIn stopped accepting the login. Most often its refresh token reached the end of its year; it's also what happens when the member removes the app's access, or LinkedIn revokes the token. Open the brand, then **Connections**, add a connection with **Sign in with LinkedIn** again, and pick the same accounts.                                                                                                                                              |
+| **LinkedIn Ads refused these credentials. Check them, or sign in again, and try again.** when connecting                              | The pasted refresh token is expired, revoked, or for a different app than the pasted client. Generate a new one for the same app, or sign in instead.                                                                                                                                                                                                                                                                                                                 |
+| A connection's last error says **The login no longer has access to this account.**                                                    | The member lost their role on the ad account, or the app lost the Advertising API. Give them a role again under **Manage access** in Campaign Manager (Viewer is enough), or connect the account through a member who has one.                                                                                                                                                                                                                                        |
+| **These credentials work, but LinkedIn Ads won't let them read that account.**                                                        | Usually an ad account ID typed in that the member has no role on. Check the ID, or give them a role under **Manage access** in Campaign Manager (Viewer is enough).                                                                                                                                                                                                                                                                                                   |
+| **LinkedIn Ads listed no accounts for this login**                                                                                    | The member has no role on any ad account. Give them a role in Campaign Manager and try again, or type the ad account's ID if they have a role on it that LinkedIn didn't list.                                                                                                                                                                                                                                                                                        |
+| **The platform didn't answer after several tries. It's tried again later.**, or **LinkedIn Ads is limiting requests**                 | LinkedIn was down, or the app reached its daily call limit. Limits are per app and per member, reset at midnight UTC, and show on the app's **Analytics** tab in the Developer Portal ([Rate limits](https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits)). The next sync tries again on its own.                                                                                                                                        |
+| **The platform refused the request.**, or **LinkedIn Ads turned the request down. Check the credentials and the app they belong to.** | LinkedIn rejected the request in a way a retry won't fix: the app's client secret was reset, or the API version Backcast uses was retired. Each login keeps its own copy of the secret, so if it was reset, select **Edit** on the app under **Apps** and paste it as the **New client secret**, then open the brand, then **Connections**, and sign in with LinkedIn again as the same member, which updates the saved login. If that's not it, tell us in an issue. |
 
 ## Privacy
 
 - **What's stored.** The app's client secret and each login's refresh token, encrypted with the
-  workspace's own key, and never shown again or sent to the browser. The signed-in member's
-  LinkedIn ID, to tell one login from another. Each ad account's ID, name and currency.
-  Per campaign and day: its name, objective, campaign group and the counts in the table above.
+  workspace's own key, and never shown again or sent to the browser. The signed-in member's LinkedIn
+  ID, to tell one login from another. Each ad account's ID, name and currency. Per campaign and day:
+  its name, objective, campaign group and the counts in the table above.
 - **What isn't.** Lead Gen Form leads are only counted: Backcast never reads who filled in a form or
   what they entered, and doesn't ask for the scope that would let it. Nothing is read about who saw
   or clicked an ad. Backcast never changes anything in Campaign Manager.
 - **Revoking access.** In Backcast, open the brand, then **Connections**, and select **Remove…** on
-  the LinkedIn Ads connection, with **Also delete its logins** ticked, to delete the connection,
-  its data and the saved token. On LinkedIn, the member removes the app under **Settings &
-  Privacy**, **Data privacy**, then **Permitted services**
+  the LinkedIn Ads connection, with **Also delete its logins that no other connection uses** ticked,
+  to delete the connection, its data and the saved token. On LinkedIn, the member opens **Settings &
+  Privacy**, then **Data privacy**, selects **Change** next to **Permitted Services**, and selects
+  **Remove** next to the app
   ([Third-party applications](https://www.linkedin.com/help/linkedin/answer/1207)). Either stops
   Backcast at its next sync.
 
