@@ -217,6 +217,17 @@ them.
 - **Use in reports** leaves the account out of every report and dashboard without stopping its
   data. Use this one to change what a report counts; turning it on again brings everything back.
 
+## Choose a Klaviyo conversion metric
+
+Klaviyo counts conversions, and their value, on one metric. Backcast uses the account's **Placed
+Order** metric, which Klaviyo's Shopify integration makes. For an account without one, or to count
+another metric, owners and admins use **Conversion metric** on the Klaviyo connection: Backcast
+lists the account's metrics, with where each comes from, and you pick one. An account with no
+Placed Order metric can't sync until you do. Its connection fails with "The platform refused the
+request." and a link to this choice.
+
+Changing the metric reads the connection's history again, so every past day counts the new one.
+
 ## Sync now
 
 Backcast syncs every connection about once an hour. To sync one sooner, owners and admins use **Sync

@@ -366,6 +366,16 @@ loaded. They're plain form buttons with `role="switch"`, so they work without Ja
 and admins can change them; members see "On" or "Off". The server action checks the role itself on
 every call.
 
+**Conversion metric** (owners and admins, Klaviyo only) links to
+`connections/<id>/conversion-metric`. That page lists the account's metrics fresh, through the
+connection's first working login (`metricChoices` in `lib/klaviyo-metrics.ts`), in a native
+select. The first choice is "Placed Order (the default)" when the account has one, and "Choose a
+metric", with a warning, when it hasn't. Metric names come from Klaviyo and are shown as text
+only. The server action lists the metrics again and accepts only an id among them. It merges the
+id into the connection's config and, when that changes the config, clears the streams' cursors so
+the history is read again (`setConnectionConfig`). A Klaviyo card whose last error is
+`platform_refused` links there too: an account with no Placed Order fails that way.
+
 **Sync now** (owners and admins) is offered where the worker would sync the connection: a
 platform it runs, loading data, and a working login that isn't backing off after a failure
 (`syncBlocked`, from `listBrandConnections`' `logins.ready`). It queues the connection's

@@ -122,6 +122,20 @@ export default async function ConnectionsPage({
                     <Badge tone={state.tone}>{state.label}</Badge>
                   </div>
                   {error ? <SyncErrorNote error={error} timeZone={zone} locale={locale} /> : null}
+                  {error?.code === "platform_refused" && c.provider === "klaviyo" && editable ? (
+                    // Klaviyo refuses to report without a conversion metric, and an account with
+                    // no Placed Order has none until one is chosen.
+                    <p className="text-sm text-text-2">
+                      If this account has no Placed Order metric,{" "}
+                      <Link
+                        href={`${base}/connections/${c.id}/conversion-metric`}
+                        className="text-action underline underline-offset-2"
+                      >
+                        choose its conversion metric
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
                   {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
                   {CUSTOM_DATA_PROVIDERS.has(c.provider) ? (
                     <section
@@ -216,7 +230,19 @@ export default async function ConnectionsPage({
                     </div>
                   ) : null}
                   {editable ? (
-                    <div className="border-t border-sunken pt-3">
+                    <div className="flex flex-wrap items-start gap-2 border-t border-sunken pt-3">
+                      {c.provider === "klaviyo" ? (
+                        <Button asChild variant="secondary" size="sm">
+                          {/* A label, not hidden text: the button is a flex box, which would part
+                              the name's words with a space. Starts with the visible words. */}
+                          <Link
+                            href={`${base}/connections/${c.id}/conversion-metric`}
+                            aria-label={`Conversion metric: ${c.name}`}
+                          >
+                            Conversion metric
+                          </Link>
+                        </Button>
+                      ) : null}
                       <RemoveConnection {...target} name={c.name} />
                     </div>
                   ) : null}

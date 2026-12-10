@@ -73,6 +73,8 @@ export interface ProviderSetup {
   olderChoice?: string;
   /** The connection's config for an account the login lists. */
   configFor(account: AccountInfo): Record<string, unknown>;
+  /** Config keys a person sets on the connection afterwards, kept when it's connected again. */
+  keepConfig?: readonly string[];
   /**
    * The login lists no accounts: the person names what to read (a spreadsheet) and maps its
    * columns after signing in, instead of picking from a list.
@@ -600,6 +602,7 @@ async function checkAndSave(
       accountCurrency: found.currency ?? account.currency,
       // A remapped source reads its whole history again under the new mapping.
       resyncOnConfigChange: setup.source !== undefined,
+      ...(setup.keepConfig ? { keepConfig: setup.keepConfig } : {}),
     });
     await linkLogin(tx, deps.workspaceId, connectionId, loginId);
     return connectionId;
