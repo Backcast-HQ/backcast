@@ -59,4 +59,16 @@ describe("starting a report", () => {
     expect(tabs.map((t) => t.key)).toContain("paid-media");
     expect(tabs.find((t) => t.key === "paid-media")?.tab.modules.length).toBeGreaterThan(0);
   });
+
+  it("warns on a starter that reads any connection only when the brand has none", () => {
+    const summary = (has: string[]) =>
+      startChoices(store, new Set(has)).find((c) => c.key === "summary")?.missing;
+    expect(summary([])).toBe("Needs a connection, which this brand doesn't have yet.");
+    expect(summary(["klaviyo"])).toBeUndefined();
+  });
+
+  it("lists each starter's metrics by label", () => {
+    const email = startChoices(store, new Set()).find((c) => c.key === "email");
+    expect(email?.metrics).toContain("Open rate");
+  });
 });

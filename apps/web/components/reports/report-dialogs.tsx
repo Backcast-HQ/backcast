@@ -13,6 +13,8 @@ export interface StartOption {
   key: string;
   name: string;
   description: string;
+  /** The metrics it shows, by label. */
+  metrics?: string | undefined;
   /** Why the brand can't fill it yet, when it can't. */
   missing?: string | undefined;
 }
@@ -121,6 +123,7 @@ function NewReportForm({
                 </label>
                 <span id={`${id}-help`} className="text-xs text-muted">
                   {c.description}
+                  {c.metrics ? <span className="block">Shows {c.metrics}.</span> : null}
                   {c.missing ? <span className="block text-warning-text">{c.missing}</span> : null}
                 </span>
               </div>

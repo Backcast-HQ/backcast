@@ -27,7 +27,7 @@ export interface Starter {
   description: string;
   /** The brand types it suits; it's offered to others too, after these. */
   suits: readonly BrandType[];
-  /** The providers its metrics come from, any one of which fills it; empty when any brand can. */
+  /** The providers its metrics come from, any one of which fills it; empty for any connection. */
   providers: readonly string[];
   /** Its tab, for this brand. Module ids start with the tab's id, so tabs combine. */
   tab: (ctx: StarterContext) => StarterTab;
@@ -104,7 +104,7 @@ const summary: Starter = {
             "ctr",
             ...results(ctx.brandType),
             ...resultCosts(ctx.brandType),
-          ].slice(0, 8),
+          ],
           totals: true,
         },
       ],
@@ -156,7 +156,9 @@ const paidMedia: Starter = {
         {
           id: "paid-media-headline",
           type: "kpis",
-          metrics: ["spend", "impressions", "clicks", "ctr", "cost_per_click", ...res].slice(0, 8),
+          // A KPI row holds 8: a brand that's both has 6 results and costs, so it drops CTR here
+          // (the campaigns table keeps it).
+          metrics: ["spend", "clicks", ...(ctx.brandType === "both" ? [] : ["ctr"]), ...res],
           spark: true,
           targets: true,
         },
@@ -181,7 +183,7 @@ const paidMedia: Starter = {
           type: "table",
           title: "Campaigns",
           rows: { breakdown: "campaign_name" },
-          metrics: ["spend", "clicks", "ctr", "cost_per_click", ...res].slice(0, 8),
+          metrics: ["spend", "impressions", "clicks", "ctr", "cost_per_click", ...res],
           limit: 20,
           totals: true,
         },
@@ -283,7 +285,6 @@ const storeSales: Starter = {
         metrics: ["gross_sales", "discounts", "returns", "revenue", "orders", "aov"],
         spark: true,
         targets: true,
-        directions: { discounts: "down", returns: "down" },
       },
       {
         id: "store-sales-revenue",
@@ -299,7 +300,6 @@ const storeSales: Starter = {
         rows: { period: "month" },
         metrics: ["gross_sales", "discounts", "returns", "revenue", "orders", "aov"],
         totals: true,
-        directions: { discounts: "down", returns: "down" },
       },
     ],
   }),
@@ -310,7 +310,7 @@ const leadsStarter: Starter = {
   name: "Leads",
   description: "Leads, cost per lead and spend, over time and by platform, with targets.",
   suits: ["lead_generation", "both"],
-  providers: [],
+  providers: ["ga4"],
   tab: () => ({
     id: "leads",
     name: "Leads",

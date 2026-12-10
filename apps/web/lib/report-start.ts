@@ -4,10 +4,12 @@ import {
   CORE_STARTERS,
   defaultStarters,
   starterDefinition,
+  starterMetrics,
   type ReportDefinition,
   type StarterContext,
   type StarterTab,
 } from "@backcast/reporting";
+import { metricDefinition } from "@backcast/semantic";
 import { providerName } from "./connections.ts";
 import { newDefinition } from "./report-edit.ts";
 
@@ -19,8 +21,19 @@ export interface StartChoice {
   key: string;
   name: string;
   description: string;
+  /** For a starter: the metrics it shows, by label, in order. */
+  metrics?: string | undefined;
   /** For a starter no connection of the brand can fill: which kinds would. */
   missing?: string | undefined;
+}
+
+/** What a starter needs that the brand's connections in reports don't give, in words. */
+function missingFor(needs: readonly string[], has: ReadonlySet<string>): string | undefined {
+  if (needs.length === 0) {
+    return has.size === 0 ? "Needs a connection, which this brand doesn't have yet." : undefined;
+  }
+  if (needs.some((p) => has.has(p))) return undefined;
+  return `Needs ${needs.map(providerName).join(" or ")}, which this brand doesn't have yet.`;
 }
 
 /** The picker's choices for a brand, most useful first: all that suit it, then each starter. */
@@ -37,10 +50,10 @@ export function startChoices(ctx: StarterContext, providers: ReadonlySet<string>
       key: s.key,
       name: s.name,
       description: s.description,
-      missing:
-        s.providers.length > 0 && !s.providers.some((p) => providers.has(p))
-          ? `Needs ${s.providers.map(providerName).join(" or ")}, which this brand doesn't have yet.`
-          : undefined,
+      metrics: starterMetrics(s, ctx)
+        .map((key) => metricDefinition(key)?.label ?? key)
+        .join(", "),
+      missing: missingFor(s.providers, providers),
     })),
   ];
 }

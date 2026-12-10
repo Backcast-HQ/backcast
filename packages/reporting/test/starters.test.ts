@@ -91,4 +91,34 @@ describe("starters", () => {
     expect(new Set(metrics).size).toBe(metrics.length);
     expect(metrics).toContain("spend");
   });
+
+  it("keeps every result and its cost for each brand type", () => {
+    const want = {
+      online_store: ["revenue", "orders", "roas", "cost_per_order"],
+      lead_generation: ["leads", "cost_per_lead"],
+      both: ["revenue", "orders", "leads", "roas", "cost_per_order", "cost_per_lead"],
+    } as const;
+    for (const brandType of BRAND_TYPES) {
+      for (const key of ["summary", "paid-media"]) {
+        const tab = STARTERS.find((s) => s.key === key)?.tab({ brandType, dimensions: [] });
+        const paid = tab?.modules.filter(
+          (m) =>
+            m.id.endsWith("-paid") || m.id.endsWith("-headline") || m.id.endsWith("-campaigns"),
+        );
+        for (const m of paid ?? []) {
+          if (key === "summary" && m.id.endsWith("-headline")) continue;
+          expect("metrics" in m ? m.metrics : [], `${key} ${m.id} ${brandType}`).toEqual(
+            expect.arrayContaining([...want[brandType]]),
+          );
+        }
+      }
+    }
+  });
+
+  it("leaves discounts and returns to the catalog's direction", () => {
+    const sales = STARTERS.find((s) => s.key === "store-sales");
+    for (const m of sales?.tab({ brandType: "online_store", dimensions: [] }).modules ?? []) {
+      expect("directions" in m ? m.directions : undefined).toBeUndefined();
+    }
+  });
 });

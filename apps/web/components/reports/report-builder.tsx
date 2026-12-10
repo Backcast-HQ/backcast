@@ -617,9 +617,13 @@ function TabNameDialog({
   onDone: (name: string, starterKey?: string) => void;
 }) {
   const id = useId();
+  const offer = starters !== undefined && starters.length > 0;
+  // Blank needs a name; a starter can lend its own.
+  const [picked, setPicked] = useState("");
   return (
     <Modal
       title={title}
+      onClosed={() => setPicked("")}
       trigger={(open) => (
         <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
           {trigger}
@@ -640,9 +644,15 @@ function TabNameDialog({
             close();
           }}
         >
-          {starters && starters.length > 0 ? (
+          {offer ? (
             <Field id={`${id}-start`} label="Start with">
-              <select id={`${id}-start`} name="start" className={SELECT} defaultValue="">
+              <select
+                id={`${id}-start`}
+                name="start"
+                className={SELECT}
+                value={picked}
+                onChange={(e) => setPicked(e.target.value)}
+              >
                 <option value="">Blank</option>
                 {starters.map((st) => (
                   <option key={st.key} value={st.key}>
@@ -655,16 +665,16 @@ function TabNameDialog({
           <Field
             id={`${id}-name`}
             label="Tab name"
-            help={starters ? "Leave it empty to use the starter's name." : undefined}
+            help={offer && picked !== "" ? "Leave it empty to use the starter's name." : undefined}
           >
             <Input
               id={`${id}-name`}
               name="name"
-              required={!starters}
+              required={!offer || picked === ""}
               maxLength={120}
               defaultValue={initial}
               autoComplete="off"
-              aria-describedby={starters ? `${id}-name-help` : undefined}
+              aria-describedby={offer && picked !== "" ? `${id}-name-help` : undefined}
             />
           </Field>
           <ModalButtons onCancel={close}>
