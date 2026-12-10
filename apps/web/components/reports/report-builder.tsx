@@ -25,7 +25,7 @@ import {
   cn,
 } from "@backcast/ui";
 import Link from "next/link";
-import { useEffect, useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { saveReportAction } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import {
   addFilterControl,
@@ -95,16 +95,40 @@ export function ReportBuilder({
     problems?: string[];
   } | null>(null);
   const [saving, startSaving] = useTransition();
-  const edit = (next: ReportDefinition) => {
-    setDefinition(next);
+  // Counts edits, so a save only marks the page saved if nothing changed while it was on its way.
+  const revision = useRef(0);
+  const changed = () => {
+    revision.current += 1;
     setDirty(true);
     setStatus(null);
   };
+  const edit = (next: ReportDefinition) => {
+    setDefinition(next);
+    changed();
+  };
+  // Where focus goes when the focused control goes away (a removed module or tab).
+  const modulesHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    // In-app links don't unload the page, so they ask here instead.
+    const leave = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const link = (e.target as Element | null)?.closest?.("a[href]");
+      if (!link || link.hasAttribute("download") || link.getAttribute("target") === "_blank") {
+        return;
+      }
+      if (!window.confirm("Leave without saving? Your changes to this report will be lost.")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("click", leave, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", leave, true);
+    };
   }, [dirty]);
 
   const tab = definition.tabs.find((t) => t.id === tabId) ?? definition.tabs[0];
@@ -128,12 +152,25 @@ export function ReportBuilder({
     form.set("name", name);
     form.set("definition", JSON.stringify(definition));
     form.set("loadedAt", loadedAt);
+    const sent = revision.current;
     startSaving(async () => {
-      const answer = await saveReportAction(form);
+      let answer: Awaited<ReturnType<typeof saveReportAction>>;
+      try {
+        answer = await saveReportAction(form);
+      } catch {
+        setStatus({
+          tone: "error",
+          text: "The report couldn't be saved. Your changes are still here: try again.",
+        });
+        return;
+      }
       if ("saved" in answer && answer.saved) {
         setLoadedAt(answer.updatedAt);
-        setDirty(false);
-        setStatus({ tone: "saved", text: "Saved." });
+        // Edits made while the save was on its way aren't in it: they're still unsaved.
+        if (revision.current === sent) {
+          setDirty(false);
+          setStatus({ tone: "saved", text: "Saved." });
+        }
       } else if ("error" in answer) {
         setStatus({
           tone: "error",
@@ -156,8 +193,7 @@ export function ReportBuilder({
               autoComplete="off"
               onChange={(e) => {
                 setName(e.target.value);
-                setDirty(true);
-                setStatus(null);
+                changed();
               }}
             />
           </Field>
@@ -257,6 +293,8 @@ export function ReportBuilder({
                   const next = removeTab(definition, tab.id);
                   edit(next);
                   setTabId(next.tabs[0]?.id ?? "");
+                  // The dialog hands focus back to its trigger, which may now be disabled.
+                  requestAnimationFrame(() => modulesHeading.current?.focus());
                 }}
               />
             </>
@@ -267,7 +305,12 @@ export function ReportBuilder({
       {tab ? (
         <section aria-labelledby="modules-heading" className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="modules-heading" className="text-base font-semibold">
+            <h2
+              id="modules-heading"
+              ref={modulesHeading}
+              tabIndex={-1}
+              className="text-base font-semibold"
+            >
               On {tab.name}
             </h2>
             <AddModuleDialog
@@ -357,7 +400,10 @@ export function ReportBuilder({
                           size="sm"
                           variant="ghost"
                           aria-label={`Remove ${title}`}
-                          onClick={() => edit(removeModule(definition, tab.id, m.id))}
+                          onClick={() => {
+                            edit(removeModule(definition, tab.id, m.id));
+                            modulesHeading.current?.focus();
+                          }}
                         >
                           Remove
                         </Button>
@@ -439,7 +485,7 @@ function ControlsCard({
               ))}
             </select>
           </Field>
-          <Interactive control={range} put={put} />
+          <Interactive control={range} put={put} what="the dates" />
         </div>
       ) : null}
       {compare ? (
@@ -458,7 +504,7 @@ function ControlsCard({
               ))}
             </select>
           </Field>
-          <Interactive control={compare} put={put} />
+          <Interactive control={compare} put={put} what="the comparison" />
         </div>
       ) : null}
       {filters.length > 0 ? (
@@ -519,7 +565,15 @@ function ControlsCard({
   );
 }
 
-function Interactive({ control, put }: { control: Control; put: (c: Control) => void }) {
+function Interactive({
+  control,
+  put,
+  what,
+}: {
+  control: Control;
+  put: (c: Control) => void;
+  what: string;
+}) {
   const id = `control-${control.id}-interactive`;
   return (
     <div className="flex min-h-10 items-center gap-2.5">
@@ -531,7 +585,7 @@ function Interactive({ control, put }: { control: Control; put: (c: Control) => 
         className="size-4 shrink-0 accent-action"
       />
       <label htmlFor={id} className="text-sm">
-        Readers can change it
+        Readers can change {what}
       </label>
     </div>
   );

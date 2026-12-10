@@ -72,7 +72,7 @@ type Draft = Record<string, unknown> & { id: string; type: ModuleType };
 function tidy(draft: Draft): Draft {
   const out: Draft = { id: draft.id, type: draft.type };
   for (const [k, v] of Object.entries(draft)) {
-    if (v === undefined || v === "") continue;
+    if (v === undefined || (typeof v === "string" && v.trim() === "")) continue;
     if (Array.isArray(v) && v.length === 0 && k !== "metrics") continue;
     out[k] = v;
   }
@@ -179,14 +179,7 @@ export function ModuleEditor({
               : MAX_METRICS[draft.type as keyof typeof MAX_METRICS]
           }
           onChange={(picked) => {
-            const directions = draft.directions as Record<string, string> | undefined;
-            const kept = directions
-              ? Object.fromEntries(Object.entries(directions).filter(([k]) => picked.includes(k)))
-              : undefined;
-            set({
-              metrics: picked,
-              directions: kept && Object.keys(kept).length > 0 ? kept : undefined,
-            });
+            set({ metrics: picked, ...forMetrics(draft, picked) });
           }}
         />
       ) : null}
@@ -260,6 +253,25 @@ const FIELD_NAMES: Record<string, string> = {
 
 type SetDraft = (patch: Record<string, unknown>) => void;
 
+/** A module's own fixed days, as a select value; the builder doesn't edit them yet. */
+const FIXED = "fixed";
+
+/**
+ * What goes with a new list of metrics: directions only for metrics still shown, and a sort
+ * only by the label or a metric still shown.
+ */
+function forMetrics(draft: Draft, picked: readonly string[]): Record<string, unknown> {
+  const directions = draft.directions as Record<string, string> | undefined;
+  const kept = directions
+    ? Object.fromEntries(Object.entries(directions).filter(([k]) => picked.includes(k)))
+    : undefined;
+  const sort = draft.sort as { by: string } | undefined;
+  return {
+    directions: kept && Object.keys(kept).length > 0 ? kept : undefined,
+    sort: sort && (sort.by === "label" || picked.includes(sort.by)) ? sort : undefined,
+  };
+}
+
 function ChartSettings({
   draft,
   set,
@@ -289,6 +301,7 @@ function ChartSettings({
                     chart: "bar",
                     granularity: undefined,
                     metrics: metrics.slice(0, 1),
+                    ...forMetrics(draft, metrics.slice(0, 1)),
                   }
                 : { breakdown: undefined, limit: undefined },
             );
@@ -455,13 +468,23 @@ function ControlSettings({
             <select
               id={`${id}-range`}
               className={SELECT}
-              value={ignored.has(range.id) && typeof draft.range === "string" ? draft.range : ""}
+              value={
+                ignored.has(range.id) && draft.range !== undefined
+                  ? typeof draft.range === "string"
+                    ? draft.range
+                    : FIXED
+                  : ""
+              }
               onChange={(e) => {
-                const own = e.target.value as RangePreset | "";
+                const own = e.target.value as RangePreset | typeof FIXED | "";
+                if (own === FIXED) return;
                 toggle(range.id, own !== "", { range: own || undefined });
               }}
             >
               <option value="">The report&apos;s dates</option>
+              {ignored.has(range.id) && typeof draft.range === "object" ? (
+                <option value={FIXED}>Fixed dates</option>
+              ) : null}
               {RANGE_PRESETS.map((p) => (
                 <option key={p} value={p}>
                   Always {RANGE_LABELS[p].toLowerCase()}
