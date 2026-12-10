@@ -79,8 +79,11 @@ export function advisoryLock(
     connectionString: url,
     max: options.connections ?? 1,
     connectionTimeoutMillis: options.connectTimeoutMs ?? 30_000,
-    // A lock connection sits idle while the work runs; keepalives stop a quiet network dropping it.
+    // A lock connection sits idle while the work runs. Keepalives from 30 seconds stop a NAT or load
+    // balancer dropping it quietly, and make a dead one fail (and `held` turn false) in minutes,
+    // not the operating system's default two hours.
     keepAlive: true,
+    keepAliveInitialDelayMillis: 30_000,
   });
   // An idle connection that drops is replaced on next use; without a listener it would crash.
   pool.on("error", () => {});

@@ -3,6 +3,8 @@
 
 /** The fewest months either setting may keep: the current month and the 12-month backfill. */
 export const MIN_RETENTION_MONTHS = 13;
+/** A hundred years: past it, a limit means keep everything, which is leaving it unset. */
+export const MAX_RETENTION_MONTHS = 1200;
 /** Year over year needs 24 complete months and the current one: fewer in wh is warned about. */
 export const YEAR_OVER_YEAR_MONTHS = 25;
 
@@ -24,9 +26,13 @@ export class RetentionSettingError extends Error {
 function parseMonths(name: string, value: string | undefined): number | null {
   const text = value?.trim();
   if (text === undefined || text === "") return null;
-  if (!/^\d+$/.test(text) || Number(text) < MIN_RETENTION_MONTHS) {
+  if (
+    !/^\d+$/.test(text) ||
+    Number(text) < MIN_RETENTION_MONTHS ||
+    Number(text) > MAX_RETENTION_MONTHS
+  ) {
     throw new RetentionSettingError(
-      `${name} is "${text}": set it to a whole number of months, ${MIN_RETENTION_MONTHS} or more, or leave it unset to keep everything`,
+      `${name} is "${text}": set it to a whole number of months from ${MIN_RETENTION_MONTHS} to ${MAX_RETENTION_MONTHS}, or leave it unset to keep everything`,
     );
   }
   return Number(text);

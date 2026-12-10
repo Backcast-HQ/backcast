@@ -22,15 +22,16 @@ describe("retentionSettings", () => {
     expect(retentionOn(retentionSettings(env))).toBe(true);
   });
 
-  it("refuses anything under 13 months, or not a whole number, naming the setting", () => {
-    for (const value of ["12", "0", "-24", "13.5", "two years", "1e2"]) {
+  it("refuses anything under 13 months or over 1200, or not a whole number, naming the setting", () => {
+    for (const value of ["12", "0", "-24", "13.5", "two years", "1e2", "1201", "99999999999"]) {
       expect(() => retentionSettings({ BACKCAST_WH_RETENTION_MONTHS: value })).toThrow(
         RetentionSettingError,
       );
     }
     expect(() => retentionSettings({ BACKCAST_RAW_RETENTION_MONTHS: "6" })).toThrow(
-      /BACKCAST_RAW_RETENTION_MONTHS is "6".*13 or more/,
+      /BACKCAST_RAW_RETENTION_MONTHS is "6".*from 13 to 1200/,
     );
+    expect(retentionSettings({ BACKCAST_WH_RETENTION_MONTHS: "1200" }).whMonths).toBe(1200);
   });
 
   it("warns when wh keeps fewer than 25 months, and only then", () => {

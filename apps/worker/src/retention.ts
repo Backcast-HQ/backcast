@@ -23,10 +23,11 @@ export const RETENTION_CRON = "41 3 * * *";
 export const RETENTION_POLL_BUDGET_MS = 20 * 60_000;
 /**
  * After that, how long it waits in line for the lock, so syncs that never all stop at once can't
- * keep it out: longer than a sync may run (25 minutes), so it gets the lock once the syncs running
- * now end. Syncs that start meanwhile wait behind it, and fail after SYNC_RETENTION_WAIT_MS.
+ * keep it out: as long as a sync's pg-boss expiry (30 minutes; its own deadline is 25, and a load
+ * running then finishes first), so it gets the lock once the syncs running now end. Syncs that
+ * start meanwhile wait behind it, and fail after SYNC_RETENTION_WAIT_MS.
  */
-export const RETENTION_LOCK_WAIT_MS = 26 * 60_000;
+export const RETENTION_LOCK_WAIT_MS = 30 * 60_000;
 /** How often the job tries for the lock while syncs hold it. */
 export const RETENTION_POLL_MS = 15_000;
 /**
@@ -35,7 +36,7 @@ export const RETENTION_POLL_MS = 15_000;
  */
 export const SYNC_RETENTION_WAIT_MS = 2 * 60_000;
 /** The job's pg-boss expiry: its tries and wait for the lock, its waits between rounds, the rounds. */
-export const RETENTION_EXPIRE_SECONDS = 60 * 60;
+export const RETENTION_EXPIRE_SECONDS = 75 * 60;
 
 export interface RetentionDeps {
   settings: RetentionSettings;
@@ -49,6 +50,8 @@ export interface RetentionDeps {
   };
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
+  /** The job's signal: pg-boss aborts it when the job expires or the worker stops. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -98,6 +101,7 @@ export async function runRetention(deps: RetentionDeps): Promise<RetentionOutcom
     fn: (lock: HeldLock) => Promise<T>,
   ): Promise<T | null> => {
     for (;;) {
+      deps.signal?.throwIfAborted();
       const got = await deps.lock.tryRun(fn);
       if (got.ran) return got.value;
       if (polled >= RETENTION_POLL_BUDGET_MS) break;
@@ -119,6 +123,8 @@ export async function runRetention(deps: RetentionDeps): Promise<RetentionOutcom
       // Postgres lets go of a session's locks when its connection ends: stop rather than drop a
       // month a sync might now be writing.
       if (!held.held) throw new Error("the retention lock's connection was lost");
+      // Stopped or expired: pg-boss may already be running it again.
+      deps.signal?.throwIfAborted();
       try {
         const done = await deps.system.dropExpiredPartition(p.partition, p.cutoff);
         dropped++;
@@ -151,6 +157,7 @@ export async function runRetention(deps: RetentionDeps): Promise<RetentionOutcom
       waitMs: wait,
     });
     await sleep(wait);
+    deps.signal?.throwIfAborted();
     todo = setAside;
     setAside = [];
   }
@@ -180,8 +187,8 @@ export async function startRetention(deps: RetentionDeps & { boss: PgBoss }): Pr
     retryDelay: 30 * 60,
     expireInSeconds: RETENTION_EXPIRE_SECONDS,
   });
-  await workJob(deps.boss, jobs.warehouseRetention, async () => {
-    await runRetention(deps);
+  await workJob(deps.boss, jobs.warehouseRetention, async (_payload, { signal }) => {
+    await runRetention({ ...deps, signal });
   });
   await deps.boss.schedule(jobs.warehouseRetention.name, RETENTION_CRON);
 }

@@ -64,6 +64,7 @@ export * from "./tools.ts";
 export {
   keptFrom,
   loadFloors,
+  MAX_RETENTION_MONTHS,
   MIN_RETENTION_MONTHS,
   RAW_RETENTION_SETTING,
   retentionOn,

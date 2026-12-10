@@ -305,7 +305,8 @@ and row estimate. It never touches the current month or a future one, and never 
 effort or other names. It needs `DATABASE_SYSTEM_URL`: the worker refuses to start with a limit set
 and no system URL. Syncs wait for it only while it drops, which takes seconds. If syncs keep the
 warehouse busy for 20 minutes it waits its turn, and syncs that start then may fail once and run
-again later.
+again later. While a backup runs, it holds every table, so on a day the two meet the job drops
+nothing and the next day's run catches up.
 
 To see what it would drop now, without dropping anything:
 

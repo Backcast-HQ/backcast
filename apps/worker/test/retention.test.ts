@@ -217,6 +217,20 @@ describe("runRetention", () => {
     expect(h.asked).toHaveLength(1);
   });
 
+  it("stops when pg-boss aborts the job, so a retry never runs beside it", async () => {
+    const found = [
+      expired("raw.records_p202409", "2024-09-01", "2024-10-01"),
+      expired("raw.records_p202410", "2024-10-01", "2024-11-01"),
+    ];
+    const stop = new AbortController();
+    const h = harness({ rawMonths: 13, whMonths: null }, found, async () => {
+      stop.abort();
+    });
+    await expect(runRetention({ ...h.deps, signal: stop.signal })).rejects.toThrow();
+    expect(h.calls.filter((c) => c.startsWith("drop"))).toHaveLength(1);
+    expect(h.calls.at(-1)).toBe("unlock");
+  });
+
   it("stops dropping once the lock's connection is lost", async () => {
     const found = [
       expired("raw.records_p202409", "2024-09-01", "2024-10-01"),
