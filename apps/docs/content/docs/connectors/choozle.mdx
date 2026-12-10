@@ -53,8 +53,8 @@ last year.
    account, then **Account Users**
    ([Adding users to your account](https://help.choozle.com/adding-users-to-your-account)).
 2. Enter the profile's email address, choose the **API Only** permission level, and click **Send
-   Invitation**. An **API Only** user reads the account's data through the API, campaign and ad group
-   reporting included, and can't sign in to Choozle's website.
+   Invitation**. An **API Only** user reads the account's data through the API, campaign and ad
+   group reporting included, and can't sign in to Choozle's website.
 3. Do the same on every other advertiser account the profile should read. Choozle adds users one
    account at a time.
 4. Choozle makes a secret key for the profile. Ask for it with a ticket in Choozle's Customer Portal
@@ -68,12 +68,12 @@ There's no app to add for Choozle. Go straight to connecting a brand.
 ## Connect a brand
 
 1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Choozle**.
-2. Paste the **API profile email** and the **Secret key**, and select **Check and continue**. Backcast
-   signs in to Choozle with them before it saves anything, and saves them as a login named
-   **Choozle (** the email **)**.
+2. Paste the **API profile email** and the **Secret key**, and select **Check and continue**.
+   Backcast signs in to Choozle with them before it saves anything, and saves them as a login named
+   **Choozle (** the email **)**, or after the account when the profile reaches only one.
 3. **Pick accounts.** Backcast lists every account the profile can read. Tick the ones that belong
-   to this brand and select **Connect**, which names how many you ticked. Each becomes its own connection, and its first sync starts
-   within a few minutes.
+   to this brand and select **Connect**, which names how many you ticked. Each becomes its own
+   connection, and its first sync starts within a few minutes.
 
 One profile can serve every brand whose accounts it reads. For the next brand, open the brand, then
 **Connections**, select **Add a connection**, pick **Choozle**, and choose the login under **Use a
@@ -92,22 +92,22 @@ trades the signature for a token that lasts two hours.
 | **These credentials work, but reach no Choozle accounts.**, or **Choozle listed no accounts for this login**     | The profile signs in but hasn't been added to any account. Add it under **Settings**, then **Account Users**, on each account, as in [Create an API profile](#create-an-api-profile).                                                                                                                                              |
 | A connection's last error says **The login no longer has access to this account.**                               | The profile was taken off that account, or the account was closed. Add the profile to the account again, or remove the connection.                                                                                                                                                                                                 |
 | **The platform didn't answer after several tries. It's tried again later.**, or **Choozle is limiting requests** | Choozle was down or asked Backcast to slow down. Choozle doesn't publish its limits. Nothing to do: the next hourly sync tries again and re-reads the days it missed.                                                                                                                                                              |
-| **The platform refused the request.**                                                                            | Choozle turned down a request for a reason a retry won't fix. If it keeps happening, tell us in an issue.                                                                                                                                                                                                                          |
-| **The platform sent data Backcast couldn't accept.**                                                             | Choozle's answer changed shape. Backcast keeps the data it already has rather than load something it can't read. Tell us in an issue.                                                                                                                                                                                              |
+| **The platform refused the request.**                                                                            | Choozle turned down a request, or its answer changed shape, in a way a retry won't fix. Backcast keeps the data it already has. Tell us in an issue.                                                                                                                                                                               |
+| **The platform sent data Backcast couldn't accept.**                                                             | Rows Choozle sent failed Backcast's own checks. Backcast keeps the data it already has. Tell us in an issue.                                                                                                                                                                                                                       |
 
 ## Privacy
 
 - **What's stored.** The profile's email and secret key, encrypted with the workspace's own key; the
-  key is never shown again or sent to the browser. The email also names the login, so it shows in
-  the login's name. Each account's ID and name. Per campaign and day: its
-  name, spend, impressions, clicks, auctions bid on, and conversions and revenue per pixel.
+  key is never shown again or sent to the browser. The email usually names the login too. Each
+  account's ID and name. Per campaign and day: its name, spend, impressions, clicks, auctions bid
+  on, and conversions and revenue per pixel.
 - **What isn't.** Choozle's reports hold no people: no user IDs, no emails, nothing about who saw an
   ad or converted.
 - **Revoking access.** In Backcast, open the brand, then **Connections**, and select **Remove…** on
-  the Choozle connection, with **Also delete its logins** ticked, to delete the connection, its data
-  and the saved key. In Choozle, an admin removes the profile under **Settings**, then **Account
-  Users**, on each account, or asks Choozle support to reset its key. Either stops Backcast at its
-  next sync.
+  the Choozle connection, with **Also delete its logins that no other connection uses** ticked, to
+  delete the connection, its data and the saved key. In Choozle, an admin removes the profile under
+  **Settings**, then **Account Users**, on each account, or asks Choozle support to reset its key.
+  Either stops Backcast at its next sync.
 
 ## Limits
 
