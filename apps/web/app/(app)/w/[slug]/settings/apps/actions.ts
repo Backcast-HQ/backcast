@@ -1,5 +1,6 @@
 "use server";
 
+import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { addPlatformApp, removePlatformApp, updatePlatformApp } from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
@@ -28,45 +29,48 @@ export interface NewAppState {
  * Adds a platform app. A server action can be called directly, so the role is checked here on
  * every call. The secret is sealed at once and never sent back.
  */
-export async function addApp(_prev: NewAppState, form: FormData): Promise<NewAppState> {
-  const parsed = NewAppForm.safeParse(Object.fromEntries(form));
-  const typed = () => {
-    const label = form.get("label");
-    const clientId = form.get("clientId");
-    return {
-      ...(typeof label === "string" ? { label } : {}),
-      ...(typeof clientId === "string" ? { clientId } : {}),
+export const addApp = workspaceAction(
+  asError,
+  async function addApp(_prev: NewAppState, form: FormData): Promise<NewAppState> {
+    const parsed = NewAppForm.safeParse(Object.fromEntries(form));
+    const typed = () => {
+      const label = form.get("label");
+      const clientId = form.get("clientId");
+      return {
+        ...(typeof label === "string" ? { label } : {}),
+        ...(typeof clientId === "string" ? { clientId } : {}),
+      };
     };
-  };
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const field = issue?.path[0];
-    if (field === "slug" || field === "kind" || field === undefined) notFound();
-    return { error: issue?.message ?? "Check the form.", field: field as AppField, ...typed() };
-  }
-  const { slug, kind, label, clientId, secret } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const result = await inWorkspace(ctx, async (tx, role) => {
-    if (!canManageApps(role)) return "forbidden" as const;
-    return addPlatformApp(tx, getVault(), ctx.workspace.id, {
-      kind,
-      label,
-      clientId: clientId ?? null,
-      secret,
-      createdBy: ctx.user.id,
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const field = issue?.path[0];
+      if (field === "slug" || field === "kind" || field === undefined) notFound();
+      return { error: issue?.message ?? "Check the form.", field: field as AppField, ...typed() };
+    }
+    const { slug, kind, label, clientId, secret } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const result = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageApps(role)) return "forbidden" as const;
+      return addPlatformApp(tx, getVault(), ctx.workspace.id, {
+        kind,
+        label,
+        clientId: clientId ?? null,
+        secret,
+        createdBy: ctx.user.id,
+      });
     });
-  });
-  if (result === "forbidden") return { error: "Only owners and admins can add apps." };
-  if (!result.ok) {
-    return {
-      error: `This workspace already has that ${APP_KINDS[kind].noun}.`,
-      field: "clientId",
-      ...typed(),
-    };
-  }
-  revalidatePath(`/w/${slug}/settings/apps`);
-  return { added: label };
-}
+    if (result === "forbidden") return { error: "Only owners and admins can add apps." };
+    if (!result.ok) {
+      return {
+        error: `This workspace already has that ${APP_KINDS[kind].noun}.`,
+        field: "clientId",
+        ...typed(),
+      };
+    }
+    revalidatePath(`/w/${slug}/settings/apps`);
+    return { added: label };
+  },
+);
 
 export interface EditAppState {
   /** The saved name, to say it worked. */
@@ -78,41 +82,47 @@ export interface EditAppState {
 }
 
 /** Renames an app, or replaces its secret. Owners and admins only, checked here on every call. */
-export async function editApp(_prev: EditAppState, form: FormData): Promise<EditAppState> {
-  const parsed = EditAppForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const field = issue?.path[0];
-    if (field !== "label" && field !== "secret") notFound();
-    const label = form.get("label");
-    return {
-      error: issue?.message ?? "Check the form.",
-      field,
-      ...(typeof label === "string" ? { label } : {}),
-    };
-  }
-  const { slug, appId, label, secret } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const outcome = await inWorkspace(ctx, async (tx, role) =>
-    canManageApps(role)
-      ? updatePlatformApp(tx, getVault(), appId, { label, secret })
-      : ("forbidden" as const),
-  );
-  if (outcome === "forbidden") return { error: "Only owners and admins can change apps." };
-  if (!outcome) notFound();
-  revalidatePath(`/w/${slug}/settings/apps`);
-  return { saved: label };
-}
+export const editApp = workspaceAction(
+  asError,
+  async function editApp(_prev: EditAppState, form: FormData): Promise<EditAppState> {
+    const parsed = EditAppForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const field = issue?.path[0];
+      if (field !== "label" && field !== "secret") notFound();
+      const label = form.get("label");
+      return {
+        error: issue?.message ?? "Check the form.",
+        field,
+        ...(typeof label === "string" ? { label } : {}),
+      };
+    }
+    const { slug, appId, label, secret } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const outcome = await inWorkspace(ctx, async (tx, role) =>
+      canManageApps(role)
+        ? updatePlatformApp(tx, getVault(), appId, { label, secret })
+        : ("forbidden" as const),
+    );
+    if (outcome === "forbidden") return { error: "Only owners and admins can change apps." };
+    if (!outcome) notFound();
+    revalidatePath(`/w/${slug}/settings/apps`);
+    return { saved: label };
+  },
+);
 
 /** Removes an app. Owners and admins only, checked here on every call. */
-export async function removeApp(form: FormData): Promise<void> {
-  const parsed = RemoveAppForm.safeParse(Object.fromEntries(form));
-  if (!parsed.success) notFound();
-  const { slug, appId } = parsed.data;
-  const ctx = await requireWorkspace(slug);
-  const outcome = await inWorkspace(ctx, async (tx, role) =>
-    canManageApps(role) ? removePlatformApp(tx, appId) : ("forbidden" as const),
-  );
-  if (outcome === "forbidden") throw new Error("Only owners and admins can remove apps");
-  revalidatePath(`/w/${slug}/settings/apps`);
-}
+export const removeApp = workspaceAction(
+  nothing,
+  async function removeApp(form: FormData): Promise<void> {
+    const parsed = RemoveAppForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) notFound();
+    const { slug, appId } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const outcome = await inWorkspace(ctx, async (tx, role) =>
+      canManageApps(role) ? removePlatformApp(tx, appId) : ("forbidden" as const),
+    );
+    if (outcome === "forbidden") throw new Error("Only owners and admins can remove apps");
+    revalidatePath(`/w/${slug}/settings/apps`);
+  },
+);

@@ -1,5 +1,6 @@
 "use server";
 
+import { asError, workspaceAction } from "../../../../../../../../lib/workspace-action.ts";
 import { parseSpreadsheetId } from "@backcast/connector-sheets";
 import { getBrand } from "@backcast/db";
 import { refresh } from "next/cache";
@@ -61,40 +62,43 @@ async function managing(slug: string, brandId: string): Promise<WorkspaceContext
  * a login, sealed; then the person picks an account. On a failure the form comes back with a
  * message and only its non-secret fields filled in.
  */
-export async function addLoginAction(
-  _prev: ConnectFormState,
-  form: FormData,
-): Promise<ConnectFormState> {
-  const parsed = target.safeParse(Object.fromEntries(form));
-  const setup = parsed.success ? providerSetup(parsed.data.provider) : undefined;
-  if (!parsed.success || !setup) return { error: "That platform can't be connected." };
-  const { slug, brandId } = parsed.data;
-  const values = Object.fromEntries(
-    setup.fields
-      .filter((f) => !f.secret)
-      .map((f) => [f.name, String(form.get(f.name) ?? "").trim()]),
-  );
-  const ctx = await managing(slug, brandId);
-  if (!ctx) return { error: FORBIDDEN };
-  let loginId: string;
-  try {
-    loginId = await addLogin(
-      connectDeps(ctx),
-      setup,
-      readCredentials(setup, Object.fromEntries(form)),
-      // A pasted Shopify token is the store's own custom app's, not the sign-in app's: marked so
-      // the sign-in app's shop/redact leaves it alone (lib/shopify-webhooks.ts).
-      setup.id === "shopify" ? { grantedTo: PASTED_SHOPIFY_APP } : {},
+export const addLoginAction = workspaceAction(
+  asError,
+  async function addLoginAction(
+    _prev: ConnectFormState,
+    form: FormData,
+  ): Promise<ConnectFormState> {
+    const parsed = target.safeParse(Object.fromEntries(form));
+    const setup = parsed.success ? providerSetup(parsed.data.provider) : undefined;
+    if (!parsed.success || !setup) return { error: "That platform can't be connected." };
+    const { slug, brandId } = parsed.data;
+    const values = Object.fromEntries(
+      setup.fields
+        .filter((f) => !f.secret)
+        .map((f) => [f.name, String(form.get(f.name) ?? "").trim()]),
     );
-  } catch (error) {
-    // A 404 or redirect from the role check is Next's to handle, not a platform failure.
-    unstable_rethrow(error);
-    if (error instanceof ForbiddenError) return { error: FORBIDDEN };
-    logFailure("add login", setup.id, error);
-    return { error: failureMessage(error, setup.name), values };
-  }
-  redirect(workspacePath(slug, `/b/${brandId}/connections/new/${loginId}`));
-}
+    const ctx = await managing(slug, brandId);
+    if (!ctx) return { error: FORBIDDEN };
+    let loginId: string;
+    try {
+      loginId = await addLogin(
+        connectDeps(ctx),
+        setup,
+        readCredentials(setup, Object.fromEntries(form)),
+        // A pasted Shopify token is the store's own custom app's, not the sign-in app's: marked so
+        // the sign-in app's shop/redact leaves it alone (lib/shopify-webhooks.ts).
+        setup.id === "shopify" ? { grantedTo: PASTED_SHOPIFY_APP } : {},
+      );
+    } catch (error) {
+      // A 404 or redirect from the role check is Next's to handle, not a platform failure.
+      unstable_rethrow(error);
+      if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+      logFailure("add login", setup.id, error);
+      return { error: failureMessage(error, setup.name), values };
+    }
+    redirect(workspacePath(slug, `/b/${brandId}/connections/new/${loginId}`));
+  },
+);
 
 export interface SheetFormState {
   error?: string;
@@ -133,61 +137,61 @@ async function readSource(
  * The wizard's first step: read the linked tab's (or file's) header and top rows with the saved
  * login, for the person to say what each column holds. Saves nothing.
  */
-export async function readSheetAction(
-  _prev: SheetFormState,
-  form: FormData,
-): Promise<SheetFormState> {
-  const raw = Object.fromEntries(form);
-  const link = typeof raw.link === "string" ? raw.link : "";
-  const parsed = sheetTarget.safeParse(raw);
-  if (!parsed.success) return { error: "Paste the link.", link };
-  const { slug, brandId, provider, loginId, tab, readId } = parsed.data;
-  const setup = providerSetup(provider);
-  if (setup?.source !== "table") return { error: "That platform can't be connected." };
-  const ctx = await managing(slug, brandId);
-  if (!ctx) return { error: FORBIDDEN };
-  // A new link starts on its own first tab, not the tab picked from the last one.
-  const sameSheet = readId !== undefined && readId === parseSpreadsheetId(link);
-  try {
-    return {
-      link,
-      read: await readSource(ctx, setup, loginId, link, sameSheet && tab ? tab : undefined),
-    };
-  } catch (error) {
-    unstable_rethrow(error);
-    if (error instanceof ForbiddenError) return { error: FORBIDDEN };
-    logFailure("read table", setup.id, error);
-    return { error: failureMessage(error, setup.name), link };
-  }
-}
+export const readSheetAction = workspaceAction(
+  asError,
+  async function readSheetAction(_prev: SheetFormState, form: FormData): Promise<SheetFormState> {
+    const raw = Object.fromEntries(form);
+    const link = typeof raw.link === "string" ? raw.link : "";
+    const parsed = sheetTarget.safeParse(raw);
+    if (!parsed.success) return { error: "Paste the link.", link };
+    const { slug, brandId, provider, loginId, tab, readId } = parsed.data;
+    const setup = providerSetup(provider);
+    if (setup?.source !== "table") return { error: "That platform can't be connected." };
+    const ctx = await managing(slug, brandId);
+    if (!ctx) return { error: FORBIDDEN };
+    // A new link starts on its own first tab, not the tab picked from the last one.
+    const sameSheet = readId !== undefined && readId === parseSpreadsheetId(link);
+    try {
+      return {
+        link,
+        read: await readSource(ctx, setup, loginId, link, sameSheet && tab ? tab : undefined),
+      };
+    } catch (error) {
+      unstable_rethrow(error);
+      if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+      logFailure("read table", setup.id, error);
+      return { error: failureMessage(error, setup.name), link };
+    }
+  },
+);
 
 /** The wizard's last step: checks the mapping against the source as it is now, then connects. */
-export async function connectSheetAction(
-  prev: SheetFormState,
-  form: FormData,
-): Promise<SheetFormState> {
-  const parsed = sheetTarget.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { ...prev, error: "Read the columns first." };
-  const { slug, brandId, provider, loginId, link, tab } = parsed.data;
-  const setup = providerSetup(provider);
-  if (setup?.source !== "table") return { error: "That platform can't be connected." };
-  // A spreadsheet's mapping is for one of its tabs.
-  if (setup.id !== "csv" && !tab) return { ...prev, error: "Read the sheet's columns first." };
-  const ctx = await managing(slug, brandId);
-  if (!ctx) return { error: FORBIDDEN };
-  try {
-    const deps = connectDeps(ctx);
-    const posted = postedMapping(form);
-    if (setup.id === "csv") await connectCsv(deps, setup, brandId, loginId, { link, ...posted });
-    else await connectSheet(deps, setup, brandId, loginId, { link, tab: tab ?? "", ...posted });
-  } catch (error) {
-    unstable_rethrow(error);
-    if (error instanceof ForbiddenError) return { ...prev, error: FORBIDDEN };
-    logFailure("connect table", setup.id, error);
-    return { ...prev, error: failureMessage(error, setup.name) };
-  }
-  redirect(workspacePath(slug, `/b/${brandId}/connections`));
-}
+export const connectSheetAction = workspaceAction(
+  asError,
+  async function connectSheetAction(prev: SheetFormState, form: FormData): Promise<SheetFormState> {
+    const parsed = sheetTarget.safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { ...prev, error: "Read the columns first." };
+    const { slug, brandId, provider, loginId, link, tab } = parsed.data;
+    const setup = providerSetup(provider);
+    if (setup?.source !== "table") return { error: "That platform can't be connected." };
+    // A spreadsheet's mapping is for one of its tabs.
+    if (setup.id !== "csv" && !tab) return { ...prev, error: "Read the sheet's columns first." };
+    const ctx = await managing(slug, brandId);
+    if (!ctx) return { error: FORBIDDEN };
+    try {
+      const deps = connectDeps(ctx);
+      const posted = postedMapping(form);
+      if (setup.id === "csv") await connectCsv(deps, setup, brandId, loginId, { link, ...posted });
+      else await connectSheet(deps, setup, brandId, loginId, { link, tab: tab ?? "", ...posted });
+    } catch (error) {
+      unstable_rethrow(error);
+      if (error instanceof ForbiddenError) return { ...prev, error: FORBIDDEN };
+      logFailure("connect table", setup.id, error);
+      return { ...prev, error: failureMessage(error, setup.name) };
+    }
+    redirect(workspacePath(slug, `/b/${brandId}/connections`));
+  },
+);
 
 export interface PickFormState {
   error?: string;
@@ -208,56 +212,62 @@ const picked = target.extend({ loginId: z.uuid() });
  * platform and connected as its own connection. When every one connects, back to the brand's
  * connections; otherwise the page says which did and which didn't, and why.
  */
-export async function connectAccountsAction(
-  _prev: PickFormState,
-  form: FormData,
-): Promise<PickFormState> {
-  const parsed = picked.safeParse(Object.fromEntries(form));
-  const setup = parsed.success ? providerSetup(parsed.data.provider) : undefined;
-  if (!parsed.success || !setup) return { error: "That platform can't be connected." };
-  const { slug, brandId, loginId } = parsed.data;
-  const typedField = form.get("typedId");
-  const typed = typeof typedField === "string" ? typedField : undefined;
-  const keep = typed === undefined ? {} : { typed };
-  const ticked = form.getAll("accountId").filter((v): v is string => typeof v === "string" && !!v);
-  let ids: string[];
-  try {
-    ids = typed === undefined ? ticked : [typedAccountId(setup, typed)];
-  } catch (error) {
-    return { error: failureMessage(error, setup.name), ...keep };
-  }
-  if (ids.length === 0) return { error: "Tick at least one account to connect." };
-  const ctx = await managing(slug, brandId);
-  if (!ctx) return { error: FORBIDDEN };
-  let outcomes: ConnectOutcome[];
-  try {
-    outcomes = await connectAccounts(connectDeps(ctx), setup, brandId, loginId, ids, {
-      typed: typed !== undefined,
-    });
-  } catch (error) {
-    unstable_rethrow(error);
-    if (error instanceof ForbiddenError) return { error: FORBIDDEN };
-    logFailure("connect accounts", setup.id, error);
-    return { error: failureMessage(error, setup.name), accountIds: ids, ...keep };
-  }
-  const failed = outcomes.filter((o): o is Failed => "error" in o);
-  if (failed.length === 0) redirect(workspacePath(slug, `/b/${brandId}/connections`));
-  if (failed.some((o) => o.error instanceof ForbiddenError)) return { error: FORBIDDEN };
-  for (const o of failed) logFailure("connect account", setup.id, o.error);
-  // Some connected: the page lists them as connected now.
-  if (failed.length < outcomes.length) refresh();
-  if (typed !== undefined) return { error: failureMessage(failed[0]?.error, setup.name), ...keep };
-  return {
-    results: outcomes.map((o) =>
-      "error" in o
-        ? {
-            accountId: o.accountId,
-            name: o.name,
-            ok: false,
-            message: failureMessage(o.error, setup.name),
-          }
-        : { accountId: o.accountId, name: o.name, ok: true },
-    ),
-    accountIds: failed.map((o) => o.accountId),
-  };
-}
+export const connectAccountsAction = workspaceAction(
+  asError,
+  async function connectAccountsAction(
+    _prev: PickFormState,
+    form: FormData,
+  ): Promise<PickFormState> {
+    const parsed = picked.safeParse(Object.fromEntries(form));
+    const setup = parsed.success ? providerSetup(parsed.data.provider) : undefined;
+    if (!parsed.success || !setup) return { error: "That platform can't be connected." };
+    const { slug, brandId, loginId } = parsed.data;
+    const typedField = form.get("typedId");
+    const typed = typeof typedField === "string" ? typedField : undefined;
+    const keep = typed === undefined ? {} : { typed };
+    const ticked = form
+      .getAll("accountId")
+      .filter((v): v is string => typeof v === "string" && !!v);
+    let ids: string[];
+    try {
+      ids = typed === undefined ? ticked : [typedAccountId(setup, typed)];
+    } catch (error) {
+      return { error: failureMessage(error, setup.name), ...keep };
+    }
+    if (ids.length === 0) return { error: "Tick at least one account to connect." };
+    const ctx = await managing(slug, brandId);
+    if (!ctx) return { error: FORBIDDEN };
+    let outcomes: ConnectOutcome[];
+    try {
+      outcomes = await connectAccounts(connectDeps(ctx), setup, brandId, loginId, ids, {
+        typed: typed !== undefined,
+      });
+    } catch (error) {
+      unstable_rethrow(error);
+      if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+      logFailure("connect accounts", setup.id, error);
+      return { error: failureMessage(error, setup.name), accountIds: ids, ...keep };
+    }
+    const failed = outcomes.filter((o): o is Failed => "error" in o);
+    if (failed.length === 0) redirect(workspacePath(slug, `/b/${brandId}/connections`));
+    if (failed.some((o) => o.error instanceof ForbiddenError)) return { error: FORBIDDEN };
+    for (const o of failed) logFailure("connect account", setup.id, o.error);
+    // Some connected: the page lists them as connected now.
+    if (failed.length < outcomes.length) refresh();
+    if (typed !== undefined)
+      return { error: failureMessage(failed[0]?.error, setup.name), ...keep };
+    return {
+      results: outcomes.map((o) =>
+        "error" in o
+          ? {
+              accountId: o.accountId,
+              name: o.name,
+              ok: false,
+              message: failureMessage(o.error, setup.name),
+            }
+          : { accountId: o.accountId, name: o.name, ok: true },
+      ),
+      accountIds: failed.map((o) => o.accountId),
+    };
+  },
+);

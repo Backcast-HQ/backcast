@@ -15,7 +15,7 @@ import {
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
 import { canSendEmail, sendEmail } from "@backcast/core/email";
-import { resolveHostServices, startHostKeyring } from "@backcast/plugin-api";
+import { resolveHostServices, startHostKeyring, type HostServices } from "@backcast/plugin-api";
 import { plugins } from "@backcast/plugins";
 import { connectors } from "./connectors.ts";
 import { startConnectionPurges } from "./connection-purge.ts";
@@ -47,9 +47,11 @@ const systemUrl = process.env.DATABASE_SYSTEM_URL;
 let demo = false;
 let fx = false;
 let vault: Vault;
+let workspaceAccess: HostServices["workspaceAccess"];
 try {
   // Two plugins setting the same host service stops the worker here, as it stops the web app.
   const services = resolveHostServices(plugins);
+  workspaceAccess = services.workspaceAccess;
   // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
   // supply the keyring instead (the masterKeyring host service).
   vault = new Vault(
@@ -170,6 +172,10 @@ if (connectors.size === 0) {
     system,
     providers: [...connectors.keys()],
     log,
+    // A host's read-only workspaces get no scheduled syncs (plugin-api: workspaceAccess).
+    readOnly: workspaceAccess
+      ? async (workspace) => (await workspaceAccess(workspace)).mode === "read_only"
+      : undefined,
     sync: async ({ signal: jobSignal, from, to, ...req }) => {
       const deps = { db, vault, connectors, log };
       // One deadline for the whole job, inside its pg-boss expiry; pg-boss aborts the job's

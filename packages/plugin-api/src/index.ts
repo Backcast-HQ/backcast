@@ -26,6 +26,13 @@ export interface HostLink {
 export type BrandAllowance = { ok: true } | { ok: false; reason: string; action?: HostLink };
 
 /**
+ * What a host lets members do in a workspace: everything, or read only, with a message saying why
+ * and, if any, a way on.
+ */
+export type WorkspaceAccess =
+  { mode: "full" } | { mode: "read_only"; message: string; action?: HostLink };
+
+/**
  * Services a host supplies in place of the core's defaults. Every one is optional: with none set,
  * the core behaves as a self-hosted install. Each may be set by one plugin only.
  */
@@ -75,6 +82,14 @@ export interface HostServices {
     workspace: HostWorkspace,
     role: MembershipRole,
   ) => readonly HostLink[] | Promise<readonly HostLink[]>;
+  /**
+   * Whether members may change anything in the workspace. Read only: pages and the read API work,
+   * every change (server actions, API writes, a sync someone starts) is refused with the message,
+   * the workspace's pages show it as a banner, and the worker queues no scheduled syncs for it.
+   * Members can still leave. The web app asks once per request; the worker on each dispatch.
+   * A thrown error is logged and counts as full access, so an outage never locks anyone out.
+   */
+  workspaceAccess?: (workspace: HostWorkspace) => WorkspaceAccess | Promise<WorkspaceAccess>;
 }
 
 export type HostServiceName = keyof HostServices;

@@ -1,5 +1,6 @@
 "use server";
 
+import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import {
   copyBrandFields,
   createField,
@@ -78,102 +79,117 @@ function parseDraft(draft: unknown): { key: string; definition: FieldDefinition 
  * Saves a field from the editor. A new key adds one; the brand's own field is updated; an
  * inherited workspace field becomes the brand's own, overriding the workspace's.
  */
-export async function saveField(
-  slug: string,
-  brandId: string,
-  draft: FieldDraft,
-): Promise<FieldActionResult> {
-  const parsed = parseDraft(draft);
-  if (!parsed) return { error: BAD_DRAFT };
-  const { key, definition } = parsed;
-  return changeFields(slug, brandId, async (tx, workspaceId) => {
-    const existing = (await listBrandFields(tx, brandId)).find((f) => f.key === key);
-    if (existing?.source === "brand") {
-      return (await updateField(tx, existing.id, definition))
-        ? null
-        : "That field is gone. Reload the page.";
-    }
-    await createField(tx, workspaceId, brandId, {
-      key,
-      ...definition,
-      ...(existing ? { enabled: existing.enabled } : {}),
+export const saveField = workspaceAction(
+  asError,
+  async function saveField(
+    slug: string,
+    brandId: string,
+    draft: FieldDraft,
+  ): Promise<FieldActionResult> {
+    const parsed = parseDraft(draft);
+    if (!parsed) return { error: BAD_DRAFT };
+    const { key, definition } = parsed;
+    return changeFields(slug, brandId, async (tx, workspaceId) => {
+      const existing = (await listBrandFields(tx, brandId)).find((f) => f.key === key);
+      if (existing?.source === "brand") {
+        return (await updateField(tx, existing.id, definition))
+          ? null
+          : "That field is gone. Reload the page.";
+      }
+      await createField(tx, workspaceId, brandId, {
+        key,
+        ...definition,
+        ...(existing ? { enabled: existing.enabled } : {}),
+      });
+      return null;
     });
-    return null;
-  });
-}
+  },
+);
 
 /** Adds a field; refused when the brand already has one with that key. */
-export async function addField(
-  slug: string,
-  brandId: string,
-  draft: FieldDraft,
-): Promise<FieldActionResult> {
-  const parsed = parseDraft(draft);
-  if (!parsed) return { error: BAD_DRAFT };
-  const { key, definition } = parsed;
-  return changeFields(slug, brandId, async (tx, workspaceId) => {
-    if ((await listBrandFields(tx, brandId)).some((f) => f.key === key)) {
-      return `There's already a field with the key ${key}. Pick another.`;
-    }
-    await createField(tx, workspaceId, brandId, { key, ...definition });
-    return null;
-  });
-}
+export const addField = workspaceAction(
+  asError,
+  async function addField(
+    slug: string,
+    brandId: string,
+    draft: FieldDraft,
+  ): Promise<FieldActionResult> {
+    const parsed = parseDraft(draft);
+    if (!parsed) return { error: BAD_DRAFT };
+    const { key, definition } = parsed;
+    return changeFields(slug, brandId, async (tx, workspaceId) => {
+      if ((await listBrandFields(tx, brandId)).some((f) => f.key === key)) {
+        return `There's already a field with the key ${key}. Pick another.`;
+      }
+      await createField(tx, workspaceId, brandId, { key, ...definition });
+      return null;
+    });
+  },
+);
 
 /** Turns a field on or off for the brand. */
-export async function setFieldEnabled(
-  slug: string,
-  brandId: string,
-  key: string,
-  enabled: boolean,
-): Promise<FieldActionResult> {
-  if (typeof enabled !== "boolean" || typeof key !== "string") return { error: BAD_DRAFT };
-  return changeFields(slug, brandId, async (tx, workspaceId) =>
-    (await setBrandFieldEnabled(tx, workspaceId, brandId, key, enabled))
-      ? null
-      : "That field is gone. Reload the page.",
-  );
-}
+export const setFieldEnabled = workspaceAction(
+  asError,
+  async function setFieldEnabled(
+    slug: string,
+    brandId: string,
+    key: string,
+    enabled: boolean,
+  ): Promise<FieldActionResult> {
+    if (typeof enabled !== "boolean" || typeof key !== "string") return { error: BAD_DRAFT };
+    return changeFields(slug, brandId, async (tx, workspaceId) =>
+      (await setBrandFieldEnabled(tx, workspaceId, brandId, key, enabled))
+        ? null
+        : "That field is gone. Reload the page.",
+    );
+  },
+);
 
 /**
  * Removes the brand's own field. For one that overrides a workspace field, this is the reset: the
  * workspace's applies again.
  */
-export async function removeField(
-  slug: string,
-  brandId: string,
-  key: string,
-): Promise<FieldActionResult> {
-  if (typeof key !== "string") return { error: BAD_DRAFT };
-  return changeFields(slug, brandId, async (tx) => {
-    const own = (await listBrandFields(tx, brandId)).find(
-      (f) => f.key === key && f.source === "brand",
-    );
-    if (!own) return "That field is gone. Reload the page.";
-    await deleteField(tx, own.id);
-    return null;
-  });
-}
+export const removeField = workspaceAction(
+  asError,
+  async function removeField(
+    slug: string,
+    brandId: string,
+    key: string,
+  ): Promise<FieldActionResult> {
+    if (typeof key !== "string") return { error: BAD_DRAFT };
+    return changeFields(slug, brandId, async (tx) => {
+      const own = (await listBrandFields(tx, brandId)).find(
+        (f) => f.key === key && f.source === "brand",
+      );
+      if (!own) return "That field is gone. Reload the page.";
+      await deleteField(tx, own.id);
+      return null;
+    });
+  },
+);
 
 /**
  * Makes the brand's own field the workspace's: every brand without its own gets these rules, and
  * this brand inherits them like the rest.
  */
-export async function shareField(
-  slug: string,
-  brandId: string,
-  key: string,
-): Promise<FieldActionResult> {
-  if (typeof key !== "string") return { error: BAD_DRAFT };
-  return changeFields(slug, brandId, async (tx, workspaceId) => {
-    const own = (await listBrandFields(tx, brandId)).find(
-      (f) => f.key === key && f.source === "brand",
-    );
-    if (!own) return "That field is gone. Reload the page.";
-    await makeFieldTemplate(tx, workspaceId, own.id);
-    return null;
-  });
-}
+export const shareField = workspaceAction(
+  asError,
+  async function shareField(
+    slug: string,
+    brandId: string,
+    key: string,
+  ): Promise<FieldActionResult> {
+    if (typeof key !== "string") return { error: BAD_DRAFT };
+    return changeFields(slug, brandId, async (tx, workspaceId) => {
+      const own = (await listBrandFields(tx, brandId)).find(
+        (f) => f.key === key && f.source === "brand",
+      );
+      if (!own) return "That field is gone. Reload the page.";
+      await makeFieldTemplate(tx, workspaceId, own.id);
+      return null;
+    });
+  },
+);
 
 export interface CopyFieldsResult extends FieldActionResult {
   copied?: number;
@@ -185,50 +201,60 @@ export interface CopyFieldsResult extends FieldActionResult {
  * `replace` is set. The source brand is read through the same workspace scope, so it can only be
  * one of this workspace's.
  */
-export async function copyFields(
-  slug: string,
-  brandId: string,
-  fromBrandId: string,
-  replace: boolean,
-): Promise<CopyFieldsResult> {
-  if (typeof fromBrandId !== "string" || !UUID.test(fromBrandId) || typeof replace !== "boolean") {
-    return { error: "Pick a brand to copy from." };
-  }
-  let counts = { copied: 0, skipped: 0 };
-  const result = await changeFields(slug, brandId, async (tx, workspaceId) => {
-    if (!(await getBrand(tx, fromBrandId))) return "That brand is gone or archived.";
-    const done = await copyBrandFields(tx, workspaceId, fromBrandId, brandId, { replace });
-    counts = { copied: done.copied.length, skipped: done.skipped.length };
-    return null;
-  });
-  return result.error ? result : counts;
-}
+export const copyFields = workspaceAction(
+  asError,
+  async function copyFields(
+    slug: string,
+    brandId: string,
+    fromBrandId: string,
+    replace: boolean,
+  ): Promise<CopyFieldsResult> {
+    if (
+      typeof fromBrandId !== "string" ||
+      !UUID.test(fromBrandId) ||
+      typeof replace !== "boolean"
+    ) {
+      return { error: "Pick a brand to copy from." };
+    }
+    let counts = { copied: 0, skipped: 0 };
+    const result = await changeFields(slug, brandId, async (tx, workspaceId) => {
+      if (!(await getBrand(tx, fromBrandId))) return "That brand is gone or archived.";
+      const done = await copyBrandFields(tx, workspaceId, fromBrandId, brandId, { replace });
+      counts = { copied: done.copied.length, skipped: done.skipped.length };
+      return null;
+    });
+    return result.error ? result : counts;
+  },
+);
 
 /**
  * Saves which GA4 key events count as the brand's leads. Owners and admins only, checked in the
  * same transaction as the update. An empty choice is allowed: leads then has no source.
  */
-export async function saveLeadEvents(
-  slug: string,
-  brandId: string,
-  _prev: LeadEventsState,
-  form: FormData,
-): Promise<LeadEventsState> {
-  const ctx = await requireWorkspace(slug);
-  if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
-  const names = form.getAll("event").filter((v): v is string => typeof v === "string");
-  const parsed = parseLeadEvents(names, "");
-  if (!parsed.ok) return { error: parsed.error };
-  const outcome = await inWorkspace(ctx, async (tx, role) => {
-    if (!canAddBrands(role)) return "forbidden" as const;
-    return (await setLeadEvents(tx, brandId, parsed.events))
-      ? ("saved" as const)
-      : ("missing" as const);
-  });
-  if (outcome === "forbidden") {
-    return { error: "Only the workspace's owners and admins can change a brand." };
-  }
-  if (outcome === "missing") return { error: "This brand is gone or archived." };
-  revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-  return { done: "Leads saved. They now count these events." };
-}
+export const saveLeadEvents = workspaceAction(
+  asError,
+  async function saveLeadEvents(
+    slug: string,
+    brandId: string,
+    _prev: LeadEventsState,
+    form: FormData,
+  ): Promise<LeadEventsState> {
+    const ctx = await requireWorkspace(slug);
+    if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
+    const names = form.getAll("event").filter((v): v is string => typeof v === "string");
+    const parsed = parseLeadEvents(names, "");
+    if (!parsed.ok) return { error: parsed.error };
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return "forbidden" as const;
+      return (await setLeadEvents(tx, brandId, parsed.events))
+        ? ("saved" as const)
+        : ("missing" as const);
+    });
+    if (outcome === "forbidden") {
+      return { error: "Only the workspace's owners and admins can change a brand." };
+    }
+    if (outcome === "missing") return { error: "This brand is gone or archived." };
+    revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
+    return { done: "Leads saved. They now count these events." };
+  },
+);
