@@ -82,6 +82,7 @@ export function loadFloors(
   const raw = keptFrom(settings.rawMonths, now);
   const wh = keptFrom(settings.whMonths, now);
   const whFloor = later(wh, raw);
+  // raw sets the floor when its limit is shorter or the two are equal.
   const rawBinds = raw !== null && whFloor === raw;
   const whGroups =
     rawBinds && raw !== null

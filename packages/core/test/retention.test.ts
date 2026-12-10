@@ -86,4 +86,13 @@ describe("loadFloors", () => {
     });
     expect(loadFloors({ rawMonths: 13, whMonths: null }, now).wh).toBe("2025-12-01");
   });
+
+  it("keeps group loads two days clear of raw's edge when the limits are equal", () => {
+    // A line on raw's last dropped day can have its report day on wh's first kept day.
+    expect(loadFloors({ rawMonths: 25, whMonths: 25 }, now)).toEqual({
+      raw: "2024-12-01",
+      wh: "2024-12-01",
+      whGroups: "2024-12-03",
+    });
+  });
 });
