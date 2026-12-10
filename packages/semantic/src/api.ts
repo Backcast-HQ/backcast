@@ -19,9 +19,10 @@ export type Compare = NonNullable<QueryRequest["compare"]>;
  * - `previous_period`: the same number of whole months just before, so October is compared with
  *   September and the first quarter with the last quarter of the year before;
  * - `previous_year`: the same calendar months a year earlier, so February is all of February.
- * A row that is itself whole months moves to the whole months it's compared with; a shorter row (a
- * day, a week) moves by the same number of months, to the same day where the month has it and the
- * month's last day where it doesn't.
+ * Each row moves back by that many months, to the same day where the month has it and the month's
+ * last day where it doesn't. A row that ends on a month's last day ends on the compared month's
+ * last day, so the rows cover the compared months whole whatever the granularity: April by day
+ * ends with March 30 to 31, and March by day compares March 29 to 31 each with February 28.
  *
  * Otherwise:
  * - `previous_period`: every period moved back by the number of days reported, so the compared
@@ -37,11 +38,10 @@ export function comparePeriods(
   if (!first || !last) return [];
   if (wholeMonths(first.from, last.to)) {
     const months = compare === "previous_year" ? 12 : monthsCovered(first.from, last.to);
-    return reported.map((p) =>
-      wholeMonths(p.from, p.to)
-        ? { from: minusMonths(p.from, months), to: monthEnd(minusMonths(p.to, months)) }
-        : { from: minusMonths(p.from, months), to: minusMonths(p.to, months) },
-    );
+    return reported.map((p) => ({
+      from: minusMonths(p.from, months),
+      to: p.to === monthEnd(p.to) ? monthEnd(minusMonths(p.to, months)) : minusMonths(p.to, months),
+    }));
   }
   const days = daysBetween(first.from, last.to) + 1;
   const shift = (day: string) =>

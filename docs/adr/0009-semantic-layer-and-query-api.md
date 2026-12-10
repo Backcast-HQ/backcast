@@ -209,10 +209,11 @@ month, after the cut to `complete_through`):
   September, March with February, a quarter with the quarter before.
 - `previous_year` compares with the same calendar months a year earlier, so a February is
   compared with all of the other February, 28 or 29 days.
-- Rows still line up one for one. A row that is itself whole months (month rows, or the total)
-  moves to the whole months it's compared with. A shorter row (a day or a week) moves back by the
-  same number of months, to the same day of the month, or to the month's last day when that month
-  is shorter (March 29 to 31 all compare with February 28).
+- Rows still line up one for one. Each row moves back by the same number of months, to the same
+  day of the month, or to the month's last day when that month is shorter (March 29 to 31 all
+  compare with February 28). A row that ends on a month's last day ends on the compared month's
+  last day, so the compared rows cover the compared months whole at every granularity: April by
+  day ends with March 30 to 31, and `compare_range` is the same at day, week, month and total.
 
 Any other range keeps the rule above: `previous_period` moves back by the number of days reported,
 and `previous_year` takes the same dates a year earlier, February 29 as the 28th.

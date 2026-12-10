@@ -87,6 +87,36 @@ describe("comparePeriods", () => {
     expect(shifted[30]).toEqual({ from: "2026-02-28", to: "2026-02-28" });
   });
 
+  it("covers the compared months whole at every granularity", () => {
+    const days = (month: string, n: number) =>
+      Array.from({ length: n }, (_, i) => {
+        const day = `${month}-${String(i + 1).padStart(2, "0")}`;
+        return { from: day, to: day };
+      });
+    // April by day: the last row takes March 30 and 31, so March 31 isn't left out.
+    const april = comparePeriods(days("2026-04", 30), "previous_period");
+    expect(april[0]).toEqual({ from: "2026-03-01", to: "2026-03-01" });
+    expect(april.at(-1)).toEqual({ from: "2026-03-30", to: "2026-03-31" });
+    // February by day against January: the 28th takes January 28 to 31.
+    const february = comparePeriods(days("2026-02", 28), "previous_period");
+    expect(february.at(-1)).toEqual({ from: "2026-01-28", to: "2026-01-31" });
+    // A leap February a year later: the 28th takes the 28th and 29th of 2024.
+    const leap = comparePeriods(days("2025-02", 28), "previous_year");
+    expect(leap.at(-1)).toEqual({ from: "2024-02-28", to: "2024-02-29" });
+    // Weeks over April end on March 31 too, as month and total rows do.
+    const weeks = comparePeriods(
+      [
+        { from: "2026-04-01", to: "2026-04-05" },
+        { from: "2026-04-27", to: "2026-04-30" },
+      ],
+      "previous_period",
+    );
+    expect(weeks.at(-1)).toEqual({ from: "2026-03-27", to: "2026-03-31" });
+    expect(comparePeriods([{ from: "2026-04-01", to: "2026-04-30" }], "previous_period")).toEqual([
+      { from: "2026-03-01", to: "2026-03-31" },
+    ]);
+  });
+
   it("compares with the same dates a year earlier, February 29 as the 28th", () => {
     expect(comparePeriods([{ from: "2026-03-02", to: "2026-03-08" }], "previous_year")).toEqual([
       { from: "2025-03-02", to: "2025-03-08" },
