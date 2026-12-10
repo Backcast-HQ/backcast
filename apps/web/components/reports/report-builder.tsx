@@ -16,6 +16,7 @@ import {
 } from "@backcast/reporting";
 import {
   Alert,
+  Badge,
   Button,
   Card,
   CardTitle,
@@ -28,9 +29,15 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
+  discardDraftAction,
   publishReportAction,
+  reportHistoryAction,
+  restoreReportAction,
   saveReportAction,
+  type DraftReportState,
+  type HistoryEntryView,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
+import { AUTOSAVE_MS, autosaveDue, historyLabel, historyWhen } from "../../lib/report-autosave.ts";
 import {
   addFilterControl,
   addStarterTab,
@@ -63,8 +70,10 @@ const WIDTH_WORDS = { full: "Full width", half: "Half width", third: "A third" }
 
 /**
  * The report builder (ADR 0019): the report's name, its controls, its tabs and each tab's modules,
- * edited here and saved as a whole. The definition is checked here before a save and again on the
- * server. Leaving with changes unsaved asks first.
+ * edited here and saved as a whole to the report's draft, by itself a moment after each edit or at
+ * once with Save. The definition is checked here before a save and again on the server. When
+ * someone else saved the report first, saving stops and the edits stay on the page. Leaving with
+ * changes unsaved asks first.
  */
 export function ReportBuilder({
   slug,
@@ -101,6 +110,8 @@ export function ReportBuilder({
   const [loadedAt, setLoadedAt] = useState(firstLoadedAt);
   const [published, setPublished] = useState(firstPublished);
   const [dirty, setDirty] = useState(false);
+  // Set when someone else changed the report: nothing saves from this page until it's reloaded.
+  const [stopped, setStopped] = useState(false);
   const [status, setStatus] = useState<{
     tone: "saved" | "error";
     text: string;
@@ -171,6 +182,7 @@ export function ReportBuilder({
           text: `Published as version ${answer.version}. Readers see it now.`,
         });
       } else if ("error" in answer) {
+        if (answer.conflict) setStopped(true);
         setStatus({
           tone: "error",
           text: answer.error,
@@ -180,7 +192,8 @@ export function ReportBuilder({
     });
   };
 
-  const save = () => {
+  // A save by itself says "Draft saved." rather than "Saved.". It never starts with problems to list.
+  const save = (auto = false) => {
     const checked = checkDefinition(definition);
     if (!checked.ok) {
       setStatus({
@@ -214,13 +227,91 @@ export function ReportBuilder({
         // Edits made while the save was on its way aren't in it: they're still unsaved.
         if (revision.current === sent) {
           setDirty(false);
-          setStatus({ tone: "saved", text: "Saved." });
+          setStatus({ tone: "saved", text: auto ? "Draft saved." : "Saved." });
         }
       } else if ("error" in answer) {
+        if (answer.conflict) setStopped(true);
         setStatus({
           tone: "error",
           text: answer.error,
           ...(answer.problems ? { problems: answer.problems } : {}),
+        });
+      }
+    });
+  };
+
+  // Saves the draft a moment after the last edit, each edit restarting the wait, and at once when
+  // the page is hidden: another tab, another app, or leaving.
+  useEffect(() => {
+    const due = autosaveDue({
+      dirty,
+      saving,
+      stopped,
+      name,
+      valid: checkDefinition(definition).ok,
+    });
+    if (!due) return;
+    const timer = window.setTimeout(() => save(true), AUTOSAVE_MS);
+    const hidden = () => {
+      if (document.visibilityState !== "hidden") return;
+      window.clearTimeout(timer);
+      save(true);
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+    // `save` reads the same state these name; it's a new function each render.
+  }, [definition, name, dirty, saving, stopped]);
+
+  // Shows the draft a discard or a restore left, in place of what's on the page.
+  const showDraft = (answer: DraftReportState, done: string) => {
+    if (!("done" in answer && answer.done)) {
+      if ("error" in answer) {
+        if (answer.conflict) setStopped(true);
+        setStatus({
+          tone: "error",
+          text: answer.error,
+          ...(answer.problems ? { problems: answer.problems } : {}),
+        });
+      }
+      return;
+    }
+    const checked = checkDefinition(answer.definition);
+    if (!checked.ok) {
+      setStatus({ tone: "error", text: "That draft couldn't be shown. Reload the page." });
+      return;
+    }
+    revision.current += 1;
+    setName(answer.name);
+    setDefinition(checked.definition);
+    if (!checked.definition.tabs.some((t) => t.id === tabId)) {
+      setTabId(checked.definition.tabs[0]?.id ?? "");
+    }
+    setLoadedAt(answer.updatedAt);
+    setDirty(false);
+    setStatus({ tone: "saved", text: done });
+  };
+
+  const change = (
+    run: (form: FormData) => Promise<DraftReportState>,
+    done: string,
+    extra: Record<string, string> = {},
+  ) => {
+    const form = new FormData();
+    form.set("slug", slug);
+    form.set("brandId", brandId);
+    form.set("reportId", reportId);
+    form.set("loadedAt", loadedAt);
+    for (const [k, v] of Object.entries(extra)) form.set(k, v);
+    startSaving(async () => {
+      try {
+        showDraft(await run(form), done);
+      } catch {
+        setStatus({
+          tone: "error",
+          text: "That didn't work. Your changes are still here: try again.",
         });
       }
     });
@@ -243,18 +334,55 @@ export function ReportBuilder({
             />
           </Field>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={save} disabled={saving}>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => save()} disabled={saving || stopped}>
             {saving ? "Saving…" : "Save"}
           </Button>
           <Button
             variant="secondary"
             onClick={publish}
-            disabled={saving || dirty}
+            disabled={saving || dirty || stopped}
             aria-describedby="report-published"
           >
             Publish
           </Button>
+          <HistoryDialog
+            slug={slug}
+            brandId={brandId}
+            reportId={reportId}
+            dirty={dirty}
+            disabled={saving || stopped}
+            onRestore={(entryId) =>
+              change(restoreReportAction, "Restored to the draft. Publish to show readers.", {
+                entryId,
+              })
+            }
+          />
+          {published !== null ? (
+            <Modal
+              title="Discard the draft?"
+              description={`The draft goes back to version ${published}, as readers see it. The draft you discard stays in History, so you can restore it.`}
+              trigger={(open) => (
+                <Button variant="secondary" onClick={open} disabled={saving || stopped}>
+                  Discard draft
+                </Button>
+              )}
+            >
+              {(close) => (
+                <ModalButtons onCancel={close}>
+                  <Button
+                    variant="danger"
+                    onClick={() => {
+                      change(discardDraftAction, `Draft discarded: back to version ${published}.`);
+                      close();
+                    }}
+                  >
+                    Discard draft
+                  </Button>
+                </ModalButtons>
+              )}
+            </Modal>
+          ) : null}
           <Button variant="secondary" asChild>
             <Link href={viewHref}>View report</Link>
           </Button>
@@ -262,8 +390,8 @@ export function ReportBuilder({
       </div>
       <p id="report-published" className="text-sm text-text-2">
         {published === null
-          ? "Not published yet: only your team can see this report. Save, then Publish to share it."
-          : `Readers see version ${published}. Saves change the draft; Publish to show them.`}
+          ? "Not published yet: only your team can see this report. Changes save to the draft as you go; Publish to share it."
+          : `Readers see version ${published}. Changes save to the draft as you go; Publish to show them.`}
       </p>
       <div aria-live="polite" className="text-sm">
         {status?.tone === "saved" ? <p className="text-text-2">{status.text}</p> : null}
@@ -278,6 +406,11 @@ export function ReportBuilder({
               </ul>
             ) : null}
           </Alert>
+        ) : null}
+        {stopped ? (
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => location.reload()}>
+            Reload the report
+          </Button>
         ) : null}
         {dirty && !status ? <p className="text-muted">Unsaved changes.</p> : null}
       </div>
@@ -778,6 +911,138 @@ function ConfirmDialog({
         </ModalButtons>
       )}
     </Modal>
+  );
+}
+
+/**
+ * History: every kept save and publish of the report, newest first, each with Restore. Restoring
+ * copies that entry into the draft; readers keep the published version until the next publish.
+ */
+function HistoryDialog({
+  slug,
+  brandId,
+  reportId,
+  dirty,
+  disabled,
+  onRestore,
+}: {
+  slug: string;
+  brandId: string;
+  reportId: string;
+  dirty: boolean;
+  disabled: boolean;
+  onRestore: (entryId: string) => void;
+}) {
+  return (
+    <Modal
+      title="History"
+      description="Every save and publish of this report, newest first. Restoring copies one into the draft; readers see it only after you publish."
+      trigger={(open) => (
+        <Button variant="secondary" onClick={open} disabled={disabled}>
+          History
+        </Button>
+      )}
+    >
+      {(close) => (
+        <HistoryList
+          slug={slug}
+          brandId={brandId}
+          reportId={reportId}
+          dirty={dirty}
+          onRestore={(id) => {
+            onRestore(id);
+            close();
+          }}
+          close={close}
+        />
+      )}
+    </Modal>
+  );
+}
+
+function HistoryList({
+  slug,
+  brandId,
+  reportId,
+  dirty,
+  onRestore,
+  close,
+}: {
+  slug: string;
+  brandId: string;
+  reportId: string;
+  dirty: boolean;
+  onRestore: (entryId: string) => void;
+  close: () => void;
+}) {
+  const [entries, setEntries] = useState<HistoryEntryView[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const form = new FormData();
+    form.set("slug", slug);
+    form.set("brandId", brandId);
+    form.set("reportId", reportId);
+    let live = true;
+    reportHistoryAction(form).then(
+      (answer) => {
+        if (!live) return;
+        if ("entries" in answer) setEntries(answer.entries);
+        else setError(answer.error);
+      },
+      () => {
+        if (live) setError("The history couldn't be loaded. Try again.");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [slug, brandId, reportId]);
+  return (
+    <div className="flex flex-col gap-3">
+      {dirty ? (
+        <Alert tone="warning">
+          Restoring replaces the changes on this page that aren't saved yet.
+        </Alert>
+      ) : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {entries === null && !error ? (
+        <p className="text-sm text-text-2" role="status">
+          Loading…
+        </p>
+      ) : null}
+      {entries ? (
+        <ol
+          aria-label="Saves and publishes"
+          className="flex max-h-96 flex-col divide-y divide-border overflow-y-auto"
+        >
+          {entries.map((e, i) => (
+            <li key={e.id} className="flex items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-text">
+                  {historyLabel(e)}
+                  {i === 0 ? <Badge tone="neutral">Current draft</Badge> : null}
+                </p>
+                <p className="truncate text-sm text-text-2">{e.name}</p>
+                <p className="text-xs text-muted">{historyWhen(e)}</p>
+              </div>
+              {i === 0 && !dirty ? null : (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => onRestore(e.id)}
+                  aria-label={`Restore: ${historyLabel(e)}, ${historyWhen(e)}`}
+                >
+                  Restore
+                </Button>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <ModalButtons onCancel={close} cancelLabel="Close">
+        {null}
+      </ModalButtons>
+    </div>
   );
 }
 

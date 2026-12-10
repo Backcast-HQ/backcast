@@ -69,10 +69,9 @@ test("a member builds a report, saves it and sees it", async ({ page }, info) =>
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("list", { name: "Filters" })).toContainText("Filter by platform");
 
-  // Publish waits for a save, so readers get exactly what was saved.
-  await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
+  // Changes save to the draft by themselves, and Publish waits for that, so readers get exactly
+  // what was saved.
+  await expect(page.getByText("Draft saved.")).toBeVisible();
   await expect(page.getByText("Not published yet")).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("Published as version 1.")).toBeVisible();
@@ -133,6 +132,10 @@ test("a save made from a stale page is refused, and a report can be deleted", as
   await addKeyNumbers(page, ["Clicks"]);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/after you opened it/)).toBeVisible();
+  // Saving stops, and the edits stay on the page.
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Reload the report" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Modules on Overview" })).toContainText("Clicks");
 
   await page.reload();
   await page.getByRole("button", { name: "Delete…" }).click();
@@ -193,6 +196,50 @@ test("the monthly report saves as a report set to its month", async ({ page }, i
     "Against a year before",
   );
 });
+test("the draft saves itself, Discard goes back to what readers see, and History restores", async ({
+  page,
+}, info) => {
+  const name = `${PREFIX} history ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  await addKeyNumbers(page, ["Spend"], "Headline");
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Published as version 1.")).toBeVisible();
+
+  const modules = page.getByRole("list", { name: "Modules on Overview" });
+  await addKeyNumbers(page, ["Clicks"], "Second");
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await expect(modules.getByRole("listitem")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Discard draft" }).click();
+  await page
+    .getByRole("dialog", { name: "Discard the draft?" })
+    .getByRole("button", { name: "Discard draft" })
+    .click();
+  await expect(page.getByText("Draft discarded: back to version 1.")).toBeVisible();
+  await expect(modules.getByRole("listitem")).toHaveCount(1);
+
+  // The discarded draft is still in History.
+  await page.getByRole("button", { name: "History" }).click();
+  const history = page.getByRole("dialog", { name: "History" });
+  const entries = history.getByRole("list", { name: "Saves and publishes" });
+  await expect(entries).toContainText("Version 1 published");
+  await history
+    .getByRole("button", { name: /^Restore: Draft saved/ })
+    .first()
+    .click();
+  await expect(history).toBeHidden();
+  await expect(page.getByText("Restored to the draft.")).toBeVisible();
+  await expect(modules.getByRole("listitem")).toHaveCount(2);
+
+  // The restore is the draft now; readers still see version 1.
+  await page.reload();
+  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("link", { name: "View report" }).click();
+  await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Second" })).toHaveCount(0);
+});
 
 for (const theme of ["light", "dark"] as const) {
   test(`the builder is accessible in ${theme} mode`, async ({ page }, info) => {
@@ -208,6 +255,16 @@ for (const theme of ["light", "dark"] as const) {
     await expectAccessible(page);
     await screenshot(page, info, `report-builder-module-${theme}`);
     await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "History" }).click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "History" })
+        .getByRole("list", { name: "Saves and publishes" }),
+    ).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-history-${theme}`);
+    await page.getByRole("button", { name: "Close" }).click();
     await page.goto(REPORTS);
     await page.getByRole("button", { name: "New report" }).click();
     await expect(page.getByRole("dialog", { name: "New report" })).toBeVisible();
