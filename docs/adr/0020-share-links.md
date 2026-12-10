@@ -1,0 +1,140 @@
+# 0020. Share links
+
+- Status: Proposed
+- Extends: [0011](0011-engagements-and-efforts.md), [0012](0012-brand-not-client.md): a share
+  link is a reader outside the team, so it only ever gets shared targets.
+- Date: 2026-12-09
+
+## Context
+
+A team reports to people who don't sign in to Backcast: a brand's owner, a marketing lead, a
+board. Today the only way to send them a report is to print it to a PDF and attach it. The open
+source core should let a team send a read-only link instead, with no login for the reader. White
+label share pages, custom domains and reader logins are PRO (ADR 0003) and aren't decided here,
+but this design must leave room for them.
+
+The maintainer's earlier tool has share links. What it does well, and what this design keeps:
+
+- a token of 256 random bits, looked up by its SHA-256;
+- one page for every link that doesn't open (unknown, revoked, expired, report gone), so a stranger
+  can't tell which links exist;
+- `noindex` and `no-referrer`, so the token stays out of search engines and other sites' logs;
+- an optional label and an optional last day, and a count of views with the last one's time;
+- revoking takes effect on the next request.
+
+Where it falls short, and what this design does instead:
+
+- It kept a sealed copy of every token so staff could copy a link again. Anyone holding the
+  database and the app's key could then open every live link. Here only a hash is stored.
+- Its token was looked up by the hash in an index, not compared in constant time.
+- Nothing limited how fast anyone could try links or load a shared page.
+- Any staff member could revoke any link, with no workspace check.
+- A link's last day ended at midnight in one fixed time zone for every client.
+- Its PDF needed a separate headless-browser container and a signing secret.
+- Shared pages were light only, and had no print styles of their own.
+
+Two more facts shape the design. Another change (ADR 0019, proposed separately) is adding saved reports from a report
+builder, so a link must not be tied to the one monthly report that exists today. And a host can
+make a workspace read only (`workspaceAccess`, ADR 0017).
+
+## Decision
+
+**A link points at a shareable view.** A view is a reference: a `kind`, an `id` and the saved
+`controls` that kind takes. Every view belongs to exactly one brand, and the link stores that
+brand too.
+
+| Kind             | `id`         | `controls`                                             |
+| ---------------- | ------------ | ------------------------------------------------------ |
+| `brand_report`   | the brand    | `month`: `latest` (rolls forward) or one `YYYY-MM`     |
+| `brand_overview` | the brand    | `range`, `compare` and `metric`, as the Overview takes |
+| `saved_report`   | saved report | added with ADR 0019's table, by the migration after it |
+
+Each kind's controls are a Zod schema in the web app, checked when a link is made and again every
+time it opens; a link whose controls no longer parse doesn't open. No kind has an internal-targets
+control, so a link can't ask for them. A new kind is a new value in the table's check constraint
+and a resolver in the web app; the table, the token and the public page don't change.
+
+**Who reads what.** A shared view reads through the semantic layer as the reader `shared` (ADR
+0011), always. The scope comes from the link's row: its workspace, its brand and its view. Nothing
+in the URL but the token reaches the query, so a reader can't widen it with a parameter. The type
+the loader takes has no way to say `internal`, and a database test proves that an internal target
+never comes back through a link.
+
+**Tokens.** A link's token is `<link id>_<secret>`: a 16-character public id that finds the row,
+and 32 random bytes (base64url, 43 characters). Only a SHA-256 of the secret is stored, and it's
+compared with `timingSafeEqual`. This is how API keys already work (ADR 0009). The full link is
+shown once, when it's made, to copy; afterwards nobody can see it, the team included. A team that
+loses a link makes a new one and revokes the old.
+
+**The table.** `share_links` carries `workspace_id`, row level security with the usual
+`workspace_isolation` policy, and a `system_all` policy (ADR 0018). Columns: the link id, the
+brand, the view (`view_kind`, `view_id`, `controls`), an optional label, the secret's hash, who
+made it and when, an optional `expires_at`, `revoked_at`, `view_count` and `last_viewed_at`.
+Revoked links are kept, so the list shows who had access and until when. Deleting a brand deletes
+its links; archiving one stops them.
+
+**Opening a link.** The token is checked as `backcast_system`, the one named system method
+`shareLinkByToken`, because the workspace isn't known until the link is found. It answers the
+workspace, the brand and the view, or nothing: unknown, malformed, wrong secret, revoked, expired
+and archived brand all look the same. The page then reads inside that workspace with
+`withWorkspace`, as `backcast_app` under row level security, exactly as the query API does with an
+API key. Every request checks the row again, so a revoked or expired link stops at once.
+
+**Expiry.** A link may run through a chosen day. It stops at the end of that day in the brand's
+reporting time zone, the zone every number in the report is counted in.
+
+**The public page.** `/r/<token>` sits outside the signed-in app:
+
+- no session cookie needed, and none read; no workspace nav or links into the app;
+- `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, a `noindex` robots meta tag,
+  and `Cache-Control: private, no-store`;
+- every link that doesn't open gets the same 404 page, which names no workspace or brand;
+- requests are rate limited per client address, in the proxy, with the same in-process counter
+  and the same trusted-proxy rule as sign-in (60 a minute; over it, a 429 with `Retry-After`);
+- light and dark follow the reader's system setting, and the page prints in light;
+- a footer says "Powered by Backcast", linking to backcasthq.com with `rel="noreferrer"`.
+
+**Print and PDF.** The page has **Print or save as PDF**, which uses the browser's print dialog, in
+light whatever the screen shows. No renderer service or signing secret is needed, so every
+self-hosted install has it. A server-made PDF, for scheduled reports, is PRO's to add.
+
+**Subdomain mode.** With `BACKCAST_WORKSPACE_DOMAIN` on, the shared host (`BACKCAST_BASE_URL`)
+serves `/r/<token>`, as it serves sign-in; a workspace's host redirects `/r/...` there. A link then
+doesn't say which workspace it came from, and keeps working if the workspace's address changes.
+
+**Read-only workspaces.** Links keep opening in a read-only workspace, and the page never asks the
+host (`workspaceAccess` is about changing a workspace, and a shared page changes nothing but its
+view count). Making a link is a change, wrapped in `workspaceAction`, so it's refused with the
+host's message. Revoking stays open, like leaving: a read-only workspace must still be able to cut
+off access.
+
+**Roles.** Owners and admins make and revoke links, as they make and revoke API keys: both hand the
+brand's numbers to someone outside the team. Members see the list.
+
+**Edition line.** The core has links for every view, the public page, print and the footer. The
+page's frame (header, footer, not-found page) is one component that takes the brand's name and the
+view's title, so a host could later dress it with its own branding through a plugin-api service.
+No such service is added now; PRO's white label pages, custom domains and reader logins will
+propose theirs when they're built.
+
+**Behind a flag until the page ships.** The team's screens come before the public page, behind
+`BACKCAST_SHARE_LINKS=on`, off by default. The change that adds the public page removes the flag.
+
+## Consequences
+
+- A team can send any brand's report or Overview to someone without a login, and cut it off at
+  once.
+- A leaked database holds no working link. The cost is that a link can't be copied again after it's
+  made.
+- Saved reports from the builder get links by adding a kind and a resolver, not a new table.
+- Every shared page is a database read with no sign-in. The rate limit and `no-store` keep that
+  bounded; as with sign-in, several web processes each count their own requests.
+- The core makes no server-side PDF; printing depends on the reader's browser.
+
+## Open questions
+
+- Should members, not just owners and admins, make links?
+- Should a reader be able to change a link's month or range, or only see what the team saved? This
+  ADR says only what the team saved.
+- Is "a link can't be copied again" the right trade? The alternative is to keep a copy sealed with
+  the workspace's data key (ADR 0006), as the earlier tool did.
