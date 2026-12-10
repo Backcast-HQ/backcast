@@ -4,12 +4,16 @@ import {
   createReport,
   listBrandFields,
   deleteReport,
+  discardDraft,
   getBrand,
+  listReportHistory,
   MAX_REPORT_NAME,
   publishReport,
   ReportConflictError,
   ReportInvalidError,
+  restoreReportVersion,
   saveReport,
+  type StoredReport,
 } from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
@@ -30,18 +34,50 @@ export interface NewReportState {
   start?: string;
 }
 
+/**
+ * A refused change. `conflict` when someone changed the report after it was opened, `gone` when
+ * it was deleted: either way the builder stops saving.
+ */
+export interface RefusedState {
+  error: string;
+  problems?: string[];
+  conflict?: true;
+  gone?: true;
+}
+
 export type PublishReportState =
-  | { published: true; updatedAt: string; version: number }
-  | { published?: false; error: string; problems?: string[] };
+  { published: true; updatedAt: string; version: number } | ({ published?: false } & RefusedState);
 
 /** "Someone saved after you opened it" in words, for any refused change. */
 function conflictMessage(e: ReportConflictError): string {
   const who = e.updatedBy ? ` by ${e.updatedBy}` : "";
-  return `This report was saved${who} after you opened it. Reload it to see their changes; yours aren't saved.`;
+  return `This report was saved${who} after you opened it, so saving has stopped. Your changes are still on this page: copy anything you need, then reload to see theirs.`;
 }
 
+const conflicted = (e: ReportConflictError): RefusedState => ({
+  error: conflictMessage(e),
+  conflict: true,
+});
+
 export type SaveReportState =
-  { saved: true; updatedAt: string } | { saved?: false; error: string; problems?: string[] };
+  { saved: true; updatedAt: string } | ({ saved?: false } & RefusedState);
+
+/** The draft after a discard or a restore, for the builder to show. */
+export type DraftReportState =
+  | { done: true; name: string; definition: unknown; updatedAt: string }
+  | ({ done?: false } & RefusedState);
+
+/** One entry of a report's history, for the History dialog. */
+export interface HistoryEntryView {
+  id: string;
+  version: number | null;
+  name: string;
+  savedAt: string;
+  savedBy: string | null;
+  restoredFrom: string | null;
+}
+
+export type ReportHistoryState = { entries: HistoryEntryView[] } | { error: string };
 
 const ref = { slug: z.string().min(1).max(200), brandId: z.uuid() };
 const Name = z
@@ -139,7 +175,8 @@ export const saveReportAction = workspaceAction(
           userId: ctx.user.id,
         }),
       );
-      if (!saved) return { error: "This report was deleted. Its changes can't be saved." };
+      if (!saved)
+        return { error: "This report was deleted. Its changes can't be saved.", gone: true };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
       return { saved: true, updatedAt: saved.updatedAt.toISOString() };
@@ -147,7 +184,7 @@ export const saveReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The report can't be saved yet.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return { error: conflictMessage(e) };
+      if (e instanceof ReportConflictError) return conflicted(e);
       throw e;
     }
   },
@@ -178,7 +215,7 @@ export const publishReportAction = workspaceAction(
           userId: ctx.user.id,
         }),
       );
-      if (!done) return { error: "This report was deleted, so it can't be published." };
+      if (!done) return { error: "This report was deleted, so it can't be published.", gone: true };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
       return {
@@ -190,7 +227,7 @@ export const publishReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The report can't be published yet.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return { error: conflictMessage(e) };
+      if (e instanceof ReportConflictError) return conflicted(e);
       throw e;
     }
   },
@@ -262,5 +299,103 @@ export const deleteReportAction = workspaceAction(
     await inWorkspace(ctx, (tx) => deleteReport(tx, brandId, reportId));
     revalidatePath(reportsPath(slug, brandId));
     redirect(reportsPath(slug, brandId));
+  },
+);
+
+const ChangeForm = z.object({ ...ref, reportId: z.uuid(), loadedAt: z.iso.datetime() });
+
+const draftOf = (report: StoredReport): DraftReportState => ({
+  done: true,
+  name: report.name,
+  definition: report.definition,
+  updatedAt: report.updatedAt.toISOString(),
+});
+
+/**
+ * Puts the draft back to the published version, unless someone changed the report since it was
+ * opened. The draft it replaces stays in history (ADR 0019, draft and publish).
+ */
+export const discardDraftAction = workspaceAction(
+  asError,
+  async function discardDraftAction(form: FormData): Promise<DraftReportState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = ChangeForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      return { error: "That discard wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, reportId, loadedAt } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    try {
+      const done = await inWorkspace(ctx, (tx) =>
+        discardDraft(tx, {
+          brandId,
+          id: reportId,
+          loadedAt: new Date(loadedAt),
+          userId: ctx.user.id,
+        }),
+      );
+      if (!done) return { error: "This report was deleted.", gone: true };
+      revalidatePath(reportsPath(slug, brandId));
+      revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
+      return draftOf(done);
+    } catch (e) {
+      if (e instanceof ReportInvalidError) return { error: e.problems.join(" ") };
+      if (e instanceof ReportConflictError) return conflicted(e);
+      throw e;
+    }
+  },
+);
+
+/** The report's history, newest first: every kept save and every publish. */
+export const reportHistoryAction = workspaceAction(
+  asError,
+  async function reportHistoryAction(form: FormData): Promise<ReportHistoryState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z.object({ ...ref, reportId: z.uuid() }).safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { error: "The history couldn't be loaded. Reload the page." };
+    const { slug, brandId, reportId } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const entries = await inWorkspace(ctx, (tx) => listReportHistory(tx, brandId, reportId));
+    return {
+      entries: entries.map((e) => ({ ...e, savedAt: e.savedAt.toISOString() })),
+    };
+  },
+);
+
+/**
+ * Copies a history entry into the draft, unless someone changed the report since it was opened.
+ * Readers keep seeing the published version until the next publish.
+ */
+export const restoreReportAction = workspaceAction(
+  asError,
+  async function restoreReportAction(form: FormData): Promise<DraftReportState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = ChangeForm.extend({ entryId: z.uuid() }).safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      return { error: "That restore wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, reportId, loadedAt, entryId } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    try {
+      const done = await inWorkspace(ctx, (tx) =>
+        restoreReportVersion(tx, {
+          brandId,
+          id: reportId,
+          entryId,
+          loadedAt: new Date(loadedAt),
+          userId: ctx.user.id,
+        }),
+      );
+      if (!done) return { error: "That version is no longer kept, or the report was deleted." };
+      revalidatePath(reportsPath(slug, brandId));
+      revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
+      return draftOf(done);
+    } catch (e) {
+      if (e instanceof ReportInvalidError) {
+        return { error: "That version can't be restored.", problems: e.problems };
+      }
+      if (e instanceof ReportConflictError) return conflicted(e);
+      throw e;
+    }
   },
 );

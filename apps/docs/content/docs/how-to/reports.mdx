@@ -118,13 +118,26 @@ releases that change a starter don't change reports already made from it.
   **The report's controls**, a module can keep its own dates or comparison, or ignore a filter.
   **Up** and **Down** reorder modules; **Remove** takes one off.
 
-Nothing changes until you select **Save**, and readers don't see a save until it's published.
-**Save** keeps your changes as the report's draft; **Publish** makes the saved draft the next
-version, numbered 1, 2, 3 and so on, and that's what the report's page shows from then on, with
-its version number. A report that has never been published shows its draft to your team only,
-marked **Draft, not published**. Every save and publish is kept in the report's history. If someone else saved the report after you opened it,
-your save is refused rather than overwriting theirs: reload to see their changes. **Delete…**
-removes the report for everyone.
+Your changes save to the report's draft as you go, about a second after each edit, and **Save**
+saves them at once. A report that can't be saved yet, such as one with no name or a module with
+no metric, waits until you fix it, and **Save** lists what's missing. Readers don't see the draft
+until it's published: **Publish** makes the saved draft the next version, numbered 1, 2, 3 and so
+on, and that's what the report's page shows from then on, with its version number. A report that
+has never been published shows its draft to your team only, marked **Draft, not published**.
+
+- **Discard draft** puts the draft back to the published version, as readers see it.
+- **History** lists the report's saves and publishes, newest first, with who made them and when.
+  Saves one person makes within a few minutes of each other are kept as one entry, and only the
+  latest 200 saves are kept; every publish is kept for good. **Restore** copies an entry into the
+  draft; publish it to show readers.
+
+Before a discard or a restore, changes not saved yet are saved, so the draft they replace stays
+in History and you can go back to it. Changes that can't be saved as they are, such as a module
+with no metric, can't be kept: the dialog warns you first.
+
+If someone else saved the report after you opened it, your changes aren't saved over theirs:
+saving stops, and your changes stay on the page so you can copy anything you need before you
+select **Reload the report**. **Delete…** removes the report for everyone.
 
 ### Download a module as CSV
 
