@@ -148,6 +148,49 @@ describe.runIf(adminUrl)("managing goals", () => {
     expect(await inB((tx) => listEngagements(tx, brand))).toEqual([]);
   });
 
+  it("counts each engagement's own active efforts, and only its workspace's", async () => {
+    const make = (name: string) =>
+      inA((tx) => createEngagement(tx, { workspaceId: A, brandId: brand, name }));
+    const big = await make("Count: many");
+    const small = await make("Count: few");
+    const empty = await make("Count: none");
+    const effort = (name: string, engagementId: string | null) =>
+      inA((tx) =>
+        createEffort(tx, { workspaceId: A, brandId: brand, name, channel: "email", engagementId }),
+      );
+    for (let i = 0; i < 7; i++) await effort(`Many ${i}`, big);
+    const archived = await effort("Many archived", big);
+    await inA((tx) => setEffortStatus(tx, brand, [archived], "archived"));
+    await effort("Few 1", small);
+    await effort("Few 2", small);
+    await effort("Unassigned", null);
+    // Workspace B has an engagement of its own with efforts.
+    const theirs = await inB(async (tx) => {
+      const id = await createEngagement(tx, { workspaceId: B, brandId: brandB, name: "Count: B" });
+      for (let i = 0; i < 3; i++) {
+        await createEffort(tx, {
+          workspaceId: B,
+          brandId: brandB,
+          name: `B ${i}`,
+          channel: "email",
+          engagementId: id,
+        });
+      }
+      return id;
+    });
+    const counts = new Map(
+      (await inA((tx) => listEngagements(tx, brand))).map((g) => [g.id, g.efforts]),
+    );
+    expect([counts.get(big), counts.get(small), counts.get(empty)]).toEqual([7, 2, 0]);
+    expect(counts.has(theirs)).toBe(false);
+    // B counts only its own, and sees none of A's engagements, even by A's brand id.
+    expect(await inB((tx) => listEngagements(tx, brandB))).toMatchObject([
+      { id: theirs, efforts: 3 },
+    ]);
+    expect(await inB((tx) => listEngagements(tx, brand))).toEqual([]);
+    expect(await inA((tx) => listEngagements(tx, brandB))).toEqual([]);
+  });
+
   it("assigns efforts to an engagement and back, never across brands", async () => {
     const eng = await inA((tx) =>
       createEngagement(tx, { workspaceId: A, brandId: brand, name: "Holiday" }),
