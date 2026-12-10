@@ -12,7 +12,9 @@ import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
+import { shareLinks } from "./schema/share-links.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
+import { parseShareToken, type ShareView } from "./share-links.ts";
 import { brands, memberships, workspaces } from "./schema/tenancy.ts";
 import { hashInvitationToken } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
@@ -63,6 +65,14 @@ export interface InvitationView {
   state: "open" | "expired" | "accepted" | "revoked";
 }
 
+/** What an open share link may show: one view of one brand in one workspace (ADR 0020). */
+export interface SharedLinkScope {
+  workspaceId: string;
+  linkId: string;
+  brandId: string;
+  view: ShareView;
+}
+
 export type AcceptOutcome =
   | { ok: true; workspaceSlug: string }
   | { ok: false; reason: "invalid" | "expired" | "accepted" | "revoked" | "wrong_email" };
@@ -76,6 +86,12 @@ export interface SystemDatabase {
    * known, is revoked, or its secret doesn't match. Never says which.
    */
   authenticateApiKey(token: string): Promise<ApiKeyIdentity | null>;
+  /**
+   * The workspace, brand and view an open share link shows, or null when the token isn't a link,
+   * isn't known, its secret doesn't match, or it's revoked, expired or for an archived brand.
+   * Never says which.
+   */
+  shareLinkByToken(token: string, now?: Date): Promise<SharedLinkScope | null>;
   /**
    * Connections due a sync, fairest first: each workspace's most overdue connection, then each
    * one's second, and so on. Never due: disabled connections, ones waiting for a person to
@@ -144,6 +160,9 @@ export interface SystemDatabase {
   close(): Promise<void>;
 }
 
+/** Compared against when no link is found: the hash of no secret anyone can present. */
+const NO_HASH = "0".repeat(64);
+
 /** Rows per insert: five parameters each, well under Postgres's 65535 parameter limit. */
 const FX_BATCH = 2000;
 /** Query log rows deleted per statement. */
@@ -192,6 +211,40 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         keyId: row.keyId,
         brandId: row.brandId,
         targetVisibility: row.targetVisibility,
+      };
+    },
+    async shareLinkByToken(token, now = new Date()) {
+      const parsed = parseShareToken(token);
+      if (!parsed) return null;
+      const [row] = await db
+        .select({
+          workspaceId: shareLinks.workspaceId,
+          linkId: shareLinks.linkId,
+          brandId: shareLinks.brandId,
+          viewKind: shareLinks.viewKind,
+          viewId: shareLinks.viewId,
+          controls: shareLinks.controls,
+          secretHash: shareLinks.secretHash,
+          expiresAt: shareLinks.expiresAt,
+          revokedAt: shareLinks.revokedAt,
+          archivedAt: brands.archivedAt,
+        })
+        .from(shareLinks)
+        .innerJoin(
+          brands,
+          and(eq(brands.workspaceId, shareLinks.workspaceId), eq(brands.id, shareLinks.brandId)),
+        )
+        .where(eq(shareLinks.linkId, parsed.linkId));
+      // The secret is compared even for an unknown link, so the time taken says nothing either.
+      const matches = secretMatches(parsed.secret, row?.secretHash ?? NO_HASH);
+      if (!row || !matches) return null;
+      if (row.revokedAt || row.archivedAt) return null;
+      if (row.expiresAt && row.expiresAt <= now) return null;
+      return {
+        workspaceId: row.workspaceId,
+        linkId: row.linkId,
+        brandId: row.brandId,
+        view: { kind: row.viewKind, id: row.viewId, controls: row.controls },
       };
     },
     async invitationsSince(since, userId) {

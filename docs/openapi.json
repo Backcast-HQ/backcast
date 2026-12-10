@@ -134,24 +134,63 @@
             "enum": ["previous_period", "previous_year"]
           },
           "group_by": {
-            "description": "Split each period by one of the brand's custom dimensions, by its key. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) can be split; others answer null with a not_by_dimension warning.",
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,62}$"
+            "description": "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), or one of the brand's custom dimensions, by its key. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension; others answer null with a not_by_dimension warning.",
+            "anyOf": [
+              { "type": "string", "enum": ["platform", "campaign_name"] },
+              { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
+            ]
           },
           "filter": {
-            "description": "Count only campaigns whose custom dimension has one of these values (null: no value). Metrics that can't be split answer null with a not_by_dimension warning.",
-            "type": "object",
-            "properties": {
-              "dimension": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
-              "values": {
+            "description": "Count only rows whose dimension has one of these values (null: no value). One filter, or a list of up to 5 on different dimensions, all of which must match. A platform filter applies to every metric; for a campaign or custom dimension filter, metrics that can't be split answer null with a not_by_dimension warning.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "dimension": {
+                    "anyOf": [
+                      { "type": "string", "enum": ["platform", "campaign_name"] },
+                      { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
+                    ]
+                  },
+                  "values": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                    }
+                  }
+                },
+                "required": ["dimension", "values"],
+                "additionalProperties": false
+              },
+              {
                 "minItems": 1,
-                "maxItems": 200,
+                "maxItems": 5,
                 "type": "array",
-                "items": { "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }] }
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dimension": {
+                      "anyOf": [
+                        { "type": "string", "enum": ["platform", "campaign_name"] },
+                        { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
+                      ]
+                    },
+                    "values": {
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                      }
+                    }
+                  },
+                  "required": ["dimension", "values"],
+                  "additionalProperties": false
+                }
               }
-            },
-            "required": ["dimension", "values"],
-            "additionalProperties": false
+            ]
           },
           "targets": {
             "description": "Also return the targets set for these metrics on the brand's engagements and efforts that run during these days, with each value in force. A key that sees shared targets only never receives internal ones.",

@@ -23,7 +23,8 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0016](0016-purchases-are-chosen-conversion-actions.md) | Purchases are the brand's chosen conversion actions               | Accepted |
 | [0017](0017-plugin-host-services.md)                    | Plugin host services                                              | Accepted |
 | [0018](0018-system-role-policies.md)                    | The system role crosses workspaces through policies               | Accepted |
+| [0019](0019-reports-and-the-report-builder.md)          | Reports and the report builder                                    | Accepted |
 | [0021](0021-mcp-server.md)                              | The MCP server                                                    | Accepted |
-| [0022](0022-organic-local-merchant-crm-seo-facts.md)    | Warehouse facts for organic, local, merchant, CRM and SEO sources | Proposed |
+| [0022](0022-organic-local-merchant-crm-seo-facts.md)    | Warehouse facts for organic, local, merchant, CRM and SEO sources | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

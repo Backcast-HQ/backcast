@@ -60,15 +60,19 @@ stops it at once.
   returns.
 - **`compare`**: `previous_period` or `previous_year`.
 - **`targets`**: `true` to also get the targets set for these metrics.
-- **`group_by`**: a custom field's key, such as `channel`, to split each period by the field's
-  values. Each row then carries `dimensions`, such as `{ "channel": "Paid search" }`; `null` is
-  campaigns no rule gave a value.
-- **`filter`**: `{ "dimension": "channel", "values": ["Paid search"] }` to count only the
-  campaigns whose field has one of those values (`null` for none).
+- **`group_by`**: `platform` (the connection's platform, such as `google-ads`), `campaign_name`
+  (the platform's campaign, by name), or a custom field's key, such as `channel`, to split each
+  period by its values. Each row then carries `dimensions`, such as
+  `{ "channel": "Paid search" }`; `null` is "(not set)": campaigns no rule gave a value, or with no
+  name.
+- **`filter`**: `{ "dimension": "channel", "values": ["Paid search"] }` to count only rows whose
+  dimension has one of those values (`null` for none). Send a list of up to five, each on a
+  different dimension, and every one must match:
+  `[{ "dimension": "platform", "values": ["meta-ads"] }, { "dimension": "channel", "values": ["Prospecting"] }]`.
 
-Custom fields are set on the brand's **Fields** page and read campaigns, so they split spend,
-impressions, clicks and the rates built from them (CTR, CPC, CPM). Any other metric comes back
-`null` with a `not_by_dimension` warning, never as an unsplit total.
+Every metric splits and filters by `platform`. Campaign names and custom fields are read from
+campaigns, so they split spend, impressions, clicks and the rates built from them (CTR, CPC, CPM).
+Any other metric comes back `null` with a `not_by_dimension` warning, never as an unsplit total.
 
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data.
 Rows stop at the last complete day, `meta.complete_through`.

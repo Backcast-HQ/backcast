@@ -5,13 +5,13 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureRoles, loadMigrations, migrateDown, migrateUp } from "../src/index.ts";
-
-/** 0034 and every migration after it: going down to 0033 reverts them all. */
-const SINCE_0034 = loadMigrations()
-  .map((m) => m.id)
-  .filter((id) => id >= "0034")
-  .sort();
 import { adminUrl, freshDatabase } from "./support.ts";
+
+/** 0034 and every migration after it, which going down past 0034 takes away too. */
+const fromSystemPolicies = () =>
+  loadMigrations()
+    .map((m) => m.id)
+    .filter((id) => id >= "0034");
 
 describe.runIf(adminUrl)("migration 0034 as a superuser", () => {
   let db: { url: string; drop: () => Promise<void> };
@@ -41,10 +41,12 @@ describe.runIf(adminUrl)("migration 0034 as a superuser", () => {
     expect(await state()).toMatchObject({ bypass: false });
     expect((await state())?.policies).toBeGreaterThan(30);
 
-    expect((await migrateDown(c, "0033_connection_removed")).sort()).toEqual(SINCE_0034);
+    expect(await migrateDown(c, "0033_connection_removed")).toEqual(
+      [...fromSystemPolicies()].reverse(),
+    );
     expect(await state()).toEqual({ bypass: true, policies: 0 });
 
-    expect(await migrateUp(c)).toEqual(SINCE_0034);
+    expect(await migrateUp(c)).toEqual(fromSystemPolicies());
     expect(await state()).toMatchObject({ bypass: false });
   });
 });
@@ -134,11 +136,13 @@ describe.runIf(adminUrl)("migrations as a managed Postgres admin", () => {
   it("migrates down past 0034, skipping BYPASSRLS with a notice where it may not grant it", async () => {
     await superuser.query("alter role backcast_system nobypassrls");
     notices.length = 0;
-    expect((await migrateDown(managed, "0033_connection_removed")).sort()).toEqual(SINCE_0034);
+    expect(await migrateDown(managed, "0033_connection_removed")).toEqual(
+      [...fromSystemPolicies()].reverse(),
+    );
     expect(notices.join("\n")).toMatch(/backcast_system was not given BYPASSRLS/);
     const { rows } = await inspect.query("select 1 from pg_policy where polname = 'system_all'");
     expect(rows).toEqual([]);
-    expect(await migrateUp(managed)).toEqual(SINCE_0034);
+    expect(await migrateUp(managed)).toEqual(fromSystemPolicies());
   });
 });
 
