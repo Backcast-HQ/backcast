@@ -167,8 +167,8 @@ To read files from your own network on a server you host yourself, see
   - "No login could reach the account. Sign in to the platform again.": a login stopped working.
     Sign in again as the same user; every connection it serves resumes.
   - "The login no longer has access to this account.": the platform refused every login linked to
-    the connection for this account, because its access was removed or narrowed, and none of them
-    needs signing in again. Give the user access to the account again on the platform, or connect
+    the connection for this account (a login only waiting out its own call limit doesn't count),
+    because its access was removed or narrowed, and none of them needs signing in again. Give the user access to the account again on the platform, or connect
     it through a login that can read it. Signing in again doesn't help until access is back, and
     the logins' other accounts keep syncing.
 
