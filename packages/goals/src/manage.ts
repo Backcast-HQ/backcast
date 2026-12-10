@@ -178,6 +178,8 @@ export interface EffortFilter {
   /** Efforts running at any time in this range, inclusive. */
   activeFrom?: string;
   activeTo?: string;
+  /** Only these efforts. */
+  ids?: readonly string[];
   limit?: number;
 }
 
@@ -216,6 +218,7 @@ export async function listEfforts(
             ? eq(efforts.engagementId, filter.engagementId)
             : undefined,
         filter.channel ? eq(efforts.channel, filter.channel) : undefined,
+        filter.ids ? inArray(efforts.id, [...filter.ids]) : undefined,
         filter.activeTo
           ? or(isNull(efforts.startsOn), lte(efforts.startsOn, filter.activeTo))
           : undefined,

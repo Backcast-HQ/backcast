@@ -191,18 +191,25 @@ export function targetPacingTool(
     const engagements = new Map(
       (await listEngagements(tx, brand.id, { status: "active" })).map((e) => [e.id, e]),
     );
+    const listed = await listTargets(tx, brand.id, {
+      reader,
+      day: today,
+      ...(input.engagement_id ? { engagementId: input.engagement_id.toLowerCase() } : {}),
+    });
+    // The active efforts among those the targets are set on, however many the brand has.
+    const effortIds = [...new Set(listed.flatMap((t) => (t.effortId ? [t.effortId] : [])))];
     const efforts = new Set(
-      input.engagement_id === undefined
-        ? (await listEfforts(tx, brand.id, { status: "active", limit: 2000 })).map((e) => e.id)
+      effortIds.length
+        ? (
+            await listEfforts(tx, brand.id, {
+              status: "active",
+              ids: effortIds,
+              limit: effortIds.length,
+            })
+          ).map((e) => e.id)
         : [],
     );
-    const targets = (
-      await listTargets(tx, brand.id, {
-        reader,
-        day: today,
-        ...(input.engagement_id ? { engagementId: input.engagement_id.toLowerCase() } : {}),
-      })
-    ).filter((t) =>
+    const targets = listed.filter((t) =>
       t.engagementId !== null ? engagements.has(t.engagementId) : efforts.has(t.effortId ?? ""),
     );
     const history = new Map<string, TargetVersion[]>();

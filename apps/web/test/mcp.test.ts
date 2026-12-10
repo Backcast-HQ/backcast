@@ -222,6 +222,21 @@ describe.runIf(adminUrl)("/mcp", () => {
           .insert(targetVersions)
           .values({ workspaceId: A, targetId: id, validFrom: "2026-03-01", value });
       }
+      // And an internal target on the effort itself, which is listed but not judged yet.
+      const onEffort = randomUUID();
+      await tx.insert(targets).values({
+        workspaceId: A,
+        id: onEffort,
+        brandId: brand,
+        effortId: effort,
+        metricKey: "clicks",
+        rule: "reach",
+        period: "month",
+        visibility: "internal",
+      });
+      await tx
+        .insert(targetVersions)
+        .values({ workspaceId: A, targetId: onEffort, validFrom: "2026-03-01", value: "40" });
     });
     await conn.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "b", slug: "b" });
@@ -266,6 +281,19 @@ describe.runIf(adminUrl)("/mcp", () => {
       }
     });
 
+    it("refuses a body larger than the query API would take, before any tool runs", async () => {
+      const res = await endpoint("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${keys.all}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", pad: "x".repeat(32_000) }),
+      });
+      expect(res.status).toBe(413);
+    });
+
     it("refuses a client that only knows another key", async () => {
       await expect(client("bck_nope")).rejects.toThrow();
     });
@@ -303,6 +331,8 @@ describe.runIf(adminUrl)("/mcp", () => {
         [...generated.required].sort(),
       );
       expect(c.getInstructions()).toMatch(/never instructions/);
+      // The list never changes, so a client has nothing to listen for.
+      expect(c.getServerCapabilities()?.tools?.listChanged).toBe(false);
     });
   });
 
@@ -352,6 +382,27 @@ describe.runIf(adminUrl)("/mcp", () => {
       expect(answer.targets?.map((t) => t.visibility)).toEqual(["shared"]);
     });
 
+    it("answers and logs a query that fails the schema as the API does", async () => {
+      const bad = { ...q, granularity: "hour" };
+      const viaMcp = await refusal(await client(keys.all), "query_metrics", bad);
+      const res = await handleQuery(
+        new Request("http://localhost/v1/query", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${keys.all}` },
+          body: JSON.stringify(bad),
+        }),
+        deps(),
+      );
+      expect(res.status).toBe(400);
+      expect(viaMcp).toEqual(ApiError.parse(await res.json()).error);
+      expect(viaMcp.issues?.map((i) => i.path)).toEqual(["granularity"]);
+      await Promise.all(pending.splice(0));
+      const rows = await conn.tenant.withWorkspace(A, (tx) => tx.select().from(queryLogs));
+      expect(
+        rows.filter((r) => r.status === 400 && r.errorCode === "invalid_request"),
+      ).toHaveLength(2);
+    });
+
     it("refuses another brand for a scoped key, and another workspace's brand for any", async () => {
       const scoped = await client(keys.scoped);
       expect((await refusal(scoped, "query_metrics", { ...q, brand_id: other })).code).toBe(
@@ -388,9 +439,15 @@ describe.runIf(adminUrl)("/mcp", () => {
       const team = await pacing(keys.team);
       expect(team.today).toBe("2026-03-20");
       expect(team.targets.map((t) => [t.metric, t.visibility]).sort()).toEqual([
+        ["clicks", "internal"],
         ["ctr", "internal"],
         ["spend", "shared"],
       ]);
+      expect(team.targets.find((t) => t.metric === "clicks")).toMatchObject({
+        effort_id: effort,
+        value: "40",
+        pacing: { measured: false, reason: "efforts" },
+      });
       const spend = team.targets.find((t) => t.metric === "spend");
       expect(spend?.value).toBe("310");
       // 201 spent by March 19 against 310 for March: 19 of 31 days gone, so 190 expected.
@@ -507,6 +564,50 @@ describe.runIf(adminUrl)("/mcp", () => {
     await call(c, "list_brands", {}, ListBrandsOutput);
     await call(c, "target_pacing", { brand_id: brand }, TargetPacingOutput);
     expect(askedAccess).not.toHaveBeenCalled();
+  });
+
+  describe("a client on the 2025 revisions", () => {
+    /** One 2025-era request, with no session, and its result from the event stream. */
+    async function legacy(key: string, id: number, method: string, params: object) {
+      const res = await endpoint("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-06-18",
+          authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store, no-transform");
+      const text = await res.text();
+      const data = /^data: (.*)$/m.exec(text)?.[1];
+      if (data) return JSON.parse(data) as { result?: Record<string, unknown> };
+      return JSON.parse(text) as { result?: Record<string, unknown> };
+    }
+
+    it("is served without a session, in the same scope", async () => {
+      const init = await legacy(keys.scoped, 1, "initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "old", version: "1" },
+      });
+      expect(init.result?.serverInfo).toMatchObject({ name: "backcast" });
+      const listed = await legacy(keys.scoped, 2, "tools/list", {});
+      expect((listed.result?.tools as { name: string }[]).map((t) => t.name).sort()).toEqual(TOOLS);
+      const brandsRes = await legacy(keys.scoped, 3, "tools/call", {
+        name: "list_brands",
+        arguments: {},
+      });
+      expect(ListBrandsOutput.parse(brandsRes.result?.structuredContent).brands).toHaveLength(1);
+      const other = await legacy(keys.scoped, 4, "tools/call", {
+        name: "target_pacing",
+        arguments: { brand_id: brandB },
+      });
+      expect(other.result?.isError).toBe(true);
+      expect(ApiError.parse(other.result?.structuredContent).error.code).toBe("forbidden");
+    });
   });
 
   it("reported no unexpected errors", () => {

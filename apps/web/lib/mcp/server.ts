@@ -26,7 +26,11 @@ import {
   API_VERSION,
 } from "@backcast/core";
 import type { ApiKeyIdentity } from "@backcast/db";
-import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
+import {
+  McpServer,
+  type CallToolResult,
+  type StandardSchemaWithJSON,
+} from "@modelcontextprotocol/server";
 import { logEntry, logQuery, queryForKey, STATUS, type QueryApiDeps } from "../query-api.ts";
 import {
   listBrandsTool,
@@ -80,6 +84,18 @@ export function errorResult(tool: string, error: ApiError): CallToolResult {
   return { ...dataResult(tool, error), isError: true };
 }
 
+/**
+ * query_metrics' input as clients see it: QueryRequest's own JSON Schema. It's checked in the
+ * handler rather than by the SDK, so a query that fails it is answered and logged as /v1/query
+ * answers and logs one, with the same issues.
+ */
+export const QUERY_INPUT: StandardSchemaWithJSON<QueryRequest, unknown> = {
+  "~standard": {
+    ...QueryRequest["~standard"],
+    validate: (value: unknown) => ({ value }),
+  },
+};
+
 const READ_ONLY = {
   readOnlyHint: true,
   destructiveHint: false,
@@ -91,7 +107,8 @@ const READ_ONLY = {
 export function buildMcpServer(deps: McpDeps, key: ApiKeyIdentity): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, title: "Backcast", version: API_VERSION },
-    { instructions: INSTRUCTIONS },
+    // The tool list never changes, so there's nothing to listen for.
+    { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } } },
   );
   const tools = { db: deps.db, ...(deps.now ? { now: deps.now } : {}) };
   /** Calls a tool, turning an unexpected throw into `internal`, reported, never its message. */
@@ -154,14 +171,33 @@ export function buildMcpServer(deps: McpDeps, key: ApiKeyIdentity): McpServer {
     {
       title: "Query metrics",
       description: `Metrics for one brand over a range of days (at most ${MAX_QUERY_DAYS}), by day, week, month or in total, optionally compared with the period before or a year earlier, split by a custom dimension, and with the targets set for them. The same request and answer as POST /v1/query. Values are exact decimal strings in the brand's currency; null is no data. Rows stop at meta.complete_through: read meta.warnings before quoting a number.`,
-      inputSchema: QueryRequest,
+      inputSchema: QUERY_INPUT,
       outputSchema: QueryResponse,
       annotations: READ_ONLY,
     },
     async (input) => {
       const started = performance.now();
       try {
-        const { outcome, logged } = await queryForKey(deps, key, input);
+        const parsed = QueryRequest.safeParse(input);
+        if (!parsed.success) {
+          // Answered and logged as /v1/query answers and logs a body that fails the schema.
+          logQuery(
+            deps,
+            key,
+            logEntry(key, { errorCode: "invalid_request" }, 400, performance.now() - started),
+          );
+          return errorResult("query_metrics", {
+            error: {
+              code: "invalid_request",
+              message: "The query doesn't match the schema.",
+              issues: parsed.error.issues.map((i) => ({
+                path: i.path.map(String).join("."),
+                message: i.message,
+              })),
+            },
+          });
+        }
+        const { outcome, logged } = await queryForKey(deps, key, parsed.data);
         const status = outcome.ok ? 200 : STATUS[outcome.error.error.code];
         logQuery(deps, key, logEntry(key, logged, status, performance.now() - started));
         return outcome.ok
