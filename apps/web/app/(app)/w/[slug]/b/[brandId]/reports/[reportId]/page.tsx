@@ -1,6 +1,6 @@
 import { getBrand, getReport, listBrandFields } from "@backcast/db";
 import { RANGE_LABELS, readControlValues, readDefinition } from "@backcast/reporting";
-import { Alert, cn } from "@backcast/ui";
+import { Alert, Button, cn } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -79,7 +79,14 @@ export default async function SavedReportPage({
         </Link>
       }
       title={report.name}
-      actions={<PrintButton />}
+      actions={
+        <>
+          <Button size="sm" variant="secondary" asChild className="print:hidden">
+            <Link href={`${base}/reports/${report.id}/edit`}>Edit</Link>
+          </Button>
+          <PrintButton />
+        </>
+      }
     />
   );
   if (data.problems) {

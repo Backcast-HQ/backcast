@@ -1,0 +1,154 @@
+import { expect, test, type Page } from "@playwright/test";
+import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
+import { expectAccessible, screenshot, useTheme } from "./support.ts";
+
+// The report builder. Each test makes its own report, named for the spec and the run, and the
+// cleanup removes every report the spec made, so parallel phone and desktop runs never share one.
+const REPORTS = `/w/demo/b/${DEMO_BRAND_ID}/reports`;
+const PREFIX = "E2E builder";
+
+test.afterAll(async () => {
+  await inDemo(async (client) => {
+    await client.query(`delete from reports where workspace_id = $1 and name like $2`, [
+      DEMO_WORKSPACE_ID,
+      `${PREFIX}%`,
+    ]);
+  });
+});
+
+async function newReport(page: Page, name: string) {
+  await page.goto(REPORTS);
+  await page.getByRole("button", { name: "New report" }).click();
+  const dialog = page.getByRole("dialog", { name: "New report" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("button", { name: "Make report" }).click();
+  await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Edit ${name}`);
+}
+
+async function addKeyNumbers(page: Page, metrics: string[], title?: string) {
+  await page.getByRole("button", { name: "Add module" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a module" });
+  await dialog.getByRole("button", { name: /^Key numbers/ }).click();
+  const form = page.getByRole("dialog", { name: "Add key numbers" });
+  if (title) await form.getByLabel("Title").fill(title);
+  for (const m of metrics) {
+    await form.getByLabel("Metric to add").selectOption({ label: m });
+    await form.getByRole("button", { name: "Add", exact: true }).click();
+  }
+  await form.getByRole("button", { name: "Done" }).click();
+  await expect(form).toBeHidden();
+}
+
+test("a member builds a report, saves it and sees it", async ({ page }, info) => {
+  const name = `${PREFIX} ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  await addKeyNumbers(page, ["Spend", "Clicks"], "Headline");
+
+  // A chart by platform: one metric, as bars.
+  await page.getByRole("button", { name: "Add module" }).click();
+  await page
+    .getByRole("dialog", { name: "Add a module" })
+    .getByRole("button", { name: /^Chart/ })
+    .click();
+  const chart = page.getByRole("dialog", { name: "Add chart" });
+  await chart.getByLabel("Shows").selectOption({ label: "By platform" });
+  await chart.getByLabel("Metric to add").selectOption({ label: "Spend" });
+  await chart.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(chart.getByLabel("Metric to add")).toBeDisabled();
+  await chart.getByRole("button", { name: "Done" }).click();
+
+  const modules = page.getByRole("list", { name: "Modules on Overview" });
+  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("button", { name: "Move Spend by platform up" }).click();
+  await expect(modules.getByRole("listitem").first()).toContainText("Spend by platform");
+
+  // Readers may pick a platform.
+  await page.getByLabel("Filter to add").selectOption({ label: "Platform" });
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Filters" })).toContainText("Filter by platform");
+
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  await page.getByRole("link", { name: "View report" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
+  await expect(page.getByRole("group", { name: "Platform" })).toBeVisible();
+});
+
+test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
+  const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  await addKeyNumbers(page, ["Spend"]);
+  await page.getByRole("button", { name: "Edit Spend" }).click();
+  const form = page.getByRole("dialog", { name: "Edit key numbers" });
+  await form.getByRole("button", { name: "Remove Spend" }).click();
+  await form.getByRole("button", { name: "Done" }).click();
+  // A module needs a metric: the dialog says so and stays open.
+  await expect(form.getByRole("alert")).toContainText("Metrics: pick a metric");
+  await form.getByLabel("Metric to add").selectOption({ label: "Orders" });
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await form.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("list", { name: "Modules on Overview" })).toContainText("Orders");
+
+  await page.getByRole("button", { name: "Add tab" }).click();
+  const tab = page.getByRole("dialog", { name: "Add a tab" });
+  await tab.getByLabel("Tab name").fill("Paid media");
+  await tab.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Paid media", pressed: true })).toBeVisible();
+  await expect(page.getByText("Nothing on this tab yet.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Overview" }).click();
+  await page.getByRole("button", { name: "Remove Orders" }).click();
+  await expect(page.getByText("Nothing on this tab yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Paid media" })).toBeVisible();
+});
+
+test("a save made from a stale page is refused, and a report can be deleted", async ({
+  browser,
+  page,
+}, info) => {
+  const name = `${PREFIX} stale ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  const edit = page.url();
+  const other = await browser.newPage({ storageState: await page.context().storageState() });
+  await other.goto(edit);
+  await addKeyNumbers(other, ["Spend"]);
+  await other.getByRole("button", { name: "Save" }).click();
+  await expect(other.getByText("Saved.")).toBeVisible();
+  await other.close();
+
+  await addKeyNumbers(page, ["Clicks"]);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/after you opened it/)).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Delete…" }).click();
+  await page
+    .getByRole("dialog", { name: "Delete this report?" })
+    .getByRole("button", { name: "Delete report" })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`${REPORTS}$`));
+  await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the builder is accessible in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} look ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await addKeyNumbers(page, ["Revenue", "Orders", "Spend"], "Headline");
+    await expectAccessible(page);
+    await screenshot(page, info, `report-builder-${theme}`);
+    await page.getByRole("button", { name: "Edit Headline" }).click();
+    const form = page.getByRole("dialog", { name: "Edit key numbers" });
+    await expect(form).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-builder-module-${theme}`);
+  });
+}

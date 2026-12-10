@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { LinkList, LinkListItem } from "../../../../../../../components/list.tsx";
+import { NewReportButton } from "../../../../../../../components/reports/report-dialogs.tsx";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -41,6 +42,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
           </Link>
         }
         title="Reports"
+        actions={<NewReportButton slug={ctx.workspace.slug} brandId={brand.id} />}
       />
       <p className="max-w-prose text-sm text-text-2">
         Reports you save for this brand: tabs of numbers, charts, tables and targets, with the date
@@ -59,7 +61,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
         </LinkList>
       ) : (
         <EmptyState title="No reports yet">
-          Reports saved for this brand show here. The monthly report is on the Report tab.
+          Make one with New report, or use the monthly report on the Report tab.
         </EmptyState>
       )}
     </>
