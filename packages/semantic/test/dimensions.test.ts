@@ -9,6 +9,7 @@ import {
   connect,
   connections,
   createField,
+  webSessionsDaily,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -29,6 +30,7 @@ const B = randomUUID();
 const brand = randomUUID();
 const google = randomUUID();
 const meta = randomUUID();
+const ga4 = randomUUID();
 const run = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
 
@@ -85,6 +87,7 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
         [
           [google, "google-ads"],
           [meta, "meta-ads"],
+          [ga4, "ga4"],
         ].map(([id = "", provider = ""]) => ({
           workspaceId: A,
           id,
@@ -112,6 +115,27 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
           fact(meta, "m1", "2026-03-02", "40", 4000, 40),
           fact(meta, "m2", "2026-03-03", "5", 500, 5),
         ]);
+      await tx.execute(
+        sql`select ensure_month_partitions('wh.web_sessions_daily'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+      // GA4 reported 03-02 only: its sessions split by platform, and no ad platform has sessions.
+      await tx.insert(webSessionsDaily).values({
+        workspaceId: A,
+        connectionId: ga4,
+        date: "2026-03-02",
+        channelGroup: "Organic Search",
+        source: "google",
+        medium: "organic",
+        sourceTz: "America/New_York",
+        currency: "USD",
+        sessions: 100,
+        engagedSessions: 50,
+        screenPageViews: 200,
+        keyEvents: "0",
+        totalRevenue: "0",
+        userEngagementSeconds: 0,
+        runId: run,
+      });
       await createField(tx, A, brand, {
         key: "media",
         label: "Media",
@@ -217,6 +241,25 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
       input: "sessions",
       dimension: "campaign_name",
     });
+  });
+
+  it("gives a platform no data, not 0, for what only other platforms report", async () => {
+    const result = await query({ metrics: ["spend", "sessions"], groupBy: "platform" });
+    expect(result.rows).toEqual([
+      row({ platform: "ga4" }, { spend: null, sessions: "100" }),
+      row({ platform: "google-ads" }, { spend: "60", sessions: null }),
+      row({ platform: "meta-ads" }, { spend: "45", sessions: null }),
+    ]);
+    const byDay = await query({ metrics: ["sessions"], groupBy: "platform", granularity: "day" });
+    expect(byDay.rows.map((r) => [r.from, r.dimensions?.platform, r.values.sessions])).toEqual([
+      ["2026-03-02", "ga4", "100"],
+      ["2026-03-03", "ga4", null], // GA4 didn't report 03-03: no data, not 0
+    ]);
+    const meta = await query({
+      metrics: ["spend", "sessions"],
+      filter: [{ dimension: "platform", values: ["meta-ads"] }],
+    });
+    expect(meta.rows.map((r) => r.values)).toEqual([{ spend: "45", sessions: null }]);
   });
 
   it("filters by a list, every filter applying", async () => {

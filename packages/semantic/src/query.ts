@@ -249,12 +249,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   };
   if (!split?.groupBy) groupOf(ALL);
   else for (const g of query.groups ?? []) groupOf(groupKey(g));
-  const reported = new Map<string, Set<string>>(); // input -> days its source reported
+  // input -> connection -> days it reported. A day counts where its connection's rows can go: a
+  // platform's group, or past a platform filter, only its own platform's.
+  const reported = new Map<string, Map<string, Set<string>>>();
   const currencies = new Set<string>();
   const zones = new Map<string, Set<string>>(); // connection -> source zones not the brand's
   const sources = new Map<string, Set<string>>(); // custom input -> connections with rows
   for (const [input, bindings] of bound) {
-    const seenDays = new Set<string>();
+    const seenDays = new Map<string, Set<string>>();
     reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
@@ -266,7 +268,10 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
           const seen = zones.get(row.connection_id) ?? new Set<string>();
           zones.set(row.connection_id, seen.add(row.source_tz));
         }
-        seenDays.add(row.day);
+        if (!split || split.source(row.connection_id).kept) {
+          const days = seenDays.get(row.connection_id) ?? new Set<string>();
+          seenDays.set(row.connection_id, days.add(row.day));
+        }
         let group = ALL;
         if (split) {
           const placed = split.place(row.connection_id, row.campaign_id ?? "");
@@ -284,10 +289,12 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   }
   // A day the source reported with no rows in a group (or none left by the filter) is 0 there,
   // not missing (ADR 0009).
-  for (const sums of groups.values()) {
+  for (const [group, sums] of groups) {
     for (const [input, days] of sums) {
-      for (const day of reported.get(input) ?? []) {
-        if (!days.has(day)) days.set(day, new Map());
+      for (const [connectionId, seen] of reported.get(input) ?? []) {
+        const own = split?.source(connectionId).group;
+        if (own !== undefined && groupKey(own) !== group) continue;
+        for (const day of seen) if (!days.has(day)) days.set(day, new Map());
       }
     }
   }
@@ -378,6 +385,11 @@ interface Split {
   groupBy: string | undefined;
   /** Where a row goes: its group, and whether every filter keeps it. */
   place(connectionId: string, campaignId: string): { group: string | null; kept: boolean };
+  /**
+   * What a connection's reported days count toward: `kept` when its platform passes any platform
+   * filter; `group`, when grouping by platform, the one group it feeds (undefined: every group).
+   */
+  source(connectionId: string): { kept: boolean; group: string | null | undefined };
 }
 
 const BUILT_IN = new Set<string>(BUILT_IN_DIMENSIONS);
@@ -424,10 +436,18 @@ async function campaignSplit(
     accounts.map((a) => a.id),
   );
   const wanted = filters.map((f) => ({ key: f.dimension, values: new Set(f.values) }));
+  const platformOf = (connectionId: string) => providers.get(connectionId) ?? null;
   const placed = new Map<string, { group: string | null; kept: boolean }>();
   return {
     dimension: keys.find((k) => k !== "platform") ?? null,
     groupBy,
+    source(connectionId) {
+      const platform = platformOf(connectionId);
+      return {
+        kept: wanted.every((f) => f.key !== "platform" || f.values.has(platform)),
+        group: groupBy === "platform" ? platform : undefined,
+      };
+    },
     place(connectionId, campaignId) {
       const id = `${connectionId}/${campaignId}`;
       let p = placed.get(id);
@@ -435,7 +455,7 @@ async function campaignSplit(
         const campaign = campaigns(connectionId, campaignId);
         const values = fieldValues(fields, campaign);
         const valueOf = (key: string): string | null => {
-          if (key === "platform") return providers.get(connectionId) ?? null;
+          if (key === "platform") return platformOf(connectionId);
           if (key === "campaign_name") {
             const name = campaign.campaign_name;
             return name === null || name.trim() === "" ? null : name;
