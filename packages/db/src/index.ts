@@ -277,6 +277,18 @@ export {
   type StoredReport,
 } from "./reports.ts";
 export {
+  createReportTemplate,
+  deleteReportTemplate,
+  getReportTemplate,
+  listReportTemplates,
+  MAX_TEMPLATE_PURPOSE,
+  TEMPLATE_KINDS,
+  updateReportTemplate,
+  type NewReportTemplate,
+  type ReportTemplate,
+  type TemplateKind,
+} from "./report-templates.ts";
+export {
   dropExpiredPartition,
   expiredPartitions,
   retentionCutoffs,
