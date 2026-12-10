@@ -1,5 +1,42 @@
 # @backcast/web
 
+## 0.9.0
+
+### Minor Changes
+
+- 3885862: Show which sheets and CSV files feed each custom metric, and warn when one is summed across more than one. A sheet or CSV connection's card lists the custom metrics it **Feeds** and which other connections each is summed with. The query API adds `meta.custom_metrics` (each custom metric asked for, with the connections in reports that feed it) and a `custom_metric_mixed_sources` warning when a custom metric adds up rows from more than one connection, since custom metrics have no unit yet and the sheets' currencies or units may differ.
+- aa69722: Two optional host services: `brandAllowance`, asked under a lock on the workspace before a brand is added, whose refusal shows its reason and link on the form; and `workspaceLinks`, which adds a host's links to the workspace's menu by role. A self-hosted install with no plugins works as before.
+- dd72675: An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only. Its pages and the read API keep working, changes are refused with the host's message, a banner shows it, and scheduled syncs pause. Members can still leave. `GET /api/auth/get-session` is now a documented contract for a host's own pages. A self-hosted install with no plugins works as before.
+
+### Patch Changes
+
+- cd8a7a8: CSV links are checked against the address each connection actually goes to, in the connect wizard and on every scheduled sync, on the first request and every redirect. A name that resolves to a private, loopback, link-local or other non-public address, including IPv6 forms that carry one, is refused before anything is sent, and a name that changes address after the check can't reach anything else. Self-hosters can set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read files from their own network.
+- 43c5eef: With workspace subdomains on, a new workspace can't take an address that mail, DNS or browsers look up on their own (`www`, `mail`, `smtp`, `imap`, `pop`, `mx`, `ns1`, `ns2`, `autodiscover`, `autoconfig`, `localhost`, `wpad`). The workspace subdomains guide now says to use a domain set aside for workspaces, since the session cookie reaches every host under it. The migration runner's exports and numbering are documented as stable for a host workspace's own migrations.
+- Updated dependencies [cd8a7a8]
+- Updated dependencies [3885862]
+- Updated dependencies [aa69722]
+- Updated dependencies [dd72675]
+- Updated dependencies [43c5eef]
+- Updated dependencies [aca2f66]
+  - @backcast/connector-csv@0.9.0
+  - @backcast/core@0.9.0
+  - @backcast/semantic@0.9.0
+  - @backcast/plugin-api@0.9.0
+  - @backcast/db@0.9.0
+  - @backcast/connector-sheets@0.9.0
+  - @backcast/plugins@0.9.0
+  - @backcast/auth@0.9.0
+  - @backcast/demo@0.9.0
+  - @backcast/goals@0.9.0
+  - @backcast/connector-ga4@0.9.0
+  - @backcast/connector-gsc@0.9.0
+  - @backcast/connector-klaviyo@0.9.0
+  - @backcast/connectors-sdk@0.9.0
+  - @backcast/connector-google-ads@0.9.0
+  - @backcast/connector-meta-ads@0.9.0
+  - @backcast/connector-shopify@0.9.0
+  - @backcast/ui@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

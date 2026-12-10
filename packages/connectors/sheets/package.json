@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-sheets",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Google Sheets connector: daily rows from a spreadsheet tab",
   "license": "AGPL-3.0-only",

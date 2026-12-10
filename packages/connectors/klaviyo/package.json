@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-klaviyo",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Klaviyo connector",
   "license": "AGPL-3.0-only",
