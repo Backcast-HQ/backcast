@@ -13,6 +13,7 @@ import {
   taggedVersions,
   versionHistory,
 } from "./release-plan.mjs";
+import { releaseUpgradeSection, repositoryActions } from "./upgrade-notes.mjs";
 
 const dryRun = process.argv.includes("--dry-run");
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8" }).trim();
@@ -37,7 +38,10 @@ const changelog = existsSync("apps/web/CHANGELOG.md")
   : "";
 
 for (const { tag, version, commit, latest } of plan) {
-  const notes = releaseNotes(changelog, version);
+  // Upgrade paragraphs from every package's CHANGELOG go first: a changeset that names only
+  // @backcast/db never reaches the web app's CHANGELOG, which the rest of the notes come from.
+  const upgrade = releaseUpgradeSection(repositoryActions(version));
+  const notes = [upgrade, releaseNotes(changelog, version)].filter(Boolean).join("\n\n");
   console.log(`Release ${tag} at ${commit}${latest ? " (latest)" : ""}\n\n${notes}\n`);
   if (dryRun) continue;
   run("gh", [

@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "changeset": "changeset",
+    "version-packages": "changeset version && node scripts/upgrade-notes.mjs write",
     "api-sunset": "tsx scripts/check-api-sunset.ts",
     "openapi": "pnpm --filter @backcast/core openapi"
   },

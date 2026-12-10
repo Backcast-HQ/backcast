@@ -329,5 +329,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/check-pr-size.mjs "$BASE_SHA" "$HEAD_SHA"
+      - name: Upgrade notes (warns, never fails)
+        if: "!startsWith(github.event.pull_request.title, 'chore: version packages')"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/upgrade-notes.mjs check "$BASE_SHA" "$HEAD_SHA"
       - name: Releases the next push to main would make (dry run)
         run: node scripts/release.mjs --dry-run
