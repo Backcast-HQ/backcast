@@ -273,7 +273,11 @@ describe("loginQuotaWait", () => {
   });
   it("doesn't wait when a login needs signing in again, or no login spent its own quota", () => {
     expect(loginQuotaWait([quota(), new ReauthRequiredError("revoked")], at)).toBeNull();
-    expect(loginQuotaWait([quota()], at, [{ status: "reauth_required" }])).toBeNull();
+    expect(
+      loginQuotaWait([quota()], at, [
+        { status: "reauth_required", lastError: null, notBefore: null },
+      ]),
+    ).toBeNull();
     expect(loginQuotaWait([new QuotaExhaustedError("account limit")], at)).toBeNull();
     expect(loginQuotaWait([new AccessDeniedError("denied")], at)).toBeNull();
     expect(loginQuotaWait([], at)).toBeNull();
