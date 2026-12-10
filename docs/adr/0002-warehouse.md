@@ -167,7 +167,7 @@ reports only complete periods by default. Conversions are always filtered by typ
 
 - FX source: the worker fetches the ECB's daily reference rates (#60); self-hosters can turn
   that off with `BACKCAST_FX=off` and load their own.
-- `raw` retention (ADR 0025, December 10, 2026): no default. `BACKCAST_RAW_RETENTION_MONTHS` and
+- Retention (ADR 0025, December 10, 2026): no default for `raw`, `wh` or `agg`. `BACKCAST_RAW_RETENTION_MONTHS` and
   `BACKCAST_WH_RETENTION_MONTHS` are unset unless an install sets them, at 13 months or more.
   Per-workspace retention for Cloud plans is left for a host service and not built.
 

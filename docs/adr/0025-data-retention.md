@@ -120,7 +120,9 @@ goes through these loads, or clips the same way:
 - A window load (restatement, backfill) is clipped to the oldest month `wh` keeps before it creates
   partitions, deletes or inserts. A window entirely past the limit loads nothing.
 - A rewrite of Shopify report dates (after a reporting-zone change) leaves out rows whose new
-  date falls in a month past the limit, as a group load does.
+  date falls in a month past the limit, as a group load does. The other way round is lost: a line
+  whose old date was in a dropped month can't move into the first kept day, so that day may come
+  up a little short after a zone change unless the rewrite reads it back from `raw`.
 - A replay from `raw` that no sync just landed is clipped to the later of the two oldest kept
   months, `wh`'s and `raw`'s, so it never empties `wh` rows for months `raw` no longer holds.
 - A group load (Shopify, restated by order) maps every line of an order but deletes and inserts
@@ -129,7 +131,9 @@ goes through these loads, or clips the same way:
 
 `raw` is not clipped. When the `raw` limit is shorter than the `wh` limit, a sync that reads an old
 order lands all of it in `raw` so `wh` can be built from it, and the next run drops `raw`'s old
-month again. The restatement guard (ADR 0002) runs on `raw`, which isn't clipped, so its row
+month again. The same goes for a stream whose backfill reaches further than the `raw` limit (Search
+Console reads 16 months): its first backfill lands those months in `raw`, and the job drops them
+again. Only the first backfill does this; later syncs read recent days. The restatement guard (ADR 0002) runs on `raw`, which isn't clipped, so its row
 counts are unchanged.
 
 ### What people see
@@ -140,7 +144,11 @@ counts are unchanged.
   starts before the oldest kept month gets a `data_retention` warning, with `months` and
   `removed_before` (the first kept day), in the existing warnings list. It's additive to `/v1`.
 - A target whose period lies entirely before the oldest kept month says the same instead of
-  reading as missed.
+  reading as missed. One whose period only starts before it says retention cut its period short,
+  rather than comparing a partial actual with the whole target.
+- A dashboard tile or chart whose range starts before the oldest kept month shows the query's
+  `data_retention` warning beside its numbers, so a total over a quarter or year the limit cuts
+  into isn't read as the whole.
 
 ### Cloud seam
 
