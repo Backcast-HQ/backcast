@@ -362,7 +362,15 @@ export async function saveConnection(
         connections.provider,
         connections.externalAccountId,
       ],
-      set: { ...fields, updatedAt: new Date() },
+      // A source's config is its whole mapping, replaced. Any other connection keeps the settings
+      // a person chose on it (a Klaviyo conversion metric) when its account is connected again.
+      set: {
+        ...fields,
+        config: c.resyncOnConfigChange
+          ? fields.config
+          : sql`${connections.config} || ${JSON.stringify(c.config)}::jsonb`,
+        updatedAt: new Date(),
+      },
       // A removed connection is never brought back: its purge would go on deleting its data.
       setWhere: isNull(connections.removedAt),
     })

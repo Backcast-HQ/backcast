@@ -44,8 +44,15 @@ export function ConversionMetricForm({
     {},
   );
   const id = `metric-${connectionId}`;
+  // The metric chosen before, deleted in Klaviyo since: shown as gone rather than as another.
+  const gone = chosen !== null && !metrics.some((m) => m.id === chosen);
   return (
     <form action={action} className="flex flex-col gap-4">
+      {gone ? (
+        <Alert tone="warning">
+          The metric chosen before is no longer in this Klaviyo account. Choose another.
+        </Alert>
+      ) : null}
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="connectionId" value={connectionId} />
@@ -61,6 +68,11 @@ export function ConversionMetricForm({
           className={SELECT}
           aria-describedby={`${id}-help`}
         >
+          {gone ? (
+            <option value={chosen} disabled>
+              No longer in Klaviyo
+            </option>
+          ) : null}
           {fallback || !chosen ? (
             <option value="">{fallback ? "Placed Order (the default)" : "Choose a metric"}</option>
           ) : null}

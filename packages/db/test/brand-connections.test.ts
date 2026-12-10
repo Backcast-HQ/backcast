@@ -326,6 +326,18 @@ describe.runIf(adminUrl)("brand connections", () => {
       saveConnection(tx, A, { ...fresh, name: "Renamed", accountTimeZone: "Europe/Dublin" }),
     );
     expect(again).toBe(id);
+    // A setting a person chose on it survives the account being connected again.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      setConnectionConfig(tx, ids.brandA, id, { conversionMetricId: "M9" }),
+    );
+    await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, fresh));
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => getConnectionSettings(tx, ids.brandA, id)))
+        ?.config,
+    ).toEqual({ accountId: "AbC123", conversionMetricId: "M9" });
+    await conn.tenant.withWorkspace(A, (tx) =>
+      saveConnection(tx, A, { ...fresh, name: "Renamed", accountTimeZone: "Europe/Dublin" }),
+    );
     const found = await conn.tenant.withWorkspace(A, (tx) => listBrandConnections(tx, ids.brandA));
     // The switch a person set survives; the account's details follow the platform.
     expect(found.find((c) => c.id === id)).toMatchObject({

@@ -20,7 +20,8 @@ const form = z.object({
   brandId: z.uuid(),
   connectionId: z.uuid(),
   // Empty: the account's "Placed Order", as when none is chosen.
-  metricId: z.string().max(100),
+  // Missing: the select still shows a metric Klaviyo no longer has, which can't be sent.
+  metricId: z.string().max(100).optional(),
 });
 
 const NOT_FOUND = "That Klaviyo connection wasn't found.";
@@ -39,6 +40,7 @@ export const setConversionMetricAction = workspaceAction(
     const parsed = form.safeParse(Object.fromEntries(data));
     if (!parsed.success) return { error: NOT_FOUND };
     const { slug, brandId, connectionId, metricId } = parsed.data;
+    if (metricId === undefined) return { error: "Choose a metric." };
     const ctx = await requireWorkspace(slug);
     const found = await inWorkspace(ctx, async (tx, role) => {
       if (!canManageConnections(role)) return "forbidden" as const;

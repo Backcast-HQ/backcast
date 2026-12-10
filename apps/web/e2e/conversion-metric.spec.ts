@@ -41,7 +41,9 @@ test("a Klaviyo connection's conversion metric is chosen from the account's metr
 
   // Saving without a choice says what's needed; a choice is kept and shown next time.
   await page.getByRole("button", { name: "Save conversion metric" }).click();
-  await expect(page.getByRole("alert")).toContainText("choose the one that counts orders");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "choose the one that counts orders",
+  );
   await select.selectOption({ label: "Ordered Product (API)" });
   await page.getByRole("button", { name: "Save conversion metric" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Connections/ })).toBeVisible();
