@@ -1,0 +1,84 @@
+// One report module's numbers as CSV (ADR 0019): what the module shows, as exact decimals, for a
+// spreadsheet. Labels come from the data (campaign names, field values), so a cell that a
+// spreadsheet would read as a formula is written as text.
+import type { QueryResponse } from "@backcast/core";
+import type { DataModule } from "@backcast/reporting";
+
+/** A number as the query API gives it: exact decimal, maybe negative. Never a formula. */
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+
+/**
+ * One CSV cell. Text starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading
+ * apostrophe, so a spreadsheet shows it rather than running it; numbers are left as they are.
+ */
+export function csvCell(value: string | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  const safe = !DECIMAL.test(value) && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+export const csvLine = (cells: readonly (string | null | undefined)[]) =>
+  cells.map(csvCell).join(",");
+
+/**
+ * The module's rows as CSV lines: a column per dimension or the period's days, then a column per
+ * metric, then, with a comparison, the compared value of each. A table's totals row comes last.
+ */
+export function moduleCsv(
+  module: DataModule,
+  main: QueryResponse,
+  opts: {
+    totals?: QueryResponse | undefined;
+    metricLabel: (key: string) => string;
+    dimensionLabel: (key: string) => string;
+    valueLabel: (dimension: string, value: string | null) => string;
+  },
+): string {
+  const breakdown =
+    module.type === "chart"
+      ? module.breakdown
+      : module.type === "table" && "breakdown" in module.rows
+        ? module.rows.breakdown
+        : undefined;
+  const compared = main.compare_rows !== undefined;
+  const head = [
+    ...(breakdown ? [opts.dimensionLabel(breakdown)] : ["From", "To"]),
+    ...module.metrics.map(opts.metricLabel),
+    ...(compared ? module.metrics.map((m) => `${opts.metricLabel(m)} (compared)`) : []),
+  ];
+  const lines = [csvLine(head)];
+  main.rows.forEach((row, i) => {
+    const before = main.compare_rows?.[i];
+    lines.push(
+      csvLine([
+        ...(breakdown
+          ? [opts.valueLabel(breakdown, row.dimensions?.[breakdown] ?? null)]
+          : [row.from, row.to]),
+        ...module.metrics.map((m) => row.values[m] ?? null),
+        ...(compared ? module.metrics.map((m) => before?.values[m] ?? null) : []),
+      ]),
+    );
+  });
+  const total = opts.totals?.rows[0];
+  if (total) {
+    const before = opts.totals?.compare_rows?.[0];
+    lines.push(
+      csvLine([
+        ...(breakdown ? ["Total"] : ["Total", ""]),
+        ...module.metrics.map((m) => total.values[m] ?? null),
+        ...(compared ? module.metrics.map((m) => before?.values[m] ?? null) : []),
+      ]),
+    );
+  }
+  return `${lines.join("\r\n")}\r\n`;
+}
+
+/** A file name from the module's title: letters, numbers and hyphens. */
+export function csvFileName(title: string): string {
+  const stem = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return `${stem || "report"}.csv`;
+}

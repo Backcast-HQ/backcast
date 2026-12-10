@@ -1,0 +1,91 @@
+import { getBrand, getReport, listBrandFields } from "@backcast/db";
+import { isDataModule, readControlValues, readDefinition } from "@backcast/reporting";
+import { notFound } from "next/navigation";
+import type { NextRequest } from "next/server";
+import { autoTitle } from "../../../../../../../../../components/reports/report-modules.tsx";
+import { appNow } from "../../../../../../../../../lib/clock.ts";
+import { todayIn } from "../../../../../../../../../lib/overview.ts";
+import { reportBuilderEnabled } from "../../../../../../../../../lib/report-builder.ts";
+import { csvFileName, moduleCsv } from "../../../../../../../../../lib/report-csv.ts";
+import { runReportTab } from "../../../../../../../../../lib/report-run.ts";
+import {
+  dimensionLabel,
+  metricInfo,
+  valueLabel,
+} from "../../../../../../../../../lib/report-view.ts";
+import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * One module of a saved report as CSV, for the tab and control picks the view has: the same
+ * queries the page runs, so the file matches what's on screen. Shared targets only unless the
+ * view includes internal ones, as on the page.
+ */
+export async function GET(
+  request: NextRequest,
+  { params }: RouteContext<"/w/[slug]/b/[brandId]/reports/[reportId]/csv">,
+) {
+  if (!reportBuilderEnabled()) notFound();
+  const { slug, brandId, reportId } = await params;
+  if (!UUID.test(brandId) || !UUID.test(reportId)) notFound();
+  const search = request.nextUrl.searchParams;
+  const moduleId = search.get("module") ?? "";
+  const ctx = await requireWorkspace(slug);
+  const now = appNow();
+  const file = await inWorkspace(ctx, async (tx) => {
+    const brand = await getBrand(tx, brandId);
+    if (!brand) return null;
+    const report = await getReport(tx, brandId, reportId);
+    if (!report) return null;
+    const read = readDefinition(report.definition);
+    if (!read.ok) return null;
+    const tab = read.definition.tabs.find((t) =>
+      t.modules.some((m) => m.ok && m.module.id === moduleId),
+    );
+    if (!tab) return null;
+    const run = await runReportTab(tx, {
+      brandId,
+      definition: read.definition,
+      tabId: tab.id,
+      values: readControlValues(read.definition.controls, search.get("c") ?? undefined),
+      today: todayIn(brand.reportingTimeZone, now),
+      now,
+      reader: search.get("internal") === "1" ? "internal" : "shared",
+    });
+    const found = run.modules.find((m) => m.kind === "ready" && m.module.id === moduleId);
+    if (!found || found.kind !== "ready" || !isDataModule(found.module)) return null;
+    const main = found.answers.main;
+    if (!main?.ok) return null;
+    const totals = found.answers.totals;
+    const names = new Map(
+      (await listBrandFields(tx, brandId)).map((f) => [f.key, f.label] as const),
+    );
+    const shown = found.module;
+    const title =
+      shown.title ??
+      autoTitle(shown, {
+        currency: brand.reportingCurrency,
+        timeZone: brand.reportingTimeZone,
+        internal: false,
+        dimensions: names,
+      });
+    return {
+      name: csvFileName(`${report.name} ${title}`),
+      body: moduleCsv(shown, main.response, {
+        totals: totals?.ok ? totals.response : undefined,
+        metricLabel: (key) => metricInfo(key).label,
+        dimensionLabel: (key) => dimensionLabel(key, names),
+        valueLabel,
+      }),
+    };
+  });
+  if (!file) notFound();
+  return new Response(file.body, {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${file.name}"`,
+      "cache-control": "private, no-store",
+    },
+  });
+}
