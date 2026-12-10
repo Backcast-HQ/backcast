@@ -295,45 +295,6 @@
   },
   {
     "request": {
-      "url": "https://api.hubapi.com/crm/v3/objects/deals/search",
-      "method": "POST",
-      "body": {
-        "sorts": [
-          {
-            "propertyName": "createdate",
-            "direction": "ASCENDING"
-          }
-        ]
-      }
-    },
-    "response": {
-      "body": {
-        "total": 1,
-        "results": [
-          {
-            "id": "602",
-            "properties": {
-              "createdate": "2026-06-01T14:00:00.000Z",
-              "hs_lastmodifieddate": "2026-12-03T09:00:00.000Z",
-              "pipeline": "default",
-              "dealstage": "appointmentscheduled",
-              "hs_is_closed": "false",
-              "hs_is_closed_won": "false",
-              "closedate": "2027-01-15T05:00:00.000Z",
-              "amount_in_home_currency": null,
-              "hs_analytics_source": null,
-              "hs_object_id": "602"
-            },
-            "createdAt": "2026-06-01T14:00:00.000Z",
-            "updatedAt": "2026-12-03T09:00:00.000Z",
-            "archived": false
-          }
-        ]
-      }
-    }
-  },
-  {
-    "request": {
       "url": "https://api.hubapi.com/crm/v3/objects/deals?archived=true&limit=100&after=2"
     },
     "response": {

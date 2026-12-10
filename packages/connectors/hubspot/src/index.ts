@@ -240,26 +240,27 @@ export function dealRowOf(
 }
 
 /**
- * Deals changed in the window (on a backfill, created in it), each whole, plus a tombstone for
- * each deal HubSpot archived in it. HubSpot lists archived records for about 90 days, so a deal
- * deleted while syncing was off for longer stays until it's restated (see the docs page).
+ * Deals changed in the window, each whole, plus a tombstone for each deal HubSpot archived in it.
+ * A backfill reads by last change too, not creation: a deal created years ago and won last month
+ * changed when it was won, so the year's wins all load. HubSpot lists archived records for about
+ * 90 days, so a deal deleted while syncing was off for longer stays until it's restated (see the
+ * docs page).
  */
-export async function readDeals(
-  ctx: Ctx,
-  window: DateWindow,
-  mode: "incremental" | "backfill",
-): Promise<DealRow[]> {
+export async function readDeals(ctx: Ctx, window: DateWindow): Promise<DealRow[]> {
   const account = await connectedAccount(ctx, ctx.config.portalId);
   const labels = await pipelineLabels(ctx);
   const [from, to] = bounds(window);
-  const by = mode === "backfill" ? "createdate" : "hs_lastmodifieddate";
   const rows = new Map<string, DealRow>();
-  for (const rec of await searchAll(ctx, "deals", by, DEAL_PROPERTIES, from, to)) {
-    const row = dealRowOf(rec, ctx.accountTimeZone, account, labels);
-    // A backfill reads deals created in the window, so place them by their day; a change can be
-    // to a deal of any age, and replaces the whole deal.
-    if (mode === "backfill" && !inWindow(row.date, window)) continue;
-    rows.set(rec.id, row);
+  for (const rec of await searchAll(
+    ctx,
+    "deals",
+    "hs_lastmodifieddate",
+    DEAL_PROPERTIES,
+    from,
+    to,
+  )) {
+    // A change can be to a deal of any age, and replaces the whole deal.
+    rows.set(rec.id, dealRowOf(rec, ctx.accountTimeZone, account, labels));
   }
   for (const rec of await listArchived(ctx, "deals")) {
     const at = isoOf(rec.archivedAt);
@@ -424,8 +425,8 @@ export const connector = defineConnector<Config, HubSpotCredentials>({
       restatementWindowDays: 60,
       rowSchema: dealRow,
       key: ["dealId"],
-      read: async (ctx, { window, mode }) => ({
-        rows: await readDeals(ctx, window, mode),
+      read: async (ctx, { window }) => ({
+        rows: await readDeals(ctx, window),
         cursor: null,
       }),
     }),
