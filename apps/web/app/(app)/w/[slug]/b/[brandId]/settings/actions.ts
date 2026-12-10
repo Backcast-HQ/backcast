@@ -45,7 +45,8 @@ export const saveBrandSettings = workspaceAction(
       return { error: "Only the workspace's owners and admins can change a brand.", values };
     }
     if (outcome === "missing") return { error: "This brand is gone or archived.", values };
-    revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
+    // The whole workspace's layout: the menu's switcher and brand section show the name too.
+    revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
     return { saved: true, values };
   },
 );
@@ -72,6 +73,7 @@ export const changeBrandPart = workspaceAction(
       if (next && next !== brand?.businessType)
         await updateBrand(tx, brandId, { businessType: next });
     });
-    revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
+    // The whole workspace's layout: the menu's switcher and brand section show the name too.
+    revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
   },
 );

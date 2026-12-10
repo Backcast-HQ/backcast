@@ -3,6 +3,7 @@
 import { asError, workspaceAction } from "../../lib/workspace-action.ts";
 import { createBrand, createWorkspace, postgresError, SlugTakenError } from "@backcast/db";
 import type { BrandAllowance, HostLink } from "@backcast/plugin-api";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "../../lib/db.ts";
 import { requireUser } from "../../lib/session.ts";
@@ -92,6 +93,8 @@ export const addBrandAction = workspaceAction(
       const { reason, action } = outcome.refused;
       return action ? { error: reason, action, values } : { error: reason, values };
     }
+    // The menu's brand switcher (the workspace's layout) lists the new brand.
+    revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
     redirect(workspacePath(ctx.workspace.slug, `/b/${outcome.id}`));
   },
 );
