@@ -225,9 +225,10 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // Complete periods only: through yesterday in the brand's zone, and no further than every
   // stream feeding the answer has synced.
   const yesterday = addDays(dayIn(brand.tz, query.now ?? new Date()), -1);
-  const tables = new Set([...bound.values()].flat().map((b) => b.table));
+  const reading = [...bound.values()].flat();
+  const tables = new Set(reading.map((b) => b.table));
   let to = query.to < yesterday ? query.to : yesterday;
-  for (const behind of await syncedThrough(tx, ids, tables)) {
+  for (const behind of await syncedThrough(tx, ids, tables, reading)) {
     if (behind.completeThrough >= to) continue;
     warnings.push({ code: "sync_behind", ...behind });
   }
@@ -605,14 +606,20 @@ const NO_CAMPAIGN: Campaign = {
 /**
  * How far each stream landing these tables has synced, across the brand's enabled connections
  * (sync_state.complete_through). A stream that has never finished a clean run has landed nothing,
- * so it holds nothing back.
+ * so it holds nothing back; nor does one whose rows every binding read over its table leaves out
+ * (`skipsProviders`).
  */
 export async function syncedThrough(
   tx: ScopedTx,
   ids: readonly string[],
   tables: ReadonlySet<PgTable>,
+  reading: readonly Binding[] = [],
 ): Promise<{ connectionId: string; stream: string; completeThrough: string }[]> {
-  const feeding = mappings.allMappings.filter((m) => tables.has(m.table));
+  const read = (m: (typeof mappings.allMappings)[number]) => {
+    const over = reading.filter((b) => b.table === m.table);
+    return over.length === 0 || over.some((b) => !b.skipsProviders?.includes(m.provider));
+  };
+  const feeding = mappings.allMappings.filter((m) => tables.has(m.table) && read(m));
   if (ids.length === 0 || feeding.length === 0) return [];
   const rows = await tx
     .select({

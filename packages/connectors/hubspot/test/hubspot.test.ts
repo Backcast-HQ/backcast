@@ -18,6 +18,9 @@ describe("amountOf", () => {
     expect(amountOf("-5", "1")).toBeNull();
     expect(() => amountOf("lots", "1")).toThrow(PermanentError);
     expect(() => amountOf("1.5E25", "1")).toThrow(PermanentError);
+    expect(amountOf("123456789012345", "1")).toBeNull();
+    expect(amountOf("99999999999999.9999999", "1")).toBeNull();
+    expect(amountOf("99999999999999.99", "1")).toBe("99999999999999.99");
   });
 });
 

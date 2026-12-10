@@ -194,6 +194,9 @@ export function amountOf(raw: string | null | undefined, dealId: string): string
   const units = BigInt(int + frac.slice(0, 6).padEnd(6, "0")) + ((frac[6] ?? "0") >= "5" ? 1n : 0n);
   const digits = units.toString().padStart(7, "0");
   const whole = digits.slice(0, -6);
+  // Past the warehouse's 14 whole digits is a typo in the CRM, not a sale: left out like a
+  // negative one, so one mistyped deal doesn't stop every deal syncing.
+  if (whole.length > 14) return null;
   const trimmed = digits.slice(-6).replace(/0+$/, "");
   return trimmed ? `${whole}.${trimmed}` : whole;
 }
@@ -292,9 +295,9 @@ export const ENGAGEMENT_FLOOR = 1_000;
 /**
  * One page of marketing emails, or null where HubSpot refuses them with a 403: a portal without
  * Marketing Hub (a CRM-only portal, common) or a token without the content scope. That's no
- * emails to read, not a fault, so contacts and deals carry on and the connection stays healthy.
- * Emails already loaded stay: the restatement guard holds back an empty read of a window that had
- * rows.
+ * emails to read, not a fault, so contacts and deals carry on, and a portal that never had them
+ * stays healthy. One that loses them after emails loaded keeps those emails: the restatement
+ * guard holds back the empty read and flags the stream, which is the change someone should see.
  */
 async function emailsPage(ctx: Ctx, params: URLSearchParams): Promise<unknown> {
   try {

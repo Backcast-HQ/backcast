@@ -62,6 +62,11 @@ export interface Binding {
    * holding many measures (custom data), where another measure's row says nothing of this one.
    */
   rows?: SQL;
+  /**
+   * Providers whose rows `rows` leaves out of this table: their syncs never hold this binding's
+   * answer back, since it reads none of what they land.
+   */
+  skipsProviders?: readonly string[];
 }
 
 const ads = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId };
@@ -110,6 +115,7 @@ const email = (column: "delivered" | "opens" | "clicks" | "unsubscribes"): Bindi
     // HubSpot's marketing emails aren't counted yet (ADR 0022, amended; #104): a brand with only
     // them has no email data, not 0 delivered.
     rows: sql`${t.sendChannel} <> 'hubspot_email'`,
+    skipsProviders: ["hubspot"],
   }));
 
 // HubSpot's CRM (ADR 0022), on the brand's reporting days: contacts per day as counted, deals on

@@ -9,6 +9,7 @@ import {
   crmContactDaily,
   crmDeals,
   emailCampaignDaily,
+  syncState,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -208,6 +209,30 @@ describe.runIf(adminUrl)("CRM metrics", () => {
       email_clicks: null,
       open_rate: null,
     });
+  });
+
+  it("holds deal metrics back for a lagging deals sync, and email metrics never for HubSpot's", async () => {
+    await c.tenant.withWorkspace(A, (tx) =>
+      tx.insert(syncState).values([
+        {
+          workspaceId: A,
+          connectionId: connA,
+          stream: "marketing_emails",
+          completeThrough: "2026-03-03",
+        },
+        { workspaceId: A, connectionId: connA, stream: "deals", completeThrough: "2026-03-05" },
+      ]),
+    );
+    try {
+      const deals = await query(A, brandA, { metrics: ["deals_won"] });
+      expect(deals.completeThrough).toBe("2026-03-05");
+      // HubSpot's emails are no part of the shared email metrics, so their sync can't cut them.
+      const email = await query(A, brandA, { metrics: ["delivered"] });
+      expect(email.completeThrough).toBe("2026-03-08");
+      expect(email.warnings).toEqual([]);
+    } finally {
+      await c.tenant.withWorkspace(A, (tx) => tx.delete(syncState));
+    }
   });
 
   it("reads only the workspace's own deals", async () => {
