@@ -115,6 +115,10 @@ test("a viewer narrows by platform, and the pick travels in the link", async ({ 
   await expect(page.getByRole("list", { name: "Spend by platform" })).not.toContainText(
     "Google Ads",
   );
+  // Back to the view before the pick: the controls show it again, not the pick.
+  await page.goBack();
+  await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
+  await expect(page.getByRole("group", { name: "Platform" })).toContainText("All");
 });
 
 test("a link can't change a locked control", async ({ page }) => {

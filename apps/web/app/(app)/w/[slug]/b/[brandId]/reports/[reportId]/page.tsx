@@ -157,7 +157,9 @@ export default async function SavedReportPage({
     <>
       {header}
       <PrintInLight />
+      {/* Keyed by the picks in the URL, so back, forward or a pasted link starts it afresh. */}
       <ReportControlsBar
+        key={one(query.c) ?? ""}
         controls={definition.controls}
         current={current}
         options={options}
