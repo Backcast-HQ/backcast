@@ -48,9 +48,9 @@ test("a Klaviyo connection's conversion metric is chosen from the account's metr
   await page.getByRole("button", { name: "Save conversion metric" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Connections/ })).toBeVisible();
   await card.getByRole("link", { name: "Conversion metric: E2E Klaviyo account" }).click();
-  await expect(
-    page.getByRole("combobox", { name: "Conversion metric", exact: true }),
-  ).toHaveValue("E2eOrd");
+  await expect(page.getByRole("combobox", { name: "Conversion metric", exact: true })).toHaveValue(
+    "E2eOrd",
+  );
 
   await page.goto(CONNECTIONS);
   await card.getByText("Remove…").click();
