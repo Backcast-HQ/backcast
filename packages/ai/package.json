@@ -10,7 +10,8 @@
     "./catalog": "./src/catalog.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "eval": "tsx evals/run.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.119",
@@ -20,8 +21,12 @@
     "@backcast/connector-csv": "workspace:*",
     "@backcast/core": "workspace:*",
     "ai": "^7.1.4",
+    "decimal.js": "^10.6.0",
     "ipaddr.js": "^2.5.0",
     "undici": "^7.30.5",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
   }
 }

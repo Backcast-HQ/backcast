@@ -75,3 +75,4 @@ export {
   YEAR_OVER_YEAR_MONTHS,
   type RetentionSettings,
 } from "./retention.ts";
+export { DATA_TAG, dataText, inertJson } from "./data-text.ts";
