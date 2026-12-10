@@ -1,5 +1,5 @@
 {
   "title": "Get started",
   "defaultOpen": true,
-  "pages": ["quick-start", "self-hosting", "upgrading", "upgrade-notes"]
+  "pages": ["quick-start", "self-hosting", "upgrading", "upgrade-notes", "uninstalling"]
 }
