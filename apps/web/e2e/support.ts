@@ -107,20 +107,22 @@ export async function expectAccessible(page: Page): Promise<void> {
   // Next streams the title in after the content, so right after a server action re-renders the
   // page it can be missing for a moment, even while axe runs. Retry the whole check briefly: a
   // violation that stays, a missing title included, still fails.
-  // toPass reports only its timeout, so the last attempt's findings are kept to say what failed.
-  let last = "no attempt finished";
-  try {
-    await expect(async () => {
-      await expect(page).toHaveTitle(/\S/, { timeout: 1_000 });
+  // One axe pass over a long page can take ten seconds or more on a busy runner, so the window
+  // only limits when a new attempt may start: an attempt that has started always finishes and
+  // counts, rather than being cut off with nothing to report (as `toPass` would do).
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    let last = "the page has no title";
+    if (/\S/.test(await page.title())) {
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
       const summary = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
-      last = summary.length > 0 ? summary.join("\n") : "no violations";
-      expect(summary).toEqual([]);
-    }).toPass({ timeout: 10_000 });
-  } catch (error) {
-    throw new Error(`Not accessible. Last check:\n${last}`, { cause: error });
+      if (summary.length === 0) return;
+      last = summary.join("\n");
+    }
+    if (Date.now() >= deadline) throw new Error(`Not accessible. Last check:\n${last}`);
+    await page.waitForTimeout(250);
   }
 }
 
