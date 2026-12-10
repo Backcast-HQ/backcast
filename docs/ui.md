@@ -387,7 +387,7 @@ are logged and worded for people, never shown raw. The master key is read on fir
 server without `BACKCAST_MASTER_KEY` says so then.
 
 When there's an app to sign in through (`lib/sign-in-apps.ts`: one of the workspace's apps from
-**Apps**, a Google client, Meta app or Shopify app, or for Google the server's own client,
+**Apps**, a Google client, Meta, Shopify or TikTok app, or for Google the server's own client,
 `BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`, offered last), the form offers **Sign in with** that
 platform first (`lib/oauth.ts`), with a **Google client** or **App** picker when there's more than
 one. Google Ads needs no developer token: Google retired them on 2026-09-09, and access belongs to
@@ -452,11 +452,12 @@ to change (`e2e/fixtures.ts`; CSV feeds no metric, so the Overview specs never s
 needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
 
 The account-picker spec runs against `e2e/fake-meta.mjs`, a stand-in for Meta's Graph API that
-Playwright's dev server loads with `NODE_OPTIONS=--import`. It answers only its own two fake
-tokens (one reaching invented ad accounts, one reaching none) and passes every other request to the
+Playwright's dev server loads with `NODE_OPTIONS=--import`, and the TikTok spec against
+`e2e/fake-tiktok.mjs`, the same for TikTok's Business API, loaded the same way. Each answers only
+its own two fake tokens (one reaching invented ad accounts, one reaching none) and passes every other request to the
 real `fetch`. Against an app you started yourself, start it with the same `NODE_OPTIONS`. Each
 project ticks its own accounts and removes those connections after each test. Screens:
-`docs/screenshots/connect-pick-*`.
+`docs/screenshots/connect-pick-*` and `docs/screenshots/connect-tiktok-*`.
 
 ## Health
 
@@ -483,19 +484,19 @@ sentences and syncs are queued jobs.
 ## Apps
 
 `/w/<slug>/settings/apps`, under "Apps" in the workspace's menu, lists the workspace's own platform
-apps as one card per platform (Google clients, Meta apps, Shopify apps; two columns
+apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps; two columns
 from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
 admins add, edit and remove them in modal dialogs, each confirmed by a toast; members see the
 list. Editing renames an app or
 replaces its secret (blank keeps it); the client ID can't change. The
 server actions check the role on every call and validate with `lib/platform-app-forms.ts`.
 
-- Each row shows the name and the public id (Meta's app ID, Shopify's client ID); a developer
+- Each row shows the name and the public id (Meta's and TikTok's app ID, Shopify's client ID); a developer
   token shows only that it's stored encrypted. Secrets are sealed under
   `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
 - A Shopify app's card shows its compliance webhooks URL,
   `/api/shopify/webhooks/<workspace>/<app>`, and each card shows the redirect URL to allow.
-- Adding the same Meta or Shopify app (same client ID) twice in a workspace is refused.
+- Adding the same Meta, Shopify or TikTok app (same client ID) twice in a workspace is refused.
 - Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
 

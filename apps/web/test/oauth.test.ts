@@ -25,6 +25,8 @@ const ENV = {
   BACKCAST_META_APP_SECRET: "meta-secret-not-real",
   BACKCAST_SHOPIFY_CLIENT_ID: "shopify-client",
   BACKCAST_SHOPIFY_CLIENT_SECRET: "shopify-secret-not-real",
+  TIKTOK_APP_ID: "7000000000000000009",
+  TIKTOK_APP_SECRET: "tiktok-secret-not-real",
 };
 const NOW = new Date("2026-12-07T12:00:00Z");
 const state = (over: Partial<OAuthState> = {}): OAuthState => ({
@@ -46,6 +48,7 @@ const appFor = (provider: string): SignInApp => {
     google: [ENV.BACKCAST_GOOGLE_CLIENT_ID, ENV.BACKCAST_GOOGLE_CLIENT_SECRET],
     meta: [ENV.BACKCAST_META_APP_ID, ENV.BACKCAST_META_APP_SECRET],
     shopify: [ENV.BACKCAST_SHOPIFY_CLIENT_ID, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET],
+    tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
   }[spec.family] as [string, string];
   return {
     clientId: creds[0],
@@ -94,6 +97,16 @@ describe("oauth apps", () => {
     expect(() =>
       authorizeUrl("shopify", appFor("shopify"), "https://t.example/cb", "st", "evil.example"),
     ).toThrow();
+  });
+
+  it("send TikTok's sign-in its own parameter names, and no scopes", () => {
+    const url = authorizeUrl("tiktok-ads", appFor("tiktok-ads"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://business-api.tiktok.com/portal/auth");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      app_id: ENV.TIKTOK_APP_ID,
+      state: "st",
+      redirect_uri: "https://t.example/cb",
+    });
   });
 });
 
@@ -201,6 +214,36 @@ describe("trading the code", () => {
     });
     expect(await sent[1]?.text()).toContain("grant_type=fb_exchange_token");
     expect(sent.every((r) => !r.url.includes("secret"))).toBe(true);
+  });
+
+  it("trades TikTok's auth code in a JSON body, and reads its outcome from the body", async () => {
+    const { http, sent } = replies({
+      body: { code: 0, message: "OK", data: { access_token: "tiktok-token-not-real" } },
+    });
+    const app = appFor("tiktok-ads");
+    expect(await exchangeCode(http, "tiktok-ads", app, "c-1", "https://t.example/cb", {})).toEqual({
+      accessToken: "tiktok-token-not-real",
+      appId: ENV.TIKTOK_APP_ID,
+      appSecret: ENV.TIKTOK_APP_SECRET,
+    });
+    expect(sent[0]?.url).toBe("https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/");
+    expect(JSON.parse((await sent[0]?.text()) ?? "")).toEqual({
+      app_id: ENV.TIKTOK_APP_ID,
+      secret: ENV.TIKTOK_APP_SECRET,
+      auth_code: "c-1",
+    });
+    // A refusal comes as HTTP 200 with a code: never saved as a login, never echoed.
+    const refused = replies({ body: { code: 40002, message: "auth_code is invalid", data: {} } });
+    const error = await exchangeCode(
+      refused.http,
+      "tiktok-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("TikTok sent no access token");
   });
 
   it("asks the shop for its token, and says only the status when refused", async () => {

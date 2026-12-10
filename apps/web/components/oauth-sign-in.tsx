@@ -10,6 +10,7 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   google: "Google",
   meta: "Meta",
   shopify: "Shopify",
+  tiktok: "TikTok",
 };
 
 /** What a sign-in that came back says, in fixed words: never anything the platform sent. */

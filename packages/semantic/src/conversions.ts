@@ -1,6 +1,6 @@
 /**
  * What each ad platform's conversions are made of, for one brand: every conversion action its
- * Google Ads and Meta accounts in reports recorded over a range, with its category, count and
+ * Google Ads, Meta and TikTok accounts in reports recorded over a range, with its category, count and
  * value, and Google's own headline total to check the parts against. Read from the conversion
  * re-cut (`wh.ad_conversion_action_daily`) with the same rules as `queryMetrics`: complete days
  * only, amounts converted to the brand's currency on each row's own day. Runs inside
@@ -29,7 +29,7 @@ import {
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
 /** The platforms that land conversions by action. */
-export const CONVERSION_PROVIDERS = ["google-ads", "meta-ads"] as const;
+export const CONVERSION_PROVIDERS = ["google-ads", "meta-ads", "tiktok-ads"] as const;
 export type ConversionProvider = (typeof CONVERSION_PROVIDERS)[number];
 
 export interface ConversionActionLine {
@@ -89,7 +89,7 @@ interface Row {
 }
 
 /**
- * Every conversion action of the brand's Google Ads and Meta connections in reports, from `from`
+ * Every conversion action of the brand's Google Ads, Meta and TikTok connections in reports, from `from`
  * through `to` (inclusive reporting days), cut to complete days.
  */
 export async function conversionBreakdown(

@@ -482,6 +482,19 @@ export async function deleteFakeMetaConnections(accounts: readonly string[]): Pr
   );
 }
 
+export async function deleteFakeTikTokConnections(accounts: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'tiktok-ads'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, accounts],
+      )
+      .then(() => undefined),
+  );
+}
+
 /**
  * Removes the demo brand's connections to the fake Merchant Center accounts (e2e/fake-merchant.mjs)
  * that the Merchant Center spec connected, by account. The login stays: both projects share it.

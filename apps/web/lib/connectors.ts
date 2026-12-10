@@ -9,6 +9,7 @@ import { connector as merchantCenter } from "@backcast/connector-merchant-center
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
+import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
 import type { CredentialField, ProviderSetup } from "./connect.ts";
 
@@ -105,6 +106,26 @@ const SETUPS: readonly ProviderSetup[] = [
       label: "Ad account ID",
       help: "Such as act_1234567890, or just its digits, from Ads Manager's account menu.",
       normalize: (v) => (/^\d+$/.test(v) ? `act_${v}` : v),
+    },
+  },
+  {
+    id: "tiktok-ads",
+    name: "TikTok Ads",
+    connector: as(tiktokAds),
+    pasteHelp:
+      "Use an access token from your TikTok for Business developer app's authorization, with the app's ID and secret, which listing the advertisers needs.",
+    fields: [
+      { name: "accessToken", label: "Access token", secret: true },
+      { name: "appId", label: "App ID", secret: false },
+      { name: "appSecret", label: "App secret", secret: true },
+    ],
+    configFor: (a) => ({ advertiserId: a.id }),
+    emptyHelp:
+      "TikTok lists the advertisers the signed-in TikTok user was given, directly or through a Business Center. In Business Center, assign the user to the ad account (Analyst is enough), or type the advertiser ID.",
+    typedId: {
+      label: "Advertiser ID",
+      help: "The ad account's ID, a long number, from the account menu at the top of TikTok Ads Manager.",
+      normalize: (v) => v.replace(/\s/g, ""),
     },
   },
   {

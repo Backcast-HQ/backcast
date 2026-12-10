@@ -30,7 +30,7 @@ import { workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
-const FAMILIES = new Set<string>(["google", "meta", "shopify"]);
+const FAMILIES = new Set<string>(["google", "meta", "shopify", "tiktok"]);
 
 export async function GET(
   request: NextRequest,
@@ -69,7 +69,8 @@ export async function GET(
     return done(url);
   };
   const setup = providerSetup(state.provider);
-  const code = query.get("code");
+  // TikTok names it auth_code (and sends code too).
+  const code = query.get("code") ?? query.get("auth_code");
   if (!setup) return back("failed");
   if (query.get("error") || !code) return back("denied");
 

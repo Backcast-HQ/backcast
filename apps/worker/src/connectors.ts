@@ -9,6 +9,7 @@ import { connector as merchantCenter } from "@backcast/connector-merchant-center
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
+import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
 
 /**
  * Widens one connector for the registry. Each argument is still checked against the SDK's type, so
@@ -27,6 +28,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(shopify),
     register(googleAds),
     register(metaAds),
+    register(tiktokAds),
     register(ga4),
     register(gsc),
     register(klaviyo),

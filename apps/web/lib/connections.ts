@@ -36,6 +36,7 @@ const PROVIDERS: Record<string, string> = {
   shopify: "Shopify",
   "google-ads": "Google Ads",
   "meta-ads": "Meta Ads",
+  "tiktok-ads": "TikTok Ads",
   ga4: "Google Analytics 4",
   gsc: "Google Search Console",
   klaviyo: "Klaviyo",

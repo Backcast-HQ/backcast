@@ -1,4 +1,4 @@
-// Signing in with Google, Meta or Shopify to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify or TikTok to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -8,7 +8,7 @@ import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto"
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
-export type OAuthFamily = "google" | "meta" | "shopify";
+export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok";
 
 export interface OAuthApp {
   clientId: string;
@@ -57,6 +57,9 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
     scopes: ["openid", "https://www.googleapis.com/auth/spreadsheets.readonly"],
   },
   "meta-ads": { family: "meta", scopes: ["ads_read"] },
+  // TikTok fixes an app's permissions when the app is made, and its sign-in takes no scopes: the
+  // app should have only Ad Account Management (read) and Reporting.
+  "tiktok-ads": { family: "tiktok", scopes: [] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
 };
 
@@ -203,6 +206,16 @@ export function authorizeUrl(
     }).toString();
     return url;
   }
+  if (app.family === "tiktok") {
+    // TikTok's own names: app_id rather than client_id, and no scope or response_type.
+    const url = new URL("https://business-api.tiktok.com/portal/auth");
+    url.search = new URLSearchParams({
+      app_id: app.clientId,
+      state,
+      redirect_uri: redirectUri,
+    }).toString();
+    return url;
+  }
   if (!shop || !SHOP_DOMAIN.test(shop)) throw new Error(`${provider}: a shop domain is needed`);
   const url = new URL(`https://${shop}/admin/oauth/authorize`);
   url.search = new URLSearchParams({ ...params, scope: app.scopes.join(",") }).toString();
@@ -247,10 +260,37 @@ async function postForm(http: Http, url: string, body: Record<string, string>): 
   return res.json();
 }
 
+export const TIKTOK_TOKEN_URL =
+  "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/";
+
+/**
+ * TikTok's token exchange: a JSON POST, answered with HTTP 200 and the outcome in the body's
+ * `code`, 0 for success. Its Marketing API tokens don't expire, so there's no refresh token.
+ */
+async function tiktokToken(http: Http, app: OAuthApp, code: string): Promise<string> {
+  const res = await http(
+    new Request(TIKTOK_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ app_id: app.clientId, secret: app.clientSecret, auth_code: code }),
+      signal: AbortSignal.timeout(30_000),
+    }),
+  );
+  if (!res.ok) {
+    throw new TokenExchangeError(`${new URL(TIKTOK_TOKEN_URL).host} returned ${res.status}`);
+  }
+  const body = z
+    .object({ code: z.literal(0), data: z.object({ access_token: z.string().min(1) }) })
+    .safeParse(await res.json().catch(() => null));
+  if (!body.success) throw new TokenExchangeError("TikTok sent no access token");
+  return body.data.data.access_token;
+}
+
 /**
  * Trades the authorization code for credentials in the shape the paste form takes, so the same
  * checks save the login. Google: a refresh token. Meta: a long-lived user token. Shopify: an
- * offline access token for the shop.
+ * offline access token for the shop. TikTok: an access token, with the app's id and secret, which
+ * listing its advertisers needs.
  */
 export async function exchangeCode(
   http: Http,
@@ -293,6 +333,13 @@ export async function exchangeCode(
     );
     if (!long.success) throw new TokenExchangeError("Meta sent no long-lived token");
     return { accessToken: long.data.access_token, appSecret: app.clientSecret };
+  }
+  if (app.family === "tiktok") {
+    return {
+      accessToken: await tiktokToken(http, app, code),
+      appId: app.clientId,
+      appSecret: app.clientSecret,
+    };
   }
   const shop = extra.shop;
   if (!shop || !SHOP_DOMAIN.test(shop)) throw new TokenExchangeError("no shop to finish with");

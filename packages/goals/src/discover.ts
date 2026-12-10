@@ -44,6 +44,7 @@ export const RECENT_DAYS = 62;
 const PAID: Readonly<Record<string, EffortChannel>> = {
   "google-ads": "paid_search",
   "meta-ads": "paid_social",
+  "tiktok-ads": "paid_social",
 };
 
 /** Klaviyo's send channels, as the warehouse stores them; one we don't know yet is "other". */

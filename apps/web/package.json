@@ -24,6 +24,7 @@
     "@backcast/connector-meta-ads": "workspace:*",
     "@backcast/connector-sheets": "workspace:*",
     "@backcast/connector-shopify": "workspace:*",
+    "@backcast/connector-tiktok-ads": "workspace:*",
     "@backcast/connectors-sdk": "workspace:*",
     "@backcast/core": "workspace:*",
     "@backcast/db": "workspace:*",
