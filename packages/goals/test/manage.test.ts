@@ -163,6 +163,10 @@ describe.runIf(adminUrl)("managing goals", () => {
     expect(await inA((tx) => listEfforts(tx, brand, { engagementId: eng }))).toMatchObject([
       { id: e, links: 1, engagementId: eng },
     ]);
+    // The engagement counts its active efforts.
+    const count = async () =>
+      (await inA((tx) => listEngagements(tx, brand))).find((g) => g.id === eng)?.efforts;
+    expect(await count()).toBe(1);
     await expect(inA((tx) => assignEfforts(tx, brand, [e], otherEng))).rejects.toThrow(
       GoalNotFoundError,
     );
@@ -186,6 +190,7 @@ describe.runIf(adminUrl)("managing goals", () => {
     await inA((tx) => updateEngagement(tx, brand, eng, { status: "active" }));
     await inA((tx) => assignEfforts(tx, brand, [e], null));
     expect((await inA((tx) => listEfforts(tx, brand, { engagementId: eng }))).length).toBe(0);
+    expect(await count()).toBe(0);
     // Workspace B can't touch it even with the right ids.
     await expect(inB((tx) => assignEfforts(tx, brand, [e], null))).rejects.toThrow(
       GoalNotFoundError,

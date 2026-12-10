@@ -91,7 +91,9 @@ export async function listEngagements(
       startsOn: engagements.startsOn,
       endsOn: engagements.endsOn,
       status: engagements.status,
-      efforts: sql<number>`(select count(*)::int from ${efforts} e where e.workspace_id = ${engagements.workspaceId} and e.engagement_id = ${engagements.id} and e.status = 'active')`,
+      // Qualified by hand: Drizzle writes a column of the only table in the query without its table,
+      // which inside the subquery would name the effort's own column.
+      efforts: sql<number>`(select count(*)::int from ${efforts} e where e.workspace_id = ${engagements}.workspace_id and e.engagement_id = ${engagements}.id and e.status = 'active')`,
     })
     .from(engagements)
     .where(
