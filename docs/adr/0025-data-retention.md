@@ -39,6 +39,9 @@ itself.
 - "N months" keeps the current month plus the N-1 complete months before it, counted in UTC. With
   N = 13 on December 10, 2026, the oldest month kept is December 2025.
 - A value must be a whole number of at least 13, which covers the twelve-month backfill (ADR 0002).
+  Months are counted in UTC while partitions hold local days, so for a brand behind UTC the oldest
+  month goes a few hours before its local month ends; a twelve-month backfill run in those hours
+  stops at the oldest kept day. That's accepted.
   The web app, the worker and the CLI refuse to start on anything else, with an error that names
   the setting and the value. When the `wh` limit is under 25 months they log a warning: a
   year-over-year comparison needs 24 complete months plus the current one.
@@ -77,10 +80,11 @@ Migration 0043 adds `public.drop_expired_partition(partition text, cutoff date)`
    seconds, then drops the detached table, and returns the parent, the month's range and the
    planner's row estimate.
 
-**Not stalling dashboards.** A `DROP` of a partition still attached locks its parent, access
-exclusive, so every read and write of that table waits. Detaching first and dropping the detached
-table keeps the drop itself off the parent. The detach still needs the parent to itself for a
-moment, and while it waits, every later read of the table queues behind it. So:
+**Not stalling dashboards.** Removing a partition needs its parent to itself (access exclusive),
+whether it's dropped while attached or detached first, and a plain `DETACH` keeps that lock until
+the function's transaction commits, drop included. While the request waits, every later read of
+the table queues behind it. What keeps dashboards moving is the short `lock_timeout`, not the
+detach; detaching first just makes each step plain. So:
 
 - We chose a plain detach under a short `lock_timeout` (two seconds) inside the function, with
   retries in the job, over `DETACH ... CONCURRENTLY`. The concurrent form takes no such lock, but
@@ -88,14 +92,17 @@ moment, and while it waits, every later read of the table queues behind it. So:
   top-level statements from a role that owns the tables: the worker would need the migrating
   role's credentials, which it must never hold.
 - Behind a long read, the detach gives up after two seconds (`lock_not_available`) and changes
-  nothing; dashboards wait at most those two seconds. The job tries that month again after 5, 30
-  and 120 seconds, then leaves it for the next day's run.
+  nothing; dashboards wait at most those two seconds. The job sets that month aside, and the rest
+  of that table's months with it, since the same read blocks them, and goes on with other tables.
+  It then lets go of its advisory lock, waits 5, 30 and 120 seconds between rounds, and takes the
+  lock again to retry what it set aside. What still can't be dropped is left for the next day's
+  run. So syncs never wait on a blocked drop's retries.
 - Once granted, the detach and the drop are catalog changes of a few milliseconds, in the
   function's one transaction (a security definer function can't commit part way); the files are
   removed when it commits.
 - The job calls the function once per partition, each in its own transaction, so no table lock is
-  held across partitions. (The job's advisory lock, below, is held for the whole run; it blocks
-  only warehouse writers, not readers.)
+  held across partitions. (The job's advisory lock, below, is held for each round of drops, never
+  while it waits between rounds; it blocks only warehouse writers, not readers.)
 
 Its `search_path` is fixed to `pg_catalog, pg_temp`, and every name in it is schema-qualified.
 `EXECUTE` is revoked from `public` and granted to `backcast_system` only. Tests check each part:
@@ -119,10 +126,14 @@ an install that keeps everything. Only the retention job calls it, and only when
   sync is writing to, and a sync that starts meanwhile waits for it. Postgres queues a shared
   request behind a waiting exclusive one, so a steady stream of syncs can't keep the job out.
   If the job can't get the lock within ten minutes it fails, and pg-boss tries it again later.
+  The shared lock is taken once per job, at its outermost writer, never again by a load inside it:
+  a nested request on another connection would queue behind a waiting exclusive one that waits on
+  the outer holder, and neither would move.
   Its key is a fixed number above 2^32, so it can't meet the per-table keys, which are table oids.
 - The cost: while the job waits for a long sync (a backfill) to finish, syncs that start meanwhile
   wait behind it, up to fifteen minutes, then fail and are retried like any other failed sync. The
-  job runs once a day at a quiet hour, holds the lock for seconds once it has it, and takes no lock
+  job runs once a day at a quiet hour, holds the lock for a few seconds a round once it has it
+  (about two seconds more for each table a long read blocks), and takes no lock
   at all when neither setting is set. Each sync holds the shared lock on a connection of its own, so
   syncs in one worker still run side by side.
 - Backups (the compose stack's `backup` service) keep dropped months until they rotate out.
@@ -160,12 +171,24 @@ Every writer goes through these loads, or clips the same way:
   starts two days later, since a line's report day (in the brand's zone) can be a day after its
   `raw` day.
 
-The cost: with a `raw` limit shorter than the `wh` limit, a backfill that reaches past the `raw`
-limit (Search Console reads 16 months) fills `wh` only as far back as `raw` keeps, and a
-correction to an old order reaches `wh` only for its lines `raw` still keeps. Set the `raw` limit at
+The cost: with a `raw` limit shorter than the `wh` limit (or `raw` limited and `wh` not), a
+backfill that reaches past the `raw` limit (Search Console reads 16 months) fills `wh` only as far
+back as `raw` keeps, and a correction to an old order reaches `wh` only for its lines `raw` still
+keeps. Worse, a replay after a stream's definition changes (ADR 0002, "Rebuilding from raw")
+rebuilds only the months `raw` keeps: older `wh` months stay under the old definition, with no
+value for a new measure, while looking complete. Set the `raw` limit at
 least as long as the `wh` limit to avoid both. The restatement guard (ADR 0002) compares what a
 platform returned with what `raw` held in the window; months `raw` no longer keeps count as empty,
 which can only make it hold less often.
+
+### Measures that look back across months
+
+Anything that reads history to label a day changes when old months go. `wh.shopify_orders` keeps
+`customer_key` so new and returning customers can be told apart (ADR 0002); once its old months
+are dropped, a customer whose earlier orders were in them reads as new. No metric reads that yet.
+When one does, it must not take "first order" from the `wh` months kept alone while a `wh` limit is
+set: it keeps a first-order day per customer key outside the dropped partitions, or its answers
+carry the `data_retention` warning whatever their range.
 
 ### What people see
 
