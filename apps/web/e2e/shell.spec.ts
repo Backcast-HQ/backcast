@@ -49,3 +49,65 @@ test("the theme toggle switches and remembers", async ({ page }, info) => {
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(await page.evaluate(() => localStorage.getItem("backcast-theme"))).toBe("dark");
 });
+
+// The demo brand's Efforts page: hundreds of efforts, many screens long.
+const LONG = "/w/demo/b/8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002/efforts";
+
+const bottom = (box: { y: number; height: number } | null) => (box ? box.y + box.height : 0);
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`the sidebar fills the whole height of a long page in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "desktop", "the sidebar is desktop-only");
+    await useTheme(page, theme);
+    await page.goto(LONG);
+    await expect(page.getByRole("heading", { level: 1, name: "Efforts" })).toBeVisible();
+    const sidebar = page.getByRole("complementary");
+    const size = () =>
+      page.evaluate(() => ({
+        doc: document.documentElement.scrollHeight,
+        view: window.innerHeight,
+        scrolled: window.scrollY,
+      }));
+    const { doc, view } = await size();
+    expect(doc).toBeGreaterThan(view * 2);
+    // Its background runs from the top of the document to the bottom, not one screen's worth.
+    const box = await sidebar.boundingBox();
+    expect(box?.y).toBe(0);
+    expect(bottom(box)).toBeGreaterThanOrEqual(doc - 1);
+    // At the bottom of the page the menu is still in view, on the sidebar's background.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(sidebar.getByRole("navigation", { name: "Main" })).toBeInViewport();
+    const { scrolled } = await size();
+    const after = await sidebar.boundingBox();
+    expect(bottom(after)).toBeGreaterThanOrEqual(view - 1);
+    expect(scrolled + bottom(after)).toBeGreaterThanOrEqual(doc - 1);
+    await screenshot(page, info, `shell-long-${theme}`);
+  });
+
+  test(`the phone menu's background fills it, however long, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "phone", "the menu button is phone-only");
+    await useTheme(page, theme);
+    // A short screen, so the menu is taller than it and scrolls.
+    await page.setViewportSize({ width: 375, height: 420 });
+    await page.goto(LONG);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const menu = await openMenu(page);
+    const panel = menu.locator("> div");
+    const content = await menu.evaluate((dialog) => dialog.scrollHeight);
+    expect(content).toBeGreaterThan(420);
+    expect((await panel.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(content - 1);
+    // Its foot, the theme toggle, sits on the panel's background.
+    const toggle = menu.getByRole("button", { name: /mode$/ });
+    await toggle.scrollIntoViewIfNeeded();
+    await expect(toggle).toBeInViewport();
+    expect(bottom(await toggle.boundingBox())).toBeLessThanOrEqual(
+      bottom(await panel.boundingBox()),
+    );
+    await expectAccessible(page);
+    await screenshot(page, info, `shell-menu-long-${theme}`, { fullPage: false });
+  });
+}
