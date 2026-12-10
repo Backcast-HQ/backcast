@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { expiryFor, readShareView, shareViewFor } from "../lib/share-views.ts";
+import {
+  expiryFor,
+  readerControls,
+  readShareView,
+  shareViewFor,
+  VIEW_CONTROLS,
+} from "../lib/share-views.ts";
 
 const brand = "6f1c3c2e-1b7a-4c9a-9f43-2d0f6a1e5b10";
 
@@ -50,6 +56,44 @@ describe("readShareView", () => {
     expect(
       shareViewFor({ kind: "brand_report", brandId: brand, controls: { month: "latest" } }),
     ).toEqual({ kind: "brand_report", id: brand, controls: { month: "latest" } });
+  });
+});
+
+describe("readerControls", () => {
+  const report = { kind: "brand_report", brandId: brand, controls: { month: "latest" } } as const;
+  const overview = {
+    kind: "brand_overview",
+    brandId: brand,
+    controls: { range: "last-month", compare: "previous_period", metric: "revenue" },
+  } as const;
+
+  it("takes only interactive controls, each with a value its schema accepts", () => {
+    expect(readerControls(report, { month: "2026-10" })).toEqual({ month: "2026-10" });
+    expect(readerControls(report, { month: ["2026-09", "2026-10"] })).toEqual({ month: "2026-09" });
+    expect(
+      readerControls(overview, { range: "last-7", compare: "none", metric: "orders" }),
+    ).toEqual({ range: "last-7", compare: "none" });
+  });
+
+  it("ignores everything else a reader sends", () => {
+    expect(readerControls(report, { month: "latest" })).toEqual({});
+    expect(readerControls(report, { month: "2026-13", internal: "1", brand: "x" })).toEqual({});
+    expect(
+      readerControls(overview, {
+        range: "forever",
+        compare: "x",
+        internal: "1",
+        reader: "internal",
+      }),
+    ).toEqual({});
+    expect(readerControls(overview, { toString: "x", __proto__: "x" } as never)).toEqual({});
+  });
+
+  it("defines a schema for every control a link saves", () => {
+    expect(Object.keys(VIEW_CONTROLS.brand_report)).toEqual(Object.keys(report.controls));
+    expect(Object.keys(VIEW_CONTROLS.brand_overview).sort()).toEqual(
+      Object.keys(overview.controls).sort(),
+    );
   });
 });
 

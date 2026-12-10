@@ -60,6 +60,55 @@ export function readShareView(view: ShareView): SharedView | null {
   }
 }
 
+/** A control in a view's definition: the values it takes, and whether a reader may change it. */
+export interface ControlDefinition {
+  schema: z.ZodType;
+  /** Interactive: a reader may pick another value. Locked: it stays as saved. */
+  interactive: boolean;
+}
+
+/**
+ * Each built-in view's control definitions (ADR 0020). Saved reports (ADR 0019) carry their own in
+ * the report's definition; these views have none, so their interactive controls are the dates and
+ * the comparison, until they become starter reports. A link stores every control's value; a
+ * reader may change only the interactive ones, each checked by its own schema.
+ */
+export const VIEW_CONTROLS = {
+  brand_report: {
+    // A reader picks a month; "latest" is the team's choice, saved with the link.
+    month: { schema: z.string().regex(MONTH), interactive: true },
+  },
+  brand_overview: {
+    range: { schema: z.enum(keysOf(RANGES)), interactive: true },
+    compare: { schema: z.enum(keysOf(COMPARES)), interactive: true },
+    metric: {
+      schema: z.enum(OVERVIEW_METRICS as [OverviewMetric, ...OverviewMetric[]]),
+      interactive: false,
+    },
+  },
+} as const satisfies Record<SharedView["kind"], Record<string, ControlDefinition>>;
+
+type Params = Readonly<Record<string, string | string[] | undefined>>;
+
+/**
+ * A reader's changes to a view, from the shared page's URL: only the view's interactive controls,
+ * each only with a value its schema accepts. Every other parameter is ignored, so nothing a reader
+ * sends can widen what the link shows.
+ */
+export function readerControls(view: SharedView, params: Params): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, def] of Object.entries(VIEW_CONTROLS[view.kind]) as [
+    string,
+    ControlDefinition,
+  ][]) {
+    if (!def.interactive || !Object.hasOwn(params, key)) continue;
+    const raw = params[key];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (value !== undefined && def.schema.safeParse(value).success) out[key] = value;
+  }
+  return out;
+}
+
 /** The view to store for a link: its kind, the brand, and its controls as plain JSON. */
 export function shareViewFor(view: SharedView): ShareView {
   return { kind: view.kind, id: view.brandId, controls: { ...view.controls } };

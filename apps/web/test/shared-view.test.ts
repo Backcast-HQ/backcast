@@ -23,12 +23,7 @@ import { createEngagement, createTarget } from "@backcast/goals";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadReport } from "../lib/report-data.ts";
-import {
-  loadSharedView,
-  openShareLink,
-  readerChoice,
-  type SharedData,
-} from "../lib/shared-view.ts";
+import { loadSharedView, openShareLink, type SharedData } from "../lib/shared-view.ts";
 
 const W = randomUUID();
 const other = randomUUID();
@@ -153,9 +148,12 @@ describe.runIf(adminUrl)("openShareLink", () => {
 
   it("lets a reader pick another complete month, never internal targets", async () => {
     const { token } = await link();
-    const choice = readerChoice({ month: "2026-10", internal: "1", reader: "internal" });
-    expect(choice).toEqual({ month: "2026-10" });
-    const opened = await openShareLink(deps(), token, NOW, choice);
+    // Parameters outside the view's interactive controls are ignored.
+    const opened = await openShareLink(deps(), token, NOW, {
+      month: "2026-10",
+      internal: "1",
+      reader: "internal",
+    });
     expect(opened?.data.kind === "brand_report" && opened.data.view).toEqual({
       month: "2026-10",
       internal: false,
@@ -223,17 +221,21 @@ describe.runIf(adminUrl)("openShareLink", () => {
       from: "2026-11-17",
       to: "2026-12-14",
     });
-    // A reader may change the range and comparison; the charted metric stays as saved.
-    const chosen = await openShareLink(
-      deps(),
-      token,
-      NOW,
-      readerChoice({ range: "last-7", compare: "none", metric: "orders" }),
-    );
+    // A reader may change the interactive range and comparison; the locked metric stays as saved.
+    const chosen = await openShareLink(deps(), token, NOW, {
+      range: "last-7",
+      compare: "none",
+      metric: "orders",
+    });
     expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.days).toEqual({
       from: "2026-12-08",
       to: "2026-12-14",
     });
-    expect(readerChoice({ range: "forever", compare: "x", metric: "orders" })).toEqual({});
+    expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.totals.compare_rows).toBe(
+      undefined,
+    );
+    expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.charted).not.toBe(
+      "orders",
+    );
   });
 });

@@ -10,10 +10,10 @@ import {
   type SystemDatabase,
 } from "@backcast/db";
 import { loadOverview, type OverviewData } from "./overview-data.ts";
-import { COMPARES, RANGES, todayIn, type CompareKey, type RangeKey } from "./overview.ts";
+import { todayIn, type CompareKey, type RangeKey } from "./overview.ts";
 import { loadReport, type ReportData } from "./report-data.ts";
 import { lastCompleteMonth, recentMonths, type ReportView } from "./report.ts";
-import { readShareView, type SharedView } from "./share-views.ts";
+import { readerControls, readShareView, type SharedView } from "./share-views.ts";
 
 /** What a link may read. Built only from the link's own row. */
 export interface SharedScope {
@@ -27,34 +27,8 @@ export type SharedData =
   | { kind: "brand_report"; brand: BrandSummary; view: ReportView; report: ReportData }
   | { kind: "brand_overview"; brand: BrandSummary; overview: OverviewData };
 
-/**
- * What a reader may change on a shared page (ADR 0020): the date range and the comparison, nothing
- * else. Each is checked against the lists the team's own pages offer; anything else is ignored.
- */
-export interface ReaderChoice {
-  /** The monthly report: another complete month. */
-  month?: string;
-  /** The Overview: another range, or comparison. */
-  range?: RangeKey;
-  compare?: CompareKey;
-}
-
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const isKey = <T extends object>(o: T, v: string | undefined): v is Extract<keyof T, string> =>
-  v !== undefined && Object.hasOwn(o, v);
-
-/** A reader's choice, from the shared page's URL. Only these three keys are read. */
-export function readerChoice(params: Record<string, string | string[] | undefined>): ReaderChoice {
-  const month = one(params.month);
-  const range = one(params.range);
-  const compare = one(params.compare);
-  return {
-    ...(month && MONTH.test(month) ? { month } : {}),
-    ...(isKey(RANGES, range) ? { range } : {}),
-    ...(isKey(COMPARES, compare) ? { compare } : {}),
-  };
-}
+/** The shared page's URL parameters, as Next gives them. Only interactive controls are read. */
+export type ReaderParams = Readonly<Record<string, string | string[] | undefined>>;
 
 export interface SharedDeps {
   db: Pick<Connection, "tenant">;
@@ -78,28 +52,30 @@ export async function resolveShareLink(
 }
 
 /**
- * Reads a link's view, with the reader's choice of dates where it's one the team's pages offer, and
- * counts the view, in one transaction in the link's workspace. Null when the brand has gone, or
+ * Reads a link's view, with the reader's changes to its interactive controls (checked against the
+ * view's control definitions, and a month only if it's one the team's page offers), and counts the
+ * view, in one transaction in the link's workspace. Null when the brand has gone, or
  * the link's month hasn't finished yet.
  */
 export async function loadSharedView(
   deps: Pick<SharedDeps, "db">,
   scope: SharedScope,
   now: Date,
-  choice: ReaderChoice = {},
+  params: ReaderParams = {},
 ): Promise<SharedData | null> {
   return deps.db.tenant.withWorkspace(scope.workspaceId, async (tx) => {
     const brand = await getBrand(tx, scope.brandId);
     if (!brand) return null;
     let data: SharedData | null;
     const { view } = scope;
+    const chosen = readerControls(view, params);
     if (view.kind === "brand_report") {
       const today = todayIn(brand.reportingTimeZone, now);
       const latest = lastCompleteMonth(today);
       const saved = view.controls.month === "latest" ? latest : view.controls.month;
       if (saved > latest) return null;
       const month =
-        choice.month && recentMonths(today).includes(choice.month) ? choice.month : saved;
+        chosen.month && recentMonths(today).includes(chosen.month) ? chosen.month : saved;
       // Never internal: a link is a reader outside the team, whatever the team sees.
       const reportView: ReportView = { month, internal: false };
       const report = await loadReport(tx, scope.brandId, reportView, now);
@@ -107,8 +83,8 @@ export async function loadSharedView(
     } else {
       const controls = {
         ...view.controls,
-        ...(choice.range ? { range: choice.range } : {}),
-        ...(choice.compare ? { compare: choice.compare } : {}),
+        ...(chosen.range ? { range: chosen.range as RangeKey } : {}),
+        ...(chosen.compare ? { compare: chosen.compare as CompareKey } : {}),
       };
       const overview = await loadOverview(tx, scope.brandId, controls, now);
       data = overview && { kind: view.kind, brand, overview };
@@ -123,10 +99,10 @@ export async function openShareLink(
   deps: SharedDeps,
   token: string,
   now: Date,
-  choice: ReaderChoice = {},
+  params: ReaderParams = {},
 ): Promise<{ scope: SharedScope; data: SharedData } | null> {
   const scope = await resolveShareLink(deps, token, now);
   if (!scope) return null;
-  const data = await loadSharedView(deps, scope, now, choice);
+  const data = await loadSharedView(deps, scope, now, params);
   return data && { scope, data };
 }
