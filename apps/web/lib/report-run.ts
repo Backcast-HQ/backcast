@@ -1,0 +1,201 @@
+// Runs one tab of a saved report (ADR 0019): each module compiled to query API requests, every
+// distinct request run once through the semantic layer, in the caller's transaction (one workspace,
+// under RLS). The browser never sends a query: everything here comes from the stored definition
+// and the controls' values, which `readControlValues` has already narrowed to what a viewer may
+// change.
+import { MAX_QUERY_METRICS, type QueryRequest, type QueryResponse } from "@backcast/core";
+import type { ScopedTx } from "@backcast/db";
+import {
+  compileModule,
+  pickerFilters,
+  requestKey,
+  resolveControls,
+  type CompiledModule,
+  type ControlValues,
+  type QueryRole,
+  type ReadDefinition,
+  type ReadModule,
+  type ReadTab,
+  type ResolvedControls,
+} from "@backcast/reporting";
+import { QueryError, runQuery } from "@backcast/semantic";
+import { loadRunningTargets, type RunningTargets } from "./report-data.ts";
+
+/** One request's answer, or why there isn't one. */
+export type Answer = { ok: true; response: QueryResponse } | { ok: false; message: string };
+
+export type ModuleRun =
+  | { kind: "broken"; id: string; problems: string[] }
+  | {
+      kind: "ready";
+      module: Extract<ReadModule, { ok: true }>["module"];
+      compiled: CompiledModule;
+      answers: Partial<Record<QueryRole, Answer>>;
+      /** For a targets module: its engagements' targets and their progress. */
+      targets?: RunningTargets;
+    };
+
+export interface TabRun {
+  tab: ReadTab;
+  resolved: ResolvedControls;
+  modules: ModuleRun[];
+}
+
+/** Picks the tab a view asks for by id, or the first. */
+export function pickTab(definition: ReadDefinition, tabId: string | undefined): ReadTab {
+  const tabs = definition.tabs;
+  const first = tabs[0];
+  if (!first) throw new Error("a report has at least one tab");
+  return tabs.find((t) => t.id === tabId) ?? first;
+}
+
+/**
+ * Compiles a tab's modules and answers each distinct request once. `run` answers one request; a
+ * request it refuses (a QueryError: a custom dimension the brand has turned off, say) fails only
+ * the modules that asked for it.
+ */
+export async function answerTab(
+  tab: ReadTab,
+  ctx: { brandId: string; today: string; definition: ReadDefinition; resolved: ResolvedControls },
+  run: (request: QueryRequest) => Promise<QueryResponse>,
+): Promise<ModuleRun[]> {
+  const compiled = tab.modules.map((m) =>
+    m.ok
+      ? {
+          read: m,
+          compiled: compileModule(m.module, {
+            brandId: ctx.brandId,
+            today: ctx.today,
+            controls: ctx.definition.controls,
+            resolved: ctx.resolved,
+          }),
+        }
+      : { read: m, compiled: null },
+  );
+  const answers = new Map<string, Promise<Answer>>();
+  const answer = (request: QueryRequest): Promise<Answer> => {
+    const key = requestKey(request);
+    let found = answers.get(key);
+    if (!found) {
+      found = run(request).then(
+        (response): Answer => ({ ok: true, response }),
+        (error: unknown): Answer => {
+          if (error instanceof QueryError) return { ok: false, message: error.message };
+          throw error;
+        },
+      );
+      answers.set(key, found);
+    }
+    return found;
+  };
+  // In order, one at a time: the transaction is one connection.
+  const runs: ModuleRun[] = [];
+  for (const { read, compiled: c } of compiled) {
+    if (!read.ok || !c) {
+      if (!read.ok) runs.push({ kind: "broken", id: read.id, problems: read.problems });
+      continue;
+    }
+    const got: Partial<Record<QueryRole, Answer>> = {};
+    for (const q of c.queries) got[q.role] = await answer(q.request);
+    runs.push({ kind: "ready", module: read.module, compiled: c, answers: got });
+  }
+  return runs;
+}
+
+/**
+ * The values each interactive filter control offers: what the brand's data has for its dimension
+ * in the report's days, read with the report's metrics and under its locked filters, so a picker
+ * never lists a value they keep out (ADR 0019). A dimension the brand has turned off offers none.
+ */
+export async function filterChoices(
+  tx: ScopedTx,
+  opts: {
+    brandId: string;
+    definition: ReadDefinition;
+    resolved: ResolvedControls;
+    now: Date;
+  },
+): Promise<Record<string, (string | null)[]>> {
+  const { brandId, definition, resolved, now } = opts;
+  const metrics = metricsOf(definition).slice(0, MAX_QUERY_METRICS);
+  const out: Record<string, (string | null)[]> = {};
+  for (const c of definition.controls) {
+    if (c.type !== "filter" || !c.interactive) continue;
+    if (metrics.length === 0) {
+      out[c.id] = [];
+      continue;
+    }
+    const locked = pickerFilters(definition.controls, c.id).filter(
+      (f) => f.dimension !== c.dimension,
+    );
+    const [only] = locked;
+    try {
+      const answer = await runQuery(
+        tx,
+        {
+          brand_id: brandId,
+          metrics,
+          ...resolved.range.days,
+          granularity: "total",
+          group_by: c.dimension,
+          ...(locked.length > 1 ? { filter: locked } : only ? { filter: only } : {}),
+        },
+        // Which targets a reader may see doesn't matter here: none are asked for.
+        { now, reader: "shared" },
+      );
+      const values = answer.rows
+        .filter((r) => Object.values(r.values).some((v) => v !== null))
+        .map((r) => r.dimensions?.[c.dimension] ?? null);
+      out[c.id] = [...new Set(values)];
+    } catch (error) {
+      if (!(error instanceof QueryError)) throw error;
+      out[c.id] = [];
+    }
+  }
+  return out;
+}
+
+/** Reads a metrics list from every module that parsed: what a picker's query reads. */
+function metricsOf(definition: ReadDefinition): string[] {
+  const seen = new Set<string>();
+  for (const tab of definition.tabs) {
+    for (const m of tab.modules) {
+      if (m.ok && "metrics" in m.module) for (const k of m.module.metrics) seen.add(k);
+    }
+  }
+  return [...seen];
+}
+
+/**
+ * A tab of a report as the reader may see it. The reader decides only which targets come back:
+ * `shared` never gets internal ones (ADR 0011, 0019).
+ */
+export async function runReportTab(
+  tx: ScopedTx,
+  opts: {
+    brandId: string;
+    definition: ReadDefinition;
+    tabId: string | undefined;
+    values: ControlValues;
+    today: string;
+    now: Date;
+    reader: "internal" | "shared";
+  },
+): Promise<TabRun> {
+  const { brandId, definition, today, now, reader } = opts;
+  const tab = pickTab(definition, opts.tabId);
+  const resolved = resolveControls(definition.controls, opts.values, today);
+  const modules = await answerTab(tab, { brandId, today, definition, resolved }, (request) =>
+    runQuery(tx, request, { now, reader }),
+  );
+  for (const m of modules) {
+    if (m.kind !== "ready" || m.module.type !== "targets") continue;
+    m.targets = await loadRunningTargets(tx, brandId, m.compiled.range, {
+      reader,
+      today,
+      now,
+      ...(m.module.engagement ? { engagementId: m.module.engagement } : {}),
+    });
+  }
+  return { tab, resolved, modules };
+}

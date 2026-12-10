@@ -178,6 +178,15 @@ and every request together to 6,000. Past it, a 429 with `retry-after`. With no 
 (`@page`), browsers print no header or footer, which would carry the token. The page sets robots and referrer metadata
 too. It prints in light (`PrintInLight`).
 
+## Saved reports
+
+Behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). `/w/<slug>/b/<brand id>/reports` lists the brand's saved reports (`listReports`); `/reports/<id>?tab=<tab id>&c=<json>&internal=1` shows one. The page reads the stored definition with `readDefinition`, keeps only the URL picks `readControlValues` allows (interactive controls, each in its shape), and runs the open tab with `runReportTab` in `lib/report-run.ts`: each module compiled to query API requests, each distinct request once through `runQuery` in the caller's transaction. A refused request fails only its modules, shown as a warning in the card; a module that no longer parses is a card naming the problem.
+
+- **Controls** (`components/reports/report-controls-bar.tsx`). Interactive controls are one form applied with **Apply**, so a pick is one navigation and one `c`; locked ones are a plain list ("Campaign: All"). A filter is a disclosure of checkboxes with 40px rows, listing the values `filterChoices` reads under the report's locked filters, plus any picked value the data no longer has so it can be cleared. A custom range shows two date inputs.
+- **Grid**. One column below 640 px; from there six columns, modules `full`, `half` or `third` of the row, in tab order.
+- **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis; a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). Tables put the change under each value and a totals row from its own request in `tfoot`; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML.
+- Report tabs are links (`?tab=`) styled like the brand tabs and keep `c` and `internal`. Prints like the monthly report.
+
 ## Conversions
 
 `/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorised** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
@@ -201,7 +210,7 @@ The page reads through `runQuery` from `@backcast/semantic`, in process, inside 
 
 ## Brand tabs
 
-Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Report, Conversions, Fields, Connections, Settings), from
+Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Report, Reports when the report builder is on, Conversions, Fields, Connections, Settings), from
 the layout at `app/(app)/w/[slug]/b/[brandId]/layout.tsx`. At 375px the row scrolls sideways.
 Each page still checks the brand itself.
 

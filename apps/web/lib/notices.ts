@@ -39,6 +39,11 @@ export function warningNotices(
           `${label(w.metric)} adds up ${listOf(w.connections.map((c) => c.name))}, which may count in different currencies or units.`,
         );
         break;
+      case "not_by_dimension":
+        add(
+          `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
+        );
+        break;
       case "time_zone_mismatch":
         add(
           `A connection reports its days in ${w.time_zone.replaceAll("_", " ")}, not ${brandZone.replaceAll("_", " ")}, so its days may be a few hours off.`,

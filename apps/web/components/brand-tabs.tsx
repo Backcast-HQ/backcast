@@ -6,7 +6,15 @@ import { usePathname } from "next/navigation";
 import { isActive } from "../lib/nav.ts";
 
 /** A brand's pages, as a row of tabs that scrolls sideways on a phone. */
-export function BrandTabs({ base, sharing = false }: { base: string; sharing?: boolean }) {
+export function BrandTabs({
+  base,
+  sharing = false,
+  reports = false,
+}: {
+  base: string;
+  sharing?: boolean;
+  reports?: boolean;
+}) {
   const pathname = usePathname();
   const tabs = [
     { href: base, label: "Overview", exact: true },
@@ -14,6 +22,7 @@ export function BrandTabs({ base, sharing = false }: { base: string; sharing?: b
     { href: `${base}/engagements`, label: "Engagements" },
     { href: `${base}/report`, label: "Report" },
     ...(sharing ? [{ href: `${base}/sharing`, label: "Sharing" }] : []),
+    ...(reports ? [{ href: `${base}/reports`, label: "Reports" }] : []),
     { href: `${base}/conversions`, label: "Conversions" },
     { href: `${base}/fields`, label: "Fields" },
     { href: `${base}/connections`, label: "Connections" },

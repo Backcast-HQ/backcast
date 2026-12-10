@@ -1,0 +1,151 @@
+import { expect, test } from "@playwright/test";
+import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
+import { expectAccessible, screenshot, useTheme } from "./support.ts";
+
+// A saved report on the demo brand, written straight to the table: the builder comes later. Specs
+// only read it, so the phone and desktop runs share it. Its id and name are the spec's own.
+const REPORT_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0301";
+const NAME = "E2E report view";
+const REPORTS = `/w/demo/b/${DEMO_BRAND_ID}/reports`;
+const REPORT = `${REPORTS}/${REPORT_ID}`;
+
+const definition = {
+  version: 1,
+  controls: [
+    { id: "dates", type: "date_range", default: "last_month", interactive: true },
+    { id: "vs", type: "compare", default: "previous_period", interactive: true },
+    { id: "platform", type: "filter", dimension: "platform", default: [], interactive: true },
+    {
+      id: "campaign",
+      type: "filter",
+      label: "Campaign",
+      dimension: "campaign_name",
+      default: [],
+      interactive: false,
+    },
+  ],
+  tabs: [
+    {
+      id: "summary",
+      name: "Summary",
+      modules: [
+        {
+          id: "headline",
+          type: "kpis",
+          title: "Headline",
+          metrics: ["revenue", "orders", "spend", "roas"],
+          targets: true,
+          spark: true,
+        },
+        { id: "trend", type: "chart", chart: "line", metrics: ["revenue"], width: "half" },
+        {
+          id: "by-platform",
+          type: "chart",
+          chart: "bar",
+          metrics: ["spend"],
+          breakdown: "platform",
+          width: "half",
+        },
+        {
+          id: "note",
+          type: "text",
+          title: "What happened",
+          body: "Spend moved to search.\n\n<b>Not bold</b>",
+        },
+      ],
+    },
+    {
+      id: "paid",
+      name: "Paid media",
+      modules: [
+        {
+          id: "platforms",
+          type: "table",
+          title: "By platform",
+          rows: { breakdown: "platform" },
+          metrics: ["spend", "clicks", "ctr"],
+          totals: true,
+        },
+        { id: "goals", type: "targets" },
+      ],
+    },
+  ],
+};
+
+test.beforeAll(async () => {
+  await inDemo(async (client) => {
+    await client.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition)
+       values ($1, $2, $3, $4, $5::jsonb)
+       on conflict (workspace_id, id) do update set name = excluded.name, definition = excluded.definition`,
+      [DEMO_WORKSPACE_ID, REPORT_ID, DEMO_BRAND_ID, NAME, JSON.stringify(definition)],
+    );
+  });
+});
+
+test("the Reports tab lists the brand's reports and opens one", async ({ page }) => {
+  await page.goto(`/w/demo/b/${DEMO_BRAND_ID}`);
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${REPORTS}$`));
+  await page.getByRole("link", { name: new RegExp(NAME) }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(NAME);
+  await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+  await expect(page.getByText("Revenue", { exact: true }).first()).toBeVisible();
+  const bars = page.getByRole("list", { name: "Spend by platform" });
+  await expect(bars).toContainText("Google Ads");
+  await expect(bars).toContainText("Meta Ads");
+  // Text is text: markup in it is shown, never rendered.
+  await expect(page.getByText("<b>Not bold</b>")).toBeVisible();
+  // A locked control is a statement, not a picker.
+  await expect(page.getByRole("list", { name: "Fixed for this report" })).toHaveText(
+    "Campaign: All",
+  );
+});
+
+test("a viewer narrows by platform, and the pick travels in the link", async ({ page }) => {
+  await page.goto(REPORT);
+  await page.getByText("All", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Meta Ads" }).check();
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/c=/);
+  const bars = page.getByRole("list", { name: "Spend by platform" });
+  await expect(bars).toContainText("Meta Ads");
+  await expect(bars).not.toContainText("Google Ads");
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Spend by platform" })).not.toContainText(
+    "Google Ads",
+  );
+});
+
+test("a link can't change a locked control", async ({ page }) => {
+  const c = encodeURIComponent(JSON.stringify({ campaign: ["nothing like this"] }));
+  await page.goto(`${REPORT}?c=${c}`);
+  const bars = page.getByRole("list", { name: "Spend by platform" });
+  await expect(bars).toContainText("Google Ads");
+  await expect(page.getByRole("list", { name: "Fixed for this report" })).toHaveText(
+    "Campaign: All",
+  );
+});
+
+test("tabs open in place and keep the view", async ({ page }) => {
+  await page.goto(REPORT);
+  await page.getByRole("link", { name: "Paid media" }).click();
+  await expect(page).toHaveURL(/tab=paid/);
+  const table = page.getByRole("region", { name: "By platform" });
+  await expect(table.getByRole("row", { name: /^Total/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a saved report is accessible in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    await page.goto(REPORT);
+    await expect(page.getByRole("img", { name: /Revenue/ }).locator("svg")).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `saved-report-${theme}`);
+    await page.goto(`${REPORT}?tab=paid`);
+    await expect(page.getByRole("region", { name: "By platform" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `saved-report-paid-${theme}`);
+  });
+}

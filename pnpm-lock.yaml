@@ -141,6 +141,9 @@ importers:
       '@backcast/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
+      '@backcast/reporting':
+        specifier: workspace:*
+        version: link:../../packages/reporting
       '@backcast/semantic':
         specifier: workspace:*
         version: link:../../packages/semantic

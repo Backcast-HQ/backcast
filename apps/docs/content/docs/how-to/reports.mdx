@@ -35,3 +35,41 @@ The month and that choice are in the page's link, so you can share or bookmark a
 Select **Print or save as PDF**, then choose a printer or **Save as PDF** in your browser's print
 dialog. The menu, tabs and buttons are left out of the printout, and it prints in the light theme
 even if you use the dark one.
+
+## Saved reports
+
+<Callout>
+  Saved reports are being built. A self-hosted instance turns them on with
+  `BACKCAST_REPORT_BUILDER=on`; until then the **Reports** tab doesn't show.
+</Callout>
+
+A brand's **Reports** tab lists the reports saved for it, most recently saved first. A saved
+report has one or more tabs of modules:
+
+- **Key numbers**: up to eight metrics, each with its change against the comparison, an optional
+  trend line, and the target in force when the report shows targets.
+- **Charts**: metrics over time as a line, area or bar chart, one chart per metric so different
+  units never share an axis, with the compared period drawn quietly behind; or one metric by
+  platform, campaign or one of your fields, as bars, largest first. Every chart has its numbers
+  under **Show as a table**.
+- **Tables**: rows by platform, campaign, a field or period, a column per metric with its change,
+  and a totals row worked out from the whole, so a rate's total is the rate of the totals.
+- **Targets**: the engagements that ran in the report's days, with each target's progress.
+- **Text**: a heading and paragraphs, shown as written.
+
+### Controls
+
+Above the tabs are the report's controls: its dates, what it compares with, and filters by
+platform, campaign or any of your fields. Whoever builds a report decides each control's
+starting value and whether readers can change it:
+
+- A control readers can change is a picker. Change any of them and select **Apply**. What you
+  picked is in the page's link, so you can share or bookmark that view.
+- A fixed control shows as a plain line, such as "Campaign: All". A link can't change it.
+
+A filter you pick only ever reads this brand's data, and lists only values the report's fixed
+filters allow. Like the monthly report, a saved report shows shared targets only until you
+choose **Include internal targets**.
+
+A module that can't be shown any more, for example because a later version stopped
+understanding one of its settings, says what's wrong, and the rest of the report still shows.
