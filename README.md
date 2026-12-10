@@ -82,6 +82,12 @@ Backcast sends nothing to us. To report server errors to your own Sentry or a co
 as GlitchTip, set `SENTRY_DSN`; events are scrubbed of credentials and personal data before they
 leave.
 
+**Upgrading:** read the notes for each version you're moving past, back up, then run the new
+release: [Upgrading](https://docs.backcasthq.com/get-started/upgrading).
+
+**Uninstalling:** remove Backcast, its data and the access it was given:
+[Uninstalling](https://docs.backcasthq.com/get-started/uninstalling).
+
 ## Layout
 
 - `apps/web`: the Next.js app
