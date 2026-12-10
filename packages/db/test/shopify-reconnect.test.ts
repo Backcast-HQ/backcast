@@ -68,6 +68,8 @@ describe.runIf(adminUrl)("which connections to ask to reconnect", () => {
     pastedApp: randomUUID(),
     removed: randomUUID(),
     mixed: randomUUID(),
+    behind: randomUUID(),
+    ahead: randomUUID(),
     sharedOne: randomUUID(),
     sharedTwo: randomUUID(),
     needsSignIn: randomUUID(),
@@ -190,6 +192,11 @@ describe.runIf(adminUrl)("which connections to ask to reconnect", () => {
       expiresAt: "2026-12-01T00:00:00.000Z",
       priority: 1,
     });
+    // Two old sign-ins: a sync uses the first, so only the first gets exchanged.
+    await login(A, [c.behind], old("gone"));
+    await login(A, [c.behind], old("ours"), { priority: 1 });
+    await login(A, [c.ahead], old("ours"));
+    await login(A, [c.ahead], old("gone"), { priority: 1 });
     await login(A, [c.sharedOne, c.sharedTwo], old("gone"));
     await login(A, [c.needsSignIn], old("gone"), { status: "reauth_required" });
     // Sealed for another login, so it can't be opened under this one.
@@ -221,7 +228,16 @@ describe.runIf(adminUrl)("which connections to ask to reconnect", () => {
       shopifyConnectionsToReconnect(tx, vault),
     );
     expect(new Set(seen)).toEqual(
-      new Set([c.missingApp, c.noApp, c.refused, c.paused, c.sharedOne, c.sharedTwo, c.otherBrand]),
+      new Set([
+        c.missingApp,
+        c.noApp,
+        c.refused,
+        c.paused,
+        c.behind,
+        c.sharedOne,
+        c.sharedTwo,
+        c.otherBrand,
+      ]),
     );
     expect(JSON.stringify(seen)).not.toContain(TOKEN);
     const otherSeen = await conn.tenant.withWorkspace(B, (tx) =>

@@ -2,7 +2,7 @@
 // a token that never expires, keyed by a fingerprint of that token; a sign-in now gets new tokens
 // every time, so its login is keyed by the app's grant on the shop instead. Signing in again
 // re-keys the old login, so the connections it serves keep it.
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { connectionLogins, connections, loginCredentials, logins } from "./schema/connections.ts";
 import { platformApps } from "./schema/platform-apps.ts";
 import { credentialsContext } from "./secrets/credentials.ts";
@@ -74,8 +74,8 @@ export function isNonExpiringShopifySignIn(credentials: unknown, expiresAt: Date
 /**
  * Connections a person should reconnect before Shopify refuses non-expiring tokens: ones whose
  * every working login is a sign-in still holding a non-expiring token that won't move on its own.
- * A sync exchanges such a token itself (#139) while the connection loads data, the login's app is
- * still in the workspace and Shopify hasn't refused the exchange, so those aren't named. Nor is a
+ * A sync exchanges such a token itself (#139) on the first login it uses, while the connection
+ * loads data, that login's app is still in the workspace and Shopify hasn't refused the exchange, so those aren't named. Nor is a
  * connection with any working login that's fine: an expiring sign-in or pasted app, or a pasted
  * token (a custom app's, which Shopify keeps accepting). A login that already needs signing in is
  * the login note's to say. Opens only logins with no expiry, and returns connection ids, never
@@ -124,7 +124,9 @@ export async function shopifyConnectionsToReconnect(
         isNull(connections.removedAt),
         ...(opts.brandId === undefined ? [] : [eq(connections.brandId, opts.brandId)]),
       ),
-    );
+    )
+    // A sync uses its first working login, in this order, so that's the one that gets exchanged.
+    .orderBy(asc(connectionLogins.priority));
   const apps = new Set(
     (
       await tx
@@ -171,9 +173,14 @@ export async function shopifyConnectionsToReconnect(
   const reconnect: string[] = [];
   for (const [connectionId, { enabled, old, fine }] of byConnection) {
     if (fine || old.length === 0) continue;
-    const movesItself = old.some(
-      (o) => enabled && !o.refused && o.clientId !== null && apps.has(o.clientId),
-    );
+    // Only the first is exchanged; once it is, the connection has a fine login.
+    const [first] = old;
+    const movesItself =
+      first !== undefined &&
+      enabled &&
+      !first.refused &&
+      first.clientId !== null &&
+      apps.has(first.clientId);
     if (!movesItself) reconnect.push(connectionId);
   }
   return reconnect;
