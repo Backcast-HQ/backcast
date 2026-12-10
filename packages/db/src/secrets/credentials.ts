@@ -84,11 +84,19 @@ export class CredentialsBusyError extends Error {
  * records the app's client ID, and the store lends the secret to the connector while the login is
  * open, never saving it with the login. One copy of the secret, so rotating it in Settings, Apps
  * reaches every login at once. Shopify's expiring offline tokens (every app made since
- * 2026-12-01) refresh hourly with the app's secret.
+ * 2026-12-01) refresh hourly with the app's secret. A sign-in from before that, with no refresh
+ * token yet, is lent the same secret so this read can exchange the non-expiring token.
  */
 const APP_SECRETS: Readonly<Record<string, { kind: PlatformAppKind; field: string }>> = {
   shopify: { kind: "shopify", field: "clientSecret" },
 };
+
+/**
+ * Set on the opened credentials of a Shopify sign-in that still holds a non-expiring offline
+ * token, and nowhere else. The connector's refresh reads this same property and exchanges the
+ * token. Never saved with the login.
+ */
+const EXCHANGE_OFFLINE_TOKEN = "exchangeOfflineToken";
 
 /** Client IDs that name no workspace app (a token pasted from the store's own custom app). */
 const NOT_AN_APP = new Set(["pasted"]);
@@ -101,11 +109,30 @@ async function withAppSecret(
 ): Promise<{ credentials: unknown; lent: boolean }> {
   const as = (c: unknown) => ({ credentials: c, lent: false });
   if (credentials === null || typeof credentials !== "object") return as(credentials);
-  const { clientId, refreshToken } = credentials as { clientId?: unknown; refreshToken?: unknown };
-  // Only a login with a refresh token, granted to one of the workspace's apps. A pasted app's
-  // client ID and secret (no refresh token) are the login's own, kept as they are.
-  if (typeof clientId !== "string" || NOT_AN_APP.has(clientId) || refreshToken === undefined) {
-    return as(credentials);
+  const record = credentials as {
+    clientId?: unknown;
+    refreshToken?: unknown;
+    accessToken?: unknown;
+  };
+  const { clientId, refreshToken } = record;
+  if (typeof clientId !== "string" || NOT_AN_APP.has(clientId)) return as(credentials);
+  const ownSecret = (credentials as Record<string, unknown>)[app.field];
+  // A pasted app's client ID and secret (no refresh token) are the login's own, kept as they are.
+  if (refreshToken === undefined && typeof ownSecret === "string") return as(credentials);
+  // A sign-in from before expiring tokens. Lend the secret so the connector can exchange the
+  // offline token on this read. No secret in the workspace: leave the token as it is. It still
+  // works until Shopify refuses it, and a failed lend must not mark the login for a sign-in.
+  if (refreshToken === undefined) {
+    if (typeof record.accessToken !== "string" || record.accessToken.length === 0) {
+      return as(credentials);
+    }
+    const secret = await platformAppSecret(tx, vault, app.kind, clientId);
+    if (secret === null) return as(credentials);
+    const bare = without(credentials, app.field) as Record<string, unknown>;
+    return {
+      credentials: { ...bare, [app.field]: secret, [EXCHANGE_OFFLINE_TOKEN]: true },
+      lent: true,
+    };
   }
   const secret = await platformAppSecret(tx, vault, app.kind, clientId);
   const bare = without(credentials, app.field) as Record<string, unknown>;
@@ -182,17 +209,26 @@ export function credentialStore(
         const { credentials, lent } = lends
           ? await withAppSecret(tx, vault, lends, parsed)
           : { credentials: parsed, lent: false };
+        const exchange =
+          credentials !== null &&
+          typeof credentials === "object" &&
+          (credentials as Record<string, unknown>)[EXCHANGE_OFFLINE_TOKEN] === true;
         const stored: StoredLoginCredentials = {
           credentials,
-          expiresAt: row.expiresAt?.toISOString() ?? null,
+          // Due at once, so this read exchanges the token. Nothing is written until that exchange
+          // is saved, so a refusal leaves the stored token unchanged.
+          expiresAt: exchange ? "1970-01-01T00:00:00.000Z" : (row.expiresAt?.toISOString() ?? null),
         };
         let open = true;
         const save = async (next: StoredLoginCredentials) => {
           if (!open)
             throw new Error(`credentials for login ${loginId}: save called after the lock`);
-          // A lent secret stays with the app: it's never saved with the login.
+          // A lent secret stays with the app, and the exchange mark is only for this open.
+          const credentials = without(next.credentials, EXCHANGE_OFFLINE_TOKEN);
           const kept =
-            lends && lent ? { ...next, credentials: without(next.credentials, lends.field) } : next;
+            lends && lent
+              ? { ...next, credentials: without(credentials, lends.field) }
+              : { ...next, credentials };
           await db.tenant.withWorkspace(workspaceId, (saveTx) =>
             putCredentials(saveTx, vault, workspaceId, loginId, kept),
           );

@@ -234,6 +234,132 @@ describe.runIf(adminUrl)("Shopify expiring offline tokens", () => {
     expect(await sealed(id)).toEqual(before);
   });
 
+  it("exchanges a non-expiring sign-in for an expiring pair, and never stores the app secret", async () => {
+    const id = randomUUID();
+    await conn.tenant.withWorkspace(ws, async (tx) => {
+      await tx.insert(logins).values({
+        workspaceId: ws,
+        id,
+        provider: "shopify",
+        label: "Shopify",
+        identityKey: id,
+        createdAt: new Date("2026-06-01T00:00:00Z"),
+      });
+      await putCredentials(tx, vault, ws, id, {
+        credentials: { shop: SHOP, accessToken: "demo-offline-token", clientId: APP },
+        expiresAt: null,
+      });
+    });
+    const http = async (request: Request): Promise<Response> => {
+      const form = new URLSearchParams(await request.text());
+      if (form.get("grant_type") !== "urn:ietf:params:oauth:grant-type:token-exchange") {
+        return Response.json({ error: "unexpected_grant" }, { status: 400 });
+      }
+      if (
+        form.get("subject_token") !== "demo-offline-token" ||
+        form.get("client_secret") !== SECRET
+      ) {
+        return Response.json({ error: "invalid_subject_token" }, { status: 400 });
+      }
+      return Response.json({
+        access_token: "demo-access-exchanged",
+        expires_in: 3600,
+        refresh_token: "demo-refresh-exchanged",
+        refresh_token_expires_in: 7776000,
+        scope: "read_orders,read_all_orders",
+      });
+    };
+    const fresh = await refresh(id, http);
+    expect(fresh).toMatchObject({
+      accessToken: "demo-access-exchanged",
+      refreshToken: "demo-refresh-exchanged",
+      clientId: APP,
+    });
+    expect(fresh).not.toHaveProperty("exchangeOfflineToken");
+    const stored = await sealed(id);
+    expect(stored?.credentials).toEqual({
+      shop: SHOP,
+      accessToken: "demo-access-exchanged",
+      refreshToken: "demo-refresh-exchanged",
+      refreshTokenExpiresAt: expect.stringMatching(/^20\d\d-/),
+      clientId: APP,
+    });
+    expect(stored?.expiresAt).toEqual(expect.stringMatching(/^20\d\d-/));
+    expect(JSON.stringify(stored)).not.toContain(SECRET);
+  });
+
+  it("leaves a non-expiring sign-in alone when its app is no longer in the workspace", async () => {
+    const id = randomUUID();
+    await conn.tenant.withWorkspace(ws, async (tx) => {
+      await tx.insert(logins).values({
+        workspaceId: ws,
+        id,
+        provider: "shopify",
+        label: "Shopify",
+        identityKey: id,
+      });
+      await putCredentials(tx, vault, ws, id, {
+        credentials: { shop: SHOP, accessToken: "demo-offline-token", clientId: "gone-app" },
+        expiresAt: null,
+      });
+    });
+    const calls: string[] = [];
+    const http = async (request: Request): Promise<Response> => {
+      calls.push(new URL(request.url).pathname);
+      return Response.json({});
+    };
+    await expect(refresh(id, http)).resolves.toMatchObject({
+      accessToken: "demo-offline-token",
+      clientId: "gone-app",
+    });
+    expect(calls).toEqual([]);
+    expect(await sealed(id)).toMatchObject({
+      credentials: { accessToken: "demo-offline-token" },
+      expiresAt: null,
+    });
+  });
+
+  it("refreshes a pasted app with its own secret, not by exchanging the token", async () => {
+    const id = randomUUID();
+    const own = "demo-org-secret";
+    await conn.tenant.withWorkspace(ws, async (tx) => {
+      await tx.insert(logins).values({
+        workspaceId: ws,
+        id,
+        provider: "shopify",
+        label: "Shopify",
+        identityKey: id,
+      });
+      await putCredentials(tx, vault, ws, id, {
+        credentials: {
+          shop: SHOP,
+          accessToken: "demo-cc-access",
+          clientId: "demo-org-app",
+          clientSecret: own,
+        },
+        expiresAt: PAST,
+      });
+    });
+    let grant = "";
+    let sentSecret = "";
+    const http = async (request: Request): Promise<Response> => {
+      const form = new URLSearchParams(await request.text());
+      grant = form.get("grant_type") ?? "";
+      sentSecret = form.get("client_secret") ?? "";
+      return Response.json({ access_token: "demo-cc-next", expires_in: 86399 });
+    };
+    const fresh = await refresh(id, http);
+    expect(grant).toBe("client_credentials");
+    expect(sentSecret).toBe(own);
+    expect(fresh).toMatchObject({ accessToken: "demo-cc-next", clientSecret: own });
+    expect(fresh).not.toHaveProperty("refreshToken");
+    expect((await sealed(id))?.credentials).toMatchObject({
+      accessToken: "demo-cc-next",
+      clientSecret: own,
+    });
+    expect((await sealed(id))?.credentials).not.toHaveProperty("refreshToken");
+  });
+
   it("asks for a sign-in, without calling the grant gone, once the app is removed", async () => {
     const id = await expiringLogin("demo-refresh-1", { clientId: "another-app" });
     const error = await refresh(id, fakeShop("demo-refresh-1").http).catch((e: unknown) => e);

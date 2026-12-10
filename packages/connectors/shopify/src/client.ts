@@ -18,6 +18,13 @@ const shopDomain = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/, "a shop's myshopify.com domain");
 
+/**
+ * Set by the credential store on the opened credentials of a sign-in that still holds a
+ * non-expiring offline token, after it has lent the workspace app's secret. Not a stored field:
+ * the store strips it before saving. Refresh then exchanges that token for an expiring pair.
+ */
+export const EXCHANGE_OFFLINE_TOKEN = "exchangeOfflineToken";
+
 export const credentialsSchema = z.object({
   /** The shop the token belongs to, so a refresh knows where to go. */
   shop: shopDomain,
@@ -291,11 +298,86 @@ export async function clientCredentialsToken(
   };
 }
 
+function markedForOfflineExchange(credentials: Credentials): boolean {
+  return (credentials as Record<string, unknown>)[EXCHANGE_OFFLINE_TOKEN] === true;
+}
+
+/**
+ * Trades a non-expiring offline token for an expiring pair. Shopify's migration grant: the stored
+ * access token is the subject, and both token types name an offline access token, with
+ * `expiring=1`. The old token stops working for Admin API calls once this succeeds, and repeating
+ * the same request returns the same pair, so a lost answer is asked for again rather than treated
+ * as spent. A refusal is a reauth, not proof the store uninstalled the app.
+ */
+export async function exchangeOfflineToken(
+  ctx: Pick<CallContext, "credentials" | "http" | "signal">,
+  now: () => number = Date.now,
+): Promise<{ credentials: Credentials; expiresAt: string }> {
+  const { shop, accessToken, clientId, clientSecret } = ctx.credentials;
+  if (clientId === undefined || clientSecret === undefined || accessToken.length === 0) {
+    throw new ReauthRequiredError(
+      "This Shopify token can't be exchanged; reconnect the shop for an expiring token",
+    );
+  }
+  let res: Response;
+  try {
+    res = await ctx.http(
+      new Request(`https://${shop}/admin/oauth/access_token`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+          subject_token: accessToken,
+          subject_token_type: "urn:shopify:params:oauth:token-type:offline-access-token",
+          requested_token_type: "urn:shopify:params:oauth:token-type:offline-access-token",
+          expiring: "1",
+        }).toString(),
+        signal: ctx.signal,
+      }),
+    );
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    throw new TransientError(`Shopify token exchange failed: ${(error as Error).message}`);
+  }
+  if (res.status >= 500 || res.status === 429) {
+    throw new TransientError(`Shopify token exchange returned ${res.status}`);
+  }
+  if (!res.ok) {
+    throw new ReauthRequiredError(
+      `Shopify wouldn't exchange this token for an expiring one (${res.status}); sign in to the store again`,
+    );
+  }
+  const fresh = expiringToken(await res.json().catch(() => null), now());
+  if (fresh === null) {
+    // The same request recovers the pair, so this is an outage of the answer, not a dead grant.
+    throw new TransientError("Shopify's token exchange answer couldn't be read");
+  }
+  return {
+    credentials: {
+      shop,
+      accessToken: fresh.accessToken,
+      refreshToken: fresh.refreshToken,
+      ...(fresh.refreshTokenExpiresAt === undefined
+        ? {}
+        : { refreshTokenExpiresAt: fresh.refreshTokenExpiresAt }),
+      clientId,
+      clientSecret,
+    },
+    expiresAt: fresh.expiresAt,
+  };
+}
+
 /**
  * Trades an expiring offline token's refresh token for a new pair. Shopify rotates the refresh
  * token on every refresh, so the new one must be saved before the old is used again; the core's
  * lock and save-before-use make that safe. A refresh token Shopify refuses, or one past its own
- * expiry, means the merchant must sign in again.
+ * expiry, means the merchant must sign in again. A sign-in that still holds a non-expiring offline
+ * token, marked by the credential store, is exchanged instead.
  */
 export async function refreshToken(
   ctx: Pick<CallContext, "credentials" | "http" | "signal">,
@@ -309,6 +391,8 @@ export async function refreshToken(
     clientSecret,
   } = ctx.credentials;
   if (token === undefined) {
+    // The credential store lent the workspace app's secret for a non-expiring sign-in token.
+    if (markedForOfflineExchange(ctx.credentials)) return exchangeOfflineToken(ctx, now);
     // A Dev Dashboard app's own client ID and secret, pasted: a new 24-hour token each time.
     if (clientId !== undefined && clientSecret !== undefined) {
       return clientCredentialsToken(ctx, now);
