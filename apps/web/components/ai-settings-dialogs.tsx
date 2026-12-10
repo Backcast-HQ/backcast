@@ -284,6 +284,7 @@ export function RemoveAiButton({ slug }: { slug: string }) {
   return (
     <Modal
       title="Remove the AI settings?"
+      onClosed={() => setError(null)}
       trigger={(open) => (
         <Button variant="ghost" size="sm" onClick={open} className="text-danger hover:bg-danger-bg">
           Remove

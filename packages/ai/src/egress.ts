@@ -66,19 +66,19 @@ export function isMetadataAddress(address: string): boolean {
   const v4 = (at: number) => metadataV4(b[at] ?? 0, b[at + 1] ?? 0, b[at + 2] ?? 0, b[at + 3] ?? 0);
   // ::a.b.c.d, ::ffff:a.b.c.d, ::ffff:0:a.b.c.d
   if (zero(0, 8) && v4(12)) return true;
-  // 64:ff9b::a.b.c.d (NAT64), and any /96 inside 64:ff9b:1::/48 (local-use NAT64)
+  // 64:ff9b::a.b.c.d (NAT64), and a /96 inside 64:ff9b:1::/48 (local-use NAT64)
   if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && v4(12)) return true;
-  // 64:ff9b:1::/48 itself, with the address in bytes 6-7 and 9-10 (RFC 6052)
-  if (
-    b[0] === 0 &&
-    b[1] === 0x64 &&
-    b[2] === 0xff &&
-    b[3] === 0x9b &&
-    b[4] === 0 &&
-    b[5] === 1 &&
-    metadataV4(b[6] ?? 0, b[7] ?? 0, b[9] ?? 0, b[10] ?? 0)
-  ) {
-    return true;
+  // The other prefix lengths 64:ff9b:1::/48 may be carved into, each placing the address as
+  // RFC 6052 says: /48 in bytes 6-7 and 9-10, /56 in 7 and 9-11, /64 in 9-12.
+  if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && b[4] === 0 && b[5] === 1) {
+    const at = (i: number) => b[i] ?? 0;
+    for (const [w, x, y, z] of [
+      [6, 7, 9, 10],
+      [7, 9, 10, 11],
+      [9, 10, 11, 12],
+    ] as const) {
+      if (metadataV4(at(w), at(x), at(y), at(z))) return true;
+    }
   }
   // 2002:a.b.c.d::/48 (6to4)
   if (b[0] === 0x20 && b[1] === 0x02 && v4(2)) return true;

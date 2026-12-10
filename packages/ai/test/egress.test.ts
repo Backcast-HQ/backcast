@@ -38,6 +38,8 @@ describe("isMetadataAddress", () => {
     "192.0.0.192",
     "168.63.129.16",
     "64:ff9b:1:a9fe:a9:fe00::",
+    "64:ff9b:1:a9:fe:a9fe::",
+    "64:ff9b:1:abcd:a9:fea9:fe00:0",
   ])("refuses %s", (address) => {
     expect(isMetadataAddress(address)).toBe(true);
   });
