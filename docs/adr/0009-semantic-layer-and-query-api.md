@@ -9,6 +9,8 @@
 - Amended by: [0014](0014-custom-dimensions.md): a query can group or filter campaign-level
   metrics by one custom dimension.
 - Amended by: [0015](0015-custom-data.md): `custom.<key>` metrics read mapped sheet columns.
+- Amended by: [0019](0019-reports-and-the-report-builder.md): built-in breakdowns by `platform`
+  and `campaign_name`, and `filter` may be a list of filters that must all match.
 - Date: 2026-12-07
 
 ## Context
