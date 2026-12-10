@@ -40,5 +40,7 @@ Ratios (`cpm`, `cpc`, `ctr`, `cpa`, `win`) are never read: they can't be summed.
 
 ## Errors
 
-429 is a rate limit, 401 on a data call a token to sign in for again, 403 no access, 5xx and 408
-transient, and anything else permanent.
+At sign-in, 401 and 403 ask for new credentials (a wrong key, a bad clock, a disabled profile).
+On a data call, 401 is a token to sign in for again and 403 no access to the account. Everywhere,
+429 is a rate limit, 5xx and 408 transient, and anything else permanent. An account listed in a
+shape the connector can't read fails as permanent, not as lost access.
