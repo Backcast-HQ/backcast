@@ -129,8 +129,13 @@ export function readCredentials(
     const trimmed = typeof value === "string" ? value.trim() : "";
     return trimmed && field.normalize ? field.normalize(trimmed) : trimmed;
   };
-  // The older way, when any of its fields is filled in; the main way's fields are then ignored.
-  const older = setup.fields.some((f) => f.choice === "older" && read(f) !== "");
+  // The main way whenever all its fields are filled in, so a value left in the closed disclosure
+  // (or put there by a password manager) never wins over what the person can see. Otherwise the
+  // older way, when any of its fields is filled in.
+  const mainFilled = setup.fields.every(
+    (f) => f.choice !== "main" || f.optional === true || read(f) !== "",
+  );
+  const older = !mainFilled && setup.fields.some((f) => f.choice === "older" && read(f) !== "");
   for (const field of setup.fields) {
     if (field.choice !== undefined && (field.choice === "older") !== older) continue;
     const text = read(field);
@@ -279,6 +284,13 @@ export async function addLogin(
     setup.id === "shopify" && opts.grantedTo !== undefined && pasted.refreshToken !== undefined
       ? { shop: pasted.shop ?? "", clientId: opts.grantedTo }
       : null;
+  // A pasted app's client ID and secret: the login is the app on the shop, so pasting a rotated
+  // secret updates it rather than leaving its connections on the old one. The secret still has to
+  // pass the grant above. Keyed apart from a sign-in through the same app.
+  const pastedApp =
+    setup.id === "shopify" && pasted.clientSecret !== undefined && pasted.refreshToken === undefined
+      ? { shop: pasted.shop ?? "", clientId: pasted.clientId ?? "", way: "client_credentials" }
+      : null;
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
   let label = setup.loginLabel?.(pasted) ?? `${setup.name} login`;
@@ -293,7 +305,7 @@ export async function addLogin(
     const identityKey =
       identity ??
       // What was pasted, not what a refresh returned, so the same paste always matches.
-      (await deps.vault.fingerprint(tx, stableJson(expiringShop ?? pasted), setup.id));
+      (await deps.vault.fingerprint(tx, stableJson(expiringShop ?? pastedApp ?? pasted), setup.id));
     // Signing in again moves a login made before expiring tokens onto this one: its connections
     // keep it, now with a token that refreshes.
     if (expiringShop) await adoptShopifyLogin(tx, deps.vault, { ...expiringShop, identityKey });

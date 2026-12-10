@@ -27,10 +27,16 @@ export async function adoptShopifyLogin(
   if (taken) return null;
   const older = (await shopifyLoginsFor(tx, vault, grant.shop))
     .filter((l) => {
-      const c = l.credentials as { clientId?: unknown; refreshToken?: unknown } | null;
+      const c = l.credentials as {
+        clientId?: unknown;
+        refreshToken?: unknown;
+        clientSecret?: unknown;
+      } | null;
+      // Not a pasted app's client ID and secret: that login is the store's own, not a sign-in.
       return (
         c !== null &&
         c.refreshToken === undefined &&
+        c.clientSecret === undefined &&
         c.clientId !== PASTED_SHOPIFY_APP &&
         (c.clientId === undefined || c.clientId === grant.clientId)
       );

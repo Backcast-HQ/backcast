@@ -368,16 +368,21 @@ describe.runIf(adminUrl)("connecting an account", () => {
         });
       },
     };
-    // Both ways in one form: the older token wins when it's filled in, and the main way's
-    // fields are then ignored; otherwise the client ID and secret are required.
+    // Both ways in one form: the client ID and secret win when both are filled in, so a token
+    // left in the closed disclosure (or put there by a password manager) never overrides them;
+    // the older token is read when the main way isn't filled in.
     expect(
       readCredentials(setup, {
         shop,
-        clientId: "ignored",
-        clientSecret: "ignored",
-        accessToken: "shpat_x",
+        clientId: "app",
+        clientSecret: "secret",
+        accessToken: "shpat_left_behind",
       }),
-    ).toEqual({ shop, accessToken: "shpat_x" });
+    ).toEqual({ shop, clientId: "app", clientSecret: "secret" });
+    expect(readCredentials(setup, { shop, clientId: "", accessToken: "shpat_x" })).toEqual({
+      shop,
+      accessToken: "shpat_x",
+    });
     expect(() => readCredentials(setup, { shop, clientId: "app" })).toThrow(
       "Client secret is required.",
     );
@@ -419,6 +424,16 @@ describe.runIf(adminUrl)("connecting an account", () => {
         async (s) => (s.credentials as { clientSecret?: string }).clientSecret,
       ),
     ).toBe("org-app-secret");
+    // Pasting the app's rotated secret updates the same login, so its connections keep working.
+    expect(
+      await addLogin(shopDeps, setup, { shop, clientId: "org-app", clientSecret: "rotated" }),
+    ).toBe(id);
+    expect(
+      await store.withLock(
+        id,
+        async (s) => (s.credentials as { clientSecret?: string }).clientSecret,
+      ),
+    ).toBe("rotated");
   });
 
   it("trades a refresh token for an access token first, and keys the login by identity", async () => {

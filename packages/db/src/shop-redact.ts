@@ -52,7 +52,12 @@ export interface ShopRedaction {
 export interface ShopLogin {
   id: string;
   createdAt: Date;
-  credentials: { shop?: unknown; clientId?: unknown } | null;
+  credentials: {
+    shop?: unknown;
+    clientId?: unknown;
+    clientSecret?: unknown;
+    refreshToken?: unknown;
+  } | null;
   /** The sealed credentials as read: erasing checks they haven't changed since. */
   sealed: string;
 }
@@ -106,6 +111,11 @@ export async function shopifyLoginsFor(
   return found;
 }
 
+/** A Dev Dashboard app's client ID and secret, pasted: its own secret, and no refresh token. */
+function pastedApp(c: NonNullable<ShopLogin["credentials"]>): boolean {
+  return c.clientSecret !== undefined && c.refreshToken === undefined;
+}
+
 /**
  * Step two, outside any transaction: which logins are this app's to erase. Only one that records
  * `app.clientId` (or no app, as sign-in saved before apps were recorded), was made before the
@@ -132,8 +142,12 @@ export async function judgeShopifyLogins(
   for (const login of found) {
     if (login.credentials === null) {
       unreadable += 1;
-    } else if (login.credentials.clientId === PASTED_SHOPIFY_APP) {
-      // The store's own custom app: kept, and not reported.
+    } else if (
+      login.credentials.clientId === PASTED_SHOPIFY_APP ||
+      (pastedApp(login.credentials) && login.credentials.clientId !== app.clientId)
+    ) {
+      // The store's own custom app, or another app's pasted client ID and secret: kept, and not
+      // reported. The same app's paste is judged below, like a sign-in through it.
     } else if (
       (login.credentials.clientId === app.clientId || login.credentials.clientId === undefined) &&
       login.createdAt <= app.uninstalledBy &&

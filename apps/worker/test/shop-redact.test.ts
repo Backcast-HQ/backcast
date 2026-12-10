@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   brands,
   connect,
+  judgeShopifyLogins,
   connectionLogins,
   connections,
   envMasterKeyring,
@@ -18,7 +19,7 @@ import {
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { ShopifyGrantGoneError } from "@backcast/connector-shopify";
+import { ShopifyClientCredentialsError, ShopifyGrantGoneError } from "@backcast/connector-shopify";
 import { ReauthRequiredError } from "@backcast/connectors-sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -301,6 +302,48 @@ describe("shopifyGrant", () => {
       const pasted = { ...creds, clientSecret: "s" };
       expect(await shopifyGrant(pasted, answer(401))).toBe("unknown");
       expect(await shopifyGrant(pasted, answer(401), async () => pasted)).toBe("revoked");
+      // A day or more after the uninstall the token has lapsed, and Shopify refuses the uninstalled
+      // app a new one: that's the revocation itself. Anything else still says nothing.
+      const refused = async () => {
+        throw new ShopifyClientCredentialsError("refused (400)");
+      };
+      expect(await shopifyGrant(pasted, answer(200), refused)).toBe("revoked");
+      const noSecret = async () => {
+        throw new ReauthRequiredError("no secret");
+      };
+      expect(await shopifyGrant(pasted, answer(200), noSecret)).toBe("unknown");
+      // A sign-in's refusal of anything but its refresh token stays unknown.
+      expect(await shopifyGrant(expiring, answer(200), refused)).toBe("unknown");
+    });
+
+    it("keeps another app's pasted client ID and secret without reporting it", async () => {
+      const at = new Date("2026-12-01T00:00:00Z");
+      const found = [
+        {
+          id: "other",
+          createdAt: at,
+          sealed: "x",
+          credentials: { ...creds, clientId: "store-own-app", clientSecret: "s" },
+        },
+        {
+          id: "same",
+          createdAt: at,
+          sealed: "y",
+          credentials: { ...creds, clientId: "our-app", clientSecret: "s" },
+        },
+      ];
+      const asked: string[] = [];
+      const judged = await judgeShopifyLogins(found, {
+        clientId: "our-app",
+        uninstalledBy: new Date("2026-12-02T00:00:00Z"),
+        grant: async (_c, loginId) => {
+          asked.push(loginId);
+          return "revoked";
+        },
+      });
+      expect(asked).toEqual(["same"]);
+      expect(judged.ours.map((l) => l.id)).toEqual(["same"]);
+      expect(judged.unclear).toBe(0);
     });
 
     it("is unknown when it can't be refreshed for another reason (the app was removed)", async () => {
