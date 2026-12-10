@@ -89,7 +89,7 @@ describe.runIf(adminUrl)("login helpers", () => {
     expect(again).toBe(first);
     await inA((tx) => linkLogin(tx, A, conn1, first));
     expect(await inA((tx) => linkedLogins(tx, A, conn1))).toEqual([
-      { loginId: first, status: "ok", failures: 0, notBefore: null },
+      { loginId: first, status: "ok", failures: 0, notBefore: null, lastError: null },
     ]);
     const stored = await credentialStore(conn, vault, A).withLock(first, async (s) => s);
     expect(stored.credentials).toEqual({ refreshToken: "new" });
