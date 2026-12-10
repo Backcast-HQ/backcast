@@ -77,6 +77,7 @@ To move to a newer version later, follow [Upgrading](./upgrading.mdx). To remove
 | `BACKCAST_MICROSOFT_CLIENT_ID`, `BACKCAST_MICROSOFT_CLIENT_SECRET` | off                                   | Your Microsoft Entra app registration, so your team signs in to Backcast with Microsoft                                                                                                                                                                          |
 | `BACKCAST_MICROSOFT_TENANT_ID`                                     | `common`                              | Limit Microsoft sign-in to your own tenant's accounts by setting its ID. `common` allows any work, school or personal account                                                                                                                                    |
 | `BACKCAST_WORKSPACE_DOMAIN`                                        | off                                   | Serve each workspace on its own subdomain of this domain. The web server must be bound to `0.0.0.0` (the image's default): bound to a loopback address such as `127.0.0.1` it refuses to start. See [Workspace subdomains](../how-to/workspace-subdomains.mdx)   |
+| `BACKCAST_RAW_RETENTION_MONTHS`, `BACKCAST_WH_RETENTION_MONTHS`    | off                                   | Keep only this many months of raw data, or of report data, 13 or more. See [Keep data for a limited time](#keep-data-for-a-limited-time)                                                                                                                         |
 | `BACKCAST_CSV_ALLOW_PRIVATE`                                       | `off`                                 | Set to `on`, on the web app and the worker, to let CSV links reach addresses on your own network. See [Read CSV files from your own network](#read-csv-files-from-your-own-network)                                                                              |
 | `BACKCAST_AI`                                                      | `off`                                 | Set to `on` to show the AI assistant's settings, in preview. See [Set up the AI assistant](../how-to/set-up-ai.mdx)                                                                                                                                              |
 | `BACKCAST_AI_PRIVATE_URLS`                                         | `on`                                  | Set to `off` so AI base URLs reach public addresses only. A hosted deployment must set it off. See [Models on your own network](../how-to/set-up-ai.mdx#models-on-your-own-network)                                                                              |
@@ -280,6 +281,41 @@ job again for any removed connection still there, so a restart or a failed send 
 still there after a day is logged at error level ("still not purged"). That sweep needs
 `DATABASE_SYSTEM_URL` on the worker. Until the purge finishes, the same account can't be connected
 to that brand again.
+
+## Keep data for a limited time
+
+Backcast keeps every month it has synced unless you set a limit. Two settings, on the web app and
+the worker, each take a number of months, from 13 to 1200. A limit of N keeps the current month and the
+N-1 complete months before it, counted in UTC: 13 on December 10, 2026 keeps December 2025 onward.
+
+| Variable                        | What it limits                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `BACKCAST_RAW_RETENTION_MONTHS` | Raw data: what each platform sent, kept so reports can be rebuilt without refetching |
+| `BACKCAST_WH_RETENTION_MONTHS`  | Report data: what dashboards, targets, exports, the API and the assistant read       |
+
+- **Deleting raw** means a month past the limit can't be rebuilt (after a fix to how a source is
+  read, say) without fetching it from the platform again, and some platforms no longer hold that
+  history: Search Console keeps 16 months, Meta 37.
+- **Deleting report data** removes those months from dashboards and the API. They say "Removed by
+  your data retention setting" instead of "No data". Year-over-year comparisons need 25 months, so
+  the worker warns when the limit is lower.
+- **Backups** keep deleted months until those backups rotate out (14 days with the `backup`
+  service).
+
+The web app and the worker refuse to start on a value under 13 or one that isn't a whole number.
+Once a day the worker drops whole months past each limit, logging each one with its table, range
+and row estimate. It never touches the current month or a future one, and never deletes campaign,
+effort or other names. It needs `DATABASE_SYSTEM_URL`: the worker refuses to start with a limit set
+and no system URL. Syncs wait for it only while it drops, which takes seconds. If syncs keep the
+warehouse busy for 20 minutes it waits its turn, and syncs that start then may fail once and run
+again later. While a backup runs, it holds every table, so on a day the two meet the job drops
+nothing and the next day's run catches up.
+
+To see what it would drop now, without dropping anything:
+
+```bash
+docker compose -f docker/compose.yml run --rm worker retention --dry-run
+```
 
 ## Use managed Postgres
 

@@ -5,7 +5,8 @@ import type { Instrumentation } from "next";
 
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { errorReportingOptions } = await import("@backcast/core");
+  const { errorReportingOptions, retentionSettings, retentionWarnings } =
+    await import("@backcast/core");
   const options = errorReportingOptions();
   const Sentry = options ? await import("@sentry/node") : undefined;
   if (options) Sentry?.init(options);
@@ -21,6 +22,11 @@ export async function register(): Promise<void> {
     checkServerHostname();
     // So does email verification without email, which would lock out every new account.
     emailVerificationOn(process.env);
+    // And a data retention setting under 13 months (ADR 0025); one too short for year over year
+    // only warns.
+    for (const warning of retentionWarnings(retentionSettings(process.env))) {
+      console.warn(warning);
+    }
   } catch (error) {
     Sentry?.captureException(error);
     await Sentry?.flush(2000);

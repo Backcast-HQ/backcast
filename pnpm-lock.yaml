@@ -683,6 +683,9 @@ importers:
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../connectors-sdk
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
       '@backcast/db':
         specifier: workspace:*
         version: link:../db
