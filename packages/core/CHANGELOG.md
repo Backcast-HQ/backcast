@@ -1,5 +1,28 @@
 # @backcast/core
 
+## 0.10.0
+
+### Minor Changes
+
+- 0fb38fc: An MCP server at `/mcp` (ADR 0021). Claude and other MCP clients can read a workspace's brands, metric catalog, custom metrics, custom dimensions, metrics (the same answers as `POST /v1/query`), target pacing, engagements, efforts and sync status, using an existing API key as a Bearer token. Keys keep their scope: a key for one brand reads only that brand, and internal targets reach only keys made to see them. Every tool only reads, keeps working in a read-only workspace, and marks the text in its results as data. The tools' inputs and outputs are Zod schemas in `@backcast/core`. See "Connect Claude and other MCP clients" in the docs.
+- eb9a340: The query API groups and filters by two built-in breakdowns every brand has, `platform` and
+  `campaign_name`, beside custom dimensions, and `filter` also takes a list of up to five filters on
+  different dimensions, all of which must match (ADR 0019). Both are additive: a request that worked
+  before means the same.
+
+### Patch Changes
+
+- a466234: A connection with no login at all, like the demo workspace's, no longer says "Needs a login" on the Connections and Health pages, or shows under Health's "Needs a login" filter. Once it has data it says "Loaded", with a note that it doesn't sync, and MCP's `sync_status` reports its state as `loaded`. The banner and alert emails already never counted it as down, so now every screen agrees. A connection whose logins need signing in again still says "Needs a login".
+- 24ac8c3: Logs and error reports scrub a share link's token from its page's path (`/r/<token>`).
+- 2991a2e: Add saved reports' storage and definition format (ADR 0019): the `reports` table (migration 0035)
+  with RLS and its `system_all` policy, helpers that check a definition before saving it and refuse
+  a save that lost a race, and in `@backcast/reporting` the versioned definition schema, the
+  report's own controls (a date range, a comparison and filters on any dimension, each with a
+  default and an interactive flag, and the URL parser that keeps only a viewer's picks for
+  interactive ones), report date ranges, and the compiler that turns each module into query API
+  requests. `@backcast/core` exports `MetricKey` and a browser-safe `@backcast/core/query` entry.
+  Nothing in the app uses it yet.
+
 ## 0.9.0
 
 ### Minor Changes
