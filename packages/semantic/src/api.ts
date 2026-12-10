@@ -172,6 +172,8 @@ function toWire(w: QueryWarning): WireWarning {
         stream: w.stream,
         complete_through: w.completeThrough,
       };
+    case "data_retention":
+      return { code: w.code, months: w.months, removed_before: w.removedBefore };
     default:
       return w;
   }

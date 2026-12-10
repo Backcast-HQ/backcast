@@ -103,4 +103,23 @@ describe("toolPacing", () => {
     });
     expect(pacing(toolPacing(undefined))).toEqual({ measured: false, reason: "no_span" });
   });
+
+  it("says data retention removed days, with the limit and the first day kept", () => {
+    expect(
+      pacing(
+        toolPacing({
+          kind: "unmeasured",
+          reason: "data_retention",
+          months: 25,
+          removedBefore: "2024-12-01",
+          whole: false,
+        }),
+      ),
+    ).toEqual({
+      measured: false,
+      reason: "data_retention",
+      retention_months: 25,
+      removed_before: "2024-12-01",
+    });
+  });
 });

@@ -10,7 +10,8 @@ import {
 } from "@backcast/db";
 import { getMetric, METRICS } from "@backcast/semantic";
 import type { TargetStatus } from "@backcast/goals";
-import { formatValue, type BadgeTone } from "@backcast/ui";
+import { formatValue, type BadgeTone, type ValueUnit } from "@backcast/ui";
+import { dayText, removedLabel } from "./retention.ts";
 import { z } from "zod";
 
 export const RULE_LABELS: Record<TargetRule, string> = {
@@ -160,13 +161,43 @@ export function describeProgress(
         cumulative: boolean;
         progress: { status: TargetStatus; expected: number | null };
       }
-    | { kind: "unmeasured"; reason: keyof typeof UNMEASURED },
+    | { kind: "unmeasured"; reason: keyof typeof UNMEASURED }
+    | {
+        kind: "unmeasured";
+        reason: "data_retention";
+        months: number;
+        removedBefore: string;
+        whole: boolean;
+      },
   t: { metricKey: string },
   currency: string,
   locale?: string,
 ): string {
-  if (view.kind === "unmeasured") return UNMEASURED[view.reason];
+  if (view.kind === "unmeasured") {
+    if (view.reason !== "data_retention") return UNMEASURED[view.reason];
+    return view.whole
+      ? `${removedLabel(view.months)}.`
+      : `Days before ${dayText(view.removedBefore, locale)} were removed by the data retention setting (${view.months} months), so this period can't be judged.`;
+  }
   const unit = getMetric(t.metricKey)?.unit ?? "count";
+  return describeMeasured(view, t.metricKey, unit, currency, locale);
+}
+
+function describeMeasured(
+  view: {
+    span: { from: string; to: string; ongoing?: boolean };
+    measured: { from: string; to: string } | null;
+    actual: string | null;
+    value: string;
+    cumulative: boolean;
+    progress: { status: TargetStatus; expected: number | null };
+  },
+  metricKey: string,
+  unit: ValueUnit,
+  currency: string,
+  locale?: string,
+): string {
+  const t = { metricKey };
   const fmt = (v: string | number) => formatValue(v, { unit, currency, locale }) ?? String(v);
   if (!view.measured) return `Starts ${spanText(view.span.from, view.span.from, locale)}.`;
   const days = spanText(view.measured.from, view.measured.to, locale);

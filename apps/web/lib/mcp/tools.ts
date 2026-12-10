@@ -158,7 +158,16 @@ export function listDimensionsTool(
 /** A target's progress as the tool gives it. */
 export function toolPacing(view: ProgressView | undefined): ToolTarget["pacing"] {
   if (!view) return { measured: false, reason: "no_span" };
-  if (view.kind === "unmeasured") return { measured: false, reason: view.reason };
+  if (view.kind === "unmeasured") {
+    return view.reason === "data_retention"
+      ? {
+          measured: false,
+          reason: view.reason,
+          retention_months: view.months,
+          removed_before: view.removedBefore,
+        }
+      : { measured: false, reason: view.reason };
+  }
   return {
     measured: true,
     from: view.span.from,

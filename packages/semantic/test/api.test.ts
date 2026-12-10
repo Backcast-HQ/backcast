@@ -19,7 +19,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   comparePeriods,
   GRANULARITIES,
@@ -383,6 +383,22 @@ describe.runIf(adminUrl)("runQuery", () => {
     const none = await query({ from: "2026-04-10", to: "2026-04-30", compare: "previous_year" });
     expect(none.compare_rows).toEqual([]);
     expect(none.meta.compare_range).toBeUndefined();
+  });
+
+  it("says, in snake_case, when data retention removed a compared period's days", async () => {
+    // 13 months on April 10, 2026 keeps April 2025 on, so March 2025 is gone.
+    vi.stubEnv("BACKCAST_WH_RETENTION_MONTHS", "13");
+    try {
+      const year = QueryResponse.parse(await query({ compare: "previous_year" }));
+      expect(year.meta.warnings).toEqual([]);
+      expect(year.meta.compare_warnings).toContainEqual({
+        code: "data_retention",
+        months: 13,
+        removed_before: "2025-04-01",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("reaches the query and its comparison", async () => {

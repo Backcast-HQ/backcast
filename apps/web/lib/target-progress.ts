@@ -12,7 +12,7 @@ import {
   type TargetSummary,
   type TargetVersion,
 } from "@backcast/goals";
-import { getMetric, isRate, QueryError, runQuery } from "@backcast/semantic";
+import { getMetric, isRate, QueryError, retentionWarning, runQuery } from "@backcast/semantic";
 
 export type ProgressView =
   | {
@@ -33,6 +33,17 @@ export type ProgressView =
   | {
       kind: "unmeasured";
       reason: "efforts" | "no_value" | "no_span" | "no_source" | "unanswerable";
+    }
+  /**
+   * Its span starts before the first day the data retention setting keeps (ADR 0025): all of it
+   * was removed, or the part before `removedBefore` was, so it can't be judged.
+   */
+  | {
+      kind: "unmeasured";
+      reason: "data_retention";
+      months: number;
+      removedBefore: string;
+      whole: boolean;
     };
 
 /** Whether a metric adds up over days, so its targets are paced. */
@@ -56,7 +67,11 @@ export async function loadTargetProgress(
   targets: readonly TargetSummary[],
   ownerOf: (t: TargetSummary) => OwnerDates | undefined,
   history: ReadonlyMap<string, readonly TargetVersion[]>,
-  opts: { today: string; now: Date; asOf?: string },
+  opts: {
+    today: string;
+    now: Date;
+    asOf?: string;
+  },
 ): Promise<Map<string, ProgressView>> {
   const { today, now } = opts;
   const asOf = opts.asOf && opts.asOf < today ? opts.asOf : undefined;
@@ -81,6 +96,20 @@ export async function loadTargetProgress(
     const value = valueForSpan(history.get(t.id) ?? [], valueSpan, asOf ?? today);
     if (value === null) {
       out.set(t.id, { kind: "unmeasured", reason: "no_value" });
+      continue;
+    }
+    // Days the data retention setting removed are gone, not missing (ADR 0025).
+    // A span partly removed isn't judged either: its value so far would count only the days kept,
+    // paced against the whole span.
+    const cut = retentionWarning(span.from, undefined, now);
+    if (cut) {
+      out.set(t.id, {
+        kind: "unmeasured",
+        reason: "data_retention",
+        months: cut.months,
+        removedBefore: cut.removedBefore,
+        whole: span.to < cut.removedBefore,
+      });
       continue;
     }
     const cumulative = isCumulative(t.metricKey);
@@ -130,7 +159,15 @@ export async function loadTargetProgress(
       span,
       measured,
     });
-    out.set(t.id, { kind: "measured", span, measured, actual, value, cumulative, progress });
+    out.set(t.id, {
+      kind: "measured",
+      span,
+      measured,
+      actual,
+      value,
+      cumulative,
+      progress,
+    });
   }
   return out;
 }

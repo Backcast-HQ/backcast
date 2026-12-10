@@ -31,6 +31,8 @@ import {
   share,
 } from "../../../../../../../lib/conversions.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
+import type { QueryWarning } from "@backcast/core";
+import { emptyLabel, removedByRetention, removedFor } from "../../../../../../../lib/retention.ts";
 import { warningNotices } from "../../../../../../../lib/notices.ts";
 import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
 import {
@@ -120,11 +122,24 @@ export default async function ConversionsPage({
   const shown = breakdown.completeThrough < span.to ? breakdown.completeThrough : span.to;
   const window =
     shown >= span.from ? formatDays(span.from, shown, locale) : monthLabel(month, locale);
-  // Missing exchange rates, worded as everywhere else; syncing behind is the alert above.
+  // A month the data retention setting removed says so, not "No data" (ADR 0025).
+  const removed = removedByRetention(breakdown.warnings);
+  const empty = emptyLabel(removed, span.to);
+  // Said instead of "no conversions" when the month is gone.
+  const gone = removedFor(removed, span.to);
+  // Missing exchange rates and removed days, worded as everywhere else; syncing behind is the
+  // alert above.
   const notices = warningNotices(
-    breakdown.warnings.flatMap((w) => (w.code === "missing_fx_rate" ? [w] : [])),
+    breakdown.warnings.flatMap<QueryWarning>((w) =>
+      w.code === "missing_fx_rate"
+        ? [w]
+        : w.code === "data_retention"
+          ? [{ code: w.code, months: w.months, removed_before: w.removedBefore }]
+          : [],
+    ),
     (k) => k,
     breakdown.timeZone,
+    locale,
   );
 
   return (
@@ -206,7 +221,7 @@ export default async function ConversionsPage({
                   <div>
                     <dt className="text-muted">Attributed orders</dt>
                     <dd className="tabular font-mono text-lg">
-                      {values.orders != null ? formatCount(values.orders, locale) : "No data"}
+                      {values.orders != null ? formatCount(values.orders, locale) : empty}
                     </dd>
                   </div>
                   <div>
@@ -218,14 +233,14 @@ export default async function ConversionsPage({
                             currency: breakdown.currency,
                             locale,
                           })
-                        : null) ?? "No data"}
+                        : null) ?? empty}
                     </dd>
                   </div>
                 </dl>
                 <p className="text-xs text-muted">
                   {chosen.length} {chosen.length === 1 ? "action" : "actions"} chosen
                   {offPage > 0
-                    ? `, ${offPage} of them not listed below (no conversions in ${window}, or on an account out of reports)`
+                    ? `, ${offPage} of them not listed below (${gone ? gone.toLowerCase() : `no conversions in ${window}`}, or on an account out of reports)`
                     : ""}
                   .
                   {overlap
@@ -256,6 +271,7 @@ export default async function ConversionsPage({
               key={source.connectionId}
               source={source}
               window={window}
+              gone={gone}
               currency={breakdown.currency}
               locale={locale}
               picked={picked}
@@ -283,6 +299,7 @@ export default async function ConversionsPage({
 function SourceCard({
   source,
   window,
+  gone,
   currency,
   locale,
   picked,
@@ -290,6 +307,8 @@ function SourceCard({
 }: {
   source: ConversionSource;
   window: string;
+  /** Why the month has no conversions, when data retention removed it. */
+  gone: string | undefined;
   currency: string;
   locale: string | undefined;
   picked: ReadonlySet<string>;
@@ -328,7 +347,7 @@ function SourceCard({
       </div>
       {counted.length === 0 ? (
         <p className="rounded-lg border border-border p-4 text-sm text-muted">
-          No conversions recorded in {window}.
+          {gone ? `${gone}.` : `No conversions recorded in ${window}.`}
         </p>
       ) : (
         <>

@@ -1,6 +1,13 @@
 import { getMetric, type MetricDefinition } from "@backcast/semantic";
 import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
+import {
+  changeCaveat,
+  comparedRemovedFor,
+  removedByRetention,
+  removedFor,
+} from "../lib/retention.ts";
+import { EmptyValue } from "./empty-value.tsx";
 import type { OverviewData } from "../lib/overview-data.ts";
 import {
   COMPARES,
@@ -42,7 +49,10 @@ export function OverviewBody({
     [...meta.warnings, ...(meta.compare_warnings ?? [])],
     (key) => getMetric(key)?.label ?? key,
     meta.time_zone,
+    locale,
   );
+  // Days the install's data retention setting removed say so, not "No data" (ADR 0025).
+  const removed = removedByRetention([...meta.warnings, ...(meta.compare_warnings ?? [])]);
   const complete = meta.complete_through >= data.days.from;
   const shown = complete ? formatDays(data.days.from, meta.complete_through, locale) : null;
   const chartMetric = charted ? metric(charted) : null;
@@ -87,6 +97,11 @@ export function OverviewBody({
               value={total[key] ?? null}
               previous={previous ? (previous[key] ?? null) : undefined}
               unavailable={unavailable}
+              removed={removedFor(removed, data.days.to)}
+              previousRemoved={
+                meta.compare_range ? comparedRemovedFor(removed, meta.compare_range.to) : undefined
+              }
+              noChange={changeCaveat(removed, data.days, meta.compare_range)}
               currency={meta.currency}
               locale={locale}
               href={unavailable || !tileHref ? undefined : tileHref(key)}
@@ -122,6 +137,8 @@ export function OverviewBody({
             labels={series.rows.map((r) => formatDay(r.from, locale))}
             compareLabels={series.compare_rows?.map((r) => formatDay(r.from, locale))}
             values={series.rows.map((r) => r.values[chartMetric.key] ?? null)}
+            emptyLabels={series.rows.map((r) => removedFor(removed, r.to))}
+            compareEmptyLabels={series.compare_rows?.map((r) => removedFor(removed, r.to))}
             compare={series.compare_rows?.map((r) => r.values[chartMetric.key] ?? null)}
             unit={chartMetric.unit}
             currency={meta.currency}
@@ -155,12 +172,15 @@ export function OverviewBody({
                           {formatDays(r.from, r.to, locale)}
                         </th>
                         <td className="py-1.5 text-right">
-                          {formatValue(r.values[chartMetric.key] ?? null, fmtOpts) ?? "No data"}
+                          {formatValue(r.values[chartMetric.key] ?? null, fmtOpts) ?? (
+                            <EmptyValue removed={removed} to={r.to} />
+                          )}
                         </td>
                         {prev ? (
                           <td className="py-1.5 text-right">
-                            {formatValue(prev.values[chartMetric.key] ?? null, fmtOpts) ??
-                              "No data"}
+                            {formatValue(prev.values[chartMetric.key] ?? null, fmtOpts) ?? (
+                              <EmptyValue removed={removed} to={prev.to} />
+                            )}
                           </td>
                         ) : null}
                       </tr>
