@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Amends: [0009](0009-semantic-layer-and-query-api.md): the query API gains built-in breakdowns by
-  `platform` and `campaign`, and `filter` may be a list, all of which must match. Both are additive.
+  `platform` and `campaign_name`, and `filter` may be a list, all of which must match. Both are additive.
 - Date: 2026-12-09
 
 ## Context
@@ -86,7 +86,8 @@ same schemas the server saves with.
 - Metric keys are catalog keys or `custom.` keys (ADR 0015), checked for shape on save. Whether a
   brand has a source for one is answered when the report runs, by the semantic layer, as it is
   everywhere else: a module whose metric has no source says so.
-- A breakdown names one of the brand's custom dimensions by key (ADR 0014).
+- A breakdown names `platform`, `campaign_name`, or one of the brand's custom dimensions by key
+  (ADR 0009, 0014).
 - Every module has a stable `id` (unique in the report), an optional `title`, and a `width`:
   `full`, `half` or `third` of the row on wide screens. Below 640 px every module is full width,
   in tab order. There are no row heights, pixel sizes or nested columns.
@@ -156,9 +157,11 @@ tested type by type:
 Rules the compiler and the runner keep:
 
 - The server builds every request from the stored definition and the URL's controls. The browser
-  never sends a query, a metric or a dimension, so a viewer can narrow a report (a range, a
-  filter value of the control's own dimension) but never widen it or read something it doesn't
-  show.
+  never sends a query, a metric or a dimension, so a viewer can change the range, the comparison
+  and the values picked in the report's filter control, but never ask for a metric, dimension or
+  module the report doesn't show. The range is the viewer's to choose, up to the query API's
+  limit (1096 days, nothing before 2000); whether a shared view may be bounded to fewer days is
+  ADR 0020's call.
 - Requests run through `runQuery` in process, inside `withWorkspace`, exactly as `POST /v1/query`
   does. Identical requests within one render run once.
 - Totals rows are their own request, never a sum of the rows in the browser, so a rate's total is a
@@ -294,7 +297,7 @@ starter.
   one schema.
 - Reports are usable at 375 px: the builder edits a module in a dialog, and moves it up or down with
   buttons as well as by dragging.
-- Breakdowns are as rich as the semantic layer: custom dimensions, and `platform` and `campaign`
+- Breakdowns are as rich as the semantic layer: custom dimensions, and `platform` and `campaign_name`
   once the semantic layer has them. Only metrics read per campaign split by a custom dimension or a
   campaign; the others answer null with `not_by_dimension`, as today.
 - No module formulas means some charts the in-house tool allowed need a catalog metric first.
@@ -307,10 +310,10 @@ starter.
 A maintainer accepted this ADR on December 9, 2026, with these answers to its open questions.
 
 1. **Built-in breakdowns.** The semantic layer gains two built-in breakdowns, `platform` (the
-   connection's provider) and `campaign` (the platform's campaign, by name), amending ADR 0009.
-   `group_by` and a filter's `dimension` take either one or a custom dimension's key; the keys
-   can't collide, because custom dimension keys refuse campaign field names (ADR 0014). `platform`
-   splits every bound input, since every fact row has a connection; `campaign` splits only inputs
+   connection's provider) and `campaign_name` (the platform's campaign, by name), amending ADR 0009. `group_by` and a filter's `dimension` take either one or a custom dimension's key. The
+   keys can't collide: both are campaign field names, which custom dimension keys refuse (ADR
+   0014). `platform` splits every bound input, since every fact row has a connection;
+   `campaign_name` splits only inputs
    read per campaign, like a custom dimension. This is additive to `/v1/query`.
 2. **More than one filter.** The query API's `filter` also takes a list of filters, all of which
    must match. A single filter object still means what it meant. A module's own filter and the
