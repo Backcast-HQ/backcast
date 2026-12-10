@@ -16,6 +16,8 @@ export interface KpiTileProps {
   removed?: string | undefined;
   /** Said instead of "Nothing to compare" when it removed the whole compared period. */
   previousRemoved?: string | undefined;
+  /** Said instead of the change when either period is partly removed by data retention. */
+  noChange?: string | undefined;
   currency: string;
   locale?: string | undefined;
   /** Opens this metric in the chart. */
@@ -54,6 +56,8 @@ export function KpiTile(props: KpiTileProps) {
           <span className="text-muted">No source yet</span>
         ) : value === null ? (
           <span className="text-muted">{props.removed ?? "No data"}</span>
+        ) : props.noChange !== undefined && props.previous !== undefined ? (
+          <span className="text-muted">{props.noChange}</span>
         ) : change !== null && tone !== null ? (
           <>
             <span className={cn("flex items-center gap-1 font-medium", TONE_CLASS[tone])}>

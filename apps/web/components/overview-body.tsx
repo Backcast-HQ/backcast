@@ -1,7 +1,12 @@
 import { getMetric, type MetricDefinition } from "@backcast/semantic";
 import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
-import { comparedRemovedFor, removedByRetention, removedFor } from "../lib/retention.ts";
+import {
+  changeCaveat,
+  comparedRemovedFor,
+  removedByRetention,
+  removedFor,
+} from "../lib/retention.ts";
 import { EmptyValue } from "./empty-value.tsx";
 import type { OverviewData } from "../lib/overview-data.ts";
 import {
@@ -96,6 +101,7 @@ export function OverviewBody({
               previousRemoved={
                 meta.compare_range ? comparedRemovedFor(removed, meta.compare_range.to) : undefined
               }
+              noChange={changeCaveat(removed, data.days, meta.compare_range)}
               currency={meta.currency}
               locale={locale}
               href={unavailable || !tileHref ? undefined : tileHref(key)}

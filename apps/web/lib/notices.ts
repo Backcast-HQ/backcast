@@ -48,7 +48,7 @@ export function warningNotices(
         break;
       case "data_retention":
         add(
-          `Days before ${dayText(w.removed_before, locale)} were removed by your data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,
+          `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,
         );
         break;
       case "time_zone_mismatch":

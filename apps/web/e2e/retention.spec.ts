@@ -13,11 +13,11 @@ test("a month data retention removed says so, not No data", async ({ page }) => 
     .getByRole("table")
     .getByRole("row")
     .filter({ hasText: /^Revenue/ });
-  await expect(revenue).toContainText("Removed by your data retention setting (25 months)");
+  await expect(revenue).toContainText("Removed by the data retention setting (25 months)");
   await expect(revenue).not.toContainText("No data");
   await expect(
     page.getByText(
-      "Days before Dec 1, 2024 were removed by your data retention setting (25 months)",
+      "Days before Dec 1, 2024 were removed by the data retention setting (25 months)",
       { exact: false },
     ),
   ).toBeVisible();
@@ -32,7 +32,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`a removed month is accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
     await page.goto(REMOVED);
-    await expect(page.getByText("Removed by your data retention setting").first()).toBeVisible();
+    await expect(page.getByText("Removed by the data retention setting").first()).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `retention-${theme}`);
   });

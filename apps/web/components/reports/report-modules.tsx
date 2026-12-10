@@ -25,6 +25,7 @@ import {
 } from "../../lib/report-view.ts";
 import { warningNotices } from "../../lib/notices.ts";
 import {
+  changeCaveat,
   comparedRemovedFor,
   emptyLabel,
   removedByRetention,
@@ -197,7 +198,7 @@ function ModuleBody({
       {module.type === "kpis" ? (
         <Kpis module={module} response={response} spark={answers.spark} ctx={ctx} />
       ) : module.type === "chart" ? (
-        <Chart module={module} response={response} ctx={ctx} title={title} to={compiled.range.to} />
+        <Chart module={module} response={response} ctx={ctx} title={title} range={compiled.range} />
       ) : (
         <Table
           module={module}
@@ -295,6 +296,7 @@ function Kpis({
               unavailable={unbound.has(key)}
               removed={mainTo ? removedFor(removed, mainTo) : undefined}
               previousRemoved={compareTo ? comparedRemovedFor(removed, compareTo) : undefined}
+              noChange={changeCaveat(removed, response.rows[0], response.compare_rows?.[0])}
               currency={ctx.currency}
               locale={ctx.locale}
               selected={false}
@@ -341,14 +343,14 @@ function Chart({
   response,
   ctx,
   title,
-  to,
+  range,
 }: {
   module: ChartModule;
   response: QueryResponse;
   ctx: ViewContext;
   title: string;
-  /** The module's last day, to say when data retention removed all of its days. */
-  to: string;
+  /** The module's days, to say when data retention removed them. */
+  range: { from: string; to: string };
 }) {
   if (module.breakdown) {
     const key = module.metrics[0] ?? "";
@@ -361,7 +363,8 @@ function Chart({
         metric={m}
         ctx={ctx}
         title={title}
-        empty={removedFor(removedOf(response), to)}
+        empty={removedFor(removedOf(response), range.to)}
+        noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
       />
     );
   }
@@ -469,6 +472,7 @@ function Bars({
   ctx,
   title,
   empty,
+  noChange,
 }: {
   bars: ReturnType<typeof breakdownBars>["bars"];
   more: number;
@@ -477,6 +481,8 @@ function Bars({
   title: string;
   /** Said instead of "No data in these days." when data retention removed them all. */
   empty: string | undefined;
+  /** Said once instead of each bar's change when either period is partly removed. */
+  noChange: string | undefined;
 }) {
   if (bars.length === 0) {
     return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
@@ -495,7 +501,7 @@ function Bars({
                 <span className="min-w-0 truncate">{b.label}</span>
                 <span className="tabular shrink-0 font-mono">
                   {formatValue(b.amount, opts) ?? <span className="text-muted">No data</span>}
-                  {b.previous !== undefined ? (
+                  {b.previous !== undefined && noChange === undefined ? (
                     <span className="ml-2 text-xs text-text-2">
                       {changeWords(b.amount, b.previous, metric, ctx.locale)}
                     </span>
@@ -512,6 +518,9 @@ function Bars({
           );
         })}
       </ul>
+      {noChange !== undefined && bars.some((b) => b.previous !== undefined) ? (
+        <p className="text-xs text-muted">{noChange}</p>
+      ) : null}
       {more > 0 ? <p className="text-xs text-muted">{more} more not shown.</p> : null}
     </div>
   );
@@ -607,30 +616,46 @@ function Table({
                 </td>
               </tr>
             ) : (
-              lines.map((line) => (
-                <tr key={line.key} className="border-t border-sunken align-top">
-                  <th scope="row" className="max-w-56 py-2 font-normal break-words">
-                    {line.label}
-                  </th>
-                  {metrics.map((m) => (
-                    <td
-                      key={m.key}
-                      className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
-                    >
-                      {(line.values[m.key] ?? null) === null && removedFor(removed, line.to) ? (
+              lines.map((line) => {
+                // A row data retention removed says so once, not in every cell (ADR 0025).
+                const gone =
+                  removedFor(removed, line.to) !== undefined &&
+                  metrics.every((m) => (line.values[m.key] ?? null) === null);
+                const caveat = compared
+                  ? changeCaveat(removed, line, line.previousDays)
+                  : undefined;
+                return (
+                  <tr key={line.key} className="border-t border-sunken align-top">
+                    <th scope="row" className="max-w-56 py-2 font-normal break-words">
+                      {line.label}
+                      {caveat ? <span className="block text-xs text-muted">{caveat}</span> : null}
+                    </th>
+                    {gone ? (
+                      <td colSpan={metrics.length} className="py-2 pl-3 text-right">
                         <EmptyValue removed={removed} to={line.to} />
-                      ) : (
-                        cell(m, line.values[m.key])
-                      )}
-                      {compared ? (
-                        <span className="block text-xs text-text-2">
-                          {describeChange(line.values[m.key], line.previous?.[m.key], ctx.locale)}
-                        </span>
-                      ) : null}
-                    </td>
-                  ))}
-                </tr>
-              ))
+                      </td>
+                    ) : (
+                      metrics.map((m) => (
+                        <td
+                          key={m.key}
+                          className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
+                        >
+                          {cell(m, line.values[m.key])}
+                          {compared && caveat === undefined ? (
+                            <span className="block text-xs text-text-2">
+                              {describeChange(
+                                line.values[m.key],
+                                line.previous?.[m.key],
+                                ctx.locale,
+                              )}
+                            </span>
+                          ) : null}
+                        </td>
+                      ))
+                    )}
+                  </tr>
+                );
+              })
             )}
           </tbody>
           {total ? (

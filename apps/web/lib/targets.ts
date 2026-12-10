@@ -177,7 +177,7 @@ export function describeProgress(
     if (view.reason !== "data_retention") return UNMEASURED[view.reason];
     return view.whole
       ? `${removedLabel(view.months)}.`
-      : `Days before ${dayText(view.removedBefore, locale)} were removed by your data retention setting (${view.months} months), so this period can't be judged.`;
+      : `Days before ${dayText(view.removedBefore, locale)} were removed by the data retention setting (${view.months} months), so this period can't be judged.`;
   }
   const unit = getMetric(t.metricKey)?.unit ?? "count";
   return describeMeasured(view, t.metricKey, unit, currency, locale);

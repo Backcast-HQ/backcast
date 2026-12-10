@@ -122,10 +122,10 @@ describe("describeProgress", () => {
       removedBefore: "2025-12-01",
     } as const;
     expect(describeProgress({ ...view, whole: true }, t, "USD")).toBe(
-      "Removed by your data retention setting (13 months).",
+      "Removed by the data retention setting (13 months).",
     );
     expect(describeProgress({ ...view, whole: false }, t, "USD", "en-US")).toBe(
-      "Days before Dec 1, 2025 were removed by your data retention setting (13 months), so this period can't be judged.",
+      "Days before Dec 1, 2025 were removed by the data retention setting (13 months), so this period can't be judged.",
     );
   });
 

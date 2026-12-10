@@ -1,5 +1,5 @@
 // What pages say for days the install's data retention setting removed (ADR 0025): "Removed by
-// your data retention setting (N months)" where they would say "No data". Pure, so it's tested
+// the data retention setting (N months)" where they would say "No data". Pure, so it's tested
 // without a database.
 import type { QueryWarning } from "@backcast/core";
 
@@ -42,7 +42,7 @@ export function dayText(day: string, locale?: string): string {
 
 /** What to show instead of "No data". */
 export function removedLabel(months: number): string {
-  return `Removed by your data retention setting (${months} months)`;
+  return `Removed by the data retention setting (${months} months)`;
 }
 
 /** The removed label when a period ending `to` lies entirely before the first kept day. */
@@ -53,8 +53,32 @@ export function removedFor(removed: Removed | null, to: string): string | undefi
 /** The removed label for a compared period ending `to`, so it isn't read as the main one. */
 export function comparedRemovedFor(removed: Removed | null, to: string): string | undefined {
   return removed !== null && to < removed.removedBefore
-    ? `Compared period removed by your data retention setting (${removed.months} months)`
+    ? `Compared period removed by the data retention setting (${removed.months} months)`
     : undefined;
+}
+
+interface Days {
+  from: string;
+  to: string;
+}
+
+const partly = (removed: Removed, days: Days | undefined) =>
+  days !== undefined && days.from < removed.removedBefore && days.to >= removed.removedBefore;
+
+/**
+ * Said instead of a change when either period is partly removed: a total that counts only the days
+ * kept would show a rise or fall that didn't happen. Undefined when the change can be shown.
+ */
+export function changeCaveat(
+  removed: Removed | null,
+  main: Days | undefined,
+  compared: Days | undefined,
+): string | undefined {
+  if (removed === null) return undefined;
+  const setting = `the data retention setting (${removed.months} months)`;
+  if (partly(removed, compared)) return `Compared period partly removed by ${setting}`;
+  if (partly(removed, main)) return `Partly removed by ${setting}`;
+  return undefined;
 }
 
 /** "No data", or why there's none when retention removed the whole period. */
