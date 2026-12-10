@@ -16,7 +16,11 @@ checkout to the release, so `docker/compose.yml` passes it on, and add it to `do
 
 - **Migrations 0035, 0036, 0037 and 0041** apply on start: tables for saved reports and share
   links, TikTok and LinkedIn as kinds of workspace app, and Merchant Center facts. None changes a
-  role or a database permission.
+  role, or a permission beyond its own new tables.
+- **A new endpoint, `/mcp`, is on.** It's an MCP server for AI assistants: read-only, and it
+  accepts your existing API keys, each within its own scope. If your own proxy lets only some
+  paths through to Backcast, add `/mcp` to use it. See
+  [Connect Claude and other MCP clients](../how-to/connect-mcp-clients.mdx).
 - **The all-in-one image** now offers **Open the demo workspace** again. Upgrading recreates the
   container, which is all the fix needs; the demo already loaded stays.
 - **The worker gets 30 seconds to stop** in `docker/compose.yml` (`stop_grace_period`), so it
@@ -29,6 +33,7 @@ checkout to the release, so `docker/compose.yml` passes it on, and add it to `do
   `BACKCAST_SHARE_LINKS=on` lets the team make share links. Both are read by the web app, and
   `docker/compose.yml` doesn't pass them on yet; leave them off unless you're trying the previews.
 - **`/api/health` also returns the running `version`**, and `backcast --version` prints it.
+  Published images report their release; an image built from a checkout reports `dev`.
 
 ## 0.9.0
 
