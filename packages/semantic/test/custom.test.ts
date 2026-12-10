@@ -15,10 +15,12 @@ import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  customMetricSources,
   isCustomMetricKey,
   metricDefinition,
   queryMetrics,
   QueryError,
+  runQuery,
   type MetricQuery,
 } from "../src/index.ts";
 
@@ -28,6 +30,12 @@ const brand = randomUUID();
 const otherBrand = randomUUID();
 const sheet = { one: randomUUID(), two: randomUUID(), hidden: randomUUID(), other: randomUUID() };
 const run = randomUUID();
+const names: Record<string, string> = {
+  [sheet.one]: "Offline sheet",
+  [sheet.two]: "Agency sheet",
+  [sheet.hidden]: "Hidden sheet",
+  [sheet.other]: "Other workspace sheet",
+};
 
 const fact = (
   workspaceId: string,
@@ -42,7 +50,7 @@ const fact = (
   date,
   dimsKey,
   metric,
-  label: metric,
+  label: `${metric} header`,
   dimensions: { Channel: dimsKey },
   sourceTz: "Europe/Berlin",
   value,
@@ -111,7 +119,7 @@ describe.runIf(adminUrl)("custom metrics, queried", () => {
             brandId: b,
             provider: "sheets",
             externalAccountId: id,
-            name: "sheet",
+            name: names[id] ?? "sheet",
             accountTimeZone: "Europe/Berlin",
             inReports: id !== sheet.hidden,
           })),
@@ -161,9 +169,110 @@ describe.runIf(adminUrl)("custom metrics, queried", () => {
         values: { "custom.calls": "0", "custom.spend": null },
       },
     ]);
-    expect(result.warnings).toEqual([]);
+    // Two sheets fed calls, so it says which; spend came from one.
+    expect(result.warnings).toEqual([
+      {
+        code: "custom_metric_mixed_sources",
+        metric: "custom.calls",
+        connections: [
+          { id: sheet.two, name: "Agency sheet" },
+          { id: sheet.one, name: "Offline sheet" },
+        ],
+      },
+    ]);
     const [total] = (await query({ metrics: ["custom.calls"], granularity: "total" })).rows;
     expect(total?.values).toEqual({ "custom.calls": "7.75" });
+  });
+
+  it("doesn't warn when only one connection fed the days asked for", async () => {
+    // Only sheet two has calls on the 4th; the hidden sheet isn't in reports.
+    const result = await query({ metrics: ["custom.calls"], from: "2026-03-04" });
+    expect(result.rows[0]?.values).toEqual({ "custom.calls": "0" });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("lists the connections feeding each custom metric, without other workspaces'", async () => {
+    const all = await inA((tx) => customMetricSources(tx, brand));
+    const source = (id: string, inReports = true) => ({
+      id,
+      name: names[id],
+      provider: "sheets",
+      inReports,
+    });
+    expect(all).toEqual([
+      {
+        metric: "custom.calls",
+        connections: [
+          { ...source(sheet.two), header: "calls header" },
+          { ...source(sheet.hidden, false), header: "calls header" },
+          { ...source(sheet.one), header: "calls header" },
+        ],
+      },
+      { metric: "custom.spend", connections: [{ ...source(sheet.one), header: "spend header" }] },
+    ]);
+    // Only the keys asked for, in order, each listed even when nothing feeds it.
+    expect(
+      await inA((tx) =>
+        customMetricSources(tx, brand, ["custom.spend", "spend", "custom.nothing"]),
+      ),
+    ).toEqual([
+      { metric: "custom.spend", connections: [{ ...source(sheet.one), header: "spend header" }] },
+      { metric: "custom.nothing", connections: [] },
+    ]);
+    // Workspace A can't see B's brand or rows, even naming B's brand.
+    expect(await inA((tx) => customMetricSources(tx, otherBrand))).toEqual([]);
+    const fromB = await c.tenant.withWorkspace(B, (tx) => customMetricSources(tx, otherBrand));
+    expect(fromB.map((m) => m.connections.map((s) => s.id))).toEqual([[sheet.other]]);
+  });
+
+  it("answers the query API with each custom metric's sources and the warning", async () => {
+    const response = await inA((tx) =>
+      runQuery(
+        tx,
+        {
+          brand_id: brand,
+          metrics: ["custom.calls", "spend", "custom.nothing"],
+          from: "2026-03-02",
+          to: "2026-03-04",
+          granularity: "total",
+          compare: "previous_period",
+        },
+        { now: new Date("2026-03-10T12:00:00Z") },
+      ),
+    );
+    // Sources in reports only: the hidden sheet isn't read.
+    expect(response.meta.custom_metrics).toEqual([
+      {
+        metric: "custom.calls",
+        connections: [
+          { id: sheet.two, name: "Agency sheet", header: "calls header" },
+          { id: sheet.one, name: "Offline sheet", header: "calls header" },
+        ],
+      },
+      { metric: "custom.nothing", connections: [] },
+    ]);
+    expect(response.meta.warnings).toContainEqual({
+      code: "custom_metric_mixed_sources",
+      metric: "custom.calls",
+      connections: [
+        { id: sheet.two, name: "Agency sheet" },
+        { id: sheet.one, name: "Offline sheet" },
+      ],
+    });
+    // The compared days have no rows, so nothing is summed there.
+    expect(response.meta.compare_warnings).not.toContainEqual(
+      expect.objectContaining({ code: "custom_metric_mixed_sources" }),
+    );
+    const plain = await inA((tx) =>
+      runQuery(tx, {
+        brand_id: brand,
+        metrics: ["spend"],
+        from: "2026-03-02",
+        to: "2026-03-04",
+        granularity: "total",
+      }),
+    );
+    expect(plain.meta).not.toHaveProperty("custom_metrics");
   });
 
   it("answers null for a key no sheet has", async () => {
@@ -182,12 +291,21 @@ describe.runIf(adminUrl)("custom metrics, queried", () => {
     );
     const result = await query({ metrics: ["custom.calls"] });
     expect(result.completeThrough).toBe("2026-03-02");
+    // Both sheets still fed the days left, so they're still summed.
     expect(result.warnings).toEqual([
       {
         code: "sync_behind",
         connectionId: sheet.two,
         stream: "table_daily",
         completeThrough: "2026-03-02",
+      },
+      {
+        code: "custom_metric_mixed_sources",
+        metric: "custom.calls",
+        connections: [
+          { id: sheet.two, name: "Agency sheet" },
+          { id: sheet.one, name: "Offline sheet" },
+        ],
       },
     ]);
   });
