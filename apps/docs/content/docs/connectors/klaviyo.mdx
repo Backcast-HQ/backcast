@@ -1,0 +1,97 @@
+---
+title: Klaviyo
+description: Email, SMS and push campaigns and flows from Klaviyo's Reporting API, and how to make the read-only private API key Backcast connects with.
+---
+
+The Klaviyo connector reads a Klaviyo account's campaigns and flows from Klaviyo's Reporting API.
+It connects with a private API key you paste: there's no app to set up. It only reads.
+
+## What it loads
+
+| Stream                       | What it holds                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `campaign_performance_daily` | Each sent campaign, by channel, on the day it was sent: recipients, delivered, bounces, opens, clicks, unsubscribes, conversions and conversion value. |
+| `flow_performance_daily`     | Each flow, by channel and day: the same counts.                                                                                                        |
+
+- **Channels.** Email, SMS and mobile push, each kept apart. Archived campaigns and flows are read
+  too, since they still have sends.
+- **Metrics.** Email's counts feed **Delivered**, **Opens**, **Email clicks** and **Unsubscribes**,
+  and the **Open rate**, **Click rate** and **Unsubscribe rate** worked out from them. Campaigns and
+  flows add up, since they never share a send. SMS and push are stored, ready for when reports can
+  show them.
+- **Counts.** Opens and clicks are Klaviyo's totals, not unique people: a person who opens twice
+  counts twice.
+- **Conversions.** Klaviyo's attributed conversions, counted on the account's **Placed Order**
+  metric, with their value.
+- **Efforts.** Every campaign and flow with data becomes an [effort](../how-to/efforts.mdx) after
+  its sync.
+- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **How often.** About once an hour. Opens, clicks and orders keep landing on a campaign's send day
+  for weeks, so every sync reads the last 60 days again.
+- **Time zone and currency.** The Klaviyo account's own, from its settings. Backcast converts to the
+  brand's reporting time zone and currency when it reports.
+
+## Before you start
+
+You need:
+
+- **An Owner, Admin or Manager role** in the brand's Klaviyo account: only they can make private API
+  keys.
+- **No app in Backcast.** Klaviyo connects with a key, so there's nothing to add under **Apps**.
+- **A Placed Order metric** in the Klaviyo account. Klaviyo's Shopify integration makes it. An
+  account without one can't be read yet.
+
+## Make a private API key
+
+From Klaviyo's [Manage your account's API keys](https://help.klaviyo.com/hc/en-us/articles/7423954176283),
+at the time of writing:
+
+1. In Klaviyo, select the organisation's name at the bottom left, then **Settings**, then **API
+   keys**.
+2. Select **Create Private API Key**.
+3. Name it so you'll recognise it later, such as "Backcast".
+4. Under **Select Access Level**, choose **Read-Only Key**. Or, to give the least access, choose
+   **Custom Key** and give **Read Access** to these four, leaving the rest at **No Access**:
+
+   | Scope     | Backcast reads                                         |
+   | --------- | ------------------------------------------------------ |
+   | Accounts  | The account's name, time zone and currency             |
+   | Campaigns | Sent campaigns, and the campaign values report         |
+   | Flows     | Flows, and the flow series report                      |
+   | Metrics   | The **Placed Order** metric conversions are counted on |
+
+5. Select **Create**, then **Copy Key**. Klaviyo shows the whole key only this once. It starts with
+   `pk_`.
+
+Klaviyo's keys don't expire, and their access can't be changed after they're made: to change it,
+make a new key, connect with it, then delete the old one.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Klaviyo**.
+2. Choose one way in:
+   - **Use a saved login**: a Klaviyo key the workspace already has, if this brand shares the account.
+   - **Paste credentials**: paste the key into **Private API key** and select **Check and
+     continue**.
+3. **Pick accounts.** A key belongs to one Klaviyo account, so Backcast lists just that one. Tick it
+   and select **Connect**.
+
+Each brand's Klaviyo account needs its own key. The first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                      | Usual cause on Klaviyo                                                                                                                       | What to do                                                                                                                              |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                 | The key was deleted in Klaviyo, or it lacks one of the four scopes (Klaviyo's 401 or 403).                                                   | Make a new key as above and paste it under **Add a connection**, picking the same account: Backcast adds it to the existing connection. |
+| "The login no longer has access to this account." | The key belongs to a different Klaviyo account than the connection.                                                                          | Paste a key made in the connected account.                                                                                              |
+| "The platform refused the request."               | The account has no **Placed Order** metric, or no currency set.                                                                              | Check the account's Shopify integration and its currency in Klaviyo.                                                                    |
+| **Waiting for quota**, or slow first syncs        | Klaviyo's reporting endpoints allow 2 requests a minute and 225 a day per account, shared by every tool using a private key on that account. | Nothing: Backcast spaces its requests and resumes after Klaviyo's reset. Other tools reading the same account use the same allowance.   |
+| "Klaviyo refused these credentials." when pasting | The key is wrong or deleted, or it's a public key (site ID) rather than a private one.                                                       | Copy a private key, starting `pk_`.                                                                                                     |
+| A campaign shows no data                          | It hasn't been sent, or was sent more than a year ago.                                                                                       | Nothing: only sent campaigns have data.                                                                                                 |
+
+## Privacy
+
+Backcast stores, per campaign or flow, channel and day, its ID, name and counts. It reads no
+profiles, lists, segments, email addresses or phone numbers, and no message content. The key is
+stored encrypted with the workspace's key and only ever sent to Klaviyo. To cut off access, delete
+the key under **Settings → API keys** in Klaviyo.

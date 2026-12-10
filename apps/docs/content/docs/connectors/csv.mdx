@@ -1,0 +1,85 @@
+---
+title: CSV file
+description: Read a CSV file from an https link into custom metrics, for numbers another tool exports on a schedule. No app or key needed for a public file.
+---
+
+The CSV connector reads a CSV file from an `https` link: a report another tool exports on a
+schedule, or a file kept on a server. You say which column holds the date and what each other
+column is, and each number column becomes a custom metric. It only reads the file.
+
+## What it loads
+
+| Stream        | What it holds                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `table_daily` | One row per line with a readable date: its text columns as breakdowns, its number columns as values. |
+
+- **Metrics.** Each number column becomes a **custom metric**, named `custom.` and its header, as a
+  [Google Sheet's](./google-sheets.mdx) do. The [query API](../how-to/query-the-api.mdx) reads
+  them; dashboards can't show them yet.
+- **History.** Lines dated within the last year are loaded. Older ones are left out.
+- **How often.** About once an hour. Every sync downloads the whole file again and replaces the last
+  90 days, so a tool that rewrites its export is followed.
+- **Time zone.** The file's days are the brand's reporting days. A file has no currency: check that
+  files sharing a header count in the same currency or unit.
+- **Size.** Files up to 50 MB.
+
+## Before you start
+
+You need:
+
+- **An `https` link to the file** that Backcast's server can reach. Links that aren't `https`, or
+  that lead to a private network address, are refused (see [Files on your own
+  network](#files-on-your-own-network)).
+- **A table**: the first line names the columns, one column holds dates, and at least one holds
+  numbers. Commas or semicolons both work.
+- **For a file behind a login**: the `Authorization` header that opens it, such as `Bearer` and a
+  token, and the host it's on.
+- **No app in Backcast.** There's nothing to add under **Apps**.
+
+Don't put a token in the link itself: everyone who can see the connection sees its link. Use the
+**Authorization header** field instead.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **CSV file**.
+2. Choose one way in:
+   - **Use a saved login**: the workspace's **Public CSV files** login, or one for a host whose
+     files need a header, such as **CSV files on reports.example.com**.
+   - **Paste credentials**: for a public file, leave both fields blank. For a file behind a login,
+     fill in **Authorization header** (the whole value, such as `Bearer` and a token) and **File
+     host** (such as `https://reports.example.com`). The header is only ever sent to that host.
+     Then select **Check and continue**.
+3. **Paste the file's link** and choose **Read columns**.
+4. **Say what each column holds**: **Date column**, **Text**, **Number** or **Skip**. Backcast
+   shows a few values from each and suggests a mapping.
+5. Select **Connect file**.
+
+Each file is its own connection, named after the file. [Manage
+connections](../how-to/connections.mdx#connect-a-csv-file) has each step in full, including how
+Backcast reads day-first dates and decimal commas.
+
+## Files on your own network
+
+Backcast checks the address it actually connects to every time it reads a file, including up to
+five redirects, and refuses private, loopback and link-local addresses, so a link can't reach a
+server's internal services. To read files from your own network on a server you host yourself, see
+[Read CSV files from your own network](../get-started/self-hosting.mdx#read-csv-files-from-your-own-network).
+
+## Troubleshooting
+
+| What you see                                      | Usual cause                                                                                                                                                                | What to do                                                                       |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Needs a login**                                 | The host refused the **Authorization header** (a 401): the token expired or was revoked.                                                                                   | Paste a new header for the same host under **Add a connection**.                 |
+| "The login no longer has access to this account." | The file now asks for a login it didn't before, or the host forbids it (a 403).                                                                                            | Give it a header, or check the file's sharing.                                   |
+| "The platform refused the request."               | The link moved or stopped being `https`, redirects too often or to a private address, the file grew past 50 MB, a mapped column's header changed, or a quote never closes. | Fix the file or its link, then connect it again and map its columns.             |
+| "The platform didn't answer after several tries." | The host was down or slow.                                                                                                                                                 | Nothing: Backcast retries.                                                       |
+| Some lines don't show up                          | Their date can't be read, or they're more than a year old.                                                                                                                 | Fix the date. Backcast says how many lines it left out when you map the columns. |
+
+A public file that starts asking for a login stops only its own connection.
+
+## Privacy
+
+Backcast stores only the columns you map, by date, and the file's link. Columns you mark **Skip**
+are downloaded on each sync but never stored, so skip any column that holds personal data. The
+**Authorization header** is stored encrypted with the workspace's key and only ever sent to its
+**File host**.

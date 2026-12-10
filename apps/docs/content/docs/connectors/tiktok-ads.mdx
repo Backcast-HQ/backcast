@@ -4,62 +4,124 @@ description: Campaign spend, delivery and conversions from TikTok Ads, per day, 
 ---
 
 The TikTok Ads connector reads each advertiser's campaigns from TikTok's Business API (v1.3), per
-day, in the advertiser's own time zone and currency. Every campaign with data becomes an effort
-after its first sync, ready to assign to an engagement.
+day. It only reads: it never changes a campaign, a budget or an ad.
 
-## What it reads
+## What it loads
 
 | Stream                   | What it holds                                                                                                                                   |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `campaign_report_daily`  | Each campaign's impressions, clicks and spend, with its name and objective. Video plays, watch counts, likes, comments, shares and follows too. |
 | `campaign_actions_daily` | Each campaign's conversions per day: website purchases with their value, and the events each ad group optimises for.                            |
 
-Spend, impressions and clicks feed the paid media metrics beside Google Ads and Meta. Website
-purchases (TikTok's **Purchases (website)**, with **Total purchase value (website)**) can count as
-the brand's purchases: choose them on the brand's **Conversions** page. TikTok's
-**Conversions (optimization events)** are listed there too, but never add up with purchases,
-because each ad group optimises for its own event and many of them are purchases.
+- **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
+  rates built on them, beside Google Ads and Meta. Ratios (CTR, CPC, CPM, cost per conversion,
+  ROAS) are never stored: Backcast works them out from the counts, so they stay right over any
+  range.
+- **Conversions.** Website purchases (TikTok's **Purchases (website)**, with **Total purchase value
+  (website)**) can count as the brand's purchases: choose them on the brand's **Conversions**.
+  TikTok's **Conversions (optimization events)** are listed there too, but never add up with
+  purchases, because each ad group optimises for its own event and many of them are purchases. See
+  [Check conversions](../how-to/conversions.mdx#tiktoks-two-types).
+- **Engagement.** Video plays, likes, comments, shares and follows feed the paid engagement metrics
+  (see [Paid engagement](../how-to/paid-engagement.mdx)). TikTok has no engagement total of its own,
+  so **Paid engagements** reads nothing from TikTok. Watch counts (2s, 6s, 100%) are stored as TikTok
+  sent them, for when reports can show them.
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its first
+  sync, ready to assign to an engagement.
+- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **How often.** About once an hour. Every sync reads the last 28 days again, TikTok's longest click
+  attribution window, so conversions it credits to past days land on the right day.
+- **Time zone and currency.** The advertiser's own. Backcast converts to the brand's reporting time
+  zone and currency when it reports.
 
-Video plays, likes, comments, shares and follows feed the paid engagement metrics (see
-[Paid engagement](../how-to/paid-engagement.mdx)). TikTok has no engagement total of its own, so
-**Paid engagements** reads nothing from TikTok. Watch counts (2s, 6s, 100%) are stored as TikTok
-sent them, for when reports can show them.
-Ratios (CTR, CPC, CPM, cost per conversion, ROAS) are never stored: Backcast works them out from
-the counts, so they stay right over any range.
+Reach and frequency aren't read: they count people, and can't be added up across days.
 
-Every run re-reads the last 28 days, TikTok's longest click attribution window, so conversions it
-credits to past days land on the right day. A new connection loads the last year.
+## Before you start
+
+You need:
+
+- **A TikTok user with access to the advertisers**, directly or through a Business Center. In
+  Business Center, the **Analyst** role on an ad account is enough to read it
+  ([Business Center roles](https://ads.tiktok.com/help/article/asset-management-faq)).
+- **A TikTok app**, approved by TikTok, added to the workspace under **Apps**. Making one needs a
+  TikTok for Business account registered as a developer. One app serves every brand.
 
 ## Set up a TikTok app
 
-People connect TikTok by signing in through a TikTok developer app the workspace adds, or by
-pasting a token from one. Each install uses its own app.
+TikTok's developer portal changes often. These steps match it at the time of writing.
 
 1. Sign in to [TikTok API for Business](https://business-api.tiktok.com/portal) with a TikTok for
-   Business account, register as a developer, and create an app under **My Apps**.
-2. Give it the **Ad Account Management** and **Reporting** permissions, read only. TikTok fixes an
-   app's permissions when it's made, and signing in asks for no others.
-3. Set its **Advertiser redirect URL** to
-   `https://<your domain>/api/connect/callback/tiktok`, the address the Apps page shows.
-4. Submit the app and wait for TikTok to approve it.
-5. In Backcast, open **Apps** in the workspace's menu, select **Add a TikTok app** under
-   **TikTok**, and paste the app's **App ID** and **Secret**.
+   Business account and select **Become a Developer**. Fill in your name, email, phone and company
+   type, and submit.
+2. Open [**My Apps**](https://business-api.tiktok.com/portal/apps) and create an app:
+   - **App name**: such as "Backcast for our agency".
+   - **App description**: say plainly what it does, such as "Read-only reporting of our clients'
+     campaign performance into our analytics platform". TikTok reviews it, and a vague description
+     slows approval.
+   - **Advertiser redirect URL**: exactly the URL the **TikTok** card on Backcast's Apps page shows:
 
-Then, on a brand's **Connections** page, **Add a connection**, pick **TikTok Ads** and select
-**Sign in with TikTok**. Backcast lists every advertiser the TikTok user was given, directly or
-through a Business Center; tick the ones to connect. An advertiser that isn't listed can be typed
-in by its ID, from the account menu in TikTok Ads Manager.
+     ```
+     https://<your-host>/api/connect/callback/tiktok
+     ```
 
-To paste instead, authorize the app for your own TikTok user, and paste the **Access token** TikTok
-returns with the app's **App ID** and **Secret**. The secret is needed to list the advertisers the
-token reaches; it's stored encrypted and only ever sent to TikTok.
+   - **Permissions**: **Ad Account Management** and **Reporting**, read only. TikTok fixes an app's
+     permissions when it's made, and signing in asks for no others.
+
+3. Submit the app and wait for TikTok to approve it. TikTok publishes no timeline; it's usually a
+   few business days. TikTok emails you when it's done. If it's turned down, make the description
+   clearer and submit again.
+4. Once approved, the app's page under **My Apps** shows its **App ID** and **Secret**.
+
+## Add the app in Backcast
+
+1. Open **Apps** in the workspace's menu. Owners and admins can add apps.
+2. Under **TikTok**, select **Add a TikTok app**.
+3. **Name**: something your team will recognise.
+4. **App ID** and **Secret**: from the app's page under **My Apps**.
+5. Select **Add TikTok app**.
+
+See [Add platform apps](../how-to/add-platform-apps.mdx) for one app per brand versus one for all.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **TikTok Ads**.
+2. Choose one way in:
+   - **Use a saved login**: a TikTok login the workspace already has.
+   - **Sign in with TikTok**: pick the **App** if there's more than one, and approve access for the
+     advertisers you want.
+   - **Paste credentials**: authorise the app for your own TikTok user, and paste the **Access
+     token** TikTok returns, with the app's **App ID** and **App secret**. The secret is needed to
+     list the advertisers the token reaches; it's stored encrypted and only ever sent to TikTok.
+     Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every advertiser the TikTok user was given, directly or through
+   a Business Center. Tick the brand's and select **Connect**. An advertiser that isn't listed can
+   be typed with **Type an account ID**: its advertiser ID, a long number, from the account menu at
+   the top of TikTok Ads Manager.
+
+Each advertiser becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
 
 TikTok's tokens don't expire. A token stops working only when the user removes the app's access, or
-loses access to the advertiser: the connection then says it needs a login.
+loses access to the advertiser.
+
+| What you see                                      | Usual cause on TikTok                                                                        | What to do                                                                                                                  |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                 | The user removed the app's access, or the token was revoked.                                 | Sign in with TikTok again as the same user.                                                                                 |
+| "The login no longer has access to this account." | The user lost access to the advertiser (TikTok's code 40001).                                | Assign them to the ad account again in Business Center, or connect through another login.                                   |
+| "The platform didn't answer after several tries." | TikTok's rate limit (code 40100) or an outage didn't clear.                                  | Nothing: Backcast retries, waiting longer each time.                                                                        |
+| "The platform refused the request."               | The app lacks the **Reporting** permission, or the advertiser was closed.                    | Check the app's permissions under **My Apps**. Permissions are fixed when an app is made, so a missing one means a new app. |
+| The login lists no advertisers                    | The TikTok user wasn't given any ad account.                                                 | In Business Center, assign them to the ad account (Analyst is enough), or type the advertiser ID.                           |
+| Sign-in fails                                     | The app isn't approved yet, or its advertiser redirect URL doesn't match Backcast's exactly. | Wait for approval; copy the redirect URL from the **TikTok** card again.                                                    |
 
 ## Limits
 
 - TikTok answers at most 30 days per report request; the connector splits longer windows.
-- Reach and frequency aren't read: they count people, and can't be added up across days.
 - TikTok writes `-` for the name of a campaign it can't resolve, such as a deleted one. Backcast
   names it **TikTok campaign** and its ID instead.
+
+## Privacy
+
+Backcast stores, per campaign and day, the campaign's ID, name and objective, and its counts, spend
+and conversions. It reads no audiences, creative or comments. The access token and the app's secret
+are stored encrypted with the workspace's key and only ever sent to TikTok.

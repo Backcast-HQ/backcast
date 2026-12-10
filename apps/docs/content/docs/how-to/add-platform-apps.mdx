@@ -19,7 +19,8 @@ brand.
 | TikTok Ads                                                                     | A **TikTok app**                        | TikTok API for Business   | **App ID**, **Secret**           |
 | LinkedIn Ads                                                                   | A **LinkedIn app**                      | LinkedIn Developer Portal | **Client ID**, **Client secret** |
 
-Klaviyo, Choozle and CSV files have no app: people always paste a key or a link. One Google client serves
+[Klaviyo](../connectors/klaviyo.mdx), [Choozle](../connectors/choozle.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
+always paste a key or a link. One Google client serves
 all five Google connectors, as long as its Cloud project has each API turned on.
 
 Each connector's page has the platform side step by step: what to create, every field, the
@@ -125,13 +126,9 @@ system user tokens, for pasting a login that doesn't expire.
 
 ## TikTok
 
-1. Create an app under **My Apps** in TikTok API for Business, with the **Ad Account Management**
-   and **Reporting** permissions, read only, and wait for TikTok to approve it.
-2. Set its advertiser redirect URL to the one the Apps page shows,
-   `https://<your-host>/api/connect/callback/tiktok`.
-3. Under **TikTok**, select **Add a TikTok app**, and paste its **App ID** and **Secret**.
-
-See [TikTok Ads](../connectors/tiktok-ads.mdx#set-up-a-tiktok-app) for the full steps.
+[TikTok Ads](../connectors/tiktok-ads.mdx#set-up-a-tiktok-app) has the steps in TikTok API for
+Business: registering as a developer, the app's permissions and advertiser redirect URL, and
+TikTok's review.
 
 ## LinkedIn
 
