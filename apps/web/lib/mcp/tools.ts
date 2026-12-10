@@ -196,7 +196,7 @@ export function targetPacingTool(
       day: today,
       ...(input.engagement_id ? { engagementId: input.engagement_id.toLowerCase() } : {}),
     });
-    // The active efforts among those the targets are set on, however many the brand has.
+    // The active efforts among those the targets are set on (listEfforts reads at most 2000).
     const effortIds = [...new Set(listed.flatMap((t) => (t.effortId ? [t.effortId] : [])))];
     const efforts = new Set(
       effortIds.length

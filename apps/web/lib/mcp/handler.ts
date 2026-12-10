@@ -7,7 +7,7 @@ import { buildMcpServer, type McpDeps } from "./server.ts";
 
 /**
  * The largest request body read, in bytes: the largest query /v1/query takes, and room for the
- * JSON-RPC envelope around it, so query_metrics accepts no query the API refuses as too large.
+ * JSON-RPC envelope around it, so query_metrics refuses no query the API accepts.
  */
 export const MAX_MCP_BODY_BYTES = MAX_BODY_BYTES + 4_096;
 
