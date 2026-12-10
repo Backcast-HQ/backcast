@@ -7,7 +7,8 @@
   row per metric.
 - Amended by: [0025](0025-data-retention.md): retention is optional, with no default; two
   settings drop whole monthly partitions of `raw`, and of `wh` with `agg`, past a limit. While one
-  is set, `wh` loads (and Shopify's order loads) touch only the months kept.
+  is set, `wh` loads (and Shopify's order loads) touch only the months kept. `agg` tables are
+  range-partitioned by month like `wh`, so the same rule removes their old months.
 - Date: 2026-12-07
 
 ## Context

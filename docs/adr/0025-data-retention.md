@@ -22,9 +22,10 @@ Several platforms only hand out a limited history (Search Console holds 16 month
 month dropped from `raw` may be gone for good.
 
 Fact tables are range-partitioned by month (ADR 0002), so dropping a month is dropping a
-partition: no row-by-row deletes, no bloat to vacuum. But dropping a table needs its owner.
-`backcast_system` owns nothing, and ADR 0018 just took away the last attribute that let it reach
-past the rules, so the worker's job can't drop a partition by itself.
+partition: no row-by-row deletes, no bloat to vacuum. But dropping a table needs its owner, and
+`backcast_system`, the role the worker's system jobs run as, owns nothing (ADR 0018 also took away
+its `BYPASSRLS`, though that never allowed a drop). The worker's job can't drop a partition by
+itself.
 
 ## Decision
 
@@ -69,18 +70,24 @@ Migration 0043 adds `public.drop_expired_partition(partition text, cutoff date)`
    that its name is the parent's name plus `_pYYYYMM`, and that its bounds are exactly that month;
 3. checks that the month ends on or before `cutoff`, and that `cutoff` itself is no later than the
    first of the current month in UTC less twelve months, so no caller can drop inside the minimum;
-4. detaches the partition and drops it, waiting at most five seconds for locks, and returns the
-   parent, the month's range and the planner's row estimate.
+4. takes the same per-parent advisory lock `ensure_month_partitions` takes, so the two never run
+   on one table at once, then detaches the partition and drops it, waiting at most five seconds
+   for table locks, and returns the parent, the month's range and the planner's row estimate.
 
 Detaching and dropping take an access exclusive lock on the parent, so reads and writes of that
 table, in every workspace, wait for it. The wait is short: the drop itself is quick, the function
 gives up after five seconds rather than queue behind a long read (the job tries that month again
 on its next run), and the job calls it once per partition, each in its own transaction, so no lock
-is held across partitions. `DETACH ... CONCURRENTLY` would avoid the lock, but it can't run inside a
+is held across partitions. (The job's advisory lock, below, is held for the whole run; it blocks
+only warehouse writers, not readers.) Once the lock is granted, the detach and drop themselves take
+a moment more. `DETACH ... CONCURRENTLY` would avoid the lock, but it can't run inside a
 function or a transaction.
 
 Its `search_path` is fixed to `pg_catalog, pg_temp`. `EXECUTE` is revoked from `public` and granted
-to `backcast_system` only. Anything it refuses raises an error and changes nothing.
+to `backcast_system` only. Anything it refuses raises an error and changes nothing. The grant is
+there whether or not a setting is set: the function's own floor is the 13-month minimum, not the
+install's setting, so code running as `backcast_system` could drop months older than that even on
+an install that keeps everything. Only the retention job calls it, and only when a setting is set.
 
 ### Safety
 
@@ -88,11 +95,14 @@ to `backcast_system` only. Anything it refuses raises an error and changes nothi
 - `backcast retention --dry-run` (the image's entrypoint, beside `web`, `worker` and `migrate`)
   reads the same settings and lists what the job would drop now, with row estimates, and drops
   nothing. Without `--dry-run` it refuses: only the worker's job drops.
-- Syncs and the demo load hold a shared advisory lock while they write; the job takes the same lock
+- Every writer to `raw`, `wh` and `agg` holds a shared advisory lock while it writes: syncs and the
+  demo load today, and any later writer (a replay, the job that recomputes Shopify report dates
+  after a reporting-zone change, an `agg` rebuild) must too. The job takes the same lock
   exclusively before it lists partitions and holds it until it's done. It never drops a month a
   sync is writing to, and a sync that starts meanwhile waits for it. Postgres queues a shared
   request behind a waiting exclusive one, so a steady stream of syncs can't keep the job out.
   If the job can't get the lock within ten minutes it fails, and pg-boss tries it again later.
+  Its key is a fixed number above 2^32, so it can't meet the per-table keys, which are table oids.
 - The cost: while the job waits for a long sync (a backfill) to finish, syncs that start meanwhile
   wait behind it, up to fifteen minutes, then fail and are retried like any other failed sync. The
   job runs once a day at a quiet hour, holds the lock for seconds once it has it, and takes no lock
@@ -102,10 +112,15 @@ to `backcast_system` only. Anything it refuses raises an error and changes nothi
 
 ### No resurrection
 
-Nothing writes `wh` rows for a month past the `wh` limit, whatever reads them:
+Nothing writes `wh` rows for a month past the `wh` limit, whatever writes them. Each load works
+out the oldest kept month when it runs, while its writer holds the shared lock, so a month the job
+has just dropped is never recreated by a load that started before midnight on the 1st. Every writer
+goes through these loads, or clips the same way:
 
 - A window load (restatement, backfill) is clipped to the oldest month `wh` keeps before it creates
   partitions, deletes or inserts. A window entirely past the limit loads nothing.
+- A rewrite of Shopify report dates (after a reporting-zone change) leaves out rows whose new
+  date falls in a month past the limit, as a group load does.
 - A replay from `raw` that no sync just landed is clipped to the later of the two oldest kept
   months, `wh`'s and `raw`'s, so it never empties `wh` rows for months `raw` no longer holds.
 - A group load (Shopify, restated by order) maps every line of an order but deletes and inserts
@@ -142,7 +157,8 @@ built: the settings stay install-wide, and a host that needs more files a core r
   gone from dashboards, the API and exports.
 - Loads carry one more check while retention is on, and syncs one more lock and one more
   connection each. Once a day, syncs may wait while the job waits for a long sync (above).
-- Dropping a month briefly blocks reads and writes of its table, for at most five seconds.
+- Dropping a month briefly blocks reads and writes of its table: up to five seconds of waiting for
+  the lock, then the moment the drop takes.
 - A new partitioned table in `raw`, `wh` or `agg` is covered without further work, as long as it
   follows the `<table>_pYYYYMM` naming `ensure_month_partitions` already uses.
 
