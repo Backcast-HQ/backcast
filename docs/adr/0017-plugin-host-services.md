@@ -1,6 +1,6 @@
 # 0017. Plugin host services
 
-- Status: Proposed
+- Status: Accepted
 - Extends: [0003](0003-repositories.md): records the host services in `packages/plugin-api`, how
   each one fails, and how they may change.
 - Date: 2026-12-09
@@ -53,16 +53,15 @@ checked, locked, counted or shown.
   never lets one through. A second brand added to the same workspace waits for the first answer.
 - `workspaceAccess` fails open so that a host's outage never locks people out. Its `read_only`
   answer keeps pages and the read API working, refuses writes with the host's message, and skips
-  scheduled syncs; members can still leave and owners can still delete the workspace.
+  scheduled syncs; members can still leave. The core has no delete-workspace action yet; when
+  one is added, it stays open to owners in a read-only workspace.
 - A link from `brandAllowance` or `workspaceLinks` that isn't a path on this host or an `http` or
   `https` URL is dropped.
 - `GET /api/auth/get-session` answers the session cookie with a session that includes the
   signed-in user's id and email, and with no session (never a sign-in redirect) without one.
 
-(1) Added with the billing hooks, in progress: `brandAllowance` and `workspaceLinks` in an open
-pull request, `workspaceAccess` and the documented session check in a pull request to follow,
-stacked on that one. This ADR records them as specified; the rows are checked against the code as
-each merges.
+(1) Added with the billing hooks: `brandAllowance` and `workspaceLinks` in #63,
+`workspaceAccess` and the documented session check in #67.
 
 **What breaks a service.** Each of these is a breaking change:
 
@@ -89,8 +88,10 @@ on.
 - A new service needs its row here, with its failure mode, in the same pull request that adds it.
 - Keeping a deprecated service working for a release costs some duplicate code in the core.
 
-## Open questions
+## Settled at acceptance
 
-- Whether a throwing `brandAllowance` should fail closed (as built in the open pull request) or
-  open, like `workspaceAccess`. Closed means a host's outage stops brands being added until it's
-  back; open means it lets one past a limit.
+A maintainer accepted this ADR on December 9, 2026.
+
+- A throwing `brandAllowance` fails closed: the brand isn't added until the host can answer. A
+  host's outage delays adding a brand, which can wait, rather than letting a workspace past its
+  limit. `workspaceAccess` stays the opposite, so an outage never locks anyone out of their data.
