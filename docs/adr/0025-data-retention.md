@@ -34,7 +34,9 @@ itself.
 
 - `BACKCAST_RAW_RETENTION_MONTHS` limits `raw`. `BACKCAST_WH_RETENTION_MONTHS` limits `wh`, and
   `agg` goes with it; `agg` has no setting of its own.
-- Both are unset by default, which keeps everything. They are install-wide: every workspace gets
+- Both are unset by default, which keeps everything. Every web and worker process must get the same
+  values: each reads its own, and a worker without them would sync with no lock and no clipping.
+  They are install-wide: every workspace gets
   the same limit.
 - "N months" keeps the current month plus the N-1 complete months before it, counted in UTC. With
   N = 13 on December 10, 2026, the oldest month kept is December 2025.
@@ -66,7 +68,7 @@ itself.
 
 ### Dropping a partition
 
-Migration 0043 adds `public.drop_expired_partition(partition text, cutoff date)`, a
+Migration 0043 adds `public.drop_expired_partition(partition_name text, cutoff date)`, a
 `security definer` function owned by the migrating role, which owns the tables. It:
 
 1. takes a schema-qualified name only, such as `wh.ad_campaign_daily_p202401`;
@@ -101,7 +103,7 @@ detach; detaching first just makes each step plain. So:
   function's one transaction (a security definer function can't commit part way); the files are
   removed when it commits.
 - The job calls the function once per partition, each in its own transaction, so no table lock is
-  held across partitions. (The job's advisory lock, below, is held for each round of drops, never
+  held across partitions. (The job's advisory lock, below, is held for each turn of drops, never
   while it waits between rounds; it blocks only warehouse writers, not readers.)
 
 Its `search_path` is fixed to `pg_catalog, pg_temp`, and every name in it is schema-qualified.
@@ -119,22 +121,32 @@ an install that keeps everything. Only the retention job calls it, and only when
 - `backcast retention --dry-run` (the image's entrypoint, beside `web`, `worker` and `migrate`)
   reads the same settings and lists what the job would drop now, with row estimates, and drops
   nothing. Without `--dry-run` it refuses: only the worker's job drops.
-- Every writer to `raw`, `wh` and `agg` holds a shared advisory lock while it writes: syncs and the
-  demo load today, and any later writer (a replay, the job that recomputes Shopify report dates
-  after a reporting-zone change, an `agg` rebuild) must too. The job takes the same lock
-  exclusively for each round of drops, and works out its cutoffs under it, so it never drops a
+- Every writer that inserts into `raw`, `wh` or `agg` holds a shared advisory lock while it writes:
+  syncs and the worker's demo load today, and any later one (a replay, the job that recomputes
+  Shopify report dates after a reporting-zone change, an `agg` rebuild) must too. Writers that only
+  delete (the connection purge) don't need it: a delete can't bring a month back. The demo CLI is
+  for an empty install and doesn't take it; it still clips to the floors. The job takes the same
+  lock exclusively for each turn of drops, and works out its cutoffs under it, so it never drops a
   month a sync is writing to.
-- The job never waits in line for the lock. Postgres queues a shared request behind a waiting
-  exclusive one, so a job waiting behind a long sync would hold up every sync that starts after
-  it. Instead it tries for the lock without waiting, and while a sync holds it, tries again every
-  fifteen seconds, for 25 minutes in all (the longest a sync runs). If syncs held the warehouse all
-  that time it fails, and pg-boss tries it again half an hour later. The cost is that a worker whose
-  syncs always overlap could keep the job out for a day; the next day's run tries again.
-- A sync waits for the lock at most two minutes, which covers a round of drops (seconds, plus two
-  for each table a long read blocks). That wait counts inside the sync's own 25-minute deadline,
-  so the sync still ends within its pg-boss expiry. Each sync holds the shared lock on a connection
-  of its own, so syncs in one worker still run side by side. The job takes no lock at all when
-  neither setting is set.
+- The job first tries for the lock without waiting in line, every fifteen seconds while a sync
+  holds it, for 20 minutes in all. Postgres queues a shared request behind a waiting exclusive one,
+  so while the job only tries, no sync ever waits behind it.
+- If syncs never all let go in those 20 minutes, the job waits in line, for up to 26 minutes:
+  longer than a sync may run (25), so it gets the lock once the syncs running then have ended, and
+  a stream of overlapping syncs can't keep it out. The cost, only on an install that busy, once a
+  day: syncs that start while it waits queue behind it, give up after two minutes and fail, and are
+  retried like any other failed sync. If it still can't get the lock it fails, and pg-boss tries it
+  again half an hour later. Later turns of the same run only try; what they can't reach waits for
+  the next run.
+- It drops at most 20 months a turn, then lets go of the lock and takes it again, so the first run
+  on an install with years of data doesn't hold syncs for minutes. A turn is seconds, plus two for
+  each table a long read blocks.
+- A sync waits for the lock at most two minutes, which covers a turn. That wait counts inside the
+  sync's own 25-minute deadline, so the sync still ends within its pg-boss expiry. Each sync holds
+  the shared lock on a connection of its own, so syncs in one worker still run side by side. The
+  job takes no lock at all when neither setting is set.
+- Postgres lets go of a session's advisory locks when its connection ends. The job checks its lock
+  is still held before each drop, and stops if it isn't. Lock connections use TCP keepalives.
 - The shared lock is taken once per job, at its outermost writer, never again by a load inside it,
   so one job uses one lock connection.
 - The lock's key is a fixed number above 2^32, so it can't meet the per-table keys, which are table
@@ -229,7 +241,7 @@ retention setting (N months)", with the plan's limit as N.
   fetching it again, and some platforms no longer hold that history. A month dropped from `wh` is
   gone from dashboards, the API and exports.
 - Loads carry one more check while retention is on, and syncs one more lock and one more
-  connection each. Syncs wait only while the job drops a round of months, seconds a day (above).
+  connection each. Syncs wait only while the job drops a turn of months, seconds a day, except on an install so busy the job has to wait in line (above).
 - Dropping a month briefly blocks reads and writes of its table: at most two seconds while the
   detach waits for its lock (then it gives up and tries later), and a few milliseconds once it has
   it.
