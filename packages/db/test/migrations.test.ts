@@ -267,14 +267,74 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
 
     const migration = loadMigrations().find((m) => m.id === "0035_reports");
-    if (!migration) throw new Error("0035_reports is missing");
+    const versions = loadMigrations().find((m) => m.id === "0044_report_versions");
+    if (!migration || !versions) throw new Error("0035_reports or 0044_report_versions is missing");
+    // 0044's history hangs off reports, so it comes down first and goes back up after.
+    await c.query(versions.down);
     await c.query(migration.down);
     expect(await publicTables(c)).not.toContain("public.reports");
     await c.query(migration.up);
+    await c.query(versions.up);
     await insert('{"version": 1}');
     await c.query("delete from brands where id = $1", [brand]);
     const { rows } = await c.query("select 1 from reports where workspace_id = $1", [ws]);
     expect(rows).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
+  it("0044 publishes every report as version 1, and its down keeps only what was published", async () => {
+    const ws = "00000000-0000-4000-8000-000000000441";
+    const brand = "00000000-0000-4000-8000-000000000442";
+    const report = "00000000-0000-4000-8000-000000000443";
+    const migration = loadMigrations().find((m) => m.id === "0044_report_versions");
+    if (!migration) throw new Error("0044_report_versions is missing");
+    await c.query(migration.down);
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0044')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition)
+       values ($1, $2, $3, 'Monthly', '{"version": 1}'::jsonb)`,
+      [ws, report, brand],
+    );
+
+    await c.query(migration.up);
+    const { rows: published } = await c.query(
+      `select r.published_version, v.version, v.name, v.definition
+       from reports r join report_versions v on v.report_id = r.id where r.id = $1`,
+      [report],
+    );
+    expect(published).toEqual([
+      { published_version: 1, version: 1, name: "Monthly", definition: { version: 1 } },
+    ]);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'report_versions'::regclass order by 1",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
+
+    // A report made after 0044 and never published goes on the way down: readers never saw it.
+    await c.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition)
+       values ($1, gen_random_uuid(), $2, 'Never published', '{"version": 1}'::jsonb)`,
+      [ws, brand],
+    );
+    // A draft that was never published is dropped on the way down; readers keep version 1.
+    await c.query(
+      `update reports set name = 'Draft', definition = '{"version": 1, "draft": true}' where id = $1`,
+      [report],
+    );
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.report_versions");
+    const { rows: after } = await c.query("select name, definition from reports where id = $1", [
+      report,
+    ]);
+    expect(after).toEqual([{ name: "Monthly", definition: { version: 1 } }]);
+    const { rows: left } = await c.query("select name from reports where workspace_id = $1", [ws]);
+    expect(left).toEqual([{ name: "Monthly" }]);
+    await c.query(migration.up);
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 

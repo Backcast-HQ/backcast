@@ -6,6 +6,7 @@ import {
   deleteReport,
   getBrand,
   MAX_REPORT_NAME,
+  publishReport,
   ReportConflictError,
   ReportInvalidError,
   saveReport,
@@ -27,6 +28,16 @@ export interface NewReportState {
   error?: string;
   name?: string;
   start?: string;
+}
+
+export type PublishReportState =
+  | { published: true; updatedAt: string; version: number }
+  | { published?: false; error: string; problems?: string[] };
+
+/** "Someone saved after you opened it" in words, for any refused change. */
+function conflictMessage(e: ReportConflictError): string {
+  const who = e.updatedBy ? ` by ${e.updatedBy}` : "";
+  return `This report was saved${who} after you opened it. Reload it to see their changes; yours aren't saved.`;
 }
 
 export type SaveReportState =
@@ -136,12 +147,50 @@ export const saveReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The report can't be saved yet.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) {
-        const who = e.updatedBy ? ` by ${e.updatedBy}` : "";
-        return {
-          error: `This report was saved${who} after you opened it. Reload it to see their changes; yours aren't saved.`,
-        };
+      if (e instanceof ReportConflictError) return { error: conflictMessage(e) };
+      throw e;
+    }
+  },
+);
+
+/**
+ * Publishes the saved draft as the report's next version, exactly as the person saw it: refused
+ * if anyone changed the report since. Readers see it from now on (ADR 0019, draft and publish).
+ */
+export const publishReportAction = workspaceAction(
+  asError,
+  async function publishReportAction(form: FormData): Promise<PublishReportState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z
+      .object({ ...ref, reportId: z.uuid(), loadedAt: z.iso.datetime() })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      return { error: "That publish wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, reportId, loadedAt } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    try {
+      const done = await inWorkspace(ctx, (tx) =>
+        publishReport(tx, {
+          brandId,
+          id: reportId,
+          loadedAt: new Date(loadedAt),
+          userId: ctx.user.id,
+        }),
+      );
+      if (!done) return { error: "This report was deleted, so it can't be published." };
+      revalidatePath(reportsPath(slug, brandId));
+      revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
+      return {
+        published: true,
+        updatedAt: done.updatedAt.toISOString(),
+        version: done.publishedVersion ?? 1,
+      };
+    } catch (e) {
+      if (e instanceof ReportInvalidError) {
+        return { error: "The report can't be published yet.", problems: e.problems };
       }
+      if (e instanceof ReportConflictError) return { error: conflictMessage(e) };
       throw e;
     }
   },

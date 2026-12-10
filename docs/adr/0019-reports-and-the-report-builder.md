@@ -476,7 +476,8 @@ builder says that before it reloads.
   readers see today is what they see after it.
 - Down first copies each report's latest published version back into `reports.name` and
   `reports.definition`, so the old single-definition model keeps showing readers only what was
-  published. It then drops the table and the column. Unpublished drafts are lost on down.
+  published. It then drops the table and the column. Unpublished drafts are lost on down,
+  and so is a report never published, which the old model would have shown readers.
 
 The definition format doesn't change. The database helpers gain `publishReport`,
 `discardDraft`, `listReportHistory`, `restoreReportVersion` and `getPublishedReport`. Readers go

@@ -74,6 +74,7 @@ export default async function EditReportPage({
           reportId={report.id}
           initialName={report.name}
           initial={checked.definition}
+          publishedVersion={report.publishedVersion}
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}
           metrics={[
