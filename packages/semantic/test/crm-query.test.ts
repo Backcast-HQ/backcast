@@ -8,8 +8,6 @@ import {
   connections,
   crmContactDaily,
   crmDeals,
-  emailCampaignDaily,
-  syncState,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -92,7 +90,7 @@ describe.runIf(adminUrl)("CRM metrics", () => {
           externalAccountId: `400000${slug.length}`,
           name: slug,
         });
-        for (const t of ["wh.crm_deals", "wh.crm_contact_daily", "wh.email_campaign_daily"]) {
+        for (const t of ["wh.crm_deals", "wh.crm_contact_daily"]) {
           await tx.execute(
             sql`select ensure_month_partitions(${t}::regclass, '2026-02-01', '2026-03-31')`,
           );
@@ -175,64 +173,6 @@ describe.runIf(adminUrl)("CRM metrics", () => {
       .rows;
     // 3 won of 5 closed; 1500 over the 2 won deals with an amount.
     expect(total?.values).toEqual({ deal_win_rate: "60", average_deal_size: "750" });
-  });
-
-  it("keeps HubSpot marketing emails out of the shared email metrics", async () => {
-    await c.tenant.withWorkspace(A, (tx) =>
-      tx.insert(emailCampaignDaily).values({
-        workspaceId: A,
-        connectionId: connA,
-        date: "2026-03-03",
-        campaignId: "701",
-        sendChannel: "hubspot_email",
-        sourceTz: "America/New_York",
-        currency: "USD",
-        recipients: 1000,
-        delivered: 990,
-        bounced: 10,
-        opens: 300,
-        clicks: 40,
-        unsubscribes: 3,
-        conversionMetricId: null,
-        conversions: null,
-        conversionValue: null,
-        runId: run,
-      }),
-    );
-    const [total] = (
-      await query(A, brandA, { metrics: ["delivered", "opens", "email_clicks", "open_rate"] })
-    ).rows;
-    // No rows the shared metrics read: no data, not HubSpot's counts mixed with another's.
-    expect(total?.values).toEqual({
-      delivered: null,
-      opens: null,
-      email_clicks: null,
-      open_rate: null,
-    });
-  });
-
-  it("holds deal metrics back for a lagging deals sync, and email metrics never for HubSpot's", async () => {
-    await c.tenant.withWorkspace(A, (tx) =>
-      tx.insert(syncState).values([
-        {
-          workspaceId: A,
-          connectionId: connA,
-          stream: "marketing_emails",
-          completeThrough: "2026-03-03",
-        },
-        { workspaceId: A, connectionId: connA, stream: "deals", completeThrough: "2026-03-05" },
-      ]),
-    );
-    try {
-      const deals = await query(A, brandA, { metrics: ["deals_won"] });
-      expect(deals.completeThrough).toBe("2026-03-05");
-      // HubSpot's emails are no part of the shared email metrics, so their sync can't cut them.
-      const email = await query(A, brandA, { metrics: ["delivered"] });
-      expect(email.completeThrough).toBe("2026-03-08");
-      expect(email.warnings).toEqual([]);
-    } finally {
-      await c.tenant.withWorkspace(A, (tx) => tx.delete(syncState));
-    }
   });
 
   it("reads only the workspace's own deals", async () => {

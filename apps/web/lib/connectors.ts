@@ -242,13 +242,13 @@ const SETUPS: readonly ProviderSetup[] = [
     name: "HubSpot",
     connector: as(hubspot),
     pasteHelp:
-      "In the brand's HubSpot portal, go to Development, then Legacy apps, and create a private app with the scopes crm.objects.contacts.read, crm.objects.deals.read, crm.schemas.deals.read and content. Paste its access token here. It starts with pat-.",
-    fields: [{ name: "accessToken", label: "Private app access token", secret: true }],
+      "In the brand's HubSpot portal, go to Development, then Keys, then Service keys, and create a key with the scopes crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read. A private app's access token with the same scopes works too. Paste it here. It starts with pat-.",
+    fields: [{ name: "accessToken", label: "Service key or private app token", secret: true }],
     configFor: (a) => ({ portalId: a.id }),
-    // Contacts, deals and emails are counted on the brand's reporting days (ADR 0022).
+    // Contacts and deals are counted on the brand's reporting days (ADR 0022).
     brandZone: true,
     emptyHelp:
-      "A private app's token belongs to one HubSpot portal. If none is listed, the app may have been deleted: make a new one and paste its token.",
+      "A service key or private app token belongs to one HubSpot portal. If none is listed, it may have been deleted or rotated: make a new one and paste it.",
   },
 ];
 

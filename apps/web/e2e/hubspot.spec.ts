@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, deleteFakeHubSpotConnection, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// Connecting HubSpot with a private app token, against the fake API in e2e/fake-hubspot.mjs:
+// Connecting HubSpot with a service key or private app token, against the fake API in e2e/fake-hubspot.mjs:
 // nothing reaches HubSpot. Each project pastes its own token, which reaches its own portal.
 const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 // Joined at run time: written out whole, a made-up token still looks like a real one to
@@ -25,7 +25,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(`${CONNECTIONS}/new?provider=hubspot`);
     await expect(page.getByRole("heading", { level: 1, name: "Connect HubSpot" })).toBeVisible();
     await expect(page.getByText("crm.objects.deals.read", { exact: false })).toBeVisible();
-    await expect(page.getByLabel("Private app access token")).toBeVisible();
+    await expect(page.getByLabel("Service key or private app token")).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `hubspot-token-${theme}`);
   });
@@ -36,7 +36,7 @@ test("a pasted token connects its portal on the brand's days, not the portal's",
 }, info) => {
   const { token, portal } = mine(info.project.name);
   await page.goto(`${CONNECTIONS}/new?provider=hubspot`);
-  await page.getByLabel("Private app access token").fill(token);
+  await page.getByLabel("Service key or private app token").fill(token);
   await page.getByRole("button", { name: "Check and continue" }).click();
   const name = `HubSpot ${portal} (app.hubspot.com)`;
   await page.getByRole("checkbox", { name }).check();
@@ -51,9 +51,9 @@ test("a pasted token connects its portal on the brand's days, not the portal's",
 test("a token HubSpot refuses is named as refused, and never sent back", async ({ page }) => {
   const token = fakeToken("00000000dead");
   await page.goto(`${CONNECTIONS}/new?provider=hubspot`);
-  await page.getByLabel("Private app access token").fill(token);
+  await page.getByLabel("Service key or private app token").fill(token);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.locator("#form-error")).toContainText("HubSpot refused these credentials");
-  await expect(page.getByLabel("Private app access token")).toHaveValue("");
+  await expect(page.getByLabel("Service key or private app token")).toHaveValue("");
   expect(await page.content()).not.toContain(token);
 });

@@ -1,7 +1,7 @@
 // HubSpot (ADR 0022): CRM contacts as daily counts by lifecycle stage and original source, deals
-// as records (replaced whole when they change, removed when HubSpot archives them), and marketing
-// emails with their lifetime counters. Days are the brand's reporting days: the connection takes
-// the brand's zone when it's made, whatever zone the portal is set to.
+// as records (replaced whole when they change, removed when HubSpot archives them). Marketing
+// emails aren't read yet (ADR 0022, amended at build, item 5). Days are the brand's reporting days:
+// the connection takes the brand's zone when it's made, whatever zone the portal is set to.
 import {
   dayIn,
   defineConnector,
@@ -18,7 +18,6 @@ import {
   getAccount,
   hubspotCredentials,
   hubspotJson,
-  isForbidden,
   listArchived,
   probeSearch,
   searchAll,
@@ -35,7 +34,6 @@ type Ctx = ConnectorContext<Config, HubSpotCredentials>;
 
 const DAY_MS = 86_400_000;
 const value = z.string().max(100);
-const count = z.int().nonnegative();
 const instant = z.iso.datetime({ offset: true });
 const decimal = /^(0|[1-9][0-9]{0,13})(\.[0-9]{1,6})?$/;
 
@@ -71,20 +69,6 @@ const deletedDeal = z.object({
 });
 export const dealRow = z.discriminatedUnion("deleted", [liveDeal, deletedDeal]);
 export type DealRow = z.infer<typeof dealRow>;
-
-export const emailRow = z.object({
-  date: z.iso.date(),
-  emailId: z.string().min(1).max(100),
-  emailName: z.string(),
-  recipients: count,
-  delivered: count,
-  bounced: count,
-  opens: count,
-  clicks: count,
-  unsubscribes: count,
-  currency: z.string().regex(/^[A-Z]{3}$/),
-});
-export type EmailRow = z.infer<typeof emailRow>;
 
 /**
  * The window as epoch milliseconds, a day wider each side: a local day is up to 14 hours off its
@@ -282,96 +266,6 @@ export async function readDeals(ctx: Ctx, window: DateWindow): Promise<DealRow[]
   return [...rows.values()];
 }
 
-const emailPage = z.object({
-  results: z.array(
-    z.object({
-      id: z.union([z.string(), z.number()]).transform(String),
-      name: z.string().optional(),
-      publishDate: z.string().nullable().optional(),
-      stats: z
-        .object({ counters: z.record(z.string(), z.number().nullable()).optional() })
-        .optional(),
-    }),
-  ),
-  paging: z.object({ next: z.object({ after: z.string() }).optional() }).optional(),
-});
-
-/**
- * Delivered emails in one window above which no opens or clicks at all isn't believable: the
- * stats came back short (a token without the marketing-email scope), so the read fails rather
- * than store zeros.
- */
-export const ENGAGEMENT_FLOOR = 1_000;
-
-/**
- * One page of marketing emails, or null where HubSpot refuses them with a 403: a portal without
- * Marketing Hub (a CRM-only portal, common) or a token without the content scope. That's no
- * emails to read, not a fault, so contacts and deals carry on, and a portal that never had them
- * stays healthy. One that loses them after emails loaded keeps those emails: the restatement
- * guard holds back the empty read and flags the stream, which is the change someone should see.
- */
-async function emailsPage(ctx: Ctx, params: URLSearchParams): Promise<unknown> {
-  try {
-    return await hubspotJson(ctx, `/marketing/v3/emails?${params}`, "HubSpot marketing emails");
-  } catch (error) {
-    if (!isForbidden(error)) throw error;
-    ctx.log("hubspot refused marketing emails: no Marketing Hub or no content scope", {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return null;
-  }
-}
-
-/**
- * One row per marketing email published in the window, on its day, with its lifetime counters.
- * Counters keep moving for weeks after a send, so the window re-reads them; after it they freeze.
- */
-export async function readEmails(ctx: Ctx, window: DateWindow): Promise<EmailRow[]> {
-  const account = await connectedAccount(ctx, ctx.config.portalId);
-  const rows: EmailRow[] = [];
-  let delivered = 0;
-  let engaged = 0;
-  let after: string | undefined;
-  do {
-    const params = new URLSearchParams({ limit: "100", includeStats: "true" });
-    if (after !== undefined) params.set("after", after);
-    const body = await emailsPage(ctx, params);
-    if (body === null) return [];
-    const page = emailPage.parse(body);
-    for (const email of page.results) {
-      const published = isoOf(email.publishDate);
-      if (published === null) continue;
-      const date = dayIn(published, ctx.accountTimeZone);
-      if (!inWindow(date, window)) continue;
-      const c = email.stats?.counters ?? {};
-      const n = (k: string) => Math.max(0, Math.trunc(c[k] ?? 0));
-      // A draft or a scheduled email has a publish date and nothing sent.
-      if (n("sent") === 0) continue;
-      rows.push({
-        date,
-        emailId: email.id,
-        emailName: email.name ?? "",
-        recipients: n("sent"),
-        delivered: n("delivered"),
-        bounced: n("bounce"),
-        opens: n("open"),
-        clicks: n("click"),
-        unsubscribes: n("unsubscribed"),
-        currency: account.companyCurrency,
-      });
-      delivered += n("delivered");
-      engaged += n("open") + n("click");
-    }
-    after = page.paging?.next?.after;
-  } while (after !== undefined);
-  if (delivered >= ENGAGEMENT_FLOOR && engaged === 0) {
-    throw new PermanentError(
-      `HubSpot reported ${delivered} emails delivered in this window and no opens or clicks, so its stats came back incomplete: check the token has the content scope`,
-    );
-  }
-  return rows;
-}
-
 function accountInfo(a: AccountDetails): AccountInfo {
   return {
     id: String(a.portalId),
@@ -381,8 +275,6 @@ function accountInfo(a: AccountDetails): AccountInfo {
     currency: a.companyCurrency,
   };
 }
-
-const MEASURES = ["recipients", "delivered", "bounced", "opens", "clicks", "unsubscribes"] as const;
 
 export const connector = defineConnector<Config, HubSpotCredentials>({
   id: "hubspot",
@@ -408,7 +300,7 @@ export const connector = defineConnector<Config, HubSpotCredentials>({
 
   describeAccount: async (ctx) => accountInfo(await connectedAccount(ctx, ctx.config.portalId)),
 
-  // A private app's token reaches exactly one portal.
+  // A service key or private app token reaches exactly one portal.
   listAccounts: async (ctx: AccountContext<HubSpotCredentials>) => [
     accountInfo(await getAccount(ctx)),
   ],
@@ -439,17 +331,6 @@ export const connector = defineConnector<Config, HubSpotCredentials>({
         rows: await readDeals(ctx, window),
         cursor: null,
       }),
-    }),
-    defineStream<Config, HubSpotCredentials, EmailRow>({
-      name: "marketing_emails",
-      grain: "day",
-      timeZone: "account",
-      // Opens and clicks keep landing for weeks after a send, as Klaviyo's do.
-      restatementWindowDays: 60,
-      rowSchema: emailRow,
-      measures: MEASURES,
-      key: ["emailId"],
-      read: async (ctx, { window }) => ({ rows: await readEmails(ctx, window), cursor: null }),
     }),
   ],
 });

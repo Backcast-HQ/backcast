@@ -1,6 +1,6 @@
 -- HubSpot's CRM in the warehouse (ADR 0022): contacts as daily counts, deals as records, and the
--- deal pipelines' names. HubSpot marketing emails land in the existing email tables, which stop
--- requiring an attributed conversion, and HubSpot apps join the workspace's platform apps.
+-- deal pipelines' names. HubSpot apps join the workspace's platform apps. Marketing emails aren't
+-- loaded yet (ADR 0022, amended at build, item 5).
 
 -- Contacts created per day in the brand's reporting zone, by lifecycle stage and original source
 -- as they stand when read: HubSpot keeps no history of either on the search API. A count, never a
@@ -96,17 +96,6 @@ create policy system_all on wh.crm_pipelines to backcast_system
 grant select, insert, update, delete on wh.crm_pipelines to backcast_app, backcast_system;
 grant select, insert, delete on wh.crm_contact_daily, wh.crm_deals
   to backcast_app, backcast_system;
-
--- HubSpot attributes no orders to an email: its rows hold null (not attributed), never a false 0.
--- The loader keeps Klaviyo's filled; the table has no provider column for a check to read.
-alter table wh.email_campaign_daily
-  alter column conversion_metric_id drop not null,
-  alter column conversions drop not null,
-  alter column conversion_value drop not null,
-  add constraint email_campaign_daily_conversions_together check (
-    (conversion_metric_id is null) = (conversions is null)
-    and (conversions is null) = (conversion_value is null)
-  );
 
 -- HubSpot apps (OAuth), any number per workspace, like Meta's: each with its client ID and its
 -- secret sealed.

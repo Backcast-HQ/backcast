@@ -542,19 +542,18 @@ soon as this ADR is accepted, because both reviews take weeks.
    `contact_key` or `became_customer_at`, and no weekly contacts-list job: counts hold no ids to
    reconcile.
 3. **HubSpot days.** Settled answer 1 is met by giving a HubSpot connection the brand's reporting
-   zone when it's made, as Google Sheets does, so contacts and marketing emails are counted on
-   the brand's days, not the portal's. Deals are bucketed into the brand's zone at each load.
+   zone when it's made, as Google Sheets does, so contacts are counted on the brand's days, not
+   the portal's. Deals are bucketed into the brand's zone at each load.
    Brands can't change their zone today; if that comes, a HubSpot connection's counts move only
    inside the restatement window.
 4. **HubSpot deletions.** Deals deleted or merged away land as tombstones from the CRM's archived
    list on each sync, which keeps about 90 days and omits permanent deletes. Reconciling against
    the full set of live ids is an SDK capability, tracked in
    [#98](https://github.com/Backcast-HQ/backcast/issues/98).
-5. **HubSpot marketing emails outside the shared email metrics.** They land in
-   `wh.email_campaign_daily` with `send_channel` `hubspot_email`, which no shared email metric
-   reads, and they still become email efforts; raw keeps HubSpot's counters whole. HubSpot's API
-   doesn't document whether `counters.open` and `counters.click` count recipients or events, or
-   follow the portal's bot filtering, so they can't be summed with Klaviyo's totals, and counting
-   HubSpot's delivered alone would skew open and click rates. Tracked in
-   [#104](https://github.com/Backcast-HQ/backcast/issues/104); ADR 0026 proposes rates that
-   tolerate a source without engagement counts.
+5. **HubSpot marketing emails not loaded yet.** The HubSpot connector reads contacts and deals
+   only. HubSpot's API doesn't document whether `counters.open` and `counters.click` count
+   recipients or events, or follow the portal's bot filtering, so they can't be summed with
+   Klaviyo's, and counting HubSpot's delivered alone would skew open and click rates. Marketing
+   emails wait on that definitions question, which ADR 0026 (proposed in
+   [#110](https://github.com/Backcast-HQ/backcast/pull/110)) takes up, and are tracked in
+   [#104](https://github.com/Backcast-HQ/backcast/issues/104).

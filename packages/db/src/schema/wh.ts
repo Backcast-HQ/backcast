@@ -342,11 +342,6 @@ export const emailCampaignDaily = whSchema.table(
     campaignId: text("campaign_id").notNull(),
     sourceTz: sourceTz(),
     ...emailMeasures(),
-    // Null together where the provider attributes no conversions to an email (HubSpot), never a
-    // false 0 (ADR 0022). Klaviyo's are always filled.
-    conversionMetricId: text("conversion_metric_id"),
-    conversions: count("conversions"),
-    conversionValue: money("conversion_value"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [

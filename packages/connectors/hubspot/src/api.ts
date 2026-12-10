@@ -14,11 +14,13 @@ import { z } from "zod";
 export const API = "https://api.hubapi.com";
 
 /**
- * A private app's access token (or a service key), made in the brand's own portal. It reaches
- * exactly that portal.
+ * A service key or a private app's access token, made in the brand's own portal: both are bearer
+ * tokens starting `pat-`, and each reaches exactly that portal.
  */
 export const hubspotCredentials = z.object({
-  accessToken: z.string().regex(/^pat-[a-z0-9]+-[0-9a-f-]{20,}$/i, "isn't a private app token"),
+  accessToken: z
+    .string()
+    .regex(/^pat-[a-z0-9]+-[0-9a-z-]{20,}$/i, "isn't a HubSpot service key or private app token"),
 });
 export type HubSpotCredentials = z.infer<typeof hubspotCredentials>;
 
@@ -30,14 +32,6 @@ const errorBody = z.object({
   /** On a 429: DAILY when the portal's daily allowance is spent, else a burst limit. */
   policyName: z.string().optional(),
 });
-
-/** Errors HubSpot sent as a 403, so a stream that needs an optional scope can tell them apart. */
-const forbidden = new WeakSet<Error>();
-
-/** Whether HubSpot refused the request with a 403: a scope or product the portal lacks. */
-export function isForbidden(error: unknown): boolean {
-  return error instanceof Error && forbidden.has(error);
-}
 
 /** Sends a request with the token, and returns the parsed JSON or throws an SDK error. */
 export async function hubspotJson(
@@ -64,7 +58,7 @@ export async function hubspotJson(
 
 /**
  * Maps a HubSpot error to an SDK error. A 401 is a revoked or expired token; a 403 is a token
- * without a scope this read needs (Marketing Hub's emails, say), which a new token fixes too.
+ * without a scope this read needs, which a new token fixes too.
  */
 export function classifyHubSpotError(
   status: number,
@@ -77,12 +71,9 @@ export function classifyHubSpotError(
   const summary = `${what} returned ${status}${detail ? `: ${detail.slice(0, 300)}` : ""}`;
   if (status === 401) return new ReauthRequiredError(summary);
   if (status === 403) {
-    const error =
-      parsed?.category === "MISSING_SCOPES"
-        ? new ReauthRequiredError(summary)
-        : new AccessDeniedError(summary);
-    forbidden.add(error);
-    return error;
+    return parsed?.category === "MISSING_SCOPES"
+      ? new ReauthRequiredError(summary)
+      : new AccessDeniedError(summary);
   }
   if (status === 429) {
     // The daily allowance refills at midnight in the portal's zone: no use retrying before.

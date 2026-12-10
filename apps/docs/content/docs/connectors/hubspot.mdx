@@ -1,10 +1,11 @@
 ---
 title: HubSpot
-description: New contacts, deals and pipeline from HubSpot's CRM, and its marketing emails as efforts.
+description: New contacts, deals and pipeline from HubSpot's CRM.
 ---
 
 The HubSpot connector reads a brand's CRM, so a lead-gen brand's pipeline sits beside its
-marketing. It connects with a private app's access token, made in the brand's own HubSpot portal.
+marketing. It connects with a service key (or a private app's access token), made in the brand's
+own HubSpot portal.
 
 ## What it loads
 
@@ -20,92 +21,100 @@ marketing. It connects with a private app's access token, made in the brand's ow
 | Deal win rate     | Deals won over deals closed                              |
 | Average deal size | Won revenue over the won deals that have an amount       |
 
-It syncs three streams, about once an hour:
+It syncs two streams, about once an hour:
 
 - **`contact_daily`**: new contacts per day, by lifecycle stage and original source. These are
   counts, not people: no names, emails or other contact details land in Backcast. A contact's stage
   and source are as they stand when read.
 - **`deals`**: each deal changed in the last year, then each one again whenever it changes,
-  replaced whole, so a deal that moves stage or closes is right on every day, however old. A deal deleted or merged away in HubSpot is removed on the
-  next sync.
-- **`marketing_emails`**: each published marketing email, on the day it was published, with its
-  lifetime counts. Each one becomes an [effort](../how-to/efforts.mdx) to assign to an engagement.
+  replaced whole, so a deal that moves stage or closes is right on every day, however old. A deal
+  deleted or merged away in HubSpot is removed on the next sync.
 
 How much it loads, and how it keeps it right:
 
 - **History.** A new connection loads a year: contacts created in the last year, every deal changed
-  in it (so every deal won or lost in it, however old the deal), and the emails published in it.
+  in it (so every deal won or lost in it, however old the deal).
   Deals created and pipeline created before that year count only the older deals someone has
   changed since, so read them for the last year.
-- **Each run re-reads 60 days**, as contacts change stage, deals change and emails gather opens.
-  After 60 days a day of contacts and an email's counts keep what they had; a deal is read again
-  whenever it changes.
+- **Each run re-reads 60 days**, as contacts change stage and deals change. After 60 days a day of
+  contacts keeps what it had; a deal is read again whenever it changes.
 - **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
   it's made, whatever zone the HubSpot portal is set to, so its days match every other source's.
 - **Amounts are the portal's company currency.** Backcast reads `amount_in_home_currency`, so deals
   in two currencies add up, and converts to the brand's currency when read. A deal with no amount
   counts as won or lost, and is left out of won revenue and the average. Won revenue is never store
   revenue: Shopify stays the ground truth for sales.
-- **Marketing emails aren't in the email metrics yet.** Delivered, opens, email clicks,
-  unsubscribes and their rates count Klaviyo's sends only for now. HubSpot doesn't document whether
-  its opens and clicks count recipients or events, or whether they leave out bot and Apple Mail
-  Privacy opens, so they can't be added to Klaviyo's. Backcast keeps HubSpot's counts as read
-  until that's settled: see [#104](https://github.com/Backcast-HQ/backcast/issues/104). HubSpot
-  doesn't attribute orders to an email, so its emails have no conversions either.
+- **Marketing emails aren't loaded yet.** HubSpot doesn't document whether its email opens and
+  clicks count recipients or events, or whether they leave out bot and Apple Mail Privacy opens, so
+  they can't yet sit beside Klaviyo's in the email metrics. They'll load once that's settled: see
+  [#104](https://github.com/Backcast-HQ/backcast/issues/104).
 - **Deleted deals.** HubSpot lists deleted deals for about 90 days. A deal deleted while syncing was
   off for longer, or deleted permanently, can stay in Backcast until
   [a later change](https://github.com/Backcast-HQ/backcast/issues/98) lands.
 
 ## Before you start
 
-- **A super admin in the brand's HubSpot portal.** Only super admins can make private apps.
-- **Any HubSpot plan** for contacts and deals: the free CRM works. Marketing emails need
-  **Marketing Hub** (Starter or above); without it the connection reads contacts and deals only.
-- **No workspace app.** HubSpot connects by pasting a private app's token, so there's nothing to
+- **A super admin in the brand's HubSpot portal**, or a user with the **Developer tools** access
+  permission. They make the key.
+- **Any HubSpot plan**: the free CRM works.
+- **No workspace app.** HubSpot connects by pasting a key, so there's nothing to
   add under **Apps**. Signing in through a HubSpot app comes later.
 
-## Set up the private app
+## Make a key
 
-HubSpot's menus move; this is the path at the time of writing. HubSpot's own guide is
-[Private apps](https://developers.hubspot.com/docs/api/private-apps).
+Make either a service key or a private app. Both give a bearer token that starts with `pat-` and
+reaches only this portal, and Backcast takes either. HubSpot's menus move; these are the paths at
+the time of writing.
 
-1. In the brand's HubSpot portal, open **Development**, then **Legacy apps**, and select
-   **Create legacy app**, then **Private**. (Older portals have it under **Settings**,
-   **Integrations**, **Private apps**.)
-2. On **Basic info**, name it so the portal's admins know what it's for, such as "Backcast
-   reporting".
-3. On **Scopes**, add these, read only:
-   - `crm.objects.contacts.read`
-   - `crm.objects.deals.read`
-   - `crm.schemas.deals.read` (pipeline and stage names)
-   - `content` (marketing emails; leave it out on a portal without Marketing Hub)
-4. Select **Create app**, then on the app's **Auth** tab, **Show token** and copy it. It starts
-   with `pat-`.
+Either way, give it these scopes, read only:
 
-To change the token later, use **Rotate** on the same tab, then paste the new token as a new
-login in Backcast: see [Troubleshooting](#troubleshooting).
+- `crm.objects.contacts.read`
+- `crm.objects.deals.read`
+- `crm.schemas.deals.read` (pipeline and stage names)
+
+### A service key (HubSpot's current recommendation)
+
+HubSpot's guide is
+[Service keys](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys).
+
+1. In the brand's HubSpot portal, open **Development**, then **Keys**, then **Service keys**, and
+   select **Create service key**.
+2. Name it so the portal's admins know what it's for, such as "Backcast reporting", and add the
+   scopes above.
+3. Create it and copy the key.
+
+### A private app
+
+HubSpot's guide is [Private apps](https://developers.hubspot.com/docs/api/private-apps).
+
+1. Open **Development**, then **Legacy apps**, and select **Create legacy app**, then **Private**.
+   (Older portals have it under **Settings**, **Integrations**, **Private apps**.)
+2. On **Basic info**, name it, such as "Backcast reporting". On **Scopes**, add the scopes above.
+3. Select **Create app**, then on the app's **Auth** tab, **Show token** and copy it.
+
+To change the key later, rotate it in HubSpot (a service key can also rotate itself every few
+months), then paste the new one as a new login in Backcast: see [Troubleshooting](#troubleshooting).
 
 ## Connect a brand
 
 1. Open the brand, then **Connections**, and select **Add a connection**, then **HubSpot**.
-2. Paste the token under **Private app access token** and select **Check and continue**. Backcast
+2. Paste the key under **Service key or private app token** and select **Check and continue**. Backcast
    lists the portal the token reaches.
 3. On **Pick HubSpot accounts**, tick the portal (a token reaches one portal) and select
    **Connect 1 account**. Backcast checks the token can read the portal's contacts and deals
    before it saves the connection, and the first sync starts within a few minutes.
 
-The token is saved as a login, encrypted, and never shown again. It appears under **Use a saved
+The key is saved as a login, encrypted, and never shown again. It appears under **Use a saved
 login** for the workspace's other brands, but it only ever reaches its own portal.
 
 ## Troubleshooting
 
-| What you see                                                                          | Why                                                                                                    | What to do                                                                                                                            |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| "HubSpot refused these credentials" when connecting, or **Needs a login** on the card | The token was rotated, or the private app deleted, so HubSpot answers 401.                             | Copy the app's current token (or make the app again) and add a connection with it: the connection picks up the new login and resumes. |
-| The same, right after making the app                                                  | A scope is missing: HubSpot refuses with "missing scopes".                                             | Add the scopes above to the private app, then paste its token again. Adding scopes can change the token.                              |
-| Contacts and deals load but no marketing emails                                       | The portal has no Marketing Hub, or the app lacks the `content` scope. That's not an error: no emails. | Add the `content` scope (on a portal with Marketing Hub) and paste the token again. Emails then load on the next sync.                |
-| "The platform didn't answer after several tries", or **Waiting for quota**            | HubSpot's rate limits: a burst limit per app, and a daily limit per portal shared with its other apps. | Nothing: Backcast waits and tries again, and after a daily limit resumes the next day.                                                |
-| "The platform refused the request." on a connection that worked                       | The token now reaches a different portal than the one connected, so Backcast won't read it.            | Paste the token of the connected portal's own private app. Backcast never mixes two portals' CRMs.                                    |
+| What you see                                                                          | Why                                                                                                         | What to do                                                                                                                |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| "HubSpot refused these credentials" when connecting, or **Needs a login** on the card | The key was rotated and the old one expired, or the key or private app was deleted, so HubSpot answers 401. | Copy the current key (or make a new one) and add a connection with it: the connection picks up the new login and resumes. |
+| The same, right after making the key                                                  | A scope is missing: HubSpot refuses with "missing scopes".                                                  | Add the scopes above to the key or private app, then paste it again. Adding scopes can change the token.                  |
+| "The platform didn't answer after several tries", or **Waiting for quota**            | HubSpot's rate limits: a burst limit per app, and a daily limit per portal shared with its other apps.      | Nothing: Backcast waits and tries again, and after a daily limit resumes the next day.                                    |
+| "The platform refused the request." on a connection that worked                       | The key now reaches a different portal than the one connected, so Backcast won't read it.                   | Paste a key made in the connected portal. Backcast never mixes two portals' CRMs.                                         |
 
 ## Privacy
 
@@ -113,6 +122,7 @@ login** for the workspace's other brands, but it only ever reaches its own porta
   warehouse: contacts land as counts per day, stage and source. Deals keep their id, dates,
   pipeline, stage, amount and original source.
 - **Read only.** The scopes are all read scopes, and Backcast never changes anything in HubSpot.
-- **Revoke access** at any time by deleting the private app in HubSpot (or rotating its token).
+- **Revoke access** at any time by deleting the service key or private app in HubSpot (or rotating
+  it and expiring the old one now).
   Syncing stops at once, and the connection shows **Needs a login**. Remove the connection in
   Backcast to delete its data too: see [Manage connections](../how-to/connections.mdx).

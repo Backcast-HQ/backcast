@@ -1,5 +1,5 @@
-// wh.crm_* and the email and platform-app changes of migration 0042 (ADR 0022): tenant isolation,
-// the deal checks, HubSpot's null email conversions, and every app kind the code knows.
+// wh.crm_* and the platform-app change of migration 0042 (ADR 0022): tenant isolation, the deal
+// checks, and every app kind the code knows.
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import pg from "pg";
@@ -11,7 +11,6 @@ import {
   crmContactDaily,
   crmDeals,
   crmPipelines,
-  emailCampaignDaily,
   PLATFORM_APP_KINDS,
   postgresError,
   workspaces,
@@ -64,31 +63,6 @@ const deal = (
   ...over,
 });
 
-const email = (
-  workspaceId: string,
-  connectionId: string,
-  over: Partial<typeof emailCampaignDaily.$inferInsert> = {},
-): typeof emailCampaignDaily.$inferInsert => ({
-  workspaceId,
-  connectionId,
-  date: "2026-11-05",
-  campaignId: "777",
-  sendChannel: "email",
-  sourceTz: "America/New_York",
-  currency: "USD",
-  recipients: 100,
-  delivered: 98,
-  bounced: 2,
-  opens: 40,
-  clicks: 9,
-  unsubscribes: 1,
-  conversionMetricId: null,
-  conversions: null,
-  conversionValue: null,
-  runId: randomUUID(),
-  ...over,
-});
-
 async function failure(promise: Promise<unknown>) {
   return postgresError(
     await promise.then(
@@ -134,7 +108,7 @@ describe.runIf(adminUrl)("wh crm", () => {
         });
       });
       await conn.tenant.withWorkspace(ws, async (tx) => {
-        for (const t of ["wh.crm_contact_daily", "wh.crm_deals", "wh.email_campaign_daily"]) {
+        for (const t of ["wh.crm_contact_daily", "wh.crm_deals"]) {
           await tx.execute(
             sql`select ensure_month_partitions(${t}::regclass, '2026-11-01', '2026-11-30')`,
           );
@@ -231,27 +205,6 @@ describe.runIf(adminUrl)("wh crm", () => {
           tx
             .insert(crmContactDaily)
             .values(contacts(A, connA, { date: "2026-11-09", contacts: 0 })),
-        )
-      )?.code,
-    ).toBe("23514");
-  });
-
-  it("stores an email with no attributed conversions as null, all three or none", async () => {
-    await asA((tx) => tx.insert(emailCampaignDaily).values(email(A, connA)));
-    const [row] = await conn.tenant.withWorkspace(A, (tx) =>
-      tx.select().from(emailCampaignDaily).where(eq(emailCampaignDaily.campaignId, "777")),
-    );
-    expect(row).toMatchObject({
-      conversions: null,
-      conversionValue: null,
-      conversionMetricId: null,
-    });
-    expect(
-      (
-        await asA((tx) =>
-          tx
-            .insert(emailCampaignDaily)
-            .values(email(A, connA, { campaignId: "778", conversions: 0 })),
         )
       )?.code,
     ).toBe("23514");

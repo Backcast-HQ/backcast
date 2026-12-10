@@ -6,8 +6,6 @@ import {
   crmContactDaily,
   crmDeals,
   crmPipelines,
-  emailCampaignDaily,
-  emailCampaigns,
   workspaces,
   type Connection,
 } from "@backcast/db";
@@ -31,20 +29,6 @@ const deal = (over: object = {}) => ({
   amount: "2500.5",
   currency: "USD",
   originalSource: "PAID_SOCIAL",
-  ...over,
-});
-
-const email = (over: object = {}) => ({
-  date: "2026-03-01",
-  emailId: "701",
-  emailName: "March newsletter",
-  recipients: 1000,
-  delivered: 990,
-  bounced: 10,
-  opens: 300,
-  clicks: 40,
-  unsubscribes: 3,
-  currency: "USD",
   ...over,
 });
 
@@ -222,20 +206,5 @@ describe.runIf(adminUrl)("hubspot mappings, loaded", () => {
     ]);
     rows = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(crmDeals));
     expect(rows.map((r) => r.dealId)).toEqual(["602"]);
-  });
-
-  it("loads a HubSpot email with no attributed conversions, never a false 0", async () => {
-    expect(await landWindow("marketing_emails", ["emailId"], [email()])).toBe(1);
-    const [row] = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(emailCampaignDaily));
-    expect(row).toMatchObject({
-      campaignId: "701",
-      sendChannel: "hubspot_email",
-      recipients: 1000,
-      conversionMetricId: null,
-      conversions: null,
-      conversionValue: null,
-    });
-    const names = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(emailCampaigns));
-    expect(names.map((n) => n.name)).toEqual(["March newsletter"]);
   });
 });
