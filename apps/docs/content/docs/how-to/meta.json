@@ -15,6 +15,7 @@
     "conversions",
     "query-the-api",
     "connect-mcp-clients",
+    "set-up-ai",
     "back-up-and-restore",
     "rotate-the-master-key",
     "workspace-subdomains",

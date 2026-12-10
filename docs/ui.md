@@ -516,6 +516,30 @@ server actions check the role on every call and validate with `lib/platform-app-
 - Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
 
+## AI
+
+`/w/<slug>/settings/ai`, under "AI" in the workspace's menu, shows only with `BACKCAST_AI=on`
+(ADR 0024; the page 404s without it). One card, **Provider**, with a badge (Set up, Not set up)
+and, once set up, a definition list: provider and model for everyone; base URL, whether a key is
+saved ("Saved, encrypted"), the monthly token limit and when it last changed for owners and admins
+only. Members read "Only owners and admins can set up or change AI."
+
+- **Set up** (or **Change**) opens a dialog with the form: a provider select, then for
+  OpenAI-compatible two preset buttons (Ollama, LM Studio) that fill the base URL; model; base
+  URL; API key (password field, never filled); an optional monthly token limit. The key's help
+  says a saved key is kept only while the provider and base URL stay the same, and updates as
+  they're edited. `lib/ai-forms.ts` validates on the server and is shared with the form.
+- **Test connection** submits the same form to `testAi`, which runs one tool-calling generation
+  and shows the result in a polite live region: a success line with a check, or a warning
+  `Alert` (failed, or answered without calling a tool). It saves nothing. **Save** closes the
+  dialog with a toast.
+- **Remove** confirms in a dialog, deletes the settings and the key, and moves focus to the card's
+  heading.
+- The footer line says whether this server may reach models on its own network
+  (`BACKCAST_AI_PRIVATE_URLS`).
+- Every action checks the role on every call and goes through `workspaceAction`, so a read-only
+  workspace refuses saving, testing and removing with the host's message.
+
 ## API keys
 
 `/w/<slug>/settings/api-keys`, under "API keys" in the workspace's menu, lists the workspace's query
