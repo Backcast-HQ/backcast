@@ -232,6 +232,28 @@ describe.runIf(adminUrl)("AI settings and conversations", () => {
     expect(await inA((tx) => tx.select().from(aiUsage))).toHaveLength(1);
   });
 
+  it("lets the app fill in a usage row's counts, but not move it or change who asked", async () => {
+    const [row] = await inA((tx) => tx.select().from(aiUsage));
+    const id = row?.id as string;
+    await inA((tx) =>
+      tx
+        .update(aiUsage)
+        .set({ inputTokens: 99, outputTokens: 9, tools: ["compute"], outcome: "stopped" })
+        .where(eq(aiUsage.id, id)),
+    );
+    expect((await inA((tx) => tx.select().from(aiUsage)))[0]).toMatchObject({
+      inputTokens: 99,
+      outcome: "stopped",
+    });
+    for (const change of [{ userId: member }, { brandId: null }, { createdAt: new Date(0) }]) {
+      await expect(
+        inA((tx) => tx.update(aiUsage).set(change).where(eq(aiUsage.id, id))),
+      ).rejects.toThrow();
+    }
+    // Nor delete it: only the system role does.
+    await expect(inA((tx) => tx.delete(aiUsage).where(eq(aiUsage.id, id)))).rejects.toThrow();
+  });
+
   it("keeps each person's conversations private, even from owners", async () => {
     const conversation = randomUUID();
     await conn.tenant.withWorkspaceUser(A, member, async (tx) => {

@@ -117,6 +117,10 @@ create policy workspace_isolation on ai_usage
   with check (workspace_id = app_workspace_id());
 create policy system_all on ai_usage to backcast_system using (true) with check (true);
 
--- The app appends and reads (for the monthly limit); only the system role deletes.
+-- The app appends and reads (for the limits); only the system role deletes. A row is written
+-- before the answer, so the limits count it while the model works and a lost answer still counts,
+-- then filled in with what the answer used: the app may change only those columns.
 grant select, insert on ai_usage to backcast_app;
+grant update (input_tokens, output_tokens, tools, numbers_checked, numbers_flagged, outcome)
+  on ai_usage to backcast_app;
 grant select, delete on ai_usage to backcast_system;
