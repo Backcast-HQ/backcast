@@ -58,7 +58,8 @@ as the person asking, on the brand they're looking at. It can't change anything.
 - Every number in an answer must come from a tool result in that answer, or from the assistant's
   own exact arithmetic tool, which it uses for changes, percent changes, ratios and sums.
 - When the answer is done, Backcast runs its queries again and checks each number against the
-  fresh results, rounded or cut at the precision written. A number it can't trace, such as one
+  fresh results, rounded or cut at the precision written. A number written with a minus needs a
+  negative result; one without may be a fall ("down 5%"). A number it can't trace, such as one
   the model worked out in its head, is flagged, and the answer says how many couldn't be checked.
   If the data changed while it answered, the answer is marked out of date.
 - Dates, periods, numbers you typed yourself, small counts ("the top 3 campaigns"), ids and names
@@ -74,9 +75,10 @@ Answers are drafts for you to read; check a flagged number before you pass it on
   see them. A conversation keeps the questions, the answers, which tools ran with what input and
   the check's flags, never the tool results. Deleting a conversation deletes it for good, and
   leaving a workspace deletes your conversations there.
-- Each answer adds a usage row: who asked, on which brand, the model, the tokens the provider
-  reported, which tools ran and how the check went. Never the text. The monthly token limit
-  counts these rows from the first of the month (UTC).
+- Each question adds a usage row when it's asked: who asked, on which brand, and the model. When
+  the answer ends, the row gets the tokens the provider reported, which tools ran and how the
+  check went, including for an answer that failed part way. Never the text. The monthly token
+  limit counts these rows from the first of the month (UTC).
 - One person can ask 30 questions in 10 minutes. An answer can call tools at most 8 times.
 
 ## Models on your own network

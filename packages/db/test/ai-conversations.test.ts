@@ -1,23 +1,25 @@
 // The assistant's conversation and usage helpers (ADR 0024): a person reads, adds to and deletes
 // only their own conversations; usage counts stay in their workspace.
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  aiAsksSince,
-  aiTokensSince,
+  aiTokensThisMonth,
+  aiUsage,
   appendMessages,
   brands,
   connect,
   conversationTitle,
   createConversation,
   deleteConversation,
+  finishAiUsage,
   getConversation,
   listConversations,
   memberships,
-  recordAiUsage,
+  reserveAiUsage,
   users,
   workspaces,
-  type AiUsageRow,
+  type AiLimits,
   type Connection,
   type ScopedTx,
 } from "../src/index.ts";
@@ -128,35 +130,103 @@ describe.runIf(adminUrl)("AI conversations and usage", () => {
     expect(await as(A, ben, (tx) => getConversation(tx, A, ben, mine))).toBeNull();
   });
 
-  it("counts tokens per workspace and asks per person", async () => {
-    const row = (over: Partial<AiUsageRow>): AiUsageRow => ({
-      userId: ben,
-      brandId: brandA,
+  it("reserves a row per question within the limits, and fills it in after", async () => {
+    const asker = (userId: string, brandId = brandA) => ({
+      userId,
+      brandId,
       provider: "anthropic",
       model: "a-model",
-      inputTokens: 100,
-      outputTokens: 20,
-      tools: ["query_metrics"],
-      numbersChecked: 1,
-      numbersFlagged: 0,
-      outcome: "answered",
-      ...over,
     });
-    const since = new Date(Date.now() - 60_000);
-    await conn.tenant.withWorkspace(A, async (tx) => {
-      await recordAiUsage(tx, A, row({}));
-      await recordAiUsage(tx, A, row({ userId: ana, inputTokens: 5, outputTokens: 5 }));
-    });
-    await conn.tenant.withWorkspace(B, (tx) =>
-      recordAiUsage(tx, B, row({ brandId: brandB, inputTokens: 1000 })),
+    const limits: AiLimits = { perPerson: 2, windowMs: 60_000, monthlyTokens: 200 };
+    const reserve = (ws: string, userId: string, over: Partial<AiLimits> = {}) =>
+      conn.tenant.withWorkspace(ws, (tx) =>
+        reserveAiUsage(tx, ws, asker(userId, ws === A ? brandA : brandB), {
+          ...limits,
+          ...over,
+        }),
+      );
+    const first = await reserve(A, ben);
+    if (!first.ok) throw new Error("refused");
+    // Until it's filled in it counts as a question, with no tokens, ended as stopped.
+    const [pending] = await conn.tenant.withWorkspace(A, (tx) => tx.select().from(aiUsage));
+    expect(pending).toMatchObject({ outcome: "stopped", inputTokens: 0, userId: ben });
+    await conn.tenant.withWorkspace(A, (tx) =>
+      finishAiUsage(tx, A, first.id, {
+        inputTokens: 100,
+        outputTokens: 20,
+        tools: ["query_metrics"],
+        numbersChecked: 1,
+        numbersFlagged: 0,
+        outcome: "answered",
+      }),
     );
-    expect(await conn.tenant.withWorkspace(A, (tx) => aiTokensSince(tx, A, since))).toBe(130);
-    expect(await conn.tenant.withWorkspace(A, (tx) => aiAsksSince(tx, A, ben, since))).toBe(1);
-    expect(await conn.tenant.withWorkspace(B, (tx) => aiTokensSince(tx, B, since))).toBe(1020);
-    // Another workspace's counts can't be read by naming it.
-    expect(await conn.tenant.withWorkspace(B, (tx) => aiTokensSince(tx, A, since))).toBe(0);
-    expect(
-      await conn.tenant.withWorkspace(A, (tx) => aiTokensSince(tx, A, new Date(Date.now() + 1e6))),
-    ).toBe(0);
+    expect(await conn.tenant.withWorkspace(A, (tx) => aiTokensThisMonth(tx, A))).toBe(120);
+    // Another workspace can't fill in A's row, or read A's tokens by naming it.
+    await conn.tenant.withWorkspace(B, (tx) =>
+      finishAiUsage(tx, A, first.id, {
+        inputTokens: 0,
+        outputTokens: 0,
+        tools: [],
+        numbersChecked: 0,
+        numbersFlagged: 0,
+        outcome: "failed",
+      }),
+    );
+    expect(await conn.tenant.withWorkspace(A, (tx) => aiTokensThisMonth(tx, A))).toBe(120);
+    expect(await conn.tenant.withWorkspace(B, (tx) => aiTokensThisMonth(tx, A))).toBe(0);
+
+    // The rate is per person: Ben has one more, Ana has two.
+    expect((await reserve(A, ben)).ok).toBe(true);
+    expect(await reserve(A, ben)).toEqual({ ok: false, reason: "rate_limited" });
+    expect((await reserve(A, ana)).ok).toBe(true);
+    // Another workspace's rows don't count toward A's.
+    expect((await reserve(B, ben)).ok).toBe(true);
+
+    // The month's tokens are the workspace's, across people.
+    expect(await reserve(A, ana, { monthlyTokens: 120 })).toEqual({
+      ok: false,
+      reason: "over_limit",
+    });
+    expect((await reserve(A, ana, { monthlyTokens: null })).ok).toBe(true);
+  });
+
+  it("counts only this month's tokens, from the first instant of the month in UTC", async () => {
+    const W = randomUUID();
+    const now = await conn.tenant.withWorkspace(W, async (tx) => {
+      await tx.insert(workspaces).values({ id: W, name: "w", slug: `aic${W.slice(0, 8)}` });
+      const { rows } = await tx.execute<{ start: string }>(
+        sql`select (date_trunc('month', now() at time zone 'UTC') at time zone 'UTC')::text as start`,
+      );
+      return new Date(rows[0]?.start as string);
+    });
+    const row = (createdAt: Date, tokens: number) => ({
+      workspaceId: W,
+      id: randomUUID(),
+      provider: "anthropic",
+      model: "m",
+      inputTokens: tokens,
+      outcome: "answered" as const,
+      createdAt,
+    });
+    await conn.tenant.withWorkspace(W, (tx) =>
+      tx.insert(aiUsage).values([row(new Date(+now - 1), 1000), row(now, 7)]),
+    );
+    expect(await conn.tenant.withWorkspace(W, (tx) => aiTokensThisMonth(tx, W))).toBe(7);
+  });
+
+  it("lets only one of two questions asked at once through the last place", async () => {
+    const limits: AiLimits = { perPerson: 1, windowMs: 60_000, monthlyTokens: null };
+    const who = { userId: randomUUID(), brandId: brandA, provider: "anthropic", model: "m" };
+    const both = await Promise.all(
+      [0, 1].map(() =>
+        conn.tenant.withWorkspace(A, async (tx) => {
+          const r = await reserveAiUsage(tx, A, who, limits);
+          // Hold the transaction open, as a slow question would, so the two overlap.
+          await tx.execute(sql`select pg_sleep(0.2)`);
+          return r.ok;
+        }),
+      ),
+    );
+    expect(both.sort()).toEqual([false, true]);
   });
 });

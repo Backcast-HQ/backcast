@@ -104,10 +104,11 @@ const CASES: Case[] = [
 ];
 
 async function main(): Promise<number> {
-  const provider = (process.env.AI_EVAL_PROVIDER ?? "anthropic") as Provider;
+  // An unset repository variable arrives as "", so default on that too.
+  const provider = (process.env.AI_EVAL_PROVIDER || "anthropic") as Provider;
   const modelId = process.env.AI_EVAL_MODEL;
   const key = process.env.AI_EVAL_KEY;
-  const baseUrl = process.env.AI_EVAL_BASE_URL ?? null;
+  const baseUrl = process.env.AI_EVAL_BASE_URL || null;
   if (!PROVIDERS.includes(provider)) throw new Error(`Unknown provider ${provider}`);
   if (!modelId || (!key && provider !== "openai_compatible")) {
     console.log("Skipping the AI evals: set AI_EVAL_MODEL and AI_EVAL_KEY to run them.");

@@ -161,11 +161,15 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
       maxOutputTokens: limits.maxOutputTokens,
       timeout: limits.timeoutMs,
       ...(req.abortSignal ? { abortSignal: req.abortSignal } : {}),
+      // Counted step by step, so a turn that fails or stops part way still counts what it used.
+      onStepFinish: (step) => {
+        usage.inputTokens += step.usage.inputTokens ?? 0;
+        usage.outputTokens += step.usage.outputTokens ?? 0;
+      },
     });
-    usage.inputTokens = result.usage.inputTokens ?? 0;
-    usage.outputTokens = result.usage.outputTokens ?? 0;
     text = result.text.trim();
-    finished = result.finishReason !== "tool-calls" && text.length > 0;
+    // An answer cut off at the length limit, or filtered, isn't one.
+    finished = result.finishReason === "stop" && text.length > 0;
   } catch (error) {
     // Past the limit the model was told to answer, and called a tool again: no answer in time.
     if (ToolChoiceViolationError.isInstance(error)) {
@@ -221,11 +225,31 @@ async function rerun(
         stale = true;
         continue;
       }
-      if (JSON.stringify(answer.result) !== JSON.stringify(call.result)) stale = true;
+      if (
+        JSON.stringify(withoutTimes(answer.result)) !== JSON.stringify(withoutTimes(call.result))
+      ) {
+        stale = true;
+      }
       results.push(answer.result);
     } catch {
       stale = true;
     }
   }
   return { results, stale };
+}
+
+/**
+ * A result without its instants (`last_synced_at` and the like), which move with every sync while
+ * the numbers stay: only a change in the data makes an answer stale.
+ */
+function withoutTimes(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutTimes);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([k]) => !k.endsWith("_at"))
+        .map(([k, v]) => [k, withoutTimes(v)]),
+    );
+  }
+  return value;
 }

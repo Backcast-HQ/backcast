@@ -2,6 +2,7 @@
 // read tools as the person on their brand, the number check, the private conversation, the usage
 // row, and the limits. No provider, no network.
 import { randomBytes, randomUUID } from "node:crypto";
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import {
   adCampaignDaily,
@@ -39,7 +40,7 @@ const usage = {
   inputTokens: { total: 100, noCache: 100, cacheRead: undefined, cacheWrite: undefined },
   outputTokens: { total: 20, text: 20, reasoning: undefined },
 };
-type Step = { call?: { tool: string; input: unknown }; text?: string };
+type Step = { call?: { tool: string; input: unknown }; text?: string; fail?: boolean };
 
 /** A model that plays `steps` in order, keeping the prompts it was sent. */
 function scripted(steps: Step[]) {
@@ -49,6 +50,14 @@ function scripted(steps: Step[]) {
     doGenerate: async (options) => {
       prompts.push(options.prompt);
       const step = steps[Math.min(at++, steps.length - 1)] ?? {};
+      if (step.fail) {
+        throw new APICallError({
+          message: "bad request",
+          url: "http://localhost:11434/v1",
+          requestBodyValues: {},
+          statusCode: 400,
+        });
+      }
       const content = step.call
         ? [
             {
@@ -255,10 +264,44 @@ describe.runIf(adminUrl)("ask", () => {
     });
   });
 
+  it("counts what a failed answer used, and saves text with NUL in it", async () => {
+    const failed = await ask(deps([{ call: spendQuery(brand) }, { fail: true }]), question());
+    expect(failed).toMatchObject({ ok: true, outcome: "failed", byModel: false });
+    const rows = await conn.tenant.withWorkspace(A, (tx) => tx.select().from(aiUsage));
+    expect(rows.at(-1)).toMatchObject({
+      inputTokens: 100,
+      outputTokens: 20,
+      tools: ["query_metrics"],
+      outcome: "failed",
+    });
+
+    const nul = await ask(
+      deps([
+        { call: { ...spendQuery(brand), input: { ...spendQuery(brand).input, x: "a\u0000" } } },
+        { text: "Spent\u0000 $201.00." },
+      ]),
+      question({ question: "Spend\u0000?" }),
+    );
+    expect(nul).toMatchObject({ ok: true, text: "Spent $201.00." });
+    if (!nul.ok) throw new Error("unreachable");
+    const saved = await conn.tenant.withWorkspaceUser(A, ben, (tx) =>
+      getConversation(tx, A, ben, nul.conversationId),
+    );
+    expect(saved?.messages.map((m) => m.content)).toEqual(["Spend?", "Spent $201.00."]);
+  });
+
   it("reads only the brand it's on: another brand in the workspace is forbidden", async () => {
     const d = deps([{ call: spendQuery(other) }, { text: "I can't read that brand." }]);
     await ask(d, question());
     expect(JSON.stringify(d.prompts[1])).toContain("forbidden");
+  });
+
+  it("lists only the brand it's on, though the workspace has two", async () => {
+    const d = deps([{ call: { tool: "list_brands", input: {} } }, { text: "Acme." }]);
+    await ask(d, question());
+    const result = JSON.stringify(d.prompts[1]);
+    expect(result).toContain(brand);
+    expect(result).not.toContain(other);
   });
 
   it("refuses a brand outside the workspace, and a workspace that isn't set up", async () => {
@@ -293,7 +336,8 @@ describe.runIf(adminUrl)("ask", () => {
           provider: "openai_compatible",
           model: "local-model",
           outcome: "answered" as const,
-          createdAt: new Date("2026-03-20T11:55:00Z"),
+          // The windows run on the database's clock, not the app's.
+          createdAt: new Date(Date.now() - 60_000),
         })),
       ),
     );

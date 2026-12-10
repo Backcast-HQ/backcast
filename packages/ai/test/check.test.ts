@@ -158,5 +158,36 @@ describe("checkNumbers", () => {
       result: "-72.97",
     };
     expect(flagged("Down 73% on the month.", { computes: [fall] })).toEqual([]);
+    // Written with a minus, it needs a negative value.
+    expect(flagged("Spend changed by -$12,345.67.")).toEqual(["-$12,345.67"]);
+    expect(flagged("A change of -73%.", { computes: [fall] })).toEqual([]);
+  });
+
+  it("doesn't trace a compute input by rounding: inputs must be values as given", () => {
+    // 4 and 3 round and truncate from ROAS 3.70, but neither is a value.
+    const made = { input: { op: "ratio" as const, values: ["4", "3"] }, result: "1.3333333333" };
+    expect(flagged("That's $1.33 per order.", { computes: [made] })).toEqual(["$1.33"]);
+  });
+
+  it("reads other ways of writing scale and percent", () => {
+    // 45678.9 is $45.7k, $0.05m, and 0.0457 million; ctr 0.0213 is 2.13 percent.
+    expect(
+      flagged("Revenue $0.05m, $0.05MM, 0.0457 million, ROAS 3.7X, CTR 2.13 percent, 2.1pp."),
+    ).toEqual([]);
+    expect(flagged("Revenue was $1.5m, or 9.9 billion.")).toEqual(["$1.5m", "9.9 billion"]);
+  });
+
+  it("checks numbers near words that only look like dates, years or plurals", () => {
+    expect(flagged("In March 87 orders came in, this month 45 orders.")).toEqual(["87", "45"]);
+    expect(flagged("Meta drove 2050 orders in 2026.")).toEqual(["2050"]);
+    expect(flagged("Orders were 7 this week; ROAS was 9 versus 3.70.")).toEqual(["7", "9"]);
+    expect(flagged("All 8 orders came from Meta.")).toEqual(["8"]);
+    // Still not checked: the #1 campaign, a day in March.
+    expect(check("The #1 campaign peaked on March 5.").checked).toBe(0);
+  });
+
+  it("leaves out a typed number only as typed: scale and percent count", () => {
+    const typed = ["Is ROAS above 9?"];
+    expect(flagged("ROAS was 9, not $9M or 9%.", { typed })).toEqual(["$9M", "9%"]);
   });
 });

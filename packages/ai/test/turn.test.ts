@@ -12,7 +12,14 @@ const usage = {
   outputTokens: { total: 20, text: 20, reasoning: undefined },
 };
 
-type Step = { calls?: { tool: string; input: unknown }[]; text?: string };
+type Step = {
+  calls?: { tool: string; input: unknown }[];
+  text?: string;
+  /** How the step ends, when not by its content. */
+  finish?: "length";
+  /** The provider fails on this step instead. */
+  fail?: boolean;
+};
 
 /** A model that plays `steps` in order, and keeps every prompt it was sent. */
 function scripted(steps: Step[]) {
@@ -22,6 +29,14 @@ function scripted(steps: Step[]) {
     doGenerate: async (options) => {
       prompts.push(options.prompt);
       const step = steps[Math.min(at++, steps.length - 1)] ?? {};
+      if (step.fail) {
+        throw new APICallError({
+          message: "bad request",
+          url: "https://api.example.com",
+          requestBodyValues: {},
+          statusCode: 400,
+        });
+      }
       const content = [
         ...(step.text ? [{ type: "text", text: step.text }] : []),
         ...(step.calls ?? []).map((c, i) => ({
@@ -33,7 +48,10 @@ function scripted(steps: Step[]) {
       ];
       return {
         content,
-        finishReason: { unified: step.calls?.length ? "tool-calls" : "stop", raw: undefined },
+        finishReason: {
+          unified: step.finish ?? (step.calls?.length ? "tool-calls" : "stop"),
+          raw: undefined,
+        },
         usage,
         warnings: [],
       } as never;
@@ -233,5 +251,59 @@ describe("runTurn", () => {
     });
     expect(result).toMatchObject({ outcome: "failed", error: { kind: "key" } });
     expect(JSON.stringify(result)).not.toContain("sk-secret");
+  });
+
+  it("counts the tokens of the steps before a failure", async () => {
+    const { t } = queryTool({ "2026-11-01": ok(SPEND) });
+    const { model } = scripted([
+      { calls: [{ tool: "query_metrics", input: nov }] },
+      { fail: true },
+    ]);
+    const result = await runTurn({
+      model,
+      system: "system",
+      history: [],
+      question: "Spend?",
+      tools: { query_metrics: t },
+      limits: { timeoutMs: 5_000 },
+    });
+    expect(result).toMatchObject({
+      outcome: "failed",
+      usage: { inputTokens: 100, outputTokens: 20 },
+    });
+  });
+
+  it("treats an answer cut off at the length limit as no answer", async () => {
+    const { model } = scripted([{ text: "Spend was $12,3", finish: "length" }]);
+    const result = await runTurn({
+      model,
+      system: "system",
+      history: [],
+      question: "Spend?",
+      tools: {},
+    });
+    expect(result).toMatchObject({ outcome: "stopped", check: null });
+  });
+
+  it("isn't stale when only a result's times moved", async () => {
+    let synced = 0;
+    const status: DataTool = {
+      description: "Sync status.",
+      input: z.object({}),
+      run: async () =>
+        ok({ connections: [{ name: "Ads 1", last_synced_at: `2026-12-09T0${synced++}:00:00Z` }] }),
+    };
+    const { model } = scripted([
+      { calls: [{ tool: "sync_status", input: {} }] },
+      { text: "Ads is current." },
+    ]);
+    const result = await runTurn({
+      model,
+      system: "system",
+      history: [],
+      question: "Is data current?",
+      tools: { sync_status: status },
+    });
+    expect(result.check?.stale).toBe(false);
   });
 });

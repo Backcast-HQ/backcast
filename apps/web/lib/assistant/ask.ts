@@ -16,16 +16,15 @@ import {
 } from "@backcast/ai";
 import type { Secret } from "@backcast/core";
 import {
-  aiAsksSince,
-  aiTokensSince,
   appendMessages,
   conversationTitle,
   createConversation,
+  finishAiUsage,
   getAiSettings,
   getBrand,
   getConversation,
   openAiKey,
-  recordAiUsage,
+  reserveAiUsage,
   withMember,
   type Connection,
   type Vault,
@@ -95,52 +94,65 @@ const refuse = (reason: AskRefusal): AskOutcome => ({
 export const STOPPED =
   "No answer within this turn's limits. Try a narrower question, such as one metric over one period.";
 
-/** The first instant of `now`'s month, in UTC: the monthly token limit counts from here. */
-export function monthStart(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+/** Postgres refuses NUL in text; a model or a question may still carry one. */
+const noNul = (text: string) => text.replaceAll("\u0000", "");
+
+/** A tool call's input without NUL in any string, for the jsonb column. */
+function inputWithoutNul(value: unknown): unknown {
+  if (typeof value === "string") return noNul(value);
+  if (Array.isArray(value)) return value.map(inputWithoutNul);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [noNul(k), inputWithoutNul(v)]),
+    );
+  }
+  return value;
 }
 
 /** Answers one question. Never throws for a provider failure: that's an outcome with a message. */
 export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
-  const question = input.question.trim();
+  const question = noNul(input.question).trim();
   if (!question) return refuse("empty");
   if (question.length > MAX_QUESTION) return refuse("too_long");
   const now = (deps.now ?? appNow)();
   const { workspaceId, userId, brandId } = input;
 
-  // As a member: the brand check the brand's pages use, the settings, and the limits.
-  const found = await withMember(deps.db.tenant, userId, workspaceId, async (tx) => {
-    const brand = await getBrand(tx, brandId);
-    if (!brand) return "not_found" as const;
-    const settings = await getAiSettings(tx, workspaceId);
-    if (!settings) return "not_set_up" as const;
-    if (
-      (await aiAsksSince(tx, workspaceId, userId, new Date(+now - RATE_WINDOW_MS))) >= RATE_LIMIT
-    ) {
-      return "rate_limited" as const;
-    }
-    if (
-      settings.monthlyTokenLimit !== null &&
-      (await aiTokensSince(tx, workspaceId, monthStart(now))) >= settings.monthlyTokenLimit
-    ) {
-      return "over_limit" as const;
-    }
-    const expected = { provider: settings.provider, baseUrl: settings.baseUrl };
-    const key = await openAiKey(tx, deps.vault, workspaceId, expected);
-    return { brand, settings, key };
-  });
-  if (typeof found === "string") return refuse(found);
-  const { brand, settings, key } = found;
-
-  // The person's own conversation, if they named one: RLS shows them nothing else.
+  // The person's own conversation, if they named one: RLS shows them nothing else. Read before
+  // the limits, so a wrong id doesn't count as a question.
   const history = input.conversationId
     ? await deps.db.tenant.withWorkspaceUser(workspaceId, userId, (tx) =>
         getConversation(tx, workspaceId, userId, input.conversationId as string),
       )
     : null;
-  if (input.conversationId && (!history || history.brandId !== brand.id)) {
+  if (input.conversationId && (!history || history.brandId !== brandId)) {
     return refuse("not_found");
   }
+
+  // As a member: the brand check the brand's pages use, the settings, and the limits. Passing
+  // them writes the usage row now, so concurrent questions count each other and a question whose
+  // answer is lost on the way still counts.
+  const found = await withMember(deps.db.tenant, userId, workspaceId, async (tx) => {
+    const brand = await getBrand(tx, brandId);
+    if (!brand) return "not_found" as const;
+    const settings = await getAiSettings(tx, workspaceId);
+    if (!settings) return "not_set_up" as const;
+    const expected = { provider: settings.provider, baseUrl: settings.baseUrl };
+    const key = await openAiKey(tx, deps.vault, workspaceId, expected);
+    const reserved = await reserveAiUsage(
+      tx,
+      workspaceId,
+      { userId, brandId: brand.id, provider: settings.provider, model: settings.model },
+      {
+        perPerson: RATE_LIMIT,
+        windowMs: RATE_WINDOW_MS,
+        monthlyTokens: settings.monthlyTokenLimit,
+      },
+    );
+    if (!reserved.ok) return reserved.reason;
+    return { brand, settings, key, usageId: reserved.id };
+  });
+  if (typeof found === "string") return refuse(found);
+  const { brand, settings, key, usageId } = found;
 
   const model = deps.model
     ? deps.model(settings, key)
@@ -156,7 +168,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
     },
     reader,
   );
-  const turn = await runTurn({
+  const turn = await runTurnSafely({
     model,
     system: systemPrompt(
       {
@@ -174,9 +186,21 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
     ...(deps.limits ? { limits: deps.limits } : {}),
   });
 
+  // What the answer used, filled in before anything else can fail, in its own transaction.
+  await withMember(deps.db.tenant, userId, workspaceId, (tx) =>
+    finishAiUsage(tx, workspaceId, usageId, {
+      inputTokens: turn.usage.inputTokens,
+      outputTokens: turn.usage.outputTokens,
+      tools: turn.toolCalls.map((c) => c.tool),
+      numbersChecked: turn.check?.checked ?? 0,
+      numbersFlagged: turn.check?.flagged.length ?? 0,
+      outcome: turn.outcome,
+    }),
+  );
+
   const text =
     turn.outcome === "answered"
-      ? turn.text
+      ? noNul(turn.text)
       : turn.outcome === "stopped"
         ? STOPPED
         : (turn.error?.message ?? "The call to the provider failed.");
@@ -190,7 +214,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
       {
         role: "assistant",
         content: text,
-        toolCalls: turn.toolCalls.map((c) => ({ tool: c.tool, input: c.input })),
+        toolCalls: turn.toolCalls.map((c) => ({ tool: c.tool, input: inputWithoutNul(c.input) })),
         checked: {
           outcome: turn.outcome,
           prompt: PROMPT_VERSION,
@@ -199,18 +223,6 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
         model: turn.outcome === "answered" ? settings.model : null,
       },
     ]);
-    await recordAiUsage(tx, workspaceId, {
-      userId,
-      brandId: brand.id,
-      provider: settings.provider,
-      model: settings.model,
-      inputTokens: turn.usage.inputTokens,
-      outputTokens: turn.usage.outputTokens,
-      tools: turn.toolCalls.map((c) => c.tool),
-      numbersChecked: turn.check?.checked ?? 0,
-      numbersFlagged: turn.check?.flagged.length ?? 0,
-      outcome: turn.outcome,
-    });
     return id;
   });
   return {
@@ -222,4 +234,22 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
     check: turn.check,
     model: settings.model,
   };
+}
+
+/**
+ * runTurn, with a throw (a tool's bug, the database going away mid-check) as a failed turn, so
+ * the usage row is still filled in and the person gets an answer to show.
+ */
+async function runTurnSafely(req: Parameters<typeof runTurn>[0]): Promise<TurnResult> {
+  try {
+    return await runTurn(req);
+  } catch {
+    return {
+      outcome: "failed",
+      text: "",
+      toolCalls: [],
+      check: null,
+      usage: { inputTokens: 0, outputTokens: 0 },
+    };
+  }
 }

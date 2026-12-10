@@ -183,6 +183,7 @@ export async function deleteConversation(
   return gone.length > 0;
 }
 
+/** One answer's usage: never its text. */
 export interface AiUsageRow {
   userId: string;
   brandId: string;
@@ -196,44 +197,80 @@ export interface AiUsageRow {
   outcome: "answered" | "failed" | "stopped";
 }
 
-/** Records one answer's usage: never its text. */
-export async function recordAiUsage(
-  tx: ScopedTx,
-  workspaceId: string,
-  row: AiUsageRow,
-): Promise<void> {
-  await tx.insert(aiUsage).values({ workspaceId, id: randomUUID(), ...row });
+export interface AiLimits {
+  /** At most this many answers per person in `windowMs`. */
+  perPerson: number;
+  windowMs: number;
+  /** The workspace's tokens this month (UTC), or null for no limit. */
+  monthlyTokens: number | null;
 }
 
-/** Tokens the workspace's answers have used since `since`, input and output together. */
-export async function aiTokensSince(
+/**
+ * Checks a person's rate and the workspace's monthly tokens, and if both allow it, writes the
+ * answer's usage row before the model runs, as `stopped` with no tokens. Concurrent asks by the
+ * same person wait on each other here, so each counts the ones before it. Returns the row's id to
+ * fill in with finishAiUsage, or why not. The windows run on the database's clock, as the rows do.
+ */
+export async function reserveAiUsage(
   tx: ScopedTx,
   workspaceId: string,
-  since: Date,
-): Promise<number> {
-  const [row] = await tx
-    .select({ total: sum(sql`${aiUsage.inputTokens} + ${aiUsage.outputTokens}`) })
-    .from(aiUsage)
-    .where(and(eq(aiUsage.workspaceId, workspaceId), gte(aiUsage.createdAt, since)));
-  return Number(row?.total ?? 0);
-}
-
-/** How many answers a person has asked for since `since`, for the rate limit. */
-export async function aiAsksSince(
-  tx: ScopedTx,
-  workspaceId: string,
-  userId: string,
-  since: Date,
-): Promise<number> {
-  const [row] = await tx
+  row: Pick<AiUsageRow, "userId" | "brandId" | "provider" | "model">,
+  limits: AiLimits,
+): Promise<{ ok: true; id: string } | { ok: false; reason: "rate_limited" | "over_limit" }> {
+  // One lock for the workspace: it serializes the monthly count across people, and the rate.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext('ai_usage'), hashtext(${workspaceId}))`,
+  );
+  const [asked] = await tx
     .select({ n: count() })
     .from(aiUsage)
     .where(
       and(
         eq(aiUsage.workspaceId, workspaceId),
-        eq(aiUsage.userId, userId),
-        gte(aiUsage.createdAt, since),
+        eq(aiUsage.userId, row.userId),
+        gte(aiUsage.createdAt, sql`now() - make_interval(secs => ${limits.windowMs / 1000})`),
       ),
     );
-  return row?.n ?? 0;
+  if ((asked?.n ?? 0) >= limits.perPerson) return { ok: false, reason: "rate_limited" };
+  if (limits.monthlyTokens !== null) {
+    if ((await aiTokensThisMonth(tx, workspaceId)) >= limits.monthlyTokens) {
+      return { ok: false, reason: "over_limit" };
+    }
+  }
+  const id = randomUUID();
+  await tx.insert(aiUsage).values({ workspaceId, id, ...row, outcome: "stopped" });
+  return { ok: true, id };
+}
+
+/** Fills in a reserved usage row with what the answer used and how it ended. */
+export async function finishAiUsage(
+  tx: ScopedTx,
+  workspaceId: string,
+  id: string,
+  used: Pick<
+    AiUsageRow,
+    "inputTokens" | "outputTokens" | "tools" | "numbersChecked" | "numbersFlagged" | "outcome"
+  >,
+): Promise<void> {
+  await tx
+    .update(aiUsage)
+    .set(used)
+    .where(and(eq(aiUsage.workspaceId, workspaceId), eq(aiUsage.id, id)));
+}
+
+/** Tokens the workspace's answers have used this month (UTC), input and output together. */
+export async function aiTokensThisMonth(tx: ScopedTx, workspaceId: string): Promise<number> {
+  const [row] = await tx
+    .select({ total: sum(sql`${aiUsage.inputTokens} + ${aiUsage.outputTokens}`) })
+    .from(aiUsage)
+    .where(
+      and(
+        eq(aiUsage.workspaceId, workspaceId),
+        gte(
+          aiUsage.createdAt,
+          sql`date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'`,
+        ),
+      ),
+    );
+  return Number(row?.total ?? 0);
 }
