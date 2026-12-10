@@ -171,6 +171,7 @@ test("a report starts from the starters that suit the brand, and a tab from one"
   await expect(page.getByText("Saved.")).toBeVisible();
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page.getByRole("link", { name: "Paid media", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Summary", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
 });
 
