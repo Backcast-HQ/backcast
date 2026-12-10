@@ -162,14 +162,21 @@ export async function refreshAccessToken(
       throw new TransientError(`LinkedIn token refresh: ${code}`);
     }
     if (res.status === 429) throw new RateLimitedError("LinkedIn token refresh was rate limited");
-    // A refresh token past its year, or revoked: only signing in again mends it.
-    if (code === "invalid_grant") {
-      throw new ReauthRequiredError("LinkedIn refused the refresh token (invalid_grant)");
+    // A refresh token past its year, or revoked: only signing in again mends it. LinkedIn answers
+    // that with 400 invalid_request ("invalid, expired or revoked"); every parameter is always
+    // sent, so a 400 here is the token. invalid_grant is taken too, as the OAuth spec words it.
+    if (code === "invalid_grant" || (res.status === 400 && code === "invalid_request")) {
+      throw new ReauthRequiredError(`LinkedIn refused the refresh token (${code})`);
     }
     // invalid_client and the rest: the stored app is wrong, which reconnecting won't fix.
     throw new PermanentError(`LinkedIn token refresh: ${code}`);
   }
-  const token = tokenResponse.parse(JSON.parse(text));
+  let token: z.infer<typeof tokenResponse>;
+  try {
+    token = tokenResponse.parse(JSON.parse(text));
+  } catch {
+    throw new TransientError(`LinkedIn token refresh returned ${res.status} without a token`);
+  }
   return {
     credentials: {
       ...ctx.credentials,

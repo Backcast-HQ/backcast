@@ -16,7 +16,7 @@ const count = z.int().nonnegative();
 export const REPORT_FIELDS = {
   spend: "costInLocalCurrency",
   impressions: "impressions",
-  /** Every click on the ad: Campaign Manager's "Clicks". */
+  /** Chargeable clicks: Campaign Manager's "Clicks". */
   clicks: "clicks",
   /** Clicks through to the advertiser's site, what GA4 sessions compare against. */
   landingPageClicks: "landingPageClicks",

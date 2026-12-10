@@ -97,7 +97,11 @@ async function readAccount(ctx: CallContext, id: string): Promise<AdAccount> {
   return adAccount.parse(await linkedinGet(ctx, `/adAccounts/${id}`));
 }
 
-/** The account's currency: analytics elements don't carry one. */
+/**
+ * The account's currency: analytics elements don't carry one. Reading the account also guards each
+ * read: adAnalytics answers an account the member can't see with no elements rather than an error,
+ * and an empty window is one the load deletes stored rows against. The 403 here stops that first.
+ */
 async function currencyOf(ctx: CallContext, id: string): Promise<string> {
   const a = await readAccount(ctx, id);
   if (!a.currency || !/^[A-Z]{3}$/.test(a.currency)) {
@@ -111,12 +115,43 @@ const searchPage = z.object({
   metadata: z.object({ nextPageToken: z.string().optional() }).optional(),
 });
 
-/** Every element of an ad account's `q=search` collection, page by page. */
-async function searchAll(ctx: CallContext, path: string): Promise<unknown[]> {
+const CAMPAIGN_STATUSES = [
+  "ACTIVE",
+  "PAUSED",
+  "ARCHIVED",
+  "COMPLETED",
+  "CANCELED",
+  "DRAFT",
+  "PENDING_DELETION",
+  "REMOVED",
+];
+const GROUP_STATUSES = [
+  "ACTIVE",
+  "PAUSED",
+  "ARCHIVED",
+  "CANCELED",
+  "DRAFT",
+  "PENDING_DELETION",
+  "REMOVED",
+];
+
+/** Every element of an ad account's `q=search` collection, in the given statuses, page by page. */
+async function searchAll(
+  ctx: CallContext,
+  path: string,
+  statuses: readonly string[],
+): Promise<unknown[]> {
   const out: unknown[] = [];
   let token: string | undefined;
   do {
-    const query = `q=search&pageSize=1000${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`;
+    const query = [
+      "q=search",
+      // LinkedIn wants search criteria; every status is named so a finished campaign keeps its name.
+      `search=(status:(values:List(${statuses.join(",")})))`,
+      // Under the 1,000 a search may return before LinkedIn refuses it as too many.
+      "pageSize=500",
+      ...(token ? [`pageToken=${encodeURIComponent(token)}`] : []),
+    ].join("&");
     const page = searchPage.parse(await linkedinGet(ctx, path, query));
     out.push(...page.elements);
     token = page.metadata?.nextPageToken || undefined;
@@ -144,10 +179,10 @@ export async function loadCampaigns(
   accountId: string,
 ): Promise<Map<string, CampaignInfo>> {
   const base = `/adAccounts/${accountId}`;
-  const campaigns = (await searchAll(ctx, `${base}/adCampaigns`)).map((c) =>
+  const campaigns = (await searchAll(ctx, `${base}/adCampaigns`, CAMPAIGN_STATUSES)).map((c) =>
     campaignRecord.parse(c),
   );
-  const groups = (await searchAll(ctx, `${base}/adCampaignGroups`)).map((g) =>
+  const groups = (await searchAll(ctx, `${base}/adCampaignGroups`, GROUP_STATUSES)).map((g) =>
     groupRecord.parse(g),
   );
   const groupNames = new Map(groups.map((g) => [g.id, g.name]));

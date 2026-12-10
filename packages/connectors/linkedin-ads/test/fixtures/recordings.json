@@ -27,7 +27,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaignGroups?q=search&pageSize=1000",
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaignGroups?q=search&search=(status:(values:List(ACTIVE,PAUSED,ARCHIVED,CANCELED,DRAFT,PENDING_DELETION,REMOVED)))&pageSize=500",
     "body": {
       "elements": [
         {
@@ -43,7 +43,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaigns?q=search&pageSize=1000",
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaigns?q=search&search=(status:(values:List(ACTIVE,PAUSED,ARCHIVED,COMPLETED,CANCELED,DRAFT,PENDING_DELETION,REMOVED)))&pageSize=500",
     "body": {
       "elements": [
         {
@@ -65,7 +65,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaigns?q=search&pageSize=1000&pageToken=demo-page-2",
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaigns?q=search&search=(status:(values:List(ACTIVE,PAUSED,ARCHIVED,COMPLETED,CANCELED,DRAFT,PENDING_DELETION,REMOVED)))&pageSize=500&pageToken=demo-page-2",
     "body": {
       "elements": [
         {

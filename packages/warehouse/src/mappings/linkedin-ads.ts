@@ -25,7 +25,7 @@ export const linkedinCampaignReportDaily = z.object({
   /** objectiveType: BRAND_AWARENESS, WEBSITE_VISIT, LEAD_GENERATION and so on. */
   objective: z.string().optional(),
   impressions: count,
-  /** Every click on the ad, as Meta's are: Campaign Manager's "Clicks". */
+  /** Chargeable clicks: Campaign Manager's "Clicks". */
   clicks: count,
   /** costInLocalCurrency, in the ad account's currency, as LinkedIn's decimal string. */
   spend: decimalString,

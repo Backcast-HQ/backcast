@@ -292,12 +292,22 @@ describe("logins", () => {
   });
 
   it("asks for a new sign-in when LinkedIn refuses the refresh token", async () => {
+    // LinkedIn's own answer for a refresh token past its year, or revoked.
     const refused = async () =>
-      new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+      new Response(
+        JSON.stringify({
+          error: "invalid_request",
+          error_description:
+            "The provided authorization grant or refresh token is invalid, expired or revoked",
+        }),
+        { status: 400 },
+      );
     await expect(refreshAccessToken(context(refused))).rejects.toBeInstanceOf(ReauthRequiredError);
     const badApp = async () =>
       new Response(JSON.stringify({ error: "invalid_client" }), { status: 401 });
     await expect(refreshAccessToken(context(badApp))).rejects.toBeInstanceOf(PermanentError);
+    const garbled = async () => new Response("<html>", { status: 200 });
+    await expect(refreshAccessToken(context(garbled))).rejects.toBeInstanceOf(TransientError);
   });
 });
 

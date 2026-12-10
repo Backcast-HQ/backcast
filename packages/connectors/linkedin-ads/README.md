@@ -29,7 +29,7 @@ Both read `adAnalytics` with `pivot=CAMPAIGN` and `timeGranularity=DAILY`, in sp
 days. adAnalytics answers at most 15,000 elements and doesn't page, so a span that comes back at the
 cap is split in half and asked again; a single day at the cap fails the run rather than store part
 of it. Campaign names, objectives and groups come from `adCampaigns` and `adCampaignGroups`
-(`q=search`, every status, paged by `pageToken`), because analytics returns only each campaign's URN.
+(`q=search` naming every status, 500 a page, paged by `pageToken`), because analytics returns only each campaign's URN.
 
 LinkedIn reports days in UTC, whatever the account's own time zone, so both streams are UTC. Both
 re-read the last 90 days once a day (LinkedIn's longest conversion window) and the last 7 between.
@@ -41,4 +41,4 @@ summed over days.
 
 429 is a rate limit, 401 a token that needs a new login, 403 no role on the account, 5xx and 408
 transient, and anything else (426 for a retired version, 400 for a bad query) permanent. A refused
-refresh token (`invalid_grant`) asks for a new sign-in.
+refresh token (LinkedIn's 400 `invalid_request`, or `invalid_grant`) asks for a new sign-in.
