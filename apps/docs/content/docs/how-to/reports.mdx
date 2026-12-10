@@ -126,9 +126,14 @@ on, and that's what the report's page shows from then on, with its version numbe
 has never been published shows its draft to your team only, marked **Draft, not published**.
 
 - **Discard draft** puts the draft back to the published version, as readers see it.
-- **History** lists every save and publish, newest first, with who made it and when. **Restore**
-  copies one into the draft; publish it to show readers. Discarding and restoring keep the draft
-  they replace in history, so you can always go back.
+- **History** lists the report's saves and publishes, newest first, with who made them and when.
+  Saves one person makes within a few minutes of each other are kept as one entry, and only the
+  latest 200 saves are kept; every publish is kept for good. **Restore** copies an entry into the
+  draft; publish it to show readers.
+
+Before a discard or a restore, changes not saved yet are saved, so the draft they replace stays
+in History and you can go back to it. Changes that can't be saved as they are, such as a module
+with no metric, can't be kept: the dialog warns you first.
 
 If someone else saved the report after you opened it, your changes aren't saved over theirs:
 saving stops, and your changes stay on the page so you can copy anything you need before you

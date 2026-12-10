@@ -8,8 +8,10 @@ export const AUTOSAVE_MS = 1000;
 
 /**
  * Whether the builder should save the draft by itself now. Never while a save is on its way, after
- * a conflict (the person's edits stay on the page instead), or when the report couldn't be saved
- * as it is: an empty name or a definition with problems waits for the person, and Save says why.
+ * a conflict or a deleted report (the person's edits stay on the page instead), or when the report
+ * couldn't be saved as it is: an empty name or a definition with problems waits for the person,
+ * and Save says why. After a failed save (`failed`: nothing edited since), it waits for the next
+ * edit or Save rather than trying again every second.
  */
 export function autosaveDue(state: {
   dirty: boolean;
@@ -17,9 +19,15 @@ export function autosaveDue(state: {
   stopped: boolean;
   name: string;
   valid: boolean;
+  failed: boolean;
 }): boolean {
   return (
-    state.dirty && !state.saving && !state.stopped && state.valid && state.name.trim().length > 0
+    state.dirty &&
+    !state.saving &&
+    !state.stopped &&
+    !state.failed &&
+    state.valid &&
+    state.name.trim().length > 0
   );
 }
 

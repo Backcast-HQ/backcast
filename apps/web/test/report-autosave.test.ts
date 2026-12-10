@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { autosaveDue, historyLabel, historyWhen } from "../lib/report-autosave.ts";
 
 describe("autosaveDue", () => {
-  const ready = { dirty: true, saving: false, stopped: false, name: "Monthly", valid: true };
+  const ready = {
+    dirty: true,
+    saving: false,
+    stopped: false,
+    name: "Monthly",
+    valid: true,
+    failed: false,
+  };
 
   it("saves edits that can be saved", () => {
     expect(autosaveDue(ready)).toBe(true);
@@ -11,6 +18,10 @@ describe("autosaveDue", () => {
   it("waits with nothing to save, or while a save is on its way", () => {
     expect(autosaveDue({ ...ready, dirty: false })).toBe(false);
     expect(autosaveDue({ ...ready, saving: true })).toBe(false);
+  });
+
+  it("waits for the next edit after a failed save, rather than retrying every second", () => {
+    expect(autosaveDue({ ...ready, failed: true })).toBe(false);
   });
 
   it("stops after a conflict, so the edits stay on the page", () => {

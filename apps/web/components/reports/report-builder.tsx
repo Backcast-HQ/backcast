@@ -107,7 +107,15 @@ export function ReportBuilder({
   const [name, setName] = useState(initialName);
   const [definition, setDefinition] = useState(initial);
   const [tabId, setTabId] = useState(initial.tabs[0]?.id ?? "");
-  const [loadedAt, setLoadedAt] = useState(firstLoadedAt);
+  // The `updated_at` the last answer gave. A ref, so a change queued behind another sends the one
+  // that change left, never the one it started with.
+  const loaded = useRef(firstLoadedAt);
+  // Every change goes through this queue, one at a time: an autosave on its way finishes before a
+  // Publish, Discard or Restore starts, so none of them is refused as a conflict with your own save.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // The revision a save last failed at: autosave waits for the next edit (or Save) before trying
+  // again, rather than retrying every second.
+  const failedAt = useRef<number | null>(null);
   const [published, setPublished] = useState(firstPublished);
   const [dirty, setDirty] = useState(false);
   // Set when someone else changed the report: nothing saves from this page until it's reloaded.
@@ -158,41 +166,99 @@ export function ReportBuilder({
   const metricLabel = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
   const dimensionLabel = (key: string) => dimensions.find((d) => d.key === key)?.label ?? key;
 
-  // Publishes what's saved: with unsaved edits the button waits for a save, so readers get exactly
-  // the draft the person saw.
-  const publish = () => {
+  const enqueue = (run: () => Promise<unknown>) => {
+    startSaving(async () => {
+      const next = queue.current.then(run, run);
+      queue.current = next.catch(() => undefined);
+      await next;
+    });
+  };
+
+  const baseForm = () => {
     const form = new FormData();
     form.set("slug", slug);
     form.set("brandId", brandId);
     form.set("reportId", reportId);
-    form.set("loadedAt", loadedAt);
-    startSaving(async () => {
+    form.set("loadedAt", loaded.current);
+    return form;
+  };
+
+  // A refused change: someone else saved first, or the report was deleted, stops saving here.
+  const refused = (answer: {
+    error: string;
+    problems?: string[];
+    conflict?: true;
+    gone?: true;
+  }) => {
+    if (answer.conflict || answer.gone) setStopped(true);
+    setStatus({
+      tone: "error",
+      text: answer.error,
+      ...(answer.problems ? { problems: answer.problems } : {}),
+    });
+  };
+
+  // Publishes what's saved: with unsaved edits the button waits for a save, so readers get exactly
+  // the draft the person saw.
+  const publish = () => {
+    enqueue(async () => {
       let answer: Awaited<ReturnType<typeof publishReportAction>>;
       try {
-        answer = await publishReportAction(form);
+        answer = await publishReportAction(baseForm());
       } catch {
         setStatus({ tone: "error", text: "The report couldn't be published. Try again." });
         return;
       }
       if ("published" in answer && answer.published) {
-        setLoadedAt(answer.updatedAt);
+        loaded.current = answer.updatedAt;
         setPublished(answer.version);
         setStatus({
           tone: "saved",
           text: `Published as version ${answer.version}. Readers see it now.`,
         });
       } else if ("error" in answer) {
-        if (answer.conflict) setStopped(true);
-        setStatus({
-          tone: "error",
-          text: answer.error,
-          ...(answer.problems ? { problems: answer.problems } : {}),
-        });
+        refused(answer);
       }
     });
   };
 
-  // A save by itself says "Draft saved." rather than "Saved.". It never starts with problems to list.
+  const saveable = checkDefinition(definition).ok && name.trim().length > 0;
+
+  // Sends the report as it is now. True when it saved. A save by itself says "Draft saved." rather
+  // than "Saved."; it never starts with problems to list.
+  const sendSave = async (
+    sent: { name: string; definition: ReportDefinition; revision: number },
+    auto: boolean,
+  ): Promise<boolean> => {
+    const form = baseForm();
+    form.set("name", sent.name);
+    form.set("definition", JSON.stringify(sent.definition));
+    let answer: Awaited<ReturnType<typeof saveReportAction>>;
+    try {
+      answer = await saveReportAction(form);
+    } catch {
+      failedAt.current = sent.revision;
+      setStatus({
+        tone: "error",
+        text: "The report couldn't be saved. Your changes are still here: try again.",
+      });
+      return false;
+    }
+    if ("saved" in answer && answer.saved) {
+      loaded.current = answer.updatedAt;
+      failedAt.current = null;
+      // Edits made while the save was on its way aren't in it: they're still unsaved.
+      if (revision.current === sent.revision) {
+        setDirty(false);
+        setStatus({ tone: "saved", text: auto ? "Draft saved." : "Saved." });
+      }
+      return true;
+    }
+    failedAt.current = sent.revision;
+    if ("error" in answer) refused(answer);
+    return false;
+  };
+
   const save = (auto = false) => {
     const checked = checkDefinition(definition);
     if (!checked.ok) {
@@ -203,41 +269,8 @@ export function ReportBuilder({
       });
       return;
     }
-    const form = new FormData();
-    form.set("slug", slug);
-    form.set("brandId", brandId);
-    form.set("reportId", reportId);
-    form.set("name", name);
-    form.set("definition", JSON.stringify(definition));
-    form.set("loadedAt", loadedAt);
-    const sent = revision.current;
-    startSaving(async () => {
-      let answer: Awaited<ReturnType<typeof saveReportAction>>;
-      try {
-        answer = await saveReportAction(form);
-      } catch {
-        setStatus({
-          tone: "error",
-          text: "The report couldn't be saved. Your changes are still here: try again.",
-        });
-        return;
-      }
-      if ("saved" in answer && answer.saved) {
-        setLoadedAt(answer.updatedAt);
-        // Edits made while the save was on its way aren't in it: they're still unsaved.
-        if (revision.current === sent) {
-          setDirty(false);
-          setStatus({ tone: "saved", text: auto ? "Draft saved." : "Saved." });
-        }
-      } else if ("error" in answer) {
-        if (answer.conflict) setStopped(true);
-        setStatus({
-          tone: "error",
-          text: answer.error,
-          ...(answer.problems ? { problems: answer.problems } : {}),
-        });
-      }
-    });
+    const sent = { name, definition, revision: revision.current };
+    enqueue(() => sendSave(sent, auto));
   };
 
   // Saves the draft a moment after the last edit, each edit restarting the wait, and at once when
@@ -249,6 +282,7 @@ export function ReportBuilder({
       stopped,
       name,
       valid: checkDefinition(definition).ok,
+      failed: failedAt.current === revision.current,
     });
     if (!due) return;
     const timer = window.setTimeout(() => save(true), AUTOSAVE_MS);
@@ -262,20 +296,14 @@ export function ReportBuilder({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", hidden);
     };
-    // `save` reads the same state these name; it's a new function each render.
-  }, [definition, name, dirty, saving, stopped]);
+    // `save` reads the same state these name; it's a new function each render. `status` changes
+    // after a failed save, so the effect sees `failedAt` then.
+  }, [definition, name, dirty, saving, stopped, status]);
 
   // Shows the draft a discard or a restore left, in place of what's on the page.
   const showDraft = (answer: DraftReportState, done: string) => {
     if (!("done" in answer && answer.done)) {
-      if ("error" in answer) {
-        if (answer.conflict) setStopped(true);
-        setStatus({
-          tone: "error",
-          text: answer.error,
-          ...(answer.problems ? { problems: answer.problems } : {}),
-        });
-      }
+      if ("error" in answer) refused(answer);
       return;
     }
     const checked = checkDefinition(answer.definition);
@@ -284,28 +312,29 @@ export function ReportBuilder({
       return;
     }
     revision.current += 1;
+    failedAt.current = null;
+    loaded.current = answer.updatedAt;
     setName(answer.name);
     setDefinition(checked.definition);
     if (!checked.definition.tabs.some((t) => t.id === tabId)) {
       setTabId(checked.definition.tabs[0]?.id ?? "");
     }
-    setLoadedAt(answer.updatedAt);
     setDirty(false);
     setStatus({ tone: "saved", text: done });
   };
 
+  // Discard and Restore replace the draft. Unsaved edits that can be saved are saved first, so they
+  // reach History too; if that save fails, nothing is replaced.
   const change = (
     run: (form: FormData) => Promise<DraftReportState>,
     done: string,
     extra: Record<string, string> = {},
   ) => {
-    const form = new FormData();
-    form.set("slug", slug);
-    form.set("brandId", brandId);
-    form.set("reportId", reportId);
-    form.set("loadedAt", loadedAt);
-    for (const [k, v] of Object.entries(extra)) form.set(k, v);
-    startSaving(async () => {
+    const pending = dirty && saveable ? { name, definition, revision: revision.current } : null;
+    enqueue(async () => {
+      if (pending && !(await sendSave(pending, true))) return;
+      const form = baseForm();
+      for (const [k, v] of Object.entries(extra)) form.set(k, v);
       try {
         showDraft(await run(form), done);
       } catch {
@@ -316,6 +345,9 @@ export function ReportBuilder({
       }
     });
   };
+
+  // Unsaved edits a discard or a restore would drop: ones that can't be saved as they are.
+  const unsaveable = dirty && !saveable;
 
   return (
     <div className="flex flex-col gap-4">
@@ -350,7 +382,7 @@ export function ReportBuilder({
             slug={slug}
             brandId={brandId}
             reportId={reportId}
-            dirty={dirty}
+            unsaveable={unsaveable}
             disabled={saving || stopped}
             onRestore={(entryId) =>
               change(restoreReportAction, "Restored to the draft. Publish to show readers.", {
@@ -362,6 +394,7 @@ export function ReportBuilder({
             <Modal
               title="Discard the draft?"
               description={`The draft goes back to version ${published}, as readers see it. The draft you discard stays in History, so you can restore it.`}
+              className="flex flex-col gap-3"
               trigger={(open) => (
                 <Button variant="secondary" onClick={open} disabled={saving || stopped}>
                   Discard draft
@@ -369,17 +402,29 @@ export function ReportBuilder({
               )}
             >
               {(close) => (
-                <ModalButtons onCancel={close}>
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      change(discardDraftAction, `Draft discarded: back to version ${published}.`);
-                      close();
-                    }}
-                  >
-                    Discard draft
-                  </Button>
-                </ModalButtons>
+                <>
+                  {unsaveable ? (
+                    <Alert tone="warning">
+                      Your latest changes can't be saved as they are, so they won't be in History.
+                      Discarding drops them.
+                    </Alert>
+                  ) : null}
+                  <ModalButtons onCancel={close}>
+                    <Button
+                      variant="danger"
+                      disabled={saving || stopped}
+                      onClick={() => {
+                        change(
+                          discardDraftAction,
+                          `Draft discarded: back to version ${published}.`,
+                        );
+                        close();
+                      }}
+                    >
+                      Discard draft
+                    </Button>
+                  </ModalButtons>
+                </>
               )}
             </Modal>
           ) : null}
@@ -922,14 +967,14 @@ function HistoryDialog({
   slug,
   brandId,
   reportId,
-  dirty,
+  unsaveable,
   disabled,
   onRestore,
 }: {
   slug: string;
   brandId: string;
   reportId: string;
-  dirty: boolean;
+  unsaveable: boolean;
   disabled: boolean;
   onRestore: (entryId: string) => void;
 }) {
@@ -948,7 +993,8 @@ function HistoryDialog({
           slug={slug}
           brandId={brandId}
           reportId={reportId}
-          dirty={dirty}
+          unsaveable={unsaveable}
+          disabled={disabled}
           onRestore={(id) => {
             onRestore(id);
             close();
@@ -964,14 +1010,16 @@ function HistoryList({
   slug,
   brandId,
   reportId,
-  dirty,
+  unsaveable,
+  disabled,
   onRestore,
   close,
 }: {
   slug: string;
   brandId: string;
   reportId: string;
-  dirty: boolean;
+  unsaveable: boolean;
+  disabled: boolean;
   onRestore: (entryId: string) => void;
   close: () => void;
 }) {
@@ -999,9 +1047,10 @@ function HistoryList({
   }, [slug, brandId, reportId]);
   return (
     <div className="flex flex-col gap-3">
-      {dirty ? (
+      {unsaveable ? (
         <Alert tone="warning">
-          Restoring replaces the changes on this page that aren't saved yet.
+          Your latest changes can't be saved as they are, so they won't be in History. Restoring
+          drops them.
         </Alert>
       ) : null}
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -1025,10 +1074,11 @@ function HistoryList({
                 <p className="truncate text-sm text-text-2">{e.name}</p>
                 <p className="text-xs text-muted">{historyWhen(e)}</p>
               </div>
-              {i === 0 && !dirty ? null : (
+              {i === 0 && !unsaveable ? null : (
                 <Button
                   size="sm"
                   variant="secondary"
+                  disabled={disabled}
                   onClick={() => onRestore(e.id)}
                   aria-label={`Restore: ${historyLabel(e)}, ${historyWhen(e)}`}
                 >

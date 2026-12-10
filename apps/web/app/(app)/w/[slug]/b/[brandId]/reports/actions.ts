@@ -34,11 +34,15 @@ export interface NewReportState {
   start?: string;
 }
 
-/** A refused change. `conflict` when someone changed the report after it was opened. */
+/**
+ * A refused change. `conflict` when someone changed the report after it was opened, `gone` when
+ * it was deleted: either way the builder stops saving.
+ */
 export interface RefusedState {
   error: string;
   problems?: string[];
   conflict?: true;
+  gone?: true;
 }
 
 export type PublishReportState =
@@ -171,7 +175,8 @@ export const saveReportAction = workspaceAction(
           userId: ctx.user.id,
         }),
       );
-      if (!saved) return { error: "This report was deleted. Its changes can't be saved." };
+      if (!saved)
+        return { error: "This report was deleted. Its changes can't be saved.", gone: true };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
       return { saved: true, updatedAt: saved.updatedAt.toISOString() };
@@ -210,7 +215,7 @@ export const publishReportAction = workspaceAction(
           userId: ctx.user.id,
         }),
       );
-      if (!done) return { error: "This report was deleted, so it can't be published." };
+      if (!done) return { error: "This report was deleted, so it can't be published.", gone: true };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
       return {
@@ -329,7 +334,7 @@ export const discardDraftAction = workspaceAction(
           userId: ctx.user.id,
         }),
       );
-      if (!done) return { error: "This report was deleted." };
+      if (!done) return { error: "This report was deleted.", gone: true };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
       return draftOf(done);
@@ -383,6 +388,7 @@ export const restoreReportAction = workspaceAction(
       );
       if (!done) return { error: "That version is no longer kept, or the report was deleted." };
       revalidatePath(reportsPath(slug, brandId));
+      revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
       return draftOf(done);
     } catch (e) {
       if (e instanceof ReportInvalidError) {

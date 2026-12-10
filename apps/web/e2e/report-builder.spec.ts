@@ -207,8 +207,9 @@ test("the draft saves itself, Discard goes back to what readers see, and History
   await expect(page.getByText("Published as version 1.")).toBeVisible();
 
   const modules = page.getByRole("list", { name: "Modules on Overview" });
+  // Discard straight after an edit, before the autosave: the edit is saved first, so it's in
+  // History, and the discard isn't refused as a conflict with that save.
   await addKeyNumbers(page, ["Clicks"], "Second");
-  await expect(page.getByText("Draft saved.")).toBeVisible();
   await expect(modules.getByRole("listitem")).toHaveCount(2);
 
   await page.getByRole("button", { name: "Discard draft" }).click();
