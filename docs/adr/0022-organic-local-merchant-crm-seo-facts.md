@@ -2,7 +2,8 @@
 
 - Status: Proposed
 - Amends: [0002](0002-warehouse.md) (new `wh` tables, two new metric aggregations, `last`
-  per subject),
+  per subject, shorter restatement windows declared with evidence, and the zero-row safety check
+  exempting a window that held no rows before),
   [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics),
   [0011](0011-engagements-and-efforts.md) (HubSpot marketing emails become efforts)
 - Date: 2026-12-09
@@ -146,6 +147,8 @@ Instagram, TikTok and LinkedIn Pages extend them later by adding nullable column
   `folded`. The top 200 videos a day by views, and one `(other)` row, flagged `folded`, holding the
   channel total less the listed videos, computed by the connector from the same day's channel row.
   Never used for totals. Restatement 7 days, since it costs a request per day.
+  Each 60-day totals run recomputes `(other)` for days 8 to 60 from the stored listed rows, with
+  no API call, so the breakdown still adds up to the restated total.
 - `wh.social_account_snapshot` (snapshot): `date`, `account_id`, `followers`, `posts`. Dated the
   day read, not backfilled. The Data API rounds subscriber counts to three significant figures,
   so `followers` is labelled approximate; the connector PR checks whether the owner's grant reads
@@ -201,7 +204,7 @@ product cut, offer id and catalogue attributes. The Content API for Shopping shu
   `marketing_method`, `customer_country`). `clicks`, `impressions` (`bigint`), `conversions`
   (`numeric`), `conversion_value` (`numeric(20, 6)`), `currency` (the value's `currencyCode`;
   micros divided exactly). `source_tz` is the Merchant Center account's zone, recorded on the
-  connection. Restatement 30 days (conversions land on the click's date, weeks later), 31-day
+  connection. Restatement 60 days, the default (conversions land on the click's date, weeks later), 31-day
   request chunks, backfill as far as the API serves.
 - `wh.merchant_product_daily` (day, re-cut): key adds `offer_id`, same measures. Treated as a
   re-cut, never totals, until Google documents whether it withholds low-volume products.
@@ -249,8 +252,9 @@ changes reach all history, not only a trailing window.
   zone), `report_tz`, `lifecycle_stage`, `original_source`, `became_customer_at` (nullable). Partitioned
   on `report_date`. Synced incrementally by `lastmodifieddate`; the load replaces each returned
   contact's row. Deletions and merges come from the CRM's archived list on each sync. That list
-  keeps about 90 days and omits permanent (GDPR) deletes, so a weekly job also lists every live
-  contact id and deletes rows for ids no longer there.
+  keeps about 90 days and omits permanent (GDPR) deletes, so a weekly job also pages the contacts list endpoint (`/crm/v3/objects/contacts`,
+  not search, which stops at 10,000) for every live contact id and deletes rows for ids no longer there. For a portal with millions of contacts that's tens of
+  thousands of calls a week against the app's daily limit (open question 3).
 - `wh.crm_deals` (record): `deal_id`, `created_at`, `created_report_date`, `closed_at`,
   `closed_report_date` (both nullable), `report_tz`, `pipeline_id`, `stage_id`, `is_closed`,
   `is_won`, `amount numeric(20, 6)`, `currency` (the portal's company currency, read from the
@@ -268,17 +272,17 @@ changes reach all history, not only a trailing window.
 
 **Catalog.**
 
-| Metric              | Kind                                             | Direction |
-| ------------------- | ------------------------------------------------ | --------- |
-| `crm_contacts`      | sum: contacts with `report_date` in the period   | up        |
-| `deals_created`     | sum, on `created_report_date`                    | up        |
-| `pipeline_created`  | sum of `amount`, on `created_report_date`        | up        |
-| `deals_won`         | sum, on `closed_report_date`, `is_won`           | up        |
-| `deals_lost`        | sum, on `closed_report_date`, closed and not won | down      |
-| `deals_closed`      | sum, on `closed_report_date`, `is_closed`        | neutral   |
-| `won_revenue`       | sum of `amount`, won, on `closed_report_date`    | up        |
-| `deal_win_rate`     | ratio `deals_won / deals_closed`                 | up        |
-| `average_deal_size` | ratio `won_revenue / won_deals_with_amount`      | up        |
+| Metric              | Kind                                                  | Direction |
+| ------------------- | ----------------------------------------------------- | --------- |
+| `crm_contacts`      | sum: contacts with `report_date` in the period        | up        |
+| `deals_created`     | sum, on `created_report_date`                         | up        |
+| `pipeline_created`  | sum of `amount`, on `created_report_date`             | up        |
+| `deals_won`         | sum, on `closed_report_date`, `is_won`                | up        |
+| `deals_lost`        | sum, on `closed_report_date`, closed and not won      | down      |
+| `deals_closed`      | sum, on `closed_report_date`, `is_closed`             | neutral   |
+| `won_revenue`       | sum of `amount`, won, on `closed_report_date`         | up        |
+| `deal_win_rate`     | ratio `deals_won / deals_closed`                      | up        |
+| `average_deal_size` | ratio `won_revenue / won_deals_with_amount`, currency | up        |
 
 `won_deals_with_amount` is an input counting won deals that have an amount, so deals with no
 amount don't pull the average down. The email metrics (`delivered`, `opens`, `email_clicks`, `unsubscribes` and their rates) bind to
