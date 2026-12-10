@@ -252,7 +252,7 @@ export function doubleCounts(
           text: `${list(custom)} ${many ? "are slices" : "is a slice"} of one pixel event. If ${many ? "they're" : "it's"} built on another chosen type, those purchases count twice. The custom conversion's rule in Meta's Events Manager says which event it's built on.`,
         });
       }
-    } else {
+    } else if (source.provider === "google-ads") {
       const purchases = lines.filter((l) => l.category === "PURCHASE");
       if (purchases.length > 1) {
         out.push({

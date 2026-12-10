@@ -295,6 +295,25 @@ describe("accounts", () => {
     ]);
   });
 
+  it("refuses an advertiser id that came as a number too big to be exact", async () => {
+    // As TikTok would send it: a bare 19-digit number, which JSON.parse can't hold exactly.
+    const ctx = context(
+      async () =>
+        new Response(
+          '{"code":0,"message":"OK","data":{"list":[{"advertiser_id":7000000000000000001}]}}',
+        ),
+    );
+    await expect(connector.listAccounts?.(ctx)).rejects.toThrow();
+    const small = context(async (req) =>
+      new URL(req.url).pathname.endsWith("/oauth2/advertiser/get/")
+        ? envelope(0, "OK", { list: [{ advertiser_id: 42, advertiser_name: "Small" }] })
+        : envelope(0, "OK", { list: [] }),
+    );
+    expect(await connector.listAccounts?.(small)).toEqual([
+      { id: "42", name: "Small", timeZone: null, currency: null },
+    ]);
+  });
+
   it("keys a login by the TikTok user", async () => {
     expect(await loginIdentity(connector, context(recordedHttp(all)))).toBe("7100000000000000001");
   });

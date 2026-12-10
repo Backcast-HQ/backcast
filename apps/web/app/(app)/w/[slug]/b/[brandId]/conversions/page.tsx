@@ -287,7 +287,12 @@ function SourceCard({
   const overlapping = source.actions.filter((l) => !l.addable);
   const purchases = byCategory(source).find((c) => c.category === "PURCHASE");
   const note = reconciliation(source, window, locale);
-  const meta = source.provider === "meta-ads";
+  const intro: Record<string, string> = {
+    "meta-ads":
+      "Meta's standard events, each counted once across the pixel, app and offline, in its own attribution setting.",
+    "tiktok-ads":
+      "TikTok's website purchases, from its pixel, and the event each ad group optimizes for, in TikTok's attribution setting.",
+  };
   return (
     <Card
       className="flex flex-col gap-4"
@@ -298,9 +303,8 @@ function SourceCard({
         <CardTitle>{providerName(source.provider)}</CardTitle>
         <p className="text-[13px] break-words text-muted">{source.name}</p>
         <p className="text-sm text-text-2">
-          {meta
-            ? "Meta's standard events, each counted once across the pixel, app and offline, in its own attribution setting."
-            : "Google's conversions total is every action the account marks as primary, added together and attributed fractionally. Each action is listed here, primary or not."}
+          {intro[source.provider] ??
+            "Google's conversions total is every action the account marks as primary, added together and attributed fractionally. Each action is listed here, primary or not."}
         </p>
       </div>
       {counted.length === 0 ? (

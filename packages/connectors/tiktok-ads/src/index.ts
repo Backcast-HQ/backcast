@@ -59,8 +59,17 @@ export const PAGE_SIZE = 1000;
 /** advertiser/info takes at most this many ids at once. */
 const INFO_BATCH = 100;
 
+/**
+ * A TikTok id as text. Its ids run to 19 digits, past what a JS number holds exactly, so a number
+ * is taken only while it's still exact; one that isn't has lost digits in JSON.parse already.
+ */
+const tiktokId = z.union([
+  z.string().regex(/^\d+$/),
+  z.number().refine(Number.isSafeInteger, "an id past 2^53 has lost digits").transform(String),
+]);
+
 const advertiserInfo = z.object({
-  advertiser_id: z.union([z.string(), z.number()]).transform(String),
+  advertiser_id: tiktokId,
   name: z.string().optional(),
   currency: z.string().optional(),
   /** "Etc/GMT+8" style. */
@@ -188,7 +197,7 @@ export const connector = defineConnector<Config, Credentials>({
 
   async identityKey(ctx) {
     const user = z
-      .object({ core_user_id: z.union([z.string().min(1), z.number()]).transform(String) })
+      .object({ core_user_id: tiktokId })
       .parse(await tiktokGet(ctx, "/user/info/", {}));
     return user.core_user_id;
   },
@@ -201,7 +210,7 @@ export const connector = defineConnector<Config, Credentials>({
         list: z
           .array(
             z.object({
-              advertiser_id: z.union([z.string().min(1), z.number()]).transform(String),
+              advertiser_id: tiktokId,
               advertiser_name: z.string().optional(),
             }),
           )
