@@ -159,7 +159,7 @@ it; copying and revoking aren't, so they still work there.
 
 ## Shared page
 
-`/r/<token>`, outside the app's layout, behind the same flag: a share link's view for anyone with
+`/r/<token>`, outside the app's layout: a share link's view for anyone with
 the link (ADR 0020). `openShareLink` in `lib/shared-view.ts` checks the token as the system role,
 then reads the view in the link's workspace as the `shared` reader and counts the visit; the title
 and the page share one read (React `cache`). `components/shared-frame.tsx` is the frame: the
