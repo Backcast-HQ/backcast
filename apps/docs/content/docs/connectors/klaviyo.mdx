@@ -21,8 +21,8 @@ It connects with a private API key you paste: there's no app to set up. It only 
   show them.
 - **Counts.** Opens and clicks are Klaviyo's totals, not unique people: a person who opens twice
   counts twice.
-- **Conversions.** Klaviyo's attributed conversions, counted on the account's **Placed Order**
-  metric, with their value.
+- **Conversions.** Klaviyo's attributed conversions, with their value, counted on one metric: the
+  account's **Placed Order** unless you choose another (see below).
 - **Efforts.** Every campaign and flow with data becomes an [effort](../how-to/efforts.mdx) after
   its sync.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
@@ -38,8 +38,9 @@ You need:
 - **An Owner, Admin or Manager role** in the brand's Klaviyo account: only they can make private API
   keys.
 - **No app in Backcast.** Klaviyo connects with a key, so there's nothing to add under **Apps**.
-- **A Placed Order metric** in the Klaviyo account. Klaviyo's Shopify integration makes it. An
-  account without one can't be read yet.
+- **A metric that counts orders.** Backcast uses the account's **Placed Order** metric, which
+  Klaviyo's Shopify integration makes. An account without one connects, but can't sync until you
+  choose its conversion metric.
 
 ## Make a private API key
 
@@ -53,12 +54,12 @@ at the time of writing:
 4. Under **Select Access Level**, choose **Read-Only Key**. Or, to give the least access, choose
    **Custom Key** and give **Read Access** to these four, leaving the rest at **No Access**:
 
-   | Scope     | Backcast reads                                         |
-   | --------- | ------------------------------------------------------ |
-   | Accounts  | The account's name, time zone and currency             |
-   | Campaigns | Sent campaigns, and the campaign values report         |
-   | Flows     | Flows, and the flow series report                      |
-   | Metrics   | The **Placed Order** metric conversions are counted on |
+   | Scope     | Backcast reads                                 |
+   | --------- | ---------------------------------------------- |
+   | Accounts  | The account's name, time zone and currency     |
+   | Campaigns | Sent campaigns, and the campaign values report |
+   | Flows     | Flows, and the flow series report              |
+   | Metrics   | The account's metrics, to count conversions on |
 
 5. Select **Create**, then **Copy Key**. Klaviyo shows the whole key only this once. It starts with
    `pk_`.
@@ -77,16 +78,24 @@ make a new key, connect with it, then delete the old one.
 
 Each brand's Klaviyo account needs its own key. The first sync starts within a few minutes.
 
+## Choose the conversion metric
+
+Owners and admins can select **Conversion metric** on the Klaviyo connection, on the brand's
+**Connections** page. Backcast lists the account's metrics, with where each comes from (Shopify,
+API, Klaviyo). Pick the one that counts orders and select **Save conversion metric**. With Placed
+Order in the account, the first choice is **Placed Order (the default)**. Changing the metric reads
+the connection's history again, so past days count the new one.
+
 ## Troubleshooting
 
-| What you see                                      | Usual cause on Klaviyo                                                                                                                       | What to do                                                                                                                              |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Needs a login**                                 | The key was deleted in Klaviyo, or it lacks one of the four scopes (Klaviyo's 401 or 403).                                                   | Make a new key as above and paste it under **Add a connection**, picking the same account: Backcast adds it to the existing connection. |
-| **Failing**, "No login could reach the account."  | The key belongs to a different Klaviyo account than the connection.                                                                          | Paste a key made in the connected account.                                                                                              |
-| "The platform refused the request."               | The account has no **Placed Order** metric, or no currency set.                                                                              | Check the account's Shopify integration and its currency in Klaviyo.                                                                    |
-| **Waiting for quota**, or slow first syncs        | Klaviyo's reporting endpoints allow 2 requests a minute and 225 a day per account, shared by every tool using a private key on that account. | Nothing: Backcast spaces its requests and resumes after Klaviyo's reset. Other tools reading the same account use the same allowance.   |
-| "Klaviyo refused these credentials." when pasting | The key is wrong or deleted, or it's a public key (site ID) rather than a private one.                                                       | Copy a private key, starting `pk_`.                                                                                                     |
-| A campaign shows no data                          | It hasn't been sent, or was sent more than a year ago.                                                                                       | Nothing: only sent campaigns have data.                                                                                                 |
+| What you see                                                   | Usual cause on Klaviyo                                                                                                                       | What to do                                                                                                                                                            |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | The key was deleted in Klaviyo, or it lacks one of the four scopes (Klaviyo's 401 or 403).                                                   | Make a new key as above and paste it under **Add a connection**, picking the same account: Backcast adds it to the existing connection.                               |
+| **Failing**, "The login no longer has access to this account." | The key belongs to a different Klaviyo account than the connection.                                                                          | Paste a key made in the connected account.                                                                                                                            |
+| "The platform refused the request."                            | The account has no **Placed Order** metric, or no currency set.                                                                              | Select **Conversion metric** on the connection (the card links to it) and pick the metric that counts orders. If that's set, check the account's currency in Klaviyo. |
+| **Waiting for quota**, or slow first syncs                     | Klaviyo's reporting endpoints allow 2 requests a minute and 225 a day per account, shared by every tool using a private key on that account. | Nothing: Backcast spaces its requests and resumes after Klaviyo's reset. Other tools reading the same account use the same allowance.                                 |
+| "Klaviyo refused these credentials." when pasting              | The key is wrong or deleted, or it's a public key (site ID) rather than a private one.                                                       | Copy a private key, starting `pk_`.                                                                                                                                   |
+| A campaign shows no data                                       | It hasn't been sent, or was sent more than a year ago.                                                                                       | Nothing: only sent campaigns have data.                                                                                                                               |
 
 ## Privacy
 
