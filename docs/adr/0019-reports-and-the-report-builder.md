@@ -1,0 +1,322 @@
+# 0019. Reports and the report builder
+
+- Status: Proposed
+- Date: 2026-12-09
+
+## Context
+
+Backcast has one report: a fixed monthly page per brand (`/w/<slug>/b/<brand>/report`) with the
+Overview's headline metrics against the month before and the same month last year, the targets of
+the engagements that ran, and one metric by day. Everyone gets the same page. Agencies build their
+own reports, tab by tab, for each brand, and today they leave Backcast to do it.
+
+The earlier in-house tool has a report builder that people use every month. What it does well:
+
+- Every module is one query (fields, a breakdown, filters, a sort, a row limit, a comparison) plus
+  display settings, so one settings panel edits them all and a new chart is a new renderer, not a
+  new data path.
+- The browser never sends a query. The server builds each module's query from the stored report,
+  so a shared view can only ask for what the report shows.
+- Each module succeeds or fails on its own: a field a brand lacks empties that module with the
+  reason, never the page, never a zero.
+- Stored modules are checked on every save and every read, and every problem is reported in words.
+- Starter pages (Summary, Site Traffic, Paid Media, Organic Search) give a report something to start
+  from, and adding one says which fields the brand lacks.
+- A live preview on the brand's own data, a moment after each edit.
+
+Where it's clumsy:
+
+- A module is one flat object with about fifty optional settings, checked by hand in 400 lines.
+  Most settings apply to one or two types, and the checker has to refuse each wrong combination
+  ("lines are set on combo charts only"). It's easy to store something no renderer understands.
+- Layout is a 12-column grid with spans, row heights, pixel heights and nested columns, edited by
+  drag and drop. It's built for a desktop mouse; on a phone the builder can't be used and a report
+  is a long scroll of squeezed cards.
+- Fields are platform field names (GA4's `ecommercePurchases`, `screenPageViews`), so a report reads
+  one platform's idea of a metric, and two modules can compute the same ratio two ways. Module
+  formulas let each chart invent its own ROAS.
+- Targets don't reach reports at all.
+- Draft, publish, versions and snapshots each have their own screens, and templates are saved into
+  a shared table any report can overwrite.
+
+Backcast has what the in-house tool lacked: one metric catalog and one semantic layer (ADR 0009),
+targets with an audience (ADR 0011, 0012), brand types (ADR 0012) and custom dimensions (ADR 0014).
+A report builder should read through those, not around them.
+
+## Decision
+
+### The report definition
+
+A report is a definition: versioned JSON, validated by Zod schemas in `packages/reporting`. The
+package holds no database or Node code, so the builder checks a definition in the browser with the
+same schemas the server saves with.
+
+```jsonc
+{
+  "version": 1,
+  "controls": {
+    "range": "last_month", // a preset, or { "from": "2026-11-01", "to": "2026-11-30" }
+    "compare": "previous_period", // previous_period | previous_year | none
+    "filter": { "dimension": "channel" }, // optional: a dropdown viewers filter the report with
+  },
+  "tabs": [
+    {
+      "id": "summary",
+      "name": "Summary",
+      "modules": [
+        { "id": "kpis", "type": "kpis", "metrics": ["revenue", "orders", "roas"], "targets": true },
+        {
+          "id": "trend",
+          "type": "chart",
+          "chart": "line",
+          "metrics": ["revenue"],
+          "width": "full",
+        },
+      ],
+    },
+  ],
+}
+```
+
+- A report has 1 to 12 tabs. A tab has a name and up to 40 modules, in order.
+- A module is one of a closed set of types, as a Zod discriminated union on `type`. Each type has
+  only the settings it uses, so a setting can't be stored on a module that ignores it.
+- Metric keys are catalog keys or `custom.` keys (ADR 0015), checked for shape on save. Whether a
+  brand has a source for one is answered when the report runs, by the semantic layer, as it is
+  everywhere else: a module whose metric has no source says so.
+- A breakdown names one of the brand's custom dimensions by key (ADR 0014).
+- Every module has a stable `id` (unique in the report), an optional `title`, and a `width`:
+  `full`, `half` or `third` of the row on wide screens. Below 640 px every module is full width,
+  in tab order. There are no row heights, pixel sizes or nested columns.
+- `version` is the format's version. A later version ships with a function that upgrades the
+  earlier one on read; the stored JSON is rewritten only when the report is next saved.
+- Parsing is per module. A stored module that no longer parses (a later release removed a
+  setting, someone edited the row by hand) renders as an error card naming the problem, and the
+  rest of the tab still renders.
+
+### Modules
+
+| Type      | Shows                                                                                                                                            | Settings                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `kpis`    | 1 to 8 numbers, each with its change against the comparison, a small trend line, and progress against its target when the brand has one in range | `metrics`, `targets` (show target progress), `spark`                                                              |
+| `chart`   | Metrics over time, as `line`, `bar` or `area`, with the comparison period drawn faintly behind; or one metric by a breakdown, as bars            | `chart`, `metrics` (1 to 4), `granularity` (`auto`, `day`, `week`, `month`), `breakdown` (then 1 metric), `limit` |
+| `table`   | Rows by a breakdown or by period, a column per metric, a totals row, and the change per column                                                   | `rows` (`{ "breakdown": key }` or `{ "period": granularity }`), `metrics` (1 to 12), `sort`, `limit`, `totals`    |
+| `targets` | The targets of the engagements and efforts that ran in the range, with their progress                                                            | `engagement` (optional: one engagement, or all)                                                                   |
+| `text`    | A heading and paragraphs a person wrote                                                                                                          | `title`, `body` (plain text, blank lines between paragraphs, up to 5,000 characters; never rendered as HTML)      |
+
+Every data module also takes:
+
+- `filter`: count only rows whose custom dimension has one of these values, as the query API's
+  `filter` (ADR 0014).
+- `revenue_scope` and `revenue_basis`, as the query API takes them (ADR 0009, 0016).
+- `directions`: per metric, `up`, `down` or `neutral`, overriding the catalog's default for how a
+  change is coloured and worded.
+- `compare`: `report` (the default: follow the report's comparison) or `none`.
+
+There are no module formulas. A ratio a report needs belongs in the catalog, so every module,
+target, export, the API and the AI compute it the same way. A custom metric is a sheet column
+(ADR 0015). If agencies need ad hoc ratios, that's a catalog decision in its own ADR.
+
+### Controls
+
+What a viewer picks is kept in the URL, so a link carries the view it was copied from:
+
+- `tab`: the tab's id.
+- `range`: a preset (`last_7_days`, `last_28_days`, `last_30_days`, `last_90_days`,
+  `this_month`, `last_month`, `this_quarter`, `last_quarter`, `year_to_date`,
+  `last_12_months`) or `custom` with `from` and `to`.
+- `compare`: `previous_period`, `previous_year` or `none`.
+- `f`: the values picked in the report's filter control, when it has one.
+
+Presets end yesterday in the brand's reporting time zone; the semantic layer cuts any range to
+complete days and says so (ADR 0009). Anything unreadable in the URL falls back to the report's
+defaults. One parser reads the URL for the team's view and for a shared view.
+
+The report's filter control offers the values of one custom dimension. A pick applies to every
+data module without a filter of its own. A module with its own filter on the same dimension keeps
+the values both allow; on another dimension it keeps its own filter and is marked "Not filtered by
+<control>", because the query API takes one filter (open question 2).
+
+### How modules compile to semantic queries
+
+`packages/reporting` compiles a module, the resolved range, the comparison and the filter pick into
+one or more `QueryRequest`s (the query API's request, `packages/core`). It's a pure function, unit
+tested type by type:
+
+| Module                 | Requests                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `kpis`                 | `granularity: total` with `compare` and `targets: true`; with `spark`, a second at `day` (or `week` past 92 days)    |
+| `chart` over time      | the chosen granularity (`auto`: day up to 31 days, week up to 182, then month) with `compare`                        |
+| `chart` by a breakdown | `granularity: total`, `group_by` the breakdown, with `compare`                                                       |
+| `table` by a breakdown | `granularity: total`, `group_by` the breakdown, with `compare`; totals come from a second request without `group_by` |
+| `table` by period      | the period granularity, with `compare`; totals from a second request at `total`                                      |
+| `targets`              | no query request: it reads targets and progress through `@backcast/goals`, as the monthly report does today          |
+
+Rules the compiler and the runner keep:
+
+- The server builds every request from the stored definition and the URL's controls. The browser
+  never sends a query, a metric or a dimension, so a viewer can narrow a report (a range, a
+  filter value of the control's own dimension) but never widen it or read something it doesn't
+  show.
+- Requests run through `runQuery` in process, inside `withWorkspace`, exactly as `POST /v1/query`
+  does. Identical requests within one render run once.
+- Totals rows are their own request, never a sum of the rows in the browser, so a rate's total is a
+  ratio of sums and a top-N table's total still counts every row.
+- Sorting, the row limit and "Other" are applied to the answer's rows by the runner, in exact
+  decimals.
+- Each module succeeds or fails on its own. A module whose request the semantic layer refuses (a
+  metric that isn't in the catalog, a dimension the brand removed) shows the reason; the other
+  modules render. Warnings (`unbound_metric`, `not_by_dimension`, `sync_behind`,
+  `missing_fx_rate`, `attribution_overlap`) show on the module they affect.
+- Targets are read as the viewer's reader (below), and never as anything wider.
+
+### Who sees which targets
+
+The runner takes a `reader`, as `runQuery` does (ADR 0011, 0012): `shared` sees shared targets only,
+`internal` sees every target.
+
+- In the app, a report opens as `shared`, the audience reports go to. A member can turn on
+  "Show internal targets" (`internal=1`, as on the monthly report today), and internal targets then
+  show marked **Internal**.
+- A shared view (below) is always `shared`. Its reader is set by the route, never read from the URL
+  or the definition.
+
+### Storage
+
+`reports` (migration 0035):
+
+| Column                     | Notes                                                                                     |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `workspace_id`, `id`       | primary key (`workspace_id`, `id`), as every tenant table                                 |
+| `brand_id`                 | composite foreign key to `brands` on (`workspace_id`, `brand_id`), deleted with the brand |
+| `name`                     | 1 to 120 characters                                                                       |
+| `definition`               | `jsonb`, the definition above                                                             |
+| `template_key`             | nullable: the starter it began from, for the record only                                  |
+| `created_by`, `updated_by` | the members who made and last saved it                                                    |
+| `created_at`, `updated_at` | `updated_at` is the builder's conflict check                                              |
+
+- RLS on, with the workspace policies every tenant table has (ADR 0001) and `system_all` for
+  `backcast_system` (ADR 0018).
+- The database helpers in `packages/db` parse a definition before they write it and refuse one that
+  doesn't parse. The database doesn't check the JSON's shape, so a format change never needs a
+  migration.
+- A save sends the whole definition with the `updated_at` it was loaded at. If someone saved since,
+  the save is refused and the builder says who and offers to reload.
+- Anyone in the workspace (owner, admin or member) can read, create, edit and delete a brand's
+  reports, as they can engagements and targets.
+- There's no draft and publish in this version: what's saved is what a shared view shows (open
+  question 3).
+
+### Starter templates
+
+A starter is a definition in code, in `packages/reporting/src/starters`, reviewed like the catalog.
+Each has a key, a name, a description, the brand types it suits (`online_store`,
+`lead_generation`, `both`; ADR 0012), and the providers it reads.
+
+| Starter        | For                        | Shows                                                                                                 |
+| -------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Monthly report | every brand                | the brand type's headline metrics against the comparison, targets, and the first metric by day        |
+| Summary        | every brand                | headline numbers by funnel stage (reach, visits, results), sessions and results over time, paid media |
+| Site traffic   | every brand                | sessions, page views and organic sessions over time, by period                                        |
+| Paid media     | brands with ad accounts    | spend, impressions, clicks, CTR, CPC, results and cost per result, over time and by channel           |
+| Organic search | brands with Search Console | search impressions, clicks and CTR, over time and by month                                            |
+| Email          | brands with Klaviyo        | delivered, opens, clicks and the rates, over time                                                     |
+| Store sales    | online stores              | gross sales, discounts, returns, net sales, orders and AOV, by period                                 |
+| Leads          | lead generation brands     | leads, cost per lead and spend, over time, with targets                                               |
+
+- Starters are written per brand type where the headline differs: an online store's Summary leads
+  with revenue and orders, a lead generation brand's with leads and cost per lead, and `both` shows
+  both.
+- Starters break down by channel only where the brand has a `channel` custom dimension; otherwise
+  that module is left out when the report is made. A starter never makes a custom dimension.
+- "New report" offers a blank report or a starter. The picker shows each starter's tabs and
+  metrics, puts first the ones that suit the brand's type, and says which of its metrics the brand
+  has no source for yet, before anything is made.
+- Making a report from a starter copies the definition into the new row. Later changes to the
+  starter in a new release don't change reports already made from it.
+- Starters come from a template source: an object with a `name` and a `list(brand)` function.
+  The core ships one, the starters in code. The report picker reads every registered source, so a
+  later source (a workspace's own saved templates, or one a hosted deployment adds through
+  `packages/plugin-api`) needs no change to the picker. No plugin-api service is added now.
+
+### The monthly report becomes a starter
+
+`/w/<slug>/b/<brand>/report` keeps working. It renders the Monthly report starter for the brand's
+type without saving anything, with `?month=YYYY-MM` read as a custom range for that month and
+`?internal=1` as today. It gains what every report has (tabs, controls, CSV), and a **Save as a
+report** button makes it a saved report the team can change. Once the builder is on by default, the
+brand menu's Report link goes to the brand's reports list, and the fixed page's own code is
+removed.
+
+### CSV export
+
+Every data module has **Download CSV**: the same requests as the module shows, as a CSV of its rows
+(period or breakdown value, then each metric, then each comparison value when compared), values as
+exact decimal strings, with no currency symbols. Text that starts `=`, `+`, `-`, `@`, tab or
+return is prefixed with `'`, so a campaign or dimension value can't run as a spreadsheet formula.
+It's a route handler in the app, behind the same membership checks as the page.
+
+### Shared views
+
+Share links are a separate decision (ADR 0020). Whatever a link is, its page renders a saved report
+read-only with the same renderer, with these rules from this ADR:
+
+- The route resolves the link to one report and its brand, and renders that report's stored
+  definition. It never takes a definition, tab list or module from the request.
+- The reader is `shared`, set by the route.
+- The URL's controls (`tab`, `range`, `compare`, `f`) work as in the app. `internal` is ignored.
+- No builder, no **Save as a report**, no links into the app.
+- Whether a shared view offers CSV is ADR 0020's call; if it does, it uses the same handler with
+  the `shared` reader.
+
+### Core and PRO
+
+Core (this repo): the definition format, the builder, any number of reports per brand, tabs,
+modules, controls, the starters in code, the monthly report as a starter, CSV export of a module,
+and the renderer a shared view uses.
+
+PRO (`backcast-cloud`, never here): scheduled branded reports and their PDFs, AI narrative, the
+agency template library and bulk templates across brands, white-label and custom domains. They
+build on the definition and the renderer through `packages/plugin-api`.
+
+### Behind a flag
+
+The builder ships in small pull requests behind `BACKCAST_REPORT_BUILDER=on`, off by default. With
+it off, nothing changes: the brand menu's Report link and the fixed monthly page work as today, and
+the new routes answer 404. The flag goes once the stack is complete and the monthly report is a
+starter.
+
+## Consequences
+
+- A report reads through the catalog and the semantic layer, so its numbers match the Overview,
+  targets, exports, the API and the AI. A metric added to the catalog is in every report's picker.
+- A definition can only hold what a renderer draws, and the browser and the server check it with
+  one schema.
+- Reports are usable at 375 px: the builder edits a module in a dialog, and moves it up or down with
+  buttons as well as by dragging.
+- Breakdowns are as rich as the semantic layer: custom dimensions only, and only campaign-level
+  metrics split by them. A report can't yet show sessions by channel or spend by campaign (open
+  question 1).
+- No module formulas means some charts the in-house tool allowed need a catalog metric first.
+- A new module type or setting is a change to `packages/reporting`'s schemas, its compiler and a
+  renderer, each tested; an additive one needs no format version.
+- The fixed monthly page's code goes away once the starter replaces it.
+
+## Open questions
+
+1. **Built-in breakdowns.** ADR 0009 left breakdowns by channel and campaign for later. The Paid
+   Media and Site traffic starters want spend and results by platform and by campaign, and
+   sessions by channel group. This ADR proposes adding `platform` and `campaign` as built-in
+   breakdowns in the semantic layer (they can't collide with custom dimension keys, which refuse
+   campaign field names), in its own ADR amending 0009. Until then those modules break down by a
+   custom dimension or are left out.
+2. **More than one filter.** The query API takes one `filter`. Allowing a list (all must match)
+   would let a module's own filter and the report's control both apply. Proposed as an additive
+   change to the query API, after this.
+3. **Draft and publish.** The in-house tool keeps a draft that share links don't see until it's
+   published, with numbered versions. This ADR saves straight to what's shared, which is simpler
+   and matches how agencies use it during a month. If shared views should only ever show a
+   reviewed version, that's a `report_versions` table and a **Publish** button, added later
+   without changing the definition.
+4. **Who can edit.** Proposed: any member can create and edit reports, as with engagements and
+   targets. Brand-scoped roles are PRO.
