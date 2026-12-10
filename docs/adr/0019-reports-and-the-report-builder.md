@@ -513,5 +513,22 @@ A maintainer accepted this amendment on December 10, 2026, with these points set
 6. Combo charts may use two axes only when the two series have different units, each axis
    labelled with its unit.
 
-Templates saved by users from a page or a report are not part of this amendment. Which edition
-they belong in is a question for a maintainer. Built-in starters stay in core.
+7. Saved templates are split between editions, as below.
+
+#### Saved templates
+
+A maintainer settled which edition user-saved templates belong in, on the same day:
+
+- **Core**: inside one workspace, a member saves a page (one tab) or a whole report as a template,
+  with a name and "What it's for". Start with (New report) and Add tab show a **Your templates**
+  section beside the built-in starters. Owners and admins edit, rename and delete them. Templates
+  live in `report_templates`, migration `0046`, with RLS on `workspace_id` and the `system_all`
+  policy every table has. Making a report or a tab from one copies its definition, as a starter
+  does. Built-in starters stay in core.
+- **PRO**: templates shared across workspaces, an agency library, locked templates, changes pushed
+  out to reports already made from a template, and templates tied to branding. They plug in
+  through `packages/plugin-api` only.
+- **The seam**: the core's template list (starters in code, then the workspace's saved templates)
+  leaves one place where a host adds more: a host service that returns extra templates for a
+  workspace, each marked with its source and whether it's read-only. The core doesn't add that
+  service now; the list code only keeps the place for it.
