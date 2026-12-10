@@ -4,8 +4,8 @@ import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Share links (ADR 0020), the team's side: making a link from the Report and the Overview, seeing
-// it on the Sharing tab, copying it again and revoking it. The app runs with
-// BACKCAST_SHARE_LINKS=on. Every link here has a label of its own, so runs never collide.
+// it on the Sharing tab, copying it again and revoking it. Every link here has a label of its
+// own, so runs never collide.
 const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });

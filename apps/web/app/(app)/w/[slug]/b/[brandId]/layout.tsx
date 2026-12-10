@@ -1,5 +1,4 @@
 import { BrandTabs } from "../../../../../../components/brand-tabs.tsx";
-import { shareLinksEnabled } from "../../../../../../lib/share-link-forms.ts";
 import { reportBuilderEnabled } from "../../../../../../lib/report-builder.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
@@ -13,7 +12,6 @@ export default async function BrandLayout({
     <>
       <BrandTabs
         base={workspacePath(encodeURIComponent(slug), `/b/${encodeURIComponent(brandId)}`)}
-        sharing={shareLinksEnabled()}
         reports={reportBuilderEnabled()}
       />
       {children}

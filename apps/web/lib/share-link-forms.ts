@@ -1,16 +1,8 @@
-// The share link forms' rules (ADR 0020): whether the feature is on, who may make and revoke links,
-// and what the forms accept. No database here, so the browser's form can share the constants.
+// The share link forms' rules (ADR 0020): who may make and revoke links, and what the forms
+// accept. No database here, so the browser's form can share the constants.
 import type { MembershipRole } from "@backcast/db";
 import { z } from "zod";
 import { COMPARES, OVERVIEW_METRICS, RANGES, type OverviewMetric } from "./overview.ts";
-
-/**
- * Share links are off until the public page ships: BACKCAST_SHARE_LINKS=on turns the team's
- * screens on. Off, no page shows them and their actions refuse.
- */
-export function shareLinksEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.BACKCAST_SHARE_LINKS === "on";
-}
 
 /**
  * Who sees, copies and revokes which links (ADR 0020): any member makes links; owners and admins

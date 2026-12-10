@@ -142,12 +142,10 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 ## Sharing
 
-`/w/<slug>/b/<brand id>/sharing`, behind `BACKCAST_SHARE_LINKS=on` (`lib/share-link-forms.ts`; off
-by default: without it the tab is hidden, and the page and the actions 404, though a read-only
-workspace refuses a create before the flag is checked): a brand's read-only share
-links (ADR 0020), from `loadShareLinks` in `lib/share-links.ts`. Owners and admins see every link; a
-member sees their own. One card per link, live ones first: the label, a state badge (Live, Expired,
-Revoked), what it shows, who made it and when, its last day in the brand's time zone, and how often
+`/w/<slug>/b/<brand id>/sharing`: a brand's read-only share links (ADR 0020), from
+`loadShareLinks` in `lib/share-links.ts`. Owners and admins see every link; a member sees
+their own. One card per link, live ones first: the label, a state badge (Live, Expired, Revoked),
+what it shows, who made it and when, its last day in the brand's time zone, and how often
 it's been opened. A live link has **Copy link** (`components/share-link-copy.tsx`), which fetches
 the address from its sealed copy only when pressed, never with the page, and shows it to select by
 hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button.

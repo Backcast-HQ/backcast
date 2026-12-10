@@ -105,8 +105,6 @@ export default defineConfig({
               // Google's token, userinfo and Sheets endpoints answered by lib/e2e-google.ts, so the
               // sheet spec runs the wizard to the end. Ignored outside `next dev`.
               BACKCAST_E2E_FAKE_GOOGLE: "on",
-              // Share links' screens and page, behind their flag until it's removed (ADR 0020).
-              BACKCAST_SHARE_LINKS: "on",
               // Saved reports (ADR 0019) are behind a flag, off by default; the specs cover them.
               BACKCAST_REPORT_BUILDER: "on",
               // A test-only master key, so the Apps specs can seal their fake secrets.

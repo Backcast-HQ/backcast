@@ -13,7 +13,6 @@ import { downConnections } from "../../../../../../lib/connections.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
 import { loadOverview } from "../../../../../../lib/overview-data.ts";
 import { COMPARES, parseView, RANGES, todayIn, viewQuery } from "../../../../../../lib/overview.ts";
-import { shareLinksEnabled } from "../../../../../../lib/share-link-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
@@ -61,24 +60,22 @@ export default async function OverviewPage({
       <ConnectionsDown down={down} connectionsHref={`${base}/connections`} />
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
         <ViewControls view={view} />
-        {shareLinksEnabled() ? (
-          <ShareLinkButton
-            slug={ctx.workspace.slug}
-            brandId={brand.id}
-            target={{
-              kind: "brand_overview",
-              range: view.range,
-              compare: view.compare,
-              metric: view.metric,
-              summary:
-                view.compare === "none"
-                  ? RANGES[view.range]
-                  : `${RANGES[view.range]}, compared with ${COMPARES[view.compare].toLowerCase()}`,
-            }}
-            today={todayIn(brand.reportingTimeZone, appNow())}
-            sharingHref={`${base}/sharing`}
-          />
-        ) : null}
+        <ShareLinkButton
+          slug={ctx.workspace.slug}
+          brandId={brand.id}
+          target={{
+            kind: "brand_overview",
+            range: view.range,
+            compare: view.compare,
+            metric: view.metric,
+            summary:
+              view.compare === "none"
+                ? RANGES[view.range]
+                : `${RANGES[view.range]}, compared with ${COMPARES[view.compare].toLowerCase()}`,
+          }}
+          today={todayIn(brand.reportingTimeZone, appNow())}
+          sharingHref={`${base}/sharing`}
+        />
       </div>
       <OverviewBody
         data={data}

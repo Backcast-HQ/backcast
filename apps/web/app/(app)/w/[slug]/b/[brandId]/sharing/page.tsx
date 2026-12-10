@@ -11,10 +11,7 @@ import { RevokeShareLink } from "../../../../../../../components/share-link-revo
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { formatDays } from "../../../../../../../lib/overview.ts";
-import {
-  canManageAllShareLinks,
-  shareLinksEnabled,
-} from "../../../../../../../lib/share-link-forms.ts";
+import { canManageAllShareLinks } from "../../../../../../../lib/share-link-forms.ts";
 import {
   describeView,
   lastDay,
@@ -34,7 +31,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * are made with Share on the Report and Overview tabs.
  */
 export default async function SharingPage({ params }: PageProps<"/w/[slug]/b/[brandId]/sharing">) {
-  if (!shareLinksEnabled()) notFound();
   const { slug, brandId } = await params;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
