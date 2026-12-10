@@ -1,6 +1,6 @@
 # 0021. The MCP server
 
-- Status: Proposed
+- Status: Accepted
 - Extends: [0009](0009-semantic-layer-and-query-api.md): the same reads, served to MCP clients.
 - Date: 2026-12-09
 
@@ -79,11 +79,15 @@ the SDKs, so it's Apache-2.0.
 - Clients that only connect with OAuth (such as Claude's web connectors) need the local package or
   wait for the OAuth ADR.
 
-## Open questions
+## Settled at acceptance
 
-- Should a key for one brand see that brand's engagements, efforts and connection health? This ADR
-  says yes, since none of them carries a target value; the alternative is to hide them from any key
-  that only sees shared targets.
-- Should the query log record which surface a query came from (API or MCP)? That needs a column,
-  so a migration.
-- Publishing `packages/mcp` to npm: under what name, and from which release workflow.
+A maintainer accepted this ADR on December 9, 2026.
+
+- A key for one brand sees that brand's engagements, efforts and connection health, since none of
+  them carries a target value. Internal targets still reach only an all-brands key made with
+  `internal`.
+- The query log doesn't record which surface (API or MCP) a query came from yet. That needs a
+  column, so it's future work in its own pull request with a migration.
+- The stdio bridge is published as `@backcast/mcp` from the existing release workflow through
+  Changesets, once the npm organization exists. Until then the package is publish-ready (license,
+  `files` and README) but marked `private`, and the docs say so.
