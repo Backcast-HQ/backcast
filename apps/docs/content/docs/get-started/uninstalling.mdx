@@ -92,15 +92,17 @@ docker image rm ghcr.io/backcast-hq/backcast:quickstart   # or the -quickstart t
 ## External or managed Postgres
 
 With the database outside Compose (see [Use managed Postgres](./self-hosting.mdx#use-managed-postgres)),
-stop and remove the containers as above, then delete the database and its roles as the admin user
-that ran migrations, connected to a different database such as `postgres`:
+stop and remove the containers as above. Then, as the admin user that ran migrations, connected to
+a different database such as `postgres`, delete the database:
 
 ```sql
+grant backcast_app, backcast_system to current_user;
 drop database backcast with (force);
 ```
 
-`with (force)` disconnects anything still connected. Then drop the two roles, which belong to the
-whole server, not one database.
+The first line lets an admin user that isn't a superuser act for the two roles (it created them,
+so it may), and `with (force)` then disconnects anything still connected. Next, drop the roles,
+which belong to the whole server, not one database.
 
 <Callout type="warn" title="Only if no other Backcast database uses them">
   Every Backcast database on the server shares `backcast_app` and `backcast_system`. Drop them only
@@ -114,17 +116,16 @@ drop role backcast_app;
 drop role backcast_system;
 ```
 
-If `drop role` says objects depend on the role and names a database, connect to that database
-and hand over or drop what the roles own or were granted there, then run the two `drop role`
-statements again. The first line lets an admin user that isn't a superuser act for the roles; it
-created them, so it may:
+If `drop role` says objects depend on the role and names a database, connect to that database,
+hand over or drop what the roles own or were granted there, then run the two `drop role`
+statements again:
 
-````sql
-grant backcast_app, backcast_system to current_user;
+```sql
 reassign owned by backcast_app, backcast_system to current_user;
 drop owned by backcast_app, backcast_system;
-``` Delete the service's own snapshots of the database too, if you don't mean to keep
-them.
+```
+
+Delete the service's own snapshots of the database too, if you don't mean to keep them.
 
 ## Outside Backcast
 
@@ -142,9 +143,9 @@ so do it on each platform:
   clients you created for Backcast in Google Cloud (the server's `BACKCAST_GOOGLE_CLIENT_ID` and
   those added under **Apps**, including any whose refresh token you pasted). Deleting a client
   stops every refresh token issued through it.
-- **Meta.** Remove the app under **Business integrations** in each account that signed in, revoke
-  any system user tokens you pasted in Business Manager, and delete the Meta app if it was made for
-  Backcast.
+- **Meta.** Remove the app under **Business integrations** in each account that signed in, or
+  whose long-lived user token you pasted. Revoke any system user tokens you pasted in Business
+  Manager, and delete the Meta app if it was made for Backcast.
 - **TikTok.** Delete the TikTok for Business developer app you made for Backcast (added under
   **Apps**, or whose app ID and access token you pasted), or revoke its access to your
   advertiser accounts there if the app is used for anything else.
@@ -162,4 +163,3 @@ so do it on each platform:
 
 This lists the platforms Backcast connects to today. If your install connected others, revoke
 those the same way.
-````
