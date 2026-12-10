@@ -1,16 +1,18 @@
 // Opening a share link (ADR 0020). A link is a reader outside the team: an internal target must
 // never come back through one, whatever its stored controls say, while the team's own view of the
 // same month shows it.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   brands,
   connect,
   createShareLink,
+  envMasterKeyring,
   listShareLinks,
   memberships,
   revokeShareLink,
   systemDatabase,
   users,
+  Vault,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -21,7 +23,12 @@ import { createEngagement, createTarget } from "@backcast/goals";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadReport } from "../lib/report-data.ts";
-import { loadSharedView, openShareLink, type SharedData } from "../lib/shared-view.ts";
+import {
+  loadSharedView,
+  openShareLink,
+  readerChoice,
+  type SharedData,
+} from "../lib/shared-view.ts";
 
 const W = randomUUID();
 const other = randomUUID();
@@ -39,6 +46,9 @@ describe.runIf(adminUrl)("openShareLink", () => {
   let c: Connection;
   let system: SystemDatabase;
   let admin: pg.Client;
+  const vault = new Vault(
+    envMasterKeyring({ NODE_ENV: "test", BACKCAST_MASTER_KEY: randomBytes(32).toString("base64") }),
+  );
   const inW = <T>(fn: (tx: ScopedTx) => Promise<T>) => c.tenant.withWorkspace(W, fn);
   const deps = () => ({ db: c, system });
   const ids = { shared: "", internal: "" };
@@ -46,6 +56,7 @@ describe.runIf(adminUrl)("openShareLink", () => {
     inW((tx) =>
       createShareLink(
         tx,
+        vault,
         W,
         { brandId: brand, view: { kind: "brand_report", id: brand, controls } },
         new Date("2026-12-01T00:00:00Z"),
@@ -140,6 +151,24 @@ describe.runIf(adminUrl)("openShareLink", () => {
     expect(await openShareLink(deps(), token, NOW)).toBeNull();
   });
 
+  it("lets a reader pick another complete month, never internal targets", async () => {
+    const { token } = await link();
+    const choice = readerChoice({ month: "2026-10", internal: "1", reader: "internal" });
+    expect(choice).toEqual({ month: "2026-10" });
+    const opened = await openShareLink(deps(), token, NOW, choice);
+    expect(opened?.data.kind === "brand_report" && opened.data.view).toEqual({
+      month: "2026-10",
+      internal: false,
+    });
+    expect(targetIds(opened?.data)).toContain(ids.shared);
+    expect(targetIds(opened?.data)).not.toContain(ids.internal);
+    // A month that hasn't finished, or one the team's page doesn't offer, keeps the saved one.
+    for (const month of ["2026-12", "2024-01"]) {
+      const kept = await openShareLink(deps(), token, NOW, { month });
+      expect(kept?.data.kind === "brand_report" && kept.data.view.month, month).toBe("2026-11");
+    }
+  });
+
   it("opens a fixed month, but not one that hasn't finished", async () => {
     const october = await link({ month: "2026-10" });
     const opened = await openShareLink(deps(), october.token, NOW);
@@ -179,7 +208,7 @@ describe.runIf(adminUrl)("openShareLink", () => {
 
   it("opens the brand's Overview with its saved controls", async () => {
     const { token } = await inW((tx) =>
-      createShareLink(tx, W, {
+      createShareLink(tx, vault, W, {
         brandId: brand,
         view: {
           kind: "brand_overview",
@@ -194,5 +223,17 @@ describe.runIf(adminUrl)("openShareLink", () => {
       from: "2026-11-17",
       to: "2026-12-14",
     });
+    // A reader may change the range and comparison; the charted metric stays as saved.
+    const chosen = await openShareLink(
+      deps(),
+      token,
+      NOW,
+      readerChoice({ range: "last-7", compare: "none", metric: "orders" }),
+    );
+    expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.days).toEqual({
+      from: "2026-12-08",
+      to: "2026-12-14",
+    });
+    expect(readerChoice({ range: "forever", compare: "x", metric: "orders" })).toEqual({});
   });
 });

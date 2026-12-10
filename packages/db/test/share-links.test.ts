@@ -1,19 +1,22 @@
 // Share links (migration 0036, ADR 0020): only a hash is stored, a presented link finds its
 // workspace, brand and view, revoked, expired, archived or wrong links find nothing, and each
 // workspace sees and changes only its own links.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   brands,
   connect,
   createShareLink,
+  envMasterKeyring,
   listShareLinks,
   parseShareToken,
   postgresError,
   recordShareView,
   revokeShareLink,
+  shareLinkToken,
   systemDatabase,
+  Vault,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -66,6 +69,9 @@ describe.runIf(adminUrl)("share links", () => {
   let conn: Connection;
   let system: SystemDatabase;
   let admin: pg.Client;
+  const vault = new Vault(
+    envMasterKeyring({ BACKCAST_MASTER_KEY: randomBytes(32).toString("base64") }),
+  );
   const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
   const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
 
@@ -101,7 +107,11 @@ describe.runIf(adminUrl)("share links", () => {
 
   it("stores only a hash, and the token finds its workspace, brand and view", async () => {
     const made = await inA((tx) =>
-      createShareLink(tx, A, { brandId: brandA, view: report(brandA), label: "  For the  board " }),
+      createShareLink(tx, vault, A, {
+        brandId: brandA,
+        view: report(brandA),
+        label: "  For the  board ",
+      }),
     );
     expect(made.token).toMatch(/^[a-z0-9]{16}_[A-Za-z0-9_-]{43}$/);
     const secret = parseShareToken(made.token)?.secret as string;
@@ -121,7 +131,7 @@ describe.runIf(adminUrl)("share links", () => {
 
   it("finds nothing for a wrong secret, an unknown link or garbage", async () => {
     const { token, linkId } = await inA((tx) =>
-      createShareLink(tx, A, { brandId: brandA, view: report(brandA) }),
+      createShareLink(tx, vault, A, { brandId: brandA, view: report(brandA) }),
     );
     const wrong = `${linkId}_${"b".repeat(43)}`;
     const unknown = token.replace(linkId, "zzzzzzzzzzzzzzzz");
@@ -132,7 +142,7 @@ describe.runIf(adminUrl)("share links", () => {
 
   it("stops a revoked link at once, and revokes only once", async () => {
     const { token, linkId } = await inA((tx) =>
-      createShareLink(tx, A, { brandId: brandA, view: report(brandA) }),
+      createShareLink(tx, vault, A, { brandId: brandA, view: report(brandA) }),
     );
     expect(await system.shareLinkByToken(token)).not.toBeNull();
     expect(await inA((tx) => revokeShareLink(tx, A, linkId))).toBe(true);
@@ -144,13 +154,19 @@ describe.runIf(adminUrl)("share links", () => {
     const now = new Date("2026-12-09T12:00:00Z");
     const expiresAt = new Date("2026-12-10T08:00:00Z");
     const { token } = await inA((tx) =>
-      createShareLink(tx, A, { brandId: brandA, view: report(brandA), expiresAt }, now),
+      createShareLink(tx, vault, A, { brandId: brandA, view: report(brandA), expiresAt }, now),
     );
     expect(await system.shareLinkByToken(token, new Date("2026-12-10T07:59:59Z"))).not.toBeNull();
     expect(await system.shareLinkByToken(token, expiresAt)).toBeNull();
     await expect(
       inA((tx) =>
-        createShareLink(tx, A, { brandId: brandA, view: report(brandA), expiresAt: now }, now),
+        createShareLink(
+          tx,
+          vault,
+          A,
+          { brandId: brandA, view: report(brandA), expiresAt: now },
+          now,
+        ),
       ),
     ).rejects.toThrow(RangeError);
   });
@@ -165,7 +181,7 @@ describe.runIf(adminUrl)("share links", () => {
         reportingTimeZone: "UTC",
         reportingCurrency: "USD",
       });
-      return createShareLink(tx, A, { brandId: archived, view: report(archived) });
+      return createShareLink(tx, vault, A, { brandId: archived, view: report(archived) });
     });
     expect(await system.shareLinkByToken(token)).not.toBeNull();
     await admin.query("update brands set archived_at = now() where id = $1", [archived]);
@@ -175,15 +191,19 @@ describe.runIf(adminUrl)("share links", () => {
   it("refuses a label too long, a view of another brand, and controls that aren't an object", async () => {
     await expect(
       inA((tx) =>
-        createShareLink(tx, A, { brandId: brandA, view: report(brandA), label: "x".repeat(81) }),
+        createShareLink(tx, vault, A, {
+          brandId: brandA,
+          view: report(brandA),
+          label: "x".repeat(81),
+        }),
       ),
     ).rejects.toThrow(RangeError);
     await expect(
-      inA((tx) => createShareLink(tx, A, { brandId: brandA, view: report(randomUUID()) })),
+      inA((tx) => createShareLink(tx, vault, A, { brandId: brandA, view: report(randomUUID()) })),
     ).rejects.toThrow(RangeError);
     await expect(
       inA((tx) =>
-        createShareLink(tx, A, {
+        createShareLink(tx, vault, A, {
           brandId: brandA,
           view: { kind: "brand_report", id: brandA, controls: [] as unknown as object } as never,
         }),
@@ -191,7 +211,7 @@ describe.runIf(adminUrl)("share links", () => {
     ).rejects.toThrow(RangeError);
     // The table refuses them too, whatever writes them.
     const { linkId } = await inA((tx) =>
-      createShareLink(tx, A, { brandId: brandA, view: report(brandA) }),
+      createShareLink(tx, vault, A, { brandId: brandA, view: report(brandA) }),
     );
     expect(
       (
@@ -219,9 +239,70 @@ describe.runIf(adminUrl)("share links", () => {
     ).toBe("23514");
   });
 
+  it("opens a live link's sealed copy for the team, and nobody else", async () => {
+    const userA = randomUUID();
+    await admin.query("insert into users (id, email) values ($1, 'share-a@example.com')", [userA]);
+    await admin.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'member')",
+      [A, userA],
+    );
+    const mine = await inA((tx) =>
+      createShareLink(tx, vault, A, { brandId: brandA, view: report(brandA), createdBy: userA }),
+    );
+    const theirs = await inA((tx) =>
+      createShareLink(tx, vault, A, { brandId: brandA, view: report(brandA) }),
+    );
+    expect(await inA((tx) => shareLinkToken(tx, vault, A, mine.linkId))).toBe(mine.token);
+    expect(await inA((tx) => shareLinkToken(tx, vault, A, mine.linkId, { createdBy: userA }))).toBe(
+      mine.token,
+    );
+    // A member's own only.
+    expect(
+      await inA((tx) => shareLinkToken(tx, vault, A, theirs.linkId, { createdBy: userA })),
+    ).toBeNull();
+    expect(await inA((tx) => revokeShareLink(tx, A, theirs.linkId, { createdBy: userA }))).toBe(
+      false,
+    );
+    // Another workspace can't open it.
+    expect(await inB((tx) => shareLinkToken(tx, vault, A, mine.linkId))).toBeNull();
+    // The sealed copy only opens for its own row.
+    const { rows } = await admin.query<{ token_sealed: string }>(
+      "select token_sealed from share_links where link_id = $1",
+      [mine.linkId],
+    );
+    expect(rows[0]?.token_sealed).not.toContain(parseShareToken(mine.token)?.secret);
+    await admin.query("update share_links set token_sealed = $1 where link_id = $2", [
+      rows[0]?.token_sealed,
+      theirs.linkId,
+    ]);
+    await expect(inA((tx) => shareLinkToken(tx, vault, A, theirs.linkId))).rejects.toThrow();
+    // Revoked: nothing to copy.
+    expect(await inA((tx) => revokeShareLink(tx, A, mine.linkId, { createdBy: userA }))).toBe(true);
+    expect(await inA((tx) => shareLinkToken(tx, vault, A, mine.linkId))).toBeNull();
+  });
+
+  it("has nothing to copy once a link expires", async () => {
+    const now = new Date("2026-12-09T12:00:00Z");
+    const { linkId } = await inA((tx) =>
+      createShareLink(
+        tx,
+        vault,
+        A,
+        { brandId: brandA, view: report(brandA), expiresAt: new Date("2026-12-10T00:00:00Z") },
+        now,
+      ),
+    );
+    expect(await inA((tx) => shareLinkToken(tx, vault, A, linkId, { now }))).not.toBeNull();
+    expect(
+      await inA((tx) =>
+        shareLinkToken(tx, vault, A, linkId, { now: new Date("2026-12-10T00:00:00Z") }),
+      ),
+    ).toBeNull();
+  });
+
   it("counts views inside the workspace", async () => {
     const { linkId } = await inA((tx) =>
-      createShareLink(tx, A, { brandId: brandA, view: report(brandA) }),
+      createShareLink(tx, vault, A, { brandId: brandA, view: report(brandA) }),
     );
     const at = new Date("2026-12-09T10:00:00Z");
     await inA((tx) => recordShareView(tx, A, linkId, at));
@@ -240,7 +321,7 @@ describe.runIf(adminUrl)("share links", () => {
 
   it("keeps each workspace's links to itself", async () => {
     const { linkId, token } = await inB((tx) =>
-      createShareLink(tx, B, { brandId: brandB, view: report(brandB) }),
+      createShareLink(tx, vault, B, { brandId: brandB, view: report(brandB) }),
     );
     expect((await inA((tx) => listShareLinks(tx, A, brandA))).map((l) => l.linkId)).not.toContain(
       linkId,
@@ -251,14 +332,14 @@ describe.runIf(adminUrl)("share links", () => {
     expect(
       (
         await failure(
-          inA((tx) => createShareLink(tx, B, { brandId: brandB, view: report(brandB) })),
+          inA((tx) => createShareLink(tx, vault, B, { brandId: brandB, view: report(brandB) })),
         )
       )?.code,
     ).toBe("42501");
     expect(
       (
         await failure(
-          inA((tx) => createShareLink(tx, A, { brandId: brandB, view: report(brandB) })),
+          inA((tx) => createShareLink(tx, vault, A, { brandId: brandB, view: report(brandB) })),
         )
       )?.code,
     ).toBe("23503");

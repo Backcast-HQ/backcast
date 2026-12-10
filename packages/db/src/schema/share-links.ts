@@ -19,7 +19,7 @@ const instant = (name: string) => timestamp(name, { withTimezone: true });
 export const SHARE_VIEW_KINDS = ["brand_report", "brand_overview"] as const;
 export type ShareViewKind = (typeof SHARE_VIEW_KINDS)[number];
 
-/** Read-only share links. Only a hash of the secret is stored; the link is shown once. */
+/** Read-only share links. A hash of the secret finds them; the token is kept sealed to copy again. */
 export const shareLinks = pgTable(
   "share_links",
   {
@@ -33,8 +33,8 @@ export const shareLinks = pgTable(
     controls: jsonb("controls").$type<Record<string, unknown>>().notNull().default({}),
     label: text("label"),
     secretHash: text("secret_hash").notNull(),
-    /** Reserved for a sealed copy of the token (ADR 0020, open question); nothing writes it yet. */
-    tokenSealed: text("token_sealed"),
+    /** The token, as vault ciphertext, to copy again. Never log it or send it to the browser. */
+    tokenSealed: text("token_sealed").notNull(),
     /** A member of this workspace; set null (only this column) when they leave. */
     createdBy: uuid("created_by"),
     createdAt: instant("created_at").notNull().defaultNow(),

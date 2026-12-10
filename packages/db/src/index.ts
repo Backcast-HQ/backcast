@@ -141,6 +141,7 @@ export {
   recordShareView,
   revokeShareLink,
   SHARE_LABEL_MAX,
+  shareLinkToken,
   type NewShareLink,
   type ShareLinkSummary,
   type ShareView,

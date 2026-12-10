@@ -1,12 +1,14 @@
 // Read-only share links (ADR 0020). A link reads `<link id>_<secret>`. The link id is public and
-// finds the row; only a SHA-256 of the secret is stored and it's compared in constant time, as with
-// API keys, so a leaked table holds no working link. Making, listing, revoking and counting views
-// run inside withWorkspace; opening a presented link runs as backcast_system (system.ts), since the
-// workspace isn't known until the link is found.
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+// finds the row; a SHA-256 of the secret checks it, compared in constant time, as with API keys. So
+// the team can copy a live link again, the token is also kept sealed with the workspace's data key
+// (the vault): a leaked table alone holds no working link. Making, listing, copying, revoking and
+// counting views run inside withWorkspace; opening a presented link runs as backcast_system
+// (system.ts), since the workspace isn't known until the link is found.
+import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { hashSecret } from "./api-keys.ts";
 import { shareLinks, type ShareViewKind } from "./schema/share-links.ts";
+import type { Vault } from "./secrets/vault.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 const LINK_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -59,15 +61,21 @@ function linkId(): string {
   return out;
 }
 
+/** The vault binds each sealed token to its link, so a copy only opens for its own row. */
+const sealContext = (id: string) => `share-link:${id}:token`;
+
+type TokenVault = Pick<Vault, "encrypt" | "decrypt">;
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * Makes a link. Returns its token, which goes to the person once and is never stored or logged;
- * only the secret's hash is kept. The caller checks the role and the view's controls.
+ * Makes a link. Returns its token, which is never logged; the row keeps the secret's hash and the
+ * token sealed with the workspace's data key. The caller checks the role and the view's controls.
  */
 export async function createShareLink(
   tx: ScopedTx,
+  vault: TokenVault,
   workspaceId: string,
   link: NewShareLink,
   now = new Date(),
@@ -94,6 +102,7 @@ export async function createShareLink(
     controls: link.view.controls,
     label,
     secretHash: hashSecret(secret),
+    tokenSealed: await vault.encrypt(tx, `${id}_${secret}`, sealContext(id)),
     createdBy: link.createdBy ?? null,
     createdAt: now,
     expiresAt: link.expiresAt ?? null,
@@ -140,21 +149,53 @@ export async function listShareLinks(
   }));
 }
 
-/** Revokes a link at once. Returns whether a live link was revoked. */
-export async function revokeShareLink(
+/**
+ * A live link's token, opened from its sealed copy, for a member to copy again; null when it's
+ * revoked, expired, someone else's (with `createdBy`), or not this workspace's. Never log it.
+ */
+export async function shareLinkToken(
   tx: ScopedTx,
+  vault: TokenVault,
   workspaceId: string,
   id: string,
-  now = new Date(),
-): Promise<boolean> {
-  const rows = await tx
-    .update(shareLinks)
-    .set({ revokedAt: now })
+  opts: { now?: Date; createdBy?: string } = {},
+): Promise<string | null> {
+  const now = opts.now ?? new Date();
+  const [row] = await tx
+    .select({ sealed: shareLinks.tokenSealed })
+    .from(shareLinks)
     .where(
       and(
         eq(shareLinks.workspaceId, workspaceId),
         eq(shareLinks.linkId, id),
         isNull(shareLinks.revokedAt),
+        or(isNull(shareLinks.expiresAt), gt(shareLinks.expiresAt, now)),
+        opts.createdBy === undefined ? undefined : eq(shareLinks.createdBy, opts.createdBy),
+      ),
+    );
+  if (!row) return null;
+  return (await vault.decrypt(tx, row.sealed, sealContext(id))).reveal();
+}
+
+/**
+ * Revokes a link at once. With `createdBy`, only a link that member made. Returns whether a live
+ * link was revoked.
+ */
+export async function revokeShareLink(
+  tx: ScopedTx,
+  workspaceId: string,
+  id: string,
+  opts: { now?: Date; createdBy?: string } = {},
+): Promise<boolean> {
+  const rows = await tx
+    .update(shareLinks)
+    .set({ revokedAt: opts.now ?? new Date() })
+    .where(
+      and(
+        eq(shareLinks.workspaceId, workspaceId),
+        eq(shareLinks.linkId, id),
+        isNull(shareLinks.revokedAt),
+        opts.createdBy === undefined ? undefined : eq(shareLinks.createdBy, opts.createdBy),
       ),
     )
     .returning({ linkId: shareLinks.linkId });
