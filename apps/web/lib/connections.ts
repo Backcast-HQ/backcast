@@ -227,6 +227,28 @@ export function inHealthFilter(
   return filter === "all" || connectionKind(c) === filter;
 }
 
+/** How many connections one Health page shows. A long list stays a page, not one endless render. */
+export const HEALTH_PAGE_SIZE = 25;
+
+/** The Health page's `page` parameter. Missing or unusable values start at the first page. */
+export function healthPage(value: string | string[] | undefined): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/** One page of a list, clamped so a page past the end still shows the last page. */
+export function pageSlice<T>(
+  items: readonly T[],
+  page: number,
+  size: number = HEALTH_PAGE_SIZE,
+): { page: number; pages: number; start: number; items: readonly T[] } {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const current = Math.min(Math.max(page, 1), pages);
+  const start = (current - 1) * size;
+  return { page: current, pages, start, items: items.slice(start, start + size) };
+}
+
 /** Connection alert emails go to owners and admins, the people who can fix a connection. */
 export function getsConnectionAlerts(role: MembershipRole): boolean {
   return canManageConnections(role);

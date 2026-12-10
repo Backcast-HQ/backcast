@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   clearWaitingSyncs,
   ensureHealthFixture,
@@ -16,7 +16,13 @@ const HEALTH = "/w/demo/health";
 const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 
 const projectOf = (name: string) => (name === "phone" ? "phone" : "desktop");
-const cards = (page: Page) => page.getByRole("list", { name: "Connections" }).locator("> li");
+const rows = (page: Page) => page.getByRole("table", { name: "Connections" }).locator("tbody > tr");
+
+/** The row's actions sit in a disclosure, so open it before clicking one. */
+async function openActions(row: Locator) {
+  const details = row.locator("details");
+  if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+}
 
 // Each project resets only its own fixture, so one project's reset never lands in the middle of
 // the other's pause test. The accessibility check counts both, so the other's is made if missing.
@@ -42,7 +48,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`the Health page is accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
     await page.goto(HEALTH);
-    await expect(cards(page).filter({ hasText: "E2E health fixture" })).toHaveCount(2);
+    await expect(rows(page).filter({ hasText: "E2E health fixture" })).toHaveCount(2);
     await expectAccessible(page);
     await screenshot(page, info, `health-${theme}`);
   });
@@ -52,17 +58,17 @@ test("each connection shows its state, last sync, complete day and last error", 
   page,
 }, info) => {
   await page.goto(HEALTH);
-  const card = cards(page).filter({ hasText: HEALTH_FIXTURES[projectOf(info.project.name)].name });
+  const card = rows(page).filter({ hasText: HEALTH_FIXTURES[projectOf(info.project.name)].name });
   await expect(card).toContainText("Failing");
   await expect(card).toContainText("Klaviyo");
   // The oldest stream's last clean sync, in the brand's zone, named.
-  await expect(card).toContainText(/Last synced\s*Dec 13, 9:00 AM EST/);
-  await expect(card).toContainText(/Complete through\s*Dec 12, 2026/);
+  await expect(card).toContainText("Dec 13, 9:00 AM EST");
+  await expect(card).toContainText("Dec 12, 2026");
   await expect(card).toContainText("Last error (Campaign performance daily, Dec 14, 9:00 AM EST)");
   await expect(card).toContainText("The platform refused the request.");
   // The demo's connections have no login at all, which isn't a fault. (Other specs' loginless
   // fixtures are CSV files, and may be paused.)
-  const noLogin = cards(page).filter({ hasText: "No login is linked, so it doesn't sync." });
+  const noLogin = rows(page).filter({ hasText: "No login is linked, so it doesn't sync." });
   await expect(noLogin.filter({ hasText: "Google Ads" }).first()).toContainText("Loaded");
   await expect(noLogin.filter({ hasText: "Needs a login" })).toHaveCount(0);
 });
@@ -77,8 +83,8 @@ test("filters to the failing connections and to those needing a login", async ({
     "aria-current",
     "page",
   );
-  await expect(cards(page).filter({ hasText: fixture })).toHaveCount(1);
-  await expect(cards(page).filter({ hasText: "Needs a login" })).toHaveCount(0);
+  await expect(rows(page).filter({ hasText: fixture })).toHaveCount(1);
+  await expect(rows(page).filter({ hasText: "Needs a login" })).toHaveCount(0);
   await screenshot(page, info, "health-failing");
 
   await filters.getByRole("link", { name: /^Needs a login/ }).click();
@@ -87,13 +93,13 @@ test("filters to the failing connections and to those needing a login", async ({
     "aria-current",
     "page",
   );
-  await expect(cards(page).filter({ hasText: fixture })).toHaveCount(0);
+  await expect(rows(page).filter({ hasText: fixture })).toHaveCount(0);
   // None of the demo's connections: having no login isn't needing one.
   await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
   await expect(page.getByText("No login is linked, so it doesn't sync.")).toHaveCount(0);
 
   await filters.getByRole("link", { name: /^All/ }).click();
-  await expect(cards(page).filter({ hasText: fixture })).toHaveCount(1);
+  await expect(rows(page).filter({ hasText: fixture })).toHaveCount(1);
 });
 
 test("an admin pauses and resumes loading, and queues a sync, from Health", async ({
@@ -103,7 +109,8 @@ test("an admin pauses and resumes loading, and queues a sync, from Health", asyn
   await resetHealthFixture(project);
   const fixture = HEALTH_FIXTURES[project].name;
   await page.goto(HEALTH);
-  const card = cards(page).filter({ hasText: fixture });
+  const card = rows(page).filter({ hasText: fixture });
+  await openActions(card);
   const loading = card.getByRole("switch", { name: "Load new data" });
   await loading.click();
   await expect(loading).toHaveAttribute("aria-checked", "false");
@@ -124,10 +131,9 @@ test("opens a connection on its brand's page, which shows the last error too", a
 }, info) => {
   const f = HEALTH_FIXTURES[projectOf(info.project.name)];
   await page.goto(`${HEALTH}?show=failing`);
-  await cards(page)
-    .filter({ hasText: f.name })
-    .getByRole("link", { name: `Open connection: ${f.name}` })
-    .click();
+  const row = rows(page).filter({ hasText: f.name });
+  await openActions(row);
+  await row.getByRole("link", { name: `Open connection: ${f.name}` }).click();
   await expect(page).toHaveURL(new RegExp(`/w/demo/b/${BRAND}/connections#connection-${f.id}$`));
   const card = page.locator(`#connection-${f.id}`);
   await expect(card).toBeInViewport();
@@ -139,7 +145,8 @@ test("opens a connection on its brand's page, which shows the last error too", a
 test("an admin queues a backfill of a date range from Health", async ({ page }, info) => {
   const f = HEALTH_FIXTURES[projectOf(info.project.name)];
   await page.goto(`${HEALTH}?show=failing`);
-  const card = cards(page).filter({ hasText: f.name });
+  const card = rows(page).filter({ hasText: f.name });
+  await openActions(card);
   await card.getByRole("button", { name: `Backfill: ${f.name}` }).click();
   const dialog = page.getByRole("dialog", { name: "Load days again" });
   await expect(dialog).toBeVisible();

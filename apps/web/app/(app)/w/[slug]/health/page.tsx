@@ -1,5 +1,5 @@
 import { listWorkspaceConnections, type WorkspaceConnection } from "@backcast/db";
-import { Badge, Card, cn } from "@backcast/ui";
+import { Badge, cn } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -9,6 +9,7 @@ import { EmptyState } from "../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../components/list.tsx";
 import { SyncErrorNote } from "../../../../../components/sync-error.tsx";
 import { BackfillButton } from "../../../../../components/backfill-button.tsx";
+import { HealthActions } from "../../../../../components/health-actions.tsx";
 import { SyncNow } from "../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
@@ -16,8 +17,11 @@ import {
   connectionState,
   formatInstant,
   HEALTH_FILTERS,
+  HEALTH_PAGE_SIZE,
   healthFilter,
+  healthPage,
   inHealthFilter,
+  pageSlice,
   lastError,
   lastSynced,
   loginNote,
@@ -43,14 +47,16 @@ const EMPTY: Record<Exclude<HealthFilter, "all">, { title: string; body: string 
 };
 
 /**
- * Every connection in the workspace, across its brands: its state, when it last synced, the day
- * it's complete through and why it last failed. Filtered to the failing ones or those needing a
- * login by `?show=`. Owners and admins can sync now and pause or resume loading; everyone can open
+ * Every connection in the workspace, across its brands, as a table: its state, when it last synced,
+ * the day it's complete through and why it last failed. Filtered by `?show=` and paged by `?page=`.
+ * Owners and admins open a row's actions to sync now or pause loading; everyone can open
  * the connection on its brand's page. Account and brand names are rendered as text only.
  */
 export default async function HealthPage({ params, searchParams }: PageProps<"/w/[slug]/health">) {
   const { slug } = await params;
-  const show = healthFilter((await searchParams).show);
+  const query = await searchParams;
+  const show = healthFilter(query.show);
+  const requestedPage = healthPage(query.page);
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
   const { role, connections } = await inWorkspace(ctx, async (tx, role) => ({
@@ -65,6 +71,7 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
     login: connections.filter((c) => inHealthFilter(c, "login")).length,
   };
   const shown = connections.filter((c) => inHealthFilter(c, show));
+  const slice = pageSlice(shown, requestedPage);
 
   return (
     <>
@@ -113,13 +120,22 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
           {shown.length === 0 && show !== "all" ? (
             <EmptyState title={EMPTY[show].title}>{EMPTY[show].body}</EmptyState>
           ) : (
-            <ul aria-label="Connections" className="grid gap-3 lg:grid-cols-2">
-              {shown.map((c) => (
-                <li key={c.id}>
-                  <HealthCard c={c} slug={ctx.workspace.slug} editable={editable} locale={locale} />
-                </li>
-              ))}
-            </ul>
+            <>
+              <HealthTable
+                connections={slice.items}
+                slug={ctx.workspace.slug}
+                editable={editable}
+                locale={locale}
+              />
+              <HealthPager
+                slug={ctx.workspace.slug}
+                show={show}
+                page={slice.page}
+                pages={slice.pages}
+                start={slice.start}
+                count={shown.length}
+              />
+            </>
           )}
         </>
       )}
@@ -127,7 +143,54 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
   );
 }
 
-function HealthCard({
+function HealthTable({
+  connections,
+  slug,
+  editable,
+  locale,
+}: {
+  connections: readonly WorkspaceConnection[];
+  slug: string;
+  editable: boolean;
+  locale: string | undefined;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border">
+      <table className="w-full min-w-[20rem] text-left text-[13px] sm:text-sm">
+        <caption className="sr-only">Connections</caption>
+        <thead className="border-b border-sunken text-xs text-muted">
+          <tr>
+            <th scope="col" className="px-3 py-2 font-medium">
+              Connection
+            </th>
+            <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">
+              Brand
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              State
+            </th>
+            <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
+              Last synced
+            </th>
+            <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
+              Complete through
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {connections.map((c) => (
+            <HealthRow key={c.id} c={c} slug={slug} editable={editable} locale={locale} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function HealthRow({
   c,
   slug,
   editable,
@@ -143,71 +206,133 @@ function HealthCard({
   const error = lastError(c);
   const synced = lastSynced(c);
   const complete = completeThrough(c);
+  const syncedLabel = synced
+    ? formatInstant(synced, c.brandTimeZone, locale, { zone: true })
+    : "Not yet";
+  const completeLabel = complete ? formatDays(complete, complete, locale) : "Not yet";
   const id = `health-${c.id}`;
   const brandPage = workspacePath(slug, `/b/${c.brandId}`);
   const target = { slug, brandId: c.brandId, connectionId: c.id };
   return (
-    <Card className="flex h-full flex-col gap-3">
-      <div className="flex items-start gap-3">
-        <InitialsTile name={providerName(c.provider)} size={32} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="text-base font-semibold break-words">{c.name}</h2>
-          <p className="text-xs break-words text-muted">
-            {providerName(c.provider)} ·{" "}
-            <Link href={brandPage} className="text-text-2 underline-offset-2 hover:underline">
-              {c.brandName}
-            </Link>
-          </p>
+    <tr className="border-t border-sunken align-top">
+      <th scope="row" className="px-3 py-3 font-normal">
+        <div className="flex min-w-0 items-start gap-2">
+          <InitialsTile name={providerName(c.provider)} size={28} />
+          <div className="min-w-0">
+            <div className="font-semibold break-words">{c.name}</div>
+            <div className="text-xs break-words text-muted">
+              {providerName(c.provider)}
+              <span className="sm:hidden">
+                {" "}
+                ·{" "}
+                <Link href={brandPage} className="text-text-2 underline-offset-2 hover:underline">
+                  {c.brandName}
+                </Link>
+              </span>
+            </div>
+            <div className="mt-1 text-xs text-text-2 lg:hidden">
+              Last synced {syncedLabel}. Complete through {completeLabel}.
+            </div>
+            {error ? (
+              <div className="mt-2">
+                <SyncErrorNote error={error} timeZone={c.brandTimeZone} locale={locale} zone />
+              </div>
+            ) : null}
+            {note ? <p className="mt-2 text-xs text-text-2">{note}</p> : null}
+          </div>
         </div>
+      </th>
+      <td className="hidden px-3 py-3 sm:table-cell">
+        <Link href={brandPage} className="text-text-2 underline-offset-2 hover:underline">
+          {c.brandName}
+        </Link>
+      </td>
+      <td className="px-3 py-3">
         <Badge tone={state.tone}>{state.label}</Badge>
-      </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted">Last synced</dt>
-          <dd className="text-sm">
-            {synced ? formatInstant(synced, c.brandTimeZone, locale, { zone: true }) : "Not yet"}
-          </dd>
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted">Complete through</dt>
-          <dd className="text-sm">
-            {complete ? formatDays(complete, complete, locale) : "Not yet"}
-          </dd>
-        </div>
-      </dl>
-      {error ? (
-        <SyncErrorNote error={error} timeZone={c.brandTimeZone} locale={locale} zone />
-      ) : null}
-      {note ? <p className="text-sm text-text-2">{note}</p> : null}
-      <div className="mt-auto flex flex-col gap-3 border-t border-sunken pt-3">
-        <ConnectionSwitch
-          id={`${id}-enabled`}
-          label="Load new data"
-          help="Off pauses syncing. The data already loaded stays."
-          on={c.enabled}
-          editable={editable}
-          target={{ ...target, field: "enabled" }}
-        />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
-            <>
-              <SyncNow {...target} name={c.name} />
-              <BackfillButton
-                {...target}
-                name={c.name}
-                today={todayIn(c.brandTimeZone, appNow())}
-              />
-            </>
-          ) : null}
-          <Link
-            href={`${brandPage}/connections#connection-${c.id}`}
-            aria-label={`Open connection: ${c.name}`}
-            className="text-sm text-action underline underline-offset-2"
-          >
-            Open connection
+      </td>
+      <td className="hidden px-3 py-3 whitespace-nowrap lg:table-cell">{syncedLabel}</td>
+      <td className="hidden px-3 py-3 whitespace-nowrap lg:table-cell">{completeLabel}</td>
+      <td className="px-3 py-3">
+        <HealthActions name={c.name}>
+          <ConnectionSwitch
+            id={`${id}-enabled`}
+            label="Load new data"
+            help="Off pauses syncing. The data already loaded stays."
+            on={c.enabled}
+            editable={editable}
+            target={{ ...target, field: "enabled" }}
+          />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
+              <>
+                <SyncNow {...target} name={c.name} />
+                <BackfillButton
+                  {...target}
+                  name={c.name}
+                  today={todayIn(c.brandTimeZone, appNow())}
+                />
+              </>
+            ) : null}
+            <Link
+              href={`${brandPage}/connections#connection-${c.id}`}
+              aria-label={`Open connection: ${c.name}`}
+              className="text-sm text-action underline underline-offset-2"
+            >
+              Open connection
+            </Link>
+          </div>
+        </HealthActions>
+      </td>
+    </tr>
+  );
+}
+
+function HealthPager({
+  slug,
+  show,
+  page,
+  pages,
+  start,
+  count,
+}: {
+  slug: string;
+  show: HealthFilter;
+  page: number;
+  pages: number;
+  start: number;
+  count: number;
+}) {
+  if (pages < 2) return null;
+  const href = (n: number) => {
+    const params = new URLSearchParams();
+    if (show !== "all") params.set("show", show);
+    if (n > 1) params.set("page", String(n));
+    const q = params.toString();
+    return `${workspacePath(slug, "/health")}${q ? `?${q}` : ""}`;
+  };
+  const from = start + 1;
+  const to = Math.min(start + HEALTH_PAGE_SIZE, count);
+  return (
+    <nav aria-label="Connection pages" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <p className="text-sm text-text-2">
+        {from}–{to} of {count}
+      </p>
+      <div className="flex gap-3">
+        {page > 1 ? (
+          <Link href={href(page - 1)} className="text-sm text-action underline underline-offset-2">
+            Previous
           </Link>
-        </div>
+        ) : (
+          <span className="text-sm text-muted">Previous</span>
+        )}
+        {page < pages ? (
+          <Link href={href(page + 1)} className="text-sm text-action underline underline-offset-2">
+            Next
+          </Link>
+        ) : (
+          <span className="text-sm text-muted">Next</span>
+        )}
       </div>
-    </Card>
+    </nav>
   );
 }
