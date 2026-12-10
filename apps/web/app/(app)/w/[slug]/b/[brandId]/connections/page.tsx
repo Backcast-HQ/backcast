@@ -191,7 +191,7 @@ export default async function ConnectionsPage({
                       <h3 className="text-xs font-medium text-muted">Streams</h3>
                       <ul className="flex flex-col gap-2.5">
                         {c.streams.map((s) => {
-                          const ss = streamState(s);
+                          const ss = streamState(s, { noLogin: c.logins.linked === 0 });
                           return (
                             <li
                               key={s.stream}

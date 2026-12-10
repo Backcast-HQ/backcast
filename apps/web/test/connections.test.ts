@@ -196,14 +196,25 @@ describe("downConnections", () => {
   it("never treats a connection with no login at all (the demo's) as needing one or down", () => {
     const none = { linked: 0, ok: 0, ready: 0 };
     const loaded = card({ logins: none });
-    expect(connectionKind(loaded)).toBe("ok");
+    expect(connectionKind(loaded)).toBe("loaded");
     expect(connectionState(loaded)).toEqual({ label: "Loaded", tone: "neutral" });
-    expect(loginNote(loaded)).toMatch(/^No login is linked, so it doesn't sync/);
-    // Not even a stream still marked from before ADR 0010.
-    const stale = card({ logins: none, streams: [stream({ status: "reauth_required" })] });
-    expect(connectionKind(stale)).not.toBe("login");
-    expect(connectionState(stale).label).not.toBe("Needs a login");
-    expect(connectionKind(card({ logins: none, streams: [] }))).toBe("new");
+    expect(loginNote(loaded)).toBe(
+      "No login is linked, so it doesn't sync. The data already loaded stays in reports.",
+    );
+    // Not even a stream still marked from before ADR 0010, on the card or the stream.
+    const old = stream({ status: "reauth_required" });
+    const stale = card({ logins: none, streams: [old] });
+    expect(connectionKind(stale)).toBe("loaded");
+    expect(connectionState(stale).label).toBe("Loaded");
+    expect(streamState(old, { noLogin: true })).toEqual({ label: "Not syncing", tone: "neutral" });
+    expect(streamState(old).label).toBe("Needs a login");
+    // Nothing loaded yet, or left out of reports: the note claims no data in reports.
+    const empty = card({ logins: none, streams: [] });
+    expect(connectionKind(empty)).toBe("new");
+    expect(loginNote(empty)).toBe("No login is linked, so it doesn't sync.");
+    expect(loginNote(card({ logins: none, inReports: false }))).toBe(
+      "No login is linked, so it doesn't sync.",
+    );
     for (const c of [loaded, stale]) {
       expect(inHealthFilter(c, "login")).toBe(false);
       expect(inHealthFilter(c, "failing")).toBe(false);

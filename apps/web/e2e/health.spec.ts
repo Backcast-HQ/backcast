@@ -83,6 +83,10 @@ test("filters to the failing connections and to those needing a login", async ({
 
   await filters.getByRole("link", { name: /^Needs a login/ }).click();
   await expect(page).toHaveURL(new RegExp(`${HEALTH}\\?show=login$`));
+  await expect(filters.getByRole("link", { name: /^Needs a login/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(cards(page).filter({ hasText: fixture })).toHaveCount(0);
   // None of the demo's connections: having no login isn't needing one.
   await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();

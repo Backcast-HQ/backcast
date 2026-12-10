@@ -87,16 +87,16 @@ API keys page stops it at once.
 
 ## Tools
 
-| Tool               | What it answers                                                                                                |
-| ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `list_brands`      | The brands the key reads, with currency, time zone and business type.                                          |
-| `list_metrics`     | The metric catalog. With a `brand_id`, also the brand's custom metrics and the connections that feed each one. |
-| `list_dimensions`  | A brand's custom fields, for `group_by` and `filter`.                                                          |
-| `query_metrics`    | The same request and answer as `POST /v1/query`, warnings included.                                            |
-| `target_pacing`    | A brand's targets on its active engagements and efforts, each with today's value and how it's pacing.          |
-| `list_engagements` | A brand's engagements, with their dates and active efforts.                                                    |
-| `list_efforts`     | A brand's efforts, by engagement (or unassigned), status, channel and dates.                                   |
-| `sync_status`      | A brand's connections: whether each is syncing, when it last synced, and the day its data is complete through. |
+| Tool               | What it answers                                                                                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_brands`      | The brands the key reads, with currency, time zone and business type.                                                                                                                        |
+| `list_metrics`     | The metric catalog. With a `brand_id`, also the brand's custom metrics and the connections that feed each one.                                                                               |
+| `list_dimensions`  | A brand's custom fields, for `group_by` and `filter`.                                                                                                                                        |
+| `query_metrics`    | The same request and answer as `POST /v1/query`, warnings included.                                                                                                                          |
+| `target_pacing`    | A brand's targets on its active engagements and efforts, each with today's value and how it's pacing.                                                                                        |
+| `list_engagements` | A brand's engagements, with their dates and active efforts.                                                                                                                                  |
+| `list_efforts`     | A brand's efforts, by engagement (or unassigned), status, channel and dates.                                                                                                                 |
+| `sync_status`      | A brand's connections: whether each is syncing or what it needs (a connection with no login, like the demo's, says `loaded`), when it last synced, and the day its data is complete through. |
 
 An assistant usually starts with `list_brands`, then `list_metrics` to see what it can ask
 `query_metrics`. Numbers come back as exact decimal strings in the brand's currency, `null` means
