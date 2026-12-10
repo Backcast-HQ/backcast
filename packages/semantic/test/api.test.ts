@@ -42,10 +42,49 @@ describe("comparePeriods", () => {
       { from: "2026-02-20", to: "2026-02-26" },
       { from: "2026-02-27", to: "2026-03-01" },
     ]);
-    // A whole month compares with as many days just before, as ADR 0009 says.
-    expect(comparePeriods([{ from: "2026-03-01", to: "2026-03-31" }], "previous_period")).toEqual([
-      { from: "2026-01-29", to: "2026-02-28" },
+    // A range that isn't whole months still moves back by its days.
+    expect(comparePeriods([{ from: "2026-03-05", to: "2026-03-31" }], "previous_period")).toEqual([
+      { from: "2026-02-06", to: "2026-03-04" },
     ]);
+  });
+
+  it("compares whole calendar months with the months just before", () => {
+    const one = (from: string, to: string) => comparePeriods([{ from, to }], "previous_period")[0];
+    // 31 days against 28, 30 against 31, 31 against 30.
+    expect(one("2026-03-01", "2026-03-31")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(one("2026-04-01", "2026-04-30")).toEqual({ from: "2026-03-01", to: "2026-03-31" });
+    expect(one("2026-10-01", "2026-10-31")).toEqual({ from: "2026-09-01", to: "2026-09-30" });
+    // A leap February, and across a year.
+    expect(one("2028-03-01", "2028-03-31")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+    expect(one("2027-01-01", "2027-01-31")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    // A quarter against the quarter before.
+    expect(one("2026-01-01", "2026-03-31")).toEqual({ from: "2025-10-01", to: "2025-12-31" });
+  });
+
+  it("moves month rows to whole months, and day rows to the same day", () => {
+    expect(
+      comparePeriods(
+        [
+          { from: "2026-01-01", to: "2026-01-31" },
+          { from: "2026-02-01", to: "2026-02-28" },
+          { from: "2026-03-01", to: "2026-03-31" },
+        ],
+        "previous_period",
+      ),
+    ).toEqual([
+      { from: "2025-10-01", to: "2025-10-31" },
+      { from: "2025-11-01", to: "2025-11-30" },
+      { from: "2025-12-01", to: "2025-12-31" },
+    ]);
+    // March's days against February's: the same day, and February's last for the 29th to 31st.
+    const march = Array.from({ length: 31 }, (_, i) => {
+      const day = `2026-03-${String(i + 1).padStart(2, "0")}`;
+      return { from: day, to: day };
+    });
+    const shifted = comparePeriods(march, "previous_period");
+    expect(shifted[0]).toEqual({ from: "2026-02-01", to: "2026-02-01" });
+    expect(shifted[27]).toEqual({ from: "2026-02-28", to: "2026-02-28" });
+    expect(shifted[30]).toEqual({ from: "2026-02-28", to: "2026-02-28" });
   });
 
   it("compares with the same dates a year earlier, February 29 as the 28th", () => {
@@ -54,6 +93,16 @@ describe("comparePeriods", () => {
     ]);
     expect(comparePeriods([{ from: "2028-02-01", to: "2028-02-29" }], "previous_year")).toEqual([
       { from: "2027-02-01", to: "2027-02-28" },
+    ]); // Whole months: the same calendar months, so a February is all of the other February.
+    expect(comparePeriods([{ from: "2029-02-01", to: "2029-02-28" }], "previous_year")).toEqual([
+      { from: "2028-02-01", to: "2028-02-29" },
+    ]);
+    expect(comparePeriods([{ from: "2026-10-01", to: "2026-10-31" }], "previous_year")).toEqual([
+      { from: "2025-10-01", to: "2025-10-31" },
+    ]);
+    // Not whole months: the same dates, February 29 as the 28th.
+    expect(comparePeriods([{ from: "2028-02-10", to: "2028-02-29" }], "previous_year")).toEqual([
+      { from: "2027-02-10", to: "2027-02-28" },
     ]);
   });
 
@@ -229,7 +278,8 @@ describe.runIf(adminUrl)("runQuery", () => {
 
   it("compares with the previous period or year, and says which days", async () => {
     const prev = QueryResponse.parse(await query({ compare: "previous_period" }));
-    expect(prev.meta.compare_range).toEqual({ from: "2026-01-29", to: "2026-02-28" });
+    // March is whole months, so it compares with all of February (ADR 0009, amended).
+    expect(prev.meta.compare_range).toEqual({ from: "2026-02-01", to: "2026-02-28" });
     expect(prev.compare_rows?.[0]?.values.spend).toBe("50");
     const year = QueryResponse.parse(await query({ compare: "previous_year" }));
     expect(year.compare_rows?.[0]?.values.spend).toBe("25");

@@ -11,6 +11,7 @@
 - Amended by: [0015](0015-custom-data.md): `custom.<key>` metrics read mapped sheet columns.
 - Amended by: [0019](0019-reports-and-the-report-builder.md): built-in breakdowns by `platform`
   and `campaign_name`, and `filter` may be a list of filters that must all match.
+- Amended: 2026-12-10, [comparing whole calendar months](#amendment-comparing-whole-calendar-months-2026-12-10).
 - Date: 2026-12-07
 
 ## Context
@@ -120,7 +121,7 @@ and MCP tools are generated from them.
   "to": "2026-11-30",              // inclusive
   "granularity": "total",          // day | week | month | total; weeks start Monday
   "revenue_scope": "whole_store",  // optional
-  "compare": "previous_period"     // optional: previous_period | previous_year
+  "compare": "previous_period"     // optional: previous_period | previous_year (see the amendment)
 }
 // response
 {
@@ -185,3 +186,48 @@ can change any of them.
 - **Definitions matched to other reports.** Some agencies' existing reports define measures
   differently. Whether the catalog adopts any of those as extra metrics, each with its reason, is
   open.
+
+## Amendment: comparing whole calendar months (2026-12-10)
+
+- Status: Accepted
+
+### Context
+
+`previous_period` moved the reported days back by their own number of days, and `previous_year`
+moved each date back a year. For a calendar month that isn't the month before: October (31 days)
+was compared with August 31 to September 30, and March with January 29 to February 28. The
+monthly report has always compared with the calendar month before, so a report built from its
+starter showed different "against the month before" numbers from the page it came from. People
+read "previous period" on a month as the month before.
+
+### Decision
+
+When the reported range is whole calendar months (from the 1st of a month to the last day of a
+month, after the cut to `complete_through`):
+
+- `previous_period` compares with the same number of whole months just before: October with
+  September, March with February, a quarter with the quarter before.
+- `previous_year` compares with the same calendar months a year earlier, so a February is
+  compared with all of the other February, 28 or 29 days.
+- Rows still line up one for one. A row that is itself whole months (month rows, or the total)
+  moves to the whole months it's compared with. A shorter row (a day or a week) moves back by the
+  same number of months, to the same day of the month, or to the month's last day when that month
+  is shorter (March 29 to 31 all compare with February 28).
+
+Any other range keeps the rule above: `previous_period` moves back by the number of days reported,
+and `previous_year` takes the same dates a year earlier, February 29 as the 28th.
+
+### Consequences
+
+- The compared range of a whole-month query can have a different number of days from the reported
+  one. Ratios are unaffected; sums compare a month with a month, which is what people expect.
+- This changes `/v1/query` results for whole-month ranges. It lands before `/v1` is published, so
+  it's not a breaking change to a published API.
+- Every caller reads it through `comparePeriods` in `packages/semantic`, so the app, the API, MCP,
+  the AI and saved reports all agree.
+
+### Settled at acceptance
+
+The maintainer settled this on December 10, 2026, as the coordinator's decision under the
+maintainer's delegation: whole calendar months compare with whole calendar months, the year before
+the same way, and every other range keeps the shift by days.

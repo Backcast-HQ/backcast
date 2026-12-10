@@ -13,10 +13,19 @@ export type Compare = NonNullable<QueryRequest["compare"]>;
 
 /**
  * Shifts the reported periods to the ones they're compared with, row for row, so
- * `compare_rows[i]` is the comparison for `rows[i]` and covers as many days (ADR 0009).
+ * `compare_rows[i]` is the comparison for `rows[i]` (ADR 0009, amended 2026-12-10).
  *
+ * When what's reported is whole calendar months (from the 1st to a month's last day):
+ * - `previous_period`: the same number of whole months just before, so October is compared with
+ *   September and the first quarter with the last quarter of the year before;
+ * - `previous_year`: the same calendar months a year earlier, so February is all of February.
+ * A row that is itself whole months moves to the whole months it's compared with; a shorter row (a
+ * day, a week) moves by the same number of months, to the same day where the month has it and the
+ * month's last day where it doesn't.
+ *
+ * Otherwise:
  * - `previous_period`: every period moved back by the number of days reported, so the compared
- *   days end the day before `from`.
+ *   days end the day before `from` and cover as many days;
  * - `previous_year`: the same dates a year earlier. February 29 becomes February 28.
  */
 export function comparePeriods(
@@ -26,6 +35,14 @@ export function comparePeriods(
   const first = reported[0];
   const last = reported.at(-1);
   if (!first || !last) return [];
+  if (wholeMonths(first.from, last.to)) {
+    const months = compare === "previous_year" ? 12 : monthsCovered(first.from, last.to);
+    return reported.map((p) =>
+      wholeMonths(p.from, p.to)
+        ? { from: minusMonths(p.from, months), to: monthEnd(minusMonths(p.to, months)) }
+        : { from: minusMonths(p.from, months), to: minusMonths(p.to, months) },
+    );
+  }
   const days = daysBetween(first.from, last.to) + 1;
   const shift = (day: string) =>
     compare === "previous_year" ? minusYear(day) : addDays(day, -days);
@@ -165,6 +182,26 @@ const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const addDays = (day: string, n: number) => toDay(toMs(day) + n * DAY_MS);
 const daysBetween = (a: string, b: string) => Math.round((toMs(b) - toMs(a)) / DAY_MS);
+/** The last day of the day's month. */
+function monthEnd(day: string): string {
+  const [y, m] = day.split("-").map(Number) as [number, number];
+  return toDay(Date.UTC(y, m, 0));
+}
+/** From the 1st of a month to the last day of a month. */
+function wholeMonths(from: string, to: string): boolean {
+  return from.endsWith("-01") && monthEnd(to) === to && from <= to;
+}
+/** How many calendar months from `from`'s to `to`'s, both counted. */
+function monthsCovered(from: string, to: string): number {
+  const months = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+  return months(to) - months(from) + 1;
+}
+/** The same day `n` months earlier, or that month's last day when it's shorter. */
+function minusMonths(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(y, m - 1 - n + 1, 0)).getUTCDate();
+  return toDay(Date.UTC(y, m - 1 - n, Math.min(d, lastDay)));
+}
 function minusYear(day: string): string {
   const shifted = `${String(Number(day.slice(0, 4)) - 1).padStart(4, "0")}${day.slice(4)}`;
   // February 29 in a year without one.
