@@ -3,8 +3,9 @@
 - Status: Accepted
 - Amends: [0002](0002-warehouse.md): `raw` has no default retention. Two optional settings, one
   for `raw` and one for `wh` (with `agg`), drop whole monthly partitions past a limit. While one is
-  set, `wh` loads are clipped to the months kept: a window load stops at the oldest kept month, and
-  a Shopify order load replaces only the lines dated in kept months, not every line of the order.
+  set, loads are clipped to the months kept, and a `wh` load never clears a month `raw` can no
+  longer refill: a window load stops at the oldest such month, and a Shopify order load replaces
+  only the lines dated from it, not every line of the order.
   `agg` tables are partitioned by month like `wh`.
 - Date: 2026-12-10
 
@@ -71,20 +72,36 @@ Migration 0043 adds `public.drop_expired_partition(partition text, cutoff date)`
 3. checks that the month ends on or before `cutoff`, and that `cutoff` itself is no later than the
    first of the current month in UTC less twelve months, so no caller can drop inside the minimum;
 4. takes the same per-parent advisory lock `ensure_month_partitions` takes, so the two never run
-   on one table at once, then detaches the partition and drops it, waiting at most five seconds
-   for table locks, and returns the parent, the month's range and the planner's row estimate.
+   on one table at once;
+5. detaches the partition (a plain, non-concurrent `DETACH`) with `lock_timeout` set to two
+   seconds, then drops the detached table, and returns the parent, the month's range and the
+   planner's row estimate.
 
-Detaching and dropping take an access exclusive lock on the parent, so reads and writes of that
-table, in every workspace, wait for it. The wait is short: the drop itself is quick, the function
-gives up after five seconds rather than queue behind a long read (the job tries that month again
-on its next run), and the job calls it once per partition, each in its own transaction, so no lock
-is held across partitions. (The job's advisory lock, below, is held for the whole run; it blocks
-only warehouse writers, not readers.) Once the lock is granted, the detach and drop themselves take
-a moment more. `DETACH ... CONCURRENTLY` would avoid the lock, but it can't run inside a
-function or a transaction.
+**Not stalling dashboards.** A `DROP` of a partition still attached locks its parent, access
+exclusive, so every read and write of that table waits. Detaching first and dropping the detached
+table keeps the drop itself off the parent. The detach still needs the parent to itself for a
+moment, and while it waits, every later read of the table queues behind it. So:
 
-Its `search_path` is fixed to `pg_catalog, pg_temp`. `EXECUTE` is revoked from `public` and granted
-to `backcast_system` only. Anything it refuses raises an error and changes nothing. The grant is
+- We chose a plain detach under a short `lock_timeout` (two seconds) inside the function, with
+  retries in the job, over `DETACH ... CONCURRENTLY`. The concurrent form takes no such lock, but
+  it can't run in a transaction block, a function or a procedure, so it would have to run as
+  top-level statements from a role that owns the tables: the worker would need the migrating
+  role's credentials, which it must never hold.
+- Behind a long read, the detach gives up after two seconds (`lock_not_available`) and changes
+  nothing; dashboards wait at most those two seconds. The job tries that month again after 5, 30
+  and 120 seconds, then leaves it for the next day's run.
+- Once granted, the detach and the drop are catalog changes of a few milliseconds, in the
+  function's one transaction (a security definer function can't commit part way); the files are
+  removed when it commits.
+- The job calls the function once per partition, each in its own transaction, so no table lock is
+  held across partitions. (The job's advisory lock, below, is held for the whole run; it blocks
+  only warehouse writers, not readers.)
+
+Its `search_path` is fixed to `pg_catalog, pg_temp`, and every name in it is schema-qualified.
+`EXECUTE` is revoked from `public` and granted to `backcast_system` only. Tests check each part:
+the pinned `search_path`, a refusal for anything but a monthly partition of a partitioned table in
+`raw`, `wh` or `agg` named for its parent, a refusal for any month not entirely before the cutoff
+(the current and future months included), and that the app role can't run it. Anything it refuses raises an error and changes nothing. The grant is
 there whether or not a setting is set: the function's own floor is the 13-month minimum, not the
 install's setting, so code running as `backcast_system` could drop months older than that even on
 an install that keeps everything. Only the retention job calls it, and only when a setting is set.
@@ -110,34 +127,45 @@ an install that keeps everything. Only the retention job calls it, and only when
   syncs in one worker still run side by side.
 - Backups (the compose stack's `backup` service) keep dropped months until they rotate out.
 
-### No resurrection
+### No resurrection, and nothing cleared that can't be refilled
 
-Nothing writes `wh` rows for a month past the `wh` limit, whatever writes them. Each load works
-out the oldest kept month when it runs, while its writer holds the shared lock, so a month the job
-has just dropped is never recreated by a load that started before midnight on the 1st. Every writer
-goes through these loads, or clips the same way:
+Two rules bound every load:
 
-- A window load (restatement, backfill) is clipped to the oldest month `wh` keeps before it creates
-  partitions, deletes or inserts. A window entirely past the limit loads nothing.
+- **No resurrection.** Nothing writes `raw` rows for a month past the `raw` limit, or `wh` rows for
+  a month past the `wh` limit, so no dropped month is made again.
+- **Nothing cleared that can't be refilled.** A `wh` load clears days and refills them from `raw`.
+  When `raw` keeps fewer months than `wh`, a `wh` load touches only the months `raw` still keeps,
+  and never clears a `wh` month it can't refill. Those months stay as they are until the `wh` limit
+  drops them.
+
+So a `raw` load starts at `raw`'s oldest kept day, and a `wh` load at the later of `wh`'s and
+`raw`'s. Each load works these out when it runs, while its writer holds the shared lock, so a month
+the job has just dropped is never recreated by a load that started before midnight on the 1st.
+Every writer goes through these loads, or clips the same way:
+
+- A `raw` window (restatement, backfill) is clipped to `raw`'s oldest kept day, and rows before it
+  aren't landed, so no partition is made for them. A group (an order) lands only its kept days.
+- A `wh` window load (restatement, backfill, a replay from `raw`) is clipped the same way to its
+  own floor before it creates partitions, deletes or inserts. A window entirely before it loads
+  nothing.
 - A rewrite of Shopify report dates (after a reporting-zone change) leaves out rows whose new
   date falls in a month past the limit, as a group load does. The other way round is lost: a line
   whose old date was in a dropped month can't move into the first kept day, so that day may come
   up a little short after a zone change, with no warning, unless the rewrite reads it back from
   `raw` (which only holds it when the `raw` limit is longer than the `wh` limit). That's accepted:
   it's a few hours of one day, once per zone change.
-- A replay from `raw` that no sync just landed is clipped to the later of the two oldest kept
-  months, `wh`'s and `raw`'s, so it never empties `wh` rows for months `raw` no longer holds.
-- A group load (Shopify, restated by order) maps every line of an order but deletes and inserts
-  only the lines dated in kept months. An order from before the limit that changes today lands its
-  new lines, and its old ones stay gone.
+- A `wh` group load (Shopify, restated by order) maps every line of an order but deletes and
+  inserts only the lines dated from its floor. An order from before the limit that changes today
+  lands its new lines, and its old ones stay as they are. When `raw`'s limit sets the floor, it
+  starts two days later, since a line's report day (in the brand's zone) can be a day after its
+  `raw` day.
 
-`raw` is not clipped. When the `raw` limit is shorter than the `wh` limit, a sync that reads an old
-order lands all of it in `raw` so `wh` can be built from it, and the next run drops `raw`'s old
-month again. The same goes for a stream whose backfill reaches further than the `raw` limit (Search
-Console reads 16 months): its first backfill lands those months in `raw`, and the job drops them
-again. Only a backfill does this (a new connection's first syncs, or a stream whose state was
-reset), a chunk per run; incremental syncs read recent days. The restatement guard (ADR 0002) runs on `raw`, which isn't clipped, so its row
-counts are unchanged.
+The cost: with a `raw` limit shorter than the `wh` limit, a backfill that reaches past the `raw`
+limit (Search Console reads 16 months) fills `wh` only as far back as `raw` keeps, and a
+correction to an old order reaches `wh` only for its lines `raw` still keeps. Set the `raw` limit at
+least as long as the `wh` limit to avoid both. The restatement guard (ADR 0002) compares what a
+platform returned with what `raw` held in the window; months `raw` no longer keeps count as empty,
+which can only make it hold less often.
 
 ### What people see
 
@@ -158,6 +186,12 @@ counts are unchanged.
 A host service (ADR 0017) could later set retention per workspace, for example per plan. It isn't
 built: the settings stay install-wide, and a host that needs more files a core request.
 
+Per-workspace retention can't work by dropping partitions: each partition holds one month for every
+workspace. It would mean deleting a workspace's rows past its limit (row by row, with the vacuum
+that brings), or leaving the rows and hiding months past the limit when they're read, through the
+host service, in the semantic layer. Either way people see the same message, "Removed by your data
+retention setting (N months)", with the plan's limit as N.
+
 ## Consequences
 
 - Installs that set nothing behave exactly as before.
@@ -168,8 +202,9 @@ built: the settings stay install-wide, and a host that needs more files a core r
   gone from dashboards, the API and exports.
 - Loads carry one more check while retention is on, and syncs one more lock and one more
   connection each. Once a day, syncs may wait while the job waits for a long sync (above).
-- Dropping a month briefly blocks reads and writes of its table: up to five seconds of waiting for
-  the lock, then the moment the drop takes.
+- Dropping a month briefly blocks reads and writes of its table: at most two seconds while the
+  detach waits for its lock (then it gives up and tries later), and a few milliseconds once it has
+  it.
 - A new partitioned table in `raw`, `wh` or `agg` is covered without further work, as long as it
   follows the `<table>_pYYYYMM` naming `ensure_month_partitions` already uses.
 
