@@ -39,8 +39,7 @@ Where it falls short, and what this design does instead:
 
 Two more facts shape the design. Another change (ADR 0019, proposed separately) is adding saved
 reports from a report builder, so a link must not be tied to the one monthly report that exists
-today. And a host can
-make a workspace read only (`workspaceAccess`, ADR 0017).
+today. And a host can make a workspace read only (`workspaceAccess`, ADR 0017).
 
 ## Decision
 
@@ -59,17 +58,23 @@ time it opens; a link whose controls no longer parse doesn't open. No kind has a
 control, so a link can't ask for them. A new kind is a new value in the table's check constraint
 and a resolver in the web app; the table, the token and the public page don't change.
 
-**What a reader may change.** The date range and the comparison, nothing else: another complete
-month on the monthly report, and the range and comparison on the Overview. The brand, the view, the
-charted metric and the targets shown stay as the team saved them. The reader's choice lives only in
-the page's URL, is checked against the same lists the team's pages offer, and never changes the
+**What a reader may change.** Exactly the controls the view's definition marks interactive, each
+starting at the value saved with the link; locked controls stay as saved. A saved report's builder
+marks each control (date range, comparison, dimension filters and so on) interactive or locked in
+the report's definition (ADR 0019). The monthly report and the Overview have no builder definition
+yet, so their interactive controls are the date range and the comparison (another complete month on
+the report; the range and comparison on the Overview) until they become starter reports; the
+Overview's charted metric is locked. A reader's choice lives only in the page's URL. The server
+checks it against the view's control definitions, ignores every other parameter, and never lets it
+widen the scope: it stays inside the link's brand, with shared targets only, and never changes the
 link.
 
 **Who reads what.** A shared view reads through the semantic layer as the reader `shared` (ADR
 0011), always. The scope comes from the link's row: its workspace, its brand and its view. From the
-URL, only the token and a date range or comparison from a fixed list (above) reach the query, so a
-reader can't widen the scope with a parameter. The type the loader takes has no way to say
-`internal`, and a database test proves that an internal target never comes back through a link.
+URL, only the token and values for the view's interactive controls, each checked by its definition
+(above), reach the query, so a reader can't widen the scope with a parameter. The type the loader
+takes has no way to say `internal`, and a database test proves that an internal target never comes
+back through a link.
 
 **Tokens.** A link's token is `<link id>_<secret>`: a 16-character public id that finds the row,
 and 32 random bytes (base64url, 43 characters). A SHA-256 of the secret checks the link, compared
@@ -151,7 +156,10 @@ A maintainer accepted this ADR on December 9, 2026, and settled its open questio
 
 - Any member of the workspace makes links. Owners and admins see and revoke every link; members see
   and revoke their own.
-- A reader may change the date range and the comparison only; everything else stays as saved, and
-  only shared targets ever show.
+- A reader gets exactly the controls the view's definition marks interactive, with their saved
+  values as defaults; locked ones stay fixed. Choices are checked on the server against the
+  definitions and never widen the scope: the link's brand, shared targets only, and no other query
+  parameter. Views without a builder definition (the monthly report and the Overview) have the date
+  range and the comparison as their interactive controls until they become starter reports.
 - The token is kept sealed with the workspace's data key, beside the hash used to check it, so the
   team can copy a link again. Neither is ever logged.
