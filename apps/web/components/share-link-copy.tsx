@@ -32,7 +32,8 @@ export function CopyShareLink({
     form.set("brandId", brandId);
     form.set("linkId", linkId);
     // Asked for inside the click, so Safari still counts the copy as the person's own: the
-    // clipboard takes a promise of the text, which the server action fills in.
+    // clipboard takes a promise of the text, which the server action fills in. The action is
+    // called outside the transition, which is fine while it revalidates nothing.
     const fetched = copyShareLinkAction(form).then(
       (result) => result,
       (): CopyShareLinkResult => ({ error: "Couldn't fetch the link. Try again." }),

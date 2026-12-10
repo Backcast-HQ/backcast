@@ -10,20 +10,26 @@ const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
-// The links these specs make stop when they're done, so none is left working in the shared
-// database. The app's role can't delete them; revoked, they sort after every live one.
-test.afterAll(async () => {
+// Each project's links carry its name, so the phone and desktop runs, in parallel, never touch
+// each other's. They stop when the project's done, so none is left working in the shared database:
+// the app's role can't delete them, and revoked, they sort after every live one.
+const prefix = (project: string) => `E2E ${project} `;
+
+// Playwright reads fixtures from a destructured first argument, so it must be there, even empty.
+// eslint-disable-next-line no-empty-pattern
+test.afterAll(async ({}, info) => {
   await inDemo((c) =>
     c
       .query(
-        "update share_links set revoked_at = now() where workspace_id = $1 and starts_with(label, 'E2E ') and revoked_at is null",
-        [DEMO_WORKSPACE_ID],
+        "update share_links set revoked_at = now() where workspace_id = $1 and starts_with(label, $2) and revoked_at is null",
+        [DEMO_WORKSPACE_ID, prefix(info.project.name)],
       )
       .then(() => undefined),
   );
 });
 
-const label = (what: string) => `E2E ${what} ${randomBytes(3).toString("hex")}`;
+const label = (what: string) =>
+  `${prefix(test.info().project.name)}${what} ${randomBytes(3).toString("hex")}`;
 
 async function makeLink(page: Page, name: string, pick?: string): Promise<string> {
   await page.getByRole("button", { name: "Share", exact: true }).click();
