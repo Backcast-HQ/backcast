@@ -45,13 +45,16 @@ export interface HeldLock {
 export interface AdvisoryLock {
   /** Waits for the lock and takes it. Call `release` on the result however the work ends. */
   acquire(): Promise<HeldLock>;
-  /** Runs `fn` while holding the lock, and releases it however `fn` ends. */
-  run<T>(fn: () => Promise<T>): Promise<T>;
+  /**
+   * Runs `fn` while holding the lock, and releases it however `fn` ends. `fn` gets the held lock,
+   * to check it's still held before each step that relies on it.
+   */
+  run<T>(fn: (lock: HeldLock) => Promise<T>): Promise<T>;
   /**
    * Runs `fn` only if the lock is free now, never waiting for it, so a caller that wants it alone
    * doesn't make shared holders queue behind its wait. `ran` says whether it did.
    */
-  tryRun<T>(fn: () => Promise<T>): Promise<{ ran: true; value: T } | { ran: false }>;
+  tryRun<T>(fn: (lock: HeldLock) => Promise<T>): Promise<{ ran: true; value: T } | { ran: false }>;
   close(): Promise<void>;
 }
 
@@ -76,6 +79,8 @@ export function advisoryLock(
     connectionString: url,
     max: options.connections ?? 1,
     connectionTimeoutMillis: options.connectTimeoutMs ?? 30_000,
+    // A lock connection sits idle while the work runs; keepalives stop a quiet network dropping it.
+    keepAlive: true,
   });
   // An idle connection that drops is replaced on next use; without a listener it would crash.
   pool.on("error", () => {});
@@ -140,7 +145,7 @@ export function advisoryLock(
     async run(fn) {
       const lock = await acquire();
       try {
-        return await fn();
+        return await fn(lock);
       } finally {
         await lock.release();
       }
@@ -149,7 +154,7 @@ export function advisoryLock(
       const lock = await acquire(true);
       if (!lock) return { ran: false };
       try {
-        return { ran: true, value: await fn() };
+        return { ran: true, value: await fn(lock) };
       } finally {
         await lock.release();
       }

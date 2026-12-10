@@ -1,10 +1,11 @@
 // The daily retention job (ADR 0025): nothing when unset; otherwise each expired month dropped
 // under the lock and logged, a busy table tried again, and one failure never stopping the rest.
-import type { ExpiredPartition, RetentionCutoffs } from "@backcast/db";
+import type { ExpiredPartition, HeldLock, RetentionCutoffs } from "@backcast/db";
 import { describe, expect, it } from "vitest";
 import {
   DROP_RETRY_MS,
-  RETENTION_LOCK_WAIT_MS,
+  DROPS_PER_TURN,
+  RETENTION_POLL_BUDGET_MS,
   RETENTION_POLL_MS,
   runRetention,
   type RetentionDeps,
@@ -27,29 +28,46 @@ function harness(
   drop: (partition: string, attempt: number) => Promise<void>,
   /** How many tries for the lock find a sync holding it, before it's free. */
   syncsHold = 0,
+  /** After this many drops, the lock's connection is lost. */
+  lostAfter = Infinity,
 ) {
   const calls: string[] = [];
   const asked: RetentionCutoffs[] = [];
   const logged: [string, Record<string, unknown> | undefined][] = [];
   const slept: number[] = [];
   const tries = new Map<string, number>();
+  let drops = 0;
+  const held: HeldLock = {
+    get held() {
+      return drops < lostAfter;
+    },
+    release: async () => {},
+  };
+  const hold = async <T>(fn: (lock: HeldLock) => Promise<T>) => {
+    calls.push("lock");
+    try {
+      return await fn(held);
+    } finally {
+      calls.push("unlock");
+    }
+  };
   const deps: RetentionDeps = {
     settings,
     now: () => NOW,
     sleep: async (ms) => void slept.push(ms),
     lock: {
-      tryRun: async <T>(fn: () => Promise<T>) => {
+      tryRun: async <T>(fn: (lock: HeldLock) => Promise<T>) => {
         if (syncsHold > 0) {
           syncsHold--;
           calls.push("busy");
           return { ran: false as const };
         }
-        calls.push("lock");
-        try {
-          return { ran: true as const, value: await fn() };
-        } finally {
-          calls.push("unlock");
-        }
+        return { ran: true as const, value: await hold(fn) };
+      },
+      // Waiting in line: the running syncs end, so it gets the lock.
+      run: async <T>(fn: (lock: HeldLock) => Promise<T>) => {
+        calls.push("wait in line");
+        return hold(fn);
       },
     },
     system: {
@@ -60,6 +78,7 @@ function harness(
       dropExpiredPartition: async (partition, cutoff) => {
         const attempt = (tries.get(partition) ?? 0) + 1;
         tries.set(partition, attempt);
+        drops++;
         calls.push(`drop ${partition} ${cutoff}`);
         await drop(partition, attempt);
         const p = found.find((f) => f.partition === partition);
@@ -170,13 +189,45 @@ describe("runRetention", () => {
     expect(h.slept).toEqual([RETENTION_POLL_MS, RETENTION_POLL_MS]);
   });
 
-  it("fails, for pg-boss to try later, when syncs hold the warehouse throughout", async () => {
+  it("waits in line once syncs have kept it out all the time it tried, so it can't starve", async () => {
     const found = [expired("raw.records_p202410", "2024-10-01", "2024-11-01")];
-    const tries = RETENTION_LOCK_WAIT_MS / RETENTION_POLL_MS + 1;
+    const tries = RETENTION_POLL_BUDGET_MS / RETENTION_POLL_MS + 1;
     const h = harness({ rawMonths: 13, whMonths: null }, found, async () => {}, tries);
-    await expect(runRetention(h.deps)).rejects.toThrow(/syncs held the warehouse/);
-    expect(h.calls.every((c) => c === "busy")).toBe(true);
-    expect(h.calls).toHaveLength(tries);
+    expect(await runRetention(h.deps)).toEqual({ dropped: 1, failed: 0 });
+    expect(h.calls.slice(0, tries).every((c) => c === "busy")).toBe(true);
+    expect(h.calls.slice(tries)).toEqual([
+      "wait in line",
+      "lock",
+      "drop raw.records_p202410 2025-12-01",
+      "unlock",
+    ]);
+    expect(h.slept).toHaveLength(tries - 1);
+  });
+
+  it("drops at most DROPS_PER_TURN months a turn, letting go of the lock between turns", async () => {
+    const found = Array.from({ length: DROPS_PER_TURN + 5 }, (_, i) =>
+      expired(`wh.t${i}_p202401`, "2024-01-01", "2024-02-01"),
+    );
+    const h = harness({ rawMonths: null, whMonths: 25 }, found, async () => {});
+    expect(await runRetention(h.deps)).toEqual({ dropped: DROPS_PER_TURN + 5, failed: 0 });
+    const turns = h.calls.filter((c) => c === "lock");
+    expect(turns).toHaveLength(2);
+    expect(h.calls.indexOf("unlock")).toBe(DROPS_PER_TURN + 1);
+    expect(h.slept).toEqual([]);
+    expect(h.asked).toHaveLength(1);
+  });
+
+  it("stops dropping once the lock's connection is lost", async () => {
+    const found = [
+      expired("raw.records_p202409", "2024-09-01", "2024-10-01"),
+      expired("raw.records_p202410", "2024-10-01", "2024-11-01"),
+    ];
+    const h = harness({ rawMonths: 13, whMonths: null }, found, async () => {}, 0, 1);
+    await expect(runRetention(h.deps)).rejects.toThrow(/connection was lost/);
+    expect(h.calls.filter((c) => c.startsWith("drop"))).toEqual([
+      "drop raw.records_p202409 2025-12-01",
+    ]);
+    expect(h.calls.at(-1)).toBe("unlock");
   });
 
   it("logs a refused month and goes on with the others, without retrying it", async () => {

@@ -7,6 +7,7 @@ import {
   retentionCutoffs,
   workJob,
   type AdvisoryLock,
+  type HeldLock,
   type ExpiredPartition,
   type RetentionCutoffs,
   type SystemDatabase,
@@ -16,11 +17,16 @@ import type { PgBoss } from "pg-boss";
 /** Daily, at a quiet hour in UTC, apart from the other sweeps. */
 export const RETENTION_CRON = "41 3 * * *";
 /**
- * How long, in all, the job tries for the lock while syncs hold it, before it gives up for now.
- * It never waits in line for it: it tries, and if a sync holds it, sleeps and tries again, so no
- * sync ever queues behind a job that is waiting.
+ * How long, in all, the job tries for the lock without waiting in line while syncs hold it. A
+ * sync that starts meanwhile never queues behind it.
  */
-export const RETENTION_LOCK_WAIT_MS = 25 * 60_000;
+export const RETENTION_POLL_BUDGET_MS = 20 * 60_000;
+/**
+ * After that, how long it waits in line for the lock, so syncs that never all stop at once can't
+ * keep it out: longer than a sync may run (25 minutes), so it gets the lock once the syncs running
+ * now end. Syncs that start meanwhile wait behind it, and fail after SYNC_RETENTION_WAIT_MS.
+ */
+export const RETENTION_LOCK_WAIT_MS = 26 * 60_000;
 /** How often the job tries for the lock while syncs hold it. */
 export const RETENTION_POLL_MS = 15_000;
 /**
@@ -28,15 +34,15 @@ export const RETENTION_POLL_MS = 15_000;
  * for each table a long read blocks. It counts inside the sync's own deadline.
  */
 export const SYNC_RETENTION_WAIT_MS = 2 * 60_000;
-/** The job's pg-boss expiry: its tries for the lock, its waits between rounds and the rounds. */
-export const RETENTION_EXPIRE_SECONDS = 45 * 60;
+/** The job's pg-boss expiry: its tries and wait for the lock, its waits between rounds, the rounds. */
+export const RETENTION_EXPIRE_SECONDS = 60 * 60;
 
 export interface RetentionDeps {
   settings: RetentionSettings;
   /** Runs as backcast_system: only it may run drop_expired_partition. */
   system: Pick<SystemDatabase, "expiredPartitions" | "dropExpiredPartition">;
-  /** The retention lock, exclusive (RETENTION_LOCK_KEY), taken only when free. */
-  lock: Pick<AdvisoryLock, "tryRun">;
+  /** The retention lock, exclusive (RETENTION_LOCK_KEY), waiting RETENTION_LOCK_WAIT_MS at most. */
+  lock: Pick<AdvisoryLock, "tryRun" | "run">;
   log: {
     info: (msg: string, fields?: Record<string, unknown>) => void;
     error: (msg: string, fields?: Record<string, unknown>) => void;
@@ -62,91 +68,100 @@ export interface RetentionOutcome {
 }
 
 /**
- * Drops every partition past its limit, one at a time, logging each. A partition the function
- * refuses is logged and left for the next run; the others still go. A table a read holds is set
- * aside with all its months, and tried again in later rounds, each under the lock taken afresh.
+ * At most this many drops a turn under the lock: the first run on an install with years of data
+ * could otherwise hold it, and syncs, for minutes. Between turns it lets go and takes it again.
+ */
+export const DROPS_PER_TURN = 20;
+
+/**
+ * Drops every partition past its limit, one at a time, logging each, DROPS_PER_TURN a turn under
+ * the lock. A partition the function refuses is logged and left for the next run; the others still
+ * go. A table a read holds is set aside with all its months, and tried again after a wait, with
+ * the lock let go meanwhile.
  */
 export async function runRetention(deps: RetentionDeps): Promise<RetentionOutcome> {
   if (!retentionOn(deps.settings)) return { dropped: 0, failed: 0 };
   const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   let dropped = 0;
   let failed = 0;
-  const run: { cutoffs?: RetentionCutoffs } = {};
-  let pending: ExpiredPartition[] | null = null;
+  let cutoffs: RetentionCutoffs | undefined;
+  /** Months to drop this pass, and months a long read held, for the next. Null before listing. */
+  let todo: ExpiredPartition[] | null = null;
+  let setAside: ExpiredPartition[] = [];
   let polled = 0;
-  // Each round takes the lock only when no sync holds it, trying every RETENTION_POLL_MS, for
-  // RETENTION_LOCK_WAIT_MS in all across the run.
-  const holding = async <T>(fn: () => Promise<T>): Promise<T | null> => {
+  // Each turn takes the lock when no sync holds it, trying every RETENTION_POLL_MS, for
+  // RETENTION_POLL_BUDGET_MS in all across the run. If syncs never let go, the first turn then
+  // waits in line for it (failing the job after RETENTION_LOCK_WAIT_MS, for pg-boss to try
+  // again); a later turn leaves what's left for the next run instead.
+  const holding = async <T>(
+    first: boolean,
+    fn: (lock: HeldLock) => Promise<T>,
+  ): Promise<T | null> => {
     for (;;) {
       const got = await deps.lock.tryRun(fn);
       if (got.ran) return got.value;
-      if (polled >= RETENTION_LOCK_WAIT_MS) return null;
+      if (polled >= RETENTION_POLL_BUDGET_MS) break;
       polled += RETENTION_POLL_MS;
       await sleep(RETENTION_POLL_MS);
     }
+    if (!first) return null;
+    deps.log.info("syncs keep the warehouse busy; data retention is waiting in line for it");
+    return deps.lock.run(fn);
   };
-  for (let round = 0; ; round += 1) {
-    const left = await holding(async () => {
-      // Cutoffs are worked out under the lock, so a sync that started before can't straddle them.
-      // Later rounds keep them: a month expired then is still expired.
-      run.cutoffs ??= retentionCutoffs(deps.settings, deps.now?.());
-      const todo = pending ?? (await deps.system.expiredPartitions(run.cutoffs));
-      const blocked = new Set<string>();
-      const later: ExpiredPartition[] = [];
-      for (const p of todo) {
-        if (blocked.has(p.parent)) {
-          later.push(p);
-          continue;
-        }
-        try {
-          const done = await deps.system.dropExpiredPartition(p.partition, p.cutoff);
-          dropped++;
-          deps.log.info("warehouse month dropped by retention", {
-            partition: p.partition,
-            parent: done.parent,
-            from: done.from,
-            to: done.to,
-            rowEstimate: done.rowEstimate,
-          });
-        } catch (error) {
-          if (lockBusy(error)) {
-            // The same read blocks the table's other months: set them all aside.
-            blocked.add(p.parent);
-            later.push(p);
-          } else {
-            failed++;
-            deps.log.error("could not drop a warehouse month", { partition: p.partition, error });
-          }
+  const turn = async (held: HeldLock) => {
+    // Cutoffs are worked out under the lock, so a sync that started before can't straddle them.
+    // Later turns keep them: a month expired then is still expired.
+    cutoffs ??= retentionCutoffs(deps.settings, deps.now?.());
+    todo ??= [...(await deps.system.expiredPartitions(cutoffs))];
+    for (let n = 0; n < DROPS_PER_TURN; n++) {
+      const p = todo.shift();
+      if (!p) break;
+      // Postgres lets go of a session's locks when its connection ends: stop rather than drop a
+      // month a sync might now be writing.
+      if (!held.held) throw new Error("the retention lock's connection was lost");
+      try {
+        const done = await deps.system.dropExpiredPartition(p.partition, p.cutoff);
+        dropped++;
+        deps.log.info("warehouse month dropped by retention", {
+          partition: p.partition,
+          parent: done.parent,
+          from: done.from,
+          to: done.to,
+          rowEstimate: done.rowEstimate,
+        });
+      } catch (error) {
+        if (lockBusy(error)) {
+          // The same read blocks the table's other months: set them all aside.
+          setAside.push(p, ...todo.filter((q) => q.parent === p.parent));
+          todo = todo.filter((q) => q.parent !== p.parent);
+        } else {
+          failed++;
+          deps.log.error("could not drop a warehouse month", { partition: p.partition, error });
         }
       }
-      return later;
-    });
-    if (left === null) {
-      // Syncs held the warehouse throughout. With nothing done yet, fail so pg-boss tries the job
-      // again later; otherwise what's left waits for the next run.
-      if (pending === null) {
-        throw new Error("syncs held the warehouse throughout; data retention will try again");
-      }
-      break;
     }
-    pending = left;
-    const wait = DROP_RETRY_MS[round];
-    if (pending.length === 0 || wait === undefined) break;
+  };
+  for (let retry = 0, first = true; ; first = false) {
+    if ((await holding(first, turn)) === null) break;
+    if (todo !== null && todo.length > 0) continue;
+    const wait = DROP_RETRY_MS[retry++];
+    if (setAside.length === 0 || wait === undefined) break;
     deps.log.info("a read holds a warehouse table; trying its months again", {
-      partitions: pending.map((p) => p.partition),
+      partitions: setAside.map((p) => p.partition),
       waitMs: wait,
     });
     await sleep(wait);
+    todo = setAside;
+    setAside = [];
   }
-  for (const p of pending ?? []) {
+  for (const p of [...(todo ?? []), ...setAside]) {
     failed++;
     deps.log.error("could not drop a warehouse month", {
       partition: p.partition,
       error: "a read held its table, or syncs the warehouse, on every try",
     });
   }
-  if (dropped + failed > 0)
-    deps.log.info("retention finished", { dropped, failed, ...run.cutoffs });
+  if (dropped + failed > 0) deps.log.info("retention finished", { dropped, failed, ...cutoffs });
   return { dropped, failed };
 }
 

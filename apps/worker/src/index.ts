@@ -74,6 +74,13 @@ try {
   // A retention setting under 13 months, or not a number, stops the worker (ADR 0025).
   retention = retentionSettings(process.env);
   for (const warning of retentionWarnings(retention)) log.warn(warning);
+  // Loads clip to the settings whenever they're set, so the job that drops must run too: it needs
+  // backcast_system, the only role that may drop a month.
+  if (retentionOn(retention) && !systemUrl) {
+    throw new Error(
+      "BACKCAST_RAW_RETENTION_MONTHS or BACKCAST_WH_RETENTION_MONTHS is set, but DATABASE_SYSTEM_URL is not: data retention needs it",
+    );
+  }
   await ping(url);
 } catch (error) {
   log.error("startup failed", { error });
@@ -129,9 +136,6 @@ const retentionLock =
   systemUrl && retentionOn(retention)
     ? advisoryLock(systemUrl, RETENTION_LOCK_KEY, { timeoutMs: RETENTION_LOCK_WAIT_MS })
     : undefined;
-if (retentionOn(retention) && !system) {
-  log.warn("data retention is off: DATABASE_SYSTEM_URL is not set");
-}
 try {
   if (system && retentionLock) {
     await startRetention({ boss, settings: retention, system, lock: retentionLock, log });
