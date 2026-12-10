@@ -2,10 +2,14 @@
 // The stdio bridge (ADR 0021): a local MCP server for desktop clients that launch a command, which
 // forwards every tool request to a Backcast host's /mcp with an API key. It holds no tools of its
 // own, so it lists and answers exactly what the host does, and can't drift from it.
+import { createRequire } from "node:module";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { Server } from "@modelcontextprotocol/server";
 
-export const BRIDGE_VERSION = "0.9.0";
+/** The package's own version, from src/ and dist/ alike, so it moves with each release. */
+export const BRIDGE_VERSION = (
+  createRequire(import.meta.url)("../package.json") as { version: string }
+).version;
 
 export interface BridgeConfig {
   /** The host's MCP endpoint, such as https://backcast.example.com/mcp. */
@@ -78,7 +82,12 @@ export function bridgeServer(remote: Client): Server {
     { name: "backcast", version: BRIDGE_VERSION },
     { capabilities: { tools: {} }, ...(instructions ? { instructions } : {}) },
   );
-  server.setRequestHandler("tools/list", (request) => remote.listTools(request.params));
-  server.setRequestHandler("tools/call", (request) => remote.callTool(request.params));
+  // A request the desktop client cancels is cancelled at the host too.
+  server.setRequestHandler("tools/list", (request, ctx) =>
+    remote.listTools(request.params, { signal: ctx.mcpReq.signal }),
+  );
+  server.setRequestHandler("tools/call", (request, ctx) =>
+    remote.callTool(request.params, { signal: ctx.mcpReq.signal }),
+  );
   return server;
 }
