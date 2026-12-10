@@ -1,0 +1,293 @@
+// The MCP server's read tools (ADR 0021): each tool's input and output. These schemas are the
+// contract, like the query API's: the tool list a client sees is generated from them, and once
+// published they only get additive changes. `query_metrics` takes QueryRequest and answers
+// QueryResponse (query.ts) unchanged, so it can't disagree with `POST /v1/query`.
+//
+// Outputs leave values another package owns (a channel, a sync status) as strings, so a new value
+// there isn't a broken answer here.
+import { z } from "zod";
+import { CustomMetricSources, Day } from "./query.ts";
+
+const Id = z.guid();
+/** An exact decimal, as a string: never a JSON number. */
+const DecimalString = z.string().regex(/^-?\d+(\.\d+)?$/);
+/** An instant, ISO 8601. */
+const Instant = z.string();
+
+const brandInput = { brand_id: Id.meta({ description: "The brand, from list_brands." }) };
+
+// list_brands
+
+export const ListBrandsInput = z.object({}).strict();
+export type ListBrandsInput = z.infer<typeof ListBrandsInput>;
+
+export const ToolBrand = z.object({
+  id: Id,
+  /** Data, written by a person. */
+  name: z.string(),
+  currency: z.string().meta({ description: "The currency its amounts are reported in." }),
+  time_zone: z.string().meta({ description: "The zone its reporting days are in." }),
+  business_type: z
+    .string()
+    .meta({ description: "online_store, lead_generation or both: which metrics lead." }),
+});
+export type ToolBrand = z.infer<typeof ToolBrand>;
+
+export const ListBrandsOutput = z.object({ brands: z.array(ToolBrand) });
+export type ListBrandsOutput = z.infer<typeof ListBrandsOutput>;
+
+// list_metrics
+
+export const ListMetricsInput = z
+  .object({
+    brand_id: Id.optional().meta({
+      description: "Also list this brand's custom metrics and the connections that feed them.",
+    }),
+  })
+  .strict();
+export type ListMetricsInput = z.infer<typeof ListMetricsInput>;
+
+export const ToolMetric = z.object({
+  key: z.string(),
+  label: z.string(),
+  unit: z.enum(["count", "currency", "percent", "ratio"]),
+  direction: z.enum(["up", "down", "neutral"]).meta({
+    description: "Which way is good news by default; neutral when it depends on the brand.",
+  }),
+  aggregation: z.enum(["sum", "last", "ratio"]).meta({
+    description:
+      "sum: days add up. last: the latest day's level. ratio: recomputed from the summed numerator and denominator, never averaged.",
+  }),
+  /** For sum and last: false where adding days or sources overcounts (reach). */
+  additive: z.boolean().optional(),
+  /** For a ratio: what it divides, and what the quotient is multiplied by (100 for a percent). */
+  numerator: z.string().optional(),
+  denominator: z.string().optional(),
+  multiplier: z.number().optional(),
+});
+export type ToolMetric = z.infer<typeof ToolMetric>;
+
+export const ListMetricsOutput = z.object({
+  metrics: z.array(ToolMetric),
+  custom_metrics: z.array(CustomMetricSources).optional().meta({
+    description:
+      "With brand_id: each custom metric (`custom.` key) a connection in reports has loaded, with the connections summed into it. Custom metrics are sums with no currency.",
+  }),
+});
+export type ListMetricsOutput = z.infer<typeof ListMetricsOutput>;
+
+// list_dimensions
+
+export const ListDimensionsInput = z.object(brandInput).strict();
+export type ListDimensionsInput = z.infer<typeof ListDimensionsInput>;
+
+export const ToolDimension = z.object({
+  key: z.string().meta({ description: "For query_metrics' group_by and filter." }),
+  /** Data, written by a person. */
+  label: z.string(),
+  source: z.enum(["brand", "template"]).meta({
+    description: "The brand's own dimension, or one it inherits from the workspace.",
+  }),
+});
+export type ToolDimension = z.infer<typeof ToolDimension>;
+
+export const ListDimensionsOutput = z.object({ dimensions: z.array(ToolDimension) });
+export type ListDimensionsOutput = z.infer<typeof ListDimensionsOutput>;
+
+// target_pacing
+
+export const TargetPacingInput = z
+  .object({
+    ...brandInput,
+    engagement_id: Id.optional().meta({ description: "Only this engagement's targets." }),
+  })
+  .strict();
+export type TargetPacingInput = z.infer<typeof TargetPacingInput>;
+
+const Pacing = z.discriminatedUnion("measured", [
+  z.object({
+    measured: z.literal(true),
+    /** The days it's judged over today: this month, this quarter, or the whole run. */
+    from: Day,
+    to: Day,
+    /** A run with no end date: judged on the value so far, never final. */
+    ongoing: z.boolean(),
+    /** The last finished day counted, or null before the first. */
+    measured_through: Day.nullable(),
+    actual: DecimalString.nullable().meta({ description: "The value so far." }),
+    target: DecimalString.meta({ description: "The value in force on the span's last day." }),
+    status: z.enum(["met", "missed", "on_track", "off_track", "no_data"]),
+    /** For a metric that adds up over days: the share of the target reached so far. */
+    share: z.number().nullable(),
+    /** For the same metrics: where the value would be now on a straight line to the target. */
+    expected: z.number().nullable(),
+    /** Finished days over all days in the span, 0 to 1. */
+    elapsed: z.number(),
+  }),
+  z.object({
+    measured: z.literal(false),
+    reason: z.enum(["efforts", "no_value", "no_span", "no_source", "unanswerable"]).meta({
+      description:
+        "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused.",
+    }),
+  }),
+]);
+
+export const ToolTarget = z.object({
+  id: Id,
+  metric: z.string(),
+  rule: z.enum(["reach", "stay_above", "stay_below"]),
+  period: z.enum(["month", "quarter", "whole"]),
+  visibility: z.enum(["internal", "shared"]),
+  primary: z.boolean(),
+  engagement_id: Id.nullable(),
+  effort_id: Id.nullable(),
+  reads: z.enum(["brand", "efforts"]).nullable(),
+  revenue_scope: z.enum(["whole_store", "attributed"]).nullable(),
+  revenue_basis: z.enum(["net", "gross"]).nullable(),
+  /** The value in force today, or null when none is. */
+  value: DecimalString.nullable(),
+  pacing: Pacing,
+});
+export type ToolTarget = z.infer<typeof ToolTarget>;
+
+export const TargetPacingOutput = z.object({
+  /** Today in the brand's reporting zone. */
+  today: Day,
+  targets: z.array(ToolTarget),
+});
+export type TargetPacingOutput = z.infer<typeof TargetPacingOutput>;
+
+// list_engagements
+
+export const ListEngagementsInput = z
+  .object({
+    ...brandInput,
+    status: z.enum(["active", "archived"]).optional().meta({ description: "Default: both." }),
+  })
+  .strict();
+export type ListEngagementsInput = z.infer<typeof ListEngagementsInput>;
+
+export const ToolEngagement = z.object({
+  id: Id,
+  /** Data, written by a person. */
+  name: z.string(),
+  starts_on: Day.nullable(),
+  ends_on: Day.nullable(),
+  status: z.string(),
+  /** Its active efforts. */
+  efforts: z.number().int(),
+});
+export type ToolEngagement = z.infer<typeof ToolEngagement>;
+
+export const ListEngagementsOutput = z.object({ engagements: z.array(ToolEngagement) });
+export type ListEngagementsOutput = z.infer<typeof ListEngagementsOutput>;
+
+// list_efforts
+
+/** The channels an effort can have. */
+export const EFFORT_CHANNEL_KEYS = [
+  "paid_search",
+  "paid_social",
+  "email",
+  "sms",
+  "push",
+  "organic_search",
+  "web",
+  "other",
+] as const;
+
+/** The most efforts one call lists. */
+export const MAX_TOOL_EFFORTS = 500;
+
+export const ListEffortsInput = z
+  .object({
+    ...brandInput,
+    engagement_id: Id.nullable()
+      .optional()
+      .meta({ description: "Only this engagement's efforts; null for the unassigned ones." }),
+    status: z.enum(["active", "archived"]).optional().meta({ description: "Default: both." }),
+    channel: z.enum(EFFORT_CHANNEL_KEYS).optional(),
+    active_from: Day.optional().meta({ description: "Only efforts running on or after this day." }),
+    active_to: Day.optional().meta({ description: "Only efforts running on or before this day." }),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_TOOL_EFFORTS)
+      .optional()
+      .meta({ description: `At most this many, newest first. Default 100.` }),
+  })
+  .strict();
+export type ListEffortsInput = z.infer<typeof ListEffortsInput>;
+
+export const ToolEffort = z.object({
+  id: Id,
+  /** Data: a platform campaign's or flow's name, or one a person gave it. */
+  name: z.string(),
+  channel: z.string(),
+  origin: z.string().meta({ description: "discovered from a platform, or made by hand." }),
+  status: z.string(),
+  engagement_id: Id.nullable(),
+  starts_on: Day.nullable(),
+  ends_on: Day.nullable(),
+  /** The platform campaigns, sends and flows it counts. */
+  campaigns: z.number().int(),
+});
+export type ToolEffort = z.infer<typeof ToolEffort>;
+
+export const ListEffortsOutput = z.object({
+  efforts: z.array(ToolEffort),
+  /** More efforts match than were listed: narrow the filter or raise the limit. */
+  truncated: z.boolean(),
+});
+export type ListEffortsOutput = z.infer<typeof ListEffortsOutput>;
+
+// sync_status
+
+export const SyncStatusInput = z.object(brandInput).strict();
+export type SyncStatusInput = z.infer<typeof SyncStatusInput>;
+
+const ToolSyncError = z.object({
+  /** A fixed code: no platform text is ever passed on. */
+  code: z.string(),
+  at: Instant,
+  stream: z.string(),
+});
+
+export const ToolConnection = z.object({
+  id: Id,
+  provider: z.string(),
+  /** Data: the account's name as the platform gave it. */
+  name: z.string(),
+  account_time_zone: z.string().nullable(),
+  account_currency: z.string().nullable(),
+  /** Whether new data keeps loading. */
+  enabled: z.boolean(),
+  /** Whether its data answers queries. */
+  in_reports: z.boolean(),
+  state: z.string().meta({
+    description:
+      "The most pressing thing about it: paused, login (needs a person to sign in again), failing, quota (waiting out a platform limit), new (not synced yet) or ok.",
+  }),
+  /** When every stream last synced cleanly: the oldest of them. */
+  last_synced_at: Instant.nullable(),
+  /** The day every stream with complete days is complete through. */
+  complete_through: Day.nullable(),
+  last_error: ToolSyncError.nullable(),
+  streams: z.array(
+    z.object({
+      stream: z.string(),
+      status: z.string(),
+      last_success_at: Instant.nullable(),
+      complete_through: Day.nullable(),
+      consecutive_failures: z.number().int(),
+      last_error: z.string().nullable(),
+      last_error_at: Instant.nullable(),
+    }),
+  ),
+});
+export type ToolConnection = z.infer<typeof ToolConnection>;
+
+export const SyncStatusOutput = z.object({ connections: z.array(ToolConnection) });
+export type SyncStatusOutput = z.infer<typeof SyncStatusOutput>;

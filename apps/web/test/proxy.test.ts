@@ -25,7 +25,14 @@ describe("without workspace subdomains", () => {
   const BASE = "http://localhost:3000";
 
   it("passes the open pages and APIs straight on", () => {
-    for (const path of ["/sign-in", "/sign-up", "/invite/abc", "/api/auth/x", "/v1/query"]) {
+    for (const path of [
+      "/sign-in",
+      "/sign-up",
+      "/invite/abc",
+      "/api/auth/x",
+      "/v1/query",
+      "/mcp",
+    ]) {
       const res = proxy(request(`${BASE}${path}`));
       expect(passed(res), path).toBe(true);
       expect(forwardedPath(res), path).toBeNull();
@@ -119,6 +126,7 @@ describe("with workspace subdomains", () => {
       "/api/auth/get-session",
       "/api/connect/start/ga4?slug=acme",
       "/v1/query",
+      "/mcp",
       "/workspaces/new",
     ]) {
       const res = proxy(request(`${ACME}${path}`, { session: true, method: "POST" }));

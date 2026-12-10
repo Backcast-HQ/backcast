@@ -46,11 +46,15 @@ const unauthorized = () =>
     headers: { "www-authenticate": 'Bearer realm="backcast"' },
   });
 
-export async function handleQuery(request: Request, deps: QueryApiDeps): Promise<Response> {
-  const header = request.headers.get("authorization") ?? "";
-  // Timed from the start, so a slow key check shows in the log too.
-  const started = performance.now();
-  const match = /^Bearer\s+(\S+)$/i.exec(header);
+/**
+ * The key a request carries as `Authorization: Bearer`, or the response that turns it away: 401
+ * for a missing, unknown or revoked key, 500 if the check itself failed.
+ */
+export async function authenticate(
+  request: Request,
+  deps: Pick<QueryApiDeps, "system" | "report">,
+): Promise<ApiKeyIdentity | Response> {
+  const match = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "");
   if (!match) return unauthorized();
   let key;
   try {
@@ -59,35 +63,22 @@ export async function handleQuery(request: Request, deps: QueryApiDeps): Promise
     deps.report?.(error);
     return fail(500, "internal", "Something went wrong. Try again.");
   }
-  if (!key) return unauthorized();
+  return key ?? unauthorized();
+}
+
+export async function handleQuery(request: Request, deps: QueryApiDeps): Promise<Response> {
+  // Timed from the start, so a slow key check shows in the log too.
+  const started = performance.now();
+  const key = await authenticate(request, deps);
+  if (key instanceof Response) return key;
 
   const { response, logged } = await answer(request, deps, key);
-  const entry: QueryLogEntry = {
-    keyId: key.keyId,
-    brandId: null,
-    metrics: [],
-    options: [],
-    granularity: null,
-    days: null,
-    rowCount: null,
-    errorCode: null,
-    ...logged,
-    status: response.status,
-    durationMs: performance.now() - started,
-  };
-  // The log is written after the answer goes out, so it never delays or changes it; a failed
-  // write is reported.
-  const write = () =>
-    deps.db.tenant
-      .withWorkspace(key.workspaceId, (tx) => recordQuery(tx, key.workspaceId, entry))
-      .catch((error: unknown) => deps.report?.(error));
-  if (deps.defer) deps.defer(write);
-  else void write();
+  logQuery(deps, key, logEntry(key, logged, response.status, performance.now() - started));
   return response;
 }
 
 /** What a log row says about one query: field names and sizes, never values. */
-type Logged = Partial<Omit<QueryLogEntry, "keyId" | "status" | "durationMs">>;
+export type Logged = Partial<Omit<QueryLogEntry, "keyId" | "status" | "durationMs">>;
 
 const failed = (response: Response, errorCode: ApiError["error"]["code"], logged: Logged = {}) => ({
   response,
@@ -137,7 +128,46 @@ async function answer(
       "invalid_request",
     );
   }
-  const q = parsed.data;
+  const { outcome, logged } = await queryForKey(deps, key, parsed.data);
+  if (outcome.ok) {
+    return { response: Response.json(outcome.result, { headers: NO_STORE }), logged };
+  }
+  const { code, message } = outcome.error.error;
+  return { response: fail(STATUS[code], code, message), logged };
+}
+
+/** The HTTP status each error code answers with. */
+export const STATUS: Record<ApiError["error"]["code"], number> = {
+  unauthorized: 401,
+  forbidden: 403,
+  not_found: 404,
+  invalid_request: 400,
+  payload_too_large: 413,
+  unsupported_media_type: 415,
+  internal: 500,
+};
+
+/** Which targets a key may read: never internal ones for a key scoped to one brand. */
+export function readerOf(key: ApiKeyIdentity): "internal" | "shared" {
+  return key.brandId === null ? key.targetVisibility : "shared";
+}
+
+export type QueryOutcome = { ok: true; result: QueryResponse } | { ok: false; error: ApiError };
+
+const apiError = (code: ApiError["error"]["code"], message: string): ApiError => ({
+  error: { code, message },
+});
+
+/**
+ * A parsed query, answered for a key: its scope checked, then the semantic layer's answer. The one
+ * path `/v1/query` and the MCP server's query_metrics share, so they can't disagree. Never throws:
+ * an unexpected error is reported and answered `internal`.
+ */
+export async function queryForKey(
+  deps: Pick<QueryApiDeps, "db" | "now" | "report">,
+  key: ApiKeyIdentity,
+  q: QueryRequest,
+): Promise<{ outcome: QueryOutcome; logged: Logged }> {
   const logged: Logged = {
     brandId: q.brand_id.toLowerCase(),
     metrics: q.metrics,
@@ -145,13 +175,13 @@ async function answer(
     granularity: q.granularity,
     days: Math.round((Date.parse(q.to) - Date.parse(q.from)) / 86_400_000) + 1,
   };
+  const failure = (code: ApiError["error"]["code"], message: string) => ({
+    outcome: { ok: false as const, error: apiError(code, message) },
+    logged: { ...logged, errorCode: code },
+  });
   // Ids compare case-blind: the schema accepts either case, Postgres returns lowercase.
   if (key.brandId !== null && key.brandId.toLowerCase() !== q.brand_id.toLowerCase()) {
-    return failed(
-      fail(403, "forbidden", "This key can only query its own brand."),
-      "forbidden",
-      logged,
-    );
+    return failure("forbidden", "This key can only query its own brand.");
   }
 
   try {
@@ -159,24 +189,55 @@ async function answer(
     const result: QueryResponse = await deps.db.tenant.withWorkspace(key.workspaceId, (tx) =>
       // The key decides which targets the answer may carry: never more than it was made for, and
       // never internal ones for a key scoped to one brand, whatever its row says.
-      runQuery(tx, q, {
-        ...(now ? { now } : {}),
-        reader: key.brandId === null ? key.targetVisibility : "shared",
-      }),
+      runQuery(tx, q, { ...(now ? { now } : {}), reader: readerOf(key) }),
     );
-    return {
-      response: Response.json(result, { headers: NO_STORE }),
-      logged: { ...logged, rowCount: result.rows.length },
-    };
+    return { outcome: { ok: true, result }, logged: { ...logged, rowCount: result.rows.length } };
   } catch (error) {
     if (error instanceof QueryError) {
       return error.reason === "not_found"
-        ? failed(fail(404, "not_found", "No such brand for this key."), "not_found", logged)
-        : failed(fail(400, "invalid_request", error.message), "invalid_request", logged);
+        ? failure("not_found", "No such brand for this key.")
+        : failure("invalid_request", error.message);
     }
     deps.report?.(error);
-    return failed(fail(500, "internal", "Something went wrong. Try again."), "internal", logged);
+    return failure("internal", "Something went wrong. Try again.");
   }
+}
+
+/** Writes a query's log row after the answer, never delaying or changing it. */
+export function logQuery(
+  deps: Pick<QueryApiDeps, "db" | "report" | "defer">,
+  key: ApiKeyIdentity,
+  entry: QueryLogEntry,
+): void {
+  // A failed write is reported.
+  const write = () =>
+    deps.db.tenant
+      .withWorkspace(key.workspaceId, (tx) => recordQuery(tx, key.workspaceId, entry))
+      .catch((error: unknown) => deps.report?.(error));
+  if (deps.defer) deps.defer(write);
+  else void write();
+}
+
+/** A log row from what a query logged, its status and its time. */
+export function logEntry(
+  key: ApiKeyIdentity,
+  logged: Logged,
+  status: number,
+  durationMs: number,
+): QueryLogEntry {
+  return {
+    keyId: key.keyId,
+    brandId: null,
+    metrics: [],
+    options: [],
+    granularity: null,
+    days: null,
+    rowCount: null,
+    errorCode: null,
+    ...logged,
+    status,
+    durationMs,
+  };
 }
 
 /** The request's optional fields, logged by name when set. */

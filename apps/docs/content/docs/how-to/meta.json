@@ -13,6 +13,7 @@
     "reports",
     "conversions",
     "query-the-api",
+    "connect-mcp-clients",
     "back-up-and-restore",
     "rotate-the-master-key",
     "workspace-subdomains",
