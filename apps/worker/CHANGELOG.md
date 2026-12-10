@@ -1,5 +1,36 @@
 # @backcast/worker
 
+## 0.9.0
+
+### Minor Changes
+
+- dd72675: An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only. Its pages and the read API keep working, changes are refused with the host's message, a banner shows it, and scheduled syncs pause. Members can still leave. `GET /api/auth/get-session` is now a documented contract for a host's own pages. A self-hosted install with no plugins works as before.
+
+### Patch Changes
+
+- Updated dependencies [cd8a7a8]
+- Updated dependencies [3885862]
+- Updated dependencies [aa69722]
+- Updated dependencies [dd72675]
+- Updated dependencies [43c5eef]
+- Updated dependencies [aca2f66]
+  - @backcast/connector-csv@0.9.0
+  - @backcast/core@0.9.0
+  - @backcast/plugin-api@0.9.0
+  - @backcast/db@0.9.0
+  - @backcast/connector-sheets@0.9.0
+  - @backcast/plugins@0.9.0
+  - @backcast/demo@0.9.0
+  - @backcast/goals@0.9.0
+  - @backcast/warehouse@0.9.0
+  - @backcast/connector-ga4@0.9.0
+  - @backcast/connector-gsc@0.9.0
+  - @backcast/connector-klaviyo@0.9.0
+  - @backcast/connectors-sdk@0.9.0
+  - @backcast/connector-google-ads@0.9.0
+  - @backcast/connector-meta-ads@0.9.0
+  - @backcast/connector-shopify@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

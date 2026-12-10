@@ -1,6 +1,6 @@
 {
   "name": "@backcast/demo",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Seeded demo workspace: a year of data for a fictional store",
   "license": "AGPL-3.0-only",

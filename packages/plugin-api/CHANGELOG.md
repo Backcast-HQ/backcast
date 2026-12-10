@@ -1,5 +1,21 @@
 # @backcast/plugin-api
 
+## 0.9.0
+
+### Minor Changes
+
+- aa69722: Two optional host services: `brandAllowance`, asked under a lock on the workspace before a brand is added, whose refusal shows its reason and link on the form; and `workspaceLinks`, which adds a host's links to the workspace's menu by role. A self-hosted install with no plugins works as before.
+- dd72675: An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only. Its pages and the read API keep working, changes are refused with the host's message, a banner shows it, and scheduled syncs pause. Members can still leave. `GET /api/auth/get-session` is now a documented contract for a host's own pages. A self-hosted install with no plugins works as before.
+
+### Patch Changes
+
+- Updated dependencies [aa69722]
+- Updated dependencies [dd72675]
+- Updated dependencies [43c5eef]
+- Updated dependencies [aca2f66]
+  - @backcast/db@0.9.0
+  - @backcast/auth@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

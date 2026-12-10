@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connectors-sdk",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Contract and test harness every connector builds against",
   "license": "Apache-2.0",

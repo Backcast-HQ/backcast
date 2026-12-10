@@ -1,5 +1,24 @@
 # @backcast/db
 
+## 0.9.0
+
+### Minor Changes
+
+- aa69722: Two optional host services: `brandAllowance`, asked under a lock on the workspace before a brand is added, whose refusal shows its reason and link on the form; and `workspaceLinks`, which adds a host's links to the workspace's menu by role. A self-hosted install with no plugins works as before.
+- dd72675: An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only. Its pages and the read API keep working, changes are refused with the host's message, a banner shows it, and scheduled syncs pause. Members can still leave. `GET /api/auth/get-session` is now a documented contract for a host's own pages. A self-hosted install with no plugins works as before.
+
+### Patch Changes
+
+- 43c5eef: With workspace subdomains on, a new workspace can't take an address that mail, DNS or browsers look up on their own (`www`, `mail`, `smtp`, `imap`, `pop`, `mx`, `ns1`, `ns2`, `autodiscover`, `autoconfig`, `localhost`, `wpad`). The workspace subdomains guide now says to use a domain set aside for workspaces, since the session cookie reaches every host under it. The migration runner's exports and numbering are documented as stable for a host workspace's own migrations.
+- aca2f66: `migrate up` now works on managed Postgres (Amazon RDS, Cloud SQL, Azure Database for PostgreSQL, Neon, Supabase), migrating as the admin user the service gives you. Self-hosting docs explain the steps.
+
+  A database role permission changed. `backcast_system`, the role used for sign-in and for the few tasks that look across workspaces, no longer has `BYPASSRLS`. Instead, every table with Row Level Security has a `system_all` policy that lets that role, and only that role, see and write every row. Migration 0034 adds the policies first and removes the attribute after, in one transaction, so the role sees the same rows throughout. Where the migrating role can't change the attribute, it logs a notice and carries on; migrating down gives the attribute back where it can.
+
+  Nothing is needed from you: run `migrate up` as usual. If one Postgres server holds several Backcast databases, upgrade them together, since roles are shared across the server.
+
+- Updated dependencies [3885862]
+  - @backcast/core@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes
