@@ -1,10 +1,11 @@
 # 0022. Warehouse facts for organic, local, merchant, CRM and SEO sources
 
 - Status: Proposed
-- Amends: [0002](0002-warehouse.md) (new `wh` tables, two new metric aggregations, `last`
+- Amends: [0002](0002-warehouse.md) (new `wh` tables, a new `cumulative` aggregation, `last`
   per subject, shorter restatement windows declared with evidence, and the zero-row safety check
   exempting a window that held no rows before),
-  [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics; a rate or difference counts only rows that report both its parts),
+  [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics; an opt-in paired-rows rate counts only rows that report both its
+  parts),
   [0011](0011-engagements-and-efforts.md) (HubSpot marketing emails become efforts)
 - Date: 2026-12-09
 
@@ -193,23 +194,23 @@ counters with no daily breakdown, so they're out of this ADR (open question 8).
 
 **Catalog.**
 
-| Metric                         | Kind                                                                            | Direction |
-| ------------------------------ | ------------------------------------------------------------------------------- | --------- |
-| `social_impressions`           | sum                                                                             | up        |
-| `social_video_views`           | sum                                                                             | up        |
-| `social_watch_minutes`         | sum                                                                             | up        |
-| `social_average_view_duration` | ratio `social_watch_minutes / social_video_views`, ×60 to seconds               | up        |
-| `social_clicks`                | sum                                                                             | up        |
-| `social_likes`                 | sum                                                                             | up        |
-| `social_comments`              | sum                                                                             | up        |
-| `social_shares`                | sum                                                                             | up        |
-| `social_engagements`           | sum of `likes + comments + shares`, each summed first                           | up        |
-| `social_engagement_rate`       | ratio `social_engagements / social_impressions`                                 | up        |
-| `followers_gained`             | existing input: `followers_gained + coalesce(followers_gained_paid, 0)`         | up        |
-| `followers_gained_paid`        | sum                                                                             | neutral   |
-| `followers_lost`               | sum                                                                             | down      |
-| `net_followers`                | **difference** `followers_gained − followers_lost`, plus `followers_net_change` | up        |
-| `followers`                    | last (snapshot)                                                                 | up        |
+| Metric                         | Kind                                                                                         | Direction |
+| ------------------------------ | -------------------------------------------------------------------------------------------- | --------- |
+| `social_impressions`           | sum                                                                                          | up        |
+| `social_video_views`           | sum                                                                                          | up        |
+| `social_watch_minutes`         | sum                                                                                          | up        |
+| `social_average_view_duration` | paired-rows ratio `social_watch_minutes / social_video_views`, ×60 to seconds                | up        |
+| `social_clicks`                | sum                                                                                          | up        |
+| `social_likes`                 | sum                                                                                          | up        |
+| `social_comments`              | sum                                                                                          | up        |
+| `social_shares`                | sum                                                                                          | up        |
+| `social_engagements`           | sum of `likes + comments + shares`, each summed first                                        | up        |
+| `social_engagement_rate`       | paired-rows ratio `social_engagements / social_impressions`                                  | up        |
+| `followers_gained`             | existing input: `coalesce(followers_gained, 0) + coalesce(followers_gained_paid, 0)` per row | up        |
+| `followers_gained_paid`        | sum                                                                                          | neutral   |
+| `followers_lost`               | sum                                                                                          | down      |
+| `net_followers`                | sum of a per-row net (below)                                                                 | up        |
+| `followers`                    | last (snapshot)                                                                              | up        |
 
 `social_engagements` is the same on every platform: reactions, comments and shares (and saves,
 once a platform with saves joins). Clicks are their own metric, so `social_engagement_rate` won't
@@ -217,11 +218,24 @@ match LinkedIn's own figure, which adds clicks and follows; the definition that 
 platforms wins. Its denominator is impressions, which add up by day, rather than reach, which
 doesn't.
 
-The rate counts only rows that report both parts (see "Catalog changes"), so YouTube's
-engagements, which have no impressions beside them, never inflate LinkedIn's rate. For the same
-reason, `net_followers` takes gained less lost only on rows that report losses, and adds
-`followers_net_change` where a platform reports only that. `followers_gained` therefore always
-means gross gains, on every platform that reports them.
+The two social rates are paired-rows rates (see "Catalog changes"): they count only rows that
+report both parts, so YouTube's engagements, which have no impressions beside them, never inflate
+LinkedIn's rate. `followers_gained` reads a row only where its organic or paid column isn't
+null, so it always means gross gains, including LinkedIn's paid gains if its organic gain turns
+out to be net.
+
+`net_followers` is a plain sum over rows of each row's net change, computed per row as stored
+measures are combined at query time:
+
+- on a row that reports losses: `followers_gained + coalesce(followers_gained_paid, 0) −
+followers_lost`;
+- on a row that reports `followers_net_change`: `followers_net_change +
+coalesce(followers_gained_paid, 0)`, so paid gains count toward the net on every platform;
+- on any other row: no value, so a platform that reports only gross gains (and no net) adds
+  nothing to `net_followers` rather than overstating it.
+
+Summing per-row nets is the same as netting summed parts, so it needs no new aggregation, and the
+churn stays visible in `followers_gained` and `followers_lost`.
 
 **Efforts.** Videos and posts aren't discovered as efforts. An active channel posts several a
 week, and Shorts make it dozens, which would bury the unassigned list ADR 0011 already worries
@@ -431,16 +445,17 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
 
 - The metrics in the tables above, and bindings for the existing
   `followers_gained`, `keywords_top_3` and `keywords_top_10`.
-- Two aggregations beside `sum`, `last` and `ratio`:
-  - `difference`: `a − b`, each summed first (`net_followers`). A ratio can't express it, and
-    storing a net figure loses the churn.
-  - `cumulative`: a sum over all rows up to the period's last day, not only the period's
-    (`reviews_total`, and the rating inputs). A rate may divide two cumulatives.
-- A rate, and a `difference`, counts only the rows (subject-days) where both of its parts are
-  reported, not null. YouTube and LinkedIn share `social_account_daily` and so share its
-  bindings; a provider-level rule couldn't tell them apart. Today a rate sums each part over
-  every row that has it, so YouTube's engagements over LinkedIn's impressions would overstate the
-  rate.
+- One aggregation beside `sum`, `last` and `ratio`: `cumulative`, a sum over all rows up to the
+  period's last day, not only the period's (`reviews_total`, and the rating inputs). A rate may
+  divide two cumulatives.
+- An opt-in `pairedRows` flag on a rate whose two parts bind to the same table: the rate then
+  counts only the rows (subject-days) where both parts are not null. YouTube and LinkedIn share
+  `social_account_daily` and its bindings, so a provider-level rule couldn't tell them apart.
+  Rates without the flag are unchanged, including every rate whose parts come from different
+  tables (`roas`, `aov`, `cost_per_lead`, `cost_per_order`), where no single row holds both parts.
+  It's set on `social_engagement_rate` and `social_average_view_duration`.
+- A binding may combine a row's stored measures before summing and skip rows where the result
+  is null (`followers_gained`, `net_followers`).
 - `last` takes the latest day per subject (connection, and tracking campaign or account), then
   sums across subjects. Today it takes the single latest day of the merged series, so two
   Semrush campaigns, or two YouTube channels, last read on different days would count only one.
@@ -456,11 +471,11 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
 2. **HubSpot.** Key-based with no review. Marketing email reuses the email tables and discovery,
    and the CRM tables make lead-gen brands reportable. The records model
    is the largest new design here, so it goes early, while Shopify's record loader is fresh.
-3. **YouTube.** It creates the organic social tables, the `difference` aggregation and the
+3. **YouTube.** It creates the organic social tables, the `pairedRows` rates and the
    per-subject `last`, which `followers` needs as soon as a brand has two channels. Its OAuth
    setup matches what self-hosters already do for Google Ads and GA4.
 4. **LinkedIn Pages.** It fills the same tables with impressions and clicks, and brings
-   `social_engagement_rate` and the both-parts rule for rates. Its Standard-tier review is slow,
+   `social_engagement_rate`. Its Standard-tier review is slow,
    so the application is filed when this ADR is accepted, and the connector ships when it clears.
    Facebook Pages and Instagram follow on the same tables, under their own ADR.
 5. **Google Business Profile.** Its access approval takes the longest, so the request is filed
@@ -475,7 +490,7 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
 - Eighteen new `wh` tables, each with its migration, up and down tests and tenant isolation tests.
   Provider-neutral names mean Ahrefs, DataForSEO, Meta organic, TikTok and Salesforce extend tables
   rather than add them, but each extension still needs its own ADR for new columns.
-- Two new aggregations touch the query compiler, targets and pacing. Cumulative and last metrics
+- The `cumulative` aggregation, per-subject `last` and paired-rows rates touch the query compiler, targets and pacing. Cumulative and last metrics
   can't build toward a target day by day, so they get the sparkline view the plan describes, not
   the cumulative pace chart.
 - Record grain for HubSpot and reviews keeps history right when stages change or reviews vanish,
