@@ -64,8 +64,10 @@ stop() {
 }
 trap 'stop; exit 0' TERM INT
 
-# The quick start shows the demo workspace unless BACKCAST_DEMO=off is passed.
-BACKCAST_ROLE=worker BACKCAST_DEMO="${BACKCAST_DEMO:-on}" DATABASE_SYSTEM_URL="$system_url" node worker.mjs &
+# The quick start shows the demo workspace unless BACKCAST_DEMO=off is passed. Both processes need
+# it: the worker loads the demo, and the web app offers "Open the demo workspace".
+export BACKCAST_DEMO="${BACKCAST_DEMO:-on}"
+BACKCAST_ROLE=worker DATABASE_SYSTEM_URL="$system_url" node worker.mjs &
 pids+=($!)
 BACKCAST_ROLE=web DATABASE_SYSTEM_URL="$system_url" BACKCAST_AUTH_SECRET="$web_auth_secret" \
   node apps/web/server.js &

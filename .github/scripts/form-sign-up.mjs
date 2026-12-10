@@ -1,11 +1,13 @@
 // Signs up through the app's sign-up form the way a browser without JavaScript does: read the
 // form's hidden server-action fields from /sign-up, then post them with the person's details.
 // Prints "created" when the form redirects (the account exists and is signed in), "refused" when
-// the page comes back saying sign-up is by invitation, and fails on anything else.
-// Usage: node form-sign-up.mjs <base url> <email>
-const [base, email] = process.argv.slice(2);
-if (!base || !email) {
-  console.error("usage: node form-sign-up.mjs <base url> <email>");
+// the page comes back saying sign-up is by invitation, and fails on anything else. With --demo, it
+// then opens home as the new person, who has no workspace yet, and prints "created demo" when home
+// offers the demo workspace (the web app sees BACKCAST_DEMO=on) or "created no-demo" when it doesn't.
+// Usage: node form-sign-up.mjs <base url> <email> [--demo]
+const [base, email, flag] = process.argv.slice(2);
+if (!base || !email || (flag !== undefined && flag !== "--demo")) {
+  console.error("usage: node form-sign-up.mjs <base url> <email> [--demo]");
   process.exit(2);
 }
 
@@ -41,7 +43,19 @@ const response = await fetch(new URL("/sign-up", base), {
   redirect: "manual",
 });
 if (response.status === 303 || response.status === 307) {
-  console.log("created");
+  if (flag === "--demo") {
+    // The new person's session, as a browser would send it.
+    const cookie = response.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const home = await fetch(new URL("/", base), { headers: { cookie }, redirect: "manual" });
+    if (!home.ok) throw new Error(`GET / answered ${home.status}`);
+    const offered = (await home.text()).includes("Open the demo workspace");
+    console.log(offered ? "created demo" : "created no-demo");
+  } else {
+    console.log("created");
+  }
 } else if (response.status === 200 && (await response.text()).includes("by invitation only")) {
   console.log("refused");
 } else {

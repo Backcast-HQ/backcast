@@ -33,7 +33,13 @@ start `backcast:quickstart` instead.
 
 ### Open Backcast
 
-Go to [http://localhost:3000](http://localhost:3000).
+Go to [http://localhost:3000](http://localhost:3000) and sign up: the first person on an install
+can. With no workspace yet, home offers **Open the demo workspace**, a year of data for an invented
+store, loaded in the background in the first minute or two. To start without it, add
+`-e BACKCAST_DEMO=off` to `docker run`.
+
+Quick start images from 0.9.0 and earlier loaded the demo but never offered it. Pull the image
+again and recreate the container with the same volume; the demo already loaded stays.
 
 </Step>
 </Steps>
