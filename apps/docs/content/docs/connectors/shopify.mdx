@@ -161,7 +161,7 @@ brand.
    - **Use a saved login**: a login the workspace already has for this store.
    - **Sign in with Shopify**: pick the **App** if there's more than one, enter the store's
      **Shop domain** (such as `example.myshopify.com`), and approve the app's access on Shopify.
-     Backcast keeps the store's token, and refreshes it before it expires.
+     Backcast keeps the store's token and refreshes it itself (see [Tokens](#tokens)).
    - Or paste credentials into the form's fields: for a store in the app's own organisation, paste the store's **Shop
      domain** and the app's client ID and secret. Then select **Check and continue**.
 3. **Pick accounts.** A store's login reaches one store, so Backcast lists just that one. It's ticked for you: select **Connect 1 account**.
@@ -169,22 +169,38 @@ brand.
 Before it saves anything, Backcast checks that the token was granted both `read_orders` and
 `read_all_orders`. The first sync starts within a few minutes.
 
-<Callout type="warn" title="Logins made before expiring tokens">
-  Shopify is retiring tokens that never expire: from April 1, 2027 it refuses them. A Shopify login
-  made in Backcast before it switched to expiring tokens holds one. Sign in with Shopify again for
-  each such store before then, and the login is replaced with one Backcast can refresh.
+### Tokens
+
+Signing in asks Shopify for an expiring token
+([Shopify's access tokens](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens)):
+
+- **The access token lasts an hour.** Backcast refreshes it itself before each sync, with a refresh
+  token that lasts 90 days and changes on every refresh. A store that hasn't synced for 90 days (its
+  connections paused, say) shows **Needs a login**: sign in with Shopify again.
+- **The refresh uses the app's secret**, as stored under **Apps**. If you rotate the secret in the
+  Dev Dashboard, edit the app under **Apps** and paste the new one: the stores keep syncing.
+  Removing the app from **Apps** stops its stores within the hour, since their tokens can't be
+  refreshed any more.
+- **An older login is upgraded in place.** Signing in to a store again replaces a login made before
+  Backcast used expiring tokens, and keeps its connections.
+
+<Callout type="warn" title="Signed in through a public Shopify app?">
+  Shopify refuses tokens that never expire from public apps from April 1, 2027. If a store was
+  signed in through a public Shopify app before Backcast used expiring tokens, sign in with Shopify
+  again for that store before then. Custom apps created before December 1, 2026 keep their tokens
+  that never expire.
 </Callout>
 
 ## Troubleshooting
 
-| What you see                                                                      | Usual cause on Shopify                                                                                                                                                                                                                                                    | What to do                                                                                                                                 |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| "Shopify said: The Shopify token needs the read_all_orders scope" when connecting | The app's version doesn't include `read_all_orders`, or its request isn't approved yet.                                                                                                                                                                                   | Add the scope to the app's version and release it, have the store approve the update, then sign in again.                                  |
-| **Needs a login**                                                                 | The app was uninstalled, its token or refresh token was refused, or it lost `read_all_orders`. Shopify also refuses every call, which reads the same way, when the app lacks protected customer data access or a custom app's IP allowlist leaves out Backcast's address. | Sign in with Shopify again for the store. If that doesn't hold, check protected customer data access and the IP allowlist (steps 3 and 5). |
-| "The platform refused the request."                                               | Shopify answered with an error no retry fixes, such as a closed store.                                                                                                                                                                                                    | Check the store in Shopify.                                                                                                                |
-| "The platform didn't answer after several tries."                                 | Shopify throttled the app on a busy store, or was down.                                                                                                                                                                                                                   | Nothing: Backcast waits out Shopify's throttle and retries. A big first load can take several hours.                                       |
-| Sign-in shows Shopify's error page                                                | The redirect URL in the app's version doesn't match Backcast's exactly, or the app isn't installable on that store (a custom app for another store).                                                                                                                      | Copy the redirect URL from the **Shopify** card again; check the app's distribution.                                                       |
-| "Enter the shop's myshopify.com domain to sign in."                               | The shop domain was missing.                                                                                                                                                                                                                                              | Type the store's `myshopify.com` domain, not its own domain name.                                                                          |
+| What you see                                                                      | Usual cause on Shopify                                                                                                                                                                                                                                                                                                                  | What to do                                                                                                                                 |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Shopify said: The Shopify token needs the read_all_orders scope" when connecting | The app's version doesn't include `read_all_orders`, or its request isn't approved yet.                                                                                                                                                                                                                                                 | Add the scope to the app's version and release it, have the store approve the update, then sign in again.                                  |
+| **Needs a login**                                                                 | The app was uninstalled, its refresh token was refused or ran out (90 days without a sync), the app was removed from **Apps**, or it lost `read_all_orders`. Shopify also refuses every call, which reads the same way, when the app lacks protected customer data access or a custom app's IP allowlist leaves out Backcast's address. | Sign in with Shopify again for the store. If that doesn't hold, check protected customer data access and the IP allowlist (steps 3 and 5). |
+| "The platform refused the request."                                               | Shopify answered with an error no retry fixes, such as a closed store.                                                                                                                                                                                                                                                                  | Check the store in Shopify.                                                                                                                |
+| "The platform didn't answer after several tries."                                 | Shopify throttled the app on a busy store, or was down.                                                                                                                                                                                                                                                                                 | Nothing: Backcast waits out Shopify's throttle and retries. A big first load can take several hours.                                       |
+| Sign-in shows Shopify's error page                                                | The redirect URL in the app's version doesn't match Backcast's exactly, or the app isn't installable on that store (a custom app for another store).                                                                                                                                                                                    | Copy the redirect URL from the **Shopify** card again; check the app's distribution.                                                       |
+| "Enter the shop's myshopify.com domain to sign in."                               | The shop domain was missing.                                                                                                                                                                                                                                                                                                            | Type the store's `myshopify.com` domain, not its own domain name.                                                                          |
 
 Shopify budgets each app's API calls per store, by query cost. Backcast reads one store's data a
 request at a time and waits when Shopify asks it to.
