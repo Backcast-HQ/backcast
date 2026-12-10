@@ -130,8 +130,9 @@ describe("sign-in", () => {
     expect(limited).toBeInstanceOf(RateLimitedError);
     expect((limited as RateLimitedError).retryAfterSeconds).toBe(20);
     await expect(signIn(context(answer(404)))).rejects.toThrow(PermanentError);
-    await expect(signIn(context(answer(403)))).rejects.toThrow(AccessDeniedError);
-    for (const status of [403, 404, 429]) {
+    // A refused profile, not one account: new credentials.
+    await expect(signIn(context(answer(403)))).rejects.toThrow(ReauthRequiredError);
+    for (const status of [404, 429, 500]) {
       const error = await signIn(context(answer(status))).catch((e: unknown) => e);
       expect(error).not.toBeInstanceOf(ReauthRequiredError);
     }
@@ -381,6 +382,18 @@ describe("accounts", () => {
         : recorded(req);
     const { accounts } = await discoverAccounts(connector, context(http));
     expect(accounts.map((a) => a.id)).toEqual(["4821"]);
+  });
+
+  it("says the API changed, not that access was lost, when the account comes in a new shape", async () => {
+    const recorded = recordedHttp(all);
+    const http = async (req: Request) =>
+      new URL(req.url).pathname === "/api/accounts"
+        ? Response.json({ accounts: [{ id: "4821", name: { first: "Demo" } }] })
+        : recorded(req);
+    expect(await connector.check(context(http))).toEqual({
+      ok: false,
+      reason: "Choozle listed account 4821 in an unknown shape",
+    });
   });
 
   it("keys the login by the API profile's email", async () => {

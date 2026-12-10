@@ -57,8 +57,6 @@ export const MAX_DAYS_PER_REQUEST = 31;
 const account = z.object({
   id: z.union([z.string().regex(/^\d+$/), z.number().int().nonnegative()]).transform(String),
   name: z.string().nullish(),
-  /** A active, I inactive (an error on the account), C cancelled, P paused. */
-  account_state: z.string().nullish(),
 });
 type Account = z.infer<typeof account>;
 const accountsBody = z.object({ accounts: z.array(z.unknown()).default([]) });
@@ -74,11 +72,16 @@ function info(a: Account): AccountInfo {
   };
 }
 
-/** The profile's accounts. One Choozle sends without a usable id is left out, not fatal. */
-async function readAccounts(ctx: CallContext, token: string): Promise<Account[]> {
+/** The profile's accounts as Choozle sends them, each read or not. */
+async function rawAccounts(ctx: CallContext, token: string): Promise<unknown[]> {
   const body = accountsBody.safeParse(await choozleGet(ctx, token, "/accounts"));
   if (!body.success) throw new PermanentError("Choozle answered /accounts in an unknown shape");
-  return body.data.accounts.flatMap((a) => {
+  return body.data.accounts;
+}
+
+/** The profile's accounts. One Choozle sends without a usable id is left out, not fatal. */
+async function readAccounts(ctx: CallContext, token: string): Promise<Account[]> {
+  return (await rawAccounts(ctx, token)).flatMap((a) => {
     const parsed = account.safeParse(a);
     return parsed.success ? [parsed.data] : [];
   });
@@ -90,9 +93,16 @@ async function readAccounts(ctx: CallContext, token: string): Promise<Account[]>
  * window read as whole is one the load deletes stored rows against.
  */
 async function theAccount(ctx: CallContext, token: string, id: string): Promise<Account> {
-  const found = (await readAccounts(ctx, token)).find((a) => a.id === id);
-  if (!found) throw new AccessDeniedError(`This Choozle login can't see account ${id}`);
-  return found;
+  for (const raw of await rawAccounts(ctx, token)) {
+    const listed = raw && typeof raw === "object" && "id" in raw ? String(raw.id) : null;
+    if (listed !== id) continue;
+    const parsed = account.safeParse(raw);
+    // Listed, but in a shape that changed: Choozle's API, not the login's access.
+    if (!parsed.success)
+      throw new PermanentError(`Choozle listed account ${id} in an unknown shape`);
+    return parsed.data;
+  }
+  throw new AccessDeniedError(`This Choozle login can't see account ${id}`);
 }
 
 /** A window cut into spans of at most `days`, oldest first. */
@@ -164,7 +174,7 @@ async function windowRows<Row>(
   try {
     return shape(rows);
   } catch (error) {
-    throw new PermanentError((error as Error).message);
+    throw new PermanentError(error instanceof Error ? error.message : String(error));
   }
 }
 

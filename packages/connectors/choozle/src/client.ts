@@ -100,8 +100,9 @@ export async function signIn(
   const text = await res.text();
   if (!res.ok) {
     // 401 "Request incomplete" is Choozle's answer to a wrong email, a wrong key and a clock more
-    // than five minutes out alike. Only a new key (or a fixed clock) mends it.
-    if (res.status === 401) {
+    // than five minutes out alike. Only a new key (or a fixed clock) mends it. A 403 here refuses
+    // the profile as a whole (disabled, or blocked), not one account.
+    if (res.status === 401 || res.status === 403) {
       throw new ReauthRequiredError(
         `${reason(res.status, text)}. Check the email is the API profile's and the key is its secret key`,
       );
