@@ -1,4 +1,4 @@
-import { getBrand, listBrandConnections } from "@backcast/db";
+import { getBrand, listBrandConnections, shopifyConnectionsToReconnect } from "@backcast/db";
 import { customMetricSources } from "@backcast/semantic";
 import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -11,6 +11,7 @@ import { ConnectionsDown } from "../../../../../../../components/connections-dow
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../../../components/list.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
+import { ShopifyReconnect } from "../../../../../../../components/shopify-reconnect.tsx";
 import { SyncErrorNote } from "../../../../../../../components/sync-error.tsx";
 import { BackfillButton } from "../../../../../../../components/backfill-button.tsx";
 import { SyncNow } from "../../../../../../../components/sync-now.tsx";
@@ -22,6 +23,8 @@ import {
   lastError,
   loginNote,
   providerName,
+  shopifyReconnectHref,
+  shopifyReconnectOpen,
   streamName,
   streamState,
   syncBlocked,
@@ -32,6 +35,7 @@ import { listOf } from "../../../../../../../lib/notices.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
+import { getVault } from "../../../../../../../lib/db.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
@@ -56,15 +60,19 @@ export default async function ConnectionsPage({
     if (!brand) return null;
     const connections = await listBrandConnections(tx, brandId);
     const custom = connections.some((c) => CUSTOM_DATA_PROVIDERS.has(c.provider));
+    const reconnect = shopifyReconnectOpen(appNow())
+      ? await shopifyConnectionsToReconnect(tx, getVault())
+      : [];
     return {
       brand,
       role,
       connections,
+      reconnect: new Set(reconnect),
       feeds: feedsByConnection(custom ? await customMetricSources(tx, brandId) : []),
     };
   });
   if (!data) notFound();
-  const { brand, connections, feeds } = data;
+  const { brand, connections, feeds, reconnect } = data;
   const editable = canManageConnections(data.role);
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const zone = brand.reportingTimeZone;
@@ -137,6 +145,11 @@ export default async function ConnectionsPage({
                     </p>
                   ) : null}
                   {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
+                  {reconnect.has(c.id) ? (
+                    <ShopifyReconnect
+                      href={editable ? shopifyReconnectHref(base, c.externalAccountId) : null}
+                    />
+                  ) : null}
                   {CUSTOM_DATA_PROVIDERS.has(c.provider) ? (
                     <section
                       aria-labelledby={`${id}-name ${id}-feeds`}

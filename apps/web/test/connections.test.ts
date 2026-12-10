@@ -12,6 +12,8 @@ import {
   healthHref,
   healthPage,
   inHealthFilter,
+  shopifyReconnectHref,
+  shopifyReconnectOpen,
   pageSlice,
   lastError,
   lastSynced,
@@ -254,6 +256,17 @@ describe("downConnections", () => {
     expect(loginNote(card())).toBeNull();
     // A working connection still says it's syncing.
     expect(connectionState(card()).label).toBe("Syncing");
+  });
+
+  it("asks to reconnect a non-expiring Shopify sign-in until 2027-04-01", () => {
+    expect(shopifyReconnectOpen(new Date("2027-03-31T23:59:59.000Z"))).toBe(true);
+    expect(shopifyReconnectOpen(new Date("2027-04-01T00:00:00.000Z"))).toBe(false);
+    expect(shopifyReconnectHref("/w/demo/b/brand", "acme.myshopify.com")).toBe(
+      "/w/demo/b/brand/connections/new?provider=shopify&shop=acme.myshopify.com",
+    );
+    expect(shopifyReconnectHref("/w/demo/b/brand", "not a shop")).toBe(
+      "/w/demo/b/brand/connections/new?provider=shopify",
+    );
   });
 
   it("sends alerts to owners and admins only", () => {

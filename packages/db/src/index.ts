@@ -187,7 +187,11 @@ export {
   type NewPlatformApp,
   type PlatformApp,
 } from "./platform-apps.ts";
-export { adoptShopifyLogin } from "./shopify-logins.ts";
+export {
+  adoptShopifyLogin,
+  isNonExpiringShopifySignIn,
+  shopifyConnectionsToReconnect,
+} from "./shopify-logins.ts";
 export {
   advisoryLock,
   RETENTION_LOCK_KEY,
