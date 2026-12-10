@@ -1,0 +1,89 @@
+---
+title: Upgrade notes
+description: What each Backcast version asks of a self-hosted install when you upgrade to it, newest first.
+---
+
+Read the notes for every version between the one you run and the one you're moving to, then follow
+[Upgrading](./upgrading.mdx). Each version's full list of changes is in its
+[GitHub release](https://github.com/Backcast-HQ/backcast/releases).
+
+A new setting that's off unless you set it needs no action. To use one in Compose, update your
+checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
+
+## 0.9.0
+
+**No action needed** for an install with one Backcast database on its Postgres server. Run the
+upgrade as usual.
+
+- **Database role permission changed (migration 0034).** `backcast_system`, the role used for
+  sign-in and for the few tasks that look across workspaces, no longer has the `BYPASSRLS`
+  attribute. Every table with Row Level Security gets a `system_all` policy instead, which lets
+  that role, and only that role, see and write every row. The migration adds the policies first
+  and removes the attribute after, in one transaction. The migrating role (`backcast_owner` in
+  Compose) does this itself; where it may not change the attribute, it logs a notice and carries
+  on, since the policies are what count.
+- **Action needed if one Postgres server holds several Backcast databases.** Roles are shared
+  across the server, so upgrading one database to 0.9.0 takes `BYPASSRLS` away for all of them.
+  Upgrade every database on the server to 0.9.0 together; one left on 0.8.0 can't sign anyone in.
+  See [Several databases on one Postgres server](./upgrading.mdx#several-databases-on-one-postgres-server).
+- **The migrating role joins `backcast_system`.** When the role that runs `migrate up` is neither
+  a superuser nor `BYPASSRLS`, as on managed Postgres, `migrate up` makes it a member of
+  `backcast_system`, so migrations that update existing rows can see them. Where it may not, it
+  logs a notice naming the grant to make. In Compose the migrating role is a superuser, so nothing
+  changes.
+- **Managed Postgres works.** `migrate up` now runs as the admin user Amazon RDS, Cloud SQL, Azure
+  Database for PostgreSQL, Neon and Supabase give you. See
+  [Use managed Postgres](./self-hosting.mdx#use-managed-postgres).
+- **New optional setting `BACKCAST_CSV_ALLOW_PRIVATE`** (default `off`), on web and worker. CSV
+  links have been checked against private addresses when connecting since 0.8.0; from 0.9.0 every
+  sync is checked too. A CSV connection whose link now resolves to an address on your own network
+  stops syncing unless you set it to `on`. Read
+  [the warning](./self-hosting.mdx#read-csv-files-from-your-own-network) before you do.
+
+## 0.8.0
+
+**No action needed.** No migrations.
+
+- **New optional setting `BACKCAST_WORKSPACE_DOMAIN`** (default off): serve each workspace on its
+  own subdomain. See [Workspace subdomains](../how-to/workspace-subdomains.mdx).
+- **New optional setting `BACKCAST_EMAIL_VERIFICATION`** (default `off`), with
+  `BACKCAST_VERIFICATION_EMAILS_PER_HOUR` (default `200`): password sign-ups confirm their email
+  address first. It needs email set up; with it on and no email, the web app refuses to start. See
+  [Confirm addresses at sign-up](./self-hosting.mdx#confirm-addresses-at-sign-up).
+
+## 0.7.0
+
+**No action needed.** Migration 0032 adds the table for custom metrics from connected sheets.
+
+## 0.6.0
+
+**No action needed.** Migrations 0024 to 0031 and 0033 add tables and columns; none changes a
+role.
+
+- **Google OAuth clients are added per workspace** under **Apps**, like Meta and Shopify apps. The
+  server's `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` keep working for sign-in
+  and are still offered for connecting.
+- **Google Ads developer tokens aren't used.** Google retired them; any already added stay stored,
+  unused.
+- **Connection alerts** email owners and admins when a connection goes down, using the email
+  settings from 0.5.0 on the worker. Without email, the worker logs each alert.
+
+## 0.5.0
+
+**Action needed if you set platform apps in the environment.**
+
+- `BACKCAST_META_APP_ID`, `BACKCAST_META_APP_SECRET`, `BACKCAST_SHOPIFY_CLIENT_ID`,
+  `BACKCAST_SHOPIFY_CLIENT_SECRET` and `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN` are no longer read.
+  Add those apps under **Apps** in each workspace that uses them. Logins already made keep working.
+- Shopify's privacy webhooks moved from `/api/shopify/webhooks` to the address each Shopify app's
+  card shows, `/api/shopify/webhooks/<workspace>/<app>`. Update each app's compliance webhooks
+  URL in Shopify. Add each Shopify app to one workspace only.
+- **New optional settings:** email (`BACKCAST_SMTP_URL`, `BACKCAST_EMAIL_FROM`,
+  `BACKCAST_INVITE_EMAILS_PER_HOUR`) and team sign-in with Google or Microsoft
+  (`BACKCAST_GOOGLE_SIGN_IN`, `BACKCAST_MICROSOFT_CLIENT_ID`, `BACKCAST_MICROSOFT_CLIENT_SECRET`,
+  `BACKCAST_MICROSOFT_TENANT_ID`). See [Self-hosting](./self-hosting.mdx).
+
+## Older versions
+
+For versions before 0.5.0, read the [GitHub releases](https://github.com/Backcast-HQ/backcast/releases).
+Upgrading from them straight to the newest version works the same way.

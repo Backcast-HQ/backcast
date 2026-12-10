@@ -1,0 +1,309 @@
+---
+title: Upgrading
+description: Move a self-hosted Backcast from one version to a later one, check it worked, and go back if you need to.
+---
+
+Backcast upgrades in place: you run the new image, its `migrate` step brings the database up to
+date, and the web app and worker start on the new version. This page covers what to do before,
+during and after, for each way of running Backcast.
+
+## Versioning policy
+
+Backcast versions are `major.minor.patch`, such as `0.9.0`.
+
+- **Before 1.0, a minor version (0.x to 0.y) may need action from you.** Every such change is
+  listed under that version in the [upgrade notes](./upgrade-notes.mdx). If a version's notes say
+  "No action needed", there's nothing to do beyond the steps on this page.
+- **A patch version (0.9.0 to 0.9.1) never needs action.**
+- **From 1.0, breaking changes come only in a major version** (1.x to 2.0).
+- **The `/v1` API only gets additive changes.** New fields, metrics and options may appear;
+  nothing a working request relies on is removed or changes meaning.
+
+Each release's full list of changes is on
+[GitHub releases](https://github.com/Backcast-HQ/backcast/releases).
+
+## Before you upgrade
+
+<Steps>
+<Step>
+
+### Read the upgrade notes
+
+Read the [upgrade notes](./upgrade-notes.mdx) for **every** version between the one you run and
+the one you're moving to, not only the newest. Each lists new or changed settings, database
+permission changes and anything you need to do.
+
+</Step>
+<Step>
+
+### Take a backup
+
+Take one just before you upgrade, not only the nightly one: it's what you'd go back to. The steps
+for each install are below, and [Back up and restore](../how-to/back-up-and-restore.mdx) covers
+restoring. Keep `BACKCAST_MASTER_KEY` too: a backup restored without the key it was made with has
+no usable credentials.
+
+</Step>
+<Step>
+
+### Pin an exact image tag
+
+Run a version you chose, such as `ghcr.io/backcast-hq/backcast:0.9.0`, not `:latest`. `:latest`
+moves to each new release as it's published, so any `docker compose pull`, or a server rebuilt
+from scratch, can upgrade you without warning, past versions whose notes you haven't read. With an
+exact tag, an upgrade happens only when you change it. `:0.9` follows that version's patch releases,
+which never need action, if you'd rather take fixes whenever you pull.
+
+</Step>
+</Steps>
+
+## Upgrade with Docker Compose
+
+Run these from the repository checkout you set Backcast up from. The example moves to `0.10.0`;
+use the version you're upgrading to.
+
+<Steps>
+<Step>
+
+### Back up the database
+
+```sh
+docker compose -f docker/compose.yml exec -T postgres \
+  pg_dump -U backcast_owner --format=custom backcast > backcast-before-0.10.0.dump
+```
+
+Copy the file off the server, as with the nightly dumps.
+
+</Step>
+<Step>
+
+### Update the checkout to the release
+
+```sh
+git fetch --tags
+git checkout v0.10.0
+```
+
+The Compose file and `docker/.env.example` belong to the release: a new setting only reaches the
+containers once `docker/compose.yml` passes it on. To see what changed in them, run
+`git diff v0.9.0 v0.10.0 -- docker/`. Your `docker/.env` isn't in the repository, so it's kept.
+
+</Step>
+<Step>
+
+### Set the new image tag
+
+In `docker/.env`:
+
+```sh
+BACKCAST_IMAGE=ghcr.io/backcast-hq/backcast:0.10.0
+```
+
+Add any settings the upgrade notes ask for while you're there.
+
+</Step>
+<Step>
+
+### Pull the image
+
+```sh
+docker compose -f docker/compose.yml pull
+```
+
+Pulling first keeps the download out of the time Backcast is down.
+
+</Step>
+<Step>
+
+### Stop the app, then start the new version
+
+```sh
+docker compose -f docker/compose.yml stop web worker
+docker compose -f docker/compose.yml up -d
+```
+
+On start, the `migrate` service sets up the database roles, applies every migration the database
+hasn't had yet, in order, and exits. The web app and worker wait for it to finish successfully
+before they start; Caddy waits for the web app to pass its health check.
+
+Stopping web and worker first means the old version never runs against the new database schema.
+Without that step, `up -d` migrates while the old containers are still serving, then replaces
+them. The worker lets running jobs finish for up to 25 seconds before it stops; a sync cut short
+loses nothing, since each sync reloads a trailing window of days.
+
+</Step>
+</Steps>
+
+**Downtime.** Backcast is down from the moment web stops until the new web app passes its health
+check. Most upgrades take well under a minute: moving a database with a year of demo data from
+0.4.0 straight to 0.9.0, fifteen migrations, took under ten seconds once the image was pulled. A
+migration that rewrites a large table can take longer, and the version's upgrade notes say so.
+There's no zero-downtime upgrade path yet. Pick a quiet time.
+
+**If the migrate step fails**, web and worker don't start, and `docker compose -f docker/compose.yml
+logs migrate` says why. Each migration runs in its own transaction, so the one that failed left
+nothing half done, but those before it in the same run stay applied. Fix the cause and run `up -d`
+again, which carries on from where it stopped, or [go back](#going-back).
+
+## Upgrade the all-in-one image
+
+The [quick start](./quick-start.mdx) container keeps Postgres, the data and its generated secrets
+in the `backcast` volume, and migrates on every start.
+
+<Steps>
+<Step>
+
+### Stop it and back up the volume
+
+```sh
+docker stop backcast
+docker run --rm -v backcast:/data -v "$PWD":/backup busybox \
+  tar czf /backup/backcast-data-before-0.10.0.tgz -C /data .
+```
+
+The copy holds the database files and `secrets.env`, with the master key, so keep it as safe as
+the server itself.
+
+</Step>
+<Step>
+
+### Start the new version on the same volume
+
+```sh
+docker rm backcast
+docker run -d --name backcast -p 3000:3000 \
+  -v backcast:/data --restart unless-stopped \
+  ghcr.io/backcast-hq/backcast:0.10.0-quickstart
+```
+
+It starts Postgres, applies the new migrations, then starts the worker and the web app. Backcast is
+down from `docker stop` until the container reports healthy, usually under a minute.
+
+</Step>
+</Steps>
+
+## Upgrade with external or managed Postgres
+
+If your database runs outside the Compose file (see
+[Use managed Postgres](./self-hosting.mdx#use-managed-postgres)), the migrate step runs against it
+with the admin user's `DATABASE_ADMIN_URL`.
+
+<Steps>
+<Step>
+
+### Back up the database
+
+Take a snapshot with your service's own tools, or a `pg_dump --format=custom` as the admin user.
+
+</Step>
+<Step>
+
+### Stop web and worker
+
+```sh
+docker compose -f docker/compose.yml stop web worker
+```
+
+</Step>
+<Step>
+
+### Run the new version's migrate step
+
+If you kept the `migrate` service, pointed at the admin user, skip this: `up -d` below runs it.
+Otherwise:
+
+```sh
+docker run --rm \
+  -e DATABASE_ADMIN_URL='postgres://ADMIN:ADMIN_PASSWORD@HOST:5432/backcast' \
+  -e BACKCAST_APP_DB_PASSWORD='...' \
+  -e BACKCAST_SYSTEM_DB_PASSWORD='...' \
+  ghcr.io/backcast-hq/backcast:0.10.0 migrate up
+```
+
+Use the same role passwords as before. The step prints the migrations it applied, then
+`jobs: pgboss is current`.
+
+</Step>
+<Step>
+
+### Start web and worker on the new image
+
+Set `BACKCAST_IMAGE` to the new tag and run `docker compose -f docker/compose.yml up -d`.
+
+</Step>
+</Steps>
+
+## Skipping versions
+
+You can upgrade from any version straight to any later one. Migrations are cumulative: `migrate up`
+applies every one the database hasn't had, in order, whichever version it starts from, and running
+it again when there's nothing to do changes nothing (it prints `up: nothing to do`).
+
+Read the upgrade notes for every version you skip, and make the changes each asks for. A version
+may one day need a **required stop**, an upgrade to it before going further, for example to let a
+long data change finish. Its upgrade notes would name it, so check before you skip past one.
+
+## Checking the upgrade
+
+- **Health and version.** `https://<your domain>/api/health` answers
+  `{"ok":true,"version":"0.10.0"}` with the version running. Versions before 0.10.0 answer
+  `{"ok":true}` only; check those with `docker compose -f docker/compose.yml images`, which lists
+  the image tag each container runs. From 0.10.0,
+  `docker compose -f docker/compose.yml exec web backcast --version` prints the version too.
+- **The migrate log.** `docker compose -f docker/compose.yml logs migrate` lists what it applied
+  (`up: 0035_reports, ...`, or `up: nothing to do`), then `jobs: pgboss is current`, and the
+  service exited with code 0 (`docker compose -f docker/compose.yml ps -a migrate`).
+- **The worker log.** `docker compose -f docker/compose.yml logs worker` shows
+  `job runner started` and `sync dispatcher started`, with no errors after them.
+- **Syncs resume.** Open the workspace's **Health** page. Each connection's **Last synced** moves
+  on as its next scheduled sync runs; **Sync now** runs one straight away.
+
+## Going back
+
+Downgrading isn't supported. An older image's `migrate up` has nothing to apply, since the newer
+migrations are already in the database, but the older code then runs against a schema it wasn't
+written for. Don't use `migrate down` to go back either: it drops what newer versions added, data
+included.
+
+To go back, restore the backup you took before upgrading:
+
+1. Stop the app: `docker compose -f docker/compose.yml stop web worker`.
+2. Set `BACKCAST_IMAGE` back to the old tag, and `git checkout` the old release.
+3. Empty the database and restore the dump, as in
+   [Restore a dump](../how-to/back-up-and-restore.mdx#restore-a-dump).
+4. Start it: `docker compose -f docker/compose.yml up -d`.
+
+For the all-in-one image, remove the container, put the copy back into the volume, and start the
+old tag:
+
+```sh
+docker rm -f backcast
+docker run --rm -v backcast:/data -v "$PWD":/backup busybox \
+  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/backcast-data-before-0.10.0.tgz -C /data'
+docker run -d --name backcast -p 3000:3000 \
+  -v backcast:/data --restart unless-stopped \
+  ghcr.io/backcast-hq/backcast:0.9.0-quickstart
+```
+
+**What's lost:** everything written after the backup. Data synced since comes back from the
+platforms on later syncs, or with a backfill for older days, but changes people made in Backcast
+since the backup (targets, reports, members, connections) are gone.
+
+## Several databases on one Postgres server
+
+Database roles belong to the whole Postgres server, not one database. If one server holds several
+Backcast databases, they all share `backcast_app` and `backcast_system`, so a migration that changes
+a role changes it for every database on the server. Upgrade them all together, to the same version.
+
+For example, 0.9.0 took the `BYPASSRLS` attribute away from `backcast_system` and gave each table a
+policy instead. Upgrading one database to 0.9.0 removed the attribute for all of them, so a second
+database still on 0.8.0, which has no such policies, would lose sign-in until it was upgraded too.
+
+## Getting help
+
+If an upgrade goes wrong, open an issue on
+[GitHub](https://github.com/Backcast-HQ/backcast/issues) with the versions you moved from and to,
+how you run Backcast (Compose, the all-in-one image or managed Postgres), and the `migrate` and
+`worker` logs. Remove passwords, keys and anything about your clients first. Report security
+problems privately, as [SECURITY.md](https://github.com/Backcast-HQ/backcast/blob/main/SECURITY.md)
+describes, never in an issue.
