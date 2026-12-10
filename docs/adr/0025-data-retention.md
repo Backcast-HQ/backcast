@@ -1,0 +1,138 @@
+# 0025. Optional warehouse data retention
+
+- Status: Accepted
+- Amends: [0002](0002-warehouse.md): `raw` has no default retention. Two optional settings, one
+  for `raw` and one for `wh` (with `agg`), drop whole monthly partitions past a limit.
+- Date: 2026-12-10
+
+## Context
+
+ADR 0002 says `raw` retention "is a setting (default 25 months)" and leaves the default as an open
+question. No code reads such a setting, so today every install keeps every month of `raw`, `wh`
+and `agg` for as long as it runs.
+
+Some installs want less. A self-hosted install on a small disk, or a team whose policy says how
+long it may keep data, needs a way to bound the warehouse without hand-written SQL. Others want the
+opposite: an agency that reports year over year wants every month it has ever synced, and keeping
+`raw` is what lets `wh` be rebuilt when a mapping changes (ADR 0002, "Rebuilding from raw").
+Several platforms only hand out a limited history (Search Console holds 16 months, Meta 37), so a
+month dropped from `raw` may be gone for good.
+
+Fact tables are range-partitioned by month (ADR 0002), so dropping a month is dropping a
+partition: no row-by-row deletes, no bloat to vacuum. But dropping a table needs its owner.
+`backcast_system` owns nothing, and ADR 0018 just took away the last attribute that let it reach
+past the rules, so the worker's job can't drop a partition by itself.
+
+## Decision
+
+### Settings
+
+- `BACKCAST_RAW_RETENTION_MONTHS` limits `raw`. `BACKCAST_WH_RETENTION_MONTHS` limits `wh`, and
+  `agg` goes with it; `agg` has no setting of its own.
+- Both are unset by default, which keeps everything. They are install-wide: every workspace gets
+  the same limit.
+- "N months" keeps the current month plus the N-1 complete months before it, counted in UTC. With
+  N = 13 on December 10, 2026, the oldest month kept is December 2025.
+- A value must be a whole number of at least 13, which covers the twelve-month backfill (ADR 0002).
+  The web app, the worker and the CLI refuse to start on anything else, with an error that names
+  the setting and the value. When the `wh` limit is under 25 months they log a warning: a
+  year-over-year comparison needs 24 complete months plus the current one.
+- The web app and the worker both read them: the worker to drop months, the web app to say why a
+  month has no data.
+
+### The daily job
+
+- When either setting is set, the worker schedules `warehouse.retention`, a system job on pg-boss
+  with an exclusive policy, so one runs at a time across workers. It runs daily at a quiet hour.
+- It drops monthly partitions of `raw` (with the `raw` limit) and of `wh` and `agg` (with the `wh`
+  limit) whose whole range is before the oldest month kept. The limit applies to every partitioned
+  table in those schemas, record tables such as `wh.shopify_orders` included, not only daily facts.
+- Dimension tables (campaigns, actions, flows, efforts and the like) are never partitioned and
+  never dropped.
+- A partition for the current month or a future month is never touched. The function below refuses
+  one even if a caller asks.
+
+### Dropping a partition
+
+Migration 0043 adds `public.drop_expired_partition(partition text, cutoff date)`, a
+`security definer` function owned by the migrating role, which owns the tables. It:
+
+1. takes a schema-qualified name only, such as `wh.ad_campaign_daily_p202401`;
+2. checks that it names a partition whose parent is a partitioned table in `raw`, `wh` or `agg`,
+   that its name is the parent's name plus `_pYYYYMM`, and that its bounds are exactly that month;
+3. checks that the month ends on or before `cutoff`, and that `cutoff` itself is no later than the
+   first of the current month less twelve months, so no caller can drop inside the minimum;
+4. detaches the partition and drops it, waiting at most a few seconds for locks, and returns the
+   parent, the month's range and the planner's row estimate.
+
+Its `search_path` is fixed to `pg_catalog, pg_temp`. `EXECUTE` is revoked from `public` and granted
+to `backcast_system` only. Anything it refuses raises an error and changes nothing.
+
+### Safety
+
+- The job logs every partition it drops: the parent, the month's range and the row estimate.
+- `backcast retention --dry-run` (the image's entrypoint, beside `web`, `worker` and `migrate`)
+  reads the same settings and lists what the job would drop now, with row estimates, and drops
+  nothing. Without `--dry-run` it refuses: only the worker's job drops.
+- Syncs and the demo load hold a shared advisory lock while they write; the job takes the same lock
+  exclusively before it lists partitions and holds it until it's done. It never drops a month a
+  sync is writing to, and a sync that starts meanwhile waits for it. Postgres queues a shared
+  request behind a waiting exclusive one, so a steady stream of syncs can't keep the job out.
+  If the job can't get the lock within ten minutes it fails, and pg-boss tries it again later.
+- Backups (the compose stack's `backup` service) keep dropped months until they rotate out.
+
+### No resurrection
+
+Nothing writes `wh` rows for a month past the `wh` limit, whatever reads them:
+
+- A window load (restatement, backfill, a replay from `raw`) is clipped to the oldest month kept
+  before it creates partitions, deletes or inserts. A window entirely past the limit loads nothing.
+- A group load (Shopify, restated by order) maps every line of an order but deletes and inserts
+  only the lines dated in kept months. An order from before the limit that changes today lands its
+  new lines, and its old ones stay gone.
+
+`raw` is not clipped. When the `raw` limit is shorter than the `wh` limit, a sync that reads an old
+order lands all of it in `raw` so `wh` can be built from it, and the next run drops `raw`'s old
+month again. A replay from `raw` rebuilds only the months `raw` still holds.
+
+### What people see
+
+- For a month past the `wh` limit, dashboards say "Removed by your data retention setting
+  (N months)" where they would say "No data".
+- The query API, MCP and the AI read the same through the semantic layer: a query whose range
+  starts before the oldest kept month gets a `data_retention` warning, with `months` and
+  `removed_before` (the first kept day), in the existing warnings list. It's additive to `/v1`.
+- A target whose period lies entirely before the oldest kept month says the same instead of
+  reading as missed.
+
+### Cloud seam
+
+A host service (ADR 0017) could later set retention per workspace, for example per plan. It isn't
+built: the settings stay install-wide, and a host that needs more files a core request.
+
+## Consequences
+
+- Installs that set nothing behave exactly as before.
+- An install can bound its disk use by month, cheaply: dropping a partition is quick and leaves
+  nothing to vacuum.
+- A `raw` limit trades rebuilds for space. A month dropped from `raw` can only come back by
+  fetching it again, and some platforms no longer hold that history. A month dropped from `wh` is
+  gone from dashboards, the API and exports.
+- Loads carry one more check, and syncs one more lock, while retention is on.
+- A new partitioned table in `raw`, `wh` or `agg` is covered without further work, as long as it
+  follows the `<table>_pYYYYMM` naming `ensure_month_partitions` already uses.
+
+## Settled at acceptance
+
+A maintainer accepted this ADR on December 10, 2026, and settled:
+
+- No default: both settings are unset, and unset keeps everything. This replaces ADR 0002's
+  "default 25 months" and closes its open question on the `raw` default.
+- The minimum is 13 months for either setting, refused at startup; a `wh` limit under 25 months is
+  allowed with a warning.
+- Install-wide only. Per-workspace retention through a host service is left for later and not
+  built.
+
+## Open questions
+
+None.
