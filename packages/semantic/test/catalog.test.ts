@@ -34,15 +34,23 @@ describe("catalog integrity", () => {
     }
   });
 
-  it("marks costs and unsubscribes down-is-good, spend, discounts and returns neutral, everything else up", () => {
+  it("marks costs, unsubscribes and lost deals down-is-good, spend, discounts, returns and closed deals neutral, everything else up", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
-      ["cost_per_click", "cost_per_lead", "cost_per_order", "cpm", "unsubscribe_rate"].sort(),
+      [
+        "cost_per_click",
+        "cost_per_lead",
+        "cost_per_order",
+        "cpm",
+        "deals_lost",
+        "unsubscribe_rate",
+      ].sort(),
     );
     expect(METRICS.filter((m) => m.direction === "neutral").map((m) => m.key)).toEqual([
       "spend",
       "discounts",
       "returns",
+      "deals_closed",
     ]);
   });
 
@@ -81,6 +89,10 @@ const twoDays = [
     listing_conversions: "1",
     reach: "500",
     engagements: "50",
+    deals_won: "1",
+    deals_closed: "4",
+    won_revenue: "1000",
+    won_deals_with_amount: "1",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -102,6 +114,10 @@ const twoDays = [
     listing_conversions: "3.5",
     reach: "1500",
     engagements: "250",
+    deals_won: "2",
+    deals_closed: "4",
+    won_revenue: "500",
+    won_deals_with_amount: "2",
   }),
 ];
 
@@ -122,6 +138,8 @@ describe("derived rates are a ratio of sums", () => {
     ["listing_ctr", "5"], // 100 / 2000 * 100
     ["listing_conversion_rate", "4.5"], // 4.5 / 100 * 100
     ["engagement_rate", "15"], // 300 / 2000 * 100
+    ["deal_win_rate", "37.5"], // 3 / 8 * 100
+    ["average_deal_size", "500"], // 1500 / 3
   ];
 
   it("covers every rate in the catalog", () => {

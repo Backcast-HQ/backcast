@@ -7,6 +7,8 @@ import {
   adCampaignDaily,
   adConversionActionDaily,
   customDaily,
+  crmContactDaily,
+  crmDeals,
   emailCampaignDaily,
   emailFlowDaily,
   merchantPerformanceDaily,
@@ -105,7 +107,28 @@ const email = (column: "delivered" | "opens" | "clicks" | "unsubscribes"): Bindi
     sourceTz: t.sourceTz,
     measure: sql`${t[column]}`,
     filter: sql`${t.sendChannel} = 'email'`,
+    // HubSpot's marketing emails aren't counted yet (ADR 0022, amended; #104): a brand with only
+    // them has no email data, not 0 delivered.
+    rows: sql`${t.sendChannel} <> 'hubspot_email'`,
   }));
+
+// HubSpot's CRM (ADR 0022), on the brand's reporting days: contacts per day as counted, deals on
+// the day they were created or closed, in the zone they were bucketed in.
+const contacts = {
+  table: crmContactDaily,
+  connectionId: crmContactDaily.connectionId,
+  date: crmContactDaily.date,
+  sourceTz: crmContactDaily.sourceTz,
+};
+const dealsCreated = {
+  table: crmDeals,
+  connectionId: crmDeals.connectionId,
+  date: crmDeals.reportDate,
+  sourceTz: crmDeals.reportTz,
+};
+const dealsClosed = { ...dealsCreated, date: crmDeals.closedReportDate };
+const WON = sql`${crmDeals.isWon}`;
+const WITH_AMOUNT = sql`${crmDeals.amount} is not null`;
 
 // Shopify's sales lines (ADR 0009), in the shop's currency, on the day each happened in the
 // brand's zone. Amounts are before tax. A return or cancellation is a negative sale on its own
@@ -165,6 +188,32 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   listing_clicks: [listing("clicks")],
   listing_conversions: [listing("conversions")],
   listing_conversion_value: [listing("conversionValue")],
+  crm_contacts: [{ ...contacts, measure: sql`${crmContactDaily.contacts}` }],
+  deals_created: [{ ...dealsCreated, measure: sql`1` }],
+  pipeline_created: [
+    {
+      ...dealsCreated,
+      currency: crmDeals.currency,
+      measure: sql`${crmDeals.amount}`,
+      filter: WITH_AMOUNT,
+    },
+  ],
+  deals_won: [{ ...dealsClosed, measure: sql`1`, filter: WON }],
+  deals_lost: [
+    { ...dealsClosed, measure: sql`1`, filter: sql`${crmDeals.isClosed} and not ${WON}` },
+  ],
+  deals_closed: [{ ...dealsClosed, measure: sql`1`, filter: sql`${crmDeals.isClosed}` }],
+  won_revenue: [
+    {
+      ...dealsClosed,
+      currency: crmDeals.currency,
+      measure: sql`${crmDeals.amount}`,
+      filter: sql`${WON} and ${WITH_AMOUNT}`,
+    },
+  ],
+  won_deals_with_amount: [
+    { ...dealsClosed, measure: sql`1`, filter: sql`${WON} and ${WITH_AMOUNT}` },
+  ],
   gross_sales: [grossSales],
   // Negative, as Shopify reports it.
   discounts: [{ ...sales, measure: sql`-${shopifySales.totalDiscountBeforeTaxes}`, filter: SOLD }],

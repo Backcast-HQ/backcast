@@ -58,6 +58,11 @@ export interface ProviderSetup {
   fields: readonly CredentialField[];
   /** The pasted credentials hold a refresh token only: trade it for an access token first. */
   refreshFirst?: boolean;
+  /**
+   * The connection's days are the brand's reporting days, whatever zone the platform account is
+   * set to (HubSpot, ADR 0022). Taken when connecting.
+   */
+  brandZone?: boolean;
   /** The connection's config for an account the login lists. */
   configFor(account: AccountInfo): Record<string, unknown>;
   /**
@@ -473,6 +478,13 @@ export async function connectSource(
   return saved.id;
 }
 
+/** The brand's reporting zone, for a provider whose days are the brand's. */
+async function brandReportingZone(deps: ConnectDeps, brandId: string): Promise<string> {
+  const brand = await deps.write((tx) => getBrand(tx, brandId));
+  if (!brand) throw new ConnectError("That brand wasn't found.");
+  return brand.reportingTimeZone;
+}
+
 /** Runs `fn` with the saved login's fresh credentials; a refusal marks the login for sign-in. */
 export async function withLogin<T>(
   deps: ConnectDeps,
@@ -517,7 +529,9 @@ async function checkAndSave(
   const found =
     (c.described === undefined ? await describeConnectedAccount(connector, ctx) : c.described) ??
     account;
-  const zone = found.timeZone ?? account.timeZone;
+  const zone = setup.brandZone
+    ? await brandReportingZone(deps, brandId)
+    : (found.timeZone ?? account.timeZone);
   const checked = await connector.check({ ...ctx, accountTimeZone: zone ?? "UTC" });
   if (!checked.ok) throw new ConnectError(`${setup.name} said: ${checked.reason}`);
   // A named source keeps the name the person saw; a listed account takes the platform's.

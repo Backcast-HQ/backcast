@@ -26,6 +26,7 @@ const signedOut = { storageState: { cookies: [], origins: [] } };
 const FAKE_META = new URL("./e2e/fake-meta.mjs", import.meta.url).href;
 const FAKE_TIKTOK = new URL("./e2e/fake-tiktok.mjs", import.meta.url).href;
 const FAKE_MERCHANT = new URL("./e2e/fake-merchant.mjs", import.meta.url).href;
+const FAKE_HUBSPOT = new URL("./e2e/fake-hubspot.mjs", import.meta.url).href;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -112,10 +113,10 @@ export default defineConfig({
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
-              // Stand-ins for Meta's Graph API, TikTok's Business API and Google's Merchant API
-              // that answer only their own fake tokens, so the connect specs can list and pick
-              // accounts. A running app needs the same flags.
-              NODE_OPTIONS: `--import ${FAKE_META} --import ${FAKE_TIKTOK} --import ${FAKE_MERCHANT}`,
+              // Stand-ins for Meta's Graph API, TikTok's Business API, Google's Merchant API and
+              // HubSpot's API that answer only their own fake tokens, so the connect specs can list
+              // and pick accounts. A running app needs the same flags.
+              NODE_OPTIONS: `--import ${FAKE_META} --import ${FAKE_TIKTOK} --import ${FAKE_MERCHANT} --import ${FAKE_HUBSPOT}`,
               ...(verifying ? { BACKCAST_EMAIL_VERIFICATION: "on" } : {}),
             },
           },

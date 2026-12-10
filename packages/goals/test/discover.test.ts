@@ -31,6 +31,7 @@ const brandA = randomUUID();
 const brandB = randomUUID();
 const meta = randomUUID();
 const klaviyo = randomUUID();
+const hubspot = randomUUID();
 const metaB = randomUUID();
 const run = randomUUID();
 
@@ -82,6 +83,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
         conns: [
           [meta, "meta-ads"],
           [klaviyo, "klaviyo"],
+          [hubspot, "hubspot"],
         ],
       },
       { ws: B, brand: brandB, conns: [[metaB, "meta-ads"]] },
@@ -194,6 +196,29 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
         ...zone,
         ...sends,
         ...conversions,
+        runId: run,
+      });
+    });
+    await inA(async (tx) => {
+      // A HubSpot marketing email, on its own channel outside the shared email metrics.
+      await tx.insert(emailCampaigns).values({
+        workspaceId: A,
+        connectionId: hubspot,
+        campaignId: "701",
+        name: "March newsletter",
+      });
+      await tx.insert(emailCampaignDaily).values({
+        workspaceId: A,
+        connectionId: hubspot,
+        date: "2026-03-05",
+        campaignId: "701",
+        sendChannel: "hubspot_email",
+        currency: "USD",
+        ...zone,
+        ...sends,
+        conversionMetricId: null,
+        conversions: null,
+        conversionValue: null,
         runId: run,
       });
     });
@@ -388,5 +413,20 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
       ),
     );
     expect(await effortFor("sms-1")).toMatchObject({ id: promo?.id, name: "New" });
+  });
+
+  it("makes a HubSpot marketing email an email effort", async () => {
+    await inA((tx) =>
+      discoverEfforts(
+        tx,
+        { workspaceId: A, brandId: brandA, id: hubspot, provider: "hubspot" },
+        { through },
+      ),
+    );
+    expect(await effortFor("701")).toMatchObject({
+      name: "March newsletter",
+      channel: "email",
+      origin: "discovered",
+    });
   });
 });

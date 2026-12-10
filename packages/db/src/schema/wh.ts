@@ -342,6 +342,11 @@ export const emailCampaignDaily = whSchema.table(
     campaignId: text("campaign_id").notNull(),
     sourceTz: sourceTz(),
     ...emailMeasures(),
+    // Null together where the provider attributes no conversions to an email (HubSpot), never a
+    // false 0 (ADR 0022). Klaviyo's are always filled.
+    conversionMetricId: text("conversion_metric_id"),
+    conversions: count("conversions"),
+    conversionValue: money("conversion_value"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -490,6 +495,82 @@ export const merchantProductDaily = whSchema.table(
         t.currencyKey,
       ],
     }),
+    factKeys(t),
+  ],
+);
+
+// Mirrors migrations/0042_wh_crm/up.sql.
+
+/**
+ * HubSpot contacts created per day in the brand's reporting zone, by lifecycle stage and original
+ * source as they stand when read ('' where unset). Counts only: no contact data lands.
+ */
+export const crmContactDaily = whSchema.table(
+  "crm_contact_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    lifecycleStage: text("lifecycle_stage").notNull(),
+    originalSource: text("original_source").notNull(),
+    sourceTz: sourceTz(),
+    contacts: count("contacts").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.lifecycleStage, t.originalSource],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * One row per HubSpot deal, replaced whole when it changes and removed when it's deleted. Days are
+ * the brand's reporting zone: `reportDate` is the day it was created, `closedReportDate` the day
+ * it closed.
+ */
+export const crmDeals = whSchema.table(
+  "crm_deals",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    dealId: text("deal_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    reportDate: date("created_report_date").notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedReportDate: date("closed_report_date"),
+    reportTz: text("report_tz").notNull(),
+    pipelineId: text("pipeline_id").notNull(),
+    stageId: text("stage_id").notNull(),
+    isClosed: boolean("is_closed").notNull(),
+    isWon: boolean("is_won").notNull(),
+    /** amount_in_home_currency, in the portal's company currency; null with no amount. */
+    amount: money("amount"),
+    currency: char("currency", { length: 3 }),
+    originalSource: text("original_source").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.dealId, t.reportDate] }),
+    factKeys(t),
+  ],
+);
+
+/** Each HubSpot deal pipeline stage's names, so a renamed stage shows its new name everywhere. */
+export const crmPipelines = whSchema.table(
+  "crm_pipelines",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    pipelineId: text("pipeline_id").notNull(),
+    stageId: text("stage_id").notNull(),
+    pipelineLabel: text("pipeline_label").notNull(),
+    stageLabel: text("stage_label").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.pipelineId, t.stageId] }),
     factKeys(t),
   ],
 );

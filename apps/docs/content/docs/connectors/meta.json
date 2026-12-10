@@ -1,5 +1,5 @@
 {
   "title": "Connectors",
   "defaultOpen": true,
-  "pages": ["index", "tiktok-ads", "merchant-center", "roadmap", "write-a-connector"]
+  "pages": ["index", "tiktok-ads", "hubspot", "merchant-center", "roadmap", "write-a-connector"]
 }

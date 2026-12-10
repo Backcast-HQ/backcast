@@ -4,6 +4,7 @@ import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
+import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
@@ -235,6 +236,19 @@ const SETUPS: readonly ProviderSetup[] = [
     configFor: (a) => ({ accountId: a.id }),
     emptyHelp:
       "A Klaviyo key belongs to one account. If none is listed, the key may have been deleted in Klaviyo: paste a new one.",
+  },
+  {
+    id: "hubspot",
+    name: "HubSpot",
+    connector: as(hubspot),
+    pasteHelp:
+      "In the brand's HubSpot portal, go to Development, then Legacy apps, and create a private app with the scopes crm.objects.contacts.read, crm.objects.deals.read, crm.schemas.deals.read and content. Paste its access token here. It starts with pat-.",
+    fields: [{ name: "accessToken", label: "Private app access token", secret: true }],
+    configFor: (a) => ({ portalId: a.id }),
+    // Contacts, deals and emails are counted on the brand's reporting days (ADR 0022).
+    brandZone: true,
+    emptyHelp:
+      "A private app's token belongs to one HubSpot portal. If none is listed, the app may have been deleted: make a new one and paste its token.",
   },
 ];
 

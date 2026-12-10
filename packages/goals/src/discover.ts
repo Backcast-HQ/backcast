@@ -41,15 +41,19 @@ export const ENDED_AFTER_DAYS = 7;
  */
 export const RECENT_DAYS = 62;
 
+/** Providers whose email sends land in the email tables, and become email_campaign efforts. */
+const EMAIL_PROVIDERS: ReadonlySet<string> = new Set(["klaviyo", "hubspot"]);
+
 const PAID: Readonly<Record<string, EffortChannel>> = {
   "google-ads": "paid_search",
   "meta-ads": "paid_social",
   "tiktok-ads": "paid_social",
 };
 
-/** Klaviyo's send channels, as the warehouse stores them; one we don't know yet is "other". */
+/** Send channels as the warehouse stores them; one we don't know yet is "other". */
 function messageChannel(sendChannel: string): EffortChannel {
-  if (sendChannel === "email") return "email";
+  // HubSpot's marketing emails, kept out of the shared email metrics (ADR 0022).
+  if (sendChannel === "email" || sendChannel === "hubspot_email") return "email";
   if (sendChannel === "sms") return "sms";
   if (sendChannel === "mobile_push" || sendChannel === "push") return "push";
   return "other";
@@ -113,7 +117,8 @@ export async function platformObjects(
       )
       .sort(byKey);
   }
-  if (connection.provider !== "klaviyo") return [];
+  // Klaviyo campaigns, and HubSpot marketing emails, in the same tables (ADR 0022).
+  if (!EMAIL_PROVIDERS.has(connection.provider)) return [];
   // One row per object and send channel, with how many it sent there.
   const campaigns = await tx
     .select({

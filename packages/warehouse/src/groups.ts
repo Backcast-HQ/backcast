@@ -9,7 +9,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { classifyLoadError, OUT_OF_RANGE } from "./errors.ts";
-import type { MapContext } from "./wh.ts";
+import { upsertDimension, type MapContext, type WhDimension } from "./wh.ts";
 
 /**
  * A wh fact table restated by group rather than by window (Shopify's sales lines and orders):
@@ -38,6 +38,11 @@ export interface WhGroupMapping<Payload = unknown, Table extends WhGroupTable = 
   group: PgColumn;
   payload: z.ZodType<Payload>;
   map: (row: Payload, ctx: GroupMapContext) => Table["$inferInsert"][];
+  /**
+   * Names the stream carries (a deal's pipeline and stage), upserted with each load. A group load
+   * replaces records as they stand now, so its names are always the latest.
+   */
+  dimension?: WhDimension<Payload>;
 }
 
 export function defineWhGroupMapping<Payload, Table extends WhGroupTable>(
@@ -57,6 +62,12 @@ export interface LoadWhGroupsOptions<Payload, Table extends WhGroupTable> {
   sourceTz: string;
   reportTz: string;
   mapping: WhGroupMapping<Payload, Table>;
+  /**
+   * Whether the groups were just landed, so their names are the newest: true after a sync, the
+   * default. A rebuild of old groups passes false, so names read long ago fill gaps but never
+   * overwrite newer ones.
+   */
+  namesAreLatest?: boolean;
 }
 
 // Groups per statement: keeps parameter lists well inside Postgres's limit.
@@ -103,7 +114,8 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
   const mapBatch = async (tx: ScopedTx, batch: string[]) => {
     const wanted = new Set(batch);
     const raws = await readGroups(tx, opts, batch);
-    return raws.flatMap((raw) => {
+    const payloads: Payload[] = [];
+    const rows = raws.flatMap((raw) => {
       const parsed = mapping.payload.safeParse(raw.payload);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
@@ -140,8 +152,10 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
           );
         }
       }
+      payloads.push(parsed.data);
       return rows;
     });
+    return Object.assign(rows, { payloads });
   };
   const reportDates = (rows: readonly Table["$inferInsert"][]) =>
     rows.map((r) => (r as Record<string, unknown>).reportDate as string);
@@ -206,6 +220,12 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
         }
         for (let i = 0; i < values.length; i += INSERT_BATCH) {
           await tx.insert(mapping.table).values(values.slice(i, i + INSERT_BATCH));
+        }
+        if (mapping.dimension) {
+          await upsertDimension(tx, mapping.dimension, values.payloads, ctx, {
+            label: `${mapping.provider} ${mapping.stream}`,
+            namesAreLatest: opts.namesAreLatest ?? true,
+          });
         }
         loaded += values.length;
       }

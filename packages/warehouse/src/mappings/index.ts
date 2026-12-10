@@ -11,6 +11,7 @@ import { ga4KeyEvents, ga4Sessions } from "./ga4.ts";
 import { googleCampaignPerformance, googleConversionActions } from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
+import { hubspotContacts, hubspotDeals, hubspotEmails } from "./hubspot.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
@@ -31,6 +32,14 @@ export { ga4KeyEvents, ga4Sessions, keyEventsDaily, sessionsByChannelDaily } fro
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
+export {
+  contactsDaily,
+  dealRecord,
+  hubspotContacts,
+  hubspotDeals,
+  hubspotEmails,
+  marketingEmailDaily,
+} from "./hubspot.ts";
 export {
   campaignPerformanceDaily,
   conversionActionDaily,
@@ -98,6 +107,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(klaviyoFlows),
   entry(merchantPerformance),
   entry(merchantProductsDaily),
+  entry(hubspotContacts),
+  entry(hubspotEmails),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
 ];
@@ -134,6 +145,7 @@ function groupEntry<Payload, Table extends WhGroupTable>(
 export const groupMappings: readonly GroupEntry[] = [
   groupEntry(shopifySaleLines),
   groupEntry(shopifyOrderRows),
+  groupEntry(hubspotDeals),
 ];
 
 /** The loader for a provider's group-restated stream, if it has one. */

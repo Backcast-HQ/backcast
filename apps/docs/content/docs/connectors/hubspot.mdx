@@ -1,0 +1,66 @@
+---
+title: HubSpot
+description: New contacts, deals and pipeline from HubSpot's CRM, and its marketing emails.
+---
+
+The HubSpot connector reads a brand's CRM and marketing emails, so a lead-gen brand's pipeline sits
+beside its marketing.
+
+## What it reads
+
+| Metric            | What it is                                               |
+| ----------------- | -------------------------------------------------------- |
+| New contacts      | Contacts created, by lifecycle stage and original source |
+| Deals created     | Deals created on the day                                 |
+| Pipeline created  | The amount of the deals created                          |
+| Deals won         | Deals closed won on the day                              |
+| Deals lost        | Deals closed lost on the day                             |
+| Deals closed      | Deals closed either way                                  |
+| Won revenue       | The amount of the deals won                              |
+| Deal win rate     | Deals won over deals closed                              |
+| Average deal size | Won revenue over the won deals that have an amount       |
+
+- **Days are the brand's reporting days.** A connection takes the brand's reporting zone when it's
+  made, whatever zone the HubSpot portal is set to, so its days match every other source's.
+  Deals are placed on the brand's days each time they load.
+- **Amounts are the portal's company currency.** Backcast reads `amount_in_home_currency`, so deals
+  in two currencies add up, and converts to the brand's currency when read. Won revenue is never
+  store revenue: Shopify stays the ground truth for sales.
+- **Contacts are counts, not people.** No names, emails or other contact details land in Backcast.
+  A contact's stage and source are as they stand when read, re-read for 60 days; after that a day
+  keeps what it had.
+- **Deals are replaced whole when they change**, so a deal that moves stage or closes is right on
+  every day, however old. A deal deleted or merged away in HubSpot is removed on the next sync.
+  HubSpot lists deleted deals for about 90 days, so a deal deleted while syncing was off for
+  longer, or deleted permanently, can stay until
+  [a later change](https://github.com/Backcast-HQ/backcast/issues/98) lands.
+- **Marketing emails** land on the day they were published, with their lifetime counts, re-read for
+  60 days as opens and clicks keep arriving. Each becomes an effort to assign to an engagement.
+  They aren't counted in the email metrics (delivered, opens, email clicks, unsubscribes and their
+  rates) yet: HubSpot doesn't document whether its opens and clicks count recipients or events,
+  or whether they leave out bot and Apple Mail Privacy opens, so they can't be added to
+  Klaviyo's. Backcast keeps HubSpot's counts as read until that's settled
+  ([#104](https://github.com/Backcast-HQ/backcast/issues/104)). HubSpot doesn't attribute orders
+  to an email, so its emails have no conversions either.
+- **Marketing emails need Marketing Hub** and the `content` scope. Without them Backcast reads no
+  emails, and contacts and deals sync as usual.
+
+## Set up access
+
+HubSpot connects with a private app's access token, made in the brand's own portal. There's no
+review, on Backcast Cloud or self-hosted.
+
+1. In the brand's HubSpot portal, open **Development**, then **Legacy apps**, and create a
+   **private app**. A super admin can.
+2. Under **Scopes**, add `crm.objects.contacts.read`, `crm.objects.deals.read`,
+   `crm.schemas.deals.read` and `content` (for marketing emails).
+3. Create the app and copy its **access token**. It starts with `pat-`.
+
+Backcast stores the token encrypted and checks on every sync that it still reaches the portal
+that was connected, so a token from another portal can never mix two companies' CRMs.
+
+## Connect a portal
+
+1. In the brand's **Connections** tab, select **Add a connection**, then **HubSpot**.
+2. Paste the access token and select **Check and continue**.
+3. Pick the portal. A token reaches one portal.

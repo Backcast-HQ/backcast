@@ -330,6 +330,17 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(config.rows[0]?.config).toEqual({ accountId: "acct-1" });
   });
 
+  it("takes the brand's reporting zone over the account's where the provider counts brand days", async () => {
+    const brandDays: ProviderSetup = { ...keyedSetup, brandZone: true };
+    const loginId = await addLogin(deps, brandDays, { apiKey: KEY });
+    const id = await connectAccount(deps, brandDays, brand, loginId, "acct-2");
+    const found = (
+      await conn.tenant.withWorkspace(A, (tx) => listBrandConnections(tx, brand))
+    ).find((c) => c.id === id);
+    // The account says America/Chicago; the brand reports in UTC.
+    expect(found).toMatchObject({ externalAccountId: "acct-2", accountTimeZone: "UTC" });
+  });
+
   it("saves nothing when the check fails or the login doesn't reach the account", async () => {
     const loginId = await addLogin(deps, keyedSetup, { apiKey: KEY });
     const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;
