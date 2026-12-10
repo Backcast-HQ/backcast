@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { appMenu, clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 
@@ -88,10 +88,12 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     await page.goto(FIELDS);
     await expect(page.getByRole("heading", { level: 1, name: "Fields" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Fields" })).toHaveAttribute(
+    const menu = await appMenu(page);
+    await expect(menu.getByRole("link", { name: "Fields", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
+    // On a phone the menu is still open, so the check covers it too.
     await expectAccessible(page);
     await screenshot(page, info, `fields-${theme}`);
   });

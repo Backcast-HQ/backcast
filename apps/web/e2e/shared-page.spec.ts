@@ -61,7 +61,8 @@ test("a report link opens signed out, read-only, with the month the reader picks
   await expect(r.getByText("Read-only", { exact: true })).toBeVisible();
   await expect(r.getByText("Powered by")).toBeVisible();
   // No workspace around it, and no way to see internal targets.
-  await expect(r.getByRole("navigation", { name: "Brand" })).toHaveCount(0);
+  await expect(r.getByRole("navigation")).toHaveCount(0);
+  await expect(r.getByRole("button", { name: "Choose a brand" })).toHaveCount(0);
   await expect(r.getByLabel("Include internal targets")).toHaveCount(0);
   await expect(r.getByText("Internal", { exact: true })).toHaveCount(0);
   await expect(r.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);

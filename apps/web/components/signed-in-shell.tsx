@@ -9,10 +9,12 @@ import { AppShell } from "./app-shell.tsx";
 export async function SignedInShell({
   nav,
   context,
+  sections,
   children,
 }: {
   nav: readonly NavItem[];
   context?: ReactNode;
+  sections?: ReactNode;
   children: ReactNode;
 }) {
   const user = await requireUser();
@@ -20,6 +22,7 @@ export async function SignedInShell({
     <AppShell
       nav={nav}
       context={context}
+      sections={sections}
       account={<AccountMenu user={user} />}
       home={sharedUrl("/")}
     >

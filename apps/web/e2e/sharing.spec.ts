@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
-import { expectAccessible, openShareDialog, screenshot, useTheme } from "./support.ts";
+import {
+  expectAccessible,
+  followMenuLink,
+  openShareDialog,
+  screenshot,
+  useTheme,
+} from "./support.ts";
 
 // Share links (ADR 0020), the team's side: making a link from the Report and the Overview, seeing
 // it on the Sharing tab, copying it again and revoking it. Every link here has a label of its
@@ -57,7 +63,7 @@ test("a link to the report is made, copied, and listed on the Sharing tab", asyn
   await made.getByRole("button", { name: "Done" }).click();
   await expect(made).toBeHidden();
 
-  await page.getByRole("link", { name: "Sharing", exact: true }).click();
+  await followMenuLink(page, "Sharing");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sharing");
   const card = page.getByRole("listitem").filter({ hasText: name });
   await expect(card).toContainText("Live");
