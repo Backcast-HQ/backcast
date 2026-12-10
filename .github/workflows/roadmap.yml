@@ -115,10 +115,15 @@ jobs:
           git push --quiet --force \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             "HEAD:refs/heads/$BRANCH"
-          if [ -z "$OPEN" ]; then
-            gh pr create --base main --head "$BRANCH" --title "chore: update the roadmap" \
-              --body "Rebuilt from the issues labelled \`roadmap\` and the latest releases by \`scripts/roadmap.mjs\` ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})). Merge it to publish the docs' Roadmap page and roadmap.json. Change the issues, not these files."
-          fi
           if [ "$HAS_APP" != "true" ]; then
             echo "::notice title=Roadmap PR::No roadmap app is set up, so this run used GITHUB_TOKEN. CI won't start on the roadmap PR until someone closes and reopens it. See CONTRIBUTING.md."
+          fi
+          if [ -z "$OPEN" ]; then
+            body="Rebuilt from the issues labelled \`roadmap\` and the latest releases by \`scripts/roadmap.mjs\` ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})). Merge it to publish the docs' Roadmap page and roadmap.json. Change the issues, not these files."
+            if ! gh pr create --base main --head "$BRANCH" --title "chore: update the roadmap" --body "$body"; then
+              # Without the app, GITHUB_TOKEN can only open a PR when the repository allows Actions
+              # to create pull requests. Say what's missing rather than fail every night.
+              if [ "$HAS_APP" = "true" ]; then exit 1; fi
+              echo "::warning title=Roadmap PR::Pushed $BRANCH but couldn't open its PR. Set up the roadmap app, or allow GitHub Actions to create pull requests. See CONTRIBUTING.md."
+            fi
           fi
