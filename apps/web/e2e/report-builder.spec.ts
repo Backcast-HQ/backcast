@@ -16,11 +16,12 @@ test.afterAll(async () => {
   });
 });
 
-async function newReport(page: Page, name: string) {
+async function newReport(page: Page, name: string, start = "Blank") {
   await page.goto(REPORTS);
   await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
   await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("radio", { name: start }).check();
   await dialog.getByRole("button", { name: "Make report" }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Edit ${name}`);
@@ -137,6 +138,32 @@ test("a save made from a stale page is refused, and a report can be deleted", as
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
 });
 
+test("a report starts from the starters that suit the brand, and a tab from one", async ({
+  page,
+}, info) => {
+  const name = `${PREFIX} starters ${info.project.name} ${Date.now()}`;
+  await newReport(page, name, "All starters");
+  // The demo brand is an online store: its starters, a tab each, and no Leads tab.
+  for (const tab of ["Summary", "Site traffic", "Paid media", "Organic search", "Store sales"]) {
+    await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Leads", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Modules on Summary" })).toContainText("Headline");
+
+  await page.getByRole("button", { name: "Add tab" }).click();
+  const tab = page.getByRole("dialog", { name: "Add a tab" });
+  await tab.getByLabel("Start with").selectOption({ label: "Leads starter" });
+  await tab.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Leads", pressed: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Modules on Leads" })).toContainText("Targets");
+
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await page.getByRole("link", { name: "View report" }).click();
+  await expect(page.getByRole("link", { name: "Paid media", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`the builder is accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
@@ -150,5 +177,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(form).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-builder-module-${theme}`);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.goto(REPORTS);
+    await page.getByRole("button", { name: "New report" }).click();
+    await expect(page.getByRole("dialog", { name: "New report" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-new-${theme}`);
   });
 }

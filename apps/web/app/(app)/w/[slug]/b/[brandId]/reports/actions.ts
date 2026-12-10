@@ -2,6 +2,7 @@
 
 import {
   createReport,
+  listBrandFields,
   deleteReport,
   getBrand,
   MAX_REPORT_NAME,
@@ -13,7 +14,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
-import { newDefinition } from "../../../../../../../lib/report-edit.ts";
+import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -21,6 +22,7 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 export interface NewReportState {
   error?: string;
   name?: string;
+  start?: string;
 }
 
 export type SaveReportState =
@@ -43,17 +45,37 @@ export const createReportAction = workspaceAction(
     form: FormData,
   ): Promise<NewReportState> {
     if (!reportBuilderEnabled()) notFound();
-    const parsed = z.object({ ...ref, name: Name }).safeParse(Object.fromEntries(form));
+    const parsed = z
+      .object({ ...ref, name: Name, start: z.string().max(60).default(START_BLANK) })
+      .safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       if (issue?.path[0] !== "name") notFound();
-      return { error: issue.message, name: String(form.get("name") ?? "") };
+      return {
+        error: issue.message,
+        name: String(form.get("name") ?? ""),
+        start: String(form.get("start") ?? START_BLANK),
+      };
     }
-    const { slug, brandId, name } = parsed.data;
+    const { slug, brandId, name, start } = parsed.data;
     const ctx = await requireWorkspace(slug);
     const made = await inWorkspace(ctx, async (tx) => {
-      if (!(await getBrand(tx, brandId))) return null;
-      return createReport(tx, { brandId, name, definition: newDefinition(), userId: ctx.user.id });
+      const brand = await getBrand(tx, brandId);
+      if (!brand) return null;
+      // A starter is written for the brand's type and the fields it has (ADR 0019).
+      const fields = await listBrandFields(tx, brandId);
+      const chosen = startDefinition(start, {
+        brandType: brand.businessType,
+        dimensions: fields.map((f) => f.key),
+      });
+      if (!chosen) return null;
+      return createReport(tx, {
+        brandId,
+        name,
+        definition: chosen.definition,
+        templateKey: chosen.templateKey,
+        userId: ctx.user.id,
+      });
     });
     if (!made) notFound();
     revalidatePath(reportsPath(slug, brandId));

@@ -76,6 +76,25 @@ export function addTab(
   return { definition: { ...d, tabs: [...d.tabs, { id, name, modules: [] }] }, id };
 }
 
+/**
+ * Adds a starter's tab at the end. Its ids are kept where they're free and minted afresh where the
+ * report already uses them, so the same starter can be added twice.
+ */
+export function addStarterTab(
+  d: ReportDefinition,
+  tab: { id: string; name: string; modules: readonly Module[] },
+): { definition: ReportDefinition; id: string } {
+  const taken = idsIn(d);
+  const fresh = (id: string) => {
+    const next = mintId(id, taken);
+    taken.add(next);
+    return next;
+  };
+  const id = fresh(tab.id);
+  const modules = tab.modules.map((m) => ({ ...m, id: fresh(m.id) }));
+  return { definition: { ...d, tabs: [...d.tabs, { id, name: tab.name, modules }] }, id };
+}
+
 export function renameTab(d: ReportDefinition, tabId: string, name: string): ReportDefinition {
   return { ...d, tabs: d.tabs.map((t) => (t.id === tabId ? { ...t, name } : t)) };
 }

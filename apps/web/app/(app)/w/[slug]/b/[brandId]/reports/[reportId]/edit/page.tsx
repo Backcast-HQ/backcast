@@ -11,6 +11,7 @@ import { DeleteReportButton } from "../../../../../../../../../components/report
 import { ReportBuilder } from "../../../../../../../../../components/reports/report-builder.tsx";
 import { reportBuilderEnabled } from "../../../../../../../../../lib/report-builder.ts";
 import { dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
+import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
@@ -89,6 +90,10 @@ export default async function EditReportPage({
             ...fields.map((f) => ({ key: f.key, label: dimensionLabel(f.key, names) })),
           ]}
           engagements={engagements.map((e) => ({ key: e.id, label: e.name }))}
+          starters={starterTabs({
+            brandType: brand.businessType,
+            dimensions: fields.map((f) => f.key),
+          })}
         />
       ) : (
         <Alert tone="danger">

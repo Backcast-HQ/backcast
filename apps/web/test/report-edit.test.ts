@@ -1,7 +1,9 @@
-import { checkDefinition, MAX_TABS, type KpisModule } from "@backcast/reporting";
+import { checkDefinition, MAX_TABS, STARTERS, type KpisModule } from "@backcast/reporting";
+import { metricDefinition } from "@backcast/semantic";
 import { describe, expect, it } from "vitest";
 import {
   addFilterControl,
+  addStarterTab,
   addTab,
   blankModule,
   canAddTab,
@@ -122,5 +124,32 @@ describe("report edits", () => {
   it("lists every id in use", () => {
     const d = putModule(newDefinition(), "overview", kpis("a"));
     expect([...idsIn(d)].sort()).toEqual(["a", "compare", "dates", "overview"]);
+  });
+
+  it("adds a starter's tab, minting ids the report already uses", () => {
+    const paid = STARTERS.find((s) => s.key === "paid-media");
+    if (!paid) throw new Error("no paid media starter");
+    const tab = paid.tab({ brandType: "online_store", dimensions: [] });
+    let d = newDefinition();
+    const first = addStarterTab(d, tab);
+    expect(first.id).toBe("paid-media");
+    const second = addStarterTab(first.definition, tab);
+    expect(second.id).toBe("paid-media-2");
+    d = second.definition;
+    expect(d.tabs.map((t) => t.name)).toEqual(["Overview", "Paid media", "Paid media"]);
+    expect(checkDefinition(d).ok).toBe(true);
+    expect(tab.id).toBe("paid-media");
+  });
+
+  it("starters read only catalog metrics", () => {
+    for (const brandType of ["online_store", "lead_generation", "both"] as const) {
+      for (const s of STARTERS) {
+        for (const m of s.tab({ brandType, dimensions: ["channel"] }).modules) {
+          for (const key of "metrics" in m ? m.metrics : []) {
+            expect(metricDefinition(key), `${s.key}: ${key}`).toBeDefined();
+          }
+        }
+      }
+    }
   });
 });
