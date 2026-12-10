@@ -331,7 +331,7 @@ modules, controls, the starters in code, the monthly report as a starter, CSV ex
 and the renderer a shared view uses.
 
 PRO (`backcast-cloud`, never here): scheduled branded reports and their PDFs, AI narrative, the
-agency template library and bulk templates across brands, white-label and custom domains. They
+agency template library and applying a template to many brands at once, white-label and custom domains. They
 build on the definition and the renderer through `packages/plugin-api`.
 
 ### Behind a flag
@@ -525,10 +525,15 @@ A maintainer settled which edition user-saved templates belong in, on the same d
   live in `report_templates`, migration `0046`, with RLS on `workspace_id` and the `system_all`
   policy every table has. Making a report or a tab from one copies its definition, as a starter
   does. Built-in starters stay in core.
+- A saved page can land in a report it doesn't fit: `ignore_controls` ids the receiving report
+  doesn't have are dropped, and a module whose dimension the brand lacks shows its usual error
+  card. A report made from a saved template keeps `template_key` null, since the template may
+  later be renamed or deleted; `template_key` names only a built-in starter.
 - **PRO**: templates shared across workspaces, an agency library, locked templates, changes pushed
   out to reports already made from a template, and templates tied to branding. They plug in
   through `packages/plugin-api` only.
 - **The seam**: the core's template list (starters in code, then the workspace's saved templates)
   leaves one place where a host adds more: a host service that returns extra templates for a
-  workspace, each marked with its source and whether it's read-only. The core doesn't add that
-  service now; the list code only keeps the place for it.
+  brand in a workspace (listed per brand, like every template source), each marked with its source
+  and whether it's read-only. The core doesn't add that service now; the list code only keeps the
+  place for it.
