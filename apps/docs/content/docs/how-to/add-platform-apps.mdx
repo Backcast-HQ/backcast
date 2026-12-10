@@ -16,8 +16,11 @@ A workspace can have any number of apps of each kind:
 - **Both.** When a platform has more than one app, **Add a connection** asks which one to sign in
   through.
 
-Each secret is stored encrypted with the workspace's key and never shown again. Accounts already
-connected through an app keep syncing if you remove it; nobody can sign in through it again.
+Each secret is stored encrypted with the workspace's key and never shown again. If you remove an
+app, nobody can sign in through it again. Google, Meta and TikTok accounts already connected
+through it keep syncing. Shopify stores signed in through it stop within the hour: their tokens
+expire hourly and refresh with the app's secret, which Backcast keeps only on the app. If you
+rotate a Shopify app's secret, update it here (**Edit**) and every store keeps syncing.
 
 ## Shopify apps
 
@@ -31,6 +34,10 @@ connected through an app keep syncing if you remove it; nobody can sign in throu
    the URL for all three privacy webhooks (customer data request, customer data erasure and shop
    data erasure). Every Shopify app must answer them; see
    [Self-hosting](../get-started/self-hosting.mdx#shopifys-privacy-webhooks) for what Backcast does with each.
+
+Signing in asks Shopify for an expiring offline token: an access token that lasts an hour and a
+refresh token that lasts 90 days, which Backcast refreshes and replaces as it syncs. Shopify requires
+them of every app created on or after 1 December 2026, and of public apps created since 1 April 2026. A store that goes 90 days without a sync needs signing in again.
 
 Add each Shopify app to one workspace only. Shopify calls one webhooks address per app, and each
 workspace answers only for the stores connected in it.

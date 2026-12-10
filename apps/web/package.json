@@ -1,6 +1,6 @@
 {
   "name": "@backcast/web",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "The Backcast web app",
   "license": "AGPL-3.0-only",
@@ -14,6 +14,7 @@
     "e2e:subdomains": "playwright test -c playwright.subdomains.config.ts"
   },
   "dependencies": {
+    "@backcast/ai": "workspace:*",
     "@backcast/auth": "workspace:*",
     "@backcast/connector-csv": "workspace:*",
     "@backcast/connector-ga4": "workspace:*",
@@ -56,6 +57,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19",
     "@types/smtp-server": "^3.5.13",
+    "ai": "^7.1.4",
     "pg": "^8.23.1",
     "postcss": "^8.5.34",
     "smtp-server": "^3.21.9",

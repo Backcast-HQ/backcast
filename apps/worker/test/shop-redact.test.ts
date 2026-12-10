@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   brands,
   connect,
+  judgeShopifyLogins,
   connectionLogins,
   connections,
   envMasterKeyring,
@@ -18,6 +19,8 @@ import {
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import { ShopifyClientCredentialsError, ShopifyGrantGoneError } from "@backcast/connector-shopify";
+import { ReauthRequiredError } from "@backcast/connectors-sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -274,14 +277,101 @@ describe("shopifyGrant", () => {
     expect(await shopifyGrant({ shop: "a-shop.myshopify.com" }, answer(401))).toBe("unknown");
   });
 
-  it("never refreshes an expiring token, and can't call its 401 a revocation", async () => {
-    const asked: string[] = [];
-    const expiring = { ...creds, refreshToken: "r", clientSecret: "s" };
-    const res = await shopifyGrant(expiring, async (request) => {
-      asked.push(new URL(request.url).pathname);
-      return answer(401)();
+  describe("an expiring token", () => {
+    const expiring = { ...creds, refreshToken: "r" };
+    const fresh = { ...expiring, accessToken: "shpat_fresh", refreshToken: "r2" };
+
+    it("is unknown without a way to refresh it under the login's lock", async () => {
+      const asked: string[] = [];
+      const res = await shopifyGrant(expiring, async (request) => {
+        asked.push(new URL(request.url).pathname);
+        return answer(401)();
+      });
+      expect(res).toBe("unknown");
+      expect(asked).toEqual([]);
     });
-    expect(res).toBe("unknown");
-    expect(asked.some((p) => p.includes("oauth"))).toBe(false);
+
+    it("is revoked when Shopify refuses its refresh token, as an uninstall leaves it", async () => {
+      const gone = async () => {
+        throw new ShopifyGrantGoneError("refused");
+      };
+      expect(await shopifyGrant(expiring, answer(200), gone)).toBe("revoked");
+    });
+
+    it("treats a pasted app's 24-hour token the same: its 401 proves nothing until fresh", async () => {
+      const pasted = { ...creds, clientSecret: "s" };
+      expect(await shopifyGrant(pasted, answer(401))).toBe("unknown");
+      expect(await shopifyGrant(pasted, answer(401), async () => pasted)).toBe("revoked");
+      // A day or more after the uninstall the token has lapsed, and Shopify refuses the uninstalled
+      // app a new one: that's the revocation itself. Anything else still says nothing.
+      const refused = async () => {
+        throw new ShopifyClientCredentialsError("refused (400)");
+      };
+      expect(await shopifyGrant(pasted, answer(200), refused)).toBe("revoked");
+      const noSecret = async () => {
+        throw new ReauthRequiredError("no secret");
+      };
+      expect(await shopifyGrant(pasted, answer(200), noSecret)).toBe("unknown");
+      // A sign-in's refusal of anything but its refresh token stays unknown.
+      expect(await shopifyGrant(expiring, answer(200), refused)).toBe("unknown");
+    });
+
+    it("keeps another app's pasted client ID and secret without reporting it", async () => {
+      const at = new Date("2026-12-01T00:00:00Z");
+      const found = [
+        {
+          id: "other",
+          createdAt: at,
+          sealed: "x",
+          credentials: { ...creds, clientId: "store-own-app", clientSecret: "s" },
+        },
+        {
+          id: "same",
+          createdAt: at,
+          sealed: "y",
+          credentials: { ...creds, clientId: "our-app", clientSecret: "s" },
+        },
+      ];
+      const asked: string[] = [];
+      const judged = await judgeShopifyLogins(found, {
+        clientId: "our-app",
+        uninstalledBy: new Date("2026-12-02T00:00:00Z"),
+        grant: async (_c, loginId) => {
+          asked.push(loginId);
+          return "revoked";
+        },
+      });
+      expect(asked).toEqual(["same"]);
+      expect(judged.ours.map((l) => l.id)).toEqual(["same"]);
+      expect(judged.unclear).toBe(0);
+    });
+
+    it("is unknown when it can't be refreshed for another reason (the app was removed)", async () => {
+      const noApp = async () => {
+        throw new ReauthRequiredError("no secret");
+      };
+      expect(await shopifyGrant(expiring, answer(200), noApp)).toBe("unknown");
+    });
+
+    it("asks the shop with the fresh token: live, or revoked on a 401", async () => {
+      const shop = {
+        name: "A shop",
+        ianaTimezone: "UTC",
+        currencyCode: "USD",
+        myshopifyDomain: "a-shop.myshopify.com",
+      };
+      const sent: string[] = [];
+      const live = await shopifyGrant(
+        expiring,
+        async (request) => {
+          sent.push(request.headers.get("x-shopify-access-token") ?? "");
+          return answer(200, { data: { shop } })();
+        },
+        async () => fresh,
+      );
+      expect(live).toBe("live");
+      expect(sent).toEqual(["shpat_fresh"]);
+      expect(await shopifyGrant(expiring, answer(401), async () => fresh)).toBe("revoked");
+    });
   });
 });

@@ -38,7 +38,12 @@ import {
 } from "./sales.ts";
 import { ORDER_ROWS_QUERY, orderRow, type OrderRow, orderRowOf, orderRowsPage } from "./orders.ts";
 
-export { shopifyHttpError } from "./client.ts";
+export {
+  expiringToken,
+  ShopifyClientCredentialsError,
+  shopifyHttpError,
+  ShopifyGrantGoneError,
+} from "./client.ts";
 export { orderRowOf } from "./orders.ts";
 export { isTruncated, ordersSearch, saleRows } from "./sales.ts";
 export type { Config, Credentials, OrderRow, SaleRow };
@@ -162,6 +167,11 @@ export const connector = defineConnector<Config, Credentials>({
   rateLimit: { concurrency: 1, sharedBy: "account" },
 
   refresh: (ctx) => refreshToken(ctx),
+  // Access tokens last an hour, and nothing refreshes them partway through a run: start every run
+  // with at least 50 minutes left. The worker cuts each sync job off at 25 minutes
+  // (DEFAULT_TIMEOUT_MS), so no run outlives its token and reads as a dead login. A refresh costs
+  // one request.
+  refreshMarginSeconds: 3000,
 
   // A shop token reaches exactly one shop.
   async listAccounts(ctx) {

@@ -20,6 +20,7 @@ import {
   inHealthFilter,
   lastError,
   lastSynced,
+  loginNote,
   providerName,
   syncBlocked,
   type HealthFilter,
@@ -138,6 +139,7 @@ function HealthCard({
   locale: string | undefined;
 }) {
   const state = connectionState(c);
+  const note = loginNote(c);
   const error = lastError(c);
   const synced = lastSynced(c);
   const complete = completeThrough(c);
@@ -176,13 +178,7 @@ function HealthCard({
       {error ? (
         <SyncErrorNote error={error} timeZone={c.brandTimeZone} locale={locale} zone />
       ) : null}
-      {c.logins.ok === 0 ? (
-        <p className="text-sm text-text-2">
-          {c.logins.linked === 0
-            ? "No login reaches this account, so it can't sync."
-            : "Every login for this account needs signing in again, so it can't sync."}
-        </p>
-      ) : null}
+      {note ? <p className="text-sm text-text-2">{note}</p> : null}
       <div className="mt-auto flex flex-col gap-3 border-t border-sunken pt-3">
         <ConnectionSwitch
           id={`${id}-enabled`}

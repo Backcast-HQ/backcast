@@ -74,14 +74,21 @@ export async function useTheme(page: Page, theme: Theme): Promise<void> {
  */
 export async function openShareDialog(page: Page): Promise<Locator> {
   const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
-  await expect(async () => {
-    // Once it's open the button is behind the modal, so a late-opening dialog isn't clicked again.
-    if (!(await dialog.isVisible())) {
-      await page.getByRole("button", { name: "Share", exact: true }).click({ timeout: 2_000 });
-    }
-    await expect(dialog).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 30_000 });
+  await clickUntilShown(page.getByRole("button", { name: "Share", exact: true }), dialog);
   return dialog;
+}
+
+/**
+ * Clicks `button` until `shown` is visible, such as the dialog or confirmation it opens. A click
+ * that lands before the page has hydrated does nothing (likely right after a `goto` on `next dev`).
+ * Once `shown` is visible it never clicks again, so a late-opening dialog, or a confirmation whose
+ * button has the same name, isn't clicked twice.
+ */
+export async function clickUntilShown(button: Locator, shown: Locator): Promise<void> {
+  await expect(async () => {
+    if (!(await shown.isVisible())) await button.click({ timeout: 2_000 });
+    await expect(shown).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /**

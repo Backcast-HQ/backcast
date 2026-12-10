@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 
@@ -20,9 +20,8 @@ test.beforeEach(async ({ request }, info) => {
 
 async function openNewField(page: Page) {
   await page.goto(FIELDS);
-  await page.getByRole("button", { name: "New field" }).click();
   const dialog = page.getByRole("dialog", { name: "New field" });
-  await expect(dialog).toBeVisible();
+  await clickUntilShown(page.getByRole("button", { name: "New field" }), dialog);
   return dialog;
 }
 

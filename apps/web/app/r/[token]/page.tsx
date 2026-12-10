@@ -13,7 +13,6 @@ import { appNow } from "../../../lib/clock.ts";
 import { getDb, getSystemDb } from "../../../lib/db.ts";
 import { pickLocale } from "../../../lib/locale.ts";
 import { monthLabel, recentMonths } from "../../../lib/report.ts";
-import { shareLinksEnabled } from "../../../lib/share-link-forms.ts";
 import { openShareLink, type ReaderParams } from "../../../lib/shared-view.ts";
 
 // The token is the whole of the access: never sent on to another site, never indexed. The proxy
@@ -28,7 +27,6 @@ const PRIVATE: Pick<Metadata, "robots" | "referrer"> = {
  * The reader's choices are the URL's parameters; only the view's interactive controls are read.
  */
 const open = cache(async (token: string, query: string) => {
-  if (!shareLinksEnabled()) return null;
   const params: ReaderParams = Object.fromEntries(new URLSearchParams(query));
   return openShareLink({ db: getDb(), system: getSystemDb() }, token, appNow(), params);
 });

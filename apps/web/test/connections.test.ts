@@ -12,6 +12,7 @@ import {
   inHealthFilter,
   lastError,
   lastSynced,
+  loginNote,
   getsConnectionAlerts,
   providerName,
   streamName,
@@ -51,9 +52,6 @@ describe("connections wording", () => {
       connectionState({ ...live, enabled: false, logins: { linked: 0, ok: 0, ready: 0 } }).label,
     ).toBe("Paused");
     expect(connectionState({ ...live, logins: { linked: 2, ok: 0, ready: 0 } }).label).toBe(
-      "Needs a login",
-    );
-    expect(connectionState({ ...live, logins: { linked: 0, ok: 0, ready: 0 } }).label).toBe(
       "Needs a login",
     );
     // A stream from before ADR 0010 may still say so itself.
@@ -193,6 +191,42 @@ describe("downConnections", () => {
       ["c3", "failing"],
     ]);
     expect(DOWN_REASONS.reauth).toBe("needs someone to sign in again");
+  });
+
+  it("never treats a connection with no login at all (the demo's) as needing one or down", () => {
+    const none = { linked: 0, ok: 0, ready: 0 };
+    const loaded = card({ logins: none });
+    expect(connectionKind(loaded)).toBe("loaded");
+    expect(connectionState(loaded)).toEqual({ label: "Loaded", tone: "neutral" });
+    expect(loginNote(loaded)).toBe(
+      "No login is linked, so it doesn't sync. The data already loaded stays in reports.",
+    );
+    // Not even a stream still marked from before ADR 0010, on the card or the stream.
+    const old = stream({ status: "reauth_required" });
+    const stale = card({ logins: none, streams: [old] });
+    expect(connectionKind(stale)).toBe("loaded");
+    expect(connectionState(stale).label).toBe("Loaded");
+    expect(streamState(old, { noLogin: true })).toEqual({ label: "Not syncing", tone: "neutral" });
+    expect(streamState(old).label).toBe("Needs a login");
+    // Nothing loaded yet, or left out of reports: the note claims no data in reports.
+    const empty = card({ logins: none, streams: [] });
+    expect(connectionKind(empty)).toBe("new");
+    expect(loginNote(empty)).toBe("No login is linked, so it doesn't sync.");
+    expect(loginNote(card({ logins: none, inReports: false }))).toBe(
+      "No login is linked, so it doesn't sync.",
+    );
+    for (const c of [loaded, stale]) {
+      expect(inHealthFilter(c, "login")).toBe(false);
+      expect(inHealthFilter(c, "failing")).toBe(false);
+    }
+    expect(downConnections([loaded, stale])).toEqual([]);
+    // A dead login still needs signing in again, and says so.
+    const dead = card({ logins: { linked: 1, ok: 0, ready: 0 } });
+    expect(connectionState(dead).label).toBe("Needs a login");
+    expect(loginNote(dead)).toMatch(/needs signing in again/);
+    expect(loginNote(card())).toBeNull();
+    // A working connection still says it's syncing.
+    expect(connectionState(card()).label).toBe("Syncing");
   });
 
   it("sends alerts to owners and admins only", () => {

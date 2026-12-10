@@ -149,12 +149,10 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 ## Sharing
 
-`/w/<slug>/b/<brand id>/sharing`, behind `BACKCAST_SHARE_LINKS=on` (`lib/share-link-forms.ts`; off
-by default: without it the tab is hidden, and the page and the actions 404, though a read-only
-workspace refuses a create before the flag is checked): a brand's read-only share
-links (ADR 0020), from `loadShareLinks` in `lib/share-links.ts`. Owners and admins see every link; a
-member sees their own. One card per link, live ones first: the label, a state badge (Live, Expired,
-Revoked), what it shows, who made it and when, its last day in the brand's time zone, and how often
+`/w/<slug>/b/<brand id>/sharing`: a brand's read-only share links (ADR 0020), from
+`loadShareLinks` in `lib/share-links.ts`. Owners and admins see every link; a member sees
+their own. One card per link, live ones first: the label, a state badge (Live, Expired, Revoked),
+what it shows, who made it and when, its last day in the brand's time zone, and how often
 it's been opened. A live link has **Copy link** (`components/share-link-copy.tsx`), which fetches
 the address from its sealed copy only when pressed, never with the page, and shows it to select by
 hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button.
@@ -168,7 +166,7 @@ it; copying and revoking aren't, so they still work there.
 
 ## Shared page
 
-`/r/<token>`, outside the app's layout, behind the same flag: a share link's view for anyone with
+`/r/<token>`, outside the app's layout: a share link's view for anyone with
 the link (ADR 0020). `openShareLink` in `lib/shared-view.ts` checks the token as the system role,
 then reads the view in the link's workspace as the `shared` reader and counts the visit; the title
 and the page share one read (React `cache`). `components/shared-frame.tsx` is the frame: the
@@ -193,6 +191,7 @@ Behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). `/w/<slug>/b/<brand id>/reports`
 - **Grid**. One column below 640 px; from there six columns, modules `full`, `half` or `third` of the row, in tab order.
 - **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis; a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). Tables put the change under each value and a totals row from its own request in `tfoot`; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML.
 - Report tabs are links (`?tab=`) styled like the brand tabs and keep `c` and `internal`. Prints like the monthly report.
+- **CSV**. Each data module's card has a **CSV** link (`print:hidden`) to `/reports/<id>/csv?module=<id>&tab=&c=&internal=`, a route that runs the same tab with the same picks and writes the module's main answer, its comparison and a table's totals with `moduleCsv` (`lib/report-csv.ts`): exact decimals, and text starting `=`, `+`, `-`, `@`, tab or CR prefixed with `'`.
 
 ## Conversions
 
@@ -309,8 +308,13 @@ its owner, though only the engagement page uses it so far.
 
 `/w/<slug>/b/<brand id>/connections`, linked from the brand tabs, lists the brand's connections:
 the platform, the account's name and id, its time zone and currency, and each stream's state, last
-clean sync and the day it's complete through. A connection with no working login says "Needs a
-login", since nothing syncs without one (ADR 0010). Account names come from the platforms and are
+clean sync and the day it's complete through. A connection whose every login needs signing in
+again says "Needs a login", since nothing syncs without one (ADR 0010). One with no login at all
+(the demo's) never does, and never counts as down. Once it has data it says "Loaded" (neutral,
+kind `loaded`, which MCP's `sync_status` reports too); before that "Not synced yet", and paused
+"Paused". A note says it doesn't sync, and that its data stays in reports when it has some and
+is used in reports (`connectionKind`, `connectionState`, `loginNote` and `streamState` in
+`lib/connections.ts`; Health's "Needs a login" filter leaves it out). Account names come from the platforms and are
 rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to.
 
 **Last error.** When a stream's last run failed, the card shows the newest such error: when, which
@@ -393,7 +397,11 @@ login; one failing stops none. All connected: back to Connections. Some failed: 
 each outcome and keeps the failed ones ticked. **Type an account ID** (a `<details>`, open when
 nothing is listed) skips the list, tidies the ID (`typedId.normalize`), and requires the
 connector's `describeAccount` and `check` to pass. With no accounts, the page says why, from the
-provider's `emptyHelp`. Secret fields are password inputs that are never filled back in; platform errors
+provider's `emptyHelp`. A provider with two ways to paste (`choice` on its fields) keeps the older
+way behind a `<details>` named by `olderChoice`: Shopify asks for a Dev Dashboard app's **Client
+ID** and **Client secret**, and keeps **Admin API access token** under **I have a token from an
+older custom app**; whichever way is filled in is used, and the other's fields are ignored. A
+pasted field the schema refuses is named before the platform is asked. Secret fields are password inputs that are never filled back in; platform errors
 are logged and worded for people, never shown raw. The master key is read on first save, so a
 server without `BACKCAST_MASTER_KEY` says so then.
 
@@ -510,6 +518,30 @@ server actions check the role on every call and validate with `lib/platform-app-
 - Adding the same Meta, Shopify or TikTok app (same client ID) twice in a workspace is refused.
 - Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
+
+## AI
+
+`/w/<slug>/settings/ai`, under "AI" in the workspace's menu, shows only with `BACKCAST_AI=on`
+(ADR 0024; the page 404s without it). One card, **Provider**, with a badge (Set up, Not set up)
+and, once set up, a definition list: provider and model for everyone; base URL, whether a key is
+saved ("Saved, encrypted"), the monthly token limit and when it last changed for owners and admins
+only. Members read "Only owners and admins can set up or change AI."
+
+- **Set up** (or **Change**) opens a dialog with the form: a provider select, then for
+  OpenAI-compatible two preset buttons (Ollama, LM Studio) that fill the base URL; model; base
+  URL; API key (password field, never filled); an optional monthly token limit. The key's help
+  says a saved key is kept only while the provider and base URL stay the same, and updates as
+  they're edited. `lib/ai-forms.ts` validates on the server and is shared with the form.
+- **Test connection** submits the same form to `testAi`, which runs one tool-calling generation
+  and shows the result in a polite live region: a success line with a check, or a warning
+  `Alert` (failed, or answered without calling a tool). It saves nothing. **Save** closes the
+  dialog with a toast.
+- **Remove** confirms in a dialog, deletes the settings and the key, and moves focus to the card's
+  heading.
+- The footer line says whether this server may reach models on its own network
+  (`BACKCAST_AI_PRIVATE_URLS`).
+- Every action checks the role on every call and goes through `workspaceAction`, so a read-only
+  workspace refuses saving, testing and removing with the host's message.
 
 ## API keys
 

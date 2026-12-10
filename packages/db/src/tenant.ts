@@ -33,6 +33,27 @@ export class TenantDatabase {
     });
   }
 
+  /**
+   * Scoped to a workspace and to one person in it, for rows private to that person (the
+   * assistant's conversations, ADR 0024): their policies check both settings. With app.user_id
+   * set, the person's own memberships in other workspaces are visible too (own_memberships), so
+   * read only the private tables here, never memberships.
+   */
+  async withWorkspaceUser<T>(
+    workspaceId: string,
+    userId: string,
+    fn: (tx: ScopedTx) => Promise<T>,
+  ): Promise<T> {
+    assertUuid(workspaceId, "workspaceId");
+    assertUuid(userId, "userId");
+    return this.#db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select set_config('app.workspace_id', ${workspaceId}, true), set_config('app.user_id', ${userId}, true)`,
+      );
+      return fn(tx);
+    });
+  }
+
   /** For tables keyed by user rather than workspace (memberships lookup before a workspace is chosen). */
   async withUser<T>(userId: string, fn: (tx: ScopedTx) => Promise<T>): Promise<T> {
     assertUuid(userId, "userId");

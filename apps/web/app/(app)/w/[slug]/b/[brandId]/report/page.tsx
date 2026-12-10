@@ -12,7 +12,6 @@ import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { todayIn } from "../../../../../../../lib/overview.ts";
 import { monthLabel, parseReportView, recentMonths } from "../../../../../../../lib/report.ts";
 import { loadReport } from "../../../../../../../lib/report-data.ts";
-import { shareLinksEnabled } from "../../../../../../../lib/share-link-forms.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
@@ -54,19 +53,17 @@ export default async function ReportPage({
         months={recentMonths(report.today)}
         locale={locale}
         share={
-          shareLinksEnabled() ? (
-            <ShareLinkButton
-              slug={ctx.workspace.slug}
-              brandId={brand.id}
-              target={{
-                kind: "brand_report",
-                month: view.month,
-                monthLabel: monthLabel(view.month, locale),
-              }}
-              today={report.today}
-              sharingHref={workspacePath(ctx.workspace.slug, `/b/${brand.id}/sharing`)}
-            />
-          ) : null
+          <ShareLinkButton
+            slug={ctx.workspace.slug}
+            brandId={brand.id}
+            target={{
+              kind: "brand_report",
+              month: view.month,
+              monthLabel: monthLabel(view.month, locale),
+            }}
+            today={report.today}
+            sharingHref={workspacePath(ctx.workspace.slug, `/b/${brand.id}/sharing`)}
+          />
         }
       />
       <ReportBody report={report} view={view} locale={locale} />

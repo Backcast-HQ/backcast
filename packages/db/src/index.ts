@@ -8,6 +8,17 @@ export {
 } from "./migrate.ts";
 export * from "./schema/index.ts";
 export {
+  aiKeyContext,
+  canKeepKey,
+  getAiSettings,
+  openAiKey,
+  removeAiSettings,
+  saveAiSettings,
+  type AiSettings,
+  type AiSettingsInput,
+  type SaveAiSettingsOutcome,
+} from "./ai-settings.ts";
+export {
   connect,
   ping,
   postgresError,
@@ -151,13 +162,16 @@ export {
   addPlatformApp,
   listPlatformApps,
   openPlatformApp,
+  platformAppSecret,
   removePlatformApp,
   updatePlatformApp,
   type NewPlatformApp,
   type PlatformApp,
 } from "./platform-apps.ts";
+export { adoptShopifyLogin } from "./shopify-logins.ts";
 export {
   advisoryLock,
+  RETENTION_LOCK_KEY,
   SIGN_UP_LOCK_KEY,
   type AdvisoryLock,
   type AdvisoryLockOptions,
@@ -233,3 +247,12 @@ export {
   type ReportSummary,
   type StoredReport,
 } from "./reports.ts";
+export {
+  dropExpiredPartition,
+  expiredPartitions,
+  retentionCutoffs,
+  retentionDryRun,
+  type ExpiredPartition,
+  type Queryable,
+  type RetentionCutoffs,
+} from "./retention.ts";

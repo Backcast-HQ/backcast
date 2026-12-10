@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-merchant-center",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Google Merchant Center connector",
   "license": "AGPL-3.0-only",

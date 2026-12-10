@@ -67,30 +67,42 @@ const STREAM_STATES: Record<StreamHealth["status"], StateWord> = {
   quota_exhausted: { label: "Waiting for quota", tone: "warning" },
 };
 
-/** One stream's state, in a word. A stream that has never finished a sync says so. */
-export function streamState(s: StreamHealth): StateWord {
+/**
+ * One stream's state, in a word. A stream that has never finished a sync says so. On a connection
+ * with no login at all (`noLogin`), a stream still marked from before ADR 0010 doesn't ask for one.
+ */
+export function streamState(s: StreamHealth, { noLogin = false } = {}): StateWord {
   if (s.status === "ok" && s.lastSuccessAt === null) {
     return { label: "Not synced yet", tone: "neutral" };
   }
+  if (noLogin && s.status === "reauth_required") return { label: "Not syncing", tone: "neutral" };
   return STREAM_STATES[s.status];
 }
 
-/** What a connection needs, most pressing first: what its state word and Health's filters read. */
-export type ConnectionKind = "paused" | "login" | "failing" | "quota" | "new" | "ok";
+/**
+ * What a connection needs, most pressing first: what its state word, Health's filters and the MCP
+ * `sync_status` tool read. `loaded`: it has data but no login at all, so it doesn't sync.
+ */
+export type ConnectionKind = "paused" | "login" | "failing" | "quota" | "new" | "loaded" | "ok";
 
 /**
  * The most pressing thing about a connection that a person can act on. With no working login
- * nothing syncs (ADR 0010), whatever its streams last said.
+ * nothing syncs (ADR 0010), whatever its streams last said. A connection with no login at all (the
+ * demo's) never needs one: it holds data loaded another way, like `connectionDown`, which never
+ * counts it as down.
  */
 export function connectionKind(
   c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
 ): ConnectionKind {
   if (!c.enabled) return "paused";
-  if (c.logins.ok === 0 || c.streams.some((s) => s.status === "reauth_required")) return "login";
+  const noLogin = c.logins.linked === 0;
+  if (!noLogin && (c.logins.ok === 0 || c.streams.some((s) => s.status === "reauth_required"))) {
+    return "login";
+  }
   if (c.streams.some((s) => s.status === "failing")) return "failing";
   if (c.streams.some((s) => s.status === "quota_exhausted")) return "quota";
   if (c.streams.every((s) => s.lastSuccessAt === null)) return "new";
-  return "ok";
+  return noLogin ? "loaded" : "ok";
 }
 
 const CONNECTION_STATES: Record<ConnectionKind, StateWord> = {
@@ -99,6 +111,8 @@ const CONNECTION_STATES: Record<ConnectionKind, StateWord> = {
   failing: { label: "Failing", tone: "danger" },
   quota: { label: "Waiting for quota", tone: "warning" },
   new: { label: "Not synced yet", tone: "neutral" },
+  // Not a fault: it holds what was loaded and doesn't sync.
+  loaded: { label: "Loaded", tone: "neutral" },
   ok: { label: "Syncing", tone: "success" },
 };
 
@@ -107,6 +121,24 @@ export function connectionState(
   c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
 ): StateWord {
   return CONNECTION_STATES[connectionKind(c)];
+}
+
+/**
+ * Why a connection without a working login can't sync, in a sentence; null when it has one. With
+ * no login at all it isn't a fault, so the words say what stays rather than what's wrong, and
+ * only claim data in reports when some was loaded and the connection is used in reports.
+ */
+export function loginNote(
+  c: Pick<BrandConnection, "logins" | "streams" | "inReports">,
+): string | null {
+  if (c.logins.ok > 0) return null;
+  if (c.logins.linked > 0) {
+    return "Every login for this account needs signing in again, so it can't sync.";
+  }
+  const loaded = c.streams.some((s) => s.lastSuccessAt !== null);
+  return loaded && c.inReports
+    ? "No login is linked, so it doesn't sync. The data already loaded stays in reports."
+    : "No login is linked, so it doesn't sync.";
 }
 
 const SYNC_ERROR_WORDS: Record<SyncError, string> = {

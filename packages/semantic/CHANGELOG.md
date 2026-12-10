@@ -1,5 +1,37 @@
 # @backcast/semantic
 
+## 0.10.0
+
+### Minor Changes
+
+- 95b4a4f: A Google Merchant Center connector (ADR 0022). It reads free listing and Shopping performance from the Merchant API, by day, marketing method and customer country, and per product with each product's catalogue attributes. New catalog metrics read free listings only, so they never double Google Ads' Shopping clicks: `listing_impressions`, `listing_clicks`, `listing_conversions`, `listing_conversion_value`, `listing_ctr` and `listing_conversion_rate`. Connect it by signing in through a Google client, or by pasting one. An advanced account lists its sub-accounts in its place. When the Google client's Cloud project isn't registered with the Merchant API yet, Backcast says so instead of asking you to sign in again. Migration 0041 adds `wh.merchant_products`, `wh.merchant_performance_daily` and `wh.merchant_product_daily`. See "Google Merchant Center" in the connector docs.
+- eb9a340: The query API groups and filters by two built-in breakdowns every brand has, `platform` and
+  `campaign_name`, beside custom dimensions, and `filter` also takes a list of up to five filters on
+  different dimensions, all of which must match (ADR 0019). Both are additive: a request that worked
+  before means the same.
+- c15f87f: Add the TikTok Ads connector: daily campaign spend, impressions, clicks and conversions per
+  advertiser, loaded into the same ad tables as Google Ads and Meta. Workspaces can add TikTok apps
+  under Apps and connect advertisers by signing in with TikTok or pasting a token, then pick them
+  from the account picker. Every TikTok campaign becomes an effort after its sync, and TikTok's
+  website purchases can be chosen as the brand's purchases.
+
+### Patch Changes
+
+- 0fb38fc: An MCP server at `/mcp` (ADR 0021). Claude and other MCP clients can read a workspace's brands, metric catalog, custom metrics, custom dimensions, metrics (the same answers as `POST /v1/query`), target pacing, engagements, efforts and sync status, using an existing API key as a Bearer token. Keys keep their scope: a key for one brand reads only that brand, and internal targets reach only keys made to see them. Every tool only reads, keeps working in a read-only workspace, and marks the text in its results as data. The tools' inputs and outputs are Zod schemas in `@backcast/core`. See "Connect Claude and other MCP clients" in the docs.
+- Updated dependencies [0fb38fc]
+- Updated dependencies [95b4a4f]
+- Updated dependencies [a466234]
+- Updated dependencies [eb9a340]
+- Updated dependencies [24ac8c3]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/core@0.10.0
+  - @backcast/db@0.10.0
+  - @backcast/warehouse@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

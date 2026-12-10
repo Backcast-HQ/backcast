@@ -28,6 +28,8 @@ const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/v1/openapi.json/route.ts": "the API's description",
   "app/v1/query/route.ts": "the read API, which read-only workspaces keep",
   "app/mcp/route.ts": "the MCP server's tools only read, which read-only workspaces keep",
+  "app/(app)/w/[slug]/b/[brandId]/reports/[reportId]/csv/route.ts":
+    "a saved report module's numbers as CSV: reads only, which read-only workspaces keep",
 };
 
 /** Build output, installed packages and test results: not the app's source. */

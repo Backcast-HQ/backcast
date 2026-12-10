@@ -1,5 +1,15 @@
 # @backcast/ui
 
+## 0.10.0
+
+### Minor Changes
+
+- 5d22ed7: Show a saved report, behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). A brand gains a **Reports** tab
+  listing its saved reports. A report shows its tabs of key numbers, charts, tables, targets and text,
+  and its controls: interactive ones as pickers applied together and kept in the link, locked ones
+  as plain statements a link can't change. Targets are shared only unless the view includes internal
+  ones. `LineChart` takes a `kind`: `area` (as before), `line` or `bar`.
+
 ## 0.9.0
 
 No changes in this release.

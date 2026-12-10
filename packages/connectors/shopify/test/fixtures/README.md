@@ -16,3 +16,8 @@ The `query OrderRows` responses (the orders stream) were added the same way: fou
 
 **Before release, re-record every file here from a real development store**, strip tokens, ids
 and names, and check the connector still passes.
+
+`oauth.json` holds the token endpoint's answers to a refresh, copied from the examples in Shopify's
+"Migrate to expiring offline access tokens" and "Authenticate a standalone or API-only app" guides
+(1-hour access tokens, 90-day refresh tokens, `401 {"error": "invalid_request"}` for a spent or
+revoked refresh token), with made-up tokens.

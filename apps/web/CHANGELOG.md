@@ -1,5 +1,102 @@
 # @backcast/web
 
+## 0.10.0
+
+### Minor Changes
+
+- 0fb38fc: An MCP server at `/mcp` (ADR 0021). Claude and other MCP clients can read a workspace's brands, metric catalog, custom metrics, custom dimensions, metrics (the same answers as `POST /v1/query`), target pacing, engagements, efforts and sync status, using an existing API key as a Bearer token. Keys keep their scope: a key for one brand reads only that brand, and internal targets reach only keys made to see them. Every tool only reads, keeps working in a read-only workspace, and marks the text in its results as data. The tools' inputs and outputs are Zod schemas in `@backcast/core`. See "Connect Claude and other MCP clients" in the docs.
+- 95b4a4f: A Google Merchant Center connector (ADR 0022). It reads free listing and Shopping performance from the Merchant API, by day, marketing method and customer country, and per product with each product's catalogue attributes. New catalog metrics read free listings only, so they never double Google Ads' Shopping clicks: `listing_impressions`, `listing_clicks`, `listing_conversions`, `listing_conversion_value`, `listing_ctr` and `listing_conversion_rate`. Connect it by signing in through a Google client, or by pasting one. An advanced account lists its sub-accounts in its place. When the Google client's Cloud project isn't registered with the Merchant API yet, Backcast says so instead of asking you to sign in again. Migration 0041 adds `wh.merchant_products`, `wh.merchant_performance_daily` and `wh.merchant_product_daily`. See "Google Merchant Center" in the connector docs.
+- 5d22ed7: Show a saved report, behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). A brand gains a **Reports** tab
+  listing its saved reports. A report shows its tabs of key numbers, charts, tables, targets and text,
+  and its controls: interactive ones as pickers applied together and kept in the link, locked ones
+  as plain statements a link can't change. Targets are shared only unless the view includes internal
+  ones. `LineChart` takes a `kind`: `area` (as before), `line` or `bar`.
+- 5d6f9b8: Share links, groundwork: a `share_links` table (migration 0036) and the logic to make, copy, list, revoke and open a read-only link to a brand's monthly report or Overview. Links show shared targets only; a reader may change only the view's interactive controls (dates and comparison for these views). Nothing in the app makes or opens one yet.
+- 24ac8c3: Share links now open a page, in preview behind `BACKCAST_SHARE_LINKS=on`. The page shows a brand's report or Overview, read-only, to anyone with the link, with no account needed.
+
+  - It shows shared targets only, with **Powered by Backcast**.
+  - The reader can change only the month on a report, or the dates and comparison on the Overview.
+  - It prints in the light theme, and it's never cached or indexed.
+  - A revoked, expired or mistyped link gets one "doesn't work" page.
+  - Each address can open 60 shared pages a minute.
+
+- 2f66791: Share links, the team's side (in preview, behind `BACKCAST_SHARE_LINKS=on`): **Share** on a brand's
+  Report and Overview makes a read-only link, and a new **Sharing** tab lists a brand's links to copy
+  again or revoke. Owners and admins manage every link; members manage their own.
+- c15f87f: Add the TikTok Ads connector: daily campaign spend, impressions, clicks and conversions per
+  advertiser, loaded into the same ad tables as Google Ads and Meta. Workspaces can add TikTok apps
+  under Apps and connect advertisers by signing in with TikTok or pasting a token, then pick them
+  from the account picker. Every TikTok campaign becomes an effort after its sync, and TikTok's
+  website purchases can be chosen as the brand's purchases.
+- 9d70388: Self-hosters get an upgrade guide: the versioning policy, a backup and a pinned image tag before
+  each upgrade, step-by-step upgrades for Docker Compose, the all-in-one image and managed Postgres,
+  skipping versions, checking the result and going back. A new Upgrade notes page lists what each
+  version from 0.5.0 asks of an install. `/api/health` now also returns the running `version`, and
+  the image answers `backcast --version`.
+
+### Patch Changes
+
+- a466234: A connection with no login at all, like the demo workspace's, no longer says "Needs a login" on the Connections and Health pages, or shows under Health's "Needs a login" filter. Once it has data it says "Loaded", with a note that it doesn't sync, and MCP's `sync_status` reports its state as `loaded`. The banner and alert emails already never counted it as down, so now every screen agrees. A connection whose logins need signing in again still says "Needs a login".
+- 840e2ac: The quick start offers "Open the demo workspace" again. Its script gave `BACKCAST_DEMO=on` to the worker but not to the web app, so the demo loaded but nobody could open it. Both processes get it now. Pull the new quick start image and recreate the container with the same volume (`docker rm -f` it, then `docker run` again with the same `-v`): the demo already loaded stays, and nothing else changes. Docker Compose installs were never affected, since both services read `BACKCAST_DEMO` from the same `.env`.
+- 6cc9317: Signing in with Shopify works again for apps created on or after 1 December 2026. Backcast now asks
+  for Shopify's expiring offline tokens (`expiring=1`), keeps the refresh token and both expiry
+  times sealed with the login, and refreshes the hourly access token before it lapses, saving each
+  rotated refresh token under the login's lock. The refresh uses the secret of the workspace's
+  Shopify app, which is never copied into the login, so rotating it under Apps reaches every store.
+  A refresh token Shopify refuses, or one unused for 90 days, marks the login "Needs a login".
+  Signing in to a store again moves an older login onto an expiring token and keeps its
+  connections, and Shopify's shop/redact still erases logins whose grant the uninstall revoked.
+
+  Upgrade: Shopify stops accepting tokens that never expire from public apps on 1 April 2027. If
+  your workspace connected stores by signing in through a public Shopify app before this release,
+  sign in to each store again before then (Add a connection, Shopify); the login keeps its
+  connections. Logins through custom apps, and tokens pasted from a store's own app, keep working.
+
+- a5deccd: Connecting Shopify by pasting now takes a Dev Dashboard app's client ID and secret, since stores
+  can no longer create custom apps in their admin (from 1 January 2026). Backcast runs Shopify's
+  client credentials grant for a 24-hour token and gets a new one each day, keeping the secret
+  sealed with the login. Shopify allows this only for an app and store in the same Shopify
+  organization; for anything else, the form says to sign in with Shopify. A token from a custom app
+  made in the store's admin before 2026 still works, under **I have a token from an older custom
+  app**. A shop domain that isn't one is named before Shopify is asked.
+
+  Upgrade: none
+
+- d9f10c3: The sidebar's background and border now run the full height of every page. They used to stop one screen down: in full-page screenshots of long pages, and below a menu taller than the screen, whose foot couldn't be reached. The menu still stays in view as the page scrolls, and scrolls on its own when it's taller than the screen. The phone menu's panel keeps its background however long its menu is.
+- Updated dependencies [fd0182b]
+- Updated dependencies [0fb38fc]
+- Updated dependencies [95b4a4f]
+- Updated dependencies [a466234]
+- Updated dependencies [eb9a340]
+- Updated dependencies [24ac8c3]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d22ed7]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/goals@0.10.0
+  - @backcast/core@0.10.0
+  - @backcast/semantic@0.10.0
+  - @backcast/connector-merchant-center@0.10.0
+  - @backcast/db@0.10.0
+  - @backcast/reporting@0.10.0
+  - @backcast/ui@0.10.0
+  - @backcast/connector-shopify@0.10.0
+  - @backcast/connector-tiktok-ads@0.10.0
+  - @backcast/demo@0.10.0
+  - @backcast/auth@0.10.0
+  - @backcast/plugin-api@0.10.0
+  - @backcast/connector-ga4@0.10.0
+  - @backcast/connector-gsc@0.10.0
+  - @backcast/connector-klaviyo@0.10.0
+  - @backcast/plugins@0.10.0
+  - @backcast/connectors-sdk@0.10.0
+  - @backcast/connector-csv@0.10.0
+  - @backcast/connector-google-ads@0.10.0
+  - @backcast/connector-meta-ads@0.10.0
+  - @backcast/connector-sheets@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

@@ -105,8 +105,6 @@ export default defineConfig({
               // Google's token, userinfo and Sheets endpoints answered by lib/e2e-google.ts, so the
               // sheet spec runs the wizard to the end. Ignored outside `next dev`.
               BACKCAST_E2E_FAKE_GOOGLE: "on",
-              // Share links' screens and page, behind their flag until it's removed (ADR 0020).
-              BACKCAST_SHARE_LINKS: "on",
               // Saved reports (ADR 0019) are behind a flag, off by default; the specs cover them.
               BACKCAST_REPORT_BUILDER: "on",
               // A test-only master key, so the Apps specs can seal their fake secrets.
@@ -116,6 +114,9 @@ export default defineConfig({
               // that answer only their own fake tokens, so the connect specs can list and pick
               // accounts. A running app needs the same flags.
               NODE_OPTIONS: `--import ${FAKE_META} --import ${FAKE_TIKTOK} --import ${FAKE_MERCHANT}`,
+              // The AI assistant's screens, behind their flag until the chat panel ships (ADR 0024).
+              // The AI spec starts its own stand-in model server on a free local port.
+              BACKCAST_AI: "on",
               ...(verifying ? { BACKCAST_EMAIL_VERIFICATION: "on" } : {}),
             },
           },

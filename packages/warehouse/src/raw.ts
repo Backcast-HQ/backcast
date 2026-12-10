@@ -8,7 +8,8 @@ import {
 } from "@backcast/connectors-sdk";
 import { postgresError, rawRecords, rowKey, type Connection } from "@backcast/db";
 import { MISSING_CONNECTION, OUT_OF_RANGE, ROW_ERRORS } from "./errors.ts";
-import { and, between, count, eq, inArray, sql } from "drizzle-orm";
+import { and, between, count, eq, gte, inArray, sql } from "drizzle-orm";
+import { floorsNow } from "./retention.ts";
 
 /** What the raw load needs to know about a stream: its key, and its group if it restates by one. */
 export type RawStream = Pick<StreamDefinition, "name" | "key" | "restateBy">;
@@ -20,6 +21,12 @@ export interface RawDestinationOptions {
   runId: string;
   /** The connector's streams. A write to a stream not listed is a contract violation. */
   streams: readonly RawStream[];
+  /**
+   * The first day raw keeps (ADR 0025): rows dated before it aren't landed and no partition is made
+   * for them, so a month the retention job dropped never comes back. Null keeps everything.
+   * Defaults to BACKCAST_RAW_RETENTION_MONTHS, worked out at each write.
+   */
+  keepFrom?: string | null;
 }
 
 // Rows per insert statement: 8 parameters each keeps a batch well under Postgres's 65,535.
@@ -37,6 +44,7 @@ const MAX_GROUP_KEY_BYTES = 1000;
  */
 export function rawDestination(opts: RawDestinationOptions): Destination {
   const streams = new Map(opts.streams.map((s) => [s.name, s]));
+  const keepFrom = () => (opts.keepFrom === undefined ? floorsNow().raw : opts.keepFrom);
   const inWorkspace = <T>(fn: Parameters<Connection["tenant"]["withWorkspace"]>[1]) =>
     opts.db.tenant.withWorkspace(opts.workspaceId, fn) as Promise<T>;
 
@@ -175,9 +183,15 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
       return row?.n ?? 0;
     },
 
-    async replaceWindow(connectionId, streamName, window, rows) {
+    async replaceWindow(connectionId, streamName, fetched, rows) {
       const stream = streamNamed(streamName);
-      const values = records(connectionId, stream, rows);
+      const keep = keepFrom();
+      // A window entirely past the limit lands nothing; one across it lands its kept days only.
+      if (keep !== null && fetched.to < keep) return;
+      const window = keep !== null && fetched.from < keep ? { ...fetched, from: keep } : fetched;
+      const values = records(connectionId, stream, rows).filter(
+        (v) => keep === null || v.date >= keep,
+      );
       await ensurePartitions([window.from, window.to, ...values.map((v) => v.date)]);
       await load(connectionId, stream.name, async (tx) => {
         await tx
@@ -200,14 +214,17 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
           `${stream.name} restates by ${stream.restateBy ?? "date"}, not by ${column}`,
         );
       }
-      const values = records(connectionId, stream, rows);
+      const all = records(connectionId, stream, rows);
       const replacing = new Set(groups);
-      const outside = values.filter((v) => !replacing.has(v.groupKey ?? ""));
+      const outside = all.filter((v) => !replacing.has(v.groupKey ?? ""));
       if (outside.length > 0) {
         throw new ContractViolationError(
           `${stream.name}: ${outside.length} rows belong to groups not being replaced`,
         );
       }
+      // Only the kept days of each group are replaced; days past the limit are the job's to drop.
+      const keep = keepFrom();
+      const values = keep === null ? all : all.filter((v) => v.date >= keep);
       await ensurePartitions(values.map((v) => v.date));
       await load(connectionId, stream.name, async (tx) => {
         for (let i = 0; i < groups.length; i += GROUP_BATCH) {
@@ -218,6 +235,7 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
                 eq(rawRecords.connectionId, connectionId),
                 eq(rawRecords.stream, stream.name),
                 inArray(rawRecords.groupKey, groups.slice(i, i + GROUP_BATCH)),
+                keep === null ? undefined : gte(rawRecords.date, keep),
               ),
             );
         }

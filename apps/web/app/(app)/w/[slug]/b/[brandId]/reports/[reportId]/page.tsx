@@ -218,6 +218,13 @@ export default async function SavedReportPage({
           locale,
           internal,
           dimensions: names,
+          csvHref: (moduleId) => {
+            const q = new URLSearchParams({ module: moduleId, tab: run.tab.id });
+            const c = one(query.c);
+            if (c) q.set("c", c);
+            if (internal) q.set("internal", "1");
+            return `${base}/reports/${report.id}/csv?${q.toString()}`;
+          },
         }}
       />
       <p className="text-xs text-muted">

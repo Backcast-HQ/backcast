@@ -135,6 +135,8 @@ export const jobs = {
   fxRefresh: defineJob("fx.refresh", {}),
   /** Deletes query log rows past their keeping time. Runs on a schedule. */
   queryLogsSweep: defineJob("query_logs.sweep", {}),
+  /** Drops warehouse months past the retention settings (ADR 0025). Runs on a schedule. */
+  warehouseRetention: defineJob("warehouse.retention", {}),
   /** Carries out one recorded Shopify shop/redact request. */
   shopifyRedact: defineJob("shopify.redact", { workspaceId: z.uuid(), redactionId: z.uuid() }),
   /** Sends shopify.redact again for requests not yet done. Runs on a schedule. */

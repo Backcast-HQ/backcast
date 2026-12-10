@@ -12,8 +12,8 @@ import {
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // The demo brand's connections: the six accounts the demo loaded, with streams synced but no login
-// (the demo never calls a platform), so each says it needs one, plus two fixture connections the
-// switch test changes.
+// (the demo never calls a platform), so each says "Loaded" and never that it needs one, plus two
+// fixture connections the switch test changes.
 const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 const OVERVIEW = `/w/demo/b/${BRAND}`;
 const CONNECTIONS = `${OVERVIEW}/connections`;
@@ -46,6 +46,17 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("the demo's connections, with no login, never count as down", async ({ page }) => {
+  // The banner may list other specs' down fixtures, but never one of the demo's six.
+  for (const path of [OVERVIEW, CONNECTIONS]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.locator('a[href*="#connection-8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de1"]'),
+    ).toHaveCount(0);
+  }
+});
+
 test("each connection shows its account, zone, currency and streams", async ({ page }) => {
   await page.goto(CONNECTIONS);
   const ads = page
@@ -54,7 +65,10 @@ test("each connection shows its account, zone, currency and streams", async ({ p
     .filter({ hasText: "555-000-1234" });
   await expect(ads).toContainText("Google Ads");
   await expect(ads).toContainText("America/New York · USD");
-  await expect(ads).toContainText("Needs a login");
+  // No login at all isn't a fault: the demo's connections never ask for one.
+  await expect(ads).toContainText("Loaded");
+  await expect(ads).toContainText("No login is linked, so it doesn't sync.");
+  await expect(ads).not.toContainText("Needs a login");
   await expect(ads).toContainText(/Last synced \w+ \d+/);
   await expect(ads.getByRole("switch", { name: "Load new data" })).toHaveAttribute(
     "aria-checked",

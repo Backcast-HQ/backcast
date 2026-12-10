@@ -5,6 +5,8 @@
   `platform` and `campaign_name`, and `filter` may be a list, all of which must match. Both are
   additive.
 - Date: 2026-12-09
+- Amended: 2026-12-10, [Draft and publish](#amendment-draft-and-publish-2026-12-10): readers
+  only ever see a published version.
 
 ## Context
 
@@ -256,7 +258,8 @@ The runner takes a `reader`, as `runQuery` does (ADR 0011, 0012): `shared` sees 
   the save is refused and the builder says who and offers to reload.
 - Anyone in the workspace (owner, admin or member) can read, create, edit and delete a brand's
   reports, as they can engagements and targets.
-- There's no draft and publish in this version: what's saved is what a shared view shows.
+- Saves go to a draft; readers see a published version. See
+  [Draft and publish](#amendment-draft-and-publish-2026-12-10).
 
 ### Starter templates
 
@@ -312,7 +315,7 @@ It's a route handler in the app, behind the same membership checks as the page.
 Share links are a separate decision (ADR 0020). Whatever a link is, its page renders a saved report
 read-only with the same renderer, with these rules from this ADR:
 
-- The route resolves the link to one report and its brand, and renders that report's stored
+- The route resolves the link to one report and its brand, and renders that report's latest published
   definition. It never takes a definition, tab list or module from the request.
 - The reader is `shared`, set by the route.
 - It shows exactly the controls the report marks interactive, read from the URL (`tab`, `c`) as
@@ -328,7 +331,7 @@ modules, controls, the starters in code, the monthly report as a starter, CSV ex
 and the renderer a shared view uses.
 
 PRO (`backcast-cloud`, never here): scheduled branded reports and their PDFs, AI narrative, the
-agency template library and bulk templates across brands, white-label and custom domains. They
+agency template library and applying a template to many brands at once, white-label and custom domains. They
 build on the definition and the renderer through `packages/plugin-api`.
 
 ### Behind a flag
@@ -369,6 +372,7 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
    report's filter controls are all sent.
 3. **Draft and publish.** Later. Edits save directly, and a shared view shows what's saved. A
    `report_versions` table and a **Publish** button can be added without changing the definition.
+   _Replaced on December 10, 2026 by [Draft and publish](#amendment-draft-and-publish-2026-12-10)._
 4. **Who can edit.** Any workspace member can create, edit and delete reports. Brand-scoped roles
    are PRO.
 5. **Controls are the builder's.** After acceptance, a maintainer set how controls work: the report
@@ -377,3 +381,159 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
    ones. Modules can ignore a control or carry fixed filters of their own (Controls, above).
 
 The flag `BACKCAST_REPORT_BUILDER`, off by default, stands.
+
+## Amendment: draft and publish (2026-12-10)
+
+- Status: Accepted
+
+### Context
+
+Saving straight to what readers see works for one person building a report alone. It doesn't
+work for a team that edits a report the people they report to already read. A half-made change
+shows up on a share link, a stray edit can't be undone, and nobody can tell which version went
+out. The in-house tool this builder is measured against keeps a draft, publishes numbered versions,
+and lists every save with a way to restore it. The builder should do the same.
+
+### Decision
+
+**A draft, and published versions.** Each report has one draft, which the builder edits, and zero
+or more published versions, numbered 1, 2, 3 and so on. The builder saves the draft automatically
+as you edit: after a pause of about a second, and when you leave the page. **Publish** makes the
+draft the next version. **Discard** puts the draft back to the latest published version.
+**View** opens the published report. Until the first publish there's nothing to discard to or
+view, so neither is offered. A new report, whether blank, from a starter or saved from the
+monthly report with **Save as a report**, starts as an unpublished draft.
+
+**Who reads what.**
+
+- Readers only ever read a published version. That covers share links (ADR 0020), the query API,
+  the MCP server, the AI assistant and anything a PRO plugin renders (scheduled reports,
+  white-label). They all read the latest published version.
+- The team sees the published version on the report's page too. A badge there names the version,
+  and an **Edit** link opens the draft.
+- The builder's preview renders the draft with real data, through the same renderer and queries.
+- A report that has never been published shows its draft to the team only, labelled **Draft, not
+  published**. Nothing outside the app can read it:
+  - a share link can't be made to it;
+  - the API, MCP and AI don't list it, and asking for it by id answers not found;
+  - as a defensive check, a link that somehow names it answers like a link that doesn't open.
+    No path leads there: nothing unpublishes a report, and the migration publishes every
+    existing one.
+- CSV export and printing use the version the page is showing. The shared view's handlers
+  always read through `getPublishedReport`. In the app, the CSV route reads the published version
+  unless a signed-in member asks for the draft (`draft=1`, from the builder's preview). The
+  shared view never accepts `draft`.
+
+**Share links follow the latest published version.** A link names a report, not a version. When
+a new version is published, the link shows it the next time it's opened. A link never shows a
+draft. A link's saved control values (ADR 0020) are read against the version it opens: a value
+for a control that version no longer has, or now locks, is dropped, and the version's default
+stands. Publishing a version never stops a link from opening.
+
+**History.** Every save of the draft is kept as an entry in the report's history, along with
+every publish. Each entry records the name, the definition, who saved it and when.
+
+- Saves are coalesced so autosave doesn't keep one entry per pause. A save replaces the
+  report's most recent history entry only if that entry is a draft save by the same person, made
+  less than five minutes ago. Otherwise it adds a new entry. A publish always adds its own
+  entry.
+- **Restore** copies an entry into the draft. The draft being replaced is saved to history first,
+  so restoring never loses work.
+- Published entries are kept for good. On each save, unpublished entries beyond the latest 200
+  of a report are pruned, oldest first.
+
+**Conflicts.** Every change to a report sends the `updated_at` the builder last saw, and is
+refused if the report has changed since. That covers a save, **Publish**, **Discard** and
+**Restore**. Each of them sets a new `updated_at` and returns it, and the builder sends that with
+its next request, so a person's own autosaves never conflict with each other. Publishing therefore
+publishes exactly the draft the person saw. When a change is refused, the builder:
+
+- says who saved;
+- stops autosaving;
+- keeps the refused edits on the page.
+
+The other person's save is in history. The refused edits are not, and reloading drops them, so the
+builder says that before it reloads.
+
+**Storage.** One migration, `0044`:
+
+- `reports` gains `published_version` (an integer, null until the first publish).
+- `reports.name` and `reports.definition` become the draft. The table doesn't otherwise change.
+- `report_versions` holds history. It's a tenant table with RLS and `system_all`, like `reports`.
+  Its columns:
+  - `workspace_id`, `id`: the primary key (`workspace_id`, `id`), as on every tenant table;
+  - `report_id`, with a composite foreign key (`workspace_id`, `report_id`) to `reports`,
+    deleted with the report;
+  - `version`: the version number for a publish, null for a draft save;
+  - `name` and `definition`, checked by the same schema before they're written;
+  - `saved_by` and `saved_at`;
+  - `restored_from`: nullable, the entry a restore copied, by a composite foreign key that's set
+    to null when that entry is pruned.
+- A unique index on (`workspace_id`, `report_id`, `version`) where `version` is not null.
+- Up publishes every existing report as version 1. It adds one `report_versions` row per
+  report, with `version` 1, `name` and `definition` copied from the report, `saved_by` from
+  `updated_by` and `saved_at` from `updated_at`. It then sets `published_version` to 1. What
+  readers see today is what they see after it.
+- Down first copies each report's latest published version back into `reports.name` and
+  `reports.definition`, so the old single-definition model keeps showing readers only what was
+  published. It then drops the table and the column. Unpublished drafts are lost on down.
+
+The definition format doesn't change. The database helpers gain `publishReport`,
+`discardDraft`, `listReportHistory`, `restoreReportVersion` and `getPublishedReport`. Readers go
+through `getPublishedReport` only.
+
+**One unit per axis.** This makes explicit what the renderer already does. A `chart` module
+draws each metric on its own chart, with its own value axis, so two units never share an axis.
+**Combo charts:** a future `combo` module, with bars and a line, may put two series on one chart
+with two value axes, but only when the series have different units. Each axis is labelled with
+its unit. Two series in the same unit share one axis. No chart has more than two value axes. That
+allows the spend-and-ROAS chart people ask for without ever putting two units on one axis.
+
+### Consequences
+
+- Editing a report people already read is safe: nothing they see changes until someone
+  publishes.
+- Every save can be recovered, and readers can be told which version they're looking at.
+- The saved_report share link kind (ADR 0020) points at a report and always renders its latest
+  published version. A link can't be made to a report that has never been published.
+- Autosave adds writes. Coalescing keeps history to about one entry per five minutes of editing
+  per person.
+- The builder's **Save** button becomes a status ("Saved", "Saving…", or who else saved), plus
+  **Publish** and **Discard**.
+
+### Settled at acceptance
+
+A maintainer accepted this amendment on December 10, 2026, with these points settled:
+
+1. Draft and publish replaces "what's saved is what a shared view shows" (Settled item 3, above).
+2. A report never published is visible only to the team.
+3. Share links follow the latest published version.
+4. Migration `0044` adds `report_versions` and `reports.published_version`.
+5. Restoring keeps the current draft in history.
+6. Combo charts may use two axes only when the two series have different units, each axis
+   labelled with its unit.
+
+7. Saved templates are split between editions, as below.
+
+#### Saved templates
+
+A maintainer settled which edition user-saved templates belong in, on the same day:
+
+- **Core**: inside one workspace, a member saves a page (one tab) or a whole report as a template,
+  with a name and "What it's for". Start with (New report) and Add tab show a **Your templates**
+  section beside the built-in starters. Owners and admins edit, rename and delete them. Templates
+  live in `report_templates`, migration `0046`, with RLS on `workspace_id` and the `system_all`
+  policy every table has. Making a report or a tab from one copies its definition, as a starter
+  does. Built-in starters stay in core.
+- A saved page can land in a report it doesn't fit: `ignore_controls` ids the receiving report
+  doesn't have are dropped, and a module whose dimension the brand lacks shows its usual error
+  card. A report made from a saved template keeps `template_key` null, since the template may
+  later be renamed or deleted; `template_key` names only a built-in starter.
+- **PRO**: templates shared across workspaces, an agency library, locked templates, changes pushed
+  out to reports already made from a template, and templates tied to branding. They plug in
+  through `packages/plugin-api` only.
+- **The seam**: the core's template list (starters in code, then the workspace's saved templates)
+  leaves one place where a host adds more: a host service that returns extra templates for a
+  brand in a workspace (listed per brand, like every template source), each marked with its source
+  and whether it's read-only. The core doesn't add that service now; the list code only keeps the
+  place for it.

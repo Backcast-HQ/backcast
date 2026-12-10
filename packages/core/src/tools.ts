@@ -268,7 +268,7 @@ export const ToolConnection = z.object({
   in_reports: z.boolean(),
   state: z.string().meta({
     description:
-      "The most pressing thing about it: paused, login (needs a person to sign in again), failing, quota (waiting out a platform limit), new (not synced yet) or ok.",
+      "The most pressing thing about it: paused, login (needs a person to sign in again), failing, quota (waiting out a platform limit), new (not synced yet), loaded (has data but no login at all, as in the demo workspace, so it doesn't sync; never a fault) or ok (syncing).",
   }),
   /** When every stream last synced cleanly: the oldest of them. */
   last_synced_at: Instant.nullable(),

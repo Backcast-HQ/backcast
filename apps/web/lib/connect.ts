@@ -19,7 +19,9 @@ import {
   TransientError,
 } from "@backcast/connectors-sdk";
 import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
+import { ShopifyClientCredentialsError } from "@backcast/connector-shopify";
 import {
+  adoptShopifyLogin,
   ConnectionRemovingError,
   credentialStore,
   getBrand,
@@ -47,6 +49,12 @@ export interface CredentialField {
   normalize?: (value: string) => string;
   /** An optional field that must be filled in when this other one is. */
   requiredWith?: string;
+  /**
+   * One of two ways to give credentials: "main" fields are required unless the "older" ones are
+   * filled in instead, which the form keeps behind a disclosure (a Shopify token from an app made
+   * in the store's admin before 2026).
+   */
+  choice?: "main" | "older";
 }
 
 export interface ProviderSetup {
@@ -56,8 +64,13 @@ export interface ProviderSetup {
   /** Where to get the credentials, in a sentence. */
   pasteHelp: string;
   fields: readonly CredentialField[];
-  /** The pasted credentials hold a refresh token only: trade it for an access token first. */
-  refreshFirst?: boolean;
+  /**
+   * The pasted credentials hold no access token (a refresh token, or an app's client ID and
+   * secret): trade them for one first. A function decides from what was pasted.
+   */
+  refreshFirst?: boolean | ((pasted: Record<string, string>) => boolean);
+  /** What the disclosure holding the "older" fields says, where a setup has them. */
+  olderChoice?: string;
   /** The connection's config for an account the login lists. */
   configFor(account: AccountInfo): Record<string, unknown>;
   /**
@@ -111,10 +124,21 @@ export function readCredentials(
   form: Record<string, unknown>,
 ): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const field of setup.fields) {
+  const read = (field: CredentialField) => {
     const value = form[field.name];
     const trimmed = typeof value === "string" ? value.trim() : "";
-    const text = trimmed && field.normalize ? field.normalize(trimmed) : trimmed;
+    return trimmed && field.normalize ? field.normalize(trimmed) : trimmed;
+  };
+  // The main way whenever all its fields are filled in, so a value left in the closed disclosure
+  // (or put there by a password manager) never wins over what the person can see. Otherwise the
+  // older way, when any of its fields is filled in.
+  const mainFilled = setup.fields.every(
+    (f) => f.choice !== "main" || f.optional === true || read(f) !== "",
+  );
+  const older = !mainFilled && setup.fields.some((f) => f.choice === "older" && read(f) !== "");
+  for (const field of setup.fields) {
+    if (field.choice !== undefined && (field.choice === "older") !== older) continue;
+    const text = read(field);
     if (text) out[field.name] = text;
     else if (!field.optional) throw new ConnectError(`${field.label} is required.`);
   }
@@ -151,7 +175,20 @@ async function usableCredentials(
   const { connector } = setup;
   let candidate: unknown = pasted;
   let expiresAt: string | null = null;
-  if (setup.refreshFirst && connector.refresh) {
+  const first =
+    typeof setup.refreshFirst === "function" ? setup.refreshFirst(pasted) : setup.refreshFirst;
+  if (first && connector.refresh) {
+    // A pasted field the schema refuses (a shop that isn't a domain) is named before the platform
+    // is asked; the access token the refresh will add is stood in for.
+    const early = connector.credentialsSchema.safeParse({ ...pasted, accessToken: "pending" });
+    const named = early.success
+      ? null
+      : fieldLabel(setup.fields, early.error.issues[0]?.path ?? []);
+    if (named) {
+      throw new ConnectError(
+        `${named} isn't in the form ${setup.name} uses. Check it and try again.`,
+      );
+    }
     const refreshed = await connector.refresh({
       loginId: "new",
       credentials: { ...pasted, accessToken: "" },
@@ -221,18 +258,39 @@ export async function addLogin(
   deps: ConnectDeps,
   setup: ProviderSetup,
   pasted: Record<string, string>,
-  opts: { grantedTo?: string } = {},
+  opts: {
+    grantedTo?: string;
+    /** When a sign-in's access token expires, where it does (Shopify's expiring tokens). */
+    expiresAt?: string | null;
+  } = {},
 ): Promise<string> {
   // The role first: a refresh may spend the pasted token, so don't make one for nothing.
   await deps.write(async () => undefined);
   // `grantedTo`: the client id of the app a sign-in granted the token to, kept with Shopify's
-  // credentials so its shop/redact finds them. Not part of the fingerprint below, so signing in
-  // again still finds the same login, and records the app on one made before it was kept.
-  const stored = await usableCredentials(
+  // credentials so its shop/redact finds them, and its refresh finds the app's secret. Not part of
+  // the fingerprint below, so signing in again still finds the same login, and records the app on
+  // one made before it was kept.
+  const usable = await usableCredentials(
     deps,
     setup,
     opts.grantedTo ? { ...pasted, clientId: opts.grantedTo } : pasted,
   );
+  const stored =
+    opts.expiresAt === undefined || usable.expiresAt !== null
+      ? usable
+      : { ...usable, expiresAt: opts.expiresAt };
+  // A Shopify sign-in's tokens are new every time: the login is the app's grant on the shop.
+  const expiringShop =
+    setup.id === "shopify" && opts.grantedTo !== undefined && pasted.refreshToken !== undefined
+      ? { shop: pasted.shop ?? "", clientId: opts.grantedTo }
+      : null;
+  // A pasted app's client ID and secret: the login is the app on the shop, so pasting a rotated
+  // secret updates it rather than leaving its connections on the old one. The secret still has to
+  // pass the grant above. Keyed apart from a sign-in through the same app.
+  const pastedApp =
+    setup.id === "shopify" && pasted.clientSecret !== undefined && pasted.refreshToken === undefined
+      ? { shop: pasted.shop ?? "", clientId: pasted.clientId ?? "", way: "client_credentials" }
+      : null;
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
   let label = setup.loginLabel?.(pasted) ?? `${setup.name} login`;
@@ -245,8 +303,12 @@ export async function addLogin(
   }
   return deps.write(async (tx) => {
     const identityKey =
+      identity ??
       // What was pasted, not what a refresh returned, so the same paste always matches.
-      identity ?? (await deps.vault.fingerprint(tx, stableJson(pasted), setup.id));
+      (await deps.vault.fingerprint(tx, stableJson(expiringShop ?? pastedApp ?? pasted), setup.id));
+    // Signing in again moves a login made before expiring tokens onto this one: its connections
+    // keep it, now with a token that refreshes.
+    if (expiringShop) await adoptShopifyLogin(tx, deps.vault, { ...expiringShop, identityKey });
     return saveLogin(tx, deps.vault, deps.workspaceId, {
       provider: setup.id,
       label,
@@ -553,6 +615,9 @@ export function failureMessage(error: unknown, platform: string): string {
   }
   if (error instanceof MasterKeyError) {
     return "Backcast can't store credentials yet: the server has no master key (BACKCAST_MASTER_KEY). Ask whoever runs this install to set one.";
+  }
+  if (error instanceof ShopifyClientCredentialsError) {
+    return "Shopify won't give this app a token for the store. Check the client ID and secret, that the app is installed on the store, and that the app and the store are in the same Shopify organization: Shopify allows client credentials only there. For a store in another organization, sign in with Shopify instead.";
   }
   if (error instanceof ReauthRequiredError) {
     return `${platform} refused these credentials. Check them, or sign in again, and try again.`;
