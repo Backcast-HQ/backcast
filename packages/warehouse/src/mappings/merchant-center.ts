@@ -24,21 +24,27 @@ const measures = {
     .string()
     .regex(/^[A-Z]{3}$/)
     .nullable(),
+  /** The currency as a key, '' where there's none: two currencies are two rows. */
+  currencyKey: z.union([z.literal(""), z.string().regex(/^[A-Z]{3}$/)]),
 };
 const valueHasCurrency = {
-  check: (r: { conversionValue: string | null; currency: string | null }) =>
-    r.conversionValue === null || Number(r.conversionValue) === 0 || r.currency !== null,
-  message: { message: "a conversion value needs its currency", path: ["currency"] },
+  check: (r: { conversionValue: string | null; currency: string | null; currencyKey: string }) =>
+    r.currencyKey === (r.currency ?? "") &&
+    (r.conversionValue === null || Number(r.conversionValue) === 0 || r.currency !== null),
+  message: {
+    message: "a conversion value needs its currency, named in its key",
+    path: ["currency"],
+  },
 };
 
-/** performance_daily: the account's totals per day, keyed [marketingMethod, customerCountry]. */
+/** performance_daily: the account's totals per day, keyed [marketingMethod, customerCountry, currencyKey]. */
 export const merchantPerformanceRow = z
   .object(measures)
   .refine(valueHasCurrency.check, valueHasCurrency.message);
 
 const attribute = z.string().max(1000).nullable();
 
-/** product_daily: the re-cut by offer, keyed [marketingMethod, customerCountry, offerId]. */
+/** product_daily: the re-cut by offer, keyed [marketingMethod, customerCountry, offerId, currencyKey]. */
 export const merchantProductRow = z
   .object({
     ...measures,
@@ -78,7 +84,7 @@ function measuresOf(row: Measures, ctx: MapContext) {
     conversions: row.conversions,
     conversionValue: row.conversionValue,
     currency: row.currency,
-    currencyKey: row.currency ?? "",
+    currencyKey: row.currencyKey,
     runId: ctx.runId,
   };
 }

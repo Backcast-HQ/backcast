@@ -62,6 +62,7 @@ describe("merchant center rows", () => {
       conversions: "1.25",
       conversionValue: "61.5",
       currency: "USD",
+      currencyKey: "USD",
     });
     // From the second page, and the earlier month.
     expect(rows.map((r) => `${r.date} ${r.customerCountry}`)).toEqual(
@@ -80,12 +81,14 @@ describe("merchant center rows", () => {
       conversions: "0",
       conversionValue: "0",
       currency: null,
+      currencyKey: "",
     });
     for (const method of ["ADS", "AFFILIATE"]) {
       expect(rows.find((r) => r.marketingMethod === method)).toMatchObject({
         conversions: null,
         conversionValue: null,
         currency: null,
+        currencyKey: "",
       });
     }
   });
@@ -114,6 +117,16 @@ describe("merchant center rows", () => {
     }
     for (const row of await sync("product_daily")) {
       expect(mappings.merchantProductRow.safeParse(row).success).toBe(true);
+    }
+  });
+  it("keys every row by strings or numbers, which the raw landing requires", async () => {
+    for (const stream of connector.streams) {
+      for (const row of await sync(stream.name)) {
+        for (const column of stream.key) {
+          const value = (row as Record<string, unknown>)[column];
+          expect(["string", "number"], `${stream.name}.${column}`).toContain(typeof value);
+        }
+      }
     }
   });
 });

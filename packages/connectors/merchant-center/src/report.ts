@@ -109,6 +109,11 @@ export const totalsRow = z.object({
     .string()
     .regex(/^[A-Z]{3}$/)
     .nullable(),
+  /**
+   * The currency as a key column, '' where there's none: Google may split a combination by
+   * currency, and a key can't hold a null. Two currencies are two rows, never one sum.
+   */
+  currencyKey: z.union([z.literal(""), z.string().regex(/^[A-Z]{3}$/)]),
 });
 export type TotalsRow = z.infer<typeof totalsRow>;
 
@@ -167,6 +172,7 @@ function measures(v: View, date: string): Omit<TotalsRow, "date" | "customerCoun
   // response (a Price with no amountMicros, or no Price), so an ORGANIC row without them had
   // none; any other row's are not reported at all.
   const organic = v.marketingMethod === "ORGANIC";
+  const currency = hasValue || organic ? (value?.currencyCode ?? null) : null;
   return {
     marketingMethod: v.marketingMethod,
     clicks: v.clicks,
@@ -174,7 +180,8 @@ function measures(v: View, date: string): Omit<TotalsRow, "date" | "customerCoun
     conversions:
       v.conversions !== undefined ? numberToDecimal(v.conversions) : organic ? "0" : null,
     conversionValue: hasValue ? microsToDecimal(String(value?.amountMicros)) : organic ? "0" : null,
-    currency: hasValue || organic ? (value?.currencyCode ?? null) : null,
+    currency,
+    currencyKey: currency ?? "",
   };
 }
 
@@ -206,7 +213,7 @@ export function totalsRows(pages: readonly ReportPage[]): TotalsRow[] {
         customerCountry: v.customerCountryCode ?? "ZZ",
         ...measures(v, date),
       };
-      const key = `${date} ${row.marketingMethod} ${row.customerCountry} ${row.currency}`;
+      const key = `${date} ${row.marketingMethod} ${row.customerCountry} ${row.currencyKey}`;
       const known = out.get(key);
       if (known) merge(known, row);
       else out.set(key, row);
@@ -237,7 +244,7 @@ export function productRows(pages: readonly ReportPage[]): ProductRow[] {
         ...attributes,
         ...measures(v, date),
       };
-      const key = `${date} ${row.marketingMethod} ${row.customerCountry} ${row.offerId} ${row.currency}`;
+      const key = `${date} ${row.marketingMethod} ${row.customerCountry} ${row.offerId} ${row.currencyKey}`;
       const known = out.get(key);
       if (known) merge(known, row);
       else out.set(key, row);

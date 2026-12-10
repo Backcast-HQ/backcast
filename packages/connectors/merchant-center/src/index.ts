@@ -7,7 +7,6 @@ import {
   dayIn,
   defineConnector,
   defineStream,
-  PermanentError,
   type AccountContext,
   type AccountInfo,
   type ConnectorContext,
@@ -208,8 +207,10 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       } catch (error) {
         // A standalone account, one this user can read but not manage, or one Google refuses for
         // itself (an unregistered project): list it alone, so connecting it names the problem and
-        // the login's other accounts still show. A sign-in or network failure still stops here.
-        if (!(error instanceof AccessDeniedError || error instanceof PermanentError)) throw error;
+        // the login's other accounts still show. Anything else (a sign-in, a network or a request
+        // failure) stops discovery rather than hide an advanced account's sub-accounts.
+        if (!(error instanceof AccessDeniedError || error instanceof UnregisteredProjectError))
+          throw error;
         children = [];
       }
       if (children.length === 0) {
@@ -235,7 +236,7 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       restatementWindowDays: 60,
       rowSchema: totalsRow,
       measures: MEASURES,
-      key: ["marketingMethod", "customerCountry", "currency"],
+      key: ["marketingMethod", "customerCountry", "currencyKey"],
       async read(ctx, { window }) {
         const rows: TotalsRow[] = [];
         for (const chunk of chunks(window)) {
@@ -256,7 +257,7 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       cutOf: "performance_daily",
       rowSchema: productRow,
       measures: MEASURES,
-      key: ["marketingMethod", "customerCountry", "offerId", "currency"],
+      key: ["marketingMethod", "customerCountry", "offerId", "currencyKey"],
       async read(ctx, { window }) {
         const rows: ProductRow[] = [];
         for (const chunk of chunks(window)) {

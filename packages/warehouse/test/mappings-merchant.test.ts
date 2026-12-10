@@ -27,8 +27,19 @@ const total = (over: Record<string, unknown> = {}) => ({
   conversions: "0.5",
   conversionValue: "12.5",
   currency: "USD",
+  currencyKey: "USD",
   ...over,
 });
+
+/** The connector's stream keys (packages/connectors/merchant-center), as the raw landing uses them. */
+const TOTALS_KEY = ["marketingMethod", "customerCountry", "currencyKey"];
+const PRODUCT_KEY = ["marketingMethod", "customerCountry", "offerId", "currencyKey"];
+const notReported = {
+  conversions: null,
+  conversionValue: null,
+  currency: null,
+  currencyKey: "",
+};
 
 const attributes = {
   title: "Blue mug",
@@ -57,9 +68,7 @@ describe("merchant center mappings", () => {
 
   it("keeps the account's zone, and a Shopping row's conversions as null", () => {
     const [row] = mappings.merchantPerformance.map(
-      mappings.merchantPerformanceRow.parse(
-        total({ marketingMethod: "ADS", conversions: null, conversionValue: null, currency: null }),
-      ),
+      mappings.merchantPerformanceRow.parse(total({ marketingMethod: "ADS", ...notReported })),
       ctx,
     );
     expect(row).toMatchObject({
@@ -75,6 +84,8 @@ describe("merchant center mappings", () => {
   it("refuses a value with no currency, negatives and a bad country", () => {
     for (const bad of [
       { currency: null },
+      { currency: null, currencyKey: "" },
+      { currencyKey: "EUR" },
       { conversions: "-1" },
       { conversionValue: "-0.5" },
       { customerCountry: "usa" },
@@ -152,27 +163,47 @@ describe.runIf(adminUrl)("merchant center mappings, loaded", () => {
   it("loads the totals of every method, exactly", async () => {
     const rows = [
       total(),
-      total({ marketingMethod: "ADS", conversions: null, conversionValue: null, currency: null }),
+      total({ marketingMethod: "ADS", ...notReported }),
       total({ date: "2026-03-02", customerCountry: "ZZ", conversionValue: "0.000001" }),
+      // A free listing's zero Google left out, with no currency to name.
+      total({
+        date: "2026-03-02",
+        conversions: "0",
+        conversionValue: "0",
+        currency: null,
+        currencyKey: "",
+      }),
+      // The same key in a second currency: a row of its own.
+      total({ date: "2026-03-02", conversionValue: "3", currency: "EUR", currencyKey: "EUR" }),
     ];
-    expect(
-      await landAndLoad("performance_daily", ["marketingMethod", "customerCountry"], rows),
-    ).toBe(3);
+    expect(await landAndLoad("performance_daily", TOTALS_KEY, rows)).toBe(5);
     const loaded = await c.tenant.withWorkspace(ws, (tx) =>
       tx
         .select()
         .from(merchantPerformanceDaily)
         .orderBy(asc(merchantPerformanceDaily.date), asc(merchantPerformanceDaily.marketingMethod)),
     );
-    expect(loaded.map((r) => [r.marketingMethod, r.conversions, r.conversionValue])).toEqual([
-      ["ADS", null, null],
-      ["ORGANIC", "0.5", "12.500000"],
-      ["ORGANIC", "0.5", "0.000001"],
+    expect(
+      loaded
+        .map((r) => [
+          r.date,
+          r.marketingMethod,
+          r.customerCountry,
+          r.currencyKey,
+          r.conversionValue,
+        ])
+        .sort(),
+    ).toEqual([
+      ["2026-03-01", "ADS", "US", "", null],
+      ["2026-03-01", "ORGANIC", "US", "USD", "12.500000"],
+      ["2026-03-02", "ORGANIC", "US", "", "0.000000"],
+      ["2026-03-02", "ORGANIC", "US", "EUR", "3.000000"],
+      ["2026-03-02", "ORGANIC", "ZZ", "USD", "0.000001"],
     ]);
   });
 
   it("loads the product cut and keeps the catalogue's latest names", async () => {
-    const key = ["marketingMethod", "customerCountry", "offerId"];
+    const key = PRODUCT_KEY;
     await landAndLoad("product_daily", key, [
       { ...total(), offerId: "sku-1", ...attributes, title: "Blue mug" },
     ]);

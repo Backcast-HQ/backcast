@@ -87,6 +87,7 @@ describe("totalsRows", () => {
         conversions: "0.3",
         conversionValue: "1234.567891",
         currency: "EUR",
+        currencyKey: "EUR",
       },
     ]);
   });
@@ -123,7 +124,12 @@ describe("totalsRows", () => {
     const [organic, ads] = totalsRows([
       page(row({ clicks: "4" }), row({ marketingMethod: "ADS", clicks: "5" })),
     ]);
-    expect(organic).toMatchObject({ conversions: "0", conversionValue: "0", currency: null });
+    expect(organic).toMatchObject({
+      conversions: "0",
+      conversionValue: "0",
+      currency: null,
+      currencyKey: "",
+    });
     expect(ads).toMatchObject({ conversions: null, conversionValue: null, currency: null });
     expect(
       totalsRows([
