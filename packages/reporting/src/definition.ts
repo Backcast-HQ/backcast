@@ -4,6 +4,7 @@
 import { FieldKey } from "@backcast/core/fields";
 import {
   Day,
+  EARLIEST_QUERY_DAY,
   MAX_QUERY_DAYS,
   MetricKey,
   QUERY_REVENUE_BASES,
@@ -212,6 +213,10 @@ export const ReportRange = z.union([
     .object({ from: Day, to: Day })
     .strict()
     .refine((r) => r.from <= r.to, { message: "from is after to", path: ["from"] })
+    .refine((r) => r.from >= EARLIEST_QUERY_DAY, {
+      message: `from is before ${EARLIEST_QUERY_DAY}`,
+      path: ["from"],
+    })
     .refine((r) => daysIn(r) <= MAX_QUERY_DAYS, {
       message: `a range covers at most ${MAX_QUERY_DAYS} days`,
       path: ["to"],
@@ -299,7 +304,7 @@ export interface ReadDefinition {
 }
 
 /** A stored definition with its modules left unchecked, so each is checked on its own. */
-const Envelope = definitionShape(z.object({ id: z.unknown() }).passthrough());
+const Envelope = definitionShape(z.looseObject({ id: z.unknown().optional() }));
 
 /**
  * Reads a stored definition. The report's frame (version, controls, tabs) must parse; each module

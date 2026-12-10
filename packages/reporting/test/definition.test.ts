@@ -198,6 +198,7 @@ describe("checkDefinition", () => {
     for (const range of [
       { from: "2020-01-01", to: "2026-01-01" },
       { from: "2026-02-01", to: "2026-01-01" },
+      { from: "1999-12-30", to: "2000-01-02" },
       "last_week",
     ]) {
       expect(checkDefinition({ ...valid, controls: { range, compare: "none" } }).ok).toBe(false);
@@ -230,6 +231,17 @@ describe("readDefinition", () => {
     expect(modules[1]).toMatchObject({ ok: false, id: "trend" });
     expect(modules[1]?.ok === false && modules[1]?.problems[0]).toMatch(/^Chart: /);
     expect(modules[2]).toMatchObject({ ok: true });
+  });
+
+  it("keeps the rest of a tab when a module has no id", () => {
+    const stored = structuredClone(valid) as unknown as { tabs: { modules: unknown[] }[] };
+    stored.tabs[0]?.modules.push({ type: "text" });
+    const result = readDefinition(stored);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const modules = result.definition.tabs[0]?.modules ?? [];
+    expect(modules.at(-1)).toMatchObject({ ok: false, id: "module-7" });
+    expect(modules.slice(0, -1).every((m) => m.ok)).toBe(true);
   });
 
   it("refuses a report saved by a newer version, and a broken frame", () => {
