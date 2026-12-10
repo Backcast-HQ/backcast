@@ -299,6 +299,11 @@ export interface NewConnection {
    * under the old config don't match the new one.
    */
   resyncOnConfigChange?: boolean;
+  /**
+   * Config keys an existing connection keeps when `config` doesn't set them: settings a person
+   * chose on it, such as a Klaviyo conversion metric. Everything else in `config` is replaced.
+   */
+  keepConfig?: readonly string[];
 }
 
 /**
@@ -362,13 +367,17 @@ export async function saveConnection(
         connections.provider,
         connections.externalAccountId,
       ],
-      // A source's config is its whole mapping, replaced. Any other connection keeps the settings
-      // a person chose on it (a Klaviyo conversion metric) when its account is connected again.
+      // The config is replaced, except for the keys named to keep: settings a person chose on the
+      // connection (a Klaviyo conversion metric) that connecting the account again doesn't set.
       set: {
         ...fields,
-        config: c.resyncOnConfigChange
-          ? fields.config
-          : sql`${connections.config} || ${JSON.stringify(c.config)}::jsonb`,
+        config:
+          c.keepConfig && c.keepConfig.length > 0
+            ? sql`coalesce((select jsonb_object_agg(k.key, k.value) from jsonb_each(${connections.config}) k where k.key in (${sql.join(
+                c.keepConfig.map((key) => sql`${key}`),
+                sql`, `,
+              )})), '{}'::jsonb) || ${JSON.stringify(c.config)}::jsonb`
+            : fields.config,
         updatedAt: new Date(),
       },
       // A removed connection is never brought back: its purge would go on deleting its data.

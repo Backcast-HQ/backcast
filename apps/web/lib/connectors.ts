@@ -233,6 +233,8 @@ const SETUPS: readonly ProviderSetup[] = [
       "In Klaviyo, create a private API key with read-only access, and paste it here. It starts with pk_.",
     fields: [{ name: "apiKey", label: "Private API key", secret: true }],
     configFor: (a) => ({ accountId: a.id }),
+    // Chosen under Conversion metric, and kept when a new key connects the account again.
+    keepConfig: ["conversionMetricId"],
     emptyHelp:
       "A Klaviyo key belongs to one account. If none is listed, the key may have been deleted in Klaviyo: paste a new one.",
   },

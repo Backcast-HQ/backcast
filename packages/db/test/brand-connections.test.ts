@@ -330,11 +330,16 @@ describe.runIf(adminUrl)("brand connections", () => {
     await conn.tenant.withWorkspace(A, (tx) =>
       setConnectionConfig(tx, ids.brandA, id, { conversionMetricId: "M9" }),
     );
-    await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, fresh));
-    expect(
+    const config = async () =>
       (await conn.tenant.withWorkspace(A, (tx) => getConnectionSettings(tx, ids.brandA, id)))
-        ?.config,
-    ).toEqual({ accountId: "AbC123", conversionMetricId: "M9" });
+        ?.config;
+    await conn.tenant.withWorkspace(A, (tx) =>
+      saveConnection(tx, A, { ...fresh, keepConfig: ["conversionMetricId"] }),
+    );
+    expect(await config()).toEqual({ accountId: "AbC123", conversionMetricId: "M9" });
+    // Anything not named to keep is replaced, so a key the platform no longer gives goes.
+    await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, fresh));
+    expect(await config()).toEqual({ accountId: "AbC123" });
     await conn.tenant.withWorkspace(A, (tx) =>
       saveConnection(tx, A, { ...fresh, name: "Renamed", accountTimeZone: "Europe/Dublin" }),
     );
