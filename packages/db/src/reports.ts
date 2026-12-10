@@ -4,7 +4,7 @@
 // its problems in words; one read back is the caller's to read with `readDefinition`, so a module a
 // later release no longer understands shows its problem instead of failing the report.
 import { checkDefinition, type ReportDefinition } from "@backcast/reporting";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { reports, reportVersions } from "./schema/reports.ts";
 import { users } from "./schema/tenancy.ts";
