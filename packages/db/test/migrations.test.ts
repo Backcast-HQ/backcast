@@ -226,6 +226,41 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0035 adds reports, which go with their brand, and its down drops them", async () => {
+    const ws = "00000000-0000-4000-8000-000000000351";
+    const brand = "00000000-0000-4000-8000-000000000352";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0035')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    const insert = (definition: string, name = "Monthly") =>
+      c.query(
+        `insert into reports (workspace_id, id, brand_id, name, definition)
+         values ($1, gen_random_uuid(), $2, $3, $4::jsonb)`,
+        [ws, brand, name, definition],
+      );
+    await insert('{"version": 1}');
+    await expect(insert("[]")).rejects.toThrow(/reports_definition_check/);
+    await expect(insert("{}", " padded ")).rejects.toThrow(/reports_name_check/);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'reports'::regclass order by 1",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
+
+    const migration = loadMigrations().find((m) => m.id === "0035_reports");
+    if (!migration) throw new Error("0035_reports is missing");
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.reports");
+    await c.query(migration.up);
+    await insert('{"version": 1}');
+    await c.query("delete from brands where id = $1", [brand]);
+    const { rows } = await c.query("select 1 from reports where workspace_id = $1", [ws]);
+    expect(rows).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
   it("0030 adds connection alerts, on for every member, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

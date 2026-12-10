@@ -219,3 +219,17 @@ export {
   type CustomField,
   type FieldInput,
 } from "./custom-dimensions.ts";
+export {
+  createReport,
+  deleteReport,
+  getReport,
+  listReports,
+  MAX_REPORT_NAME,
+  ReportConflictError,
+  ReportInvalidError,
+  saveReport,
+  type NewReport,
+  type ReportSave,
+  type ReportSummary,
+  type StoredReport,
+} from "./reports.ts";

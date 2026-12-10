@@ -22,6 +22,7 @@
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
     "@backcast/core": "workspace:*",
+    "@backcast/reporting": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1",
     "pg-boss": "12.41.0",
