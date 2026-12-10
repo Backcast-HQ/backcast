@@ -1,6 +1,8 @@
 # 0019. Reports and the report builder
 
-- Status: Proposed
+- Status: Accepted
+- Amends: [0009](0009-semantic-layer-and-query-api.md): the query API gains built-in breakdowns by
+  `platform` and `campaign`, and `filter` may be a list, all of which must match. Both are additive.
 - Date: 2026-12-09
 
 ## Context
@@ -133,9 +135,8 @@ complete days and says so (ADR 0009). Anything unreadable in the URL falls back 
 defaults. One parser reads the URL for the team's view and for a shared view.
 
 The report's filter control offers the values of one custom dimension. A pick applies to every
-data module without a filter of its own. A module with its own filter on the same dimension keeps
-the values both allow; on another dimension it keeps its own filter and is marked "Not filtered by
-<control>", because the query API takes one filter (open question 2).
+data module. A module with its own filter on the same dimension keeps the values both allow; on
+another dimension both apply, sent as a list of filters that must all match (below).
 
 ### How modules compile to semantic queries
 
@@ -204,8 +205,7 @@ The runner takes a `reader`, as `runQuery` does (ADR 0011, 0012): `shared` sees 
   the save is refused and the builder says who and offers to reload.
 - Anyone in the workspace (owner, admin or member) can read, create, edit and delete a brand's
   reports, as they can engagements and targets.
-- There's no draft and publish in this version: what's saved is what a shared view shows (open
-  question 3).
+- There's no draft and publish in this version: what's saved is what a shared view shows.
 
 ### Starter templates
 
@@ -294,29 +294,30 @@ starter.
   one schema.
 - Reports are usable at 375 px: the builder edits a module in a dialog, and moves it up or down with
   buttons as well as by dragging.
-- Breakdowns are as rich as the semantic layer: custom dimensions only, and only campaign-level
-  metrics split by them. A report can't yet show sessions by channel or spend by campaign (open
-  question 1).
+- Breakdowns are as rich as the semantic layer: custom dimensions, and `platform` and `campaign`
+  once the semantic layer has them. Only metrics read per campaign split by a custom dimension or a
+  campaign; the others answer null with `not_by_dimension`, as today.
 - No module formulas means some charts the in-house tool allowed need a catalog metric first.
 - A new module type or setting is a change to `packages/reporting`'s schemas, its compiler and a
   renderer, each tested; an additive one needs no format version.
 - The fixed monthly page's code goes away once the starter replaces it.
 
-## Open questions
+## Settled at acceptance
 
-1. **Built-in breakdowns.** ADR 0009 left breakdowns by channel and campaign for later. The Paid
-   Media and Site traffic starters want spend and results by platform and by campaign, and
-   sessions by channel group. This ADR proposes adding `platform` and `campaign` as built-in
-   breakdowns in the semantic layer (they can't collide with custom dimension keys, which refuse
-   campaign field names), in its own ADR amending 0009. Until then those modules break down by a
-   custom dimension or are left out.
-2. **More than one filter.** The query API takes one `filter`. Allowing a list (all must match)
-   would let a module's own filter and the report's control both apply. Proposed as an additive
-   change to the query API, after this.
-3. **Draft and publish.** The in-house tool keeps a draft that share links don't see until it's
-   published, with numbered versions. This ADR saves straight to what's shared, which is simpler
-   and matches how agencies use it during a month. If shared views should only ever show a
-   reviewed version, that's a `report_versions` table and a **Publish** button, added later
-   without changing the definition.
-4. **Who can edit.** Proposed: any member can create and edit reports, as with engagements and
-   targets. Brand-scoped roles are PRO.
+A maintainer accepted this ADR on December 9, 2026, with these answers to its open questions.
+
+1. **Built-in breakdowns.** The semantic layer gains two built-in breakdowns, `platform` (the
+   connection's provider) and `campaign` (the platform's campaign, by name), amending ADR 0009.
+   `group_by` and a filter's `dimension` take either one or a custom dimension's key; the keys
+   can't collide, because custom dimension keys refuse campaign field names (ADR 0014). `platform`
+   splits every bound input, since every fact row has a connection; `campaign` splits only inputs
+   read per campaign, like a custom dimension. This is additive to `/v1/query`.
+2. **More than one filter.** The query API's `filter` also takes a list of filters, all of which
+   must match. A single filter object still means what it meant. A module's own filter and the
+   report's control are both sent.
+3. **Draft and publish.** Later. Edits save directly, and a shared view shows what's saved. A
+   `report_versions` table and a **Publish** button can be added without changing the definition.
+4. **Who can edit.** Any workspace member can create, edit and delete reports. Brand-scoped roles
+   are PRO.
+
+The flag `BACKCAST_REPORT_BUILDER`, off by default, stands.
