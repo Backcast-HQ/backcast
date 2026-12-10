@@ -28,5 +28,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0021](0021-mcp-server.md)                              | The MCP server                                                    | Accepted |
 | [0022](0022-organic-local-merchant-crm-seo-facts.md)    | Warehouse facts for organic, local, merchant, CRM and SEO sources | Accepted |
 | [0023](0023-paid-ad-engagement.md)                      | Paid ad engagement on the ad facts                                | Accepted |
+| [0026](0026-email-rates-over-engaged-deliveries.md)     | Email rates over deliveries that report engagement                | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
