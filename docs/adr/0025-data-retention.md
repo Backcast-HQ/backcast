@@ -40,7 +40,8 @@ itself.
   the same limit.
 - "N months" keeps the current month plus the N-1 complete months before it, counted in UTC. With
   N = 13 on December 10, 2026, the oldest month kept is December 2025.
-- A value must be a whole number of at least 13, which covers the twelve-month backfill (ADR 0002).
+- A value must be a whole number from 13 to 1200 (a hundred years; past that, leave it unset). 13
+  covers the twelve-month backfill (ADR 0002).
   Months are counted in UTC while partitions hold local days, so for a brand behind UTC the oldest
   month goes a few hours before its local month ends; a twelve-month backfill run in those hours
   stops at the oldest kept day. That's accepted.
@@ -131,8 +132,9 @@ an install that keeps everything. Only the retention job calls it, and only when
 - The job first tries for the lock without waiting in line, every fifteen seconds while a sync
   holds it, for 20 minutes in all. Postgres queues a shared request behind a waiting exclusive one,
   so while the job only tries, no sync ever waits behind it.
-- If syncs never all let go in those 20 minutes, the job waits in line, for up to 26 minutes:
-  longer than a sync may run (25), so it gets the lock once the syncs running then have ended, and
+- If syncs never all let go in those 20 minutes, the job waits in line, for up to 30 minutes:
+  a sync's pg-boss expiry (its own deadline is 25, and a load running then finishes first), so it
+  gets the lock once the syncs running then have ended, and
   a stream of overlapping syncs can't keep it out. The cost, only on an install that busy, once a
   day: syncs that start while it waits queue behind it, give up after two minutes and fail, and are
   retried like any other failed sync. If it still can't get the lock it fails, and pg-boss tries it
@@ -146,7 +148,10 @@ an install that keeps everything. Only the retention job calls it, and only when
   the shared lock on a connection of its own, so syncs in one worker still run side by side. The
   job takes no lock at all when neither setting is set.
 - Postgres lets go of a session's advisory locks when its connection ends. The job checks its lock
-  is still held before each drop, and stops if it isn't. Lock connections use TCP keepalives.
+  is still held before each drop, and stops if it isn't. Lock connections send TCP keepalives from
+  30 seconds idle, so a NAT or load balancer doesn't drop them quietly, and a dead one fails in
+  minutes rather than leaving a lock held on the server for hours. The job also stops when pg-boss
+  aborts it, so a retry never runs beside it.
 - The shared lock is taken once per job, at its outermost writer, never again by a load inside it,
   so one job uses one lock connection.
 - The lock's key is a fixed number above 2^32, so it can't meet the per-table keys, which are table
