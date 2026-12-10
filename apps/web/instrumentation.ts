@@ -33,8 +33,14 @@ export async function register(): Promise<void> {
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
   if (process.env.NEXT_RUNTIME !== "nodejs" || !process.env.SENTRY_DSN) return;
   const Sentry = await import("@sentry/node");
+  const { redactText } = await import("@backcast/core");
   Sentry.captureException(error, {
-    // Path and method only: headers can carry cookies and tokens.
-    extra: { method: request.method, path: request.path.split("?")[0], ...context },
+    // Path and method only: headers can carry cookies and tokens. A share link's path is its token,
+    // so it's scrubbed too (and the event again, before it's sent).
+    extra: {
+      method: request.method,
+      path: redactText(request.path.split("?")[0] ?? ""),
+      ...context,
+    },
   });
 };

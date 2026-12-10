@@ -159,6 +159,25 @@ optional last day (min today) follow. After **Make link** the dialog locks (only
 it) and shows the address with **Copy link**. Creating is a write, so a read-only workspace refuses
 it; copying and revoking aren't, so they still work there.
 
+## Shared page
+
+`/r/<token>`, outside the app's layout, behind the same flag: a share link's view for anyone with
+the link (ADR 0020). `openShareLink` in `lib/shared-view.ts` checks the token as the system role,
+then reads the view in the link's workspace as the `shared` reader and counts the visit; the title
+and the page share one read (React `cache`). `components/shared-frame.tsx` is the frame: the
+brand's name and a **Read-only** badge over the page, **Powered by Backcast** under it, no workspace
+navigation. The bodies are the team's own (`components/report-body.tsx`,
+`components/overview-body.tsx`): the report with its month picker (no internal-targets choice), or
+the Overview with its dates and comparison and plain tiles, since the metric is locked. Only the
+view's interactive controls are read from the URL. Every link that doesn't open gets the one
+`not-found.tsx` (404), whichever reason. `proxy.ts` passes `/r/` on signed out (with workspace
+subdomains, only on the shared host), sets `cache-control: private, no-store`, `referrer-policy:
+no-referrer` and `x-robots-tag: noindex, nofollow`, and limits each address (from
+`BACKCAST_TRUSTED_PROXY_HOPS`) to 60 pages a minute; when the address isn't known, each link to 60
+and every request together to 6,000. Past it, a 429 with `retry-after`. With no page margin in print
+(`@page`), browsers print no header or footer, which would carry the token. The page sets robots and referrer metadata
+too. It prints in light (`PrintInLight`).
+
 ## Conversions
 
 `/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorised** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.

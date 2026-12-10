@@ -1,8 +1,10 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { signInUrl } from "./lib/auth-messages.ts";
+import { clientAddress, trustedProxyHops } from "./lib/client-address.ts";
 import { PATH_HEADER } from "./lib/path-header.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
+import { Throttle } from "./lib/throttle.ts";
 import {
   classifyHost,
   sessionCookiePrefix,
@@ -20,6 +22,40 @@ const OPEN = /^\/(?:(?:sign-in|sign-up|invite|mcp|r)(?:\/|$)|api\/|v1\/)/;
 // workspace list's own pages. A workspace's host sends them there.
 const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|r|api|v1|mcp|workspaces)(?:\/|$))/;
 const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
+const SHARED_PAGE = /^\/r(?:\/|$)/;
+
+// A share link's page (ADR 0020) answers anyone, so each address may open so many a minute: enough
+// to read a report and change its month, too few to try tokens. Without a trusted proxy to say who's
+// asking (BACKCAST_TRUSTED_PROXY_HOPS), each link gets that allowance instead, so one busy client
+// can't shut out the readers of other links, and every request together is capped well above it.
+// Counted in this process's memory.
+const perAddress = new Throttle({ limit: 60, windowMs: 60_000 });
+const perLink = new Throttle({ limit: 60, windowMs: 60_000 });
+const unknownAddress = new Throttle({ limit: 6000, windowMs: 60_000 });
+
+/**
+ * A share link's page: rate limited, never cached, never indexed, and never naming itself to the
+ * next site, since its URL is the token.
+ */
+function sharedPage(request: NextRequest) {
+  const address = clientAddress(request.headers.get("x-forwarded-for"), trustedProxyHops());
+  // The link's id, never its secret: the first segment's first 16 characters.
+  const link = request.nextUrl.pathname.slice(3, 19);
+  const wait = address
+    ? perAddress.hit(address)
+    : Math.max(unknownAddress.hit("all"), perLink.hit(link));
+  const res =
+    wait > 0
+      ? new NextResponse("Too many requests. Try again in a minute.", {
+          status: 429,
+          headers: { "content-type": "text/plain; charset=utf-8", "retry-after": String(wait) },
+        })
+      : NextResponse.next();
+  res.headers.set("cache-control", "private, no-store");
+  res.headers.set("referrer-policy", "no-referrer");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  return res;
+}
 
 /**
  * An optimistic check, so someone signed out who opens a deep link signs in and comes back to it.
@@ -39,6 +75,7 @@ export function proxy(request: NextRequest) {
     if (moved) return moved;
   }
   const { pathname, search } = request.nextUrl;
+  if (SHARED_PAGE.test(pathname)) return sharedPage(request);
   if (OPEN.test(pathname)) return NextResponse.next();
   return signedIn(request, `${pathname}${search}`, null, request.url);
 }
