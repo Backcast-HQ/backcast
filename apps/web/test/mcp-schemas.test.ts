@@ -1,0 +1,106 @@
+// The MCP tools' schemas (ADR 0021), without a database: each becomes the JSON Schema a client
+// sees, the catalog and progress map onto the outputs, and the core's lists match the database's.
+import {
+  EFFORT_CHANNEL_KEYS,
+  ListBrandsInput,
+  ListDimensionsInput,
+  ListEffortsInput,
+  ListEngagementsInput,
+  ListMetricsInput,
+  ListMetricsOutput,
+  SyncStatusInput,
+  TargetPacingInput,
+  ToolTarget,
+} from "@backcast/core";
+import { EFFORT_CHANNELS } from "@backcast/db";
+import { METRICS } from "@backcast/semantic";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { toolMetric, toolPacing } from "../lib/mcp/tools.ts";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+
+describe("tool inputs", () => {
+  const inputs = {
+    ListBrandsInput,
+    ListMetricsInput,
+    ListDimensionsInput,
+    TargetPacingInput,
+    ListEngagementsInput,
+    ListEffortsInput,
+    SyncStatusInput,
+  };
+
+  it.each(Object.entries(inputs))("%s is a closed object schema", (_, schema) => {
+    const json = z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>;
+    expect(json.type).toBe("object");
+    expect(json.additionalProperties).toBe(false);
+  });
+
+  it("needs a brand where a tool reads one, and refuses unknown fields", () => {
+    expect(SyncStatusInput.safeParse({}).success).toBe(false);
+    expect(SyncStatusInput.safeParse({ brand_id: ID, extra: 1 }).success).toBe(false);
+    expect(ListMetricsInput.safeParse({}).success).toBe(true);
+    expect(ListEffortsInput.safeParse({ brand_id: ID, limit: 501 }).success).toBe(false);
+    expect(ListEffortsInput.safeParse({ brand_id: ID, engagement_id: null }).success).toBe(true);
+  });
+
+  it("lists the channels the database allows", () => {
+    expect([...EFFORT_CHANNEL_KEYS]).toEqual([...EFFORT_CHANNELS]);
+  });
+});
+
+describe("toolMetric", () => {
+  it("lists every catalog metric in the output's shape", () => {
+    const metrics = METRICS.map(toolMetric);
+    expect(ListMetricsOutput.parse({ metrics }).metrics).toHaveLength(METRICS.length);
+    expect(metrics.find((m) => m.key === "spend")).toEqual({
+      key: "spend",
+      label: "Spend",
+      unit: "currency",
+      direction: "neutral",
+      aggregation: "sum",
+      additive: true,
+    });
+    expect(metrics.find((m) => m.key === "ctr")).toMatchObject({
+      aggregation: "ratio",
+      numerator: "clicks",
+      denominator: "impressions",
+      multiplier: 100,
+    });
+  });
+});
+
+describe("toolPacing", () => {
+  const pacing = (p: ReturnType<typeof toolPacing>) => ToolTarget.shape.pacing.parse(p);
+
+  it("gives a measured target's span, value so far and judgement", () => {
+    expect(
+      pacing(
+        toolPacing({
+          kind: "measured",
+          span: { from: "2026-03-01", to: "2026-03-31" },
+          measured: { from: "2026-03-01", to: "2026-03-19" },
+          actual: "201",
+          value: "310.000000",
+          cumulative: true,
+          progress: { status: "on_track", share: 0.648, expected: 190, elapsed: 19 / 31 },
+        }),
+      ),
+    ).toMatchObject({
+      measured: true,
+      ongoing: false,
+      measured_through: "2026-03-19",
+      target: "310",
+      status: "on_track",
+    });
+  });
+
+  it("says why a target isn't measured", () => {
+    expect(pacing(toolPacing({ kind: "unmeasured", reason: "efforts" }))).toEqual({
+      measured: false,
+      reason: "efforts",
+    });
+    expect(pacing(toolPacing(undefined))).toEqual({ measured: false, reason: "no_span" });
+  });
+});

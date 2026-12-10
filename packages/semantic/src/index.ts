@@ -23,7 +23,7 @@ export {
   type CustomMetricSources,
 } from "./custom.ts";
 export { listKeyEvents, type KeyEventSeen } from "./key-events.ts";
-export { queryTargets, type TargetReader } from "./targets.ts";
+export { queryTargets, trimDecimal, type TargetReader } from "./targets.ts";
 export {
   conversionBreakdown,
   CONVERSION_PROVIDERS,

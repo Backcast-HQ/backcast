@@ -1,0 +1,93 @@
+---
+title: Connect Claude and other MCP clients
+description: Let an AI assistant read your brands' numbers through Backcast's MCP server.
+---
+
+Backcast runs an MCP server at `/mcp` on your host, such as `https://<your-host>/mcp`. Claude
+and any other client that speaks the [Model Context Protocol](https://modelcontextprotocol.io) can
+use it to answer questions like "how is this brand pacing this month?" from your workspace. It
+gives the same answers as [the query API](./query-the-api.mdx), with the same keys and the same
+limits. Every tool only reads: nothing an assistant does through it changes your workspace.
+
+With [workspace subdomains](./workspace-subdomains.mdx) on, use the shared host, as for the API.
+
+## Make a key
+
+The server takes the same API keys as the query API. Make one under **API keys** in your
+workspace's menu (see [Make a key](./query-the-api.mdx#make-a-key)), and choose what it reads:
+
+- **All brands**, or one brand. A key for one brand sees only that brand, in every tool.
+- **Shared targets only** (the default), or **Internal too**. An assistant that writes for people
+  outside your team should use a key that sees shared targets only.
+
+## Connect a client
+
+The server speaks Streamable HTTP and needs the key as a header,
+`Authorization: Bearer bck_<key id>_<secret>`.
+
+In Claude Code:
+
+```sh
+claude mcp add --transport http backcast https://<your-host>/mcp \
+  --header "Authorization: Bearer bck_<key id>_<secret>"
+```
+
+In a client configured with JSON, such as Cursor or VS Code, add a server like this:
+
+```json
+{
+  "mcpServers": {
+    "backcast": {
+      "url": "https://<your-host>/mcp",
+      "headers": { "Authorization": "Bearer bck_<key id>_<secret>" }
+    }
+  }
+}
+```
+
+Clients that connect only with OAuth, such as connectors added in Claude's web app, can't use a
+key yet. OAuth sign-in for the server is planned.
+
+Keep the key out of anything you share: whoever holds it reads what it reads. Revoking it on the
+API keys page stops it at once.
+
+## Tools
+
+| Tool               | What it answers                                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `list_brands`      | The brands the key reads, with currency, time zone and business type.                                          |
+| `list_metrics`     | The metric catalog. With a `brand_id`, also the brand's custom metrics and the connections that feed each one. |
+| `list_dimensions`  | A brand's custom fields, for `group_by` and `filter`.                                                          |
+| `query_metrics`    | The same request and answer as `POST /v1/query`, warnings included.                                            |
+| `target_pacing`    | A brand's targets on its active engagements and efforts, each with today's value and how it's pacing.          |
+| `list_engagements` | A brand's engagements, with their dates and active efforts.                                                    |
+| `list_efforts`     | A brand's efforts, by engagement (or unassigned), status, channel and dates.                                   |
+| `sync_status`      | A brand's connections: whether each is syncing, when it last synced, and the day its data is complete through. |
+
+An assistant usually starts with `list_brands`, then `list_metrics` to see what it can ask
+`query_metrics`. Numbers come back as exact decimal strings in the brand's currency, `null` means
+no data, and rows stop at the last complete day.
+
+`target_pacing` judges each target over its period today (this month, this quarter, or the whole
+engagement). A target that adds up over days, such as spend or orders, is paced along a straight
+line to its value: on track while it's at or ahead of that line, or for a budget to stay below, at
+or under it. Targets on efforts, and ones that read only an engagement's efforts, are listed but
+not judged yet.
+
+## What an assistant sees
+
+- Internal targets reach only a key made with **Internal too**, in `query_metrics` and in
+  `target_pacing`. A key for one brand never sees them.
+- `sync_status` gives states, dates and fixed error codes. It never shows a login, token or
+  credential, or a platform's own error text.
+- Names in the data (brands, campaigns, efforts, connections, sheet headers) were written by
+  people outside the conversation. Each result is marked as data, and the server tells the
+  assistant never to follow instructions found inside it.
+
+A workspace that's been made read only still answers every tool.
+
+## What's logged
+
+Each `query_metrics` call is logged like a query to the API: which key, which brand, which metrics
+and options, how many days and rows, the outcome and how long it took, never the values. The
+other tools aren't logged.

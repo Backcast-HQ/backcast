@@ -12,12 +12,12 @@ import {
 } from "./lib/workspace-hosts.ts";
 
 // Pages that answer signed out (an invitation link explains itself before sign-in) and the APIs
-// (Better Auth at /api, the query API at /v1: they answer for themselves, with API keys or their
-// own errors). The proxy passes them straight on.
-const OPEN = /^\/(?:(?:sign-in|sign-up|invite)(?:\/|$)|api\/|v1\/)/;
+// (Better Auth at /api, the query API at /v1, the MCP server at /mcp: they answer for themselves,
+// with API keys or their own errors). The proxy passes them straight on.
+const OPEN = /^\/(?:(?:sign-in|sign-up|invite|mcp)(?:\/|$)|api\/|v1\/)/;
 // With workspace subdomains, what only the shared host serves: the open paths above, and the
 // workspace list's own pages. A workspace's host sends them there.
-const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|api|v1|workspaces)(?:\/|$))/;
+const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|api|v1|mcp|workspaces)(?:\/|$))/;
 const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 
 /**
