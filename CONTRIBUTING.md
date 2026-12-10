@@ -54,7 +54,8 @@ behind them. `scripts/roadmap.mjs` reads every open issue labelled `roadmap`, ro
 closed as done, and the last three releases, and writes the docs' Roadmap page and the
 [roadmap feed](https://docs.backcasthq.com/develop/roadmap-feed) the website reads. The Roadmap
 workflow runs it nightly and when a roadmap issue is labelled, unlabelled, closed or reopened,
-and opens or updates one bot PR, `chore: update the roadmap`, with any change. Don't edit those two files by hand.
+and opens or updates one bot PR, `chore: update the roadmap`, with any change. Don't edit those
+two files by hand.
 
 - **Labels.** `roadmap` puts an issue on the roadmap. `stage: now`, `stage: next` or
   `stage: later` says when (an issue with none shows under Later). `area: connectors`, `reports`,
@@ -68,6 +69,26 @@ and opens or updates one bot PR, `chore: update the roadmap`, with any change. D
   person: the page shows that first paragraph. No dates or promises.
 - **Shipping.** Close the issue as completed when the work ships. It moves to Recently shipped,
   next to the last three releases' headline changes.
+
+The bot PR needs no changeset: CI skips that check for a PR from the `bot/roadmap` branch of this
+repository opened by a bot.
+
+### Maintainer setup
+
+A PR opened with the workflow's own `GITHUB_TOKEN` gets no CI run, so the workflow opens it with
+a GitHub App of its own, kept apart from the release app:
+
+1. Create a GitHub App owned by the organization, with no webhook. Give it only **Contents: read and
+   write** and **Pull requests: read and write**, and install it on this repository only.
+2. In the repository's settings, create an environment named `roadmap`. Under deployment branches,
+   allow only `main`, since the workflow only runs on main.
+3. Add two environment secrets: `ROADMAP_APP_ID` (the app's ID) and `ROADMAP_APP_PRIVATE_KEY` (a
+   private key generated for the app).
+
+Without those secrets the workflow falls back to `GITHUB_TOKEN`. That fallback also needs
+**Allow GitHub Actions to create and approve pull requests** turned on under the repository's
+Actions settings. The run then prints a note that CI won't start on the PR until it's closed and
+reopened.
 
 ## Upgrade notes
 

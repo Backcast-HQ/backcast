@@ -2,9 +2,8 @@ name: Roadmap
 
 # Rebuilds the docs' Roadmap page and the website's roadmap.json from GitHub issues labelled
 # `roadmap` (scripts/roadmap.mjs): nightly, and when a roadmap issue is labelled, unlabelled, closed
-# or reopened. A new release shows up in the next nightly run: a release event runs on its tag, which
-# the `release` environment refuses. Any change goes to one bot PR, "chore: update the
-# roadmap", from the bot/roadmap branch. It never pushes to main and never tags.
+# or reopened. A new release shows up in the next nightly run. Any change goes to one bot PR,
+# "chore: update the roadmap", from the bot/roadmap branch. It never pushes to main and never tags.
 on:
   schedule:
     - cron: "23 5 * * *"
@@ -33,14 +32,18 @@ jobs:
       github.event.label.name == 'roadmap'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The release app's token opens the PR, because a PR opened with GITHUB_TOKEN gets no CI run.
-    # Its key lives in the `release` environment, which only main can use; these events all run on
-    # main. This job only pushes the bot/roadmap branch.
-    environment: release
+    # A PR opened with GITHUB_TOKEN gets no CI run, so a roadmap app of its own opens it. The app
+    # has only contents and pull-requests write; its ID and key are the ROADMAP_APP_ID and
+    # ROADMAP_APP_PRIVATE_KEY secrets of the `roadmap` environment (see CONTRIBUTING.md). Without
+    # them the job falls back to GITHUB_TOKEN, which is why that may write here. Either way the job
+    # only pushes the bot/roadmap branch.
+    environment: roadmap
     permissions:
-      contents: read
+      contents: write
       issues: read
-      pull-requests: read
+      pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.ROADMAP_APP_ID != '' && secrets.ROADMAP_APP_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,13 +76,16 @@ jobs:
             echo "pr=same" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Release app token
+      - name: Roadmap app token
         id: app-token
-        if: (steps.diff.outputs.main != 'same' && steps.diff.outputs.pr != 'same') || (steps.diff.outputs.main == 'same' && steps.diff.outputs.open != '')
+        if: >-
+          env.HAS_APP == 'true' && (
+            (steps.diff.outputs.main != 'same' && steps.diff.outputs.pr != 'same') ||
+            (steps.diff.outputs.main == 'same' && steps.diff.outputs.open != ''))
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          app-id: ${{ secrets.ROADMAP_APP_ID }}
+          private-key: ${{ secrets.ROADMAP_APP_PRIVATE_KEY }}
           repositories: backcast
           permission-contents: write
           permission-pull-requests: write
@@ -87,7 +93,7 @@ jobs:
       - name: Close the PR when main is already up to date
         if: steps.diff.outputs.main == 'same' && steps.diff.outputs.open != ''
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           OPEN: ${{ steps.diff.outputs.open }}
         run: |
           gh pr close "$OPEN" --delete-branch \
@@ -96,19 +102,14 @@ jobs:
       - name: Open or update the roadmap PR
         if: steps.diff.outputs.main != 'same' && steps.diff.outputs.pr != 'same'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           OPEN: ${{ steps.diff.outputs.open }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --create "$BRANCH"
-          # CI asks every PR that changes a package for a changeset. An empty one says the docs
-          # change needs no release note; its name comes from the output, so each update adds its own.
           # shellcheck disable=SC2086
-          name="roadmap-$(cat $FILES | sha256sum | cut -c1-12)"
-          printf -- '---\n---\n' > ".changeset/$name.md"
-          # shellcheck disable=SC2086
-          git add -- $FILES ".changeset/$name.md"
+          git add -- $FILES
           git commit --quiet --message "chore: update the roadmap"
           # The branch is the bot's own and always rebuilt from main, so it's replaced each time.
           git push --quiet --force \
@@ -117,4 +118,7 @@ jobs:
           if [ -z "$OPEN" ]; then
             gh pr create --base main --head "$BRANCH" --title "chore: update the roadmap" \
               --body "Rebuilt from the issues labelled \`roadmap\` and the latest releases by \`scripts/roadmap.mjs\` ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})). Merge it to publish the docs' Roadmap page and roadmap.json. Change the issues, not these files."
+          fi
+          if [ "$HAS_APP" != "true" ]; then
+            echo "::notice title=Roadmap PR::No roadmap app is set up, so this run used GITHUB_TOKEN. CI won't start on the roadmap PR until someone closes and reopens it. See CONTRIBUTING.md."
           fi
