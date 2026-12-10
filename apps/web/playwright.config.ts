@@ -116,6 +116,9 @@ export default defineConfig({
               // that answer only their own fake tokens, so the connect specs can list and pick
               // accounts. A running app needs the same flags.
               NODE_OPTIONS: `--import ${FAKE_META} --import ${FAKE_TIKTOK} --import ${FAKE_MERCHANT}`,
+              // The AI assistant's screens, behind their flag until the chat panel ships (ADR 0024).
+              // The AI spec starts its own stand-in model server on a free local port.
+              BACKCAST_AI: "on",
               ...(verifying ? { BACKCAST_EMAIL_VERIFICATION: "on" } : {}),
             },
           },

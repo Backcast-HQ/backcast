@@ -8,6 +8,17 @@ export {
 } from "./migrate.ts";
 export * from "./schema/index.ts";
 export {
+  aiKeyContext,
+  canKeepKey,
+  getAiSettings,
+  openAiKey,
+  removeAiSettings,
+  saveAiSettings,
+  type AiSettings,
+  type AiSettingsInput,
+  type SaveAiSettingsOutcome,
+} from "./ai-settings.ts";
+export {
   connect,
   ping,
   postgresError,

@@ -97,6 +97,31 @@ export async function deleteFixtureApiKeys(project: string): Promise<void> {
   );
 }
 
+/** Removes the demo workspace's AI settings, so a spec starts with the assistant not set up. */
+export async function clearDemoAiSettings(): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from ai_settings where workspace_id = $1", [DEMO_WORKSPACE_ID])
+      .then(() => undefined),
+  );
+}
+
+/**
+ * Runs `fn` while holding a lock the other Playwright project's AI specs wait on: the demo
+ * workspace has one set of AI settings, so the phone and desktop runs take turns with it.
+ */
+export async function withAiSettingsLock<T>(fn: () => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: databaseUrl() });
+  await client.connect();
+  try {
+    await client.query("select pg_advisory_lock(hashtext('e2e:ai_settings'))");
+    return await fn();
+  } finally {
+    // Ending the session releases the lock.
+    await client.end();
+  }
+}
+
 /** Clears the demo brand's purchase actions, so it starts with none chosen (ADR 0016). */
 export async function clearDemoPurchaseActions(): Promise<void> {
   await inDemo((c) =>
