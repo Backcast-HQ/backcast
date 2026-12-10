@@ -5,6 +5,7 @@ import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
+import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
@@ -136,6 +137,32 @@ const SETUPS: readonly ProviderSetup[] = [
     typedId: {
       label: "Advertiser ID",
       help: "The ad account's ID, a long number, from the account menu at the top of TikTok Ads Manager.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "linkedin-ads",
+    name: "LinkedIn Ads",
+    connector: as(linkedinAds),
+    pasteHelp:
+      "Use your LinkedIn developer app's client ID and secret, and a refresh token granted to it with the r_ads, r_ads_reporting and r_basicprofile scopes.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From the Developer Portal's OAuth token tool, or a sign-in through the app.",
+      },
+    ],
+    refreshFirst: true,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "LinkedIn lists the ad accounts the signed-in member has a role on in Campaign Manager. In the account's settings under Manage access, give them a role (Viewer is enough), or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The number shown beside the account's name in Campaign Manager.",
       normalize: (v) => v.replace(/\s/g, ""),
     },
   },

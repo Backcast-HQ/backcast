@@ -54,6 +54,14 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
     secretLabel: "Secret",
     help: "From the app's page under My Apps in TikTok API for Business. Give the app the Ad Account Management and Reporting permissions, read only.",
   },
+  linkedin: {
+    title: "LinkedIn",
+    description: "Developer apps people sign in to LinkedIn through to connect ad accounts.",
+    noun: "LinkedIn app",
+    clientIdLabel: "Client ID",
+    secretLabel: "Client secret",
+    help: "From the app's Auth tab in the LinkedIn Developer Portal. The app needs the Advertising API product.",
+  },
   "google-ads": {
     title: "Google Ads",
     description: "Developer tokens, one for each manager account your logins reach brands through.",
@@ -67,7 +75,13 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
  * The kinds the Apps page offers. Google Ads developer tokens aren't among them: Google retired
  * them on 2026-09-09, and access now belongs to the Google client's Cloud project.
  */
-export const KIND_ORDER: readonly PlatformAppKind[] = ["google", "meta", "shopify", "tiktok"];
+export const KIND_ORDER: readonly PlatformAppKind[] = [
+  "google",
+  "meta",
+  "shopify",
+  "tiktok",
+  "linkedin",
+];
 
 const text = (label: string, max: number) =>
   z
@@ -79,7 +93,7 @@ const text = (label: string, max: number) =>
 export const NewAppForm = z
   .object({
     slug: z.string().min(1).max(200),
-    kind: z.enum(["google", "shopify", "meta", "tiktok"]),
+    kind: z.enum(["google", "shopify", "meta", "tiktok", "linkedin"]),
     label: text("name", 100),
     clientId: z.string().trim().max(200).optional(),
     secret: text("secret", 2000),

@@ -1,6 +1,6 @@
 ---
 title: Add platform apps
-description: Let people connect Google, Meta, Shopify and TikTok accounts by signing in, through your own apps.
+description: Let people connect Google, Meta, Shopify, TikTok and LinkedIn accounts by signing in, through your own apps.
 ---
 
 People can always connect an account by pasting its credentials (see
@@ -60,6 +60,18 @@ People who sign in grant `ads_read` only.
 3. Under **TikTok**, select **Add a TikTok app**, and paste its **App ID** and **Secret**.
 
 See [TikTok Ads](../connectors/tiktok-ads.mdx) for what the connector reads.
+
+## LinkedIn apps
+
+1. Create an app in the LinkedIn Developer Portal, and on its **Products** tab request the
+   **Advertising API**. Wait for LinkedIn to approve it.
+2. On its **Auth** tab, add the redirect URL the Apps page shows,
+   `https://<your domain>/api/connect/callback/linkedin`.
+3. Under **LinkedIn**, select **Add a LinkedIn app**, and paste its **Client ID** and
+   **Client secret**.
+
+People who sign in grant the read-only `r_ads` and `r_ads_reporting`, and `r_basicprofile`. See
+[LinkedIn Ads](../connectors/linkedin-ads.mdx) for what the connector reads.
 
 ## Google clients
 

@@ -31,6 +31,7 @@ describe("provider setups", () => {
       "google-ads",
       "gsc",
       "klaviyo",
+      "linkedin-ads",
       "merchant-center",
       "meta-ads",
       "sheets",
@@ -49,6 +50,7 @@ describe("provider setups", () => {
       ["merchant-center", " 123 456 789 ", { accountId: "123456789" }],
       ["merchant-center", "accounts/123456789", { accountId: "123456789" }],
       ["tiktok-ads", " 7000000000000000001 ", { advertiserId: "7000000000000000001" }],
+      ["linkedin-ads", "512 345 678", { adAccountId: "512345678" }],
     ];
     for (const [provider, typed, config] of cases) {
       const setup = providerSetup(provider);
@@ -86,6 +88,7 @@ describe("provider setups", () => {
       "Google Search Console",
       "Google Sheets",
       "Klaviyo",
+      "LinkedIn Ads",
       "Meta Ads",
       "Shopify",
       "TikTok Ads",

@@ -1,0 +1,70 @@
+---
+title: LinkedIn Ads
+description: Campaign spend, delivery, website conversions and Lead Gen Form leads from LinkedIn Ads, per day, and how to set up the LinkedIn app people sign in through.
+---
+
+The LinkedIn Ads connector reads each ad account's campaigns from LinkedIn's Marketing API, per
+day, in the ad account's currency. Every campaign with data becomes an effort after its first sync,
+ready to assign to an engagement.
+
+## What it reads
+
+| Stream                   | What it holds                                                                                                                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | Each campaign's spend, impressions, clicks and landing page clicks, with its name, objective and campaign group. Likes, comments, shares, follows, video views and engagements too. |
+| `campaign_actions_daily` | Each campaign's conversions per day: website conversions from the Insight Tag, with their value, and Lead Gen Form leads.                                                           |
+
+Spend, impressions and clicks feed the paid media metrics beside Google Ads, Meta and TikTok.
+Clicks are every click on the ad, Campaign Manager's **Clicks**, as Meta's are.
+
+On the brand's **Conversions** tab, LinkedIn lists **Leads (Lead Gen Forms)**, classed as leads,
+and **Website conversions (Insight Tag)**. Website conversions add up every conversion the
+campaign tracks, whatever its kind (a purchase, a sign-up, a download), so they're listed but never
+count as purchases.
+
+Engagement and video counts are stored as LinkedIn sent them, ready for when reports can show them.
+Ratios (CTR, CPC, CPM, cost per lead) are never stored: Backcast works them out from the counts, so
+they stay right over any range.
+
+LinkedIn reports days in UTC, whatever time zone the ad account is set to, so each day here is a
+UTC day. LinkedIn credits conversions up to 90 days after the click or view, so the last 90 days are
+re-read once a day, and the last week between. A new connection loads the last year.
+
+## Set up a LinkedIn app
+
+People connect LinkedIn by signing in through a LinkedIn developer app the workspace adds, or by
+pasting a refresh token from one. Each install uses its own app.
+
+1. In the [LinkedIn Developer Portal](https://www.linkedin.com/developers/apps), create an app,
+   linked to a LinkedIn Page your organisation manages.
+2. On its **Products** tab, request the **Advertising API** and wait for LinkedIn to approve it.
+   It brings the read-only `r_ads` and `r_ads_reporting` scopes and `r_basicprofile`, and lets the
+   app hold refresh tokens.
+3. On its **Auth** tab, add `https://<your domain>/api/connect/callback/linkedin`, the address the
+   Apps page shows, as an authorized redirect URL.
+4. In Backcast, open **Apps** in the workspace's menu, select **Add a LinkedIn app** under
+   **LinkedIn**, and paste the app's **Client ID** and **Client secret** from the **Auth** tab.
+
+Then, on a brand's **Connections** tab, **Add a connection**, pick **LinkedIn Ads** and select
+**Sign in with LinkedIn**. Backcast lists every ad account the member has a role on in Campaign
+Manager; tick the ones to connect. An ad account that isn't listed can be typed in by its ID, the
+number beside its name in Campaign Manager.
+
+To paste instead, use the Developer Portal's **OAuth 2.0 tools** to generate a token for your app
+with the three scopes, and paste the app's **Client ID** and **Client secret** with the **Refresh
+token** it returns.
+
+Access tokens last 60 days and Backcast refreshes them before they run out. The refresh token
+itself lasts a year from sign-in: after that, the connection says it needs a login, and someone
+signs in again.
+
+## Limits
+
+- LinkedIn's Lead Gen Form leads are listed on the **Conversions** tab; the **Leads** metric still
+  counts the GA4 key events chosen in the brand's settings.
+- LinkedIn answers at most 15,000 rows per request, without paging. The connector asks for a month
+  at a time and halves a request that comes back full.
+- Reach isn't read: it counts people, and can't be added up across days.
+- Company page followers and post statistics aren't read here: they're organic, not ads.
+- A campaign LinkedIn no longer lists, such as a deleted one, is named **LinkedIn campaign** and its
+  ID.

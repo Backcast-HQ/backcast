@@ -27,6 +27,8 @@ const ENV = {
   BACKCAST_SHOPIFY_CLIENT_SECRET: "shopify-secret-not-real",
   TIKTOK_APP_ID: "7000000000000000009",
   TIKTOK_APP_SECRET: "tiktok-secret-not-real",
+  LINKEDIN_CLIENT_ID: "linkedin-client",
+  LINKEDIN_CLIENT_SECRET: "linkedin-secret-not-real",
 };
 const NOW = new Date("2026-12-07T12:00:00Z");
 const state = (over: Partial<OAuthState> = {}): OAuthState => ({
@@ -49,6 +51,7 @@ const appFor = (provider: string): SignInApp => {
     meta: [ENV.BACKCAST_META_APP_ID, ENV.BACKCAST_META_APP_SECRET],
     shopify: [ENV.BACKCAST_SHOPIFY_CLIENT_ID, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET],
     tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
+    linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
   }[spec.family] as [string, string];
   return {
     clientId: creds[0],
@@ -106,6 +109,18 @@ describe("oauth apps", () => {
       app_id: ENV.TIKTOK_APP_ID,
       state: "st",
       redirect_uri: "https://t.example/cb",
+    });
+  });
+
+  it("asks LinkedIn for its read-only ad scopes and the member's profile", () => {
+    const url = authorizeUrl("linkedin-ads", appFor("linkedin-ads"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://www.linkedin.com/oauth/v2/authorization");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.LINKEDIN_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "r_ads r_ads_reporting r_basicprofile",
     });
   });
 });
@@ -248,6 +263,44 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("TikTok sent no access token");
+  });
+
+  it("trades LinkedIn's code for a refresh token, and refuses a grant without one", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "linkedin-access-not-real",
+        expires_in: 5_184_000,
+        refresh_token: "linkedin-refresh-not-real",
+        refresh_token_expires_in: 31_536_000,
+      },
+    });
+    const app = appFor("linkedin-ads");
+    expect(
+      await exchangeCode(http, "linkedin-ads", app, "c-1", "https://t.example/cb", {}),
+    ).toEqual({
+      credentials: {
+        clientId: ENV.LINKEDIN_CLIENT_ID,
+        clientSecret: ENV.LINKEDIN_CLIENT_SECRET,
+        refreshToken: "linkedin-refresh-not-real",
+      },
+      expiresAt: null,
+    });
+    expect(sent[0]?.url).toBe("https://www.linkedin.com/oauth/v2/accessToken");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(body.get("grant_type")).toBe("authorization_code");
+    expect(body.get("code")).toBe("c-1");
+    // An app LinkedIn doesn't allow refresh gets a 60-day token only: not a login worth saving.
+    const short = replies({ body: { access_token: "a", expires_in: 5_184_000 } });
+    const error = await exchangeCode(
+      short.http,
+      "linkedin-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("LinkedIn sent no refresh token");
   });
 
   it("asks the shop for an expiring token, and says only the status when refused", async () => {

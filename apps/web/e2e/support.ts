@@ -167,11 +167,11 @@ export const APPS_PAGE = "/w/demo/settings/apps";
 
 /**
  * Adds a platform app through the Apps page, as an owner or admin, and returns its card. `noun` is
- * what the page calls it: "Google client", "Shopify app" or "Meta app".
+ * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app" or "LinkedIn app".
  */
 export async function addPlatformApp(
   page: Page,
-  noun: "Google client" | "Shopify app" | "Meta app" | "TikTok app",
+  noun: "Google client" | "Shopify app" | "Meta app" | "TikTok app" | "LinkedIn app",
   app: { label: string; clientId: string; secret: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);

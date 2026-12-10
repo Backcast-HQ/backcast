@@ -58,6 +58,11 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       clientId: `e2e-tiktok-${p}-${theme}`,
       secret,
     });
+    await addPlatformApp(page, "LinkedIn app", {
+      label: label(p, `linkedin ${theme}`),
+      clientId: `e2e-linkedin-${p}-${theme}`,
+      secret,
+    });
     // Any number of Google clients, at the workspace level.
     await addPlatformApp(page, "Google client", {
       label: label(p, `google ${theme}`),
