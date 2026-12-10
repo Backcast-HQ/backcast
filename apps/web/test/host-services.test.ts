@@ -194,6 +194,7 @@ describe("workspaceLinks", () => {
       "Members",
       "Apps",
       "API keys",
+      "AI",
       "Notifications",
     ]);
   });

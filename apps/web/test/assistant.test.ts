@@ -192,7 +192,11 @@ describe.runIf(adminUrl)("ask", () => {
       { call: spendQuery(brand) },
       { text: "You spent $201.00 from 1 to 19 March." },
     ]);
-    const first = await ask(d, question());
+    const started: string[] = [];
+    const first = await ask(d, question({ onToolCall: (tool) => started.push(tool) }));
+    // The chat hears of each tool call as it starts, and gets the calls with the answer.
+    expect(started).toEqual(["query_metrics"]);
+    expect(first).toMatchObject({ toolCalls: [{ tool: "query_metrics" }] });
     expect(first).toMatchObject({
       ok: true,
       outcome: "answered",

@@ -325,6 +325,32 @@ describe("runTurn", () => {
     expect(result).toMatchObject({ outcome: "answered", text: "No data yet." });
   });
 
+  it("tells a listener of each tool call, and never lets one that throws change the turn", async () => {
+    const { t } = queryTool({ "2026-11-01": ok(SPEND) });
+    const heard: string[] = [];
+    const { model } = scripted([
+      { calls: [{ tool: "query_metrics", input: nov }] },
+      { text: "Spend was $12,345.67." },
+    ]);
+    const result = await runTurn({
+      model,
+      system: "system",
+      history: [],
+      question: "Spend?",
+      tools: { query_metrics: t },
+      onToolCall: (tool) => {
+        heard.push(tool);
+        throw new Error("the stream is closed");
+      },
+    });
+    expect(heard).toEqual(["query_metrics"]);
+    expect(result).toMatchObject({
+      outcome: "answered",
+      toolCalls: [{ tool: "query_metrics", ok: true }],
+      check: { flagged: [] },
+    });
+  });
+
   it("treats an answer cut off at the length limit as no answer", async () => {
     const { model } = scripted([{ text: "Spend was $12,3", finish: "length" }]);
     const result = await runTurn({

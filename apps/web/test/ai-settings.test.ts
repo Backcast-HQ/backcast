@@ -6,7 +6,7 @@ import type { AiSettings } from "@backcast/db";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { aiEnabled, AiSettingsForm, canManageAi, normalBaseUrl } from "../lib/ai-forms.ts";
+import { AiSettingsForm, canManageAi, normalBaseUrl } from "../lib/ai-forms.ts";
 import { KEY_AGAIN, keyModeFor, runConnectionTest } from "../lib/ai-settings.ts";
 import { workspaceNav } from "../lib/workspace-nav.ts";
 
@@ -56,17 +56,9 @@ function calling(keys: (string | null)[]) {
   };
 }
 
-describe("the flag, the menu and who may change the settings", () => {
-  it("is off unless BACKCAST_AI is exactly on", () => {
-    expect(aiEnabled({})).toBe(false);
-    expect(aiEnabled({ BACKCAST_AI: "true" })).toBe(false);
-    expect(aiEnabled({ BACKCAST_AI: "on" })).toBe(true);
-  });
-
-  it("lists the AI page only with the flag", () => {
-    const labels = (ai: boolean) => workspaceNav("acme", [], { ai }).map((i) => i.label);
-    expect(labels(false)).not.toContain("AI");
-    expect(labels(true)).toContain("AI");
+describe("the menu and who may change the settings", () => {
+  it("lists the AI page", () => {
+    expect(workspaceNav("acme").map((i) => i.label)).toContain("AI");
   });
 
   it("lets owners and admins change them, not members", () => {

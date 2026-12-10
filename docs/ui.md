@@ -581,10 +581,31 @@ server actions check the role on every call and validate with `lib/platform-app-
 - Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
 
+## Assistant
+
+`/w/<slug>/b/<brand>/assistant` (ADR 0024): the person's own conversations about the brand and a
+chat; `?c=<id>` opens one. Not set up, it's an empty state with **Set it up** for owners and
+admins.
+
+- Phone first: the chat, then **Your conversations (n)** in a `<details>`, open; from `lg` the
+  list is a 16rem column on the left. The open one has `aria-current="page"`. **New conversation**
+  in the header once one is open.
+- The chat (`components/assistant-chat.tsx`) posts to `/api/assistant` and reads JSON lines: a
+  polite `role="status"` lists each tool as it starts ("Querying metrics"), then the answer
+  arrives whole, already checked. Numbers are never shown unchecked.
+- A question is a right-aligned sunken bubble. An answer is an `<article>` labelled "Answer,
+  written by AI", headed "Written by AI · <model> · Draft"; a stop or failure is "From Backcast".
+  A number that didn't check is a `<mark>` (warning tint, dotted underline, " (not checked)" for
+  screen readers), with a line under the answer saying how many; out-of-date data says so too.
+- **N tool calls** is a `<details>`: each tool in words, then its name and input in code. Never
+  the results.
+- The box: a labelled textarea; Enter sends, Shift+Enter adds a line. A refusal (limits, not set
+  up) shows a danger `Alert` and puts the question back in the box.
+- **Delete** confirms in a dialog and returns to a new conversation.
+
 ## AI
 
-`/w/<slug>/settings/ai`, under "AI" in the workspace's menu, shows only with `BACKCAST_AI=on`
-(ADR 0024; the page 404s without it). One card, **Provider**, with a badge (Set up, Not set up)
+`/w/<slug>/settings/ai`, under "AI" in the workspace's menu (ADR 0024). One card, **Provider**, with a badge (Set up, Not set up)
 and, once set up, a definition list: provider and model for everyone; base URL, whether a key is
 saved ("Saved, encrypted"), the monthly token limit and when it last changed for owners and admins
 only. Members read "Only owners and admins can set up or change AI."

@@ -61,6 +61,8 @@ export interface TurnRequest {
   abortSignal?: AbortSignal;
   /** Told of a bug in checking an answer; never of a provider's error, which can hold a key. */
   report?: (error: unknown) => void;
+  /** Told as each tool call starts, within the limit, so a chat can show what's being read. */
+  onToolCall?: (tool: string) => void;
 }
 
 /** A tool call the answer made: its name and input, and whether it answered. */
@@ -111,6 +113,15 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
     }),
   });
 
+  // A listener can never change a turn: one that throws (a closed stream) is ignored.
+  const heard = (name: string) => {
+    try {
+      req.onToolCall?.(name);
+    } catch {
+      // Ignored.
+    }
+  };
+
   const tools: ToolSet = {};
   for (const [name, t] of Object.entries(req.tools)) {
     tools[name] = tool({
@@ -118,6 +129,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
       inputSchema: t.input,
       execute: async (input: unknown) => {
         if (!take()) return over;
+        heard(name);
         let answer: ToolAnswer;
         try {
           answer = await t.run(input);
@@ -138,6 +150,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
     inputSchema: ComputeInput,
     execute: async (input: ComputeInput) => {
       if (!take()) return over;
+      heard("compute");
       const out = compute(input);
       calls.push({ tool: "compute", input, ok: out.ok });
       if (!out.ok) return refusal("invalid_request", out.error);

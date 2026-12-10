@@ -3,11 +3,6 @@ title: Set up the AI assistant
 description: Pick a provider and model with your own key, or a model you run yourself.
 ---
 
-<Callout title="In preview">
-  The AI assistant is in preview. Its settings show only when the server sets `BACKCAST_AI=on`, and
-  the chat panel on brand pages comes in a later release.
-</Callout>
-
 The assistant answers questions about a brand's numbers with your workspace's own model and key.
 Backcast doesn't provide a model: your provider bills you for what the assistant uses.
 
@@ -32,6 +27,19 @@ it up and change it; members see whether it's set up.
 6. Select **Save**.
 
 **Remove** turns the assistant off and deletes the saved key.
+
+## Ask a question
+
+Open a brand, then **Assistant**. Type a question about the brand's numbers and select **Ask**, or
+press Enter (Shift+Enter adds a line). While it works, the chat lists what it's reading, such as
+"Querying metrics". The answer arrives once its numbers are checked.
+
+- An answer is labelled **Written by AI** with the model's name, and is a draft for you to read.
+- A number that couldn't be checked against the data is marked, and the line under the answer says
+  how many. Check a marked number before you pass it on.
+- **Tool calls** under an answer shows which of Backcast's read tools it ran, with what input.
+- Your conversations about the brand are listed beside the chat; only you see them. **New
+  conversation** starts another, and **Delete** deletes the open one for good.
 
 ## How the key is kept
 

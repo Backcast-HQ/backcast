@@ -8,6 +8,8 @@ import type { AddressInfo } from "node:net";
 // It answers POST /v1/chat/completions by the model's name:
 // - `e2e-tools`: calls the tool it was offered (the connection test's `report`).
 // - `e2e-text`: answers in words, calling no tool.
+// - `e2e-chat`: the assistant's chat. First reads the brand with `list_brands`; once a tool result
+//   is in the conversation, answers in words with a number no tool returned, which the check flags.
 // - anything else: 404, as a server that doesn't have the model.
 // A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
 // spec can check the key never reaches the page.
@@ -22,7 +24,11 @@ export interface FakeOpenAI {
 interface ChatRequest {
   model?: string;
   tools?: { function?: { name?: string } }[];
+  messages?: { role?: string }[];
 }
+
+/** The `e2e-chat` model's answer, with a number no tool returned. */
+export const CHAT_ANSWER = "The brand is read. It had 4242 orders last month, by my reckoning.";
 
 const json = (status: number, body: unknown) => ({ status, body: JSON.stringify(body) });
 
@@ -55,6 +61,27 @@ function answer(req: ChatRequest, authorization: string): { status: number; body
           finish_reason: "tool_calls",
         },
       ],
+      usage,
+    });
+  }
+  if (req.model === "e2e-chat") {
+    const read = req.messages?.some((m) => m.role === "tool") ?? false;
+    const message = read
+      ? { role: "assistant", content: CHAT_ANSWER }
+      : {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "call_brand",
+              type: "function",
+              function: { name: "list_brands", arguments: "{}" },
+            },
+          ],
+        };
+    return json(200, {
+      ...base,
+      choices: [{ index: 0, message, finish_reason: read ? "stop" : "tool_calls" }],
       usage,
     });
   }

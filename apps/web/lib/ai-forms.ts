@@ -1,16 +1,8 @@
-// The AI settings form's rules (ADR 0024): who may change them, what the form accepts, and whether
-// the feature is on. No database or provider here, so the browser's form can share it.
+// The AI settings form's rules (ADR 0024): who may change them and what the form accepts. No
+// database or provider here, so the browser's form can share it.
 import { PROVIDER_COPY, PROVIDERS, type Provider } from "@backcast/ai/catalog";
 import type { MembershipRole } from "@backcast/db";
 import { z } from "zod";
-
-/**
- * The assistant is in preview until its chat panel ships: off unless the server sets
- * BACKCAST_AI=on.
- */
-export function aiEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.BACKCAST_AI === "on";
-}
 
 /** Owners and admins see and change the settings. Checked again on the server. */
 export function canManageAi(role: MembershipRole): boolean {
