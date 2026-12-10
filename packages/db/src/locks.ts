@@ -10,11 +10,25 @@ import pg from "pg";
  */
 export const SIGN_UP_LOCK_KEY = 0x7469_7070_0001;
 
+/**
+ * The lock between warehouse writes and data retention (ADR 0025): syncs and the demo load hold it
+ * shared while they write, and the retention job holds it alone while it drops months.
+ */
+export const RETENTION_LOCK_KEY = 0x7469_7070_0002;
+
 export interface AdvisoryLockOptions {
   /** Longest wait for another process to release the lock, in ms. Default 10 seconds. */
   timeoutMs?: number;
   /** Longest wait for this process's lock connection, which callers share in turn. Default 30 s. */
   connectTimeoutMs?: number;
+  /**
+   * Shared mode: any number of holders at once, each on its own connection (up to `connections`
+   * in this process), and none while someone holds it alone. Postgres queues a shared request
+   * behind a waiting exclusive one, so shared holders can't keep an exclusive one out for ever.
+   */
+  shared?: boolean;
+  /** Connections, so holders in this process, at most. Default 1; shared locks want more. */
+  connections?: number;
 }
 
 export interface HeldLock {
@@ -48,9 +62,13 @@ export function advisoryLock(
 ): AdvisoryLock {
   if (!Number.isSafeInteger(key)) throw new Error("an advisory lock key is a safe integer");
   const timeoutMs = options.timeoutMs ?? 10_000;
+  const shared = options.shared ?? false;
+  const [lockFn, unlockFn] = shared
+    ? ["pg_advisory_lock_shared", "pg_advisory_unlock_shared"]
+    : ["pg_advisory_lock", "pg_advisory_unlock"];
   const pool = new pg.Pool({
     connectionString: url,
-    max: 1,
+    max: options.connections ?? 1,
     connectionTimeoutMillis: options.connectTimeoutMs ?? 30_000,
   });
   // An idle connection that drops is replaced on next use; without a listener it would crash.
@@ -74,7 +92,7 @@ export function advisoryLock(
     try {
       // A wait past this fails with lock_not_available (55P03) instead of hanging.
       await client.query(`set lock_timeout = ${Math.floor(timeoutMs)}`);
-      await client.query("select pg_advisory_lock($1::bigint)", [id]);
+      await client.query(`select ${lockFn}($1::bigint)`, [id]);
       held = true;
     } catch (error) {
       done(true);
@@ -90,7 +108,7 @@ export function advisoryLock(
         // If the unlock fails, drop the connection: ending the session releases its locks.
         try {
           if (!held) throw new Error("lock connection lost");
-          await client.query("select pg_advisory_unlock($1::bigint)", [id]);
+          await client.query(`select ${unlockFn}($1::bigint)`, [id]);
           done(false);
         } catch {
           done(true);

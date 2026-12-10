@@ -23,6 +23,7 @@ COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
 # Worker and migrator: single-file bundles.
 COPY --from=build /repo/apps/worker/dist/index.mjs ./worker.mjs
 COPY --from=build /repo/packages/db/dist/migrate.mjs ./migrate.mjs
+COPY --from=build /repo/packages/db/dist/retention.mjs ./retention.mjs
 COPY --from=build /repo/packages/db/migrations ./migrations
 
 # Quick start: Postgres, the web app and the worker in one container with one volume, for trying

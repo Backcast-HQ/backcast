@@ -1,5 +1,5 @@
 #!/bin/sh
-# backcast web | worker | migrate [up|down [target]] | --version
+# backcast web | worker | migrate [up|down [target]] | retention --dry-run | --version
 set -eu
 role="${1:-web}"
 [ $# -gt 0 ] && shift
@@ -15,5 +15,6 @@ case "$role" in
     [ $# -eq 0 ] && set -- up
     exec node migrate.mjs "$@"
     ;;
-  *) echo "Unknown role '$role'. Use web, worker or migrate." >&2; exit 64 ;;
+  retention) exec node retention.mjs "$@" ;;
+  *) echo "Unknown role '$role'. Use web, worker, migrate or retention." >&2; exit 64 ;;
 esac

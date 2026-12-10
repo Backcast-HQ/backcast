@@ -79,6 +79,32 @@ describe.runIf(adminUrl)("advisoryLock", () => {
     await lock.release();
   });
 
+  it("in shared mode, lets holders run together and keeps the exclusive holder apart", async () => {
+    const shared = advisoryLock(adminUrl ?? "", KEY, { shared: true, connections: 3 });
+    opened.push(shared);
+    const events: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const one = shared.run(async () => {
+      events.push("shared 1");
+      await held;
+    });
+    const two = shared.run(async () => {
+      events.push("shared 2");
+      await held;
+    });
+    await expect.poll(() => events.length).toBe(2);
+    // The exclusive holder waits for both, and a shared request after it waits behind it.
+    const alone = open().run(async () => void events.push("alone"));
+    await new Promise((r) => setTimeout(r, 100));
+    const late = shared.run(async () => void events.push("shared late"));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(events.sort()).toEqual(["shared 1", "shared 2"]);
+    release();
+    await Promise.all([one, two, alone, late]);
+    expect(events.slice(2)).toEqual(["alone", "shared late"]);
+  });
+
   it("refuses a key Postgres can't take exactly", () => {
     expect(() => advisoryLock(adminUrl ?? "", 2 ** 60)).toThrow(/safe integer/);
   });

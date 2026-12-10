@@ -4,6 +4,7 @@ import { and, asc, between, eq, gt, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { classifyLoadError, OUT_OF_RANGE } from "./errors.ts";
+import { floorsNow } from "./retention.ts";
 
 /**
  * A daily wh fact table: partitioned by month on `date`, one connection's rows per window. The
@@ -96,6 +97,12 @@ export interface LoadWhOptions<Payload = unknown, Table extends WhDailyTable = W
   runId: string;
   sourceTz: string;
   mapping: WhMapping<Payload, Table>;
+  /**
+   * The first day wh keeps (ADR 0025): the window is clipped to start there, and a window entirely
+   * before it loads nothing. Null keeps everything. Defaults to the later of the wh and
+   * raw limits' first days (loadFloors): a window raw can't refill is never cleared.
+   */
+  keepFrom?: string | null;
 }
 
 const INSERT_BATCH = 500;
@@ -109,14 +116,21 @@ const READ_PAGE = 5000;
  * from raw without calling the platform. Returns how many wh rows the window now holds.
  */
 export async function loadWh<Payload, Table extends WhDailyTable>(
-  opts: LoadWhOptions<Payload, Table>,
+  input: LoadWhOptions<Payload, Table>,
 ): Promise<number> {
-  const mapping = opts.mapping;
-  if (opts.window.from > opts.window.to) {
+  const mapping = input.mapping;
+  if (input.window.from > input.window.to) {
     throw new PermanentError(
-      `${opts.stream}: window ${opts.window.from} to ${opts.window.to} is backwards`,
+      `${input.stream}: window ${input.window.from} to ${input.window.to} is backwards`,
     );
   }
+  // Never a row for a month past the retention limit, so no dropped month comes back (ADR 0025).
+  const keep = input.keepFrom === undefined ? floorsNow().wh : input.keepFrom;
+  if (keep !== null && input.window.to < keep) return 0;
+  const opts =
+    keep !== null && input.window.from < keep
+      ? { ...input, window: { ...input.window, from: keep } }
+      : input;
   if (mapping.stream !== opts.stream) {
     throw new PermanentError(
       `the ${mapping.provider} mapping is for ${mapping.stream}, not ${opts.stream}`,

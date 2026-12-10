@@ -158,6 +158,7 @@ export {
 } from "./platform-apps.ts";
 export {
   advisoryLock,
+  RETENTION_LOCK_KEY,
   SIGN_UP_LOCK_KEY,
   type AdvisoryLock,
   type AdvisoryLockOptions,
@@ -233,3 +234,12 @@ export {
   type ReportSummary,
   type StoredReport,
 } from "./reports.ts";
+export {
+  dropExpiredPartition,
+  expiredPartitions,
+  retentionCutoffs,
+  retentionDryRun,
+  type ExpiredPartition,
+  type Queryable,
+  type RetentionCutoffs,
+} from "./retention.ts";

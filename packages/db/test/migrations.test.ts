@@ -226,6 +226,23 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0043 adds drop_expired_partition for the system role, and its down takes it away", async () => {
+    const exists = async () =>
+      (
+        await c.query<{ system: boolean }>(
+          `select has_function_privilege('backcast_system', p.oid, 'execute') as system
+           from pg_proc p where p.proname = 'drop_expired_partition'`,
+        )
+      ).rows;
+    expect(await exists()).toEqual([{ system: true }]);
+    const migration = loadMigrations().find((m) => m.id === "0043_retention");
+    if (!migration) throw new Error("0043_retention is missing");
+    await c.query(migration.down);
+    expect(await exists()).toEqual([]);
+    await c.query(migration.up);
+    expect(await exists()).toEqual([{ system: true }]);
+  });
+
   it("0035 adds reports, which go with their brand, and its down drops them", async () => {
     const ws = "00000000-0000-4000-8000-000000000351";
     const brand = "00000000-0000-4000-8000-000000000352";

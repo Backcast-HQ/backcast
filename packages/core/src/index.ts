@@ -61,3 +61,16 @@ export {
   type RulesOf,
 } from "./fields.ts";
 export * from "./tools.ts";
+export {
+  keptFrom,
+  loadFloors,
+  MIN_RETENTION_MONTHS,
+  RAW_RETENTION_SETTING,
+  retentionOn,
+  RetentionSettingError,
+  retentionSettings,
+  retentionWarnings,
+  WH_RETENTION_SETTING,
+  YEAR_OVER_YEAR_MONTHS,
+  type RetentionSettings,
+} from "./retention.ts";

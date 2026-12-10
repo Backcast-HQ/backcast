@@ -18,6 +18,12 @@ import { parseShareToken, type ShareView } from "./share-links.ts";
 import { brands, memberships, workspaces } from "./schema/tenancy.ts";
 import { hashInvitationToken } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
+import {
+  dropExpiredPartition,
+  expiredPartitions,
+  type ExpiredPartition,
+  type RetentionCutoffs,
+} from "./retention.ts";
 
 export interface DueSync {
   workspaceId: string;
@@ -157,6 +163,13 @@ export interface SystemDatabase {
    * workspace.
    */
   pendingConnectionAlerts(limit: number): Promise<{ workspaceId: string; connectionId: string }[]>;
+  /** Monthly warehouse partitions entirely before their schema's cutoff (ADR 0025). */
+  expiredPartitions(cutoffs: RetentionCutoffs): Promise<ExpiredPartition[]>;
+  /**
+   * Detaches and drops one partition past `cutoff` through drop_expired_partition, which checks
+   * it again and refuses anything else.
+   */
+  dropExpiredPartition(partition: string, cutoff: string): ReturnType<typeof dropExpiredPartition>;
   close(): Promise<void>;
 }
 
@@ -523,6 +536,8 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
       }
     },
+    expiredPartitions: (cutoffs) => expiredPartitions(pool, cutoffs),
+    dropExpiredPartition: (partition, cutoff) => dropExpiredPartition(pool, partition, cutoff),
     close: () => pool.end(),
   };
 }
