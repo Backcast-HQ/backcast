@@ -490,7 +490,7 @@
   {
     "method": "POST",
     "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
-    "bodyIncludes": ["\"grant_type\":\"refresh_token\""],
+    "bodyIncludes": ["grant_type=refresh_token"],
     "body": {
       "access_token": "demo-access-token-new",
       "expires_in": 3600,

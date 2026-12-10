@@ -123,7 +123,7 @@ export async function judgeShopifyLogins(
      * Asks Shopify whether a login's token still works. Only "revoked" is erased: a live token
      * means the store is installed (again), so the login is its consent, whatever the request says.
      */
-    grant: (credentials: unknown) => Promise<"revoked" | "live" | "unknown">;
+    grant: (credentials: unknown, loginId: string) => Promise<"revoked" | "live" | "unknown">;
   },
 ): Promise<{ ours: ShopLogin[]; unreadable: number; unclear: number }> {
   const ours: ShopLogin[] = [];
@@ -137,7 +137,7 @@ export async function judgeShopifyLogins(
     } else if (
       (login.credentials.clientId === app.clientId || login.credentials.clientId === undefined) &&
       login.createdAt <= app.uninstalledBy &&
-      (await app.grant(login.credentials)) === "revoked"
+      (await app.grant(login.credentials, login.id)) === "revoked"
     ) {
       ours.push(login);
     } else {

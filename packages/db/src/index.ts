@@ -151,11 +151,13 @@ export {
   addPlatformApp,
   listPlatformApps,
   openPlatformApp,
+  platformAppSecret,
   removePlatformApp,
   updatePlatformApp,
   type NewPlatformApp,
   type PlatformApp,
 } from "./platform-apps.ts";
+export { adoptShopifyLogin } from "./shopify-logins.ts";
 export {
   advisoryLock,
   SIGN_UP_LOCK_KEY,

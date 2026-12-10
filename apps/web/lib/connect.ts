@@ -20,6 +20,7 @@ import {
 } from "@backcast/connectors-sdk";
 import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
 import {
+  adoptShopifyLogin,
   ConnectionRemovingError,
   credentialStore,
   getBrand,
@@ -221,18 +222,32 @@ export async function addLogin(
   deps: ConnectDeps,
   setup: ProviderSetup,
   pasted: Record<string, string>,
-  opts: { grantedTo?: string } = {},
+  opts: {
+    grantedTo?: string;
+    /** When a sign-in's access token expires, where it does (Shopify's expiring tokens). */
+    expiresAt?: string | null;
+  } = {},
 ): Promise<string> {
   // The role first: a refresh may spend the pasted token, so don't make one for nothing.
   await deps.write(async () => undefined);
   // `grantedTo`: the client id of the app a sign-in granted the token to, kept with Shopify's
-  // credentials so its shop/redact finds them. Not part of the fingerprint below, so signing in
-  // again still finds the same login, and records the app on one made before it was kept.
-  const stored = await usableCredentials(
+  // credentials so its shop/redact finds them, and its refresh finds the app's secret. Not part of
+  // the fingerprint below, so signing in again still finds the same login, and records the app on
+  // one made before it was kept.
+  const usable = await usableCredentials(
     deps,
     setup,
     opts.grantedTo ? { ...pasted, clientId: opts.grantedTo } : pasted,
   );
+  const stored =
+    opts.expiresAt === undefined || usable.expiresAt !== null
+      ? usable
+      : { ...usable, expiresAt: opts.expiresAt };
+  // A Shopify sign-in's tokens are new every time: the login is the app's grant on the shop.
+  const expiringShop =
+    setup.id === "shopify" && opts.grantedTo !== undefined && pasted.refreshToken !== undefined
+      ? { shop: pasted.shop ?? "", clientId: opts.grantedTo }
+      : null;
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
   let label = setup.loginLabel?.(pasted) ?? `${setup.name} login`;
@@ -245,8 +260,12 @@ export async function addLogin(
   }
   return deps.write(async (tx) => {
     const identityKey =
+      identity ??
       // What was pasted, not what a refresh returned, so the same paste always matches.
-      identity ?? (await deps.vault.fingerprint(tx, stableJson(pasted), setup.id));
+      (await deps.vault.fingerprint(tx, stableJson(expiringShop ?? pasted), setup.id));
+    // Signing in again moves a login made before expiring tokens onto this one: its connections
+    // keep it, now with a token that refreshes.
+    if (expiringShop) await adoptShopifyLogin(tx, deps.vault, { ...expiringShop, identityKey });
     return saveLogin(tx, deps.vault, deps.workspaceId, {
       provider: setup.id,
       label,
