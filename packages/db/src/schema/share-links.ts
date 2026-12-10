@@ -33,6 +33,8 @@ export const shareLinks = pgTable(
     controls: jsonb("controls").$type<Record<string, unknown>>().notNull().default({}),
     label: text("label"),
     secretHash: text("secret_hash").notNull(),
+    /** Reserved for a sealed copy of the token (ADR 0020, open question); nothing writes it yet. */
+    tokenSealed: text("token_sealed"),
     /** A member of this workspace; set null (only this column) when they leave. */
     createdBy: uuid("created_by"),
     createdAt: instant("created_at").notNull().defaultNow(),

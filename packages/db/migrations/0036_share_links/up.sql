@@ -15,6 +15,9 @@ create table share_links (
   label text check (label is null or length(label) between 1 and 80),
   -- SHA-256 of the secret, hex. The secret has 256 random bits, so a slow hash adds nothing.
   secret_hash text not null check (secret_hash ~ '^[0-9a-f]{64}$'),
+  -- Reserved for a copy of the token sealed with the workspace's data key (ADR 0006), so the team
+  -- could copy a link again later. Nothing writes it until ADR 0020 settles whether to keep one.
+  token_sealed text,
   -- Who made it: a member of this workspace. Leaving the workspace keeps the link, unattributed.
   created_by uuid,
   created_at timestamptz not null default now(),
