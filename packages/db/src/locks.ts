@@ -108,6 +108,11 @@ export function advisoryLock(
     try {
       // A wait past this fails with lock_not_available (55P03) instead of hanging.
       await client.query(`set lock_timeout = ${Math.floor(timeoutMs)}`);
+      // The server probes this idle session too, so if this process dies or its network goes, the
+      // server ends the session, and with it the lock, in about a minute rather than hours.
+      await client.query(
+        "set tcp_keepalives_idle = 30; set tcp_keepalives_interval = 10; set tcp_keepalives_count = 3",
+      );
       if (noWait) {
         const got = await client.query<{ got: boolean }>(`select ${tryFn}($1::bigint) as got`, [
           id,
