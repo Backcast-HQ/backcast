@@ -26,10 +26,12 @@ const SHARED_PAGE = /^\/r(?:\/|$)/;
 
 // A share link's page (ADR 0020) answers anyone, so each address may open so many a minute: enough
 // to read a report and change its month, too few to try tokens. Without a trusted proxy to say who's
-// asking (BACKCAST_TRUSTED_PROXY_HOPS), every request shares one larger allowance instead. Counted in
-// this process's memory.
+// asking (BACKCAST_TRUSTED_PROXY_HOPS), each link gets that allowance instead, so one busy client
+// can't shut out the readers of other links, and every request together is capped well above it.
+// Counted in this process's memory.
 const perAddress = new Throttle({ limit: 60, windowMs: 60_000 });
-const unknownAddress = new Throttle({ limit: 600, windowMs: 60_000 });
+const perLink = new Throttle({ limit: 60, windowMs: 60_000 });
+const unknownAddress = new Throttle({ limit: 6000, windowMs: 60_000 });
 
 /**
  * A share link's page: rate limited, never cached, never indexed, and never naming itself to the
@@ -37,7 +39,11 @@ const unknownAddress = new Throttle({ limit: 600, windowMs: 60_000 });
  */
 function sharedPage(request: NextRequest) {
   const address = clientAddress(request.headers.get("x-forwarded-for"), trustedProxyHops());
-  const wait = address ? perAddress.hit(address) : unknownAddress.hit("all");
+  // The link's id, never its secret: the first segment's first 16 characters.
+  const link = request.nextUrl.pathname.slice(3, 19);
+  const wait = address
+    ? perAddress.hit(address)
+    : Math.max(unknownAddress.hit("all"), perLink.hit(link));
   const res =
     wait > 0
       ? new NextResponse("Too many requests. Try again in a minute.", {
@@ -45,7 +51,7 @@ function sharedPage(request: NextRequest) {
           headers: { "content-type": "text/plain; charset=utf-8", "retry-after": String(wait) },
         })
       : NextResponse.next();
-  res.headers.set("cache-control", "no-store");
+  res.headers.set("cache-control", "private, no-store");
   res.headers.set("referrer-policy", "no-referrer");
   res.headers.set("x-robots-tag", "noindex, nofollow");
   return res;

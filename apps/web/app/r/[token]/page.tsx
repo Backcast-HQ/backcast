@@ -47,8 +47,9 @@ export async function generateMetadata(props: PageProps<"/r/[token]">): Promise<
   const opened = await load(props);
   if (!opened) return { title: "Link not found", ...PRIVATE };
   const { data } = opened;
+  const locale = pickLocale((await headers()).get("accept-language"));
   const what =
-    data.kind === "brand_report" ? `Report: ${monthLabel(data.view.month, "en-US")}` : "Overview";
+    data.kind === "brand_report" ? `Report: ${monthLabel(data.view.month, locale)}` : "Overview";
   return { title: { absolute: `${what} · ${data.brand.name}` }, ...PRIVATE };
 }
 

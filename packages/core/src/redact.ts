@@ -9,6 +9,9 @@ const PATTERNS: [RegExp, string][] = [
   [/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`],
   // Passwords in connection strings: scheme://user:password@host
   [/([a-z][a-z0-9+.-]*:\/\/[^:/?#\s]+:)[^@/?#\s]+@/gi, `$1${REDACTED}@`],
+  // A share link's token in its page's path, /r/<id>_<secret> (ADR 0020): the link works for
+  // anyone who has it.
+  [/(\/r\/)[a-z0-9]{16}_[A-Za-z0-9_-]{20,}/g, `$1${REDACTED}`],
   // Credentials passed in query strings.
   [
     /([?&](?:access_token|refresh_token|id_token|token|code|api_key|apikey|key|client_secret|secret|password|signature|sig)=)[^&#\s]+/gi,

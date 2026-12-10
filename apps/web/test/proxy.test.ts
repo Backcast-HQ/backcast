@@ -44,7 +44,7 @@ describe("without workspace subdomains", () => {
     const res = proxy(request(`${BASE}/r/abc_def?month=2026-10`));
     expect(passed(res)).toBe(true);
     expect(location(res)).toBeNull();
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
@@ -60,9 +60,16 @@ describe("without workspace subdomains", () => {
     const limited = from("203.0.113.7");
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(limited.headers.get("cache-control")).toBe("no-store");
+    expect(limited.headers.get("cache-control")).toBe("private, no-store");
     // Another address isn't held up.
     expect(from("203.0.113.8").status).not.toBe(429);
+  });
+
+  it("without a trusted proxy, limits each link rather than everyone together", () => {
+    const open = (id: string) => proxy(request(`${BASE}/r/${id}_${"s".repeat(43)}`));
+    for (let i = 0; i < 60; i++) expect(open("aaaaaaaaaaaaaaaa").status).not.toBe(429);
+    expect(open("aaaaaaaaaaaaaaaa").status).toBe(429);
+    expect(open("bbbbbbbbbbbbbbbb").status).not.toBe(429);
   });
 
   it("sends someone signed out to sign-in, and back after", () => {

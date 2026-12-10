@@ -40,14 +40,15 @@ A link that's been revoked or has passed its last day, or was copied only in par
 that says it doesn't work, the same page whichever it is.
 
 The page is never cached or indexed by search engines, and never passes its address on to a site
-it links to. Each address can open 60 shared pages a minute; set `BACKCAST_TRUSTED_PROXY_HOPS` (see
-[Self-hosting](../get-started/self-hosting.mdx)) so each reader's address is known, or every reader
-shares a larger allowance.
+it links to. Each address can open 60 shared pages a minute. Set `BACKCAST_TRUSTED_PROXY_HOPS` (see
+[Self-hosting](../get-started/self-hosting.mdx)) so each reader's address is known; without it, each
+link can be opened 60 times a minute, by everyone together.
 
 ## Copy or revoke a link
 
 The brand's **Sharing** tab lists its links: what each shows, who made it, when it stops working,
-and how often it's been opened. Select **Copy link** to copy a live link again.
+and how often it's been opened. Each time a reader changes the month or dates counts as an opening,
+and so does a chat app showing a preview of the link. Select **Copy link** to copy a live link again.
 
 To stop a link, select **Revoke…**, then **Revoke link**. It stops working at once and can't be
 turned back on; make a new one if you need to.

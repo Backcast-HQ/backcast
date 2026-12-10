@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { E2E_NOW, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // A share link's page (ADR 0020), as the person it was sent to sees it: signed out, read-only,
 // shared targets only, and the same "doesn't work" page for a revoked or expired link. The links
@@ -108,10 +108,11 @@ test("a revoked or expired link, and a made-up one, all get the same page", asyn
     await c.query("update share_links set revoked_at = now() where link_id = $1", [
       linkId(revoked),
     ]);
-    // An expiry in the past can only be stored after the link was made.
+    // An expiry in the past can only be stored after the link was made. Past for the app too, whose
+    // clock `next dev` pins to E2E_NOW.
     await c.query(
-      "update share_links set created_at = now() - interval '2 days', expires_at = now() - interval '1 day' where link_id = $1",
-      [linkId(expired)],
+      "update share_links set created_at = least(now(), $2::timestamptz) - interval '2 days', expires_at = least(now(), $2::timestamptz) - interval '1 day' where link_id = $1",
+      [linkId(expired), E2E_NOW],
     );
   });
   const r = await reader(browser);
@@ -149,6 +150,14 @@ test("prints in light, without the page's controls", async ({ page, browser }, i
   await expect(r.getByRole("button", { name: "Print or save as PDF" })).toBeHidden();
   await expect(r.getByLabel("Month")).toBeHidden();
   await expect(r.getByText("Powered by")).toBeVisible();
+  // No page margin, so the browser prints no header or footer with the link's address in it.
+  expect(
+    await r.evaluate(() =>
+      [...document.querySelectorAll("style")].some((s) =>
+        s.textContent?.includes("@page { margin: 0; }"),
+      ),
+    ),
+  ).toBe(true);
   await screenshot(r, info, "shared-report-print");
   await r.context().close();
 });

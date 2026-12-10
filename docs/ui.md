@@ -173,8 +173,9 @@ view's interactive controls are read from the URL. Every link that doesn't open 
 `not-found.tsx` (404), whichever reason. `proxy.ts` passes `/r/` on signed out (with workspace
 subdomains, only on the shared host), sets `cache-control: no-store`, `referrer-policy:
 no-referrer` and `x-robots-tag: noindex, nofollow`, and limits each address (from
-`BACKCAST_TRUSTED_PROXY_HOPS`) to 60 pages a minute, or every request together to 600 when the
-address isn't known; past it, a 429 with `retry-after`. The page sets robots and referrer metadata
+`BACKCAST_TRUSTED_PROXY_HOPS`) to 60 pages a minute; when the address isn't known, each link to 60
+and every request together to 6,000. Past it, a 429 with `retry-after`. With no page margin in print
+(`@page`), browsers print no header or footer, which would carry the token. The page sets robots and referrer metadata
 too. It prints in light (`PrintInLight`).
 
 ## Conversions
