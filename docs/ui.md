@@ -309,8 +309,13 @@ its owner, though only the engagement page uses it so far.
 
 `/w/<slug>/b/<brand id>/connections`, linked from the brand tabs, lists the brand's connections:
 the platform, the account's name and id, its time zone and currency, and each stream's state, last
-clean sync and the day it's complete through. A connection with no working login says "Needs a
-login", since nothing syncs without one (ADR 0010). Account names come from the platforms and are
+clean sync and the day it's complete through. A connection whose every login needs signing in
+again says "Needs a login", since nothing syncs without one (ADR 0010). One with no login at all
+(the demo's) never does, and never counts as down. Once it has data it says "Loaded" (neutral,
+kind `loaded`, which MCP's `sync_status` reports too); before that "Not synced yet", and paused
+"Paused". A note says it doesn't sync, and that its data stays in reports when it has some and
+is used in reports (`connectionKind`, `connectionState`, `loginNote` and `streamState` in
+`lib/connections.ts`; Health's "Needs a login" filter leaves it out). Account names come from the platforms and are
 rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to.
 
 **Last error.** When a stream's last run failed, the card shows the newest such error: when, which
