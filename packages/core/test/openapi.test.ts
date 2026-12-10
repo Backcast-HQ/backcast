@@ -35,6 +35,7 @@ describe("OpenAPI document", () => {
     const { schemas } = doc.components;
     expect(Object.keys(schemas).sort()).toEqual([
       "ApiError",
+      "CustomMetricSources",
       "QueryRequest",
       "QueryResponse",
       "QueryRow",
@@ -53,12 +54,23 @@ describe("OpenAPI document", () => {
     // Optional fields stay optional, as the server accepts them.
     expect(schemas.QueryRequest?.required).not.toContain("revenue_scope");
     // Responses are open: /v1 adds fields and warning codes without breaking brands.
-    for (const id of ["QueryResponse", "QueryRow", "QueryWarning", "ApiError"]) {
+    for (const id of [
+      "QueryResponse",
+      "QueryRow",
+      "QueryWarning",
+      "CustomMetricSources",
+      "ApiError",
+    ]) {
       expect(JSON.stringify(schemas[id]), id).not.toContain('"additionalProperties":false');
     }
     expect(schemas.QueryWarning).toHaveProperty("anyOf");
     // Rows are shared by reference, not copied into the response.
     expect(JSON.stringify(schemas.QueryResponse)).toContain("#/components/schemas/QueryRow");
+    expect(JSON.stringify(schemas.QueryResponse)).toContain(
+      "#/components/schemas/CustomMetricSources",
+    );
+    // A custom metric summed over sheets is a warning code of its own.
+    expect(JSON.stringify(schemas.QueryWarning)).toContain("custom_metric_mixed_sources");
     for (const schema of Object.values(schemas)) {
       expect(schema).not.toHaveProperty("$schema");
       expect(schema).not.toHaveProperty("$id");

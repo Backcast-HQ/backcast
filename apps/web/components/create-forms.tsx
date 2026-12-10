@@ -30,6 +30,15 @@ function FormError({ state }: { state: CreateFormState }) {
   return state.error ? (
     <Alert tone="danger" role="alert" id="form-error">
       {state.error}
+      {state.action ? (
+        <>
+          {" "}
+          {/* A host's link (checked as safe on the server), maybe to its own pages: a plain link. */}
+          <a href={state.action.href} className="font-semibold underline">
+            {state.action.label}
+          </a>
+        </>
+      ) : null}
     </Alert>
   ) : null;
 }

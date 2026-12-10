@@ -71,11 +71,14 @@ A host service replaces one of the core's defaults. Every service is optional, a
 by one plugin only: if two plugins set the same service, the web app and the worker refuse to start
 and name both plugins.
 
-| Service         | Replaces                                               | Used by       |
-| --------------- | ------------------------------------------------------ | ------------- |
-| `masterKeyring` | The master key from `BACKCAST_MASTER_KEY`              | web, worker   |
-| `auth`          | Who may create an account (first person, then invited) | web (sign-up) |
-| `slugPolicy`    | Nothing: adds rules for workspace addresses            | web (create)  |
+| Service           | Replaces                                               | Used by         |
+| ----------------- | ------------------------------------------------------ | --------------- |
+| `masterKeyring`   | The master key from `BACKCAST_MASTER_KEY`              | web, worker     |
+| `auth`            | Who may create an account (first person, then invited) | web (sign-up)   |
+| `slugPolicy`      | Nothing: adds rules for workspace addresses            | web (create)    |
+| `brandAllowance`  | Nothing: may refuse a new brand                        | web (add brand) |
+| `workspaceLinks`  | Nothing: adds links to the workspace's menu            | web (menu)      |
+| `workspaceAccess` | Nothing: may make a workspace read only                | web, worker     |
 
 ### masterKeyring
 
@@ -114,3 +117,116 @@ definePlugin({
   },
 });
 ```
+
+### Links from a host
+
+`brandAllowance` and `workspaceLinks` hand the core links to show (`{ label, href }`). An `href` is
+either a path on the current host (`/help`) or an absolute `http` or `https` URL, so a link can lead
+to the host's own pages on another host. Anything else (`javascript:`, `data:`, a protocol-relative
+`//elsewhere`, or an href with spaces in it) is dropped rather than shown, and so is a link with no
+label. Labels are cut to 80 characters.
+
+### brandAllowance
+
+A function given the workspace (`{ id, slug }`) and how many active brands it has (archived ones
+don't count), returning `{ ok: true }` or `{ ok: false, reason, action? }`, or a promise of either.
+It's asked when an owner or admin adds a brand, after the form's own checks.
+
+The core asks it inside the transaction that adds the brand, after locking the workspace's row, so
+a second add in the same workspace waits until the first is done. Two adds at once can't both pass a
+limit. Answer quickly, since that second add is waiting. A refusal shows its `reason` on the form,
+and its `action`, if any, as a link after it. If the function throws, the brand isn't added and the
+request fails. With no plugin, nothing is locked or counted.
+
+```ts
+definePlugin({
+  name: "@example/brand-limit",
+  services: {
+    brandAllowance: async (workspace, activeBrands) =>
+      activeBrands < (await brandLimit(workspace.id))
+        ? { ok: true }
+        : {
+            ok: false,
+            reason: "This workspace has as many brands as it can have.",
+            action: { label: "See your options", href: `https://host.example/${workspace.slug}` },
+          },
+  },
+});
+```
+
+### workspaceLinks
+
+A function given the workspace (`{ id, slug }`) and the signed-in member's role (`owner`, `admin` or
+`member`), returning a list of links, or a promise of one. They appear at the end of the workspace's
+menu, after its settings pages, as plain links (they're never marked as the current page). It's
+asked on each page of the workspace, so keep it fast. Return links only for the roles that should
+see them. If it throws, the error is logged and the menu shows no host links.
+
+```ts
+definePlugin({
+  name: "@example/account-link",
+  services: {
+    workspaceLinks: (workspace, role) =>
+      role === "member"
+        ? []
+        : [{ label: "Account", href: `https://host.example/account/${workspace.slug}` }],
+  },
+});
+```
+
+### workspaceAccess
+
+A function given the workspace (`{ id, slug }`), returning `{ mode: "full" }` or
+`{ mode: "read_only", message, action? }`, or a promise of either. In a read-only workspace:
+
+- Pages and the read API (`POST /v1/query`) work as usual.
+- Every change members can make is refused with `message`, changing nothing. That covers the app's
+  forms and buttons, adding a connection through a platform's sign-in, and starting a sync or a
+  backfill by hand. A form shows the message where it shows its errors. A switch or button with no
+  message of its own just does nothing, and the banner says why.
+- Every page of the workspace shows `message` in a banner, with `action`, if any, as a link.
+- The worker queues no scheduled syncs for it. Its connections don't take the turns of other
+  workspaces either. A sync already running finishes.
+- Members can still leave the workspace. Joining by invitation still works.
+
+The web app asks once per request, and the worker once per workspace each time it dispatches
+syncs (every five minutes). If the function throws, the error is logged and the workspace counts
+as full access, so an outage of the host's own service never locks anyone out. An answer that isn't
+`read_only` counts as `full`, and an empty message is replaced with "This workspace is read only."
+
+```ts
+definePlugin({
+  name: "@example/paused-workspaces",
+  services: {
+    workspaceAccess: async (workspace) =>
+      (await isPaused(workspace.id))
+        ? {
+            mode: "read_only",
+            message: "This workspace is paused. Its data stays readable.",
+            action: { label: "Resume it", href: `https://host.example/resume/${workspace.slug}` },
+          }
+        : { mode: "full" },
+  },
+});
+```
+
+For people building on the core: every server action that changes a workspace is wrapped in
+`workspaceAction` (`apps/web/lib/workspace-action.ts`), and every API route that changes one calls
+`readOnly` first (`apps/web/lib/workspace-access.ts`). A test reads the source and fails on any
+action or route that does neither and isn't listed as making no workspace change.
+
+## Session check for a host's pages
+
+A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).
+To learn who is signed in, those pages call Better Auth's session endpoint with the browser's
+cookie:
+
+```http
+GET /api/auth/get-session
+Cookie: <the session cookie>
+```
+
+Signed in, it answers `200` with JSON that has at least `user.id` and `user.email`, plus a
+`session` object. Signed out, it answers `200` with `null`. This endpoint is a contract: the core
+keeps it enabled and keeps those fields, and a test pins them. It reads the session only. It says
+nothing about workspaces, so check membership through the API or your own records.

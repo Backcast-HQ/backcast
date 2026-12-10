@@ -1,16 +1,22 @@
 "use server";
 
+import { asError, workspaceAction } from "../../lib/workspace-action.ts";
 import { createBrand, createWorkspace, postgresError, SlugTakenError } from "@backcast/db";
+import type { BrandAllowance, HostLink } from "@backcast/plugin-api";
 import { redirect } from "next/navigation";
 import { getDb } from "../../lib/db.ts";
 import { requireUser } from "../../lib/session.ts";
 import { canAddBrands, parseNewBrand, parseNewWorkspace } from "../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../lib/workspace.ts";
-import { workspaceSlugAllowed } from "../../lib/plugins.ts";
+import { brandAllowed, workspaceSlugAllowed } from "../../lib/plugins.ts";
 import { workspacePath, workspaceUrl } from "../../lib/workspace-hosts.ts";
+
+type Refusal = Extract<BrandAllowance, { ok: false }>;
 
 export interface CreateFormState {
   error?: string;
+  /** With an error from the host: a way on, shown as a link under it (already checked as safe). */
+  action?: HostLink;
   /** The field the error is about, if one is. */
   field?: string;
   /** Echoed back so a failed attempt doesn't clear what was typed. */
@@ -47,34 +53,45 @@ export async function createWorkspaceAction(
  * Adds a brand to the workspace at `slug` and opens its Overview. Only owners and admins may:
  * the role is checked inside the same transaction as the insert.
  */
-export async function addBrandAction(
-  slug: string,
-  _prev: CreateFormState,
-  form: FormData,
-): Promise<CreateFormState> {
-  const ctx = await requireWorkspace(slug);
-  const values = {
-    name: text(form, "name"),
-    timeZone: text(form, "timeZone"),
-    currency: text(form, "currency"),
-    businessType: text(form, "businessType"),
-  };
-  const parsed = parseNewBrand(values);
-  if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
-  let brandId: string | null;
-  try {
-    brandId = await inWorkspace(ctx, async (tx, role) =>
-      canAddBrands(role) ? (await createBrand(tx, ctx.workspace.id, parsed.data)).id : null,
-    );
-  } catch (error) {
-    // The database knows fewer zones than the browser's list, or a different spelling.
-    const pg = postgresError(error);
-    if (pg?.code !== "23514") throw error;
-    const field = pg.message.includes("time_zone") ? "timeZone" : "currency";
-    return { error: "Choose another from the list.", field, values };
-  }
-  if (!brandId) {
-    return { error: "Only the workspace's owners and admins can add brands.", values };
-  }
-  redirect(workspacePath(ctx.workspace.slug, `/b/${brandId}`));
-}
+export const addBrandAction = workspaceAction(
+  asError,
+  async function addBrandAction(
+    slug: string,
+    _prev: CreateFormState,
+    form: FormData,
+  ): Promise<CreateFormState> {
+    const ctx = await requireWorkspace(slug);
+    const values = {
+      name: text(form, "name"),
+      timeZone: text(form, "timeZone"),
+      currency: text(form, "currency"),
+      businessType: text(form, "businessType"),
+    };
+    const parsed = parseNewBrand(values);
+    if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
+    let outcome: { id: string } | { refused: Refusal } | null;
+    try {
+      outcome = await inWorkspace(ctx, async (tx, role) => {
+        if (!canAddBrands(role)) return null;
+        // A host may limit brands: asked under a lock on the workspace, in this transaction.
+        const allowed = await brandAllowed(tx, ctx.workspace);
+        if (!allowed.ok) return { refused: allowed };
+        return { id: (await createBrand(tx, ctx.workspace.id, parsed.data)).id };
+      });
+    } catch (error) {
+      // The database knows fewer zones than the browser's list, or a different spelling.
+      const pg = postgresError(error);
+      if (pg?.code !== "23514") throw error;
+      const field = pg.message.includes("time_zone") ? "timeZone" : "currency";
+      return { error: "Choose another from the list.", field, values };
+    }
+    if (!outcome) {
+      return { error: "Only the workspace's owners and admins can add brands.", values };
+    }
+    if ("refused" in outcome) {
+      const { reason, action } = outcome.refused;
+      return action ? { error: reason, action, values } : { error: reason, values };
+    }
+    redirect(workspacePath(ctx.workspace.slug, `/b/${outcome.id}`));
+  },
+);

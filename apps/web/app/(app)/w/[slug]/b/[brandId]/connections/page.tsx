@@ -1,4 +1,5 @@
 import { getBrand, listBrandConnections } from "@backcast/db";
+import { customMetricSources } from "@backcast/semantic";
 import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -25,6 +26,8 @@ import {
   syncBlocked,
 } from "../../../../../../../lib/connections.ts";
 import { CUSTOM_DATA_PROVIDERS, WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
+import { feedsByConnection } from "../../../../../../../lib/custom-metrics.ts";
+import { listOf } from "../../../../../../../lib/notices.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
@@ -50,10 +53,17 @@ export default async function ConnectionsPage({
   const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    return { brand, role, connections: await listBrandConnections(tx, brandId) };
+    const connections = await listBrandConnections(tx, brandId);
+    const custom = connections.some((c) => CUSTOM_DATA_PROVIDERS.has(c.provider));
+    return {
+      brand,
+      role,
+      connections,
+      feeds: feedsByConnection(custom ? await customMetricSources(tx, brandId) : []),
+    };
   });
   if (!data) notFound();
-  const { brand, connections } = data;
+  const { brand, connections, feeds } = data;
   const editable = canManageConnections(data.role);
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const zone = brand.reportingTimeZone;
@@ -119,11 +129,43 @@ export default async function ConnectionsPage({
                     </p>
                   ) : null}
                   {CUSTOM_DATA_PROVIDERS.has(c.provider) ? (
-                    <p className="text-sm text-text-2">
-                      Each number column is a custom metric, named after its header (such as{" "}
-                      <code className="font-mono">custom.spend</code>), that the query API reads.
-                      Dashboards can&apos;t show custom metrics yet.
-                    </p>
+                    <section
+                      aria-labelledby={`${id}-name ${id}-feeds`}
+                      className="flex flex-col gap-2 border-t border-sunken pt-3"
+                    >
+                      <h3 id={`${id}-feeds`} className="text-xs font-medium text-muted">
+                        Feeds
+                      </h3>
+                      {(feeds.get(c.id) ?? []).length === 0 ? (
+                        <p className="text-sm text-text-2">
+                          No custom metrics yet. After a sync, each number column is one, named
+                          after its header (such as <code className="font-mono">custom.spend</code>
+                          ).
+                        </p>
+                      ) : (
+                        <ul className="flex flex-col gap-2">
+                          {(feeds.get(c.id) ?? []).map((f) => (
+                            <li key={f.metric} className="flex flex-col gap-0.5">
+                              <span className="flex flex-wrap items-baseline gap-x-2">
+                                <code className="font-mono text-sm break-all">{f.metric}</code>
+                                <span className="text-xs break-words text-muted">
+                                  from “{f.header}”
+                                </span>
+                              </span>
+                              {f.summedWith.length > 0 ? (
+                                <span className="text-xs break-words text-text-2">
+                                  Summed with {listOf(f.summedWith)}. Check they count in the same
+                                  currency or unit.
+                                </span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p className="text-xs text-muted">
+                        The query API reads custom metrics. Dashboards can&apos;t show them yet.
+                      </p>
+                    </section>
                   ) : null}
                   {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
                     <div className="flex flex-col gap-2">

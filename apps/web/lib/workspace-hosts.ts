@@ -82,6 +82,28 @@ export function sharedLabel(config: WorkspaceDomain): string {
   return config.shared.hostname.slice(0, -config.domain.length - 1);
 }
 
+/**
+ * Subdomain labels no workspace may take with workspace subdomains on, on any install. Mail
+ * clients, DNS and browsers look these hosts up on their own (mail and name servers, Outlook's
+ * autodiscover, Thunderbird's autoconfig, proxy auto-discovery through wpad), so a workspace
+ * holding one could catch traffic meant for something else. Names tied to one deployment (docs,
+ * status, billing) belong in that deployment's slugPolicy instead.
+ */
+export const RESERVED_WORKSPACE_LABELS: ReadonlySet<string> = new Set([
+  "www",
+  "mail",
+  "smtp",
+  "imap",
+  "pop",
+  "mx",
+  "ns1",
+  "ns2",
+  "autodiscover",
+  "autoconfig",
+  "localhost",
+  "wpad",
+]);
+
 /** https://<slug>.<domain>, with the shared host's scheme and port. */
 export function workspaceOrigin(config: WorkspaceDomain, slug: string): string {
   const port = config.shared.port ? `:${config.shared.port}` : "";

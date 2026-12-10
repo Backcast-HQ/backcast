@@ -4,6 +4,8 @@
  */
 import type { QueryRequest, QueryResponse, QueryWarning as WireWarning } from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
+import { isCustomMetricKey } from "./catalog.ts";
+import { customMetricSources } from "./custom.ts";
 import { queryMetrics, type PeriodRow, type QueryWarning } from "./query.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
@@ -99,6 +101,17 @@ export async function runQuery(
     }
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
+  if (request.metrics.some(isCustomMetricKey)) {
+    // What the answer reads: connections in reports only.
+    response.meta.custom_metrics = (
+      await customMetricSources(tx, request.brand_id, request.metrics)
+    ).map(({ metric, connections }) => ({
+      metric,
+      connections: connections
+        .filter((c) => c.inReports)
+        .map(({ id, name, header }) => ({ id, name, header })),
+    }));
+  }
   if (request.targets) {
     response.targets = await queryTargets(tx, {
       brandId: request.brand_id,

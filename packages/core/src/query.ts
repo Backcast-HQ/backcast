@@ -162,8 +162,32 @@ export const QueryWarning = z.discriminatedUnion("code", [
     stream: z.string(),
     complete_through: Day,
   }),
+  /**
+   * A custom metric's values add up rows from more than one connection (ADR 0015). Custom metrics
+   * have no unit yet, so the sheets' currencies or units may differ.
+   */
+  z.object({
+    code: z.literal("custom_metric_mixed_sources"),
+    metric: z.string(),
+    connections: z.array(z.object({ id: Id, name: z.string() })),
+  }),
 ]);
 export type QueryWarning = z.infer<typeof QueryWarning>;
+
+/** A custom metric and the connections whose columns make its key (ADR 0015). */
+export const CustomMetricSources = z.object({
+  metric: z.string(),
+  /** By name. Two or more are summed as one metric. */
+  connections: z.array(
+    z.object({
+      id: Id,
+      name: z.string(),
+      /** The column's header in this connection, as last loaded. */
+      header: z.string(),
+    }),
+  ),
+});
+export type CustomMetricSources = z.infer<typeof CustomMetricSources>;
 
 /** A target set on one of the brand's engagements or efforts (ADR 0011). */
 export const QueryTarget = z.object({
@@ -213,6 +237,11 @@ export const QueryResponse = z.object({
     warnings: z.array(QueryWarning),
     /** About `compare_rows`, when they're present. */
     compare_warnings: z.array(QueryWarning).optional(),
+    /** When the request names `custom.` metrics: the connections that feed each one. */
+    custom_metrics: z.array(CustomMetricSources).optional().meta({
+      description:
+        "Present when `metrics` names custom metrics: for each, in the request's order, the brand's connections in reports that have loaded rows for it, on any day.",
+    }),
   }),
 });
 export type QueryResponse = z.infer<typeof QueryResponse>;

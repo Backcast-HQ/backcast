@@ -1,6 +1,6 @@
 # 0016. Purchases are the brand's chosen conversion actions
 
-- Status: Proposed
+- Status: Accepted
 - Amends: [0009](0009-semantic-layer-and-query-api.md): attributed `orders` and `revenue` bind to the
   conversion actions the brand chooses, not to the `PURCHASE` category.
 - Date: 2026-12-09
@@ -58,3 +58,7 @@ people who set up its accounts know, and the platform data doesn't say.
   actions count only once they're chosen.
 - Meta custom conversions are flagged as possible double counts, not certain ones, until the Meta
   stream lands each custom conversion's rule.
+
+## Settled at acceptance
+
+A maintainer accepted this ADR as written on December 9, 2026.

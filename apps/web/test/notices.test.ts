@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { warningNotices } from "../lib/notices.ts";
+import { listOf, warningNotices } from "../lib/notices.ts";
 
 const label = (key: string) =>
   ({ revenue: "Revenue", aov: "Average order value", roas: "Return on ad spend" })[key] ?? key;
@@ -57,5 +57,37 @@ describe("warningNotices", () => {
     ).toEqual([
       `${label("roas")} adds up what each ad platform credits itself with, so a purchase more than one claims counts more than once.`,
     ]);
+  });
+
+  it("names the connections a custom metric adds up", () => {
+    const id = (n: number) => `8d1c3f0e-5a7b-4c2d-9e6f-00000000000${n}`;
+    expect(
+      warningNotices(
+        [
+          {
+            code: "custom_metric_mixed_sources",
+            metric: "custom.spend",
+            connections: [
+              { id: id(1), name: "Agency sheet" },
+              { id: id(2), name: "Offline sheet" },
+              { id: id(3), name: "Events.csv" },
+            ],
+          },
+        ],
+        label,
+        "UTC",
+      ),
+    ).toEqual([
+      "custom.spend adds up Agency sheet, Offline sheet and Events.csv, which may count in different currencies or units.",
+    ]);
+  });
+});
+
+describe("listOf", () => {
+  it("lists names in a sentence", () => {
+    expect(listOf([])).toBe("");
+    expect(listOf(["a"])).toBe("a");
+    expect(listOf(["a", "b"])).toBe("a and b");
+    expect(listOf(["a", "b", "c"])).toBe("a, b and c");
   });
 });

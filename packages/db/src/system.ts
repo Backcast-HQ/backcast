@@ -1,5 +1,6 @@
-// Named tasks that must see every workspace, run as backcast_system (BYPASSRLS, ADR 0001). Each is a
-// method here, never a general query, so what crosses the tenant boundary is easy to review.
+// Named tasks that must see every workspace, run as backcast_system, which each table's system_all
+// policy lets see every row (ADR 0001). Each is a method here, never a general query, so what
+// crosses the tenant boundary is easy to review.
 import type { TargetVisibility } from "./schema/goals.ts";
 import { and, eq, gte, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
@@ -18,6 +19,8 @@ import { fxRates } from "./schema/wh.ts";
 
 export interface DueSync {
   workspaceId: string;
+  /** The workspace's address, for asking a host about it. */
+  workspaceSlug: string;
   connectionId: string;
 }
 
@@ -29,6 +32,8 @@ export interface DueSyncOptions {
   /** At most this many connections per workspace per pass, so one agency can't crowd out others. */
   perWorkspace: number;
   limit: number;
+  /** Workspaces to leave out, such as those a host made read only. Their turns go to others. */
+  skipWorkspaces?: readonly string[];
 }
 
 export interface FxRateRow {
@@ -271,7 +276,19 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         opts.providers.map((p) => sql`${p}`),
         sql`, `,
       );
-      const result = await db.execute<{ workspace_id: string; connection_id: string }>(sql`
+      const skip = opts.skipWorkspaces ?? [];
+      const skipped =
+        skip.length === 0
+          ? sql``
+          : sql`and c.workspace_id not in (${sql.join(
+              skip.map((id) => sql`${id}::uuid`),
+              sql`, `,
+            )})`;
+      const result = await db.execute<{
+        workspace_id: string;
+        slug: string;
+        connection_id: string;
+      }>(sql`
         with candidates as (
           select c.workspace_id, c.id as connection_id, s.last_ok
           from connections c
@@ -286,6 +303,7 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
           ) s on true
           where c.enabled
             and c.provider in (${providers})
+            ${skipped}
             -- A login that can serve it now (ADR 0010): alive, and its link not backing off. With
             -- none, the connection waits for a person (every login needs reconnecting, or it has
             -- none) or for a link's backoff to end.
@@ -319,13 +337,15 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
           ) as turn
           from candidates
         )
-        select workspace_id, connection_id from ranked
-        where turn <= ${opts.perWorkspace}
-        order by turn, last_ok nulls first, workspace_id
+        select r.workspace_id, w.slug, r.connection_id from ranked r
+        join workspaces w on w.id = r.workspace_id
+        where r.turn <= ${opts.perWorkspace}
+        order by r.turn, r.last_ok nulls first, r.workspace_id
         limit ${opts.limit}
       `);
       return result.rows.map((r) => ({
         workspaceId: r.workspace_id,
+        workspaceSlug: r.slug,
         connectionId: r.connection_id,
       }));
     },

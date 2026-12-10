@@ -42,6 +42,17 @@ layout applies it before the first paint.
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a
 modal panel; from 1024 px the same menu is a sidebar.
 
+A hosted deployment can add links to the end of a workspace's menu (the `workspaceLinks` host
+service, `lib/workspace-nav.ts`). They're plain links, never the current page, and only paths or
+http(s) URLs get through (`lib/host-links.ts`). A host's refusal on a form (`brandAllowance`) shows
+in the form's danger `Alert`, with the host's link after the reason.
+
+A workspace a host has made read only (`workspaceAccess`) shows the host's message as a `warning`
+`Alert` above every page (`components/read-only-banner.tsx`), with its link after the message.
+Every server action that changes a workspace is wrapped in `workspaceAction`
+(`lib/workspace-action.ts`). There it answers with that message instead of running; a new action
+that isn't wrapped fails `test/workspace-actions.test.ts`.
+
 ## Signing in
 
 Email and password, on Better Auth (ADR 0007). The first person to sign up sets up the install;
@@ -361,9 +372,16 @@ column's header with its role; `connectSheet` reads the tab again, refuses if th
 checks the mapping, and saves through `connectSource` in `lib/connect.ts`: the connection is the
 tab (`<spreadsheet id>!<tab>`, so tabs are separate and reconnecting one remaps it), named after the
 spreadsheet (and tab, when there's more than one), with the range and columns as its config. Each
-number column loads into `wh.custom_daily` as a `custom.` metric (ADR 0015), and the connection's
-card (`CUSTOM_DATA_PROVIDERS`) says so, and that dashboards can't show them yet. Screens: `sheet-link-*`,
-`sheet-mapping-*`.
+number column loads into `wh.custom_daily` as a `custom.` metric (ADR 0015). The connection's
+card (`CUSTOM_DATA_PROVIDERS`) has a **Feeds** section listing each custom metric it has loaded
+rows for (`customMetricSources` in `@backcast/semantic`, grouped by `feedsByConnection` in
+`lib/custom-metrics.ts`): the key in mono, the column's header, and, when other connections in
+reports feed the same key, "Summed with …" and a prompt to check they count in the same currency
+or unit. Before a first sync it says each number column becomes one; it also says dashboards
+can't show them yet. Headers and connection names are sheet data, rendered as text. A query that
+sums a custom metric over more than one connection gets a `custom_metric_mixed_sources` warning,
+which `warningNotices` words like the others. Screens: `sheet-link-*`, `sheet-mapping-*`,
+`custom-feeds-*`.
 
 **CSV file** (`source: "table"` too) pastes an optional Authorization header with the origin
 it's bound to (`fileOrigin`; each `requiredWith` the other), fingerprinted as the login and named by `loginLabel` ("CSV files on

@@ -1,5 +1,6 @@
 "use server";
 
+import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
 import { createLogger } from "@backcast/core";
 import {
   AlreadyMemberError,
@@ -80,164 +81,178 @@ const text = (form: FormData, key: string) => {
  * Invites someone by email. A server action can be called directly, so the role is checked here,
  * in the same transaction as the insert, not only by hiding the form.
  */
-export async function inviteMember(
-  slug: string,
-  _prev: InviteState,
-  form: FormData,
-): Promise<InviteState> {
-  const ctx = await requireWorkspace(slug);
-  // Decided before the invitation exists, so nothing after it can fail before the link is shown.
-  const emails = canSendEmail();
-  const hourAgo = new Date(Date.now() - 3_600_000);
-  const typed = { email: text(form, "email"), role: text(form, "role") };
-  const result = await inWorkspace(ctx, async (tx, role) => {
-    const parsed = parseInvite(typed, role);
-    if (!parsed.ok) return parsed;
-    try {
-      // Counted before this one, so the cap is how many emails an hour, not one fewer.
-      let limited = false;
-      if (emails) {
-        // Takes the install's invitation lock, so the counts below can't be raced past.
-        const workspace = await invitationsSince(tx, hourAgo);
-        const install = await getSystemDb().invitationsSince(hourAgo, ctx.user.id);
-        limited =
-          workspace >= EMAIL_CAP.workspace ||
-          install.byUser >= EMAIL_CAP.person ||
-          install.all >= EMAIL_CAP.install;
-      }
-      const made = await createInvitation(tx, {
-        workspaceId: ctx.workspace.id,
-        invitedBy: ctx.user.id,
-        ...parsed.data,
-      });
-      // Takes its slot under the lock; given back below if the send fails.
-      if (emails && !limited)
-        await setInvitationEmailed(tx, made.id, { at: new Date(), by: ctx.user.id });
-      return {
-        ok: true as const,
-        id: made.id,
-        token: made.token,
-        email: parsed.data.email,
-        role: parsed.data.role,
-        limited,
-      };
-    } catch (error) {
-      if (error instanceof AlreadyMemberError) {
+export const inviteMember = workspaceAction(
+  asError,
+  async function inviteMember(
+    slug: string,
+    _prev: InviteState,
+    form: FormData,
+  ): Promise<InviteState> {
+    const ctx = await requireWorkspace(slug);
+    // Decided before the invitation exists, so nothing after it can fail before the link is shown.
+    const emails = canSendEmail();
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const typed = { email: text(form, "email"), role: text(form, "role") };
+    const result = await inWorkspace(ctx, async (tx, role) => {
+      const parsed = parseInvite(typed, role);
+      if (!parsed.ok) return parsed;
+      try {
+        // Counted before this one, so the cap is how many emails an hour, not one fewer.
+        let limited = false;
+        if (emails) {
+          // Takes the install's invitation lock, so the counts below can't be raced past.
+          const workspace = await invitationsSince(tx, hourAgo);
+          const install = await getSystemDb().invitationsSince(hourAgo, ctx.user.id);
+          limited =
+            workspace >= EMAIL_CAP.workspace ||
+            install.byUser >= EMAIL_CAP.person ||
+            install.all >= EMAIL_CAP.install;
+        }
+        const made = await createInvitation(tx, {
+          workspaceId: ctx.workspace.id,
+          invitedBy: ctx.user.id,
+          ...parsed.data,
+        });
+        // Takes its slot under the lock; given back below if the send fails.
+        if (emails && !limited)
+          await setInvitationEmailed(tx, made.id, { at: new Date(), by: ctx.user.id });
         return {
-          ok: false as const,
-          field: "email" as const,
-          error: `${parsed.data.email} is already in this workspace.`,
+          ok: true as const,
+          id: made.id,
+          token: made.token,
+          email: parsed.data.email,
+          role: parsed.data.role,
+          limited,
         };
+      } catch (error) {
+        if (error instanceof AlreadyMemberError) {
+          return {
+            ok: false as const,
+            field: "email" as const,
+            error: `${parsed.data.email} is already in this workspace.`,
+          };
+        }
+        throw error;
       }
-      throw error;
-    }
-  });
-  if (!result.ok) return { error: result.error, field: result.field, ...typed };
-  revalidatePath(`/w/${slug}/settings/members`);
-  // With workspace subdomains the link names the workspace's own host, which hands /invite to the
-  // shared host; either way the invitation is accepted there.
-  const config = workspaceDomain();
-  const base = config ? workspaceOrigin(config, slug) : (process.env.BACKCAST_BASE_URL ?? "");
-  const link = invitationLink(base, result.token);
-  if (!emails) return { link, invited: result.email };
-  if (result.limited) return { link, invited: result.email, emailed: "limited" };
-  try {
-    await sendEmail(
-      invitationEmail({
-        to: result.email,
-        workspace: ctx.workspace.name,
-        // Not their address when they have no name: an address is a domain, which is a link.
-        inviter: ctx.user.name?.trim() || "Someone",
-        role: result.role,
-        link,
-        days: INVITATION_DAYS,
-      }),
-    );
-    return { link, invited: result.email, emailed: "sent" };
-  } catch (error) {
-    // Only the error's class: an SMTP error can echo the message, which holds the link.
-    log.warn("invitation email failed", {
-      error: error instanceof Error ? error.name : "unknown",
     });
-    // Given back only when it surely wasn't sent: refused before the message went (login, DNS,
-    // TLS, recipients). A timeout or dropped connection may come after the server took it.
-    if (sentNothing(error)) {
-      await inWorkspace(ctx, (tx) => setInvitationEmailed(tx, result.id, null)).catch(() => {});
+    if (!result.ok) return { error: result.error, field: result.field, ...typed };
+    revalidatePath(`/w/${slug}/settings/members`);
+    // With workspace subdomains the link names the workspace's own host, which hands /invite to the
+    // shared host; either way the invitation is accepted there.
+    const config = workspaceDomain();
+    const base = config ? workspaceOrigin(config, slug) : (process.env.BACKCAST_BASE_URL ?? "");
+    const link = invitationLink(base, result.token);
+    if (!emails) return { link, invited: result.email };
+    if (result.limited) return { link, invited: result.email, emailed: "limited" };
+    try {
+      await sendEmail(
+        invitationEmail({
+          to: result.email,
+          workspace: ctx.workspace.name,
+          // Not their address when they have no name: an address is a domain, which is a link.
+          inviter: ctx.user.name?.trim() || "Someone",
+          role: result.role,
+          link,
+          days: INVITATION_DAYS,
+        }),
+      );
+      return { link, invited: result.email, emailed: "sent" };
+    } catch (error) {
+      // Only the error's class: an SMTP error can echo the message, which holds the link.
+      log.warn("invitation email failed", {
+        error: error instanceof Error ? error.name : "unknown",
+      });
+      // Given back only when it surely wasn't sent: refused before the message went (login, DNS,
+      // TLS, recipients). A timeout or dropped connection may come after the server took it.
+      if (sentNothing(error)) {
+        await inWorkspace(ctx, (tx) => setInvitationEmailed(tx, result.id, null)).catch(() => {});
+      }
+      return { link, invited: result.email, emailed: "failed" };
     }
-    return { link, invited: result.email, emailed: "failed" };
-  }
-}
+  },
+);
 
 /** Revokes an open invitation, so its link stops working. Owners and admins only. */
-export async function revokeInvite(slug: string, id: string): Promise<void> {
-  const ctx = await requireWorkspace(slug);
-  await inWorkspace(ctx, async (tx, role) => {
-    if (!canInvite(role)) throw new Error("Only owners and admins can revoke invitations");
-    await revokeInvitation(tx, id);
-  });
-  revalidatePath(`/w/${slug}/settings/members`);
-}
+export const revokeInvite = workspaceAction(
+  nothing,
+  async function revokeInvite(slug: string, id: string): Promise<void> {
+    const ctx = await requireWorkspace(slug);
+    await inWorkspace(ctx, async (tx, role) => {
+      if (!canInvite(role)) throw new Error("Only owners and admins can revoke invitations");
+      await revokeInvitation(tx, id);
+    });
+    revalidatePath(`/w/${slug}/settings/members`);
+  },
+);
 
 /** Changes a member's role. Owners only; a workspace always keeps an owner. */
-export async function changeRole(
-  slug: string,
-  userId: string,
-  _prev: MemberActionState,
-  form: FormData,
-): Promise<MemberActionState> {
-  const ctx = await requireWorkspace(slug);
-  const next = text(form, "role");
-  const role = MEMBERSHIP_ROLES.find((r) => r === next);
-  if (!role) return { error: "Choose owner, admin or member." };
-  const outcome = await inWorkspace(ctx, async (tx, actor) => {
-    if (!canChangeRoles(actor)) return "forbidden" as const;
-    try {
-      return (await setMemberRole(tx, userId, role)) ? ("done" as const) : ("gone" as const);
-    } catch (error) {
-      if (error instanceof LastOwnerError) return "last_owner" as const;
-      throw error;
+export const changeRole = workspaceAction(
+  asError,
+  async function changeRole(
+    slug: string,
+    userId: string,
+    _prev: MemberActionState,
+    form: FormData,
+  ): Promise<MemberActionState> {
+    const ctx = await requireWorkspace(slug);
+    const next = text(form, "role");
+    const role = MEMBERSHIP_ROLES.find((r) => r === next);
+    if (!role) return { error: "Choose owner, admin or member." };
+    const outcome = await inWorkspace(ctx, async (tx, actor) => {
+      if (!canChangeRoles(actor)) return "forbidden" as const;
+      try {
+        return (await setMemberRole(tx, userId, role)) ? ("done" as const) : ("gone" as const);
+      } catch (error) {
+        if (error instanceof LastOwnerError) return "last_owner" as const;
+        throw error;
+      }
+    });
+    if (outcome === "forbidden") return { error: "Only owners can change roles." };
+    if (outcome === "last_owner") {
+      return { error: "A workspace needs an owner. Make someone else an owner first." };
     }
-  });
-  if (outcome === "forbidden") return { error: "Only owners can change roles." };
-  if (outcome === "last_owner") {
-    return { error: "A workspace needs an owner. Make someone else an owner first." };
-  }
-  revalidatePath(`/w/${slug}`, "layout");
-  return {};
-}
+    revalidatePath(`/w/${slug}`, "layout");
+    return {};
+  },
+);
 
 /**
  * Takes someone out of the workspace: an owner anyone, an admin only members, and anyone
  * themselves. Someone who leaves goes back to their workspaces.
  */
-export async function removeFromWorkspace(
-  slug: string,
-  userId: string,
-  _prev: MemberActionState,
-  _form: FormData,
-): Promise<MemberActionState> {
-  const ctx = await requireWorkspace(slug);
-  const outcome = await inWorkspace(ctx, async (tx, actorRole) => {
-    const targetRole = await memberRole(tx, userId);
-    if (!targetRole) return "gone" as const;
-    const allowed = canRemove(
-      { id: ctx.user.id, role: actorRole },
-      { id: userId, role: targetRole },
-    );
-    if (!allowed) return "forbidden" as const;
-    try {
-      await removeMember(tx, userId);
-      return "done" as const;
-    } catch (error) {
-      if (error instanceof LastOwnerError) return "last_owner" as const;
-      throw error;
+export const removeFromWorkspace = workspaceAction(
+  asError,
+  async function removeFromWorkspace(
+    slug: string,
+    userId: string,
+    _prev: MemberActionState,
+    _form: FormData,
+  ): Promise<MemberActionState> {
+    const ctx = await requireWorkspace(slug);
+    const outcome = await inWorkspace(ctx, async (tx, actorRole) => {
+      const targetRole = await memberRole(tx, userId);
+      if (!targetRole) return "gone" as const;
+      const allowed = canRemove(
+        { id: ctx.user.id, role: actorRole },
+        { id: userId, role: targetRole },
+      );
+      if (!allowed) return "forbidden" as const;
+      try {
+        await removeMember(tx, userId);
+        return "done" as const;
+      } catch (error) {
+        if (error instanceof LastOwnerError) return "last_owner" as const;
+        throw error;
+      }
+    });
+    if (outcome === "forbidden") return { error: "You can't remove this person." };
+    if (outcome === "last_owner") {
+      return { error: "A workspace needs an owner. Make someone else an owner first." };
     }
-  });
-  if (outcome === "forbidden") return { error: "You can't remove this person." };
-  if (outcome === "last_owner") {
-    return { error: "A workspace needs an owner. Make someone else an owner first." };
-  }
-  if (userId === ctx.user.id) redirect(sharedUrl("/?all"));
-  revalidatePath(`/w/${slug}`, "layout");
-  return {};
-}
+    if (userId === ctx.user.id) redirect(sharedUrl("/?all"));
+    revalidatePath(`/w/${slug}`, "layout");
+    return {};
+  },
+  // Leaving (removing yourself) works in a read-only workspace: nobody is stuck in one.
+  { allowReadOnly: (ctx, _slug, userId) => userId === ctx.user.id },
+);

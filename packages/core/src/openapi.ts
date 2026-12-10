@@ -4,6 +4,7 @@
 import { z } from "zod";
 import {
   ApiError,
+  CustomMetricSources,
   EARLIEST_QUERY_DAY,
   MAX_QUERY_DAYS,
   QueryRequest,
@@ -14,7 +15,13 @@ import {
 
 type Json = { [key: string]: unknown };
 
-const RESPONSES = { QueryResponse, QueryRow, QueryWarning, ApiError } as const;
+const RESPONSES = {
+  QueryResponse,
+  QueryRow,
+  QueryWarning,
+  CustomMetricSources,
+  ApiError,
+} as const;
 
 function generate(
   components: Record<string, z.ZodType>,

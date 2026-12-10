@@ -21,6 +21,7 @@ export {
 export {
   API_ERROR_CODES,
   ApiError,
+  CustomMetricSources,
   Day,
   EARLIEST_QUERY_DAY,
   MAX_QUERY_DAYS,

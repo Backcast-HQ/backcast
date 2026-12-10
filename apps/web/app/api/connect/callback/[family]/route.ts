@@ -24,6 +24,7 @@ import {
   stateSecret,
   useNonce,
 } from "../../../../../lib/oauth-server.ts";
+import { readOnly } from "../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
 import { workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
@@ -79,6 +80,8 @@ export async function GET(
     // No longer a member (Next's 404 or sign-in redirect): leave, clearing the cookie.
     return done("/");
   }
+  // A host made the workspace read only since the sign-in started: add nothing.
+  if (await readOnly(ctx.workspace)) return back("read_only");
   // The same app the sign-in started with; gone if it was removed meanwhile.
   const app = await inWorkspace(ctx, (tx) => signInApp(tx, getVault(), state.provider, state.app));
   if (!app) return back("failed");

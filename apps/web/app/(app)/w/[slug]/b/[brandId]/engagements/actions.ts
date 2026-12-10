@@ -1,5 +1,6 @@
 "use server";
 
+import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { createEngagement, updateEngagement } from "@backcast/goals";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -27,43 +28,49 @@ function problem(error: z.ZodError): string {
 }
 
 /** Makes an engagement and opens it. */
-export async function addEngagement(_: GoalFormState, form: FormData): Promise<GoalFormState> {
-  const parsed = z.object({ ...target, ...fields }).safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: problem(parsed.error), values: typed(form) };
-  const { slug, brandId, name, startsOn, endsOn } = parsed.data;
-  const result = await changeGoals({ slug, brandId }, (tx, ctx) =>
-    createEngagement(tx, { workspaceId: ctx.workspace.id, brandId, name, startsOn, endsOn }),
-  );
-  if (result.error) return { ...result, values: typed(form) };
-  redirect(workspacePath(slug, `/b/${brandId}/engagements/${result.done}`));
-}
+export const addEngagement = workspaceAction(
+  asError,
+  async function addEngagement(_: GoalFormState, form: FormData): Promise<GoalFormState> {
+    const parsed = z.object({ ...target, ...fields }).safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { error: problem(parsed.error), values: typed(form) };
+    const { slug, brandId, name, startsOn, endsOn } = parsed.data;
+    const result = await changeGoals({ slug, brandId }, (tx, ctx) =>
+      createEngagement(tx, { workspaceId: ctx.workspace.id, brandId, name, startsOn, endsOn }),
+    );
+    if (result.error) return { ...result, values: typed(form) };
+    redirect(workspacePath(slug, `/b/${brandId}/engagements/${result.done}`));
+  },
+);
 
 /** Renames an engagement and sets its dates. */
-export async function editEngagement(_: GoalFormState, form: FormData): Promise<GoalFormState> {
-  const parsed = z
-    .object({ ...target, ...fields, engagementId: z.uuid() })
-    .safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: problem(parsed.error), values: typed(form) };
-  const { slug, brandId, engagementId, name, startsOn, endsOn } = parsed.data;
-  const result = await changeGoals({ slug, brandId }, async (tx) => {
-    await updateEngagement(tx, brandId, engagementId, { name, startsOn, endsOn });
-    return "Saved.";
-  });
-  return result.error ? { ...result, values: typed(form) } : result;
-}
+export const editEngagement = workspaceAction(
+  asError,
+  async function editEngagement(_: GoalFormState, form: FormData): Promise<GoalFormState> {
+    const parsed = z
+      .object({ ...target, ...fields, engagementId: z.uuid() })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { error: problem(parsed.error), values: typed(form) };
+    const { slug, brandId, engagementId, name, startsOn, endsOn } = parsed.data;
+    const result = await changeGoals({ slug, brandId }, async (tx) => {
+      await updateEngagement(tx, brandId, engagementId, { name, startsOn, endsOn });
+      return "Saved.";
+    });
+    return result.error ? { ...result, values: typed(form) } : result;
+  },
+);
 
 /** Archives an engagement, or restores it. Its efforts stay in it either way. */
-export async function setEngagementStatus(
-  _: GoalFormState,
-  form: FormData,
-): Promise<GoalFormState> {
-  const parsed = z
-    .object({ ...target, engagementId: z.uuid(), status: z.enum(["active", "archived"]) })
-    .safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: "That request wasn't understood. Reload the page." };
-  const { slug, brandId, engagementId, status } = parsed.data;
-  return changeGoals({ slug, brandId }, async (tx) => {
-    await updateEngagement(tx, brandId, engagementId, { status });
-    return status === "archived" ? "Archived." : "Restored.";
-  });
-}
+export const setEngagementStatus = workspaceAction(
+  asError,
+  async function setEngagementStatus(_: GoalFormState, form: FormData): Promise<GoalFormState> {
+    const parsed = z
+      .object({ ...target, engagementId: z.uuid(), status: z.enum(["active", "archived"]) })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { error: "That request wasn't understood. Reload the page." };
+    const { slug, brandId, engagementId, status } = parsed.data;
+    return changeGoals({ slug, brandId }, async (tx) => {
+      await updateEngagement(tx, brandId, engagementId, { status });
+      return status === "archived" ? "Archived." : "Restored.";
+    });
+  },
+);

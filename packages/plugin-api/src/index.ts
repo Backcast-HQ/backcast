@@ -2,10 +2,35 @@
 // reads it, and nothing in the core imports a concrete plugin. The list comes from
 // `@backcast/plugins`, which is empty in the core and which a host replaces with its own package.
 import type { AuthConfig } from "@backcast/auth";
-import type { MasterKeyring } from "@backcast/db";
+import type { MasterKeyring, MembershipRole } from "@backcast/db";
 
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
 export type SlugVerdict = { ok: true } | { ok: false; reason: string };
+
+/** The workspace a host service is asked about. */
+export interface HostWorkspace {
+  id: string;
+  slug: string;
+}
+
+/**
+ * A link a host adds to a page: a path on the current host (`/billing`) or an absolute http or
+ * https URL. Any other link (`javascript:`, `//elsewhere`) is dropped, not shown.
+ */
+export interface HostLink {
+  label: string;
+  href: string;
+}
+
+/** A host's answer on adding a brand: allowed, or refused with a reason and, if any, a way on. */
+export type BrandAllowance = { ok: true } | { ok: false; reason: string; action?: HostLink };
+
+/**
+ * What a host lets members do in a workspace: everything, or read only, with a message saying why
+ * and, if any, a way on.
+ */
+export type WorkspaceAccess =
+  { mode: "full" } | { mode: "read_only"; message: string; action?: HostLink };
 
 /**
  * Services a host supplies in place of the core's defaults. Every one is optional: with none set,
@@ -37,6 +62,34 @@ export interface HostServices {
    * slug and fails the request, so a policy that can't decide never lets one through.
    */
   slugPolicy?: (slug: string) => SlugVerdict | Promise<SlugVerdict>;
+  /**
+   * Whether the workspace may add a brand, given how many active (not archived) brands it has.
+   * Asked before a brand is added, inside the transaction that adds it, which holds a lock on the
+   * workspace: a second add in the same workspace waits for the answer, so two adds at once can't
+   * both pass a limit. Answer quickly. A refusal's reason is shown on the form, with its action as
+   * a link. A thrown error refuses the brand and fails the request.
+   */
+  brandAllowance?: (
+    workspace: HostWorkspace,
+    activeBrands: number,
+  ) => BrandAllowance | Promise<BrandAllowance>;
+  /**
+   * Links the host adds to the workspace's menu, below the core's settings pages, for a member
+   * with this role. Asked on each page view. A link that isn't a path or an http(s) URL is
+   * dropped; a thrown error is logged and shows no links.
+   */
+  workspaceLinks?: (
+    workspace: HostWorkspace,
+    role: MembershipRole,
+  ) => readonly HostLink[] | Promise<readonly HostLink[]>;
+  /**
+   * Whether members may change anything in the workspace. Read only: pages and the read API work,
+   * every change (server actions, API writes, a sync someone starts) is refused with the message,
+   * the workspace's pages show it as a banner, and the worker queues no scheduled syncs for it.
+   * Members can still leave. The web app asks once per request; the worker on each dispatch.
+   * A thrown error is logged and counts as full access, so an outage never locks anyone out.
+   */
+  workspaceAccess?: (workspace: HostWorkspace) => WorkspaceAccess | Promise<WorkspaceAccess>;
 }
 
 export type HostServiceName = keyof HostServices;
