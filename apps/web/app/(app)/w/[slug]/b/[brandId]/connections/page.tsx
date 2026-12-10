@@ -233,9 +233,13 @@ export default async function ConnectionsPage({
                     <div className="flex flex-wrap items-start gap-2 border-t border-sunken pt-3">
                       {c.provider === "klaviyo" ? (
                         <Button asChild variant="secondary" size="sm">
-                          <Link href={`${base}/connections/${c.id}/conversion-metric`}>
+                          {/* A label, not hidden text: the button is a flex box, which would part
+                              the name's words with a space. Starts with the visible words. */}
+                          <Link
+                            href={`${base}/connections/${c.id}/conversion-metric`}
+                            aria-label={`Conversion metric: ${c.name}`}
+                          >
                             Conversion metric
-                            <span className="sr-only">: {c.name}</span>
                           </Link>
                         </Button>
                       ) : null}
