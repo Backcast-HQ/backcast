@@ -300,10 +300,21 @@ export function ReportBuilder({
     // after a failed save, so the effect sees `failedAt` then.
   }, [definition, name, dirty, saving, stopped, status]);
 
-  // Shows the draft a discard or a restore left, in place of what's on the page.
-  const showDraft = (answer: DraftReportState, done: string) => {
+  // Shows the draft a discard or a restore left, in place of what's on the page. If the page was
+  // edited after the person asked (`askedAt`), those edits stay: they save over the new draft, which
+  // stays in History.
+  const showDraft = (answer: DraftReportState, done: string, askedAt: number) => {
     if (!("done" in answer && answer.done)) {
       if ("error" in answer) refused(answer);
+      return;
+    }
+    loaded.current = answer.updatedAt;
+    failedAt.current = null;
+    if (revision.current !== askedAt) {
+      setStatus({
+        tone: "saved",
+        text: "The draft was replaced, but you changed the report while that was on its way, so your changes stay here and save over it. History has the replaced draft.",
+      });
       return;
     }
     const checked = checkDefinition(answer.definition);
@@ -312,8 +323,6 @@ export function ReportBuilder({
       return;
     }
     revision.current += 1;
-    failedAt.current = null;
-    loaded.current = answer.updatedAt;
     setName(answer.name);
     setDefinition(checked.definition);
     if (!checked.definition.tabs.some((t) => t.id === tabId)) {
@@ -331,12 +340,13 @@ export function ReportBuilder({
     extra: Record<string, string> = {},
   ) => {
     const pending = dirty && saveable ? { name, definition, revision: revision.current } : null;
+    const askedAt = revision.current;
     enqueue(async () => {
       if (pending && !(await sendSave(pending, true))) return;
       const form = baseForm();
       for (const [k, v] of Object.entries(extra)) form.set(k, v);
       try {
-        showDraft(await run(form), done);
+        showDraft(await run(form), done, askedAt);
       } catch {
         setStatus({
           tone: "error",
@@ -981,7 +991,7 @@ function HistoryDialog({
   return (
     <Modal
       title="History"
-      description="Every save and publish of this report, newest first. Restoring copies one into the draft; readers see it only after you publish."
+      description="This report's saves and publishes, newest first. Restoring copies one into the draft; readers see it only after you publish."
       trigger={(open) => (
         <Button variant="secondary" onClick={open} disabled={disabled}>
           History
