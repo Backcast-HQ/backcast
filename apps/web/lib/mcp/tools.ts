@@ -160,7 +160,12 @@ export function toolPacing(view: ProgressView | undefined): ToolTarget["pacing"]
   if (!view) return { measured: false, reason: "no_span" };
   if (view.kind === "unmeasured") {
     return view.reason === "data_retention"
-      ? { measured: false, reason: view.reason, retention_months: view.months }
+      ? {
+          measured: false,
+          reason: view.reason,
+          retention_months: view.months,
+          removed_before: view.removedBefore,
+        }
       : { measured: false, reason: view.reason };
   }
   return {
@@ -175,7 +180,6 @@ export function toolPacing(view: ProgressView | undefined): ToolTarget["pacing"]
     share: view.progress.share,
     expected: view.progress.expected,
     elapsed: view.progress.elapsed,
-    ...(view.removed ? { removed_before: view.removed.removedBefore } : {}),
   };
 }
 

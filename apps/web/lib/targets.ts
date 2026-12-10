@@ -160,25 +160,27 @@ export function describeProgress(
         value: string;
         cumulative: boolean;
         progress: { status: TargetStatus; expected: number | null };
-        removed?: { months: number; removedBefore: string };
       }
     | { kind: "unmeasured"; reason: keyof typeof UNMEASURED }
-    | { kind: "unmeasured"; reason: "data_retention"; months: number },
+    | {
+        kind: "unmeasured";
+        reason: "data_retention";
+        months: number;
+        removedBefore: string;
+        whole: boolean;
+      },
   t: { metricKey: string },
   currency: string,
   locale?: string,
 ): string {
   if (view.kind === "unmeasured") {
-    return view.reason === "data_retention"
+    if (view.reason !== "data_retention") return UNMEASURED[view.reason];
+    return view.whole
       ? `${removedLabel(view.months)}.`
-      : UNMEASURED[view.reason];
+      : `Days before ${dayText(view.removedBefore, locale)} were removed by your data retention setting (${view.months} months), so this period can't be judged.`;
   }
   const unit = getMetric(t.metricKey)?.unit ?? "count";
-  // A span that reaches back past the data retention setting counts only the days kept.
-  const cut = view.removed
-    ? ` Days before ${dayText(view.removed.removedBefore, locale)} were removed by your data retention setting (${view.removed.months} months), so they aren't counted.`
-    : "";
-  return describeMeasured(view, t.metricKey, unit, currency, locale) + cut;
+  return describeMeasured(view, t.metricKey, unit, currency, locale);
 }
 
 function describeMeasured(

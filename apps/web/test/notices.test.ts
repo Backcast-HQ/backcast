@@ -35,7 +35,7 @@ describe("warningNotices", () => {
         "en-US",
       ),
     ).toEqual([
-      "Days before Dec 1, 2025 were removed by your data retention setting (13 months), so totals that reach back past it count only the days kept.",
+      "Days before Dec 1, 2025 were removed by your data retention setting (13 months), so any period here that reaches back past it, compared ones included, counts only the days kept.",
     ]);
   });
 

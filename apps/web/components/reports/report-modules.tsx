@@ -24,7 +24,11 @@ import {
   type MetricInfo,
 } from "../../lib/report-view.ts";
 import { warningNotices } from "../../lib/notices.ts";
-import { emptyLabel, removedByRetention } from "../../lib/retention.ts";
+import { emptyLabel, removedByRetention, removedFor } from "../../lib/retention.ts";
+
+/** What data retention removed from a module's query, main or compared period (ADR 0025). */
+const removedOf = (response: QueryResponse) =>
+  removedByRetention([...response.meta.warnings, ...(response.meta.compare_warnings ?? [])]);
 import { KpiTile } from "../kpi-tile.tsx";
 import { RunningTargetsList } from "../running-targets.tsx";
 
@@ -206,7 +210,16 @@ function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewCont
     key === "platform" || key === "campaign_name" || ctx.dimensions.has(key)
       ? dimensionLabel(key, ctx.dimensions).toLowerCase()
       : metricInfo(key).label;
-  const notices = warningNotices(response.meta.warnings, label, ctx.timeZone, ctx.locale);
+  // Days data retention removed from the compared period say so too (ADR 0025).
+  const compared = (response.meta.compare_warnings ?? []).filter(
+    (w) => w.code === "data_retention",
+  );
+  const notices = warningNotices(
+    [...response.meta.warnings, ...compared],
+    label,
+    ctx.timeZone,
+    ctx.locale,
+  );
   const partial = response.meta.complete_through < to;
   if (notices.length === 0 && !partial) return null;
   return (
@@ -251,6 +264,9 @@ function Kpis({
 }) {
   const values = response.rows[0]?.values ?? {};
   const before = response.compare_rows?.[0]?.values;
+  const removed = removedOf(response);
+  const mainTo = response.rows[0]?.to;
+  const compareTo = response.compare_rows?.[0]?.to;
   const unbound = new Set(
     response.meta.warnings.flatMap((w) => (w.code === "unbound_metric" ? [w.metric] : [])),
   );
@@ -270,6 +286,8 @@ function Kpis({
               value={values[key] ?? null}
               previous={before ? (before[key] ?? null) : undefined}
               unavailable={unbound.has(key)}
+              removed={mainTo ? removedFor(removed, mainTo) : undefined}
+              previousRemoved={compareTo ? removedFor(removed, compareTo) : undefined}
               currency={ctx.currency}
               locale={ctx.locale}
               selected={false}
@@ -349,6 +367,10 @@ function Chart({
                 labels={labels}
                 values={response.rows.map((r) => r.values[key] ?? null)}
                 compare={response.compare_rows?.map((r) => r.values[key] ?? null)}
+                emptyLabels={response.rows.map((r) => removedFor(removedOf(response), r.to))}
+                compareEmptyLabels={response.compare_rows?.map((r) =>
+                  removedFor(removedOf(response), r.to),
+                )}
                 compareLabels={compareLabels}
                 compareName="Compared"
                 unit={m.unit}
@@ -370,7 +392,7 @@ function Chart({
                 unit: metricInfo(k).unit,
                 currency: ctx.currency,
                 locale: ctx.locale,
-              }) ?? emptyLabel(removedByRetention(response.meta.warnings), r.to),
+              }) ?? emptyLabel(removedOf(response), r.to),
           ),
         ])}
       />

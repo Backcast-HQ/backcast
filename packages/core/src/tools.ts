@@ -123,10 +123,6 @@ const Pacing = z.discriminatedUnion("measured", [
     expected: z.number().nullable(),
     /** Finished days over all days in the span, 0 to 1. */
     elapsed: z.number(),
-    removed_before: Day.optional().meta({
-      description:
-        "Set when the span starts before the first day the install's data retention setting keeps: days before it were removed, so actual counts only the days from it.",
-    }),
   }),
   z.object({
     measured: z.literal(false),
@@ -134,10 +130,13 @@ const Pacing = z.discriminatedUnion("measured", [
       .enum(["efforts", "no_value", "no_span", "no_source", "unanswerable", "data_retention"])
       .meta({
         description:
-          "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused. data_retention: every day of the span was removed by the install's data retention setting (retention_months).",
+          "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused. data_retention: the span starts before the first day the install's data retention setting keeps (removed_before), so it can't be judged.",
       }),
     retention_months: z.int().optional().meta({
       description: "With data_retention: how many months the install keeps report data.",
+    }),
+    removed_before: Day.optional().meta({
+      description: "With data_retention: the first day kept. Every day before it was removed.",
     }),
   }),
 ]);
