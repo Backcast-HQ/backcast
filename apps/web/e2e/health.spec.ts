@@ -6,7 +6,14 @@ import {
   makeDemoAdmin,
   resetHealthFixture,
 } from "./fixtures.ts";
-import { expectAccessible, openMenu, screenshot, toast, useTheme } from "./support.ts";
+import {
+  clickUntilShown,
+  expectAccessible,
+  openMenu,
+  screenshot,
+  toast,
+  useTheme,
+} from "./support.ts";
 
 // The workspace's Health page: every connection across the demo's brands. The demo's own
 // connections have no login at all, so they say "Loaded" and never need one or count as down
@@ -26,10 +33,13 @@ const rows = (page: Page) =>
 /** A row's actions open in the row under it. Opens them, and returns that row. */
 async function openActions(page: Page, name: string): Promise<Locator> {
   const button = table(page).getByRole("button", { name: `Actions: ${name}` });
-  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  await expect(button).toHaveAttribute("aria-expanded", "true");
+  // Rendered by the server, so it's there before the page hydrates.
   const id = await button.getAttribute("aria-controls");
-  return page.locator(`[id="${id}"]`);
+  const panel = page.locator(`[id="${id}"]`);
+  // The button needs JavaScript: a click before hydration does nothing, so it clicks again.
+  await clickUntilShown(button, panel);
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  return panel;
 }
 
 /** The cell of `row` under the column headed `header`, found by its position in the header row. */
@@ -236,6 +246,8 @@ test("a row's actions open under it, full width, and stay accessible", async ({ 
   await page.goto(`${HEALTH}?show=failing`);
   const actions = await openActions(page, f.name);
   await expect(actions.getByRole("switch", { name: "Load new data" })).toBeVisible();
+  // The actions row has no header of its own, so its group names the connection.
+  await expect(actions.getByRole("group", { name: `Actions: ${f.name}` })).toBeVisible();
   // The open actions don't widen the table: nothing scrolls sideways.
   const wrapper = table(page).locator("xpath=..");
   const { scroll, client } = await wrapper.evaluate((el) => ({
@@ -243,6 +255,11 @@ test("a row's actions open under it, full width, and stay accessible", async ({ 
     client: el.clientWidth,
   }));
   expect(scroll).toBeLessThanOrEqual(client);
+  const page_ = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    width: window.innerWidth,
+  }));
+  expect(page_.scroll).toBeLessThanOrEqual(page_.width);
   await expectAccessible(page);
   await screenshot(page, info, "health-actions-open");
 });

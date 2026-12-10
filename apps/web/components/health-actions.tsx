@@ -6,7 +6,8 @@ import { useState, type ReactNode } from "react";
  * One Health row and its actions. The Actions button opens them in a full-width row of their own
  * under the data row, so they never widen the last column (a phone's table would scroll sideways).
  * A client element because the open state lives here; it survives the refresh a pause or sync
- * causes, since the same row stays mounted. The actions stay rendered while closed, only hidden.
+ * causes, since the same row stays mounted. The actions stay rendered while closed, only hidden,
+ * so they need JavaScript to reach; each one is also on the brand's Connections page.
  */
 export function HealthRow({
   id,
@@ -38,7 +39,7 @@ export function HealthRow({
             aria-controls={panel}
             aria-label={`Actions: ${name}`}
             onClick={() => setOpen((o) => !o)}
-            className="inline-flex min-h-10 cursor-pointer items-center text-sm whitespace-nowrap text-action underline-offset-2 hover:underline"
+            className="inline-flex min-h-10 cursor-pointer items-center text-sm whitespace-nowrap text-action underline-offset-2 hover:underline aria-expanded:font-semibold aria-expanded:underline"
           >
             Actions
           </button>
@@ -46,7 +47,10 @@ export function HealthRow({
       </tr>
       <tr id={panel} hidden={!open}>
         <td colSpan={columns} className="px-2 pt-1 pb-4 sm:px-3">
-          <div className="flex flex-col gap-3">{children}</div>
+          {/* Named, since this row has no header of its own: its switch says only "Load new data". */}
+          <div role="group" aria-label={`Actions: ${name}`} className="flex flex-col gap-3">
+            {children}
+          </div>
         </td>
       </tr>
     </>
