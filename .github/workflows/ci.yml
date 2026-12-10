@@ -274,8 +274,9 @@ jobs:
           done
           docker logs quickstart 2>&1 | grep -q "demo workspace loaded"
           # The first person can sign up through the form (as a browser without JavaScript does);
-          # the next is turned away. Better Auth's own HTTP routes for it are closed.
-          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 owner@example.com)" = created ]
+          # the next is turned away. Better Auth's own HTTP routes for it are closed. The first
+          # person has no workspace yet, so home offers the demo: the web app sees BACKCAST_DEMO too.
+          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 owner@example.com --demo)" = "created demo" ]
           [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 second@example.com)" = refused ]
           post() {
             curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" \
