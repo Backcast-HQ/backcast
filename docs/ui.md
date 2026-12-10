@@ -319,9 +319,10 @@ stream, and a fixed sentence for its code (`SyncErrorNote`, `syncErrorWords` in
 `last_error_at` (migration 0031): `syncErrorCode` in `apps/worker/src/sync.ts` maps the SDK's error
 classes, and the worker's own failures (no login left, bad config, no account time zone, a held
 restatement, a wh load) have codes of their own. With no login left, the code is `access_denied`
-when the platform refused every login tried for this account (its access needs restoring, and
-the logins stay working for their other accounts), and `no_login` otherwise, a login needing
-reauth above all (`noLoginLeftCode`). The error's message is never stored: platform
+when the platform refused every linked login for this account, this run or when a skipped
+login's link last failed (`connection_logins.last_error`), with no login needing reauth: its
+access needs restoring, and a refusal backs off only that link, never the login. A login only
+waiting out its own quota counts neither way. Otherwise it's `no_login` (`noLoginLeftCode`). The error's message is never stored: platform
 errors can quote request bodies, account data or tokens, and the column's check refuses anything
 but a code. A failed run sets it, a clean run clears it, and a run that only waited out a quota
 leaves it.

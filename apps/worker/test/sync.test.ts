@@ -274,6 +274,21 @@ describe("noLoginLeftCode", () => {
     expect(noLoginLeftCode([denied, new PermanentError("refresh broke")])).toBe("no_login");
     expect(noLoginLeftCode([])).toBe("no_login");
   });
+
+  it("counts the logins the run skipped, and leaves a login's own quota out of it", () => {
+    const dead = { status: "reauth_required" as const, lastError: null };
+    const refusedBefore = { status: "ok" as const, lastError: "AccessDeniedError" };
+    const brokeBefore = { status: "ok" as const, lastError: "PermanentError" };
+    const waitingBefore = { status: "ok" as const, lastError: "QuotaExhaustedError" };
+    const quota = new QuotaExhaustedError("user limit", undefined, "login");
+    expect(noLoginLeftCode([denied], [dead])).toBe("no_login");
+    expect(noLoginLeftCode([denied], [brokeBefore])).toBe("no_login");
+    expect(noLoginLeftCode([denied], [refusedBefore])).toBe("access_denied");
+    expect(noLoginLeftCode([denied], [waitingBefore])).toBe("access_denied");
+    expect(noLoginLeftCode([denied, quota])).toBe("access_denied");
+    // Only waiting on quotas: nothing was refused.
+    expect(noLoginLeftCode([quota], [waitingBefore])).toBe("no_login");
+  });
 });
 
 describe.runIf(adminUrl)("syncConnection", () => {
@@ -599,6 +614,39 @@ describe.runIf(adminUrl)("syncConnection", () => {
         mode: "incremental",
       }),
     ).toEqual({ skipped: "no login can serve the connection now" });
+  });
+
+  it("counts the logins a run skips: a dead one asks for a sign-in, a refused one doesn't", async () => {
+    // The first login already needs signing in again, so the run tries only the backup.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.update(logins).set({ status: "reauth_required" }).where(eq(logins.id, login.google)),
+    );
+    failFor.set("backup", new AccessDeniedError("denied"));
+    failFor.set("backup-fresh", new AccessDeniedError("denied"));
+    await sync(ids.fallback);
+    expect((await stateOf(ids.fallback))[0]?.lastError).toBe("no_login");
+
+    // The first login's link is instead backing off after this account refused it.
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.update(logins).set({ status: "ok" });
+      await tx.delete(syncState);
+      await tx.update(connectionLogins).set({ failures: 0, notBefore: null, lastError: null });
+      await tx
+        .update(connectionLogins)
+        .set({
+          failures: 1,
+          lastError: "AccessDeniedError",
+          notBefore: new Date(Date.parse(NOW) + 60 * 60_000),
+        })
+        .where(
+          and(
+            eq(connectionLogins.connectionId, ids.fallback),
+            eq(connectionLogins.loginId, login.google),
+          ),
+        );
+    });
+    await sync(ids.fallback);
+    expect((await stateOf(ids.fallback))[0]?.lastError).toBe("access_denied");
   });
 
   it("asks for a sign-in when one login is refused and the other needs reauth", async () => {

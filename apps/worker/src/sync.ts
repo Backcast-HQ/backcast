@@ -35,6 +35,7 @@ import {
   recordLinkOk,
   syncState,
   type Connection,
+  type LinkedLogin,
   type SyncError,
   type Vault,
 } from "@backcast/db";
@@ -89,15 +90,23 @@ function failsTheLogin(error: unknown): boolean {
 
 /**
  * Why a stream failed when no login was left to serve it, from what each login tried this run
- * failed with. Every one refused by the platform for this account: the account's access is what
- * needs fixing, not a sign-in (`access_denied`). Anything else, a login needing reauth above all,
- * or no login to try at all: `no_login`.
+ * failed with, and the linked logins the run didn't try (`untried`: dead, or their link backing
+ * off after `lastError`). Every login refused by the platform for this account, now or when its
+ * link last failed: the account's access is what needs fixing, not a sign-in (`access_denied`).
+ * A login only waiting out its own quota says nothing either way. Anything else, a login needing
+ * reauth above all, or nothing refused at all: `no_login`.
  */
-export function noLoginLeftCode(errors: readonly unknown[]): SyncError {
-  if (errors.length > 0 && errors.every((e) => e instanceof AccessDeniedError)) {
-    return "access_denied";
-  }
-  return "no_login";
+export function noLoginLeftCode(
+  errors: readonly unknown[],
+  untried: readonly Pick<LinkedLogin, "status" | "lastError">[] = [],
+): SyncError {
+  const waiting = (e: unknown) => e instanceof QuotaExhaustedError && e.scope === "login";
+  const failed = errors.filter((e) => !waiting(e));
+  const skipped = untried.filter((l) => l.status !== "ok" || l.lastError !== "QuotaExhaustedError");
+  const refused =
+    failed.every((e) => e instanceof AccessDeniedError) &&
+    skipped.every((l) => l.status === "ok" && l.lastError === "AccessDeniedError");
+  return refused && failed.length + skipped.length > 0 ? "access_denied" : "no_login";
 }
 
 /**
@@ -181,6 +190,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   );
   if (links.length === 0) return { skipped: "the connection has no login" };
   if (usable.length === 0) return { skipped: "no login can serve the connection now" };
+  // The linked logins this run won't try: what they last failed with still says what to fix.
+  const untried = links.filter((l) => !usable.includes(l));
 
   const stateRows = await db.tenant.withWorkspace(workspaceId, (tx) =>
     tx
@@ -327,7 +338,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   const noLoginLeft = () =>
     `no login could serve the connection${lastLoginError === undefined ? "" : `: ${describe(lastLoginError)}`}`;
 
-  if (!(await nextLogin())) return failAll(noLoginLeftCode(loginErrors), noLoginLeft());
+  if (!(await nextLogin())) return failAll(noLoginLeftCode(loginErrors, untried), noLoginLeft());
   const servedBy = new Set<string>();
   let loginsLeft = true;
 
@@ -360,7 +371,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         nextState(previous, { ok: false, status: "failing" }),
         { rows: 0, whRows: 0, error: noLoginLeft() },
         undefined,
-        noLoginLeftCode(loginErrors),
+        noLoginLeftCode(loginErrors, untried),
       );
       continue;
     }
@@ -488,7 +499,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
           ? null
           : "held"
         : loginError !== undefined
-          ? noLoginLeftCode(loginErrors)
+          ? noLoginLeftCode(loginErrors, untried)
           : refused
             ? "bad_data"
             : syncErrorCode(result.error);
