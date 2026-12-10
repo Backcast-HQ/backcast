@@ -1,0 +1,290 @@
+// Share links (migration 0036, ADR 0020): only a hash is stored, a presented link finds its
+// workspace, brand and view, revoked, expired, archived or wrong links find nothing, and each
+// workspace sees and changes only its own links.
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  brands,
+  connect,
+  createShareLink,
+  listShareLinks,
+  parseShareToken,
+  postgresError,
+  recordShareView,
+  revokeShareLink,
+  systemDatabase,
+  workspaces,
+  type Connection,
+  type ScopedTx,
+  type SystemDatabase,
+} from "../src/index.ts";
+import { adminUrl, migratedDatabase } from "./support.ts";
+
+const A = randomUUID();
+const B = randomUUID();
+const brandA = randomUUID();
+const brandB = randomUUID();
+const report = (brand: string, controls: Record<string, unknown> = { month: "latest" }) => ({
+  kind: "brand_report" as const,
+  id: brand,
+  controls,
+});
+
+describe("parseShareToken", () => {
+  it("reads a token's parts and refuses anything else", () => {
+    const secret = "a".repeat(43);
+    expect(parseShareToken(`abcdefgh12345678_${secret}`)).toEqual({
+      linkId: "abcdefgh12345678",
+      secret,
+    });
+    for (const bad of [
+      "",
+      `abcdefgh12345678_${secret}x`,
+      `ABCDEFGH12345678_${secret}`,
+      `abcdefgh1234567_${secret}`,
+      `abcdefgh12345678_${"a".repeat(42)}`,
+      `abcdefgh12345678-${secret}`,
+      `abcdefgh12345678_${secret.slice(1)}=`,
+    ]) {
+      expect(parseShareToken(bad), bad).toBeNull();
+    }
+  });
+});
+
+async function failure(promise: Promise<unknown>) {
+  return postgresError(
+    await promise.then(
+      () => undefined,
+      (e: unknown) => e,
+    ),
+  );
+}
+
+describe.runIf(adminUrl)("share links", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  let system: SystemDatabase;
+  let admin: pg.Client;
+  const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
+  const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_share_links");
+    conn = connect(db.appUrl, { max: 2 });
+    system = systemDatabase(db.systemUrl);
+    admin = new pg.Client({ connectionString: db.url });
+    await admin.connect();
+    for (const [ws, brand] of [
+      [A, brandA],
+      [B, brandB],
+    ] as const) {
+      await conn.tenant.withWorkspace(ws, async (tx) => {
+        await tx.insert(workspaces).values({ id: ws, name: "w", slug: `s${ws.slice(0, 8)}` });
+        await tx.insert(brands).values({
+          workspaceId: ws,
+          id: brand,
+          name: "brand",
+          reportingTimeZone: "UTC",
+          reportingCurrency: "USD",
+        });
+      });
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await admin?.end();
+    await system?.close();
+    await conn?.close();
+    await db?.drop();
+  });
+
+  it("stores only a hash, and the token finds its workspace, brand and view", async () => {
+    const made = await inA((tx) =>
+      createShareLink(tx, A, { brandId: brandA, view: report(brandA), label: "  For the  board " }),
+    );
+    expect(made.token).toMatch(/^[a-z0-9]{16}_[A-Za-z0-9_-]{43}$/);
+    const secret = parseShareToken(made.token)?.secret as string;
+    const { rows } = await admin.query("select * from share_links");
+    expect(JSON.stringify(rows)).not.toContain(secret);
+
+    expect(await system.shareLinkByToken(made.token)).toEqual({
+      workspaceId: A,
+      linkId: made.linkId,
+      brandId: brandA,
+      view: { kind: "brand_report", id: brandA, controls: { month: "latest" } },
+    });
+    const [listed] = await inA((tx) => listShareLinks(tx, A, brandA));
+    expect(listed).toMatchObject({ linkId: made.linkId, label: "For the board", viewCount: 0 });
+    expect(listed).not.toHaveProperty("secretHash");
+  });
+
+  it("finds nothing for a wrong secret, an unknown link or garbage", async () => {
+    const { token, linkId } = await inA((tx) =>
+      createShareLink(tx, A, { brandId: brandA, view: report(brandA) }),
+    );
+    const wrong = `${linkId}_${"b".repeat(43)}`;
+    const unknown = token.replace(linkId, "zzzzzzzzzzzzzzzz");
+    for (const bad of [wrong, unknown, "nonsense", "", `${token}x`]) {
+      expect(await system.shareLinkByToken(bad), bad).toBeNull();
+    }
+  });
+
+  it("stops a revoked link at once, and revokes only once", async () => {
+    const { token, linkId } = await inA((tx) =>
+      createShareLink(tx, A, { brandId: brandA, view: report(brandA) }),
+    );
+    expect(await system.shareLinkByToken(token)).not.toBeNull();
+    expect(await inA((tx) => revokeShareLink(tx, A, linkId))).toBe(true);
+    expect(await inA((tx) => revokeShareLink(tx, A, linkId))).toBe(false);
+    expect(await system.shareLinkByToken(token)).toBeNull();
+  });
+
+  it("stops a link once it expires", async () => {
+    const now = new Date("2026-12-09T12:00:00Z");
+    const expiresAt = new Date("2026-12-10T08:00:00Z");
+    const { token } = await inA((tx) =>
+      createShareLink(tx, A, { brandId: brandA, view: report(brandA), expiresAt }, now),
+    );
+    expect(await system.shareLinkByToken(token, new Date("2026-12-10T07:59:59Z"))).not.toBeNull();
+    expect(await system.shareLinkByToken(token, expiresAt)).toBeNull();
+    await expect(
+      inA((tx) =>
+        createShareLink(tx, A, { brandId: brandA, view: report(brandA), expiresAt: now }, now),
+      ),
+    ).rejects.toThrow(RangeError);
+  });
+
+  it("stops a link once its brand is archived", async () => {
+    const archived = randomUUID();
+    const { token } = await inA(async (tx) => {
+      await tx.insert(brands).values({
+        workspaceId: A,
+        id: archived,
+        name: "old",
+        reportingTimeZone: "UTC",
+        reportingCurrency: "USD",
+      });
+      return createShareLink(tx, A, { brandId: archived, view: report(archived) });
+    });
+    expect(await system.shareLinkByToken(token)).not.toBeNull();
+    await admin.query("update brands set archived_at = now() where id = $1", [archived]);
+    expect(await system.shareLinkByToken(token)).toBeNull();
+  });
+
+  it("refuses a label too long, a view of another brand, and controls that aren't an object", async () => {
+    await expect(
+      inA((tx) =>
+        createShareLink(tx, A, { brandId: brandA, view: report(brandA), label: "x".repeat(81) }),
+      ),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      inA((tx) => createShareLink(tx, A, { brandId: brandA, view: report(randomUUID()) })),
+    ).rejects.toThrow(RangeError);
+    await expect(
+      inA((tx) =>
+        createShareLink(tx, A, {
+          brandId: brandA,
+          view: { kind: "brand_report", id: brandA, controls: [] as unknown as object } as never,
+        }),
+      ),
+    ).rejects.toThrow(RangeError);
+    // The table refuses them too, whatever writes them.
+    const { linkId } = await inA((tx) =>
+      createShareLink(tx, A, { brandId: brandA, view: report(brandA) }),
+    );
+    expect(
+      (
+        await failure(
+          admin.query("update share_links set view_id = $1 where link_id = $2", [
+            randomUUID(),
+            linkId,
+          ]),
+        )
+      )?.code,
+    ).toBe("23514");
+    expect(
+      (
+        await failure(
+          admin.query("update share_links set controls = '[]' where link_id = $1", [linkId]),
+        )
+      )?.code,
+    ).toBe("23514");
+    expect(
+      (
+        await failure(
+          admin.query("update share_links set view_kind = 'internal' where link_id = $1", [linkId]),
+        )
+      )?.code,
+    ).toBe("23514");
+  });
+
+  it("counts views inside the workspace", async () => {
+    const { linkId } = await inA((tx) =>
+      createShareLink(tx, A, { brandId: brandA, view: report(brandA) }),
+    );
+    const at = new Date("2026-12-09T10:00:00Z");
+    await inA((tx) => recordShareView(tx, A, linkId, at));
+    await inA((tx) => recordShareView(tx, A, linkId, at));
+    const link = (await inA((tx) => listShareLinks(tx, A, brandA))).find(
+      (l) => l.linkId === linkId,
+    );
+    expect(link).toMatchObject({ viewCount: 2, lastViewedAt: at });
+    // B counting A's link changes nothing.
+    await inB((tx) => recordShareView(tx, A, linkId, new Date()));
+    const after = (await inA((tx) => listShareLinks(tx, A, brandA))).find(
+      (l) => l.linkId === linkId,
+    );
+    expect(after?.viewCount).toBe(2);
+  });
+
+  it("keeps each workspace's links to itself", async () => {
+    const { linkId, token } = await inB((tx) =>
+      createShareLink(tx, B, { brandId: brandB, view: report(brandB) }),
+    );
+    expect((await inA((tx) => listShareLinks(tx, A, brandA))).map((l) => l.linkId)).not.toContain(
+      linkId,
+    );
+    // A can't list, revoke or write B's links, nor share B's brand from A.
+    expect(await inA((tx) => listShareLinks(tx, B, brandB))).toEqual([]);
+    expect(await inA((tx) => revokeShareLink(tx, B, linkId))).toBe(false);
+    expect(
+      (
+        await failure(
+          inA((tx) => createShareLink(tx, B, { brandId: brandB, view: report(brandB) })),
+        )
+      )?.code,
+    ).toBe("42501");
+    expect(
+      (
+        await failure(
+          inA((tx) => createShareLink(tx, A, { brandId: brandB, view: report(brandB) })),
+        )
+      )?.code,
+    ).toBe("23503");
+    expect(await system.shareLinkByToken(token)).not.toBeNull();
+
+    // With no workspace set, the app role sees no links at all, and may never delete one.
+    const app = new pg.Client({ connectionString: db.appUrl });
+    await app.connect();
+    try {
+      expect((await app.query("select 1 from share_links")).rows).toEqual([]);
+      expect((await failure(app.query("delete from share_links")))?.code).toBe("42501");
+    } finally {
+      await app.end();
+    }
+  });
+
+  it("lets the system role find links but not change them", async () => {
+    const sys = new pg.Client({ connectionString: db.systemUrl });
+    await sys.connect();
+    try {
+      expect((await sys.query("select 1 from share_links")).rows.length).toBeGreaterThan(0);
+      expect((await failure(sys.query("update share_links set revoked_at = null")))?.code).toBe(
+        "42501",
+      );
+    } finally {
+      await sys.end();
+    }
+  });
+});

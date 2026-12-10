@@ -1,0 +1,102 @@
+// What a share link can open (ADR 0020): each kind of shareable view, the controls it saves, and
+// when a link chosen to run "through" a day stops. Pure, so it's tested without a database.
+//
+// No kind has an internal-targets control, and each schema is strict, so a stored `internal` (or
+// anything else unknown) fails the parse and the link doesn't open rather than widening it.
+import type { ShareView } from "@backcast/db";
+import { z } from "zod";
+import {
+  COMPARES,
+  OVERVIEW_METRICS,
+  RANGES,
+  type CompareKey,
+  type OverviewMetric,
+  type RangeKey,
+} from "./overview.ts";
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+const keysOf = <T extends object>(o: T) => Object.keys(o) as [Extract<keyof T, string>];
+
+export const ReportControls = z.strictObject({
+  /** `latest`: the last complete month whenever it's opened. Or one month, `YYYY-MM`. */
+  month: z.union([z.literal("latest"), z.string().regex(MONTH)]),
+});
+export type ReportControls = z.infer<typeof ReportControls>;
+
+export const OverviewControls = z.strictObject({
+  range: z.enum(keysOf(RANGES)),
+  compare: z.enum(keysOf(COMPARES)),
+  metric: z.enum(OVERVIEW_METRICS as [OverviewMetric, ...OverviewMetric[]]).nullable(),
+});
+export type OverviewControls = z.infer<typeof OverviewControls>;
+
+/** A view a link opens, with its controls read. */
+export type SharedView =
+  | { kind: "brand_report"; brandId: string; controls: ReportControls }
+  | {
+      kind: "brand_overview";
+      brandId: string;
+      controls: { range: RangeKey; compare: CompareKey; metric: OverviewMetric | null };
+    };
+
+/** The view a stored link names, or null when its controls don't parse for its kind. */
+export function readShareView(view: ShareView): SharedView | null {
+  switch (view.kind) {
+    case "brand_report": {
+      const controls = ReportControls.safeParse(view.controls);
+      return controls.success
+        ? { kind: view.kind, brandId: view.id, controls: controls.data }
+        : null;
+    }
+    case "brand_overview": {
+      const controls = OverviewControls.safeParse(view.controls);
+      return controls.success
+        ? { kind: view.kind, brandId: view.id, controls: controls.data }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** The view to store for a link: its kind, the brand, and its controls as plain JSON. */
+export function shareViewFor(view: SharedView): ShareView {
+  return { kind: view.kind, id: view.brandId, controls: { ...view.controls } };
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A time zone's offset from UTC at an instant, in milliseconds. */
+function offsetMs(timeZone: string, at: number): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(at);
+  const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const local = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second"));
+  return local - Math.floor(at / 1000) * 1000;
+}
+
+/**
+ * When a link chosen to run through `day` stops: the start of the next day in the brand's
+ * reporting time zone, the zone its numbers are counted in. Null for a day that isn't one.
+ */
+export function expiryFor(day: string, timeZone: string): Date | null {
+  if (!DAY.test(day)) return null;
+  const next = Date.parse(`${day}T00:00:00Z`) + 86_400_000;
+  if (Number.isNaN(next) || new Date(next - 86_400_000).toISOString().slice(0, 10) !== day) {
+    return null;
+  }
+  // Midnight there is `next` less the offset at that moment; a second pass settles a day whose
+  // offset changes overnight.
+  let at = next - offsetMs(timeZone, next);
+  at = next - offsetMs(timeZone, at);
+  return new Date(at);
+}
