@@ -4,7 +4,7 @@
 - Amends: [0002](0002-warehouse.md) (new `wh` tables, two new metric aggregations, `last`
   per subject, shorter restatement windows declared with evidence, and the zero-row safety check
   exempting a window that held no rows before),
-  [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics; a rate reads only providers that report both its parts),
+  [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics; a rate or difference counts only rows that report both its parts),
   [0011](0011-engagements-and-efforts.md) (HubSpot marketing emails become efforts)
 - Date: 2026-12-09
 
@@ -58,7 +58,8 @@ Every source below is **core** (AGPL, own credentials). Nothing here is PRO. The
 that read these facts, as the build plan has it, are alerts on ceiling metrics (a ranking drop, a
 rating below target), AI channel summaries and portfolio rollups. **Cloud** offers managed Google
 apps with Business Profile access approved, the Merchant API registered and OAuth verification
-done, and a LinkedIn app with Community Management access, so its users skip those steps. Semrush and HubSpot stay bring-your-own-key in every edition;
+done, and a LinkedIn app with Community Management access (kept apart from any LinkedIn Ads
+app, see below), so its users skip those steps. Semrush and HubSpot stay bring-your-own-key in every edition;
 Backcast doesn't resell rank data.
 
 ### Google Business Profile (local)
@@ -159,13 +160,19 @@ counters with no daily breakdown, so they're out of this ADR (open question 8).
     `video_views` and `watch_minutes numeric` (YouTube; null for LinkedIn).
   - Engagement: `clicks` (LinkedIn post clicks), `likes`, `comments`, `shares`. Instagram's
     `saves` is added by its own ADR.
-  - Followers: `followers_gained` (organic), `followers_gained_paid` (LinkedIn's paid follower
-    gain; null where the platform doesn't split it), `followers_lost` (YouTube; null for LinkedIn,
-    which reports gains only). Gained and lost are both stored, because netting them at load
-    throws away the difference between churn and growth.
+  - Followers: `followers_gained` (organic, gross), `followers_gained_paid` (LinkedIn's paid
+    follower gain; null where the platform doesn't split it), `followers_lost` (YouTube; null for
+    LinkedIn, which reports gains only), and `followers_net_change` (a platform's net change when
+    it reports only that; may be negative; null otherwise). Gained and lost are both stored,
+    because netting them at load throws away the difference between churn and growth. The
+    LinkedIn connector PR checks its organic gain against `networkSizes` from one day to the next:
+    if the gain is gross it lands in `followers_gained`; if it nets unfollows in, it lands in
+    `followers_net_change` instead, and LinkedIn's `followers_gained` is null.
   - `source_tz`: `America/Los_Angeles` for YouTube (YouTube Analytics reports Pacific days;
     verify in the connector PR), `UTC` for LinkedIn. Days the platform reports are stored even
-    when every value is 0.
+    when every value is 0. LinkedIn's share and follower statistics come from two endpoints, both
+    asked for every day of the window, and each leaves out its own quiet days, so on a day one
+    endpoint reports and the other doesn't, the other's columns are 0, not null.
   - YouTube: reporting lag 2 days, restatement 60 days (the default; one request per window),
     backfill 12 months. LinkedIn: restatement 60 days, backfill 364 days (its limit). History
     older than that is Backcast's own from the day of connection, and a backfill chunk before the
@@ -186,23 +193,23 @@ counters with no daily breakdown, so they're out of this ADR (open question 8).
 
 **Catalog.**
 
-| Metric                         | Kind                                                              | Direction |
-| ------------------------------ | ----------------------------------------------------------------- | --------- |
-| `social_impressions`           | sum                                                               | up        |
-| `social_video_views`           | sum                                                               | up        |
-| `social_watch_minutes`         | sum                                                               | up        |
-| `social_average_view_duration` | ratio `social_watch_minutes / social_video_views`, ×60 to seconds | up        |
-| `social_clicks`                | sum                                                               | up        |
-| `social_likes`                 | sum                                                               | up        |
-| `social_comments`              | sum                                                               | up        |
-| `social_shares`                | sum                                                               | up        |
-| `social_engagements`           | sum of `likes + comments + shares`, each summed first             | up        |
-| `social_engagement_rate`       | ratio `social_engagements / social_impressions`                   | up        |
-| `followers_gained`             | existing input: `followers_gained + followers_gained_paid`        | up        |
-| `followers_gained_paid`        | sum                                                               | neutral   |
-| `followers_lost`               | sum                                                               | down      |
-| `net_followers`                | **difference** `followers_gained − followers_lost`                | up        |
-| `followers`                    | last (snapshot)                                                   | up        |
+| Metric                         | Kind                                                                            | Direction |
+| ------------------------------ | ------------------------------------------------------------------------------- | --------- |
+| `social_impressions`           | sum                                                                             | up        |
+| `social_video_views`           | sum                                                                             | up        |
+| `social_watch_minutes`         | sum                                                                             | up        |
+| `social_average_view_duration` | ratio `social_watch_minutes / social_video_views`, ×60 to seconds               | up        |
+| `social_clicks`                | sum                                                                             | up        |
+| `social_likes`                 | sum                                                                             | up        |
+| `social_comments`              | sum                                                                             | up        |
+| `social_shares`                | sum                                                                             | up        |
+| `social_engagements`           | sum of `likes + comments + shares`, each summed first                           | up        |
+| `social_engagement_rate`       | ratio `social_engagements / social_impressions`                                 | up        |
+| `followers_gained`             | existing input: `followers_gained + coalesce(followers_gained_paid, 0)`         | up        |
+| `followers_gained_paid`        | sum                                                                             | neutral   |
+| `followers_lost`               | sum                                                                             | down      |
+| `net_followers`                | **difference** `followers_gained − followers_lost`, plus `followers_net_change` | up        |
+| `followers`                    | last (snapshot)                                                                 | up        |
 
 `social_engagements` is the same on every platform: reactions, comments and shares (and saves,
 once a platform with saves joins). Clicks are their own metric, so `social_engagement_rate` won't
@@ -210,11 +217,11 @@ match LinkedIn's own figure, which adds clicks and follows; the definition that 
 platforms wins. Its denominator is impressions, which add up by day, rather than reach, which
 doesn't.
 
-The rate reads only providers that report both parts (see "Catalog changes"), so YouTube's
+The rate counts only rows that report both parts (see "Catalog changes"), so YouTube's
 engagements, which have no impressions beside them, never inflate LinkedIn's rate. For the same
-reason, `net_followers` reads only providers that report losses. LinkedIn's gains are its net
-change if the platform nets unfollows into them; the connector PR checks that against the page's
-`networkSizes` from one day to the next.
+reason, `net_followers` takes gained less lost only on rows that report losses, and adds
+`followers_net_change` where a platform reports only that. `followers_gained` therefore always
+means gross gains, on every platform that reports them.
 
 **Efforts.** Videos and posts aren't discovered as efforts. An active channel posts several a
 week, and Shorts make it dozens, which would bury the unassigned list ADR 0011 already worries
@@ -236,7 +243,9 @@ about. A person can link a post to an effort by hand once `effort_links.object_t
   It's open only to registered legal businesses. The person who connects must be a super admin
   of the page. A rejected application means starting again with a new app. Every `/rest` call
   carries a `LinkedIn-Version` header, and LinkedIn sunsets each version after about a year, so
-  the connector's version is bumped at least yearly. The setup checklist flags the review as
+  the connector's version is bumped at least yearly. LinkedIn is understood to require the Community Management API to be the
+  only product on its app, so the setup checklist plans a separate app from any LinkedIn Ads app;
+  the connector PR confirms it. The setup checklist flags the review as
   slow.
 
 ### Google Merchant Center (merchant)
@@ -427,9 +436,11 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
     storing a net figure loses the churn.
   - `cumulative`: a sum over all rows up to the period's last day, not only the period's
     (`reviews_total`, and the rating inputs). A rate may divide two cumulatives.
-- A rate, and a `difference`, reads only the providers that bind both of its parts. Today a rate
-  sums each part over every provider that binds it, so YouTube's engagements over LinkedIn's
-  impressions would overstate the rate.
+- A rate, and a `difference`, counts only the rows (subject-days) where both of its parts are
+  reported, not null. YouTube and LinkedIn share `social_account_daily` and so share its
+  bindings; a provider-level rule couldn't tell them apart. Today a rate sums each part over
+  every row that has it, so YouTube's engagements over LinkedIn's impressions would overstate the
+  rate.
 - `last` takes the latest day per subject (connection, and tracking campaign or account), then
   sums across subjects. Today it takes the single latest day of the merged series, so two
   Semrush campaigns, or two YouTube channels, last read on different days would count only one.
@@ -445,7 +456,8 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
 2. **HubSpot.** Key-based with no review. Marketing email reuses the email tables and discovery,
    and the CRM tables make lead-gen brands reportable. The records model
    is the largest new design here, so it goes early, while Shopify's record loader is fresh.
-3. **YouTube.** It creates the organic social tables and the `difference` aggregation. Its OAuth
+3. **YouTube.** It creates the organic social tables, the `difference` aggregation and the
+   per-subject `last`, which `followers` needs as soon as a brand has two channels. Its OAuth
    setup matches what self-hosters already do for Google Ads and GA4.
 4. **LinkedIn Pages.** It fills the same tables with impressions and clicks, and brings
    `social_engagement_rate` and the both-parts rule for rates. Its Standard-tier review is slow,
@@ -454,8 +466,8 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
 5. **Google Business Profile.** Its access approval takes the longest, so the request is filed
    when this ADR is accepted and the build waits for approval. It brings the `cumulative`
    aggregation.
-6. **Semrush.** It costs the user money per sync. It brings the month-grain read path and the
-   per-subject `last`, which is safer to build once `last` already serves YouTube followers. Search Console already covers organic
+6. **Semrush.** It costs the user money per sync. It brings the month-grain read path and reuses the
+   per-subject `last` that YouTube brought. Search Console already covers organic
    search for brands without a Semrush plan.
 
 ## Consequences
