@@ -160,6 +160,9 @@ describe("checkNumbers", () => {
     expect(flagged("Down 73% on the month.", { computes: [fall] })).toEqual([]);
     // A bullet or a dash before a number isn't a minus.
     expect(flagged("- 1,234 orders\n- Meta Ads - 3.70 ROAS")).toEqual([]);
+    // Nor is the hyphen in a range: 2.13% traces as itself, and "$-5" is still a minus.
+    expect(flagged("CTR 2%-2.13%")).toEqual([]);
+    expect(flagged("Spend changed by $-12,345.67.")).toEqual(["$-12,345.67"]);
     // Written with a minus, it needs a negative value.
     expect(flagged("Spend changed by -$12,345.67.")).toEqual(["-$12,345.67"]);
     expect(flagged("A change of -73%.", { computes: [fall] })).toEqual([]);

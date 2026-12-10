@@ -21,9 +21,10 @@ export type ToolAnswer =
   | { ok: true; result: Record<string, unknown> }
   | { ok: false; error: { error: { code: string; message: string } } };
 
-/** A read tool, run as the person on their brand. The check re-runs it with the same input. */
+/** How a step ends when it gives no answer. */
 const UNFINISHED = new Set(["tool-calls", "length", "content-filter"]);
 
+/** A read tool, run as the person on their brand. The check re-runs it with the same input. */
 export interface DataTool {
   description: string;
   input: z.ZodType;

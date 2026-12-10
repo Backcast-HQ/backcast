@@ -95,7 +95,7 @@ const CURRENCY_CODE = "USD|EUR|GBP|CAD|AUD|NZD|JPY|CHF|SEK|NOK|DKK|PLN|INR|BRL|M
  * ("Q3", "1st", "v2") isn't one.
  */
 const NUMBER = new RegExp(
-  `(?<![\\p{L}\\p{N}_.#])(?<code>\\b(?:${CURRENCY_CODE})\\s)?(?<sign1>[-−+](?=[$€£¥₹\\d]))?(?<sym>[$€£¥₹])?\\s?(?<sign2>[-−+](?=\\d))?` +
+  `(?<![\\p{L}\\p{N}_.#])(?<code>\\b(?:${CURRENCY_CODE})\\s)?(?<sign1>(?<=^|[\\s(])[-−+](?=[$€£¥₹\\d]))?(?<sym>[$€£¥₹])?\\s?(?<sign2>(?<=[$€£¥₹]\\s?)[-−+](?=\\d))?` +
     `(?<num>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)` +
     `(?<suf>\\s?%|\\s(?:percent|per cent)\\b|\\s?(?:pp|pts?)(?![\\p{L}])|\\s?(?:k|K|M|MM|m|mm|mn|B|bn)(?![\\p{L}])|\\s(?:thousand|million|billion)\\b|[xX](?![\\p{L}]))?` +
     `(?![\\p{L}\\p{N}_]|\\.\\d)`,
