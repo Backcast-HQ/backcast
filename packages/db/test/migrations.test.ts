@@ -261,6 +261,37 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {
+    const ws = "00000000-0000-4000-8000-000000000037";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0037')", [ws]);
+    const add = (kind: string, clientId: string) =>
+      c.query(
+        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
+         values ($1, gen_random_uuid(), $2, 'app', $3, 'tv1.1.sealed')`,
+        [ws, kind, clientId],
+      );
+    await add("tiktok", "7000000000000000001");
+    await add("linkedin", "86client");
+    await add("meta", "1234");
+    await expect(add("snapchat", "x")).rejects.toThrow(/platform_apps_kind_check/);
+    const migration = loadMigrations().find((m) => m.id === "0037_tiktok_linkedin_apps");
+    if (!migration) throw new Error("0037_tiktok_linkedin_apps is missing");
+    await c.query(migration.down);
+    const kinds = async () =>
+      (
+        await c.query<{ kind: string }>(
+          "select kind from platform_apps where workspace_id = $1 order by kind",
+          [ws],
+        )
+      ).rows.map((r) => r.kind);
+    expect(await kinds()).toEqual(["meta"]);
+    await expect(add("tiktok", "7000000000000000002")).rejects.toThrow(/platform_apps_kind_check/);
+    await c.query(migration.up);
+    await add("tiktok", "7000000000000000002");
+    expect(await kinds()).toEqual(["meta", "tiktok"]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
   it("0030 adds connection alerts, on for every member, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

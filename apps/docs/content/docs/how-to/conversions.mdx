@@ -4,7 +4,7 @@ description: What each ad platform's conversions are made of, action by action, 
 ---
 
 Each brand has a **Conversions** tab. For one complete month (last month unless you pick another),
-it lists every conversion action the brand's Google Ads and Meta accounts recorded, one card per
+it lists every conversion action the brand's Google Ads, Meta and TikTok accounts recorded, one card per
 account in reports.
 
 ## What each card shows
@@ -39,6 +39,14 @@ and as its own deduplicated total across all of them. Backcast counts the dedupl
 each standard event (purchases, adds to cart, checkouts, registrations, leads). The rest, including
 custom conversions, which are each a filtered slice of one pixel event, are under **Other types
 Meta reports**: listed, but not added up, because they count the same conversions again.
+
+## TikTok's two types
+
+TikTok reports **Purchases (website)**, its pixel's purchase event with the value passed back, and
+**Conversions (optimization events)**, the event each ad group is set to optimise for, which can be
+a purchase in one ad group and a form in the next. Only purchases add up. The optimisation events
+are listed beside them, but they count the same purchases again wherever an ad group optimises for
+purchases.
 
 ## Choose which actions are purchases
 

@@ -15,6 +15,7 @@ import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
+import { tiktokCampaignActions, tiktokCampaignReport } from "./tiktok-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
 
@@ -49,6 +50,14 @@ export {
   metaCampaignActions,
   metaCampaignInsights,
 } from "./meta-ads.ts";
+export {
+  tiktokActionCategory,
+  tiktokActionName,
+  tiktokCampaignActions,
+  tiktokCampaignActionsDaily,
+  tiktokCampaignReport,
+  tiktokCampaignReportDaily,
+} from "./tiktok-ads.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -79,6 +88,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(googleConversionActions),
   entry(metaCampaignInsights),
   entry(metaCampaignActions),
+  entry(tiktokCampaignReport),
+  entry(tiktokCampaignActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
   entry(gscDevices),

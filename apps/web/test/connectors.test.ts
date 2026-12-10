@@ -35,6 +35,7 @@ describe("provider setups", () => {
       "meta-ads",
       "sheets",
       "shopify",
+      "tiktok-ads",
     ]);
   });
 
@@ -47,6 +48,7 @@ describe("provider setups", () => {
       ["gsc", " sc-domain:example.com ", { siteUrl: "sc-domain:example.com" }],
       ["merchant-center", " 123 456 789 ", { accountId: "123456789" }],
       ["merchant-center", "accounts/123456789", { accountId: "123456789" }],
+      ["tiktok-ads", " 7000000000000000001 ", { advertiserId: "7000000000000000001" }],
     ];
     for (const [provider, typed, config] of cases) {
       const setup = providerSetup(provider);
@@ -86,6 +88,7 @@ describe("provider setups", () => {
       "Klaviyo",
       "Meta Ads",
       "Shopify",
+      "TikTok Ads",
     ]);
   });
 });

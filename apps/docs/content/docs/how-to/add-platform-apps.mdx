@@ -1,6 +1,6 @@
 ---
 title: Add platform apps
-description: Let people connect Google, Meta and Shopify accounts by signing in, through your own apps.
+description: Let people connect Google, Meta, Shopify and TikTok accounts by signing in, through your own apps.
 ---
 
 People can always connect an account by pasting its credentials (see
@@ -43,6 +43,16 @@ workspace answers only for the stores connected in it.
    the app's **Settings → Basic**.
 
 People who sign in grant `ads_read` only.
+
+## TikTok apps
+
+1. Create an app under **My Apps** in TikTok API for Business, with the **Ad Account Management**
+   and **Reporting** permissions, read only, and wait for TikTok to approve it.
+2. Set its advertiser redirect URL to the one the Apps page shows,
+   `https://<your domain>/api/connect/callback/tiktok`.
+3. Under **TikTok**, select **Add a TikTok app**, and paste its **App ID** and **Secret**.
+
+See [TikTok Ads](../connectors/tiktok-ads.mdx) for what the connector reads.
 
 ## Google clients
 

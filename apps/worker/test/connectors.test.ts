@@ -17,6 +17,7 @@ describe("the connector registry", () => {
         "meta-ads",
         "sheets",
         "shopify",
+        "tiktok-ads",
       ].sort(),
     );
     for (const [id, connector] of connectors) expect(connector.id).toBe(id);

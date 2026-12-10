@@ -131,7 +131,7 @@ export const APPS_PAGE = "/w/demo/settings/apps";
  */
 export async function addPlatformApp(
   page: Page,
-  noun: "Google client" | "Shopify app" | "Meta app",
+  noun: "Google client" | "Shopify app" | "Meta app" | "TikTok app",
   app: { label: string; clientId: string; secret: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
@@ -139,10 +139,11 @@ export async function addPlatformApp(
   await page.getByRole("button", { name: `Add a ${noun}` }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: `Add a ${noun}` });
   await form.getByLabel("Name").fill(app.label);
-  await form.getByLabel(noun === "Meta app" ? "App ID" : "Client ID").fill(app.clientId);
-  await form
-    .getByLabel(noun === "Meta app" ? "App secret" : "Client secret", { exact: true })
-    .fill(app.secret);
+  const appId = noun === "Meta app" || noun === "TikTok app";
+  const secretLabel =
+    noun === "Meta app" ? "App secret" : noun === "TikTok app" ? "Secret" : "Client secret";
+  await form.getByLabel(appId ? "App ID" : "Client ID").fill(app.clientId);
+  await form.getByLabel(secretLabel, { exact: true }).fill(app.secret);
   await form.getByRole("button", { name: `Add ${noun}` }).click();
   // Added: the dialog closes and says so.
   await expect(page.getByRole("dialog")).toHaveCount(0);

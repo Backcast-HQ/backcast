@@ -170,8 +170,8 @@ export default async function ConversionsPage({
             </Button>
           }
         >
-          Connect the brand&apos;s Google Ads or Meta account, and each conversion action it records
-          shows here.
+          Connect the brand&apos;s Google Ads, Meta or TikTok account, and each conversion action it
+          records shows here.
         </EmptyState>
       ) : (
         <>

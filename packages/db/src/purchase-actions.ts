@@ -8,7 +8,7 @@ import { brands } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** The providers whose conversion actions can count as purchases. */
-export const PURCHASE_ACTION_PROVIDERS = ["google-ads", "meta-ads"] as const;
+export const PURCHASE_ACTION_PROVIDERS = ["google-ads", "meta-ads", "tiktok-ads"] as const;
 /** More than any brand needs; it keeps one save bounded. */
 export const MAX_PURCHASE_ACTIONS = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,7 +36,7 @@ export type SetPurchaseActionsResult = "saved" | "missing" | "invalid" | "too_ma
 /**
  * Replaces the brand's purchase actions with `next`, once each: a list, or a function of what's
  * saved, called under a lock on the brand (null from it is "invalid"). An empty list goes back to the
- * default rule. Every action must be on one of the brand's own Google Ads or Meta connections.
+ * default rule. Every action must be on one of the brand's own ad platform connections.
  * "missing" when the brand is gone or archived.
  */
 export async function setPurchaseActions(

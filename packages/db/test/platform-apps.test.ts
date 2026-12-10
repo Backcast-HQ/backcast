@@ -160,6 +160,29 @@ describe.runIf(adminUrl)("platform apps", () => {
     await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
   });
 
+  it("keeps a TikTok app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "tiktok",
+      label: "Agency TikTok app",
+      clientId: "7000000000000000001",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "tiktok")))
+        ?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "meta")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "tiktok")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "tiktok"))).toEqual([]);
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
   it("keeps each workspace's apps to itself", async () => {
     const [mine] = await conn.tenant.withWorkspace(A, (tx) => listPlatformApps(tx, "shopify"));
     if (!mine) throw new Error("no app");
