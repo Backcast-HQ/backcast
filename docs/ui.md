@@ -524,7 +524,8 @@ project ticks its own accounts and removes those connections after each test. Sc
 
 **Choozle** pastes an API profile's email (a plain input) and secret key (a password input), with
 no sign-in to offer: Choozle has no OAuth. The login is keyed by the email (`identityKey`, lower
-case) and named "Choozle (<email>)" (`loginLabel`), as one profile usually reaches many accounts.
+case) and named "Choozle (<email>)" (`loginLabel`), as one profile usually reaches many accounts;
+like any login that reaches exactly one account, it takes that account's name instead.
 A refused key is the generic "Choozle refused these credentials" error, with the key field
 cleared; a profile that reaches no account is refused at paste, as it has no typed ID.
 

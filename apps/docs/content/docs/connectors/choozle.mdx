@@ -11,7 +11,7 @@ to an engagement.
 
 | Stream                   | What it holds                                                                                                               |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `campaign_report_daily`  | Each campaign's spend, impressions and clicks, with its name. Auctions bid on are kept in the raw data too.                  |
+| `campaign_report_daily`  | Each campaign's spend, impressions and clicks, with its name. Auctions bid on are kept in the raw data too.                 |
 | `campaign_actions_daily` | Each campaign's conversions per day, per conversion pixel, split into post-click and post-view, with the revenue each sent. |
 
 Choozle reports one row per ad group per day. Backcast adds each campaign's ad groups together, so
@@ -23,8 +23,9 @@ LinkedIn. Choozle's campaigns are programmatic display, video and CTV; their eff
 **Other** channel for now.
 
 On the brand's **Conversions** tab, Choozle lists one action per conversion pixel and attribution,
-such as **Conversion pixel 2 (post-view)**. The API doesn't say what each pixel counts, so none of
-them counts as a purchase unless you tick it. Most of Choozle's conversions are post-view: someone
+such as **Conversion pixel 2 (post-view)**. They never count the same conversion twice, so they
+all add up to the card's total. The API doesn't say what each pixel counts, so none of them counts
+as a purchase unless you tick it. Most of Choozle's conversions are post-view: someone
 saw an ad, didn't click it, and converted later.
 
 Ratios (CPM, CPC, CTR, CPA, win rate) are never stored: Backcast works them out from the counts, so
@@ -56,5 +57,4 @@ minutes off its clock, so the server Backcast runs on needs the right time.
 - The API names no currency: Choozle buys and reports every account in US dollars.
 - Choozle's own conversions total isn't stored separately: it's the sum of the pixel counts.
 - A campaign Choozle sends no name for is named **Choozle campaign** and its ID.
-- Ad groups (what other platforms call line items) aren't kept separately; only their sum per
-  campaign.
+- Ad groups aren't kept separately: only their sum per campaign.

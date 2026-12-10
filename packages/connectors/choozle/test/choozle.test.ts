@@ -76,7 +76,8 @@ describe("sign-in", () => {
       .update(`api+demo@example.com${at}`)
       .digest("hex");
     expect(signature("demo-secret-key", "api+demo@example.com", at)).toBe(expected);
-    expect(expected).toMatch(/^[0-9a-f]{64}$/);
+    // A fixed vector, so the test doesn't only agree with itself.
+    expect(expected).toBe("5002d40815e9e876f8ee09a6559c698d1706668b646624cb343f39ce1e9b8667");
   });
 
   it("writes the timestamp as ISO 8601 with an offset and no milliseconds", () => {
@@ -120,6 +121,20 @@ describe("sign-in", () => {
       TransientError,
     );
     await expect(signIn(context(async () => Response.json({})))).rejects.toThrow(TransientError);
+  });
+
+  it("asks for new credentials only on a 401, not on a rate limit or a changed API", async () => {
+    const answer = (status: number) => async () =>
+      Response.json({ error: "x" }, { status, headers: { "retry-after": "20" } });
+    const limited = await signIn(context(answer(429))).catch((e: unknown) => e);
+    expect(limited).toBeInstanceOf(RateLimitedError);
+    expect((limited as RateLimitedError).retryAfterSeconds).toBe(20);
+    await expect(signIn(context(answer(404)))).rejects.toThrow(PermanentError);
+    await expect(signIn(context(answer(403)))).rejects.toThrow(AccessDeniedError);
+    for (const status of [403, 404, 429]) {
+      const error = await signIn(context(answer(status))).catch((e: unknown) => e);
+      expect(error).not.toBeInstanceOf(ReauthRequiredError);
+    }
   });
 
   it("sorts failed calls into SDK errors", () => {
@@ -299,6 +314,19 @@ describe("reading", () => {
     ).rejects.toThrow(PermanentError);
   });
 
+  it("fails at once, without retrying, on a value it can't read", async () => {
+    for (const bad of [{ advertiser_cost: -1 }, { clicks: 1.5 }, { campaign_id: null }]) {
+      const http = withReports(() => Response.json([row(bad)]));
+      await expect(
+        stream("campaign_report_daily").read(context(http), {
+          window,
+          mode: "incremental",
+          state: null,
+        }),
+      ).rejects.toThrow(PermanentError);
+    }
+  });
+
   it("refuses a row for another account", async () => {
     const http = withReports(() => Response.json([row({ account_id: "4822" })]));
     await expect(
@@ -339,8 +367,20 @@ describe("accounts", () => {
     const { accounts } = await discoverAccounts(connector, context(recordedHttp(all)));
     expect(accounts).toEqual([
       { id: "4821", name: "Demo Account", timeZone: null, currency: "USD" },
-      { id: "4822", name: "Demo Paused Account (paused)", timeZone: null, currency: "USD" },
+      { id: "4822", name: "Demo Paused Account", timeZone: null, currency: "USD" },
     ]);
+  });
+
+  it("leaves out an account it can't read, rather than fail the login", async () => {
+    const recorded = recordedHttp(all);
+    const http = async (req: Request) =>
+      new URL(req.url).pathname === "/api/accounts"
+        ? Response.json({
+            accounts: [{ id: "not-a-number" }, { id: "4821", name: "Demo Account" }],
+          })
+        : recorded(req);
+    const { accounts } = await discoverAccounts(connector, context(http));
+    expect(accounts.map((a) => a.id)).toEqual(["4821"]);
   });
 
   it("keys the login by the API profile's email", async () => {

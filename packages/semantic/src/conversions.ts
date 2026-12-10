@@ -1,6 +1,6 @@
 /**
  * What each ad platform's conversions are made of, for one brand: every conversion action its
- * Google Ads, Meta, TikTok and LinkedIn accounts in reports recorded over a range, with its category,
+ * Google Ads, Meta, TikTok, LinkedIn and Choozle accounts in reports recorded over a range, with its category,
  * count and value, and Google's own headline total to check the parts against. Read from the conversion
  * re-cut (`wh.ad_conversion_action_daily`) with the same rules as `queryMetrics`: complete days
  * only, amounts converted to the brand's currency on each row's own day. Runs inside
@@ -55,10 +55,11 @@ export interface ConversionActionLine {
 
 /**
  * Platforms whose actions never count one conversion twice, so every one adds up: each Google
- * action is its own count, and LinkedIn's website conversions happen on the site while its Lead Gen
- * Form leads happen on LinkedIn.
+ * action is its own count, LinkedIn's website conversions happen on the site while its Lead Gen
+ * Form leads happen on LinkedIn, and each Choozle pixel's post-click and post-view counts are
+ * separate conversions.
  */
-const DISJOINT_ACTIONS: ReadonlySet<string> = new Set(["google-ads", "linkedin-ads"]);
+const DISJOINT_ACTIONS: ReadonlySet<string> = new Set(["google-ads", "linkedin-ads", "choozle"]);
 
 /**
  * Whether an action adds up with the account's other actions. Meta reports one conversion under

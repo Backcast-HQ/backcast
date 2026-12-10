@@ -99,13 +99,15 @@ export async function signIn(
   );
   const text = await res.text();
   if (!res.ok) {
-    if (res.status >= 500 || res.status === 408) throw new TransientError(reason(res.status, text));
-    if (res.status === 429) throw new RateLimitedError(reason(res.status, text));
     // 401 "Request incomplete" is Choozle's answer to a wrong email, a wrong key and a clock more
     // than five minutes out alike. Only a new key (or a fixed clock) mends it.
-    throw new ReauthRequiredError(
-      `${reason(res.status, text)}. Check the email is the API profile's and the key is its secret key`,
-    );
+    if (res.status === 401) {
+      throw new ReauthRequiredError(
+        `${reason(res.status, text)}. Check the email is the API profile's and the key is its secret key`,
+      );
+    }
+    // Anything else (a 429, an outage, an API that changed) isn't the key's fault.
+    throw choozleError(res.status, text, res.headers.get("retry-after"));
   }
   let token: string;
   try {

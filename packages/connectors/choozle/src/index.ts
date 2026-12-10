@@ -54,12 +54,6 @@ const RESTATEMENT_DAYS = 30;
  */
 export const MAX_DAYS_PER_REQUEST = 31;
 
-const STATES: Readonly<Record<string, string>> = {
-  I: "inactive",
-  C: "cancelled",
-  P: "paused",
-};
-
 const account = z.object({
   id: z.union([z.string().regex(/^\d+$/), z.number().int().nonnegative()]).transform(String),
   name: z.string().nullish(),
@@ -67,22 +61,27 @@ const account = z.object({
   account_state: z.string().nullish(),
 });
 type Account = z.infer<typeof account>;
-const accountsBody = z.object({ accounts: z.array(account).default([]) });
+const accountsBody = z.object({ accounts: z.array(z.unknown()).default([]) });
 
 function info(a: Account): AccountInfo {
-  const state = a.account_state ? STATES[a.account_state] : undefined;
-  const name = a.name || `Choozle account ${a.id}`;
   return {
     id: a.id,
-    name: state ? `${name} (${state})` : name,
+    // The name is saved as the connection's, so it carries no state that changes (paused).
+    name: a.name || `Choozle account ${a.id}`,
     // Choozle reports in UTC (its help centre: "reporting is displayed in UTC").
     timeZone: null,
     currency: CURRENCY,
   };
 }
 
+/** The profile's accounts. One Choozle sends without a usable id is left out, not fatal. */
 async function readAccounts(ctx: CallContext, token: string): Promise<Account[]> {
-  return accountsBody.parse(await choozleGet(ctx, token, "/accounts")).accounts;
+  const body = accountsBody.safeParse(await choozleGet(ctx, token, "/accounts"));
+  if (!body.success) throw new PermanentError("Choozle answered /accounts in an unknown shape");
+  return body.data.accounts.flatMap((a) => {
+    const parsed = account.safeParse(a);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
 /**
@@ -132,7 +131,11 @@ export async function readReports(
       throw new PermanentError("Choozle answered a report with something other than a list");
     }
     for (const raw of body) {
-      const row = reportRow.parse(raw);
+      const parsed = reportRow.safeParse(raw);
+      // The same answer comes back on a retry: fail at once.
+      if (!parsed.success)
+        throw new PermanentError("Choozle sent a report row in an unknown shape");
+      const row = parsed.data;
       // A row for another account would be stored under this one.
       if (row.account_id !== undefined && row.account_id !== accountId) {
         throw new PermanentError(
@@ -149,13 +152,20 @@ export async function readReports(
   return out;
 }
 
-async function windowRows(
+/** Reads a window and shapes it; a value Choozle sent that can't be read fails without retrying. */
+async function windowRows<Row>(
   ctx: CallContext & { config: Config },
   window: DateWindow,
-): Promise<ReportRow[]> {
+  shape: (rows: ReportRow[]) => Row[],
+): Promise<Row[]> {
   const token = await signIn(ctx);
   await theAccount(ctx, token, ctx.config.accountId);
-  return readReports(ctx, token, ctx.config.accountId, window);
+  const rows = await readReports(ctx, token, ctx.config.accountId, window);
+  try {
+    return shape(rows);
+  } catch (error) {
+    throw new PermanentError((error as Error).message);
+  }
 }
 
 export const connector = defineConnector<Config, Credentials>({
@@ -212,7 +222,7 @@ export const connector = defineConnector<Config, Credentials>({
       key: ["campaignId"],
       measures: ["impressions", "clicks", "spend", "impressionsBidOn"],
       async read(ctx, { window }) {
-        const rows = toCampaignReportRows(await windowRows(ctx, window));
+        const rows = await windowRows(ctx, window, toCampaignReportRows);
         ctx.log("choozle campaign report read", { window, rows: rows.length });
         return { rows, cursor: null };
       },
@@ -226,7 +236,7 @@ export const connector = defineConnector<Config, Credentials>({
       key: ["campaignId", "actionType"],
       measures: ["conversions", "conversionsValue"],
       async read(ctx, { window }) {
-        const rows = toCampaignActionsRows(await windowRows(ctx, window));
+        const rows = await windowRows(ctx, window, toCampaignActionsRows);
         ctx.log("choozle campaign actions read", { window, rows: rows.length });
         return { rows, cursor: null };
       },
