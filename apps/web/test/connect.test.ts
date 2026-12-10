@@ -41,6 +41,7 @@ import {
   type ConnectDeps,
   type ProviderSetup,
 } from "../lib/connect.ts";
+import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -298,6 +299,10 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(failureMessage(new ConnectionRemovingError(), "Fake OAuth")).toMatch(
       /still being deleted\. Try again in a few minutes/,
     );
+    // A 401 Merchant Center sends for an unregistered Cloud project: no sign-in fixes it.
+    expect(
+      failureMessage(new UnregisteredProjectError("not registered"), "Google Merchant Center"),
+    ).toMatch(/isn't registered with the Merchant API yet\. Register it once/);
   });
 
   it("connects a picked account with its described zone and currency, linking the login", async () => {

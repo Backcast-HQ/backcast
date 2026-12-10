@@ -46,6 +46,12 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
     family: "google",
     scopes: ["openid", "https://www.googleapis.com/auth/webmasters.readonly"],
   },
+  "merchant-center": {
+    family: "google",
+    scopes: ["openid", "https://www.googleapis.com/auth/content"],
+    fullAccessReason:
+      "The Merchant API has no read-only permission, so it asks for full access to Merchant Center but never changes anything.",
+  },
   sheets: {
     family: "google",
     scopes: ["openid", "https://www.googleapis.com/auth/spreadsheets.readonly"],

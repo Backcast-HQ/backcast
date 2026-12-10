@@ -76,6 +76,9 @@ const twoDays = [
     organic_conversions: "1",
     search_impressions: "2000",
     search_clicks: "20",
+    listing_impressions: "500",
+    listing_clicks: "5",
+    listing_conversions: "1",
     reach: "500",
     engagements: "50",
   }),
@@ -94,6 +97,9 @@ const twoDays = [
     organic_conversions: "15",
     search_impressions: "8000",
     search_clicks: "380",
+    listing_impressions: "1500",
+    listing_clicks: "95",
+    listing_conversions: "3.5",
     reach: "1500",
     engagements: "250",
   }),
@@ -113,6 +119,8 @@ describe("derived rates are a ratio of sums", () => {
     ["unsubscribe_rate", "0.2"], // 8 / 4000 * 100
     ["organic_conversion_rate", "4"], // 16 / 400 * 100
     ["search_ctr", "4"], // 400 / 10000 * 100
+    ["listing_ctr", "5"], // 100 / 2000 * 100
+    ["listing_conversion_rate", "4.5"], // 4.5 / 100 * 100
     ["engagement_rate", "15"], // 300 / 2000 * 100
   ];
 

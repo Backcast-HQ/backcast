@@ -23,11 +23,11 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
   google: {
     title: "Google",
     description:
-      "OAuth clients people sign in to Google through, for Google Ads, Analytics and Search Console.",
+      "OAuth clients people sign in to Google through, for Google Ads, Analytics, Search Console, Merchant Center and Sheets.",
     noun: "Google client",
     clientIdLabel: "Client ID",
     secretLabel: "Client secret",
-    help: "From Google Cloud console → APIs & Services → Credentials: an OAuth client ID of type Web application. For Google Ads, its project needs Google Ads API access, applied for on the project's Google Ads API page.",
+    help: "From Google Cloud console → APIs & Services → Credentials: an OAuth client ID of type Web application. For Google Ads, its project needs Google Ads API access, applied for on the project's Google Ads API page. For Merchant Center, the project is registered with the Merchant API once.",
   },
   shopify: {
     title: "Shopify",

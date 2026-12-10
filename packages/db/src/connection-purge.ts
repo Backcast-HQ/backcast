@@ -18,6 +18,9 @@ import {
   emailCampaigns,
   emailFlowDaily,
   emailFlows,
+  merchantPerformanceDaily,
+  merchantProductDaily,
+  merchantProducts,
   searchDeviceDaily,
   searchQueryDaily,
   shopifyOrders,
@@ -62,10 +65,13 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     byDay(emailCampaignDaily, emailCampaignDaily.date),
     byDay(emailFlowDaily, emailFlowDaily.date),
     byDay(customDaily, customDaily.date),
+    byDay(merchantPerformanceDaily, merchantPerformanceDaily.date),
+    byDay(merchantProductDaily, merchantProductDaily.date),
     whole(adCampaigns),
     whole(adConversionActions),
     whole(emailCampaigns),
     whole(emailFlows),
+    whole(merchantProducts),
   ].map((t) => {
     const config = getTableConfig(t.table);
     return [`${config.schema ?? "public"}.${config.name}`, t] as const;

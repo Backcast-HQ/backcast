@@ -9,6 +9,7 @@ import {
   customDaily,
   emailCampaignDaily,
   emailFlowDaily,
+  merchantPerformanceDaily,
   searchDeviceDaily,
   shopifyOrders,
   shopifySales,
@@ -80,6 +81,21 @@ const search = {
   date: searchDeviceDaily.date,
   sourceTz: searchDeviceDaily.sourceTz,
 };
+// Merchant Center free listings only (ADR 0022). ADS rows are the Shopping clicks Google Ads already
+// reports, so binding them would count them twice; AFFILIATE rows aren't free listings either. A
+// day with only those rows reads 0, not no data: the account reported it.
+const listing = (
+  column: "impressions" | "clicks" | "conversions" | "conversionValue",
+): Binding => ({
+  table: merchantPerformanceDaily,
+  connectionId: merchantPerformanceDaily.connectionId,
+  date: merchantPerformanceDaily.date,
+  sourceTz: merchantPerformanceDaily.sourceTz,
+  ...(column === "conversionValue" ? { currency: merchantPerformanceDaily.currency } : {}),
+  measure: sql`${merchantPerformanceDaily[column]}`,
+  filter: sql`${merchantPerformanceDaily.marketingMethod} = 'ORGANIC'`,
+});
+
 // Campaigns and flows are disjoint, so an email input is the sum of both tables.
 const email = (column: "delivered" | "opens" | "clicks" | "unsubscribes"): Binding[] =>
   [emailCampaignDaily, emailFlowDaily].map((t) => ({
@@ -145,6 +161,10 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   opens: email("opens"),
   email_clicks: email("clicks"),
   unsubscribes: email("unsubscribes"),
+  listing_impressions: [listing("impressions")],
+  listing_clicks: [listing("clicks")],
+  listing_conversions: [listing("conversions")],
+  listing_conversion_value: [listing("conversionValue")],
   gross_sales: [grossSales],
   // Negative, as Shopify reports it.
   discounts: [{ ...sales, measure: sql`-${shopifySales.totalDiscountBeforeTaxes}`, filter: SOLD }],

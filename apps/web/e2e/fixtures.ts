@@ -483,6 +483,23 @@ export async function deleteFakeMetaConnections(accounts: readonly string[]): Pr
 }
 
 /**
+ * Removes the demo brand's connections to the fake Merchant Center accounts (e2e/fake-merchant.mjs)
+ * that the Merchant Center spec connected, by account. The login stays: both projects share it.
+ */
+export async function deleteFakeMerchantConnections(accounts: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'merchant-center'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, accounts],
+      )
+      .then(() => undefined),
+  );
+}
+
+/**
  * Two CSV files per project that share a custom metric (ADR 0015), so their cards say what each
  * feeds and what it's summed with. Paused and never synced, so they hold nothing back; in reports,
  * but custom metrics feed no dashboard number. Made again on each run.
