@@ -59,6 +59,22 @@ describe("warningNotices", () => {
     ]);
   });
 
+  it("says a metric that isn't read by campaign can't be split by a campaign dimension", () => {
+    const w = { code: "not_by_dimension" as const, input: "revenue", dimension: "channel" };
+    expect(
+      warningNotices(
+        [
+          { ...w, metric: "revenue" },
+          { ...w, metric: "revenue" },
+        ],
+        label,
+        "UTC",
+      ),
+    ).toEqual([
+      "Revenue isn't read campaign by campaign, so it can't be split or filtered by channel and shows no value here.",
+    ]);
+  });
+
   it("names the connections a custom metric adds up", () => {
     const id = (n: number) => `8d1c3f0e-5a7b-4c2d-9e6f-00000000000${n}`;
     expect(

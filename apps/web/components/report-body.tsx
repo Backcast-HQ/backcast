@@ -1,6 +1,5 @@
 import { getMetric, type MetricDefinition } from "@backcast/semantic";
-import { Alert, Badge, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
-import { formatSpan } from "../lib/goals.ts";
+import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
 import { formatDay, formatDays } from "../lib/overview.ts";
 import {
@@ -12,7 +11,7 @@ import {
   type ReportView,
 } from "../lib/report.ts";
 import type { ReportData } from "../lib/report-data.ts";
-import { describeProgress, describeTarget, STATUS_LABELS } from "../lib/targets.ts";
+import { RunningTargetsList } from "./running-targets.tsx";
 
 function metric(key: string): MetricDefinition {
   const m = getMetric(key);
@@ -127,50 +126,16 @@ export function ReportBody({
 
       <Card className="flex flex-col gap-3 break-inside-avoid">
         <CardTitle>Targets</CardTitle>
-        {report.engagements.length === 0 ? (
-          <p className="text-sm text-text-2">
-            {view.internal
+        <RunningTargetsList
+          running={report}
+          currency={currency}
+          locale={locale}
+          empty={
+            view.internal
               ? "No engagement that ran this month has targets."
-              : "No shared targets on the engagements that ran this month."}
-          </p>
-        ) : (
-          report.engagements.map(({ engagement, targets }) => (
-            <section
-              key={engagement.id}
-              className="flex flex-col gap-2"
-              aria-label={engagement.name}
-            >
-              <h3 className="text-sm font-semibold">
-                {engagement.name}{" "}
-                <span className="font-normal text-muted">
-                  {formatSpan(engagement.startsOn, engagement.endsOn, locale)}
-                </span>
-              </h3>
-              <ul className="divide-y divide-sunken">
-                {targets.map((t) => {
-                  const p = report.progress.get(t.id);
-                  const status = p?.kind === "measured" ? STATUS_LABELS[p.progress.status] : null;
-                  return (
-                    <li key={t.id} className="flex flex-col gap-1 py-2 text-sm">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="mr-1 font-medium">
-                          {describeTarget(t, currency, locale)}
-                        </span>
-                        {t.visibility === "internal" ? <Badge>Internal</Badge> : null}
-                      </span>
-                      {p ? (
-                        <span className="flex flex-wrap items-center gap-2 text-[13px] text-text-2">
-                          {status ? <Badge tone={status.tone}>{status.label}</Badge> : null}
-                          {describeProgress(p, t, currency, locale)}
-                        </span>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))
-        )}
+              : "No shared targets on the engagements that ran this month."
+          }
+        />
       </Card>
 
       {chartMetric && series ? (

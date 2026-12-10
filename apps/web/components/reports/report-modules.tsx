@@ -1,0 +1,589 @@
+import type { QueryResponse, QueryRow, QueryTarget } from "@backcast/core";
+import type { ChartModule, KpisModule, Module, TableModule } from "@backcast/reporting";
+import {
+  Alert,
+  Card,
+  CardTitle,
+  cn,
+  formatChange,
+  formatValue,
+  LineChart,
+  relativeChange,
+} from "@backcast/ui";
+import type { ReactNode } from "react";
+import { changeTone, formatDay, formatDays } from "../../lib/overview.ts";
+import { describeChange } from "../../lib/report.ts";
+import type { Answer, ModuleRun } from "../../lib/report-run.ts";
+import {
+  breakdownBars,
+  dimensionLabel,
+  metricInfo,
+  paragraphs,
+  sparkPaths,
+  tableLines,
+  type MetricInfo,
+} from "../../lib/report-view.ts";
+import { warningNotices } from "../../lib/notices.ts";
+import { KpiTile } from "../kpi-tile.tsx";
+import { RunningTargetsList } from "../running-targets.tsx";
+
+export interface ViewContext {
+  currency: string;
+  timeZone: string;
+  locale?: string | undefined;
+  /** Whether internal targets are shown: decides how an empty targets module reads. */
+  internal: boolean;
+  /** Custom dimensions' names, by key. */
+  dimensions: ReadonlyMap<string, string>;
+}
+
+const WIDTH: Record<NonNullable<Module["width"]>, string> = {
+  full: "sm:col-span-6",
+  half: "sm:col-span-3",
+  third: "sm:col-span-2",
+};
+
+/** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
+export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: ViewContext }) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-6 sm:gap-4">
+      {runs.map((run) => {
+        if (run.kind === "broken") {
+          return (
+            <Card key={run.id} className="flex flex-col gap-2 sm:col-span-6">
+              <CardTitle>This module can&apos;t be shown</CardTitle>
+              <ul className="list-disc pl-5 text-sm text-text-2">
+                {run.problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </Card>
+          );
+        }
+        const width = WIDTH[run.module.width ?? "full"];
+        return (
+          <div key={run.module.id} className={cn("min-w-0", width)}>
+            <ModuleCard run={run} ctx={ctx} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const DEFAULT_TITLES: Record<Module["type"], string> = {
+  kpis: "Key numbers",
+  chart: "Chart",
+  table: "Table",
+  targets: "Targets",
+  text: "",
+};
+
+function ModuleCard({
+  run,
+  ctx,
+}: {
+  run: Extract<ModuleRun, { kind: "ready" }>;
+  ctx: ViewContext;
+}) {
+  const { module } = run;
+  if (module.type === "text") {
+    return (
+      <section className="flex h-full flex-col gap-2 py-1" aria-label={module.title ?? "Text"}>
+        {module.title ? <h2 className="font-display text-lg font-bold">{module.title}</h2> : null}
+        {paragraphs(module.body).map((p, i) => (
+          <p key={i} className="text-sm whitespace-pre-line text-text-2">
+            {p}
+          </p>
+        ))}
+      </section>
+    );
+  }
+  const title = module.title ?? autoTitle(module, ctx);
+  return (
+    <Card className="flex h-full flex-col gap-3 break-inside-avoid">
+      <CardTitle>{title}</CardTitle>
+      <ModuleBody run={run} ctx={ctx} title={title} />
+    </Card>
+  );
+}
+
+function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewContext): string {
+  if (module.type === "chart" && module.breakdown) {
+    return `${metricInfo(module.metrics[0] ?? "").label} by ${dimensionLabel(module.breakdown, ctx.dimensions).toLowerCase()}`;
+  }
+  if (module.type === "chart") return module.metrics.map((m) => metricInfo(m).label).join(", ");
+  if (module.type === "table" && "breakdown" in module.rows) {
+    return `By ${dimensionLabel(module.rows.breakdown, ctx.dimensions).toLowerCase()}`;
+  }
+  if (module.type === "table" && "period" in module.rows) return `By ${module.rows.period}`;
+  return DEFAULT_TITLES[module.type];
+}
+
+function ModuleBody({
+  run,
+  ctx,
+  title,
+}: {
+  run: Extract<ModuleRun, { kind: "ready" }>;
+  ctx: ViewContext;
+  title: string;
+}) {
+  const { module, compiled, answers } = run;
+  if (module.type === "targets") {
+    return run.targets ? (
+      <RunningTargetsList
+        running={run.targets}
+        currency={ctx.currency}
+        locale={ctx.locale}
+        empty={
+          ctx.internal
+            ? "No engagement that ran in these days has targets."
+            : "No shared targets on the engagements that ran in these days."
+        }
+      />
+    ) : null;
+  }
+  if (module.type === "text") return null;
+  const note = compiled.notes[0];
+  if (note) {
+    return (
+      <p className="text-sm text-text-2">
+        {note.code === "filter_excludes_all"
+          ? `Its own ${dimensionLabel(note.dimension, ctx.dimensions).toLowerCase()} filter and the report's have no value in common, so there's nothing to show.`
+          : "It filters by more dimensions than one query can, so there's nothing to show."}
+      </p>
+    );
+  }
+  const main = answers.main;
+  if (!main) return null;
+  if (!main.ok) return <Alert tone="warning">{main.message}</Alert>;
+  const response = main.response;
+  const days = formatDays(compiled.range.from, compiled.range.to, ctx.locale);
+  return (
+    <>
+      <p className="-mt-1 text-xs text-muted">
+        {days}
+        {compiled.compare !== "none" && response.meta.compare_range
+          ? ` · vs ${formatDays(response.meta.compare_range.from, response.meta.compare_range.to, ctx.locale)}`
+          : null}
+      </p>
+      <Notices response={response} ctx={ctx} to={compiled.range.to} />
+      {module.type === "kpis" ? (
+        <Kpis module={module} response={response} spark={answers.spark} ctx={ctx} />
+      ) : module.type === "chart" ? (
+        <Chart module={module} response={response} ctx={ctx} title={title} />
+      ) : (
+        <Table
+          module={module}
+          response={response}
+          totals={answers.totals}
+          ctx={ctx}
+          title={title}
+        />
+      )}
+    </>
+  );
+}
+
+function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewContext; to: string }) {
+  const label = (key: string) =>
+    key === "platform" || key === "campaign_name" || ctx.dimensions.has(key)
+      ? dimensionLabel(key, ctx.dimensions).toLowerCase()
+      : metricInfo(key).label;
+  const notices = warningNotices(response.meta.warnings, label, ctx.timeZone);
+  const partial = response.meta.complete_through < to;
+  if (notices.length === 0 && !partial) return null;
+  return (
+    <ul className="flex flex-col gap-1 text-xs text-text-2">
+      {partial ? (
+        <li>
+          Some sources have synced only through{" "}
+          {formatDay(response.meta.complete_through, ctx.locale)}, so the last days are missing.
+        </li>
+      ) : null}
+      {notices.map((n) => (
+        <li key={n}>{n}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** The value in force at the end of the days, of the first primary target for a metric. */
+function targetFor(targets: readonly QueryTarget[] | undefined, metric: string) {
+  const own = (targets ?? []).filter((t) => t.metric === metric);
+  const t = own.find((x) => x.primary) ?? own[0];
+  const value = t?.values.at(-1)?.value;
+  return t && value ? { target: t, value } : null;
+}
+
+const PERIOD_WORDS: Record<QueryTarget["period"], string> = {
+  month: "a month",
+  quarter: "a quarter",
+  whole: "in all",
+};
+
+function Kpis({
+  module,
+  response,
+  spark,
+  ctx,
+}: {
+  module: KpisModule;
+  response: QueryResponse;
+  spark: Answer | undefined;
+  ctx: ViewContext;
+}) {
+  const values = response.rows[0]?.values ?? {};
+  const before = response.compare_rows?.[0]?.values;
+  const unbound = new Set(
+    response.meta.warnings.flatMap((w) => (w.code === "unbound_metric" ? [w.metric] : [])),
+  );
+  const trend = spark?.ok ? spark.response.rows : null;
+  return (
+    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      {module.metrics.map((key) => {
+        const m = metricInfo(key, module.directions);
+        const target = module.targets ? targetFor(response.targets, key) : null;
+        const path = trend ? sparkPaths(trend.map((r) => r.values[key] ?? null)) : null;
+        return (
+          <div key={key} className="flex flex-col gap-1">
+            <KpiTile
+              label={m.label}
+              unit={m.unit}
+              direction={m.direction}
+              value={values[key] ?? null}
+              previous={before ? (before[key] ?? null) : undefined}
+              unavailable={unbound.has(key)}
+              currency={ctx.currency}
+              locale={ctx.locale}
+              selected={false}
+            />
+            {path ? (
+              <svg
+                viewBox="0 0 100 24"
+                className="h-6 w-full"
+                aria-hidden="true"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d={path}
+                  fill="none"
+                  stroke="var(--chart-line)"
+                  strokeWidth="1.5"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+            ) : null}
+            {target ? (
+              <span className="text-xs text-text-2">
+                Target{" "}
+                <span className="tabular font-mono">
+                  {formatValue(target.value, {
+                    unit: m.unit,
+                    currency: ctx.currency,
+                    locale: ctx.locale,
+                  })}
+                </span>{" "}
+                {PERIOD_WORDS[target.target.period]}
+                {target.target.visibility === "internal" ? " (internal)" : ""}
+              </span>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Chart({
+  module,
+  response,
+  ctx,
+  title,
+}: {
+  module: ChartModule;
+  response: QueryResponse;
+  ctx: ViewContext;
+  title: string;
+}) {
+  if (module.breakdown) {
+    const key = module.metrics[0] ?? "";
+    const m = metricInfo(key, module.directions);
+    const { bars, more } = breakdownBars(response, module.breakdown, key, module.limit);
+    return <Bars bars={bars} more={more} metric={m} ctx={ctx} title={title} />;
+  }
+  const labels = response.rows.map((r) => periodLabel(r, ctx.locale));
+  const compareLabels = response.compare_rows?.map((r) => periodLabel(r, ctx.locale));
+  // One chart per metric: metrics in different units never share an axis.
+  return (
+    <div className="flex flex-col gap-3">
+      <div className={cn("grid gap-4", module.metrics.length > 1 && "lg:grid-cols-2")}>
+        {module.metrics.map((key) => {
+          const m = metricInfo(key, module.directions);
+          return (
+            <figure key={key} className="flex min-w-0 flex-col gap-1">
+              {module.metrics.length > 1 ? (
+                <figcaption className="text-xs text-text-2">{m.label}</figcaption>
+              ) : null}
+              <LineChart
+                className="h-48 w-full sm:h-56"
+                kind={module.chart}
+                label={`${m.label}, ${title}.`}
+                name={m.label}
+                labels={labels}
+                values={response.rows.map((r) => r.values[key] ?? null)}
+                compare={response.compare_rows?.map((r) => r.values[key] ?? null)}
+                compareLabels={compareLabels}
+                compareName="Compared"
+                unit={m.unit}
+                currency={ctx.currency}
+                locale={ctx.locale}
+              />
+            </figure>
+          );
+        })}
+      </div>
+      <DataTable
+        caption={`${title}, as a table`}
+        head={["Period", ...module.metrics.map((k) => metricInfo(k).label)]}
+        rows={response.rows.map((r, i) => [
+          labels[i] ?? r.from,
+          ...module.metrics.map(
+            (k) =>
+              formatValue(r.values[k] ?? null, {
+                unit: metricInfo(k).unit,
+                currency: ctx.currency,
+                locale: ctx.locale,
+              }) ?? "No data",
+          ),
+        ])}
+      />
+    </div>
+  );
+}
+
+/** The chart's numbers for screen readers and anyone who wants them: a table, folded away. */
+function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: string[][] }) {
+  return (
+    <details className="text-xs text-text-2 print:hidden">
+      <summary className="cursor-pointer py-1">Show as a table</summary>
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={caption}>
+        <table className="w-full text-left">
+          <thead>
+            <tr>
+              {head.map((h, i) => (
+                <th
+                  key={h}
+                  scope="col"
+                  className={cn("py-1 font-medium", i > 0 && "pl-2 text-right")}
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r[0]} className="border-t border-sunken">
+                {r.map((cell, i) =>
+                  i === 0 ? (
+                    <th key={i} scope="row" className="py-1 font-normal">
+                      {cell}
+                    </th>
+                  ) : (
+                    <td key={i} className="tabular py-1 pl-2 text-right font-mono">
+                      {cell}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function Bars({
+  bars,
+  more,
+  metric,
+  ctx,
+  title,
+}: {
+  bars: ReturnType<typeof breakdownBars>["bars"];
+  more: number;
+  metric: MetricInfo;
+  ctx: ViewContext;
+  title: string;
+}) {
+  if (bars.length === 0) return <p className="text-sm text-text-2">No data in these days.</p>;
+  const max = Math.max(0, ...bars.map((b) => (b.amount === null ? 0 : Number(b.amount))));
+  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  return (
+    <div className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2" aria-label={title}>
+        {bars.map((b, i) => {
+          const amount = b.amount === null ? null : Number(b.amount);
+          const width = amount !== null && amount > 0 && max > 0 ? (amount / max) * 100 : 0;
+          return (
+            <li key={`${b.value ?? ""}-${i}`} className="flex flex-col gap-1">
+              <span className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate">{b.label}</span>
+                <span className="tabular shrink-0 font-mono">
+                  {formatValue(b.amount, opts) ?? <span className="text-muted">No data</span>}
+                  {b.previous !== undefined ? (
+                    <span className="ml-2 text-xs text-text-2">
+                      {changeWords(b.amount, b.previous, metric, ctx.locale)}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+              <span className="h-2 rounded-full bg-sunken" aria-hidden="true">
+                <span
+                  className="block h-2 rounded-full bg-(--chart-line)"
+                  style={{ width: `${width.toFixed(1)}%` }}
+                />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {more > 0 ? <p className="text-xs text-muted">{more} more not shown.</p> : null}
+    </div>
+  );
+}
+
+function changeWords(
+  value: string | null,
+  previous: string | null,
+  metric: MetricInfo,
+  locale: string | undefined,
+): ReactNode {
+  const change = relativeChange(value, previous);
+  if (change === null) return null;
+  const tone = changeTone(change, metric.direction);
+  const word =
+    tone === "same"
+      ? "no change"
+      : tone === "neutral"
+        ? change > 0
+          ? "up"
+          : "down"
+        : tone === "better"
+          ? "better"
+          : "worse";
+  const color = {
+    better: "text-success",
+    worse: "text-danger",
+    same: "text-muted",
+    neutral: "text-text-2",
+  }[tone];
+  return (
+    <span className={color}>
+      {formatChange(change, locale)} {word}
+    </span>
+  );
+}
+
+function periodLabel(row: QueryRow, locale: string | undefined): string {
+  return row.from === row.to ? formatDay(row.from, locale) : formatDays(row.from, row.to, locale);
+}
+
+function Table({
+  module,
+  response,
+  totals,
+  ctx,
+  title,
+}: {
+  module: TableModule;
+  response: QueryResponse;
+  totals: Answer | undefined;
+  ctx: ViewContext;
+  title: string;
+}) {
+  const { lines, more } = tableLines(module, response, (r) => periodLabel(r, ctx.locale));
+  const metrics = module.metrics.map((k) => metricInfo(k, module.directions));
+  const compared = response.compare_rows !== undefined;
+  const total = totals?.ok ? totals.response : null;
+  const first =
+    "breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "Period";
+  const cell = (m: MetricInfo, v: string | null | undefined) =>
+    formatValue(v ?? null, { unit: m.unit, currency: ctx.currency, locale: ctx.locale }) ?? "–";
+  return (
+    <div className="flex flex-col gap-2">
+      {/* Focusable so it can scroll sideways from the keyboard on a phone. */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
+        <table className="w-full text-left text-[13px] sm:text-sm">
+          <thead className="text-xs text-muted">
+            <tr>
+              <th scope="col" className="py-2 font-medium">
+                {first}
+              </th>
+              {metrics.map((m) => (
+                <th
+                  key={m.key}
+                  scope="col"
+                  className="py-2 pl-3 text-right font-medium whitespace-nowrap"
+                >
+                  {m.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {lines.length === 0 ? (
+              <tr>
+                <td colSpan={metrics.length + 1} className="py-3 text-text-2">
+                  No data in these days.
+                </td>
+              </tr>
+            ) : (
+              lines.map((line) => (
+                <tr key={line.key} className="border-t border-sunken align-top">
+                  <th scope="row" className="max-w-56 py-2 font-normal break-words">
+                    {line.label}
+                  </th>
+                  {metrics.map((m) => (
+                    <td
+                      key={m.key}
+                      className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
+                    >
+                      {cell(m, line.values[m.key])}
+                      {compared ? (
+                        <span className="block text-xs text-text-2">
+                          {describeChange(line.values[m.key], line.previous?.[m.key], ctx.locale)}
+                        </span>
+                      ) : null}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+          {total ? (
+            <tfoot>
+              <tr className="border-t-2 border-border font-medium">
+                <th scope="row" className="py-2">
+                  Total
+                </th>
+                {metrics.map((m) => (
+                  <td
+                    key={m.key}
+                    className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
+                  >
+                    {cell(m, total.rows[0]?.values[m.key])}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          ) : null}
+        </table>
+      </div>
+      {more > 0 ? <p className="text-xs text-muted">{more} more rows not shown.</p> : null}
+    </div>
+  );
+}

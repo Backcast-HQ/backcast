@@ -1,0 +1,172 @@
+// What a saved report's modules show, worked out from query answers (ADR 0019). Pure, so each rule
+// is unit tested: labels for metrics and dimension values, rows sorted and cut for tables and bar
+// charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
+import type { QueryResponse, QueryRow } from "@backcast/core";
+import type { Direction, TableModule } from "@backcast/reporting";
+import { getMetric, type MetricDirection } from "@backcast/semantic";
+import type { ValueUnit } from "@backcast/ui";
+import { providerName } from "./connections.ts";
+
+export interface MetricInfo {
+  key: string;
+  label: string;
+  unit: ValueUnit;
+  direction: MetricDirection;
+}
+
+/** A metric's name, unit and good direction; a `custom.` metric is a plain number (ADR 0015). */
+export function metricInfo(
+  key: string,
+  directions?: Partial<Record<string, Direction>> | undefined,
+): MetricInfo {
+  const m = getMetric(key);
+  const own = directions?.[key];
+  if (m) return { key, label: m.label, unit: m.unit, direction: own ?? m.direction };
+  const name = key.startsWith("custom.") ? key.slice("custom.".length).replaceAll("_", " ") : key;
+  return {
+    key,
+    label: name.charAt(0).toUpperCase() + name.slice(1),
+    unit: "count",
+    direction: own ?? "neutral",
+  };
+}
+
+const BUILT_IN_LABELS: Record<string, string> = { platform: "Platform", campaign_name: "Campaign" };
+
+/** A dimension's name for people: the built-ins by name, a custom dimension by its own name. */
+export function dimensionLabel(key: string, names?: ReadonlyMap<string, string>): string {
+  return BUILT_IN_LABELS[key] ?? names?.get(key) ?? key;
+}
+
+/** A dimension's value for people: a platform by name, and null as "(not set)". */
+export function valueLabel(dimension: string, value: string | null): string {
+  if (value === null) return "(not set)";
+  return dimension === "platform" ? providerName(value) : value;
+}
+
+/** A row's group value for a dimension, null when it has none. */
+export function groupOf(row: QueryRow, dimension: string): string | null {
+  return row.dimensions?.[dimension] ?? null;
+}
+
+/** Compare a value with a number: null sorts after every number, whichever way. */
+const num = (v: string | null | undefined) => (v === null || v === undefined ? null : Number(v));
+
+export interface Bar {
+  value: string | null;
+  label: string;
+  amount: string | null;
+  previous?: string | null | undefined;
+}
+
+/**
+ * A breakdown's bars, largest first, at most `limit` of them; values with no data go last. `more`
+ * counts the values left out, so the chart can say so: a rate can't be summed into an "Other" bar.
+ */
+export function breakdownBars(
+  response: QueryResponse,
+  dimension: string,
+  metric: string,
+  limit: number | undefined,
+): { bars: Bar[]; more: number } {
+  const compare = response.compare_rows;
+  const all = response.rows.map((row, i) => ({
+    value: groupOf(row, dimension),
+    label: valueLabel(dimension, groupOf(row, dimension)),
+    amount: row.values[metric] ?? null,
+    previous: compare ? (compare[i]?.values[metric] ?? null) : undefined,
+  }));
+  all.sort((a, b) => {
+    const x = num(a.amount);
+    const y = num(b.amount);
+    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+    return y - x;
+  });
+  const shown = limit === undefined ? all : all.slice(0, limit);
+  return { bars: shown, more: all.length - shown.length };
+}
+
+export interface TableLine {
+  /** The row's label: a dimension value or a period's days. */
+  label: string;
+  key: string;
+  values: Record<string, string | null>;
+  previous?: Record<string, string | null> | undefined;
+}
+
+/**
+ * A table's rows in the module's order: by period, oldest first, unless sorted; by a breakdown,
+ * by the first metric, largest first, unless sorted. Cut to `limit`.
+ */
+export function tableLines(
+  module: Pick<TableModule, "rows" | "metrics" | "sort" | "limit">,
+  response: QueryResponse,
+  periodLabel: (row: QueryRow) => string,
+): { lines: TableLine[]; more: number } {
+  const compare = response.compare_rows;
+  const byBreakdown = "breakdown" in module.rows ? module.rows.breakdown : null;
+  const lines = response.rows.map((row, i): TableLine => {
+    const value = byBreakdown ? groupOf(row, byBreakdown) : null;
+    return {
+      label: byBreakdown ? valueLabel(byBreakdown, value) : periodLabel(row),
+      key: byBreakdown ? `v:${value ?? ""}:${i}` : row.from,
+      values: row.values,
+      previous: compare?.[i]?.values,
+    };
+  });
+  const sort =
+    module.sort ??
+    (byBreakdown ? { by: module.metrics[0] ?? "label", direction: "desc" as const } : null);
+  if (sort) {
+    const sign = sort.direction === "asc" ? 1 : -1;
+    const keyed = lines.map((line, i) => ({ line, i }));
+    keyed.sort((a, b) => {
+      if (sort.by === "label") {
+        const order = byBreakdown ? a.line.label.localeCompare(b.line.label) : a.i - b.i;
+        return sign * order || a.i - b.i;
+      }
+      const x = num(a.line.values[sort.by]);
+      const y = num(b.line.values[sort.by]);
+      if (x === null || y === null) return x === null ? (y === null ? a.i - b.i : 1) : -1;
+      return sign * (x - y) || a.i - b.i;
+    });
+    lines.splice(0, lines.length, ...keyed.map((k) => k.line));
+  }
+  const shown = module.limit === undefined ? lines : lines.slice(0, module.limit);
+  return { lines: shown, more: lines.length - shown.length };
+}
+
+/** A text module's body as paragraphs: split on blank lines, each trimmed, empty ones dropped. */
+export function paragraphs(body: string | undefined): string[] {
+  return (body ?? "")
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p !== "");
+}
+
+/**
+ * The points of a small trend line in a 100 by 24 box, or null with fewer than two values. Gaps
+ * (no data) break the line rather than drop to zero.
+ */
+export function sparkPaths(values: readonly (string | null)[]): string | null {
+  const nums = values.map((v) => (v === null ? null : Number(v)));
+  const known = nums.filter((n): n is number => n !== null && Number.isFinite(n));
+  if (known.length < 2) return null;
+  const min = Math.min(...known);
+  const max = Math.max(...known);
+  const span = max - min || 1;
+  const step = nums.length > 1 ? 100 / (nums.length - 1) : 0;
+  let path = "";
+  let open = false;
+  nums.forEach((n, i) => {
+    if (n === null || !Number.isFinite(n)) {
+      open = false;
+      return;
+    }
+    const x = (i * step).toFixed(2);
+    const y = (22 - ((n - min) / span) * 20).toFixed(2);
+    path += `${open ? "L" : "M"}${x} ${y} `;
+    open = true;
+  });
+  return path.trim();
+}

@@ -20,6 +20,8 @@ export interface LineChartProps {
   locale?: string | undefined;
   /** Says what the chart shows, for screen readers; a table of the same numbers sits beside it. */
   label: string;
+  /** A filled line (the default), a plain line, or bars, one per label. */
+  kind?: "area" | "line" | "bar" | undefined;
   className?: string;
 }
 
@@ -50,6 +52,7 @@ export function LineChart(props: LineChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const { labels, values, compare, compareLabels, name, compareName, unit, currency, locale } =
     props;
+  const kind = props.kind ?? "area";
 
   useEffect(() => {
     const el = ref.current;
@@ -66,6 +69,7 @@ export function LineChart(props: LineChartProps) {
       if (disposed) return;
       core.use([
         charts.LineChart,
+        charts.BarChart,
         components.GridComponent,
         components.TooltipComponent,
         components.AriaComponent,
@@ -96,31 +100,45 @@ export function LineChart(props: LineChartProps) {
       };
       const draw = () => {
         const c = vars(el);
-        const series = [
-          {
-            name,
-            type: "line" as const,
-            data: values.map((v) => (v === null ? null : Number(v))),
-            showSymbol: false,
-            connectNulls: false,
-            lineStyle: { color: c.line, width: 2 },
-            itemStyle: { color: c.line },
-            areaStyle: { color: c.area },
-            z: 2,
-          },
-        ];
+        const data = (vs: readonly (string | null)[]) =>
+          vs.map((v) => (v === null ? null : Number(v)));
+        const bar = kind === "bar";
+        const main = bar
+          ? { name, type: "bar" as const, data: data(values), itemStyle: { color: c.line }, z: 2 }
+          : {
+              name,
+              type: "line" as const,
+              data: data(values),
+              showSymbol: false,
+              connectNulls: false,
+              lineStyle: { color: c.line, width: 2 },
+              itemStyle: { color: c.line },
+              areaStyle: { color: kind === "area" ? c.area : "transparent" },
+              z: 2,
+            };
+        const series: Record<string, unknown>[] = [main];
         if (compare) {
-          series.unshift({
-            name: compareName ?? "",
-            type: "line" as const,
-            data: compare.map((v) => (v === null ? null : Number(v))),
-            showSymbol: false,
-            connectNulls: false,
-            lineStyle: { color: c.compare, width: 1.5 },
-            itemStyle: { color: c.compare },
-            areaStyle: { color: "transparent" },
-            z: 1,
-          });
+          series.unshift(
+            bar
+              ? {
+                  name: compareName ?? "",
+                  type: "bar" as const,
+                  data: data(compare),
+                  itemStyle: { color: c.compare, opacity: 0.5 },
+                  z: 1,
+                }
+              : {
+                  name: compareName ?? "",
+                  type: "line" as const,
+                  data: data(compare),
+                  showSymbol: false,
+                  connectNulls: false,
+                  lineStyle: { color: c.compare, width: 1.5 },
+                  itemStyle: { color: c.compare },
+                  areaStyle: { color: "transparent" },
+                  z: 1,
+                },
+          );
         }
         chart.setOption(
           {
@@ -131,7 +149,7 @@ export function LineChart(props: LineChartProps) {
             xAxis: {
               type: "category",
               data: [...labels],
-              boundaryGap: false,
+              boundaryGap: bar,
               axisLine: { lineStyle: { color: c.border } },
               axisTick: { show: false },
               axisLabel: { color: c.muted, hideOverlap: true, fontSize: 11 },
@@ -186,6 +204,7 @@ export function LineChart(props: LineChartProps) {
     currency,
     locale,
     props.label,
+    kind,
   ]);
 
   return <div ref={ref} role="img" aria-label={props.label} className={props.className} />;
