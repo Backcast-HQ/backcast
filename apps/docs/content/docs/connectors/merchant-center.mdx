@@ -85,10 +85,10 @@ serves every brand.
    - **Use a saved login**: a Google login the workspace already has.
    - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
      access as a user with **Performance and insights** access to the account, or admin.
-   - **Paste credentials**: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
      with the `openid` and `content` scopes. Then **Check and continue**.
 3. **Pick accounts.** An advanced account lists its sub-accounts instead of itself. Tick the
-   brand's and select **Connect**. If an account isn't listed, type its Merchant Center ID with
+   brand's and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). If an account isn't listed, type its Merchant Center ID with
    **Type an account ID**: the number beside the account name at the top of Merchant Center.
 
 Each account becomes its own connection, and its first sync starts within a few minutes.
@@ -99,7 +99,7 @@ Each account becomes its own connection, and its first sync starts within a few 
 | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | "This Google client's Cloud project isn't registered with the Merchant API yet." when connecting, or "The platform refused the request." | The project isn't registered with the Merchant API.                                                | Register it once, as above, then try again five minutes later. |
 | **Needs a login**                                                                                                                        | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed). | Sign in with Google again as the same account.                 |
-| "The login no longer has access to this account."                                                                                        | The Google account was removed from the Merchant Center account.                                   | Add it again under **Settings → People and access**.           |
+| **Failing**, "No login could reach the account."                                                                                         | The Google account was removed from the Merchant Center account.                                   | Add it again under **Settings → People and access**.           |
 | "The platform refused the request."                                                                                                      | The Merchant API isn't enabled in the client's project.                                            | Enable it.                                                     |
 | The login lists no accounts                                                                                                              | The Google account has no Merchant Center access.                                                  | Add the user in Merchant Center, or type the account ID.       |
 

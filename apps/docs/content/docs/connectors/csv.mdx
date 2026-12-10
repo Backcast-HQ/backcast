@@ -45,7 +45,7 @@ Don't put a token in the link itself: everyone who can see the connection sees i
 2. Choose one way in:
    - **Use a saved login**: the workspace's **Public CSV files** login, or one for a host whose
      files need a header, such as **CSV files on reports.example.com**.
-   - **Paste credentials**: for a public file, leave both fields blank. For a file behind a login,
+   - Or paste credentials into the form's fields: for a public file, leave both fields blank. For a file behind a login,
      fill in **Authorization header** (the whole value, such as `Bearer` and a token) and **File
      host** (such as `https://reports.example.com`). The header is only ever sent to that host.
      Then select **Check and continue**.
@@ -70,7 +70,7 @@ server's internal services. To read files from your own network on a server you 
 | What you see                                      | Usual cause                                                                                                                                                                | What to do                                                                       |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | **Needs a login**                                 | The host refused the **Authorization header** (a 401): the token expired or was revoked.                                                                                   | Paste a new header for the same host under **Add a connection**.                 |
-| "The login no longer has access to this account." | The file now asks for a login it didn't before, or the host forbids it (a 403).                                                                                            | Give it a header, or check the file's sharing.                                   |
+| **Failing**, "No login could reach the account."  | The file now asks for a login it didn't before, or the host forbids it (a 403).                                                                                            | Give it a header, or check the file's sharing.                                   |
 | "The platform refused the request."               | The link moved or stopped being `https`, redirects too often or to a private address, the file grew past 50 MB, a mapped column's header changed, or a quote never closes. | Fix the file or its link, then connect it again and map its columns.             |
 | "The platform didn't answer after several tries." | The host was down or slow.                                                                                                                                                 | Nothing: Backcast retries.                                                       |
 | Some lines don't show up                          | Their date can't be read, or they're more than a year old.                                                                                                                 | Fix the date. Backcast says how many lines it left out when you map the columns. |

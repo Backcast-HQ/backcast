@@ -71,10 +71,10 @@ make a new key, connect with it, then delete the old one.
 1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Klaviyo**.
 2. Choose one way in:
    - **Use a saved login**: a Klaviyo key the workspace already has, if this brand shares the account.
-   - **Paste credentials**: paste the key into **Private API key** and select **Check and
+   - Or paste credentials into the form's fields: paste the key into **Private API key** and select **Check and
      continue**.
 3. **Pick accounts.** A key belongs to one Klaviyo account, so Backcast lists just that one. Tick it
-   and select **Connect**.
+   and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**).
 
 Each brand's Klaviyo account needs its own key. The first sync starts within a few minutes.
 
@@ -83,7 +83,7 @@ Each brand's Klaviyo account needs its own key. The first sync starts within a f
 | What you see                                      | Usual cause on Klaviyo                                                                                                                       | What to do                                                                                                                              |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | **Needs a login**                                 | The key was deleted in Klaviyo, or it lacks one of the four scopes (Klaviyo's 401 or 403).                                                   | Make a new key as above and paste it under **Add a connection**, picking the same account: Backcast adds it to the existing connection. |
-| "The login no longer has access to this account." | The key belongs to a different Klaviyo account than the connection.                                                                          | Paste a key made in the connected account.                                                                                              |
+| **Failing**, "No login could reach the account."  | The key belongs to a different Klaviyo account than the connection.                                                                          | Paste a key made in the connected account.                                                                                              |
 | "The platform refused the request."               | The account has no **Placed Order** metric, or no currency set.                                                                              | Check the account's Shopify integration and its currency in Klaviyo.                                                                    |
 | **Waiting for quota**, or slow first syncs        | Klaviyo's reporting endpoints allow 2 requests a minute and 225 a day per account, shared by every tool using a private key on that account. | Nothing: Backcast spaces its requests and resumes after Klaviyo's reset. Other tools reading the same account use the same allowance.   |
 | "Klaviyo refused these credentials." when pasting | The key is wrong or deleted, or it's a public key (site ID) rather than a private one.                                                       | Copy a private key, starting `pk_`.                                                                                                     |

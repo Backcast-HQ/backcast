@@ -89,12 +89,12 @@ See [Add platform apps](../how-to/add-platform-apps.mdx) for one app per brand v
    - **Use a saved login**: a TikTok login the workspace already has.
    - **Sign in with TikTok**: pick the **App** if there's more than one, and approve access for the
      advertisers you want.
-   - **Paste credentials**: authorise the app for your own TikTok user, and paste the **Access
+   - Or paste credentials into the form's fields: authorise the app for your own TikTok user, and paste the **Access
      token** TikTok returns, with the app's **App ID** and **App secret**. The secret is needed to
      list the advertisers the token reaches; it's stored encrypted and only ever sent to TikTok.
      Then **Check and continue**.
 3. **Pick accounts.** Backcast lists every advertiser the TikTok user was given, directly or through
-   a Business Center. Tick the brand's and select **Connect**. An advertiser that isn't listed can
+   a Business Center. Tick the brand's and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). An advertiser that isn't listed can
    be typed with **Type an account ID**: its advertiser ID, a long number, from the account menu at
    the top of TikTok Ads Manager.
 
@@ -108,7 +108,7 @@ loses access to the advertiser.
 | What you see                                      | Usual cause on TikTok                                                                        | What to do                                                                                                                  |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | **Needs a login**                                 | The user removed the app's access, or the token was revoked.                                 | Sign in with TikTok again as the same user.                                                                                 |
-| "The login no longer has access to this account." | The user lost access to the advertiser (TikTok's code 40001).                                | Assign them to the ad account again in Business Center, or connect through another login.                                   |
+| **Failing**, "No login could reach the account."  | The user lost access to the advertiser (TikTok's code 40001).                                | Assign them to the ad account again in Business Center, or connect through another login.                                   |
 | "The platform didn't answer after several tries." | TikTok's rate limit (code 40100) or an outage didn't clear.                                  | Nothing: Backcast retries, waiting longer each time.                                                                        |
 | "The platform refused the request."               | The app lacks the **Reporting** permission, or the advertiser was closed.                    | Check the app's permissions under **My Apps**. Permissions are fixed when an app is made, so a missing one means a new app. |
 | The login lists no advertisers                    | The TikTok user wasn't given any ad account.                                                 | In Business Center, assign them to the ad account (Analyst is enough), or type the advertiser ID.                           |
