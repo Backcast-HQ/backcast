@@ -1,0 +1,56 @@
+import {
+  foreignKey,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { brands, memberships, workspaces } from "./tenancy.ts";
+
+// Mirrors migrations/0035_reports/up.sql (ADR 0019). The drift test fails if the two disagree.
+
+const instant = (name: string) => timestamp(name, { withTimezone: true });
+
+/**
+ * A brand's saved reports. `definition` holds a ReportDefinition from @backcast/reporting, written
+ * only after that schema accepts it.
+ */
+export const reports = pgTable(
+  "reports",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    id: uuid("id").notNull().unique("reports_id_key"),
+    brandId: uuid("brand_id").notNull(),
+    name: text("name").notNull(),
+    definition: jsonb("definition").$type<unknown>().notNull(),
+    /** The starter it began from, for the record only. */
+    templateKey: text("template_key"),
+    /** Members of this workspace; each set null (only that column) when they leave. */
+    createdBy: uuid("created_by"),
+    updatedBy: uuid("updated_by"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    updatedAt: instant("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.id] }),
+    foreignKey({
+      columns: [t.workspaceId, t.brandId],
+      foreignColumns: [brands.workspaceId, brands.id],
+    }).onDelete("cascade"),
+    // ON DELETE SET NULL (created_by) and (updated_by) in the migration, which Drizzle can't express.
+    foreignKey({
+      columns: [t.workspaceId, t.createdBy],
+      foreignColumns: [memberships.workspaceId, memberships.userId],
+    }),
+    foreignKey({
+      columns: [t.workspaceId, t.updatedBy],
+      foreignColumns: [memberships.workspaceId, memberships.userId],
+    }),
+    index("reports_brand").on(t.workspaceId, t.brandId, t.updatedAt.desc()),
+  ],
+);

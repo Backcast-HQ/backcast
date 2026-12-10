@@ -18,6 +18,7 @@ import { shopifyRedactions } from "./shopify-redactions.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
 import { rawRecords } from "./raw.ts";
+import { reports } from "./reports.ts";
 import {
   adCampaignDaily,
   adCampaigns,
@@ -52,6 +53,7 @@ export * from "./shopify-redactions.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
 export * from "./raw.ts";
+export * from "./reports.ts";
 export * from "./wh.ts";
 export * from "./tenancy.ts";
 
@@ -102,4 +104,5 @@ export const allTables = {
   customDimensions,
   connectionAlerts,
   connectionAlertEmails,
+  reports,
 };

@@ -45,19 +45,20 @@ export const QueryFilter = z
   .strict();
 export type QueryFilter = z.infer<typeof QueryFilter>;
 
+/** A metric's key, by shape: a catalog key, or `custom.` and a sheet column's key (ADR 0015). */
+export const MetricKey = z
+  .string()
+  .regex(
+    /^(?:[a-z][a-z0-9_]{0,63}|custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?)$/u,
+    "a metric key",
+  );
+
 export const QueryRequest = z
   .object({
     brand_id: Id.meta({ description: "The brand to report on." }),
     /** Catalog metric keys, or `custom.` keys from mapped sheet columns (ADR 0015). */
     metrics: z
-      .array(
-        z
-          .string()
-          .regex(
-            /^(?:[a-z][a-z0-9_]{0,63}|custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?)$/u,
-            "a metric key",
-          ),
-      )
+      .array(MetricKey)
       .min(1)
       .max(MAX_QUERY_METRICS)
       .refine((m) => new Set(m).size === m.length, "each metric once")

@@ -1,0 +1,406 @@
+// The report definition (ADR 0019): versioned JSON, checked by these schemas in the browser as it's
+// edited and on the server before it's saved. Each module type is its own schema, so a setting can
+// only be stored on a module that uses it. Nothing here touches a database.
+import { FieldKey } from "@backcast/core/fields";
+import {
+  Day,
+  MAX_QUERY_DAYS,
+  MetricKey,
+  QUERY_REVENUE_BASES,
+  QUERY_REVENUE_SCOPES,
+} from "@backcast/core/query";
+import { z } from "zod";
+import { daysIn, RANGE_PRESETS } from "./dates.ts";
+
+/** The format's version. A later one ships with an upgrade from this one (`readDefinition`). */
+export const DEFINITION_VERSION = 1;
+
+export const MAX_TABS = 12;
+export const MAX_MODULES_PER_TAB = 40;
+export const MAX_TITLE = 120;
+export const MAX_TEXT = 5_000;
+export const MAX_FILTER_VALUES = 200;
+
+/** Unique in its report; the builder mints it. Lowercase, so it reads well in a URL. */
+export const ModuleId = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "lowercase letters, numbers and hyphens, up to 40");
+export const TabId = ModuleId;
+
+const Title = z.string().trim().min(1, "can't be empty").max(MAX_TITLE);
+
+export const WIDTHS = ["full", "half", "third"] as const;
+export type Width = (typeof WIDTHS)[number];
+
+export const DIRECTIONS = ["up", "down", "neutral"] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+
+export const CHART_KINDS = ["line", "bar", "area"] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+
+export const GRANULARITIES = ["auto", "day", "week", "month"] as const;
+export type ModuleGranularity = (typeof GRANULARITIES)[number];
+export const PERIODS = ["day", "week", "month"] as const;
+export type Period = (typeof PERIODS)[number];
+
+export const COMPARES = ["previous_period", "previous_year", "none"] as const;
+export type Compare = (typeof COMPARES)[number];
+
+/** Rows whose custom dimension holds one of these values (null: "(not set)"), as the query API. */
+export const ModuleFilter = z
+  .object({
+    dimension: FieldKey,
+    values: z.array(z.string().max(200).nullable()).min(1).max(MAX_FILTER_VALUES),
+  })
+  .strict();
+export type ModuleFilter = z.infer<typeof ModuleFilter>;
+
+const metricList = (min: number, max: number) =>
+  z
+    .array(MetricKey)
+    .min(min, min === 1 ? "pick a metric" : `pick at least ${min} metrics`)
+    .max(max, `at most ${max} metrics`)
+    .refine((m) => new Set(m).size === m.length, "each metric once");
+
+/** Settings every module has. */
+const base = {
+  id: ModuleId,
+  title: Title.optional(),
+  /** Of the row on wide screens; below 640 px every module is full width. Default: full. */
+  width: z.enum(WIDTHS).optional(),
+};
+
+/** Settings every module that reads metrics has. */
+const data = {
+  ...base,
+  filter: ModuleFilter.optional(),
+  revenue_scope: z.enum(QUERY_REVENUE_SCOPES).optional(),
+  revenue_basis: z.enum(QUERY_REVENUE_BASES).optional(),
+  /** Per metric: which way is good news, overriding the catalog's default. */
+  directions: z.record(MetricKey, z.enum(DIRECTIONS)).optional(),
+  /** `report` (the default) follows the report's comparison; `none` shows no comparison. */
+  compare: z.enum(["report", "none"]).optional(),
+};
+
+/** Directions name only metrics the module shows. */
+const directionsShown = (m: {
+  metrics: string[];
+  directions?: Record<string, Direction> | undefined;
+}) => Object.keys(m.directions ?? {}).every((k) => m.metrics.includes(k));
+const directionsMessage = {
+  message: "a direction is set for a metric the module doesn't show",
+  path: ["directions"],
+};
+
+export const KpisModule = z
+  .object({
+    ...data,
+    type: z.literal("kpis"),
+    metrics: metricList(1, 8),
+    /** Each metric's progress against its target in range, when the brand has one. */
+    targets: z.boolean().optional(),
+    /** A small trend line under each number. */
+    spark: z.boolean().optional(),
+  })
+  .strict()
+  .refine(directionsShown, directionsMessage);
+
+export const ChartModule = z
+  .object({
+    ...data,
+    type: z.literal("chart"),
+    chart: z.enum(CHART_KINDS),
+    metrics: metricList(1, 4),
+    /** Over time. Ignored with a breakdown, which has one bar per value. */
+    granularity: z.enum(GRANULARITIES).optional(),
+    /** One custom dimension: a bar per value, for one metric. */
+    breakdown: FieldKey.optional(),
+    /** With a breakdown: the largest this many values; the rest are one "Other" bar. */
+    limit: z.number().int().min(1).max(50).optional(),
+  })
+  .strict()
+  .refine(directionsShown, directionsMessage)
+  .refine((m) => !m.breakdown || m.metrics.length === 1, {
+    message: "a chart by a breakdown shows one metric",
+    path: ["metrics"],
+  })
+  .refine((m) => !m.breakdown || m.chart === "bar", {
+    message: "a chart by a breakdown is a bar chart",
+    path: ["chart"],
+  })
+  .refine((m) => m.limit === undefined || m.breakdown !== undefined, {
+    message: "a limit is for a chart by a breakdown",
+    path: ["limit"],
+  });
+
+export const TableRows = z.union([
+  z.object({ breakdown: FieldKey }).strict(),
+  z.object({ period: z.enum(PERIODS) }).strict(),
+]);
+export type TableRows = z.infer<typeof TableRows>;
+
+export const TableModule = z
+  .object({
+    ...data,
+    type: z.literal("table"),
+    rows: TableRows,
+    metrics: metricList(1, 12),
+    /** `label` sorts by the row's breakdown value or period. Default: by period, or the first metric, largest first. */
+    sort: z
+      .object({ by: z.string().max(80), direction: z.enum(["asc", "desc"]) })
+      .strict()
+      .optional(),
+    limit: z.number().int().min(1).max(500).optional(),
+    /** A totals row, from its own query, so a rate's total is a ratio of sums. */
+    totals: z.boolean().optional(),
+  })
+  .strict()
+  .refine(directionsShown, directionsMessage)
+  .refine((m) => !m.sort || m.sort.by === "label" || m.metrics.includes(m.sort.by), {
+    message: "sort by the label or a metric the table shows",
+    path: ["sort", "by"],
+  });
+
+export const TargetsModule = z
+  .object({
+    ...base,
+    type: z.literal("targets"),
+    /** One engagement's targets; absent, every engagement's that ran in the range. */
+    engagement: z.guid().optional(),
+  })
+  .strict();
+
+export const TextModule = z
+  .object({
+    ...base,
+    type: z.literal("text"),
+    /** Plain text, blank lines between paragraphs. Never rendered as HTML. */
+    body: z.string().max(MAX_TEXT).optional(),
+  })
+  .strict()
+  .refine((m) => m.title !== undefined || (m.body ?? "").trim() !== "", {
+    message: "write a heading or some text",
+    path: ["body"],
+  });
+
+export const MODULE_TYPES = ["kpis", "chart", "table", "targets", "text"] as const;
+export type ModuleType = (typeof MODULE_TYPES)[number];
+
+export const Module = z.discriminatedUnion("type", [
+  KpisModule,
+  ChartModule,
+  TableModule,
+  TargetsModule,
+  TextModule,
+]);
+export type Module = z.infer<typeof Module>;
+export type KpisModule = z.infer<typeof KpisModule>;
+export type ChartModule = z.infer<typeof ChartModule>;
+export type TableModule = z.infer<typeof TableModule>;
+export type TargetsModule = z.infer<typeof TargetsModule>;
+export type TextModule = z.infer<typeof TextModule>;
+/** A module that reads metrics through the semantic layer. */
+export type DataModule = KpisModule | ChartModule | TableModule;
+
+export function isDataModule(m: Module): m is DataModule {
+  return m.type === "kpis" || m.type === "chart" || m.type === "table";
+}
+
+export const ReportRange = z.union([
+  z.enum(RANGE_PRESETS),
+  z
+    .object({ from: Day, to: Day })
+    .strict()
+    .refine((r) => r.from <= r.to, { message: "from is after to", path: ["from"] })
+    .refine((r) => daysIn(r) <= MAX_QUERY_DAYS, {
+      message: `a range covers at most ${MAX_QUERY_DAYS} days`,
+      path: ["to"],
+    }),
+]);
+export type ReportRange = z.infer<typeof ReportRange>;
+
+export const Controls = z
+  .object({
+    range: ReportRange,
+    compare: z.enum(COMPARES),
+    /** A dropdown of one custom dimension's values that viewers filter the report with. */
+    filter: z.object({ dimension: FieldKey, label: Title.optional() }).strict().optional(),
+  })
+  .strict();
+export type Controls = z.infer<typeof Controls>;
+
+const tabShape = <M extends z.ZodType>(module: M) =>
+  z
+    .object({
+      id: TabId,
+      name: Title,
+      modules: z
+        .array(module)
+        .max(MAX_MODULES_PER_TAB, `a tab holds at most ${MAX_MODULES_PER_TAB} modules`),
+    })
+    .strict();
+
+const definitionShape = <M extends z.ZodType>(module: M) =>
+  z
+    .object({
+      version: z.literal(DEFINITION_VERSION),
+      controls: Controls,
+      tabs: z
+        .array(tabShape(module))
+        .min(1, "a report has at least one tab")
+        .max(MAX_TABS, `a report has at most ${MAX_TABS} tabs`),
+    })
+    .strict()
+    .superRefine((d, ctx) => {
+      const tabs = new Set<string>();
+      const modules = new Set<string>();
+      d.tabs.forEach((tab, t) => {
+        if (tabs.has(tab.id)) {
+          ctx.addIssue({
+            code: "custom",
+            message: "two tabs share an id",
+            path: ["tabs", t, "id"],
+          });
+        }
+        tabs.add(tab.id);
+        tab.modules.forEach((m: unknown, i) => {
+          const id = (m as { id?: unknown }).id;
+          if (typeof id !== "string") return;
+          if (modules.has(id)) {
+            ctx.addIssue({
+              code: "custom",
+              message: "two modules share an id",
+              path: ["tabs", t, "modules", i, "id"],
+            });
+          }
+          modules.add(id);
+        });
+      });
+    });
+
+/** A whole definition, every module checked: what a save must pass. */
+export const ReportDefinition = definitionShape(Module);
+export type ReportDefinition = z.infer<typeof ReportDefinition>;
+
+/** A module as read back: parsed, or the reason it can't be shown, so the rest of its tab still renders. */
+export type ReadModule =
+  { ok: true; module: Module } | { ok: false; id: string; problems: string[] };
+
+export interface ReadTab {
+  id: string;
+  name: string;
+  modules: ReadModule[];
+}
+
+export interface ReadDefinition {
+  version: typeof DEFINITION_VERSION;
+  controls: Controls;
+  tabs: ReadTab[];
+}
+
+/** A stored definition with its modules left unchecked, so each is checked on its own. */
+const Envelope = definitionShape(z.object({ id: z.unknown() }).passthrough());
+
+/**
+ * Reads a stored definition. The report's frame (version, controls, tabs) must parse; each module
+ * is checked on its own, and one that doesn't parse comes back with its problems instead of
+ * failing the report. A version newer than this build knows is refused.
+ */
+export function readDefinition(
+  raw: unknown,
+): { ok: true; definition: ReadDefinition } | { ok: false; problems: string[] } {
+  const version = (raw as { version?: unknown } | null)?.version;
+  if (typeof version === "number" && version > DEFINITION_VERSION) {
+    return { ok: false, problems: ["This report was saved by a newer version of Backcast."] };
+  }
+  const frame = Envelope.safeParse(raw);
+  if (!frame.success) return { ok: false, problems: describeIssues(frame.error, raw) };
+  return {
+    ok: true,
+    definition: {
+      version: DEFINITION_VERSION,
+      controls: frame.data.controls,
+      tabs: frame.data.tabs.map((tab) => ({
+        id: tab.id,
+        name: tab.name,
+        modules: tab.modules.map((m, i): ReadModule => {
+          const parsed = Module.safeParse(m);
+          if (parsed.success) return { ok: true, module: parsed.data };
+          const id = typeof m.id === "string" ? m.id : `module-${i + 1}`;
+          return {
+            ok: false,
+            id,
+            problems: parsed.error.issues.map((issue) => issueText(issue, m)),
+          };
+        }),
+      })),
+    },
+  };
+}
+
+/** Checks a definition before it's saved. Every problem is returned, in words. */
+export function checkDefinition(
+  raw: unknown,
+): { ok: true; definition: ReportDefinition } | { ok: false; problems: string[] } {
+  const parsed = ReportDefinition.safeParse(raw);
+  return parsed.success
+    ? { ok: true, definition: parsed.data }
+    : { ok: false, problems: describeIssues(parsed.error, raw) };
+}
+
+const PATH_WORDS: Record<string, string> = {
+  metrics: "Metrics",
+  directions: "Directions",
+  breakdown: "Breakdown",
+  chart: "Chart",
+  limit: "Limit",
+  sort: "Sort",
+  rows: "Rows",
+  filter: "Filter",
+  body: "Text",
+  title: "Title",
+  name: "Name",
+  id: "Id",
+  range: "Date range",
+  compare: "Comparison",
+  controls: "Controls",
+};
+
+/** One issue in words: "Tab 1, module 2 (chart): Metrics: a chart by a breakdown shows one metric". */
+function issueText(issue: z.core.$ZodIssue, root: unknown): string {
+  const parts: string[] = [];
+  let node: unknown = root;
+  const path = [...issue.path];
+  while (path.length > 0) {
+    const key = path.shift();
+    if (key === "tabs" && typeof path[0] === "number") {
+      const t = path.shift() as number;
+      parts.push(`Tab ${t + 1}`);
+      node = (node as { tabs?: unknown[] })?.tabs?.[t];
+    } else if (key === "modules" && typeof path[0] === "number") {
+      const i = path.shift() as number;
+      node = (node as { modules?: unknown[] })?.modules?.[i];
+      const type = (node as { type?: unknown })?.type;
+      parts.push(`module ${i + 1}${typeof type === "string" ? ` (${type})` : ""}`);
+    } else if (typeof key === "string") {
+      parts.push(PATH_WORDS[key] ?? key);
+      node = (node as Record<string, unknown> | undefined)?.[key];
+    }
+  }
+  return parts.length > 0 ? `${parts.join(", ")}: ${issue.message}` : issue.message;
+}
+
+function describeIssues(error: z.ZodError, root: unknown): string[] {
+  return [...new Set(error.issues.map((issue) => issueText(issue, root)))];
+}
+
+/** Every metric a definition reads, once each, in order of first use. */
+export function metricsOf(definition: {
+  tabs: readonly { modules: readonly Module[] }[];
+}): string[] {
+  const seen = new Set<string>();
+  for (const tab of definition.tabs) {
+    for (const m of tab.modules) if (isDataModule(m)) for (const k of m.metrics) seen.add(k);
+  }
+  return [...seen];
+}
