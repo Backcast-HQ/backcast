@@ -1,6 +1,6 @@
 # 0022. Warehouse facts for organic, local, merchant, CRM and SEO sources
 
-- Status: Proposed
+- Status: Accepted
 - Amends: [0002](0002-warehouse.md) (new `wh` tables, a new `cumulative` aggregation, `last`
   per subject, shorter restatement windows declared with evidence, and the zero-row safety check
   exempting a window that held no rows before),
@@ -504,25 +504,26 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
   Profile's and LinkedIn's as slow.
 - No PRO code is involved, and no PRO hook is needed.
 
-## Open questions
+## Settled at acceptance
 
-1. **HubSpot day.** Bucket records in the brand's reporting zone (as Shopify, and as proposed), or
-   in the portal's zone, which matches HubSpot's own reports when the two differ?
-2. **HubSpot leads.** May a brand choose a lifecycle stage (contacts reaching MQL, say) as a lead,
-   beside GA4 key events (ADR 0013)? If so, that's a follow-up ADR.
-3. **Contact volume.** A large portal holds millions of contacts. Is a hashed record per contact
-   acceptable, or should contacts land as daily counts by stage and source (Signal's shape), giving
-   up stage changes outside the restatement window?
-4. **Review text.** Reviews carry no text here. Keeping it would let the AI find stories in reviews
-   (as data, never instructions), but it's third-party personal content. Keep it, keep it for a
-   limited time, or leave it out?
-5. **Post efforts.** Confirm videos and posts aren't discovered as efforts, and that the `social_post` link
-   type waits for its UI.
-6. **Semrush competitors.** Is a competitor a connection with an `own` or `competitor` role, as
-   proposed, or a list of domains on the brand?
-7. **Engagement definition.** Confirm `social_engagements` as reactions, comments and shares,
-   with clicks apart and impressions as the rate's denominator. LinkedIn's own engagement rate adds
-   clicks and follows, and Meta's is usually over reach.
-8. **Per-post organic stats.** LinkedIn (and later Instagram and TikTok) give per-post figures
-   only as lifetime counters. Should a later ADR snapshot them daily and store the day's change
-   (the build plan's approach), or keep organic reporting at the account level?
+A maintainer accepted this ADR on December 9, 2026, with these answers to its open questions.
+
+1. **HubSpot day.** Records are bucketed in the brand's reporting zone, like every other source.
+2. **HubSpot leads.** A brand may choose a lifecycle stage as a lead, beside GA4 key events. That
+   choice needs its own short ADR before it's built.
+3. **Contact volume.** Contacts land as daily counts by stage and source, not a record per contact.
+   It keeps personal data minimal and scales to large portals; stage changes outside the
+   restatement window are given up.
+4. **Review text.** Left out. Ratings and review counts are kept.
+5. **Post efforts.** Videos and posts aren't discovered as efforts; the `social_post` link type
+   waits for its UI.
+6. **Semrush competitors.** A competitor is a list of domains saved on the brand, not a connection.
+7. **Engagement definition.** `social_engagements` is reactions, comments and shares on every
+   platform, with clicks apart and impressions as the rate's denominator, so the figure compares
+   across platforms. Each platform's own engagement figure, where it has one, may be stored
+   alongside but isn't this metric.
+8. **Per-post organic stats.** Daily snapshots of lifetime counters come later, in their own ADR.
+   Organic reporting starts at the account level.
+
+Access to the Business Profile API and to LinkedIn's Community Management API is applied for as
+soon as this ADR is accepted, because both reviews take weeks.
