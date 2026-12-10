@@ -22,6 +22,7 @@ export const NOTES_URL = "https://docs.backcasthq.com/get-started/upgrade-notes"
 
 const UPGRADE = /^Upgrade:\s*/;
 const NONE = /^none\.?$/i;
+const CHANGELOG_ENTRY = /^[-*] [0-9a-f]{7,40}: /;
 
 /**
  * The Upgrade paragraphs in a changeset or a CHANGELOG section, without the "Upgrade:" label and
@@ -41,7 +42,9 @@ export function upgradeParagraphs(text) {
         continue;
       }
     }
-    if (UPGRADE.test(line)) current = line.replace(UPGRADE, "");
+    // A changeset that starts with its Upgrade line lands in a CHANGELOG as "- <commit>: Upgrade:".
+    const text = line.replace(CHANGELOG_ENTRY, "");
+    if (UPGRADE.test(text)) current = text.replace(UPGRADE, "");
   }
   if (current !== null) out.push(current);
   return out.map((p) => p.trim()).filter(Boolean);
@@ -133,6 +136,14 @@ export function sensitiveReasons(files, knownEnv) {
   return reasons;
 }
 
+/** How many packages a changeset's front matter names. */
+export function changesetPackages(text) {
+  const match = /^---\n((?:[\s\S]*?\n)?)---/.exec(text);
+  return match
+    ? match[1].split("\n").filter((l) => /^\s*["']?@?[\w/.-]+["']?\s*:/.test(l)).length
+    : 0;
+}
+
 /** The body of a changeset file, after its front matter. */
 export function changesetBody(text) {
   const match = /^---\n(?:[\s\S]*?\n)?---\n?/.exec(text);
@@ -200,11 +211,24 @@ function check(base, head) {
     console.log("Nothing here usually asks self-hosters to act.");
     return;
   }
-  const said = files
+  const changesets = files
     .filter((f) => /^\.changeset\/.+\.md$/.test(f.path) && !f.path.endsWith("README.md"))
-    .filter((f) => f.content !== null)
-    .some((f) => upgradeParagraphs(changesetBody(f.content)).length > 0);
+    .filter((f) => f.content !== null);
+  const said = changesets.some((f) => upgradeParagraphs(changesetBody(f.content)).length > 0);
   console.log(`This PR ${reasons.join("; ")}.`);
+  // A changeset that names no package goes into no CHANGELOG, so its actions would be lost.
+  const lost = changesets.filter(
+    (f) =>
+      changesetPackages(f.content) === 0 &&
+      actions(upgradeParagraphs(changesetBody(f.content))).length > 0,
+  );
+  for (const f of lost) {
+    console.log(
+      `::warning title=Upgrade notes,file=${f.path}::This changeset names no package, so its ` +
+        "Upgrade paragraph reaches no CHANGELOG and no upgrade notes. Name the package it " +
+        'changes, or "@backcast/web" for a change to docker/.',
+    );
+  }
   if (said) {
     console.log("A changeset has an Upgrade paragraph.");
     return;

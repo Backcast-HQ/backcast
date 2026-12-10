@@ -105,6 +105,9 @@ start() {
   echo "$brand" > "$WORK/brand"
 
   read_orders > "$WORK/orders-before"
+  case "$(cat "$WORK/orders-before")" in
+    null | 0) fail "$tag itself answers no orders for the demo, before any upgrade" ;;
+  esac
   log "$tag answers orders = $(cat "$WORK/orders-before")"
 }
 

@@ -70,7 +70,9 @@ Upgrade: set `BACKCAST_EXAMPLE_URL` on the worker before you start the new versi
 refuses to start.
 ```
 
-Write it for the person upgrading: what to do and when. Put code and placeholders in backticks,
+Write it for the person upgrading: what to do and when. The changeset must name a package, even
+for a change only under `docker/` (use `"@backcast/web"`): one that names none reaches no
+changelog, and CI warns. Put code and placeholders in backticks,
 since the paragraph lands in an MDX page. `Upgrade: none` says you checked and nothing is
 needed.
 
@@ -80,7 +82,8 @@ needed.
   `Upgrade: none`.
 - **In the Version Packages PR**, `pnpm version-packages` adds the new version's section to the
   upgrade notes page with every `Upgrade:` paragraph from that version's changelogs, or "No
-  action needed". Edit the wording there before it merges if it needs it.
+  action needed". The workflow rebuilds that PR on every push to main, so an edit made in it is
+  lost if anything merges first: edit the wording just before merging it, or afterwards on main.
 - **On release**, the same paragraphs head the GitHub release's notes, whichever package's
   changelog they're in.
 

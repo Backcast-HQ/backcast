@@ -4,6 +4,7 @@ import {
   addVersionSection,
   changelogSection,
   changesetBody,
+  changesetPackages,
   releaseUpgradeSection,
   sensitiveReasons,
   upgradeParagraphs,
@@ -36,6 +37,11 @@ describe("upgradeParagraphs", () => {
       "  Upgrade: none",
     ].join("\n");
     expect(upgradeParagraphs(section)).toEqual(["run the backfill.", "none"]);
+  });
+
+  it("finds one that starts a CHANGELOG entry", () => {
+    const section = "- abc1234: Upgrade: run the backfill\n  first.\n- def5678: Other.";
+    expect(upgradeParagraphs(section)).toEqual(["run the backfill first."]);
   });
 
   it("ignores a paragraph that only mentions upgrading", () => {
@@ -199,6 +205,16 @@ describe("sensitiveReasons", () => {
 
   it("finds nothing in an ordinary change", () => {
     expect(sensitiveReasons([file("apps/web/lib/x.ts", ["const a = 1;"])], known)).toEqual([]);
+  });
+});
+
+describe("changesetPackages", () => {
+  it("counts the packages in the front matter", () => {
+    expect(
+      changesetPackages('---\n"@backcast/web": minor\n"@backcast/db": patch\n---\n\nX.\n'),
+    ).toBe(2);
+    expect(changesetPackages("---\n---\n\nUpgrade: do a.\n")).toBe(0);
+    expect(changesetPackages("No front matter.\n")).toBe(0);
   });
 });
 
