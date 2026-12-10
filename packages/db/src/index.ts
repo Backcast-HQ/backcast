@@ -134,6 +134,18 @@ export {
   type ApiKeySummary,
   type NewApiKey,
 } from "./api-keys.ts";
+export {
+  createShareLink,
+  listShareLinks,
+  parseShareToken,
+  recordShareView,
+  revokeShareLink,
+  SHARE_LABEL_MAX,
+  shareLinkToken,
+  type NewShareLink,
+  type ShareLinkSummary,
+  type ShareView,
+} from "./share-links.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
@@ -160,6 +172,7 @@ export {
   type SystemDatabase,
   type AcceptOutcome,
   type InvitationView,
+  type SharedLinkScope,
 } from "./system.ts";
 export {
   AlreadyMemberError,

@@ -206,6 +206,26 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0036 adds share links with row level security, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0036");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.share_links");
+    expect(await migrateUp(c)).toContain("0036_share_links");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'share_links' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'share_links'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.share_links");
+    await migrateUp(c);
+  });
+
   it("0030 adds connection alerts, on for every member, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

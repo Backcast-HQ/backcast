@@ -13,6 +13,7 @@ import { customDimensions } from "./fields.ts";
 import { invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
 import { brandPurchaseActions } from "./purchase-actions.ts";
+import { shareLinks } from "./share-links.ts";
 import { shopifyRedactions } from "./shopify-redactions.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
@@ -46,6 +47,7 @@ export * from "./goals.ts";
 export * from "./invitations.ts";
 export * from "./platform-apps.ts";
 export * from "./purchase-actions.ts";
+export * from "./share-links.ts";
 export * from "./shopify-redactions.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
@@ -61,6 +63,7 @@ export const allTables = {
   brands,
   workspaceKeys,
   apiKeys,
+  shareLinks,
   sessions,
   accounts,
   verifications,
