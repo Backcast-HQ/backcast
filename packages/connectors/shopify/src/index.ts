@@ -162,6 +162,10 @@ export const connector = defineConnector<Config, Credentials>({
   rateLimit: { concurrency: 1, sharedBy: "account" },
 
   refresh: (ctx) => refreshToken(ctx),
+  // Access tokens last an hour, and nothing refreshes them partway through a run: start every run
+  // with at least 50 minutes left, so a long backfill doesn't outlive its token twice and read as
+  // a dead login. A refresh costs one request.
+  refreshMarginSeconds: 3000,
 
   // A shop token reaches exactly one shop.
   async listAccounts(ctx) {
