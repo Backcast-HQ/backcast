@@ -58,7 +58,10 @@ stops it at once.
   since each platform credits itself.
 - **`revenue_basis`**: `net` (default) or `gross`, Shopify's gross sales before discounts and
   returns.
-- **`compare`**: `previous_period` or `previous_year`.
+- **`compare`**: `previous_period` or `previous_year`. When `from` to `to` is whole calendar
+  months (the 1st to a month's last day), `previous_period` is the same number of months just
+  before (October against September) and `previous_year` the same months a year earlier. Any
+  other range compares with as many days just before, or the same dates a year earlier.
 - **`targets`**: `true` to also get the targets set for these metrics.
 - **`group_by`**: `platform` (the connection's platform, such as `google-ads`), `campaign_name`
   (the platform's campaign, by name), or a custom field's key, such as `channel`, to split each

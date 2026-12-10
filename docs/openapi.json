@@ -129,7 +129,7 @@
             "enum": ["net", "gross"]
           },
           "compare": {
-            "description": "Also answer for the period before (as many days) or the same days a year earlier.",
+            "description": "Also answer for the period before or the same dates a year earlier. A range of whole calendar months compares with as many whole months before, or the same months a year earlier; any other range with as many days before, or the same days a year earlier.",
             "type": "string",
             "enum": ["previous_period", "previous_year"]
           },
