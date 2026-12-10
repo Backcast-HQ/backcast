@@ -196,6 +196,7 @@ export {
   type AdvisoryLockOptions,
   type HeldLock,
 } from "./locks.ts";
+export { guardedPool } from "./pool.ts";
 export {
   systemDatabase,
   type ApiKeyIdentity,

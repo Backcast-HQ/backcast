@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import type { Logger } from "@backcast/core";
+import { guardedPool } from "./pool.ts";
 
 export type Database = NodePgDatabase;
 /** A transaction that has the workspace (or user) setting applied. Only exists inside a callback. */
@@ -86,8 +88,11 @@ export interface Connection {
 }
 
 /** Connect as the app role (`backcast_app`: no BYPASSRLS, owns no tables). */
-export function connect(connectionString: string, options: { max?: number } = {}): Connection {
-  const pool = new pg.Pool({ connectionString, max: options.max ?? 10 });
+export function connect(
+  connectionString: string,
+  options: { max?: number; log?: Logger } = {},
+): Connection {
+  const pool = guardedPool({ connectionString, max: options.max ?? 10 }, "app", options.log);
   return { tenant: new TenantDatabase(drizzle(pool)), close: () => pool.end() };
 }
 
