@@ -1,0 +1,115 @@
+---
+title: Google Ads
+description: Campaign spend, delivery and conversions from the Google Ads API, and how to get the Cloud project's API access and connect accounts under a manager account.
+---
+
+The Google Ads connector reads each account's campaigns from the Google Ads API (v26), per day:
+Search, Shopping, Performance Max, Demand Gen, Video and every other campaign type. It only reads.
+
+## What it loads
+
+| Stream                       | What it holds                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `campaign_performance_daily` | Each campaign's impressions, clicks, cost, conversions and conversion value per day, with its name.                |
+| `conversion_action_daily`    | The same campaigns' conversions split by conversion action, secondary actions included. Never added to the totals. |
+
+- **Metrics.** Cost, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
+  rates built on them, beside Meta and TikTok. Which conversion actions count as the brand's
+  purchases is your choice, on the brand's **Conversions**: see
+  [Check conversions](../how-to/conversions.mdx).
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
+- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **How often.** About once an hour. Google keeps revising conversions for up to 30 days, so every
+  sync reads the last 30 days again.
+- **Time zone and currency.** The account's own, as set in Google Ads. Backcast converts to the
+  brand's reporting time zone and currency when it reports.
+
+## Before you start
+
+You need:
+
+- **A Google account with access to the Google Ads accounts**: added to each account, or to a
+  manager account above them, in Google Ads' **Admin → Access and security**. **Read only** access is
+  enough.
+- **A Google client** whose Cloud project has **Google Ads API access**, added to the workspace
+  under **Apps**. See [Set up a Google client](./google-client.mdx). The same client serves the
+  other Google connectors.
+
+You don't need a developer token. Google retired them on September 9, 2026: API access now belongs
+to the Cloud project the client is in
+([Google's announcement](https://developers.google.com/ads/blog/posts/2026/09/new-onboarding-experience-for-google-ads-api)).
+Backcast no longer asks for one.
+
+## Set up Google Ads API access
+
+Follow [Set up a Google client](./google-client.mdx) first, with the `adwords` scope on the
+consent screen. Then give its Cloud project access to real accounts:
+
+1. In the project, enable the **Google Ads API** (**APIs & Services → Library**). That grants
+   **Test** access at once, which reaches only Google Ads test accounts.
+2. Open the project's [Google Ads API overview](https://console.cloud.google.com/google/ads-apis/overview)
+   in Cloud console and apply for a higher level
+   ([Access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels)):
+
+   | Level        | Reaches                | Calls a day            | How you get it                                                             |
+   | ------------ | ---------------------- | ---------------------- | -------------------------------------------------------------------------- |
+   | **Test**     | Test accounts only     | 15,000                 | Enabling the API                                                           |
+   | **Explorer** | Real and test accounts | 2,880 on real accounts | Apply on the overview page; usually approved automatically                 |
+   | **Basic**    | Real and test accounts | 15,000                 | Explorer, plus brand verification of the Cloud project; minutes after that |
+   | **Standard** | Real and test accounts | No daily limit         | Basic, plus Google's manual review; about 10 business days                 |
+
+   Backcast makes a handful of calls per account per sync, so **Explorer** covers a few accounts
+   and **Basic** covers most agencies. Every connection made through the client shares the
+   project's daily calls.
+
+If your project had a developer token's access level before September 9, 2026, Google moved it to
+the projects that used the token in the 90 days before.
+
+Google Ads has no read-only scope, so signing in asks for full access to Google Ads. Backcast
+never changes anything there.
+
+## Add the app in Backcast
+
+Add the Google client under **Apps → Google → Add a Google client**, as
+[Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
+serves every brand.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Ads**.
+2. Choose one way in:
+   - **Use a saved login**: a Google login the workspace already has. One Google login reaches
+     every account its Google account can see, for every brand.
+   - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
+     access as a Google account that can open the brand's accounts.
+   - **Paste credentials**: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+     granted to that client with the `openid` and `adwords` scopes. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every account the Google account can open, directly or through
+   a manager account, by name and customer ID. Manager accounts themselves aren't listed: they hold
+   no spend. Tick the brand's accounts and select **Connect**. An account that isn't listed can be
+   typed with **Type an account ID**: its customer ID, such as `123-456-7890`, from the top of the
+   Google Ads screen.
+
+Backcast works out which manager account to go through (Google's `login-customer-id`) for you, and
+remembers the one that works.
+
+Each account becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                               | Usual cause on Google Ads                                                                                                                       | What to do                                                                                         |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                                          | Google refused the refresh token: the person revoked access, or the client's consent screen is still in Testing (tokens last 7 days).           | Sign in with Google again as the same account. If it recurs weekly, publish the consent screen.    |
+| "The login no longer has access to this account."                          | The Google account was removed from the account, or from the manager above it, or the manager link was removed.                                 | Give the Google account access again in **Access and security**, or connect through another login. |
+| "The platform refused the request."                                        | The Google Ads API isn't enabled in the client's project, the project only has **Test** access, or the account is cancelled or not yet enabled. | Enable the API, apply for Explorer or Basic access, or check the account in Google Ads.            |
+| **Waiting for quota**                                                      | The project's daily calls ran out (Explorer's 2,880 go quickly with many accounts).                                                             | Nothing: syncing resumes after the reset. For many accounts, apply for Basic access.               |
+| The login lists no accounts                                                | The Google account has no access to any Google Ads account, or only to manager accounts with nothing under them.                                | Add the Google account to the accounts or their manager in Google Ads, or type the customer ID.    |
+| "These credentials work, but Google Ads won't let them read that account." | The typed customer ID isn't reachable by this Google account, or the project can't reach real accounts yet.                                     | Check the ID and the Google account's access; check the project's access level.                    |
+
+## Privacy
+
+Backcast stores, per campaign and day, the campaign's ID and name, its counts and cost, and its
+conversions by conversion action. It reads no search terms, keywords, audiences or ads. The OAuth
+client's secret and the refresh token are stored encrypted with the workspace's key and only ever
+sent to Google. To cut off access at Google, remove Backcast's app from the Google account's
+[third-party connections](https://myaccount.google.com/connections).
