@@ -1,5 +1,5 @@
 // A stand-in for HubSpot's API, loaded into the e2e app with `node --import` (see
-// playwright.config.ts), so the browser checks can paste a private app token and connect its
+// playwright.config.ts), so the browser checks can paste a service key or private app token and connect its
 // portal without reaching HubSpot. It answers only requests carrying one of its own tokens and
 // passes every other request to the real fetch untouched. Test-only: nothing in the app loads it.
 

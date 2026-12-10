@@ -1,4 +1,4 @@
-// Replays recorded exchanges. Search Analytics queries are all POSTs to one URL, so unlike the SDK's
+// Replays recorded exchanges. HubSpot CRM searches are POSTs to one URL per object, so unlike the SDK's
 // recordedHttp this matches the request body too: every field a recording names must equal the
 // request's. An unrecorded request fails the test.
 import { isDeepStrictEqual } from "node:util";
