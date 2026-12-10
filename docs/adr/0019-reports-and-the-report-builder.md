@@ -5,6 +5,8 @@
   `platform` and `campaign_name`, and `filter` may be a list, all of which must match. Both are
   additive.
 - Date: 2026-12-09
+- Amended: 2026-12-10, [Draft and publish](#amendment-draft-and-publish-2026-12-10): readers
+  only ever see a published version.
 
 ## Context
 
@@ -256,7 +258,8 @@ The runner takes a `reader`, as `runQuery` does (ADR 0011, 0012): `shared` sees 
   the save is refused and the builder says who and offers to reload.
 - Anyone in the workspace (owner, admin or member) can read, create, edit and delete a brand's
   reports, as they can engagements and targets.
-- There's no draft and publish in this version: what's saved is what a shared view shows.
+- Saves go to a draft; readers see a published version. See
+  [Draft and publish](#amendment-draft-and-publish-2026-12-10).
 
 ### Starter templates
 
@@ -369,6 +372,7 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
    report's filter controls are all sent.
 3. **Draft and publish.** Later. Edits save directly, and a shared view shows what's saved. A
    `report_versions` table and a **Publish** button can be added without changing the definition.
+   _Replaced on December 10, 2026 by [Draft and publish](#amendment-draft-and-publish-2026-12-10)._
 4. **Who can edit.** Any workspace member can create, edit and delete reports. Brand-scoped roles
    are PRO.
 5. **Controls are the builder's.** After acceptance, a maintainer set how controls work: the report
@@ -377,3 +381,111 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
    ones. Modules can ignore a control or carry fixed filters of their own (Controls, above).
 
 The flag `BACKCAST_REPORT_BUILDER`, off by default, stands.
+
+## Amendment: draft and publish (2026-12-10)
+
+- Status: Accepted
+
+### Context
+
+Saving straight to what readers see works for one person building a report alone. It doesn't
+work for a team that edits a report the people they report to already read. A half-made change
+shows up on a share link, a stray edit can't be undone, and nobody can tell which version went
+out. The in-house tool this builder is measured against keeps a draft, publishes numbered versions,
+and lists every save with a way to restore it. The builder should do the same.
+
+### Decision
+
+**A draft, and published versions.** Each report has one draft, which the builder edits, and zero
+or more published versions, numbered 1, 2, 3 and so on. The builder saves the draft automatically
+as you edit: after a pause of about a second, and when you leave the page. **Publish** makes the
+draft the next version. **Discard** puts the draft back to the latest published version.
+**View** opens the published report.
+
+**Who reads what.**
+
+- Readers only ever read a published version. That covers share links (ADR 0020), the query API,
+  the MCP server, the AI assistant and anything a PRO plugin renders (scheduled reports,
+  white-label). They all read the latest published version.
+- The team sees the published version on the report's page too. A badge there names the version,
+  and an **Edit** link opens the draft.
+- The builder's preview renders the draft with real data, through the same renderer and queries.
+- A report that has never been published shows its draft to the team only, labelled **Draft, not
+  published**. Nothing outside the app can read it:
+  - a share link can't be made to it;
+  - an existing link to it answers like a link that doesn't open;
+  - the API, MCP and AI don't list it.
+- CSV export and printing use the version the page is showing.
+
+**Share links follow the latest published version.** A link names a report, not a version. When
+a new version is published, the link shows it the next time it's opened. A link never shows a
+draft.
+
+**History.** Every save of the draft is kept as an entry in the report's history, along with
+every publish. Each entry records the name, the definition, who saved it and when.
+
+- Saves are coalesced so autosave doesn't keep one entry per pause. While the same person keeps
+  saving, their latest unpublished entry is replaced, until five minutes have passed since that
+  entry was first made. Then a new entry starts.
+- **Restore** copies an entry into the draft. The draft being replaced is saved to history first,
+  so restoring never loses work.
+- Published entries are kept for good. Unpublished entries beyond the latest 200 of a report are
+  pruned, oldest first.
+
+**Conflicts.** The draft keeps the conflict check this ADR already has: each save sends the
+`updated_at` it was loaded at. If someone else saved since, the save is refused, and the builder
+says who saved and offers to reload. Their draft is in history either way. Publish acts on the
+draft as saved, so it needs no check of its own beyond the save before it.
+
+**Storage.** One migration, `0044`:
+
+- `reports` gains `published_version` (an integer, null until the first publish).
+- `reports.name` and `reports.definition` become the draft. The table doesn't otherwise change.
+- `report_versions` holds history. It's a tenant table with RLS and `system_all`, like `reports`.
+  Its columns:
+  - `workspace_id`, `report_id`, `id`, with a composite foreign key to `reports`, deleted with
+    the report;
+  - `version`: the version number for a publish, null for a draft save;
+  - `name` and `definition`, checked by the same schema before they're written;
+  - `saved_by` and `saved_at`;
+  - `restored_from`: nullable, the entry a restore copied.
+- A unique index on (`workspace_id`, `report_id`, `version`) where `version` is not null.
+- Existing reports are published as version 1 by the migration. What they show today is what
+  readers see after it.
+- Down drops the table and the column.
+
+The definition format doesn't change. The database helpers gain `publishReport`,
+`discardDraft`, `listReportHistory`, `restoreReportVersion` and `getPublishedReport`. Readers go
+through `getPublishedReport` only.
+
+**Combo charts.** A future `combo` module, with bars and a line, may use two value axes only
+when its two series have different units. Each axis is labelled with its unit, and one axis never
+carries two units. Two series in the same unit share one axis. This keeps the rule that different
+units never share an axis, while allowing the spend-and-ROAS chart people ask for.
+
+### Consequences
+
+- Editing a report people already read is safe: nothing they see changes until someone
+  publishes.
+- Every save can be recovered, and readers can be told which version they're looking at.
+- The saved_report share link kind (ADR 0020) points at a report and always renders its latest
+  published version. A link can't be made to a report that has never been published.
+- Autosave adds writes. Coalescing keeps history to about one entry per five minutes of editing
+  per person.
+- The builder's **Save** button becomes a status ("Saved", "Saving…", or who else saved), plus
+  **Publish** and **Discard**.
+
+### Settled at acceptance
+
+A maintainer accepted this amendment on December 10, 2026, with these points settled:
+
+1. Draft and publish replaces "what's saved is what a shared view shows" (Settled item 3, above).
+2. A report never published is visible only to the team.
+3. Share links follow the latest published version.
+4. Migration `0044` adds `report_versions` and `reports.published_version`.
+5. Restoring keeps the current draft in history.
+6. Combo charts may use two axes only when the two series have different units, each axis
+   labelled with its unit.
+
+Templates saved by users from a page or a report are not part of this amendment. Which edition
+they belong in is a question for a maintainer. Built-in starters stay in core.
