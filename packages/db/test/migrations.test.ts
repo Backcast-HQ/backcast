@@ -369,6 +369,118 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0038 adds ad engagement counts, fills them from raw, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0038");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000038";
+    const brand = "00000000-0000-4000-8000-000000000138";
+    const conn = {
+      tiktok: "00000000-0000-4000-8000-000000000238",
+      linkedin: "00000000-0000-4000-8000-000000000338",
+      meta: "00000000-0000-4000-8000-000000000438",
+    };
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0038')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    for (const [provider, id] of [
+      ["tiktok-ads", conn.tiktok],
+      ["linkedin-ads", conn.linkedin],
+      ["meta-ads", conn.meta],
+    ] as const) {
+      await c.query(
+        `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+         values ($1, $2, $3, $4, $5, 'c')`,
+        [ws, id, brand, provider, id],
+      );
+    }
+    for (const table of ["wh.ad_campaign_daily", "raw.records"]) {
+      await c.query(
+        `select ensure_month_partitions('${table}'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+    }
+    const run = "00000000-0000-4000-8000-000000000538";
+    for (const id of Object.values(conn)) {
+      await c.query(
+        `insert into wh.ad_campaign_daily (workspace_id, connection_id, date, campaign_id, source_tz,
+           currency, impressions, clicks, spend, run_id)
+         values ($1, $2, '2026-03-02', 'c1', 'UTC', 'USD', 100, 5, 10, $3)`,
+        [ws, id, run],
+      );
+    }
+    const land = (id: string, payload: object) =>
+      c.query(
+        `insert into raw.records (workspace_id, connection_id, stream, date, row_key, payload, run_id)
+         values ($1, $2, 'campaign_report_daily', '2026-03-02', '["c1"]', $3, $4)`,
+        [ws, id, JSON.stringify({ date: "2026-03-02", campaignId: "c1", ...payload }), run],
+      );
+    await land(conn.tiktok, { videoPlays: 70, likes: 7, comments: 2, shares: 1, follows: 3 });
+    await land(conn.linkedin, {
+      videoViews: 40,
+      likes: 4,
+      comments: 0,
+      shares: 2,
+      follows: 1,
+      engagements: 30,
+    });
+    await land(conn.meta, { likes: 99 });
+
+    expect(await migrateUp(c)).toContain("0038_ad_engagement");
+    const { rows } = await c.query(
+      `select connection_id, video_views, likes, comments, shares, follows, engagements
+       from wh.ad_campaign_daily where workspace_id = $1 order by connection_id`,
+      [ws],
+    );
+    expect(rows).toEqual([
+      // TikTok has no engagement total: null, not a sum.
+      {
+        connection_id: conn.tiktok,
+        video_views: "70",
+        likes: "7",
+        comments: "2",
+        shares: "1",
+        follows: "3",
+        engagements: null,
+      },
+      {
+        connection_id: conn.linkedin,
+        video_views: "40",
+        likes: "4",
+        comments: "0",
+        shares: "2",
+        follows: "1",
+        engagements: "30",
+      },
+      // Meta's rows aren't read: its mapping doesn't fill the counts.
+      {
+        connection_id: conn.meta,
+        video_views: null,
+        likes: null,
+        comments: null,
+        shares: null,
+        follows: null,
+        engagements: null,
+      },
+    ]);
+    await expect(
+      c.query("update wh.ad_campaign_daily set likes = -1 where workspace_id = $1", [ws]),
+    ).rejects.toThrow(/check/);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      `select column_name from information_schema.columns
+       where table_schema = 'wh' and table_name = 'ad_campaign_daily'
+         and column_name in ('video_views', 'likes', 'engagements')`,
+    );
+    expect(columns).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0030 adds connection alerts, on for every member, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

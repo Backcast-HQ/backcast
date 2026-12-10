@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { getMetric, isRate, type MetricDefinition } from "./catalog.ts";
+import { baseInput, getMetric, isRate, partKey, type MetricDefinition } from "./catalog.ts";
 
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
@@ -48,14 +48,14 @@ export function aggregate(
     const value = metric.aggregation === "last" ? latest(metric.key, days) : sum(metric.key, days);
     return value?.toString() ?? null;
   }
-  const numerator = aggregateInput(metric.numerator, days);
-  const denominator = aggregateInput(metric.denominator, days);
+  const numerator = aggregateInput(partKey(metric, "numerator"), days);
+  const denominator = aggregateInput(partKey(metric, "denominator"), days);
   if (numerator === null || denominator === null || denominator.isZero()) return null;
   return numerator.div(denominator).times(metric.multiplier).toString();
 }
 
 function aggregateInput(key: string, days: readonly DailyValues[]): Decimal | null {
-  const metric = getMetric(key);
+  const metric = getMetric(baseInput(key));
   if (!metric || isRate(metric)) throw new Error(`Rate parts must be inputs: ${key}`);
   return metric.aggregation === "last" ? latest(key, days) : sum(key, days);
 }

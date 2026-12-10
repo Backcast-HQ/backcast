@@ -1,8 +1,8 @@
 // LinkedIn Ads streams into wh (ADR 0002), into the same ad tables as Google, Meta and TikTok.
 // Field names follow the connector's rows. Campaign rows carry no conversions (null, not zero):
-// conversions come from the actions stream, classified into Google's category names. The
-// engagement and video counts the campaign rows also carry stay in raw until wh has a place for
-// them (ADR 0023).
+// conversions come from the actions stream, classified into Google's category names. Video views,
+// likes, comments, shares, follows and LinkedIn's own engagement total load as the ad engagement
+// counts (ADR 0023).
 import { decimalString } from "@backcast/connectors-sdk";
 import {
   adCampaignDaily,
@@ -30,6 +30,13 @@ export const linkedinCampaignReportDaily = z.object({
   /** costInLocalCurrency, in the ad account's currency, as LinkedIn's decimal string. */
   spend: decimalString,
   currency,
+  videoViews: count.optional(),
+  likes: count.optional(),
+  comments: count.optional(),
+  shares: count.optional(),
+  follows: count.optional(),
+  /** totalEngagements: Campaign Manager's "Engagements". */
+  engagements: count.optional(),
 });
 
 /** campaign_actions_daily: conversions per campaign, day and type, keyed [campaignId, actionType]. */
@@ -84,6 +91,12 @@ export const linkedinCampaignReport = defineWhMapping({
       spend: row.spend,
       conversions: null,
       conversionsValue: null,
+      videoViews: row.videoViews ?? null,
+      likes: row.likes ?? null,
+      comments: row.comments ?? null,
+      shares: row.shares ?? null,
+      follows: row.follows ?? null,
+      engagements: row.engagements ?? null,
       runId: ctx.runId,
     },
   ],
