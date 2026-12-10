@@ -9,6 +9,7 @@ import {
   syncState,
   emailCampaignDaily,
   emailFlowDaily,
+  merchantPerformanceDaily,
   setLeadEvents,
   shopifyOrders,
   shopifySales,
@@ -37,6 +38,8 @@ const conn = {
   klaviyo: randomUUID(),
   shopify: randomUUID(),
   gbpGoogle: randomUUID(),
+  merchant: randomUUID(),
+  otherMerchant: randomUUID(),
   other: randomUUID(),
 };
 const run = randomUUID();
@@ -74,6 +77,28 @@ const web = (date: string, channelGroup: string, sessions: number) => ({
   keyEvents: "0",
   totalRevenue: "0",
   userEngagementSeconds: 0,
+  runId: run,
+});
+
+const listing = (
+  workspaceId: string,
+  connectionId: string,
+  date: string,
+  marketingMethod: string,
+  m: { clicks: number; impressions: number; conversions: string | null; value?: string },
+) => ({
+  workspaceId,
+  connectionId,
+  date,
+  marketingMethod,
+  customerCountry: "US",
+  sourceTz: "America/New_York",
+  clicks: m.clicks,
+  impressions: m.impressions,
+  conversions: m.conversions,
+  conversionValue: m.value ?? null,
+  currency: m.value === undefined ? null : "EUR",
+  currencyKey: m.value === undefined ? "" : "EUR",
   runId: run,
 });
 
@@ -163,6 +188,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
           link(conn.klaviyo, brand, "klaviyo"),
           link(conn.shopify, brand, "shopify"),
           link(conn.gbpGoogle, gbpBrand, "google-ads"),
+          link(conn.merchant, brand, "merchant-center"),
         ]);
       for (const table of [
         "wh.ad_campaign_daily",
@@ -172,6 +198,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         "wh.email_flow_daily",
         "wh.shopify_orders",
         "wh.shopify_sales",
+        "wh.merchant_performance_daily",
       ]) {
         await tx.execute(
           sql`select ensure_month_partitions(${table}::regclass, '2026-03-01', '2026-03-31')`,
@@ -220,6 +247,26 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         { ...email("sms", 999, 999), campaignId: "c2" },
       ]);
       await tx.insert(emailFlowDaily).values([{ ...email("email", 50, 5), flowId: "f1" }]);
+      await tx.insert(merchantPerformanceDaily).values([
+        listing(A, conn.merchant, "2026-03-02", "ORGANIC", {
+          clicks: 40,
+          impressions: 2000,
+          conversions: "1.5",
+          value: "100",
+        }),
+        // Shopping ads: Google Ads already counts these clicks, and gives no conversions here.
+        listing(A, conn.merchant, "2026-03-02", "ADS", {
+          clicks: 999,
+          impressions: 99999,
+          conversions: null,
+        }),
+        // A day with only Shopping rows: the account reported it, so free listings read 0.
+        listing(A, conn.merchant, "2026-03-03", "ADS", {
+          clicks: 5,
+          impressions: 50,
+          conversions: null,
+        }),
+      ]);
       await tx.insert(shopifyOrders).values(
         ["o1", "o2"].map((orderId, i) => ({
           workspaceId: A,
@@ -284,6 +331,24 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         reportingTimeZone: "UTC",
         reportingCurrency: "USD",
       });
+      await tx.insert(connections).values({
+        workspaceId: B,
+        id: conn.otherMerchant,
+        brandId: otherBrand,
+        provider: "merchant-center",
+        externalAccountId: "other",
+        name: "merchant-center",
+      });
+      await tx.execute(
+        sql`select ensure_month_partitions('wh.merchant_performance_daily'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+      await tx.insert(merchantPerformanceDaily).values(
+        listing(B, conn.otherMerchant, "2026-03-02", "ORGANIC", {
+          clicks: 7,
+          impressions: 70,
+          conversions: "0",
+        }),
+      );
     });
   });
 
@@ -451,6 +516,56 @@ describe.runIf(adminUrl)("queryMetrics", () => {
   it("adds email campaigns and flows, email only", async () => {
     const { rows } = await query({ metrics: ["delivered", "opens", "open_rate"] });
     expect(rows[0]?.values).toEqual({ delivered: "150", opens: "45", open_rate: "30" });
+  });
+
+  it("reads free listings only, never Shopping ads, from Merchant Center", async () => {
+    const { rows } = await query({
+      metrics: [
+        "listing_clicks",
+        "listing_impressions",
+        "listing_conversions",
+        "listing_conversion_value",
+        "listing_ctr",
+        "listing_conversion_rate",
+        "clicks",
+        "search_clicks",
+      ],
+      from: "2026-03-02",
+      to: "2026-03-04",
+      granularity: "day",
+    });
+    expect(rows.map((r) => r.values)).toEqual([
+      {
+        listing_clicks: "40",
+        listing_impressions: "2000",
+        listing_conversions: "1.5",
+        // 100 EUR at 1.1.
+        listing_conversion_value: "110",
+        listing_ctr: "2",
+        listing_conversion_rate: "3.75",
+        // Free listing clicks never add into paid (Google 10, Meta 2) or organic search clicks.
+        clicks: "12",
+        search_clicks: null,
+      },
+      expect.objectContaining({ listing_clicks: "0", listing_conversions: "0" }),
+      expect.objectContaining({ listing_clicks: null, listing_conversions: null }),
+    ]);
+  });
+
+  it("reads only its own workspace's Merchant Center rows", async () => {
+    const own = await c.tenant.withWorkspace(B, (tx) =>
+      queryMetrics(tx, {
+        brandId: otherBrand,
+        from: "2026-03-02",
+        to: "2026-03-02",
+        granularity: "total",
+        metrics: ["listing_clicks"],
+      }),
+    );
+    expect(own.rows[0]?.values).toEqual({ listing_clicks: "7" });
+    await expect(query({ brandId: otherBrand, metrics: ["listing_clicks"] })).rejects.toThrow(
+      QueryError,
+    );
   });
 
   it("takes whole-store revenue as net sales: product lines less tax, returns netted", async () => {

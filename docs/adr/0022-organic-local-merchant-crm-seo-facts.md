@@ -527,3 +527,12 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
 
 Access to the Business Profile API and to LinkedIn's Community Management API is applied for as
 soon as this ADR is accepted, because both reviews take weeks.
+
+## Amended at build
+
+1. **Merchant Center currency in the key.** `wh.merchant_performance_daily` and
+   `wh.merchant_product_daily` add `currency_key` (the value's currency, `''` where there's none)
+   to their keys. Google's docs don't say whether one segment combination can carry conversion
+   values in two currencies; if it does, each currency is its own row, kept in its source currency
+   and converted when read, instead of a sync that stops. A free listing row with no value from
+   Google holds 0, like its conversions; Shopping and affiliate rows hold null.

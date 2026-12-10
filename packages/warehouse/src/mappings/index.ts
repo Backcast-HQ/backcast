@@ -12,6 +12,7 @@ import { googleCampaignPerformance, googleConversionActions } from "./google-ads
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
+import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
 export { csvTableDaily } from "./csv.ts";
@@ -35,6 +36,12 @@ export {
   googleCampaignPerformance,
   googleConversionActions,
 } from "./google-ads.ts";
+export {
+  merchantPerformance,
+  merchantProductsDaily,
+  merchantPerformanceRow,
+  merchantProductRow,
+} from "./merchant-center.ts";
 export {
   campaignActionsDaily,
   campaignInsightsDaily,
@@ -78,6 +85,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(gscQueries),
   entry(klaviyoCampaigns),
   entry(klaviyoFlows),
+  entry(merchantPerformance),
+  entry(merchantProductsDaily),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
 ];

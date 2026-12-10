@@ -46,17 +46,20 @@ People who sign in grant `ads_read` only.
 
 ## Google clients
 
-A Google client lets people sign in to Google to connect Google Ads, Google Analytics (GA4) and
-Search Console. Add as many as you need: any client works with any brand.
+A Google client lets people sign in to Google to connect Google Ads, Google Analytics (GA4),
+Search Console, Merchant Center and Sheets. Add as many as you need: any client works with any
+brand.
 
 1. In Google Cloud console, open **APIs & Services → Credentials** and create an **OAuth client ID**
    of type **Web application**.
 2. Add the redirect URL the Apps page shows, `https://<your domain>/api/connect/callback/google`.
 3. Enable the APIs for what you'll connect: Google Ads API, Google Analytics Data and Admin APIs,
-   Search Console API.
+   Search Console API, Merchant API, Google Sheets API.
 4. For Google Ads, apply for API access on the project's **Google Ads API** page in Cloud console.
    Since September 9, 2026, access belongs to the Cloud project, not a developer token: Google
    ignores developer tokens, so Backcast no longer asks for one.
+   For Merchant Center, register the project with the Merchant API once: see
+   [Google Merchant Center](../connectors/merchant-center.mdx#set-up-access).
 5. Under **Google**, select **Add a Google client**, name it, and paste its **Client ID** and
    **Client secret**.
 

@@ -25,6 +25,7 @@
     "@backcast/connector-google-ads": "workspace:*",
     "@backcast/connector-gsc": "workspace:*",
     "@backcast/connector-klaviyo": "workspace:*",
+    "@backcast/connector-merchant-center": "workspace:*",
     "@backcast/connector-meta-ads": "workspace:*",
     "@backcast/connector-sheets": "workspace:*",
     "@backcast/connector-shopify": "workspace:*",

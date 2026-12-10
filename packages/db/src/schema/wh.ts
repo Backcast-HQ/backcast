@@ -393,3 +393,103 @@ export const customDaily = whSchema.table(
     factKeys(t),
   ],
 );
+
+// Mirrors migrations/0041_wh_merchant/up.sql (ADR 0022).
+
+/** Merchant Center offers as the catalogue describes them now. Facts carry only the offer id. */
+export const merchantProducts = whSchema.table(
+  "merchant_products",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    offerId: text("offer_id").notNull(),
+    title: text("title"),
+    brand: text("brand"),
+    categoryL1: text("category_l1"),
+    categoryL2: text("category_l2"),
+    categoryL3: text("category_l3"),
+    categoryL4: text("category_l4"),
+    categoryL5: text("category_l5"),
+    productTypeL1: text("product_type_l1"),
+    productTypeL2: text("product_type_l2"),
+    productTypeL3: text("product_type_l3"),
+    productTypeL4: text("product_type_l4"),
+    productTypeL5: text("product_type_l5"),
+    customLabel0: text("custom_label_0"),
+    customLabel1: text("custom_label_1"),
+    customLabel2: text("custom_label_2"),
+    customLabel3: text("custom_label_3"),
+    customLabel4: text("custom_label_4"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.offerId] }), factKeys(t)],
+);
+
+const merchantMeasures = () => ({
+  /** MarketingMethodEnum as Google sends it: ORGANIC (free listings), ADS, AFFILIATE. */
+  marketingMethod: text("marketing_method").notNull(),
+  /** ISO 3166-1 alpha-2, or ZZ where Google can't tell. */
+  customerCountry: char("customer_country", { length: 2 }).notNull(),
+  sourceTz: sourceTz(),
+  clicks: count("clicks").notNull(),
+  impressions: count("impressions").notNull(),
+  /** Free listings only: null on ADS and AFFILIATE rows, which Google gives none for. */
+  conversions: numeric("conversions"),
+  conversionValue: money("conversion_value"),
+  /** The conversion value's currency; null when there's no value, or a zero one without it. */
+  currency: char("currency", { length: 3 }),
+  /** The currency as a key column (a primary key can't hold a null): two currencies, two rows. */
+  currencyKey: text("currency_key").notNull(),
+});
+
+/** Merchant Center totals per account day, marketing method and customer country. */
+export const merchantPerformanceDaily = whSchema.table(
+  "merchant_performance_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    ...merchantMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.marketingMethod,
+        t.customerCountry,
+        t.currencyKey,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** A re-cut of merchantPerformanceDaily by offer: never summed with it, never totals. */
+export const merchantProductDaily = whSchema.table(
+  "merchant_product_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    offerId: text("offer_id").notNull(),
+    ...merchantMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.marketingMethod,
+        t.customerCountry,
+        t.offerId,
+        t.currencyKey,
+      ],
+    }),
+    factKeys(t),
+  ],
+);

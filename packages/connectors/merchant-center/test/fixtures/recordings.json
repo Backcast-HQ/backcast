@@ -1,0 +1,451 @@
+[
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/accounts/v1/accounts/1234567"
+    },
+    "response": {
+      "body": {
+        "name": "accounts/1234567",
+        "accountId": "1234567",
+        "accountName": "Example Store",
+        "timeZone": {
+          "id": "America/New_York"
+        },
+        "languageCode": "en-US"
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/accounts/v1/accounts?pageSize=500"
+    },
+    "response": {
+      "body": {
+        "accounts": [
+          {
+            "name": "accounts/1234567",
+            "accountId": "1234567",
+            "accountName": "Example Store",
+            "timeZone": {
+              "id": "America/New_York"
+            },
+            "languageCode": "en-US"
+          },
+          {
+            "name": "accounts/7654321",
+            "accountId": "7654321",
+            "accountName": "Example Agency",
+            "timeZone": {
+              "id": "Europe/London"
+            },
+            "languageCode": "en-GB"
+          },
+          {
+            "name": "accounts/2222222",
+            "accountId": "2222222",
+            "accountName": "Example Test Shop",
+            "testAccount": true,
+            "timeZone": {
+              "id": "UTC"
+            },
+            "languageCode": "en-US"
+          },
+          {
+            "name": "accounts/6666666",
+            "accountId": "6666666",
+            "accountName": "Example Unregistered Shop",
+            "timeZone": {
+              "id": "America/Chicago"
+            },
+            "languageCode": "en-US"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/accounts/v1/accounts/1234567:listSubaccounts?pageSize=500"
+    },
+    "response": {
+      "body": {}
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/accounts/v1/accounts/7654321:listSubaccounts?pageSize=500&pageToken=page-2"
+    },
+    "response": {
+      "body": {
+        "accounts": [
+          {
+            "name": "accounts/5555555",
+            "accountId": "5555555",
+            "accountName": "Example Pop-up",
+            "timeZone": {
+              "id": "Europe/Paris"
+            },
+            "languageCode": "fr-FR"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/accounts/v1/accounts/7654321:listSubaccounts?pageSize=500"
+    },
+    "response": {
+      "body": {
+        "accounts": [
+          {
+            "name": "accounts/3333333",
+            "accountId": "3333333",
+            "accountName": "Example Outlet",
+            "timeZone": {
+              "id": "Europe/London"
+            },
+            "languageCode": "en-GB"
+          },
+          {
+            "name": "accounts/4444444",
+            "accountId": "4444444",
+            "accountName": "Example Wholesale",
+            "timeZone": {
+              "id": "Europe/London"
+            },
+            "languageCode": "en-GB"
+          }
+        ],
+        "nextPageToken": "page-2"
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/accounts/v1/accounts/2222222:listSubaccounts?pageSize=500"
+    },
+    "response": {
+      "body": {
+        "error": {
+          "code": 403,
+          "message": "The caller does not have access to the accounts: [2222222]",
+          "status": "PERMISSION_DENIED"
+        }
+      },
+      "status": 403
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/accounts/v1/accounts/6666666:listSubaccounts?pageSize=500"
+    },
+    "response": {
+      "body": {
+        "error": {
+          "code": 401,
+          "message": "GCP project with id example-project and number 100000000000 is not registered with the merchant account. Follow these steps https://developers.google.com/merchant/api/guides/quickstart#register_as_a_developer to register the GCP project with the merchant account then try calling the API again in 5 minutes.",
+          "status": "UNAUTHENTICATED"
+        }
+      },
+      "status": 401
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/reports/v1/accounts/1234567/reports:search",
+      "method": "POST",
+      "body": {
+        "query": "SELECT date, marketing_method, customer_country_code, clicks, impressions, conversions, conversion_value FROM product_performance_view WHERE date BETWEEN '2026-11-09' AND '2026-12-07'",
+        "pageToken": "t-2"
+      }
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 2
+              },
+              "marketingMethod": "ORGANIC",
+              "customerCountryCode": "US",
+              "clicks": "18",
+              "impressions": "2410",
+              "conversions": 0.5,
+              "conversionValue": {
+                "amountMicros": "24990000",
+                "currencyCode": "USD"
+              }
+            }
+          },
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 2
+              },
+              "marketingMethod": "ORGANIC",
+              "customerCountryCode": "ZZ",
+              "impressions": "35"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/reports/v1/accounts/1234567/reports:search",
+      "method": "POST",
+      "body": {
+        "query": "SELECT date, marketing_method, customer_country_code, clicks, impressions, conversions, conversion_value FROM product_performance_view WHERE date BETWEEN '2026-11-09' AND '2026-12-07'"
+      }
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 1
+              },
+              "marketingMethod": "ORGANIC",
+              "customerCountryCode": "US",
+              "clicks": "42",
+              "impressions": "5120",
+              "conversions": 1.25,
+              "conversionValue": {
+                "amountMicros": "61500000",
+                "currencyCode": "USD"
+              }
+            }
+          },
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 1
+              },
+              "marketingMethod": "ORGANIC",
+              "customerCountryCode": "GB",
+              "clicks": "3",
+              "impressions": "410",
+              "conversions": 0
+            }
+          },
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 1
+              },
+              "marketingMethod": "ADS",
+              "customerCountryCode": "US",
+              "clicks": "120",
+              "impressions": "9800"
+            }
+          },
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 1
+              },
+              "marketingMethod": "AFFILIATE",
+              "customerCountryCode": "US",
+              "clicks": "2",
+              "impressions": "61"
+            }
+          }
+        ],
+        "nextPageToken": "t-2"
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/reports/v1/accounts/1234567/reports:search",
+      "method": "POST",
+      "body": {
+        "query": "SELECT date, marketing_method, customer_country_code, clicks, impressions, conversions, conversion_value FROM product_performance_view WHERE date BETWEEN '2026-10-09' AND '2026-11-08'"
+      }
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 11,
+                "day": 1
+              },
+              "marketingMethod": "ORGANIC",
+              "customerCountryCode": "US",
+              "clicks": "30",
+              "impressions": "4000",
+              "conversions": 1,
+              "conversionValue": {
+                "amountMicros": "19990000",
+                "currencyCode": "USD"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/reports/v1/accounts/1234567/reports:search",
+      "method": "POST",
+      "body": {
+        "query": "SELECT date, marketing_method, customer_country_code, offer_id, title, brand, category_l1, category_l2, category_l3, category_l4, category_l5, product_type_l1, product_type_l2, product_type_l3, product_type_l4, product_type_l5, custom_label0, custom_label1, custom_label2, custom_label3, custom_label4, clicks, impressions, conversions, conversion_value FROM product_performance_view WHERE date BETWEEN '2026-11-09' AND '2026-12-07'"
+      }
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 1
+              },
+              "marketingMethod": "ORGANIC",
+              "customerCountryCode": "US",
+              "offerId": "sku-mug-blue",
+              "title": "Blue mug",
+              "brand": "Example Brand",
+              "categoryL1": "Home & Garden",
+              "categoryL2": "Kitchen",
+              "productTypeL1": "Mugs",
+              "customLabel0": "summer",
+              "clicks": "30",
+              "impressions": "3100",
+              "conversions": 1,
+              "conversionValue": {
+                "amountMicros": "41500000",
+                "currencyCode": "USD"
+              }
+            }
+          },
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 1
+              },
+              "marketingMethod": "ORGANIC",
+              "customerCountryCode": "US",
+              "offerId": "sku-mug-red",
+              "title": "Red mug",
+              "brand": "Example Brand",
+              "categoryL1": "Home & Garden",
+              "categoryL2": "Kitchen",
+              "productTypeL1": "Mugs",
+              "customLabel0": "summer",
+              "clicks": "12",
+              "impressions": "2020",
+              "conversions": 0.25,
+              "conversionValue": {
+                "amountMicros": "20000000",
+                "currencyCode": "USD"
+              }
+            }
+          },
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 12,
+                "day": 1
+              },
+              "marketingMethod": "ADS",
+              "customerCountryCode": "US",
+              "offerId": "sku-mug-blue",
+              "title": "Blue mug",
+              "brand": "Example Brand",
+              "categoryL1": "Home & Garden",
+              "categoryL2": "Kitchen",
+              "productTypeL1": "Mugs",
+              "customLabel0": "summer",
+              "clicks": "120",
+              "impressions": "9800"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/reports/v1/accounts/1234567/reports:search",
+      "method": "POST",
+      "body": {
+        "query": "SELECT date, marketing_method, customer_country_code, offer_id, title, brand, category_l1, category_l2, category_l3, category_l4, category_l5, product_type_l1, product_type_l2, product_type_l3, product_type_l4, product_type_l5, custom_label0, custom_label1, custom_label2, custom_label3, custom_label4, clicks, impressions, conversions, conversion_value FROM product_performance_view WHERE date BETWEEN '2026-10-09' AND '2026-11-08'"
+      }
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "productPerformanceView": {
+              "date": {
+                "year": 2026,
+                "month": 11,
+                "day": 1
+              },
+              "marketingMethod": "ORGANIC",
+              "customerCountryCode": "US",
+              "offerId": "sku-mug-blue",
+              "title": "Blue mug (old name)",
+              "brand": "Example Brand",
+              "categoryL1": "Home & Garden",
+              "categoryL2": "Kitchen",
+              "productTypeL1": "Mugs",
+              "customLabel0": "summer",
+              "clicks": "30",
+              "impressions": "4000",
+              "conversions": 1,
+              "conversionValue": {
+                "amountMicros": "19990000",
+                "currencyCode": "USD"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://merchantapi.googleapis.com/reports/v1/accounts/1234567/reports:search",
+      "method": "POST"
+    },
+    "response": {
+      "body": {}
+    }
+  },
+  {
+    "request": {
+      "url": "https://openidconnect.googleapis.com/v1/userinfo"
+    },
+    "response": {
+      "body": {
+        "sub": "109876543210987654321"
+      }
+    }
+  }
+]

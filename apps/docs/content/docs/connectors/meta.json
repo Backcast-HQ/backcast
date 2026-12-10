@@ -1,1 +1,5 @@
-{ "title": "Connectors", "defaultOpen": true, "pages": ["index", "roadmap", "write-a-connector"] }
+{
+  "title": "Connectors",
+  "defaultOpen": true,
+  "pages": ["index", "merchant-center", "roadmap", "write-a-connector"]
+}

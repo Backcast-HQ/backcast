@@ -7,7 +7,8 @@
  * - A rate over a period is a ratio of sums (sum of numerator / sum of denominator), never an
  *   average of daily rates.
  * - `clicks` and `impressions` are paid ad clicks and impressions only. Organic search has its own
- *   inputs, because adding Search Console clicks to ad clicks understates CPC by about half.
+ *   inputs, because adding Search Console clicks to ad clicks understates CPC by about half, and so
+ *   do Merchant Center free listings (`listing_`).
  */
 
 export type MetricUnit = "count" | "currency" | "percent" | "ratio";
@@ -120,6 +121,12 @@ export const METRICS: readonly MetricDefinition[] = [
   input("reach", "Reach", { additive: false }),
   input("engagements", "Engagements"),
   input("followers_gained", "New followers"),
+  // Merchant Center free listings (ADR 0022): neither paid clicks nor organic search clicks, so
+  // they have names of their own and never add into either.
+  input("listing_impressions", "Free listing impressions"),
+  input("listing_clicks", "Free listing clicks"),
+  input("listing_conversions", "Free listing conversions"),
+  input("listing_conversion_value", "Free listing conversion value", { unit: "currency" }),
 
   // Rates: derived from the inputs above, never stored, never averaged.
   rate("ctr", "Click-through rate", "clicks", "impressions"),
@@ -150,6 +157,13 @@ export const METRICS: readonly MetricDefinition[] = [
   ),
   rate("search_ctr", "Search click-through rate", "search_clicks", "search_impressions"),
   rate("engagement_rate", "Engagement rate", "engagements", "reach"),
+  rate("listing_ctr", "Free listing click-through rate", "listing_clicks", "listing_impressions"),
+  rate(
+    "listing_conversion_rate",
+    "Free listing conversion rate",
+    "listing_conversions",
+    "listing_clicks",
+  ),
 ];
 
 const BY_KEY = new Map(METRICS.map((m) => [m.key, m]));

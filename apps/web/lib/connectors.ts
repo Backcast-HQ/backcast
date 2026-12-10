@@ -5,6 +5,7 @@ import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
+import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
@@ -137,6 +138,23 @@ const SETUPS: readonly ProviderSetup[] = [
     typedId: {
       label: "Property",
       help: "As Search Console names it: sc-domain:example.com for a domain property, or a URL prefix such as https://www.example.com/.",
+    },
+  },
+  {
+    id: "merchant-center",
+    name: "Google Merchant Center",
+    connector: as(merchantCenter),
+    pasteHelp:
+      "Use an OAuth client from your Google Cloud project and a refresh token granted to it with the content scope. Register the project with the Merchant API once first, or every call is refused.",
+    fields: googleFields,
+    refreshFirst: true,
+    configFor: (a) => ({ accountId: a.id }),
+    emptyHelp:
+      "Merchant Center lists the accounts the signed-in Google user can open, and an advanced account's sub-accounts in its place. Add the user in Merchant Center's Settings, People and access, with Performance and insights access, or type the account ID.",
+    typedId: {
+      label: "Merchant Center ID",
+      help: "The number at the top of Merchant Center, beside the account name, such as 123456789.",
+      normalize: (v) => v.replace(/^accounts\//, "").replace(/[\s-]/g, ""),
     },
   },
   {

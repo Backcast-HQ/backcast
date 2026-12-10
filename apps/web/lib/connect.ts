@@ -18,6 +18,7 @@ import {
   ReauthRequiredError,
   TransientError,
 } from "@backcast/connectors-sdk";
+import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
 import {
   ConnectionRemovingError,
   credentialStore,
@@ -563,6 +564,9 @@ export function failureMessage(error: unknown, platform: string): string {
     return `${platform} is limiting requests right now. Try again in a few minutes.`;
   }
   if (error instanceof TransientError) return `${platform} didn't answer. Try again in a minute.`;
+  if (error instanceof UnregisteredProjectError) {
+    return "This Google client's Cloud project isn't registered with the Merchant API yet. Register it once, as the Merchant Center connector's docs describe, then try again in five minutes.";
+  }
   if (error instanceof PermanentError) {
     return `${platform} turned the request down. Check the credentials and the app they belong to.`;
   }

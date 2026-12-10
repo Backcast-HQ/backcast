@@ -5,6 +5,7 @@ import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
+import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
@@ -29,6 +30,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(ga4),
     register(gsc),
     register(klaviyo),
+    register(merchantCenter),
     register(sheets),
     register(csv),
   ].map((c) => [c.id, c]),

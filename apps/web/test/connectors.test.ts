@@ -31,6 +31,7 @@ describe("provider setups", () => {
       "google-ads",
       "gsc",
       "klaviyo",
+      "merchant-center",
       "meta-ads",
       "sheets",
       "shopify",
@@ -44,6 +45,8 @@ describe("provider setups", () => {
       ["meta-ads", "act_1234567890", { adAccountId: "act_1234567890" }],
       ["ga4", "properties/123456789", { propertyId: "123456789" }],
       ["gsc", " sc-domain:example.com ", { siteUrl: "sc-domain:example.com" }],
+      ["merchant-center", " 123 456 789 ", { accountId: "123456789" }],
+      ["merchant-center", "accounts/123456789", { accountId: "123456789" }],
     ];
     for (const [provider, typed, config] of cases) {
       const setup = providerSetup(provider);
@@ -77,6 +80,7 @@ describe("provider setups", () => {
       "CSV file",
       "Google Ads",
       "Google Analytics 4",
+      "Google Merchant Center",
       "Google Search Console",
       "Google Sheets",
       "Klaviyo",
