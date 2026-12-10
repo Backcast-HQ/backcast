@@ -12,7 +12,7 @@ import {
 } from "../../../../../../../lib/share-link-forms.ts";
 import { copyLink, makeShareLink, revokeLink } from "../../../../../../../lib/share-links.ts";
 import { sharedUrl } from "../../../../../../../lib/workspace-hosts.ts";
-import { asError, nothing, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
+import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
 export interface NewShareLinkState {
@@ -25,14 +25,17 @@ export interface NewShareLinkState {
   /** What was typed, kept after an error. */
   label?: string;
   through?: string;
+  month?: string;
 }
 
 const typed = (form: FormData) => {
   const label = form.get("label");
   const through = form.get("through");
+  const month = form.get("month");
   return {
     ...(typeof label === "string" ? { label } : {}),
     ...(typeof through === "string" ? { through } : {}),
+    ...(typeof month === "string" ? { month } : {}),
   };
 };
 
@@ -116,19 +119,28 @@ export const copyShareLinkAction = workspaceAction(
   { allowReadOnly: () => true },
 );
 
+export interface RevokeShareLinkState {
+  /** Whether this revoke stopped the link; false if it had already stopped, or isn't theirs. */
+  revoked?: boolean;
+  error?: string;
+}
+
 /**
  * Revokes a link at once: any link for an owner or admin, their own for a member. Stays open in a
  * read-only workspace, like leaving: a team must always be able to cut off access.
  */
 export const revokeShareLinkAction = workspaceAction(
-  nothing,
-  async function revokeShareLinkAction(form: FormData): Promise<void> {
+  asError,
+  async function revokeShareLinkAction(
+    _prev: RevokeShareLinkState,
+    form: FormData,
+  ): Promise<RevokeShareLinkState> {
     if (!shareLinksEnabled()) notFound();
     const parsed = ShareLinkRef.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, brandId, linkId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    await inWorkspace(ctx, (tx, role) =>
+    const revoked = await inWorkspace(ctx, (tx, role) =>
       revokeLink(
         tx,
         { workspaceId: ctx.workspace.id, userId: ctx.user.id, role },
@@ -137,6 +149,7 @@ export const revokeShareLinkAction = workspaceAction(
       ),
     );
     pagesFor(slug, brandId);
+    return { revoked };
   },
   { allowReadOnly: () => true },
 );

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID } from "./fixtures.ts";
+import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Share links (ADR 0020), the team's side: making a link from the Report and the Overview, seeing
@@ -9,6 +9,19 @@ import { expectAccessible, screenshot, useTheme } from "./support.ts";
 const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+// The links these specs make stop when they're done, so none is left working in the shared
+// database. The app's role can't delete them; revoked, they sort after every live one.
+test.afterAll(async () => {
+  await inDemo((c) =>
+    c
+      .query(
+        "update share_links set revoked_at = now() where workspace_id = $1 and starts_with(label, 'E2E ') and revoked_at is null",
+        [DEMO_WORKSPACE_ID],
+      )
+      .then(() => undefined),
+  );
+});
 
 const label = (what: string) => `E2E ${what} ${randomBytes(3).toString("hex")}`;
 
@@ -59,11 +72,15 @@ test("a live link can be copied again, then revoked", async ({ page }) => {
   await expect(card).toContainText("Report · latest complete month");
 
   await card.getByRole("button", { name: `Copy link: ${name}` }).click();
-  await expect(card.getByRole("status")).toHaveText("Copied to the clipboard.");
+  await expect(card.getByRole("status").first()).toHaveText("Copied to the clipboard.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
 
   await card.getByText("Revoke…").click();
   await card.getByRole("button", { name: "Revoke link" }).click();
+  await expect(card.getByRole("status").last()).toHaveText(
+    `Revoked “${name}”. It no longer works.`,
+  );
+  await expect(card.getByRole("heading", { name })).toBeFocused();
   await expect(card).toContainText("Revoked");
   await expect(card.getByRole("button", { name: `Copy link: ${name}` })).toHaveCount(0);
 });

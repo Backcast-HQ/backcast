@@ -109,10 +109,13 @@ function LinkForm({
     if (state.url && state.linkId) onMade({ url: state.url, linkId: state.linkId });
     // Only a new answer reports a link, never a new onMade.
   }, [state]);
-  const invalid = (field: NewShareLinkState["field"]) =>
+  // An invalid field keeps its own help and adds the error to it.
+  const invalid = (field: NewShareLinkState["field"], help: string) =>
     state.field === field
-      ? { "aria-invalid": true as const, "aria-describedby": "share-form-error" }
-      : {};
+      ? { "aria-invalid": true as const, "aria-describedby": `${help} share-form-error` }
+      : { "aria-describedby": help };
+  // React resets the form after each answer; what was picked comes back with an error.
+  const month = state.month ?? "latest";
   return (
     <form action={action} className="flex flex-col gap-4" aria-label="Share a read-only link">
       {state.error ? (
@@ -133,16 +136,17 @@ function LinkForm({
           <Choice
             name="month"
             value="latest"
-            defaultChecked
+            defaultChecked={month !== target.month}
             label="The latest complete month"
             help="Moves on by itself each month, so one link keeps working."
           />
           <Choice
             name="month"
             value={target.month}
+            defaultChecked={month === target.month}
             label={`${target.monthLabel} only`}
             help="Always this month, as it stands."
-            {...invalid("month")}
+            invalid={state.field === "month"}
           />
         </fieldset>
       ) : (
@@ -163,8 +167,7 @@ function LinkForm({
           maxLength={SHARE_LABEL_MAX}
           autoComplete="off"
           defaultValue={state.label}
-          aria-describedby="share-label-help"
-          {...invalid("label")}
+          {...invalid("label", "share-label-help")}
         />
       </Field>
       <Field
@@ -178,8 +181,7 @@ function LinkForm({
           type="date"
           min={today}
           defaultValue={state.through}
-          aria-describedby="share-through-help"
-          {...invalid("through")}
+          {...invalid("through", "share-through-help")}
         />
       </Field>
       <ModalButtons onCancel={onCancel} busy={pending}>
@@ -197,14 +199,14 @@ function Choice({
   label,
   help,
   defaultChecked,
-  ...rest
+  invalid = false,
 }: {
   name: string;
   value: string;
   label: string;
   help: string;
   defaultChecked?: boolean;
-  "aria-invalid"?: true;
+  invalid?: boolean;
 }) {
   const id = `share-${name}-${value}`;
   return (
@@ -215,9 +217,9 @@ function Choice({
         name={name}
         value={value}
         defaultChecked={defaultChecked}
-        aria-describedby={`${id}-help`}
+        aria-describedby={invalid ? `${id}-help share-form-error` : `${id}-help`}
+        aria-invalid={invalid || undefined}
         className="mt-0.5 size-4 shrink-0 accent-action"
-        {...rest}
       />
       <div className="flex flex-col gap-0.5">
         <label htmlFor={id} className="text-sm font-medium">

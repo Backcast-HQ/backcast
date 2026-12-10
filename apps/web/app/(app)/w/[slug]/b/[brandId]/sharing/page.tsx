@@ -1,5 +1,5 @@
 import { getBrand } from "@backcast/db";
-import { Badge, Button, Card } from "@backcast/ui";
+import { Badge, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { CopyShareLink } from "../../../../../../../components/share-link-copy.tsx";
+import { RevokeShareLink } from "../../../../../../../components/share-link-revoke.tsx";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { formatDays } from "../../../../../../../lib/overview.ts";
@@ -22,7 +23,6 @@ import {
 } from "../../../../../../../lib/share-links.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { revokeShareLinkAction } from "./actions.ts";
 
 export const metadata: Metadata = { title: "Sharing" };
 
@@ -149,7 +149,7 @@ function LinkCard({
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
-        <h3 id={`${id}-name`} className="min-w-0 text-base font-semibold break-words">
+        <h3 id={`${id}-name`} tabIndex={-1} className="min-w-0 text-base font-semibold break-words">
           {name}
         </h3>
         <Badge tone={state.tone}>{state.label}</Badge>
@@ -162,31 +162,24 @@ function LinkCard({
           </div>
         ))}
       </dl>
-      {link.state === "live" ? (
-        <div className="flex flex-col gap-2 border-t border-sunken pt-3">
+      {/* The same element whatever the state, so a revoke's announcement survives the refresh. */}
+      <div
+        className={
+          link.state === "live" ? "flex flex-col gap-2 border-t border-sunken pt-3" : "contents"
+        }
+      >
+        {link.state === "live" ? (
           <CopyShareLink slug={slug} brandId={brandId} linkId={link.linkId} label={name} />
-          <details className="group">
-            <summary className="-ml-3 inline-flex h-8 cursor-pointer list-none items-center rounded-sm px-3 text-[13px] font-semibold text-danger hover:bg-danger-bg [&::-webkit-details-marker]:hidden">
-              <span className="group-open:hidden">Revoke…</span>
-              <span className="hidden group-open:inline">Keep it</span>
-            </summary>
-            <form action={revokeShareLinkAction} className="mt-3 flex flex-col gap-3">
-              <input type="hidden" name="slug" value={slug} />
-              <input type="hidden" name="brandId" value={brandId} />
-              <input type="hidden" name="linkId" value={link.linkId} />
-              <p id={`${id}-revoke`} className="text-sm text-text-2">
-                Revoke “{name}”? Anyone opening it sees that it doesn&apos;t work, from now on. This
-                can&apos;t be undone.
-              </p>
-              <div>
-                <Button type="submit" variant="danger" size="sm" aria-describedby={`${id}-revoke`}>
-                  Revoke link
-                </Button>
-              </div>
-            </form>
-          </details>
-        </div>
-      ) : null}
+        ) : null}
+        <RevokeShareLink
+          slug={slug}
+          brandId={brandId}
+          linkId={link.linkId}
+          label={name}
+          live={link.state === "live"}
+          headingId={`${id}-name`}
+        />
+      </div>
     </Card>
   );
 }

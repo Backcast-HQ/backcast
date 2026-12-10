@@ -23,6 +23,7 @@ import {
   makeShareLink,
   revokeLink,
 } from "../lib/share-links.ts";
+import { canManageAllShareLinks, shareLinksEnabled } from "../lib/share-link-forms.ts";
 
 const W = randomUUID();
 const other = randomUUID();
@@ -30,8 +31,20 @@ const brand = randomUUID();
 const otherBrand = randomUUID();
 const owner = randomUUID();
 const member = randomUUID();
+const admin = randomUUID();
 const outsider = randomUUID();
 const NOW = new Date("2026-12-15T17:00:00Z");
+
+describe("shareLinksEnabled and canManageAllShareLinks", () => {
+  it("are off unless the flag is exactly on, and only owners and admins manage every link", () => {
+    expect(shareLinksEnabled({})).toBe(false);
+    expect(shareLinksEnabled({ BACKCAST_SHARE_LINKS: "true" })).toBe(false);
+    expect(shareLinksEnabled({ BACKCAST_SHARE_LINKS: "on" })).toBe(true);
+    expect(canManageAllShareLinks("owner")).toBe(true);
+    expect(canManageAllShareLinks("admin")).toBe(true);
+    expect(canManageAllShareLinks("member")).toBe(false);
+  });
+});
 
 describe("describeView and lastDay", () => {
   it("say what a link shows, and its last day in the brand's zone", () => {
@@ -81,6 +94,7 @@ describe.runIf(adminUrl)("share links for the team", () => {
     for (const [id, email] of [
       [owner, "share-owner@example.com"],
       [member, "share-member@example.com"],
+      [admin, "share-admin@example.com"],
       [outsider, "share-outsider@example.com"],
     ] as const) {
       await c.tenant.withUser(id, (tx) => tx.insert(users).values({ id, email }));
@@ -92,6 +106,7 @@ describe.runIf(adminUrl)("share links for the team", () => {
         [
           [owner, "owner"],
           [member, "member"],
+          [admin, "admin"],
         ],
       ],
       [other, otherBrand, [[outsider, "owner"]]],
@@ -178,6 +193,26 @@ describe.runIf(adminUrl)("share links for the team", () => {
     expect(after.findIndex((l) => l.state !== "live")).toBeGreaterThan(
       after.findLastIndex((l) => l.state === "live"),
     );
+  });
+
+  it("lets an admin see, copy and revoke a member's link, and a member revoke their own", async () => {
+    const one = await inW((tx) => makeShareLink(tx, vault, as(member, "member"), report(), NOW));
+    const two = await inW((tx) => makeShareLink(tx, vault, as(member, "member"), report(), NOW));
+    if (!one.ok || !two.ok) throw new Error("not made");
+    const adminSees = await inW((tx) => loadShareLinks(tx, as(admin, "admin"), brand, NOW));
+    expect(adminSees.map((l) => l.linkId)).toEqual(
+      expect.arrayContaining([one.linkId, two.linkId]),
+    );
+    expect(await inW((tx) => copyLink(tx, vault, as(admin, "admin"), one.linkId, NOW))).toBe(
+      one.token,
+    );
+    expect(await inW((tx) => revokeLink(tx, as(admin, "admin"), one.linkId, NOW))).toBe(true);
+    expect(await inW((tx) => revokeLink(tx, as(member, "member"), two.linkId, NOW))).toBe(true);
+    // Revoked once is revoked: the second time stops nothing.
+    expect(await inW((tx) => revokeLink(tx, as(member, "member"), two.linkId, NOW))).toBe(false);
+    expect(
+      await inW((tx) => copyLink(tx, vault, as(member, "member"), two.linkId, NOW)),
+    ).toBeNull();
   });
 
   it("keeps each workspace's links to itself", async () => {
