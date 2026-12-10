@@ -140,6 +140,25 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 `/w/<slug>/b/<brand id>/report?month=YYYY-MM&internal=1`: one complete month (default: the last), from `lib/report-data.ts`. A Results table (the brand type's tiles, each against the month before and the same month a year before, the change in words), Targets (engagements that ran that month, each target with its progress as of the month's last day), and the first bound tile by day. Shared targets only unless `internal=1`, when internal ones show with an **Internal** badge. The month and internal choice are a GET form; **Print or save as PDF** calls `window.print()`. `print:hidden` drops the app's header, sidebar, brand tabs and the controls. The table region is focusable for sideways scrolling on a phone.
 
+## Sharing
+
+`/w/<slug>/b/<brand id>/sharing`, behind `BACKCAST_SHARE_LINKS=on` (`lib/share-link-forms.ts`; off
+by default: without it the tab is hidden, and the page and the actions 404, though a read-only
+workspace refuses a create before the flag is checked): a brand's read-only share
+links (ADR 0020), from `loadShareLinks` in `lib/share-links.ts`. Owners and admins see every link; a
+member sees their own. One card per link, live ones first: the label, a state badge (Live, Expired,
+Revoked), what it shows, who made it and when, its last day in the brand's time zone, and how often
+it's been opened. A live link has **Copy link** (`components/share-link-copy.tsx`), which fetches
+the address from its sealed copy only when pressed, never with the page, and shows it to select by
+hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button.
+
+**Share** (`components/share-link-dialog.tsx`) sits in the Report's control row and beside the
+Overview's. Its dialog makes a link to the view on screen: from the report, the latest complete
+month or the one shown; from the Overview, the dates, comparison and metric shown. A label and an
+optional last day (min today) follow. After **Make link** the dialog locks (only **Done** closes
+it) and shows the address with **Copy link**. Creating is a write, so a read-only workspace refuses
+it; copying and revoking aren't, so they still work there.
+
 ## Conversions
 
 `/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorised** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
