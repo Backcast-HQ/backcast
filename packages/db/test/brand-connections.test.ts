@@ -8,11 +8,13 @@ import {
   connect,
   connectionLogins,
   connections,
+  getConnectionSettings,
   getLogin,
   listBrandConnections,
   listWorkspaceConnections,
   logins,
   saveConnection,
+  setConnectionConfig,
   setConnectionSwitches,
   syncState,
   workspaces,
@@ -257,6 +259,53 @@ describe.runIf(adminUrl)("brand connections", () => {
     });
     const [adsB] = await conn.tenant.withWorkspace(B, (tx) => listBrandConnections(tx, ids.brandB));
     expect(adsB?.enabled).toBe(true);
+  });
+
+  it("reads a connection's settings with its working logins, and changes its config", async () => {
+    const read = () =>
+      conn.tenant.withWorkspace(A, (tx) => getConnectionSettings(tx, ids.brandA, ids.ads));
+    expect(await read()).toMatchObject({
+      id: ids.ads,
+      provider: "google-ads",
+      config: {},
+      loginIds: [ids.loginOk],
+    });
+    const cursor = () =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx
+          .select({ cursor: syncState.cursor, completeThrough: syncState.completeThrough })
+          .from(syncState)
+          .where(eq(syncState.connectionId, ids.ads)),
+      );
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.update(syncState).set({ cursor: "c1" }).where(eq(syncState.connectionId, ids.ads)),
+    );
+    // The same value again changes nothing: the history isn't read again.
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      expect(await setConnectionConfig(tx, ids.brandA, ids.ads, {})).toBe(true);
+    });
+    expect((await cursor()).every((s) => s.cursor === "c1")).toBe(true);
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      expect(await setConnectionConfig(tx, ids.brandA, ids.ads, { conversionMetricId: "M1" })).toBe(
+        true,
+      );
+    });
+    expect((await read())?.config).toEqual({ conversionMetricId: "M1" });
+    expect((await cursor()).every((s) => s.cursor === null)).toBe(true);
+  });
+
+  it("never reads or changes another brand's or workspace's connection settings", async () => {
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      expect(await getConnectionSettings(tx, ids.brandA, ids.adsA2)).toBeNull();
+      expect(await setConnectionConfig(tx, ids.brandA, ids.adsA2, { x: "1" })).toBe(false);
+      expect(await getConnectionSettings(tx, ids.brandB, ids.adsB)).toBeNull();
+      expect(await setConnectionConfig(tx, ids.brandB, ids.adsB, { x: "1" })).toBe(false);
+    });
+    await conn.tenant.withWorkspace(B, async (tx) => {
+      expect(await getConnectionSettings(tx, ids.brandA, ids.ads)).toBeNull();
+      expect(await setConnectionConfig(tx, ids.brandA, ids.ads, { x: "1" })).toBe(false);
+      expect((await getConnectionSettings(tx, ids.brandB, ids.adsB))?.config).toEqual({});
+    });
   });
 
   it("adds a connection, and refreshes it when the same account is added again", async () => {
