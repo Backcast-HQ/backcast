@@ -50,7 +50,7 @@ export function SaveMonthlyButton({
           }}
         >
           {error ? (
-            <Alert tone="danger" role="alert">
+            <Alert tone="danger" role="alert" id="save-monthly-error">
               {error}
             </Alert>
           ) : null}
@@ -65,6 +65,9 @@ export function SaveMonthlyButton({
               maxLength={120}
               defaultValue={name}
               autoComplete="off"
+              {...(error
+                ? { "aria-invalid": true as const, "aria-describedby": "save-monthly-error" }
+                : {})}
             />
           </Field>
           <ModalButtons onCancel={close} busy={pending}>

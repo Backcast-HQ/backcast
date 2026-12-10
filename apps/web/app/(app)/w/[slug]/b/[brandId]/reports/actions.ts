@@ -147,7 +147,6 @@ export const saveReportAction = workspaceAction(
   },
 );
 
-/** Deletes one of the brand's reports and goes back to the list. Any member may. */
 /**
  * "Save as a report" on the monthly report: a saved report from the Monthly report starter, set to
  * the month on screen, opened in the builder for the team to change.
@@ -157,7 +156,12 @@ export const saveMonthlyReportAction = workspaceAction(
   async function saveMonthlyReportAction(form: FormData): Promise<{ error: string }> {
     if (!reportBuilderEnabled()) notFound();
     const parsed = z
-      .object({ ...ref, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), name: Name })
+      .object({
+        ...ref,
+        // From 2000 on, the earliest a report can ask for.
+        month: z.string().regex(/^(2\d{3})-(0[1-9]|1[0-2])$/),
+        name: Name,
+      })
       .safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -175,20 +179,29 @@ export const saveMonthlyReportAction = workspaceAction(
         month,
       );
       if (!definition) return null;
-      return createReport(tx, {
-        brandId,
-        name,
-        definition,
-        templateKey: "monthly",
-        userId: ctx.user.id,
-      });
+      try {
+        return await createReport(tx, {
+          brandId,
+          name,
+          definition,
+          templateKey: "monthly",
+          userId: ctx.user.id,
+        });
+      } catch (e) {
+        if (e instanceof ReportInvalidError) return { problems: e.problems };
+        throw e;
+      }
     });
     if (!made) notFound();
+    if ("problems" in made) {
+      return { error: `This month can't be saved as a report: ${made.problems.join("; ")}.` };
+    }
     revalidatePath(reportsPath(slug, brandId));
     redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
   },
 );
 
+/** Deletes one of the brand's reports and goes back to the list. Any member may. */
 export const deleteReportAction = workspaceAction(
   asError,
   async function deleteReportAction(form: FormData): Promise<{ error: string }> {
