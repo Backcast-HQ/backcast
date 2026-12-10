@@ -48,13 +48,25 @@ export interface ConversionActionLine {
   conversions: string;
   /** In the brand's currency; null when a day's amount had no exchange rate. */
   value: string | null;
-  /**
-   * Whether it adds up with the other lines. Every Google action is its own count. Meta reports one
-   * conversion under several overlapping types (pixel, app, offline and their deduplicated `omni_`
-   * total) and custom conversions that slice a pixel event; only the one deduplicated type per
-   * category Backcast classifies adds up.
-   */
+  /** Whether it adds up with the other lines: see `isAddable`. */
   addable: boolean;
+}
+
+/**
+ * Platforms whose actions never count one conversion twice, so every one adds up: each Google
+ * action is its own count, and LinkedIn's website conversions happen on the site while its Lead Gen
+ * Form leads happen on LinkedIn.
+ */
+const DISJOINT_ACTIONS: ReadonlySet<string> = new Set(["google-ads", "linkedin-ads"]);
+
+/**
+ * Whether an action adds up with the account's other actions. Meta reports one conversion under
+ * several overlapping types (pixel, app, offline and their deduplicated `omni_` total) and custom
+ * conversions that slice a pixel event, and TikTok's optimization events repeat its purchases
+ * wherever an ad group optimizes for them: there only the types Backcast classifies add up.
+ */
+export function isAddable(provider: string, category: string): boolean {
+  return DISJOINT_ACTIONS.has(provider) || category !== "DEFAULT";
 }
 
 export interface ConversionSource {
@@ -222,7 +234,7 @@ export async function conversionBreakdown(
         category: latest.category,
         conversions: s.conversions,
         value: s.value,
-        addable: provider === "google-ads" || latest.category !== "DEFAULT",
+        addable: isAddable(provider, latest.category),
       };
     });
     lines.sort(
