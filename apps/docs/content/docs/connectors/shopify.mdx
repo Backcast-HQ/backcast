@@ -187,8 +187,9 @@ Signing in asks Shopify for an expiring token
 - **An older sign-in moves over by itself.** A store signed in before Backcast used expiring tokens
   has a token that never expires. Its next sync exchanges it for an expiring one through the same
   app, as long as that app is still under **Apps**: nobody signs in again. If Shopify refuses the
-  exchange, the store shows **Needs a login**: sign in with Shopify again. Signing in again also
-  replaces the older login in place and keeps its connections.
+  exchange, the store shows **Needs a login**: sign in with Shopify again. A sign-in made before
+  Backcast 0.5.0 didn't record its app, so it can't be exchanged: sign in with Shopify again for
+  that store. Signing in again replaces the older login in place and keeps its connections.
 
 ### Paste an app's client ID and secret
 
@@ -206,9 +207,10 @@ the app shows under **API credentials**.
 <Callout type="warn" title="Removed the app a store signed in through?">
   Shopify refuses tokens that never expire from public apps from April 1, 2027. A store signed in
   before Backcast used expiring tokens moves over on its next sync, but only while its app is still
-  under **Apps**. If you removed that app, add it back, or sign in with Shopify again for that
-  store, before then. Pasted tokens from custom apps aren't exchanged: custom apps created before
-  December 1, 2026 keep their tokens that never expire.
+  under **Apps**. If you removed that app, add it back with the same client ID, or sign in with
+  Shopify again for that store, before then. Do the same for stores signed in before Backcast 0.5.0.
+  Pasted tokens from custom apps aren't exchanged: custom apps created before December 1, 2026 keep
+  their tokens that never expire.
 </Callout>
 
 ## Troubleshooting
