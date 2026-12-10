@@ -1,39 +1,114 @@
 ---
 title: Add platform apps
-description: Let people connect Google, Meta, Shopify, TikTok and LinkedIn accounts by signing in, through your own apps.
+description: Let people connect Google, Meta, Shopify, TikTok and LinkedIn accounts by signing in, through developer apps your workspace owns.
 ---
 
 People can always connect an account by pasting its credentials (see
 [Manage connections](./connections.mdx)). To let them sign in with the platform instead, add your
-own platform apps to the workspace. Open your workspace, then **Apps** in the menu
-(`/w/<workspace>/settings/apps`). Owners and admins add, edit and remove apps; members see the list. Editing renames an app, or replaces its secret after you rotate it on the platform; to use a different client ID, add it as a new app.
+own developer apps to the workspace. An app is made once, on the platform's developer site, and
+added to Backcast once; after that, anyone who can add connections signs in through it for any
+brand.
+
+## Which platforms use an app
+
+| Platform                                                                       | The app is                              | Made in                   | Backcast asks for                |
+| ------------------------------------------------------------------------------ | --------------------------------------- | ------------------------- | -------------------------------- |
+| Google Ads, Google Analytics 4, Search Console, Merchant Center, Google Sheets | A **Google client**: an OAuth client ID | Google Cloud console      | **Client ID**, **Client secret** |
+| Meta Ads                                                                       | A **Meta app**                          | Meta for Developers       | **App ID**, **App secret**       |
+| Shopify                                                                        | A **Shopify app**                       | Shopify's Dev Dashboard   | **Client ID**, **Client secret** |
+| TikTok Ads                                                                     | A **TikTok app**                        | TikTok API for Business   | **App ID**, **Secret**           |
+| LinkedIn Ads                                                                   | A **LinkedIn app**                      | LinkedIn Developer Portal | **Client ID**, **Client secret** |
+
+Klaviyo, Choozle and CSV files have no app: people always paste a key or a link. One Google client serves
+all five Google connectors, as long as its Cloud project has each API turned on.
+
+Each connector's page has the platform side step by step: what to create, every field, the
+permissions, and how long the platform takes to approve it. This page covers the Backcast side.
+
+## Open the Apps page
+
+Open your workspace, then **Apps** in the workspace's menu (`/w/<workspace>/settings/apps`). It has
+a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok** and **LinkedIn**.
+
+- **Owners and admins** add, edit and remove apps. Members see the list, and the page says
+  "Only owners and admins can add or change apps."
+- **Each card shows the redirect URL to allow** in the app's settings on the platform. It's always
+  your Backcast address followed by `/api/connect/callback/` and the platform:
+
+  | Platform | Redirect URL to allow                               |
+  | -------- | --------------------------------------------------- |
+  | Google   | `https://<your-host>/api/connect/callback/google`   |
+  | Meta     | `https://<your-host>/api/connect/callback/meta`     |
+  | Shopify  | `https://<your-host>/api/connect/callback/shopify`  |
+  | TikTok   | `https://<your-host>/api/connect/callback/tiktok`   |
+  | LinkedIn | `https://<your-host>/api/connect/callback/linkedin` |
+
+  `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says. Copy
+  the URL from the card rather than typing it: the platform must get it exactly, scheme and all.
+
+## Add an app
+
+1. On the platform's card, select **Add a Google client**, **Add a Meta app**, **Add a Shopify
+   app**, **Add a TikTok app** or **Add a LinkedIn app**.
+2. Fill in the dialog:
+   - **Name**: any name your team will recognise. Say which brands or manager account it's for,
+     such as "Agency Google client" or "Brand A store app".
+   - **Client ID** or **App ID**: the app's public ID, from the platform.
+   - **Client secret**, **App secret** or **Secret**: the app's secret, from the platform.
+3. Select **Add** and the kind of app, such as **Add Google client**.
+
+The app then shows on its card, with its public ID. Its secret is stored encrypted with the
+workspace's key and never shown again. A **Shopify** app also shows its **Privacy webhooks URL**,
+to set in the app on Shopify's side: see [Shopify](#shopify).
+
+## One app for every brand, or one per brand
 
 A workspace can have any number of apps of each kind:
 
-- **One app for every brand.** An agency's public Shopify app or its Meta app serves all its
-  brands.
-- **An app per brand.** A Shopify custom app made for one store, or a brand's own Meta app.
+- **One app for every brand.** An agency's Google client, its Meta app or its public Shopify app
+  serves all its brands. This is the usual setup.
+- **An app per brand.** A Shopify app made for one store, or a brand's own Meta app or Google
+  client, when the brand wants access to go through an app it owns.
 - **Both.** When a platform has more than one app, **Add a connection** asks which one to sign in
-  through.
+  through (**Google client** or **App**).
 
-Each secret is stored encrypted with the workspace's key and never shown again. If you remove an
-app, nobody can sign in through it again. Google, Meta and TikTok accounts already connected
-through it keep syncing. Shopify stores signed in through it stop within the hour: their tokens
-expire hourly and refresh with the app's secret, which Backcast keeps only on the app. If you
-rotate a Shopify app's secret, update it here (**Edit**) and every store keeps syncing.
+Apps aren't tied to brands in Backcast: any app can be used for any brand. Name them so people
+pick the right one.
 
-## Shopify apps
+## Edit or remove an app
 
-1. Create an app in the Shopify Partner Dashboard or Dev Dashboard: a public app to serve many
-   stores, or a custom app for one store.
-2. Give it the `read_orders` and `read_all_orders` scopes, and allow the redirect URL the Apps page
-   shows, `https://<your domain>/api/connect/callback/shopify`.
+- **Edit** renames an app, or replaces its secret after you rotate it on the platform. Leave the
+  secret blank to keep the stored one. To use a different client ID or app ID, add it as a new
+  app.
+- **Remove** stops anyone signing in through the app. Google, Meta, TikTok and LinkedIn accounts already
+  connected through it keep syncing with the logins they have. Shopify stores signed in through it
+  stop within the hour: their tokens expire hourly and refresh with the app's secret, which Backcast
+  keeps only on the app.
+- **Rotating a Shopify app's secret**: update it here with **Edit**, and every store keeps syncing.
+
+## The server's own Google client
+
+Whoever runs a self-hosted Backcast can also set one Google client for the whole server, with
+`BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
+[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every workspace is
+then offered it for the Google connectors, after its own clients, and the **Google** card says
+"This server's own Google client is offered too, after these." Meta, Shopify, TikTok and LinkedIn apps
+are only ever added per workspace.
+
+## Shopify
+
+1. Create an app in Shopify's Dev Dashboard: one you distribute to many stores, or one made for a
+   single store.
+2. Give it the `read_orders` and `read_all_orders` scopes, and allow the redirect URL the Apps
+   page shows, `https://<your-host>/api/connect/callback/shopify`.
 3. On the Apps page, under **Shopify**, select **Add a Shopify app**. Name it, and paste its
    **Client ID** and **Client secret**.
-4. The app's card then shows its **compliance webhooks URL**. In the app's configuration, set it as
-   the URL for all three privacy webhooks (customer data request, customer data erasure and shop
-   data erasure). Every Shopify app must answer them; see
-   [Self-hosting](../get-started/self-hosting.mdx#shopifys-privacy-webhooks) for what Backcast does with each.
+4. The app's row then shows its **Privacy webhooks URL**,
+   `https://<your-host>/api/shopify/webhooks/<workspace-id>/<app-id>`. In the app's configuration,
+   set it as the URL for all three privacy webhooks (customer data request, customer data erasure
+   and shop data erasure). Every Shopify app must answer them; see
+   [Self-hosting](../get-started/self-hosting.mdx#shopifys-privacy-webhooks) for what Backcast does
+   with each.
 
 Signing in asks Shopify for an expiring offline token: an access token that lasts an hour and a
 refresh token that lasts 90 days, which Backcast refreshes and replaces as it syncs. Shopify requires
@@ -42,60 +117,55 @@ them of every app created on or after 1 December 2026, and of public apps create
 Add each Shopify app to one workspace only. Shopify calls one webhooks address per app, and each
 workspace answers only for the stores connected in it.
 
-## Meta apps
+## Meta
 
 1. Create an app in Meta for Developers with Facebook Login for Business and the Marketing API.
-2. Allow the redirect URL the Apps page shows, `https://<your domain>/api/connect/callback/meta`.
+2. Allow the redirect URL the Apps page shows, `https://<your-host>/api/connect/callback/meta`.
 3. Under **Meta**, select **Add a Meta app**, and paste its **App ID** and **App secret** from
-   the app's **Settings → Basic**.
+   the app's **App settings → Basic**.
 
 People who sign in grant `ads_read` only.
 
-## TikTok apps
+## TikTok
 
 1. Create an app under **My Apps** in TikTok API for Business, with the **Ad Account Management**
    and **Reporting** permissions, read only, and wait for TikTok to approve it.
 2. Set its advertiser redirect URL to the one the Apps page shows,
-   `https://<your domain>/api/connect/callback/tiktok`.
+   `https://<your-host>/api/connect/callback/tiktok`.
 3. Under **TikTok**, select **Add a TikTok app**, and paste its **App ID** and **Secret**.
 
-See [TikTok Ads](../connectors/tiktok-ads.mdx) for what the connector reads.
+See [TikTok Ads](../connectors/tiktok-ads.mdx#set-up-a-tiktok-app) for the full steps.
 
-## LinkedIn apps
+## LinkedIn
 
-1. Create an app in the LinkedIn Developer Portal, and on its **Products** tab request the
-   **Advertising API**. Wait for LinkedIn to approve it.
-2. On its **Auth** tab, add the redirect URL the Apps page shows,
-   `https://<your domain>/api/connect/callback/linkedin`.
-3. Under **LinkedIn**, select **Add a LinkedIn app**, and paste its **Client ID** and
-   **Client secret**.
+[LinkedIn Ads](../connectors/linkedin-ads.mdx#set-up-a-linkedin-app) has the steps in the LinkedIn
+Developer Portal: creating the app on a LinkedIn Page, verifying the Page link, requesting the
+**Advertising API**, and allowing the redirect URL. Each login keeps its own copy of the app's
+secret, so if you reset it on LinkedIn, edit the app here and sign in again as the same member.
 
-People who sign in grant the read-only `r_ads` and `r_ads_reporting`, and `r_basicprofile`. See
-[LinkedIn Ads](../connectors/linkedin-ads.mdx) for what the connector reads.
+## Google
 
-## Google clients
-
-A Google client lets people sign in to Google to connect Google Ads, Google Analytics (GA4),
-Search Console, Merchant Center and Sheets. Add as many as you need: any client works with any
+A Google client lets people sign in to Google to connect Google Ads, Google Analytics 4, Search
+Console, Merchant Center and Google Sheets. Add as many as you need: any client works with any
 brand.
 
 1. In Google Cloud console, open **APIs & Services → Credentials** and create an **OAuth client ID**
    of type **Web application**.
-2. Add the redirect URL the Apps page shows, `https://<your domain>/api/connect/callback/google`.
+2. Add the redirect URL the Apps page shows, `https://<your-host>/api/connect/callback/google`.
 3. Enable the APIs for what you'll connect: Google Ads API, Google Analytics Data and Admin APIs,
-   Search Console API, Merchant API, Google Sheets API.
+   Google Search Console API, Merchant API, Google Sheets API.
 4. For Google Ads, apply for API access on the project's **Google Ads API** page in Cloud console.
-   Since September 9, 2026, access belongs to the Cloud project, not a developer token: Google
-   ignores developer tokens, so Backcast no longer asks for one.
-   For Merchant Center, register the project with the Merchant API once: see
-   [Google Merchant Center](../connectors/merchant-center.mdx#set-up-access).
+   Since September 9, 2026, access belongs to the Cloud project, not a developer token, so Backcast
+   no longer asks for one. For Merchant Center, register the project with the Merchant API once:
+   see [Google Merchant Center](../connectors/merchant-center.mdx#set-up-access).
 5. Under **Google**, select **Add a Google client**, name it, and paste its **Client ID** and
    **Client secret**.
 
-When there's more than one, **Add a connection** asks which client to sign in through. If whoever
-runs Backcast set a Google client for the server (see
-[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)), it's offered too,
-after the workspace's own.
-
 An agency whose brands aren't all under one Google Ads manager account signs in with as many Google
 logins as it needs: each login reaches the accounts its Google account can see.
+
+## Google Ads developer tokens
+
+Google retired Google Ads developer tokens on September 9, 2026. Tokens added to Backcast before
+then are listed on the **Google** card under **Retired developer tokens**, only so you can remove
+them. They aren't used.
