@@ -149,6 +149,8 @@ Instagram, TikTok and LinkedIn Pages extend them later by adding nullable column
   Never used for totals. Restatement 7 days, since it costs a request per day.
   Each 60-day totals run recomputes `(other)` for days 8 to 60 from the stored listed rows, with
   no API call, so the breakdown still adds up to the restated total.
+  YouTube removes invalid views after the fact, so `(other)` may be negative, as ad conversions
+  may, and its measure columns carry no `>= 0` check.
 - `wh.social_account_snapshot` (snapshot): `date`, `account_id`, `followers`, `posts`. Dated the
   day read, not backfilled. The Data API rounds subscriber counts to three significant figures,
   so `followers` is labelled approximate; the connector PR checks whether the owner's grant reads
