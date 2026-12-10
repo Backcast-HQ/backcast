@@ -79,16 +79,15 @@ export function headlineMetrics(t: BrandType): string[] {
 }
 
 /**
- * The monthly report (ADR 0019): the brand type's headline numbers against the comparison and
- * against the same days a year before, how each target did, and the first headline metric by day.
- * "The period before" is the same number of days just before (ADR 0009), so for a 31-day month it
- * isn't exactly the calendar month before, as the fixed monthly page's is.
+ * The monthly report (ADR 0019): the brand type's headline numbers against the month before and
+ * against the same month a year before, how each target did, and the first headline metric by day.
+ * A whole calendar month compares with the calendar month before (ADR 0009, amended 2026-12-10).
  */
 const monthly: Starter = {
   key: "monthly",
   name: "Monthly report",
   description:
-    "Headline numbers against the period before and a year before, targets, and the first by day.",
+    "Headline numbers against the month before and a year before, targets, and the first by day.",
   suits: ALL,
   providers: [],
   tab: (ctx) => {
