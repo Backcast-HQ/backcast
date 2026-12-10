@@ -207,15 +207,9 @@ function check(base, head) {
   }
   const knownEnv = new Set(knownText.match(ENV_NAME) ?? []);
   const reasons = sensitiveReasons(files, knownEnv);
-  if (reasons.length === 0) {
-    console.log("Nothing here usually asks self-hosters to act.");
-    return;
-  }
   const changesets = files
     .filter((f) => /^\.changeset\/.+\.md$/.test(f.path) && !f.path.endsWith("README.md"))
     .filter((f) => f.content !== null);
-  const said = changesets.some((f) => upgradeParagraphs(changesetBody(f.content)).length > 0);
-  console.log(`This PR ${reasons.join("; ")}.`);
   // A changeset that names no package goes into no CHANGELOG, so its actions would be lost.
   const lost = changesets.filter(
     (f) =>
@@ -229,6 +223,12 @@ function check(base, head) {
         'changes, or "@backcast/web" for a change to docker/.',
     );
   }
+  if (reasons.length === 0) {
+    console.log("Nothing here usually asks self-hosters to act.");
+    return;
+  }
+  const said = changesets.some((f) => upgradeParagraphs(changesetBody(f.content)).length > 0);
+  console.log(`This PR ${reasons.join("; ")}.`);
   if (said) {
     console.log("A changeset has an Upgrade paragraph.");
     return;
