@@ -60,10 +60,11 @@ test("each connection shows its state, last sync, complete day and last error", 
   await expect(card).toContainText(/Complete through\s*Dec 12, 2026/);
   await expect(card).toContainText("Last error (Campaign performance daily, Dec 14, 9:00 AM EST)");
   await expect(card).toContainText("The platform refused the request.");
-  // The demo's connections have no login at all, which isn't a fault.
-  const demo = cards(page).filter({ hasText: "No login is linked, so it doesn't sync." });
-  await expect(demo.first()).toContainText("Loaded");
-  await expect(demo.filter({ hasText: "Needs a login" })).toHaveCount(0);
+  // The demo's connections have no login at all, which isn't a fault. (Other specs' loginless
+  // fixtures are CSV files, and may be paused.)
+  const noLogin = cards(page).filter({ hasText: "No login is linked, so it doesn't sync." });
+  await expect(noLogin.filter({ hasText: "Google Ads" }).first()).toContainText("Loaded");
+  await expect(noLogin.filter({ hasText: "Needs a login" })).toHaveCount(0);
 });
 
 test("filters to the failing connections and to those needing a login", async ({ page }, info) => {
