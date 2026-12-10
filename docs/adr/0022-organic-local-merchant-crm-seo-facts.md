@@ -454,8 +454,9 @@ All in `packages/semantic`, the shared contract this ADR asks to change:
   Rates without the flag are unchanged, including every rate whose parts come from different
   tables (`roas`, `aov`, `cost_per_lead`, `cost_per_order`), where no single row holds both parts.
   It's set on `social_engagement_rate` and `social_average_view_duration`.
-- A binding may combine a row's stored measures before summing and skip rows where the result
-  is null (`followers_gained`, `net_followers`).
+- A binding may combine a row's stored measures before summing. `followers_gained` reads only
+  rows where its organic or paid column is not null (`Binding.rows`), so a row with neither is no
+  data, not 0. `net_followers` skips rows where its per-row net is null.
 - `last` takes the latest day per subject (connection, and tracking campaign or account), then
   sums across subjects. Today it takes the single latest day of the merged series, so two
   Semrush campaigns, or two YouTube channels, last read on different days would count only one.
