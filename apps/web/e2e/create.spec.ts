@@ -2,8 +2,9 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } from "./cleanup.ts";
 import {
   clickUntilShown,
-  lastMailTo,
   expectAccessible,
+  followMenuLink,
+  lastMailTo,
   openMenu,
   screenshot,
   toast,
@@ -72,7 +73,7 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(tiles(page)).not.toContainText("Revenue");
 
   // Its settings have leads, and don't assume a store: that's one button away.
-  await page.getByRole("link", { name: "Settings" }).click();
+  await followMenuLink(page, "Settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Leads" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Online sales" })).toHaveCount(0);
@@ -205,7 +206,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByLabel("Brand name").fill("Harbour Tea");
     await page.getByRole("button", { name: "Add brand" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
-    await page.getByRole("link", { name: "Settings" }).click();
+    await followMenuLink(page, "Settings");
     await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `brand-settings-${theme}`);

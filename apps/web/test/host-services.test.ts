@@ -46,6 +46,8 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect:${url}`);
   },
 }));
+// Adding a brand refreshes the workspace's layout (the menu lists it); there's no cache here.
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const BRAND_FORM = () => {
   const form = new FormData();

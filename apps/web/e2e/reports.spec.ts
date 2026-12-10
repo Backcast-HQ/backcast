@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
 
 // A saved report on the demo brand, written straight to the table: the builder comes later. Specs
 // only read it, so the phone and desktop runs share it. Its id and name are the spec's own.
@@ -83,9 +83,9 @@ test.beforeAll(async () => {
   });
 });
 
-test("the Reports tab lists the brand's reports and opens one", async ({ page }) => {
+test("Reports in the brand's menu lists its reports and opens one", async ({ page }) => {
   await page.goto(`/w/demo/b/${DEMO_BRAND_ID}`);
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await followMenuLink(page, "Reports");
   await expect(page).toHaveURL(new RegExp(`${REPORTS}$`));
   await page.getByRole("link", { name: new RegExp(NAME) }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(NAME);

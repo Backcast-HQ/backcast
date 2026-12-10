@@ -42,6 +42,30 @@ layout applies it before the first paint.
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a
 modal panel; from 1024 px the same menu is a sidebar.
 
+The menu has three parts, the same in the sidebar and the phone panel:
+
+1. **The workspace.** Its tile (`components/workspace-switcher.tsx`) and its pages: Brands, Health,
+   Members, Apps, API keys, Notifications, then any host links (`lib/workspace-nav.ts`). Brands
+   isn't lit on a brand's pages, where the brand's own section is.
+2. **Brand**: the switcher (`components/brand-switcher.tsx`). A button shows the brand open, or
+   **Choose a brand** on the workspace's own pages; it opens a search box (an ARIA combobox) over a
+   listbox of the workspace's brands and an **All brands** link. Type to narrow (any part of the
+   name, any case or accent), arrow keys to move, Enter to open, Escape to close (it closes the
+   list, not the phone menu). The brands are `listBrands` under RLS, read in the workspace's layout,
+   so it lists only brands the person can open. Choosing one keeps the page: from a brand's Efforts
+   to the other's Efforts, from one engagement or saved report to the other brand's list, and
+   otherwise to its Overview (`switchBrandHref` in `lib/brand-nav.ts`).
+3. **The brand open**, headed with its name, on its pages only: Overview, Reports (report builder
+   flag), Report; Efforts, Engagements; Conversions, Fields, Connections, Sharing,
+   Settings. Ten links in one run are hard to scan, so they're three, split by a rule: the
+   brand's results, the work being measured, and how it's set up. No second tier of headings: the
+   brand's name is the section's.
+
+The brand open is the one in the URL; nothing else remembers it, so any link to a brand's page
+shows that brand. A brand page's heading carries the brand's name over the page's, so the page
+says where you are without the menu open. There are no breadcrumbs. Screens:
+`docs/screenshots/brand-menu-*` and `brand-switcher-*`.
+
 The sidebar is a column as tall as the page (the shell is at least the viewport's height), so its
 `bg-sidebar` background and border run to the bottom of any page, however long. The menu inside it
 sticks to the top of the viewport and scrolls on its own when it's taller than the screen. The
@@ -145,7 +169,7 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 ## Brand report
 
-`/w/<slug>/b/<brand id>/report?month=YYYY-MM&internal=1`: one complete month (default: the last), from `lib/report-data.ts`. A Results table (the brand type's tiles, each against the month before and the same month a year before, the change in words), Targets (engagements that ran that month, each target with its progress as of the month's last day), and the first bound tile by day. Shared targets only unless `internal=1`, when internal ones show with an **Internal** badge. The month and internal choice are a GET form; **Print or save as PDF** calls `window.print()`. `print:hidden` drops the app's header, sidebar, brand tabs and the controls. The table region is focusable for sideways scrolling on a phone.
+`/w/<slug>/b/<brand id>/report?month=YYYY-MM&internal=1`: one complete month (default: the last), from `lib/report-data.ts`. A Results table (the brand type's tiles, each against the month before and the same month a year before, the change in words), Targets (engagements that ran that month, each target with its progress as of the month's last day), and the first bound tile by day. Shared targets only unless `internal=1`, when internal ones show with an **Internal** badge. The month and internal choice are a GET form; **Print or save as PDF** calls `window.print()`. `print:hidden` drops the app's header, sidebar and the controls. The table region is focusable for sideways scrolling on a phone.
 
 ## Sharing
 
@@ -190,7 +214,7 @@ Behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). `/w/<slug>/b/<brand id>/reports`
 - **Controls** (`components/reports/report-controls-bar.tsx`). Interactive controls are one form applied with **Apply**, so a pick is one navigation and one `c`; locked ones are a plain list ("Campaign: All"). A filter is a disclosure of checkboxes with 40px rows, listing the values `filterChoices` reads under the report's locked filters, plus any picked value the data no longer has so it can be cleared. A custom range shows two date inputs.
 - **Grid**. One column below 640 px; from there six columns, modules `full`, `half` or `third` of the row, in tab order.
 - **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis; a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). Tables put the change under each value and a totals row from its own request in `tfoot`; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML.
-- Report tabs are links (`?tab=`) styled like the brand tabs and keep `c` and `internal`. Prints like the monthly report.
+- Report tabs are links (`?tab=`) styled as a row of tabs and keep `c` and `internal`. Prints like the monthly report.
 - **CSV**. Each data module's card has a **CSV** link (`print:hidden`) to `/reports/<id>/csv?module=<id>&tab=&c=&internal=`, a route that runs the same tab with the same picks and writes the module's main answer, its comparison and a table's totals with `moduleCsv` (`lib/report-csv.ts`): exact decimals, and text starting `=`, `+`, `-`, `@`, tab or CR prefixed with `'`.
 
 **Builder** (`/reports/<id>/edit`, `components/reports/report-builder.tsx`). **New report** on the list is a dialog: a name and a **Start with** radio group (All starters, the default; Blank; then each starter, suited ones first, a warning-toned line under any the brand has no connection for). Its action builds the definition with `startDefinition` in `lib/report-start.ts` (starters live in `@backcast/reporting`, written per brand type) and opens the builder. **Add tab** has a **Start with** select too; a starter's tab keeps its ids where free (`addStarterTab`). The builder holds the whole definition in the browser; the pure edits in `lib/report-edit.ts` add, move and remove tabs, modules and filter controls (removing a filter drops modules' mentions of it). From the top: the name with **Save** and **View report**, a status line (`aria-live`), a Controls card (date range and comparison defaults, each with **Readers can change it**; filters added by dimension), a Tabs card (pressed-state buttons, scrolling sideways on a phone, then Add, Rename, Earlier, Later, Remove), and the open tab's modules as an ordered list of cards with Edit, Up, Down and Remove. Adding and editing a module are dialogs (`module-editor.tsx`): type first, then its settings, checked with the module schema on **Done**, problems listed in an alert and the dialog left open. The metric picker is the picked metrics in order (move and remove buttons) and a select of the rest, catalog then custom. A disclosure holds the module's relation to the report's controls. **Save** checks with `checkDefinition`, then `saveReportAction` checks again and saves only if nobody saved since the page loaded (`loadedAt`), else says who did. Leaving with unsaved changes asks first (`beforeunload`). **Delete…** is a confirming dialog.
@@ -216,11 +240,10 @@ Behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). `/w/<slug>/b/<brand id>/reports`
 
 The page reads through `runQuery` from `@backcast/semantic`, in process, inside `inWorkspace`. It never calls the HTTP API. Numbers are formatted by `formatValue` in `@backcast/ui`, in the reader's language (from `Accept-Language`) and the brand's currency.
 
-## Brand tabs
+## Brand pages
 
-Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Report, Reports when the report builder is on, Conversions, Fields, Connections, Settings), from
-the layout at `app/(app)/w/[slug]/b/[brandId]/layout.tsx`. At 375px the row scrolls sideways.
-Each page still checks the brand itself.
+A brand's pages are in the menu (see Layout), not in tabs on the page. Each page checks the brand
+itself; one the person can't open is a 404.
 
 ## Fields
 
@@ -308,7 +331,7 @@ its owner, though only the engagement page uses it so far.
 
 ## Connections
 
-`/w/<slug>/b/<brand id>/connections`, linked from the brand tabs, lists the brand's connections:
+`/w/<slug>/b/<brand id>/connections`, linked from the brand's menu, lists the brand's connections:
 the platform, the account's name and id, its time zone and currency, and each stream's state, last
 clean sync and the day it's complete through. A connection whose every login needs signing in
 again says "Needs a login", since nothing syncs without one (ADR 0010). One with no login at all

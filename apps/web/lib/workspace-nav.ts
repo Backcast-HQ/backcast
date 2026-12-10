@@ -12,7 +12,13 @@ export function workspaceNav(
   options: { ai?: boolean } = {},
 ): NavItem[] {
   return [
-    { href: workspacePath(slug), label: "Brands", icon: "brands", root: true },
+    {
+      href: workspacePath(slug),
+      label: "Brands",
+      icon: "brands",
+      root: true,
+      notUnder: workspacePath(slug, "/b"),
+    },
     { href: workspacePath(slug, `/health`), label: "Health", icon: "sync" },
     { href: workspacePath(slug, `/settings/members`), label: "Members", icon: "members" },
     { href: workspacePath(slug, `/settings/apps`), label: "Apps", icon: "connect" },

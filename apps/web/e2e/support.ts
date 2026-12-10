@@ -104,6 +104,20 @@ export async function openMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
+/**
+ * The menu, where a brand's pages and the brand switcher are: the sidebar on a desktop, or on a
+ * phone the menu panel, opened.
+ */
+export async function appMenu(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 1280) >= 1024) return page.getByRole("complementary");
+  return openMenu(page);
+}
+
+/** Follows a link in the menu (`appMenu`), such as one of the open brand's pages. */
+export async function followMenuLink(page: Page, name: string): Promise<void> {
+  await (await appMenu(page)).getByRole("link", { name, exact: true }).click();
+}
+
 /** The toast that says something was done (`useToast`). */
 export function toast(page: Page): Locator {
   return page.getByTestId("toast");

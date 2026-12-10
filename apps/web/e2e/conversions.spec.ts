@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { clearDemoPurchaseActions, DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
 
 // The demo year ends 2026-11-30 and the app's today is 2026-12-15, so the default is November.
 const CONVERSIONS = `/w/demo/b/${DEMO_BRAND_ID}/conversions`;
@@ -11,9 +11,9 @@ test.beforeAll(async ({ request }) => {
   await makeDemoAdmin(request);
 });
 
-test("the Conversions tab breaks each account's conversions down by action", async ({ page }) => {
+test("the Conversions page breaks each account's conversions down by action", async ({ page }) => {
   await page.goto(`/w/demo/b/${DEMO_BRAND_ID}`);
-  await page.getByRole("link", { name: "Conversions", exact: true }).click();
+  await followMenuLink(page, "Conversions");
   await expect(page).toHaveURL(new RegExp(`${CONVERSIONS}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Conversions");
 
