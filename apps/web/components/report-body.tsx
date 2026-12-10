@@ -1,7 +1,7 @@
 import { getMetric, type MetricDefinition } from "@backcast/semantic";
 import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
-import { removedByRetention } from "../lib/retention.ts";
+import { removedByRetention, removedFor } from "../lib/retention.ts";
 import { EmptyValue } from "./empty-value.tsx";
 import { formatDay, formatDays } from "../lib/overview.ts";
 import {
@@ -155,6 +155,7 @@ export function ReportBody({
             name={chartMetric.label}
             labels={series.rows.map((r) => formatDay(r.from, locale))}
             values={series.rows.map((r) => r.values[chartMetric.key] ?? null)}
+            emptyLabels={series.rows.map((r) => removedFor(removed, r.to))}
             unit={chartMetric.unit}
             currency={currency}
             locale={locale}

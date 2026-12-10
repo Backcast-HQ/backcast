@@ -50,6 +50,13 @@ export function removedFor(removed: Removed | null, to: string): string | undefi
   return removed !== null && to < removed.removedBefore ? removedLabel(removed.months) : undefined;
 }
 
+/** The removed label for a compared period ending `to`, so it isn't read as the main one. */
+export function comparedRemovedFor(removed: Removed | null, to: string): string | undefined {
+  return removed !== null && to < removed.removedBefore
+    ? `Compared period removed by your data retention setting (${removed.months} months)`
+    : undefined;
+}
+
 /** "No data", or why there's none when retention removed the whole period. */
 export function emptyLabel(removed: Removed | null, to: string): string {
   return removedFor(removed, to) ?? "No data";

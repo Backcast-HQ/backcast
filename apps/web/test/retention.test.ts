@@ -1,6 +1,7 @@
 // What pages say for days the data retention setting removed (ADR 0025).
 import { describe, expect, it } from "vitest";
 import {
+  comparedRemovedFor,
   dayText,
   emptyLabel,
   removedByRetention,
@@ -32,6 +33,14 @@ describe("data retention wording", () => {
     expect(emptyLabel(removed, "2025-12-01")).toBe("No data");
     expect(emptyLabel(null, "2020-01-01")).toBe("No data");
     expect(removedFor(removed, "2025-12-31")).toBeUndefined();
+  });
+
+  it("names the compared period when that's the one removed", () => {
+    expect(comparedRemovedFor(removed, "2025-11-30")).toBe(
+      "Compared period removed by your data retention setting (13 months)",
+    );
+    expect(comparedRemovedFor(removed, "2025-12-01")).toBeUndefined();
+    expect(comparedRemovedFor(null, "2020-01-01")).toBeUndefined();
   });
 
   it("writes a day in full", () => {

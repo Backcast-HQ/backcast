@@ -24,7 +24,13 @@ import {
   type MetricInfo,
 } from "../../lib/report-view.ts";
 import { warningNotices } from "../../lib/notices.ts";
-import { emptyLabel, removedByRetention, removedFor } from "../../lib/retention.ts";
+import {
+  comparedRemovedFor,
+  emptyLabel,
+  removedByRetention,
+  removedFor,
+} from "../../lib/retention.ts";
+import { EmptyValue } from "../empty-value.tsx";
 
 /** What data retention removed from a module's query, main or compared period (ADR 0025). */
 const removedOf = (response: QueryResponse) =>
@@ -191,7 +197,7 @@ function ModuleBody({
       {module.type === "kpis" ? (
         <Kpis module={module} response={response} spark={answers.spark} ctx={ctx} />
       ) : module.type === "chart" ? (
-        <Chart module={module} response={response} ctx={ctx} title={title} />
+        <Chart module={module} response={response} ctx={ctx} title={title} to={compiled.range.to} />
       ) : (
         <Table
           module={module}
@@ -199,6 +205,7 @@ function ModuleBody({
           totals={answers.totals}
           ctx={ctx}
           title={title}
+          to={compiled.range.to}
         />
       )}
     </>
@@ -287,7 +294,7 @@ function Kpis({
               previous={before ? (before[key] ?? null) : undefined}
               unavailable={unbound.has(key)}
               removed={mainTo ? removedFor(removed, mainTo) : undefined}
-              previousRemoved={compareTo ? removedFor(removed, compareTo) : undefined}
+              previousRemoved={compareTo ? comparedRemovedFor(removed, compareTo) : undefined}
               currency={ctx.currency}
               locale={ctx.locale}
               selected={false}
@@ -334,17 +341,29 @@ function Chart({
   response,
   ctx,
   title,
+  to,
 }: {
   module: ChartModule;
   response: QueryResponse;
   ctx: ViewContext;
   title: string;
+  /** The module's last day, to say when data retention removed all of its days. */
+  to: string;
 }) {
   if (module.breakdown) {
     const key = module.metrics[0] ?? "";
     const m = metricInfo(key, module.directions);
     const { bars, more } = breakdownBars(response, module.breakdown, key, module.limit);
-    return <Bars bars={bars} more={more} metric={m} ctx={ctx} title={title} />;
+    return (
+      <Bars
+        bars={bars}
+        more={more}
+        metric={m}
+        ctx={ctx}
+        title={title}
+        empty={removedFor(removedOf(response), to)}
+      />
+    );
   }
   const labels = response.rows.map((r) => periodLabel(r, ctx.locale));
   const compareLabels = response.compare_rows?.map((r) => periodLabel(r, ctx.locale));
@@ -449,14 +468,19 @@ function Bars({
   metric,
   ctx,
   title,
+  empty,
 }: {
   bars: ReturnType<typeof breakdownBars>["bars"];
   more: number;
   metric: MetricInfo;
   ctx: ViewContext;
   title: string;
+  /** Said instead of "No data in these days." when data retention removed them all. */
+  empty: string | undefined;
 }) {
-  if (bars.length === 0) return <p className="text-sm text-text-2">No data in these days.</p>;
+  if (bars.length === 0) {
+    return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
+  }
   const max = Math.max(0, ...bars.map((b) => (b.amount === null ? 0 : Number(b.amount))));
   const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
   return (
@@ -535,13 +559,17 @@ function Table({
   totals,
   ctx,
   title,
+  to,
 }: {
   module: TableModule;
   response: QueryResponse;
   totals: Answer | undefined;
   ctx: ViewContext;
   title: string;
+  /** The module's last day, to say when data retention removed all of its days. */
+  to: string;
 }) {
+  const removed = removedOf(response);
   const { lines, more } = tableLines(module, response, (r) => periodLabel(r, ctx.locale));
   const metrics = module.metrics.map((k) => metricInfo(k, module.directions));
   const compared = response.compare_rows !== undefined;
@@ -575,7 +603,7 @@ function Table({
             {lines.length === 0 ? (
               <tr>
                 <td colSpan={metrics.length + 1} className="py-3 text-text-2">
-                  No data in these days.
+                  {removedFor(removed, to) ?? "No data in these days."}
                 </td>
               </tr>
             ) : (
@@ -589,7 +617,11 @@ function Table({
                       key={m.key}
                       className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
                     >
-                      {cell(m, line.values[m.key])}
+                      {(line.values[m.key] ?? null) === null && removedFor(removed, line.to) ? (
+                        <EmptyValue removed={removed} to={line.to} />
+                      ) : (
+                        cell(m, line.values[m.key])
+                      )}
                       {compared ? (
                         <span className="block text-xs text-text-2">
                           {describeChange(line.values[m.key], line.previous?.[m.key], ctx.locale)}
