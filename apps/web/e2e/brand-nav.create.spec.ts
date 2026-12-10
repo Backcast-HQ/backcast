@@ -32,6 +32,14 @@ const switcher = (menu: Locator) =>
   menu.getByRole("group", { name: "Brand", exact: true }).getByRole("button");
 const search = (menu: Locator) => menu.getByRole("combobox", { name: "Search brands" });
 
+/** Opens the switcher, clicking again if the first click landed before the page hydrated. */
+async function openSwitcher(menu: Locator): Promise<void> {
+  await expect(async () => {
+    if (!(await search(menu).isVisible())) await switcher(menu).click();
+    await expect(search(menu)).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 async function heading(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
@@ -66,10 +74,15 @@ test("the switcher works by keyboard, and switching keeps the page", async ({ pa
   );
 
   // Enter opens it, with the search box focused and the brand open marked.
-  await button.focus();
-  await page.keyboard.press("Enter");
+  // A key pressed before the page has hydrated does nothing, so press until the list opens.
   const box = search(menu);
-  await expect(box).toBeFocused();
+  await expect(async () => {
+    if (!(await box.isVisible())) {
+      await button.focus();
+      await page.keyboard.press("Enter");
+    }
+    await expect(box).toBeFocused({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(button).toHaveAttribute("aria-expanded", "true");
   const options = menu.getByRole("option");
   // The workspace's brands, by name; never the archived one.
@@ -121,7 +134,7 @@ test("a click switches too; a page the other brand has no copy of goes to its li
   await page.goto(`${brand("Cedar Goods")}/settings`);
   await heading(page, "Settings");
   let menu = await appMenu(page);
-  await switcher(menu).click();
+  await openSwitcher(menu);
   await menu.getByRole("option", { name: "Alder Tea" }).click();
   await expect(page).toHaveURL(new RegExp(`${brand("Alder Tea")}/settings$`));
   await heading(page, "Settings");
@@ -130,13 +143,13 @@ test("a click switches too; a page the other brand has no copy of goes to its li
   await page.goto(`${brand("Alder Tea")}/fields`);
   await heading(page, "Fields");
   menu = await appMenu(page);
-  await switcher(menu).click();
+  await openSwitcher(menu);
   await menu.getByRole("option", { name: "Cedar Goods" }).click();
   await expect(page).toHaveURL(new RegExp(`${brand("Cedar Goods")}/fields$`));
 
   // All brands is the workspace's list.
   menu = await appMenu(page);
-  await switcher(menu).click();
+  await openSwitcher(menu);
   await menu.getByRole("link", { name: "All brands" }).click();
   await heading(page, "Brands");
 });
@@ -169,14 +182,14 @@ test("the switcher lists only the brands the person can open", async ({ page }) 
   const { slug, brand } = fixture();
   await page.goto(brand("Birch Café"));
   let menu = await appMenu(page);
-  await switcher(menu).click();
+  await openSwitcher(menu);
   // This workspace's open brands: not the archived one, nor another workspace's.
   await expect(menu.getByRole("option")).toHaveText([...BRANDS]);
 
   // In the demo workspace, the demo's brand alone.
   await page.goto(`/w/demo/b/${DEMO_BRAND_ID}`);
   menu = await appMenu(page);
-  await switcher(menu).click();
+  await openSwitcher(menu);
   await expect(menu.getByRole("option")).toHaveCount(1);
   await expect(menu.getByRole("option")).toContainText("(demo)");
 
@@ -197,7 +210,7 @@ for (const theme of ["light", "dark"] as const) {
     const menu = await appMenu(page);
     await expectAccessible(page);
     await screenshot(page, info, `brand-menu-${theme}`, { fullPage: false });
-    await switcher(menu).click();
+    await openSwitcher(menu);
     await expect(search(menu)).toBeFocused();
     await expectAccessible(page);
     await screenshot(page, info, `brand-switcher-${theme}`, { fullPage: false });

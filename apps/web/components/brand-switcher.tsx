@@ -135,6 +135,12 @@ export function BrandSwitcher({
       {open ? (
         <div
           id={`${id}-panel`}
+          // A press anywhere in the panel but the search box keeps focus there. Safari and Firefox
+          // on macOS don't focus a clicked link, so without this the box's blur would close the
+          // panel before a click on All brands lands.
+          onMouseDown={(e) => {
+            if (e.target !== input.current) e.preventDefault();
+          }}
           className="flex flex-col gap-1 rounded-md border border-border bg-surface p-1.5"
         >
           <input
@@ -142,7 +148,7 @@ export function BrandSwitcher({
             type="text"
             role="combobox"
             aria-label="Search brands"
-            aria-expanded="true"
+            aria-expanded={shown.length > 0}
             aria-controls={`${id}-list`}
             aria-autocomplete="list"
             aria-activedescendant={activeBrand ? optionId(activeBrand) : undefined}

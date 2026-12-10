@@ -95,6 +95,9 @@ for (const theme of ["light", "dark"] as const) {
     );
     // On a phone the menu is still open, so the check covers it too.
     await expectAccessible(page);
+    // The page itself in the screenshot, without the phone menu over it.
+    if (await page.getByRole("dialog", { name: "Menu" }).isVisible())
+      await page.keyboard.press("Escape");
     await screenshot(page, info, `fields-${theme}`);
   });
 }
