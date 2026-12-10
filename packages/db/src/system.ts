@@ -5,7 +5,8 @@ import type { TargetVisibility } from "./schema/goals.ts";
 import { and, eq, gte, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import type { Logger } from "@backcast/core";
+import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
@@ -181,8 +182,11 @@ const FX_BATCH = 2000;
 /** Query log rows deleted per statement. */
 const SWEEP_BATCH = 10_000;
 
-export function systemDatabase(url: string, options: { max?: number } = {}): SystemDatabase {
-  const pool = new pg.Pool({ connectionString: url, max: options.max ?? 2 });
+export function systemDatabase(
+  url: string,
+  options: { max?: number; log?: Logger } = {},
+): SystemDatabase {
+  const pool = guardedPool({ connectionString: url, max: options.max ?? 2 }, "system", options.log);
   const db = drizzle(pool);
   return {
     async authenticateApiKey(token) {
