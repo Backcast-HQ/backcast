@@ -1,0 +1,735 @@
+"use client";
+
+import {
+  checkDefinition,
+  COMPARES,
+  MODULE_TYPES,
+  RANGE_LABELS,
+  RANGE_PRESETS,
+  type Compare,
+  type Control,
+  type Module,
+  type ModuleType,
+  type RangePreset,
+  type ReportDefinition,
+} from "@backcast/reporting";
+import {
+  Alert,
+  Button,
+  Card,
+  CardTitle,
+  Field,
+  Input,
+  Modal,
+  ModalButtons,
+  cn,
+} from "@backcast/ui";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { saveReportAction } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
+import {
+  addFilterControl,
+  addTab,
+  blankModule,
+  canAddModule,
+  canAddTab,
+  idsIn,
+  mintId,
+  moveModule,
+  moveTab,
+  putControl,
+  putModule,
+  removeControl,
+  removeModule,
+  removeTab,
+  renameTab,
+} from "../../lib/report-edit.ts";
+import {
+  COMPARE_WORDS,
+  ModuleEditor,
+  SELECT,
+  TYPE_HELP,
+  TYPE_LABELS,
+  type Choice,
+  type MetricOption,
+} from "./module-editor.tsx";
+
+const WIDTH_WORDS = { full: "Full width", half: "Half width", third: "A third" } as const;
+
+/**
+ * The report builder (ADR 0019): the report's name, its controls, its tabs and each tab's modules,
+ * edited here and saved as a whole. The definition is checked here before a save and again on the
+ * server. Leaving with changes unsaved asks first.
+ */
+export function ReportBuilder({
+  slug,
+  brandId,
+  reportId,
+  initialName,
+  initial,
+  loadedAt: firstLoadedAt,
+  viewHref,
+  metrics,
+  dimensions,
+  engagements,
+}: {
+  slug: string;
+  brandId: string;
+  reportId: string;
+  initialName: string;
+  initial: ReportDefinition;
+  loadedAt: string;
+  viewHref: string;
+  metrics: readonly MetricOption[];
+  dimensions: readonly Choice[];
+  engagements: readonly Choice[];
+}) {
+  const [name, setName] = useState(initialName);
+  const [definition, setDefinition] = useState(initial);
+  const [tabId, setTabId] = useState(initial.tabs[0]?.id ?? "");
+  const [loadedAt, setLoadedAt] = useState(firstLoadedAt);
+  const [dirty, setDirty] = useState(false);
+  const [status, setStatus] = useState<{
+    tone: "saved" | "error";
+    text: string;
+    problems?: string[];
+  } | null>(null);
+  const [saving, startSaving] = useTransition();
+  // Counts edits, so a save only marks the page saved if nothing changed while it was on its way.
+  const revision = useRef(0);
+  const changed = () => {
+    revision.current += 1;
+    setDirty(true);
+    setStatus(null);
+  };
+  const edit = (next: ReportDefinition) => {
+    setDefinition(next);
+    changed();
+  };
+  // Where focus goes when the focused control goes away (a removed module or tab).
+  const modulesHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    // In-app links don't unload the page, so they ask here instead.
+    const leave = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const link = (e.target as Element | null)?.closest?.("a[href]");
+      if (!link || link.hasAttribute("download") || link.getAttribute("target") === "_blank") {
+        return;
+      }
+      if (!window.confirm("Leave without saving? Your changes to this report will be lost.")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("click", leave, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", leave, true);
+    };
+  }, [dirty]);
+
+  const tab = definition.tabs.find((t) => t.id === tabId) ?? definition.tabs[0];
+  const metricLabel = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
+  const dimensionLabel = (key: string) => dimensions.find((d) => d.key === key)?.label ?? key;
+
+  const save = () => {
+    const checked = checkDefinition(definition);
+    if (!checked.ok) {
+      setStatus({
+        tone: "error",
+        text: "The report can't be saved yet.",
+        problems: checked.problems,
+      });
+      return;
+    }
+    const form = new FormData();
+    form.set("slug", slug);
+    form.set("brandId", brandId);
+    form.set("reportId", reportId);
+    form.set("name", name);
+    form.set("definition", JSON.stringify(definition));
+    form.set("loadedAt", loadedAt);
+    const sent = revision.current;
+    startSaving(async () => {
+      let answer: Awaited<ReturnType<typeof saveReportAction>>;
+      try {
+        answer = await saveReportAction(form);
+      } catch {
+        setStatus({
+          tone: "error",
+          text: "The report couldn't be saved. Your changes are still here: try again.",
+        });
+        return;
+      }
+      if ("saved" in answer && answer.saved) {
+        setLoadedAt(answer.updatedAt);
+        // Edits made while the save was on its way aren't in it: they're still unsaved.
+        if (revision.current === sent) {
+          setDirty(false);
+          setStatus({ tone: "saved", text: "Saved." });
+        }
+      } else if ("error" in answer) {
+        setStatus({
+          tone: "error",
+          text: answer.error,
+          ...(answer.problems ? { problems: answer.problems } : {}),
+        });
+      }
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="flex-1">
+          <Field id="report-name" label="Report name">
+            <Input
+              id="report-name"
+              value={name}
+              maxLength={120}
+              autoComplete="off"
+              onChange={(e) => {
+                setName(e.target.value);
+                changed();
+              }}
+            />
+          </Field>
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={save} disabled={saving}>
+            {saving ? "Saving…" : "Save"}
+          </Button>
+          <Button variant="secondary" asChild>
+            <Link href={viewHref}>View report</Link>
+          </Button>
+        </div>
+      </div>
+      <div aria-live="polite" className="text-sm">
+        {status?.tone === "saved" ? <p className="text-text-2">{status.text}</p> : null}
+        {status?.tone === "error" ? (
+          <Alert tone="danger">
+            <p>{status.text}</p>
+            {status.problems ? (
+              <ul className="mt-1 list-disc pl-5">
+                {status.problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            ) : null}
+          </Alert>
+        ) : null}
+        {dirty && !status ? <p className="text-muted">Unsaved changes.</p> : null}
+      </div>
+
+      <ControlsCard definition={definition} dimensions={dimensions} edit={edit} />
+
+      <Card className="flex flex-col gap-3">
+        <CardTitle>Tabs</CardTitle>
+        <div role="group" aria-label="Tabs" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+          {definition.tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={t.id === tab?.id}
+              onClick={() => setTabId(t.id)}
+              className={cn(
+                "h-10 shrink-0 rounded-md px-3 text-sm whitespace-nowrap",
+                t.id === tab?.id
+                  ? "bg-action text-action-text font-semibold"
+                  : "border border-border-strong bg-surface text-text hover:bg-secondary-hover",
+              )}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <TabNameDialog
+            title="Add a tab"
+            trigger="Add tab"
+            disabled={!canAddTab(definition)}
+            onDone={(n) => {
+              const added = addTab(definition, n);
+              edit(added.definition);
+              setTabId(added.id);
+            }}
+          />
+          {tab ? (
+            <>
+              <TabNameDialog
+                title="Rename the tab"
+                trigger="Rename"
+                initial={tab.name}
+                onDone={(n) => edit(renameTab(definition, tab.id, n))}
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label={`Move ${tab.name} earlier`}
+                disabled={definition.tabs[0]?.id === tab.id}
+                onClick={() => edit(moveTab(definition, tab.id, -1))}
+              >
+                ← Earlier
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label={`Move ${tab.name} later`}
+                disabled={definition.tabs.at(-1)?.id === tab.id}
+                onClick={() => edit(moveTab(definition, tab.id, 1))}
+              >
+                Later →
+              </Button>
+              <ConfirmDialog
+                title={`Remove the ${tab.name} tab?`}
+                description="Its modules go with it when you save."
+                trigger="Remove tab"
+                confirm="Remove tab"
+                disabled={definition.tabs.length <= 1}
+                onConfirm={() => {
+                  const next = removeTab(definition, tab.id);
+                  edit(next);
+                  setTabId(next.tabs[0]?.id ?? "");
+                  // The dialog hands focus back to its trigger, which may now be disabled.
+                  requestAnimationFrame(() => modulesHeading.current?.focus());
+                }}
+              />
+            </>
+          ) : null}
+        </div>
+      </Card>
+
+      {tab ? (
+        <section aria-labelledby="modules-heading" className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="modules-heading"
+              ref={modulesHeading}
+              tabIndex={-1}
+              className="text-base font-semibold"
+            >
+              On {tab.name}
+            </h2>
+            <AddModuleDialog
+              disabled={!canAddModule(definition, tab.id)}
+              taken={idsIn(definition)}
+              editor={(module, done, cancel) => (
+                <ModuleEditor
+                  module={module}
+                  controls={definition.controls}
+                  metrics={metrics}
+                  dimensions={dimensions}
+                  engagements={engagements}
+                  onCancel={cancel}
+                  onDone={(m) => {
+                    edit(putModule(definition, tab.id, m));
+                    done();
+                  }}
+                />
+              )}
+            />
+          </div>
+          {tab.modules.length === 0 ? (
+            <p className="rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2">
+              Nothing on this tab yet. Add key numbers, a chart, a table, targets or text.
+            </p>
+          ) : (
+            <ol className="flex flex-col gap-2" aria-label={`Modules on ${tab.name}`}>
+              {tab.modules.map((m, i) => {
+                const title = moduleTitle(m, metricLabel, dimensionLabel);
+                return (
+                  <li key={m.id}>
+                    <Card className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-sm font-semibold">{title}</span>
+                        <span className="text-xs text-muted">
+                          {TYPE_LABELS[m.type]} · {WIDTH_WORDS[m.width ?? "full"]}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <Modal
+                          title={`Edit ${TYPE_LABELS[m.type].toLowerCase()}`}
+                          trigger={(open) => (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={open}
+                              aria-label={`Edit ${title}`}
+                            >
+                              Edit
+                            </Button>
+                          )}
+                        >
+                          {(close) => (
+                            <ModuleEditor
+                              module={m}
+                              controls={definition.controls}
+                              metrics={metrics}
+                              dimensions={dimensions}
+                              engagements={engagements}
+                              onCancel={close}
+                              onDone={(next) => {
+                                edit(putModule(definition, tab.id, next));
+                                close();
+                              }}
+                            />
+                          )}
+                        </Modal>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Move ${title} up`}
+                          disabled={i === 0}
+                          onClick={() => edit(moveModule(definition, tab.id, m.id, -1))}
+                        >
+                          Up
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Move ${title} down`}
+                          disabled={i === tab.modules.length - 1}
+                          onClick={() => edit(moveModule(definition, tab.id, m.id, 1))}
+                        >
+                          Down
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Remove ${title}`}
+                          onClick={() => {
+                            edit(removeModule(definition, tab.id, m.id));
+                            modulesHeading.current?.focus();
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </Card>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/** A module's title as the report shows it: its own, or one made from what it shows. */
+export function moduleTitle(
+  m: Module,
+  metric: (key: string) => string,
+  dimension: (key: string) => string,
+): string {
+  if (m.title) return m.title;
+  switch (m.type) {
+    case "kpis":
+      return m.metrics.map(metric).join(", ") || "Key numbers";
+    case "chart":
+      return m.metrics.length === 0
+        ? "Chart"
+        : `${m.metrics.map(metric).join(", ")}${m.breakdown ? ` by ${dimension(m.breakdown).toLowerCase()}` : ""}`;
+    case "table":
+      return m.metrics.length === 0
+        ? "Table"
+        : `${m.metrics.map(metric).join(", ")} by ${"breakdown" in m.rows ? dimension(m.rows.breakdown).toLowerCase() : m.rows.period}`;
+    case "targets":
+      return "Targets";
+    case "text":
+      return (m.body ?? "").split("\n")[0]?.slice(0, 60) || "Text";
+  }
+}
+
+/** The date range, the comparison, and the filters: each one's default and who may change it. */
+function ControlsCard({
+  definition,
+  dimensions,
+  edit,
+}: {
+  definition: ReportDefinition;
+  dimensions: readonly Choice[];
+  edit: (d: ReportDefinition) => void;
+}) {
+  const [adding, setAdding] = useState("");
+  const range = definition.controls.find((c) => c.type === "date_range");
+  const compare = definition.controls.find((c) => c.type === "compare");
+  const filters = definition.controls.filter((c) => c.type === "filter");
+  const free = dimensions.filter((d) => !filters.some((f) => f.dimension === d.key));
+  const put = (c: Control) => edit(putControl(definition, c));
+  return (
+    <Card className="flex flex-col gap-4">
+      <CardTitle>Controls</CardTitle>
+      <p className="text-sm text-text-2">
+        What readers can change above the report, here and on a share link. A locked control stays
+        at the default you pick.
+      </p>
+      {range ? (
+        <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
+          <Field id="control-range" label="Dates">
+            <select
+              id="control-range"
+              className={SELECT}
+              value={typeof range.default === "string" ? range.default : ""}
+              onChange={(e) => put({ ...range, default: e.target.value as RangePreset })}
+            >
+              {typeof range.default === "string" ? null : <option value="">Fixed dates</option>}
+              {RANGE_PRESETS.map((p) => (
+                <option key={p} value={p}>
+                  {RANGE_LABELS[p]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Interactive control={range} put={put} what="the dates" />
+        </div>
+      ) : null}
+      {compare ? (
+        <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
+          <Field id="control-compare" label="Compared with">
+            <select
+              id="control-compare"
+              className={SELECT}
+              value={compare.default}
+              onChange={(e) => put({ ...compare, default: e.target.value as Compare })}
+            >
+              {COMPARES.map((c) => (
+                <option key={c} value={c}>
+                  {COMPARE_WORDS[c]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Interactive control={compare} put={put} what="the comparison" />
+        </div>
+      ) : null}
+      {filters.length > 0 ? (
+        <ul className="flex flex-col divide-y divide-sunken" aria-label="Filters">
+          {filters.map((f) => {
+            const label =
+              f.label ?? dimensions.find((d) => d.key === f.dimension)?.label ?? f.dimension;
+            return (
+              <li key={f.id} className="flex min-h-11 items-center gap-2 py-1 text-sm">
+                <span className="mr-auto">
+                  Filter by {label.toLowerCase()}
+                  <span className="text-muted"> · readers pick values</span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Remove the ${label.toLowerCase()} filter`}
+                  onClick={() => edit(removeControl(definition, f.id))}
+                >
+                  Remove
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {free.length > 0 && filters.length < 5 ? (
+        <div className="flex gap-2">
+          <label htmlFor="control-add-filter" className="sr-only">
+            Filter to add
+          </label>
+          <select
+            id="control-add-filter"
+            className={SELECT}
+            value={adding}
+            onChange={(e) => setAdding(e.target.value)}
+          >
+            <option value="">Add a filter by…</option>
+            {free.map((d) => (
+              <option key={d.key} value={d.key}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="secondary"
+            disabled={adding === ""}
+            onClick={() => {
+              edit(addFilterControl(definition, adding));
+              setAdding("");
+            }}
+          >
+            Add
+          </Button>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function Interactive({
+  control,
+  put,
+  what,
+}: {
+  control: Control;
+  put: (c: Control) => void;
+  what: string;
+}) {
+  const id = `control-${control.id}-interactive`;
+  return (
+    <div className="flex min-h-10 items-center gap-2.5">
+      <input
+        type="checkbox"
+        id={id}
+        checked={control.interactive}
+        onChange={(e) => put({ ...control, interactive: e.target.checked })}
+        className="size-4 shrink-0 accent-action"
+      />
+      <label htmlFor={id} className="text-sm">
+        Readers can change {what}
+      </label>
+    </div>
+  );
+}
+
+function TabNameDialog({
+  title,
+  trigger,
+  initial = "",
+  disabled = false,
+  onDone,
+}: {
+  title: string;
+  trigger: string;
+  initial?: string;
+  disabled?: boolean;
+  onDone: (name: string) => void;
+}) {
+  const id = useId();
+  return (
+    <Modal
+      title={title}
+      trigger={(open) => (
+        <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
+          {trigger}
+        </Button>
+      )}
+    >
+      {(close) => (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const value = String(new FormData(e.currentTarget).get("name") ?? "").trim();
+            if (value === "") return;
+            onDone(value);
+            close();
+          }}
+        >
+          <Field id={`${id}-name`} label="Tab name">
+            <Input
+              id={`${id}-name`}
+              name="name"
+              required
+              maxLength={120}
+              defaultValue={initial}
+              autoComplete="off"
+            />
+          </Field>
+          <ModalButtons onCancel={close}>
+            <Button type="submit">Done</Button>
+          </ModalButtons>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+function ConfirmDialog({
+  title,
+  description,
+  trigger,
+  confirm,
+  disabled,
+  onConfirm,
+}: {
+  title: string;
+  description: string;
+  trigger: string;
+  confirm: string;
+  disabled: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal
+      title={title}
+      description={description}
+      trigger={(open) => (
+        <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
+          {trigger}
+        </Button>
+      )}
+    >
+      {(close) => (
+        <ModalButtons onCancel={close}>
+          <Button
+            variant="danger"
+            onClick={() => {
+              onConfirm();
+              close();
+            }}
+          >
+            {confirm}
+          </Button>
+        </ModalButtons>
+      )}
+    </Modal>
+  );
+}
+
+/** "Add module": pick a type, then fill in its settings, in one dialog. */
+function AddModuleDialog({
+  disabled,
+  taken,
+  editor,
+}: {
+  disabled: boolean;
+  taken: ReadonlySet<string>;
+  editor: (module: Module, done: () => void, cancel: () => void) => React.ReactNode;
+}) {
+  const [type, setType] = useState<ModuleType | null>(null);
+  return (
+    <Modal
+      title={type ? `Add ${TYPE_LABELS[type].toLowerCase()}` : "Add a module"}
+      onClosed={() => setType(null)}
+      trigger={(open) => (
+        <Button size="sm" onClick={open} disabled={disabled}>
+          Add module
+        </Button>
+      )}
+    >
+      {(close) =>
+        type ? (
+          editor(blankModule(type, mintId(type, taken)), close, close)
+        ) : (
+          <div className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-2" aria-label="Module types">
+              {MODULE_TYPES.map((t) => (
+                <li key={t}>
+                  <button
+                    type="button"
+                    onClick={() => setType(t)}
+                    className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover"
+                  >
+                    <span className="text-sm font-semibold">{TYPE_LABELS[t]}</span>
+                    <span className="text-xs text-text-2">{TYPE_HELP[t]}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <ModalButtons onCancel={close}>{null}</ModalButtons>
+          </div>
+        )
+      }
+    </Modal>
+  );
+}

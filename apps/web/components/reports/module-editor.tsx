@@ -1,0 +1,685 @@
+"use client";
+
+import {
+  CHART_KINDS,
+  COMPARES,
+  GRANULARITIES,
+  Module,
+  PERIODS,
+  RANGE_LABELS,
+  RANGE_PRESETS,
+  type ChartKind,
+  type Compare,
+  type Control,
+  type ModuleGranularity,
+  type ModuleType,
+  type RangePreset,
+  type Width,
+} from "@backcast/reporting";
+import { Alert, Button, Field, Input, ModalButtons } from "@backcast/ui";
+import { useId, useState } from "react";
+
+export const SELECT =
+  "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
+
+export interface MetricOption {
+  key: string;
+  label: string;
+  /** Custom metrics come from the brand's sheets and CSV files. */
+  custom: boolean;
+}
+export interface Choice {
+  key: string;
+  label: string;
+}
+
+export const TYPE_LABELS: Record<ModuleType, string> = {
+  kpis: "Key numbers",
+  chart: "Chart",
+  table: "Table",
+  targets: "Targets",
+  text: "Text",
+};
+export const TYPE_HELP: Record<ModuleType, string> = {
+  kpis: "Up to 8 numbers, each with its change and target.",
+  chart: "Up to 4 metrics over time, or one metric by platform, campaign or a field.",
+  table: "Metrics by platform, campaign, a field, or by day, week or month.",
+  targets: "The targets of the engagements that ran in the dates shown.",
+  text: "A heading and paragraphs you write.",
+};
+const WIDTH_LABELS: Record<Width, string> = {
+  full: "Full width",
+  half: "Half",
+  third: "A third",
+};
+const CHART_LABELS: Record<ChartKind, string> = { line: "Line", area: "Area", bar: "Bars" };
+const GRANULARITY_LABELS: Record<ModuleGranularity, string> = {
+  auto: "Fits the dates",
+  day: "By day",
+  week: "By week",
+  month: "By month",
+};
+export const COMPARE_WORDS: Record<Compare, string> = {
+  previous_period: "The period before",
+  previous_year: "The same dates a year before",
+  none: "No comparison",
+};
+const MAX_METRICS: Record<"kpis" | "chart" | "table", number> = { kpis: 8, chart: 4, table: 12 };
+
+type Draft = Record<string, unknown> & { id: string; type: ModuleType };
+
+/** Drops settings left blank, so the module stores only what was chosen. */
+function tidy(draft: Draft): Draft {
+  const out: Draft = { id: draft.id, type: draft.type };
+  for (const [k, v] of Object.entries(draft)) {
+    if (v === undefined || (typeof v === "string" && v.trim() === "")) continue;
+    if (Array.isArray(v) && v.length === 0 && k !== "metrics") continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * The form for one module, in its dialog: the settings its type has, checked against the
+ * module's schema on Done. `module` is what the dialog opened with; Done hands back the edit.
+ */
+export function ModuleEditor({
+  module,
+  controls,
+  metrics,
+  dimensions,
+  engagements,
+  onDone,
+  onCancel,
+}: {
+  module: Module;
+  controls: readonly Control[];
+  metrics: readonly MetricOption[];
+  dimensions: readonly Choice[];
+  engagements: readonly Choice[];
+  onDone: (module: Module) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<Draft>(module as Draft);
+  const [problems, setProblems] = useState<string[]>([]);
+  const set = (patch: Record<string, unknown>) => setDraft((d) => ({ ...d, ...patch }));
+  const id = useId();
+  const data = draft.type === "kpis" || draft.type === "chart" || draft.type === "table";
+  return (
+    <form
+      className="flex flex-col gap-4"
+      aria-label={`${TYPE_LABELS[draft.type]} settings`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const parsed = Module.safeParse(tidy(draft));
+        if (parsed.success) onDone(parsed.data);
+        else {
+          setProblems(
+            parsed.error.issues.map((i) => {
+              const where = i.path.filter((p) => typeof p === "string")[0];
+              return where ? `${FIELD_NAMES[where] ?? where}: ${i.message}` : i.message;
+            }),
+          );
+        }
+      }}
+    >
+      {problems.length > 0 ? (
+        <Alert tone="danger" role="alert">
+          <ul className="flex flex-col gap-1">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </Alert>
+      ) : null}
+      <Field
+        id={`${id}-title`}
+        label={draft.type === "text" ? "Heading" : "Title"}
+        help={draft.type === "text" ? undefined : "Leave it empty to name it from its metrics."}
+      >
+        <Input
+          id={`${id}-title`}
+          value={typeof draft.title === "string" ? draft.title : ""}
+          maxLength={120}
+          autoComplete="off"
+          onChange={(e) => set({ title: e.target.value })}
+          aria-describedby={draft.type === "text" ? undefined : `${id}-title-help`}
+        />
+      </Field>
+      <Field id={`${id}-width`} label="Width on a wide screen" help="On a phone, it's full width.">
+        <select
+          id={`${id}-width`}
+          className={SELECT}
+          value={(draft.width as Width | undefined) ?? "full"}
+          onChange={(e) => set({ width: e.target.value === "full" ? undefined : e.target.value })}
+          aria-describedby={`${id}-width-help`}
+        >
+          {Object.entries(WIDTH_LABELS).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      {draft.type === "chart" ? (
+        <ChartSettings draft={draft} set={set} id={id} dims={dimensions} />
+      ) : null}
+      {draft.type === "table" ? (
+        <TableSettings draft={draft} set={set} id={id} dims={dimensions} />
+      ) : null}
+      {data ? (
+        <MetricPicker
+          id={`${id}-metrics`}
+          metrics={metrics}
+          picked={(draft.metrics as string[] | undefined) ?? []}
+          max={
+            draft.type === "chart" && draft.breakdown
+              ? 1
+              : MAX_METRICS[draft.type as keyof typeof MAX_METRICS]
+          }
+          onChange={(picked) => {
+            set({ metrics: picked, ...forMetrics(draft, picked) });
+          }}
+        />
+      ) : null}
+      {draft.type === "kpis" ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1.5 text-[13px] font-medium">Under each number</legend>
+          <Check
+            id={`${id}-spark`}
+            label="A trend line"
+            checked={draft.spark === true}
+            onChange={(v) => set({ spark: v || undefined })}
+          />
+          <Check
+            id={`${id}-targets`}
+            label="Its target, when the brand has one"
+            checked={draft.targets === true}
+            onChange={(v) => set({ targets: v || undefined })}
+          />
+        </fieldset>
+      ) : null}
+      {draft.type === "targets" ? (
+        <Field id={`${id}-engagement`} label="Engagement">
+          <select
+            id={`${id}-engagement`}
+            className={SELECT}
+            value={(draft.engagement as string | undefined) ?? ""}
+            onChange={(e) => set({ engagement: e.target.value || undefined })}
+          >
+            <option value="">Every engagement that ran</option>
+            {engagements.map((e) => (
+              <option key={e.key} value={e.key}>
+                {e.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      {draft.type === "text" ? (
+        <Field id={`${id}-body`} label="Text" help="Plain text. A blank line starts a paragraph.">
+          <textarea
+            id={`${id}-body`}
+            className="min-h-32 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none"
+            value={(draft.body as string | undefined) ?? ""}
+            maxLength={5000}
+            onChange={(e) => set({ body: e.target.value })}
+            aria-describedby={`${id}-body-help`}
+          />
+        </Field>
+      ) : null}
+      {data ? (
+        <ControlSettings draft={draft} set={set} id={id} controls={controls} dims={dimensions} />
+      ) : null}
+      <ModalButtons onCancel={onCancel}>
+        <Button type="submit">Done</Button>
+      </ModalButtons>
+    </form>
+  );
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  metrics: "Metrics",
+  title: "Title",
+  body: "Text",
+  chart: "Chart",
+  limit: "Show",
+  range: "Dates",
+  compare: "Compared with",
+  rows: "Rows",
+  sort: "Sort",
+};
+
+type SetDraft = (patch: Record<string, unknown>) => void;
+
+/** A module's own fixed days, as a select value; the builder doesn't edit them yet. */
+const FIXED = "fixed";
+
+/**
+ * What goes with a new list of metrics: directions only for metrics still shown, and a sort
+ * only by the label or a metric still shown.
+ */
+function forMetrics(draft: Draft, picked: readonly string[]): Record<string, unknown> {
+  const directions = draft.directions as Record<string, string> | undefined;
+  const kept = directions
+    ? Object.fromEntries(Object.entries(directions).filter(([k]) => picked.includes(k)))
+    : undefined;
+  const sort = draft.sort as { by: string } | undefined;
+  return {
+    directions: kept && Object.keys(kept).length > 0 ? kept : undefined,
+    sort: sort && (sort.by === "label" || picked.includes(sort.by)) ? sort : undefined,
+  };
+}
+
+function ChartSettings({
+  draft,
+  set,
+  id,
+  dims,
+}: {
+  draft: Draft;
+  set: SetDraft;
+  id: string;
+  dims: readonly Choice[];
+}) {
+  const breakdown = draft.breakdown as string | undefined;
+  return (
+    <>
+      <Field id={`${id}-by`} label="Shows">
+        <select
+          id={`${id}-by`}
+          className={SELECT}
+          value={breakdown ?? ""}
+          onChange={(e) => {
+            const by = e.target.value || undefined;
+            const metrics = (draft.metrics as string[] | undefined) ?? [];
+            set(
+              by
+                ? {
+                    breakdown: by,
+                    chart: "bar",
+                    granularity: undefined,
+                    metrics: metrics.slice(0, 1),
+                    ...forMetrics(draft, metrics.slice(0, 1)),
+                  }
+                : { breakdown: undefined, limit: undefined },
+            );
+          }}
+        >
+          <option value="">Over time</option>
+          {dims.map((d) => (
+            <option key={d.key} value={d.key}>
+              By {d.label.toLowerCase()}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {breakdown ? (
+        <Field id={`${id}-limit`} label="Show" help="The largest values, up to 50.">
+          <Input
+            id={`${id}-limit`}
+            type="number"
+            min={1}
+            max={50}
+            inputMode="numeric"
+            value={typeof draft.limit === "number" ? draft.limit : ""}
+            placeholder="10"
+            onChange={(e) =>
+              set({ limit: e.target.value === "" ? undefined : Number(e.target.value) })
+            }
+            aria-describedby={`${id}-limit-help`}
+          />
+        </Field>
+      ) : (
+        <>
+          <Field id={`${id}-kind`} label="Chart">
+            <select
+              id={`${id}-kind`}
+              className={SELECT}
+              value={draft.chart as ChartKind}
+              onChange={(e) => set({ chart: e.target.value })}
+            >
+              {CHART_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {CHART_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id={`${id}-granularity`} label="Points">
+            <select
+              id={`${id}-granularity`}
+              className={SELECT}
+              value={(draft.granularity as ModuleGranularity | undefined) ?? "auto"}
+              onChange={(e) =>
+                set({ granularity: e.target.value === "auto" ? undefined : e.target.value })
+              }
+            >
+              {GRANULARITIES.map((g) => (
+                <option key={g} value={g}>
+                  {GRANULARITY_LABELS[g]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      )}
+    </>
+  );
+}
+
+function TableSettings({
+  draft,
+  set,
+  id,
+  dims,
+}: {
+  draft: Draft;
+  set: SetDraft;
+  id: string;
+  dims: readonly Choice[];
+}) {
+  const rows = draft.rows as { breakdown: string } | { period: string };
+  const value = "breakdown" in rows ? `by:${rows.breakdown}` : `period:${rows.period}`;
+  return (
+    <>
+      <Field id={`${id}-rows`} label="A row for each">
+        <select
+          id={`${id}-rows`}
+          className={SELECT}
+          value={value}
+          onChange={(e) => {
+            const [kind, key] = e.target.value.split(":") as [string, string];
+            set({ rows: kind === "by" ? { breakdown: key } : { period: key }, sort: undefined });
+          }}
+        >
+          {dims.map((d) => (
+            <option key={d.key} value={`by:${d.key}`}>
+              {d.label}
+            </option>
+          ))}
+          {PERIODS.map((p) => (
+            <option key={p} value={`period:${p}`}>
+              {p.charAt(0).toUpperCase() + p.slice(1)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field id={`${id}-limit`} label="Rows shown" help="Leave it empty for every row, up to 500.">
+        <Input
+          id={`${id}-limit`}
+          type="number"
+          min={1}
+          max={500}
+          inputMode="numeric"
+          value={typeof draft.limit === "number" ? draft.limit : ""}
+          onChange={(e) =>
+            set({ limit: e.target.value === "" ? undefined : Number(e.target.value) })
+          }
+          aria-describedby={`${id}-limit-help`}
+        />
+      </Field>
+      <Check
+        id={`${id}-totals`}
+        label="A totals row"
+        checked={draft.totals === true}
+        onChange={(v) => set({ totals: v || undefined })}
+      />
+    </>
+  );
+}
+
+/**
+ * Which of the report's controls the module follows. Ignoring the dates or the comparison means
+ * fixing the module's own; ignoring a filter means the module reads every value.
+ */
+function ControlSettings({
+  draft,
+  set,
+  id,
+  controls,
+  dims,
+}: {
+  draft: Draft;
+  set: SetDraft;
+  id: string;
+  controls: readonly Control[];
+  dims: readonly Choice[];
+}) {
+  const ignored = new Set((draft.ignore_controls as string[] | undefined) ?? []);
+  const toggle = (controlId: string, ignore: boolean, patch: Record<string, unknown> = {}) => {
+    const next = new Set(ignored);
+    if (ignore) next.add(controlId);
+    else next.delete(controlId);
+    set({ ignore_controls: next.size > 0 ? [...next] : undefined, ...patch });
+  };
+  const range = controls.find((c) => c.type === "date_range");
+  const compare = controls.find((c) => c.type === "compare");
+  const filters = controls.filter((c) => c.type === "filter");
+  return (
+    <details className="rounded-md border border-sunken px-3 py-2">
+      <summary className="cursor-pointer py-1 text-sm font-medium">
+        The report&apos;s controls
+      </summary>
+      <div className="flex flex-col gap-4 pt-3">
+        {range ? (
+          <Field id={`${id}-range`} label="Dates">
+            <select
+              id={`${id}-range`}
+              className={SELECT}
+              value={
+                ignored.has(range.id) && draft.range !== undefined
+                  ? typeof draft.range === "string"
+                    ? draft.range
+                    : FIXED
+                  : ""
+              }
+              onChange={(e) => {
+                const own = e.target.value as RangePreset | typeof FIXED | "";
+                if (own === FIXED) return;
+                toggle(range.id, own !== "", { range: own || undefined });
+              }}
+            >
+              <option value="">The report&apos;s dates</option>
+              {ignored.has(range.id) && typeof draft.range === "object" ? (
+                <option value={FIXED}>Fixed dates</option>
+              ) : null}
+              {RANGE_PRESETS.map((p) => (
+                <option key={p} value={p}>
+                  Always {RANGE_LABELS[p].toLowerCase()}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
+        {compare ? (
+          <Field id={`${id}-compare`} label="Compared with">
+            <select
+              id={`${id}-compare`}
+              className={SELECT}
+              value={ignored.has(compare.id) ? ((draft.compare as Compare | undefined) ?? "") : ""}
+              onChange={(e) => {
+                const own = e.target.value as Compare | "";
+                toggle(compare.id, own !== "", { compare: own || undefined });
+              }}
+            >
+              <option value="">The report&apos;s comparison</option>
+              {COMPARES.map((c) => (
+                <option key={c} value={c}>
+                  Always {COMPARE_WORDS[c].toLowerCase()}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
+        {filters.length > 0 ? (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1.5 text-[13px] font-medium">Follows the filters</legend>
+            {filters.map((f) => (
+              <Check
+                key={f.id}
+                id={`${id}-follow-${f.id}`}
+                label={f.label ?? dims.find((d) => d.key === f.dimension)?.label ?? f.dimension}
+                checked={!ignored.has(f.id)}
+                onChange={(follow) => toggle(f.id, !follow)}
+              />
+            ))}
+          </fieldset>
+        ) : null}
+      </div>
+    </details>
+  );
+}
+
+function Check({
+  id,
+  label,
+  checked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex min-h-10 items-center gap-2.5">
+      <input
+        type="checkbox"
+        id={id}
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="size-4 shrink-0 accent-action"
+      />
+      <label htmlFor={id} className="text-sm">
+        {label}
+      </label>
+    </div>
+  );
+}
+
+/**
+ * The module's metrics, in order: each picked one with buttons to move or remove it, and a list
+ * of the rest (the catalog's, then the brand's custom ones) to add from.
+ */
+export function MetricPicker({
+  id,
+  metrics,
+  picked,
+  max,
+  onChange,
+}: {
+  id: string;
+  metrics: readonly MetricOption[];
+  picked: readonly string[];
+  max: number;
+  onChange: (picked: string[]) => void;
+}) {
+  const [adding, setAdding] = useState("");
+  const label = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
+  const rest = metrics.filter((m) => !picked.includes(m.key));
+  const full = picked.length >= max;
+  const swap = (i: number, j: number) => {
+    const next = [...picked];
+    [next[i], next[j]] = [next[j] as string, next[i] as string];
+    onChange(next);
+  };
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1.5 text-[13px] font-medium">
+        Metrics{" "}
+        <span className="font-normal text-muted">
+          ({picked.length} of up to {max})
+        </span>
+      </legend>
+      {picked.length > 0 ? (
+        <ol
+          className="flex flex-col divide-y divide-sunken rounded-md border border-sunken"
+          aria-label="Metrics picked"
+        >
+          {picked.map((key, i) => (
+            <li key={key} className="flex min-h-11 items-center gap-1 pl-3 text-sm">
+              <span className="mr-auto">{label(key)}</span>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Move ${label(key)} up`}
+                disabled={i === 0}
+                onClick={() => swap(i, i - 1)}
+              >
+                ↑
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Move ${label(key)} down`}
+                disabled={i === picked.length - 1}
+                onClick={() => swap(i, i + 1)}
+              >
+                ↓
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove ${label(key)}`}
+                onClick={() => onChange(picked.filter((k) => k !== key))}
+              >
+                ✕
+              </Button>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {picked.length > max ? (
+        <p className="text-xs text-danger">
+          Keep {max === 1 ? "one metric" : `up to ${max} metrics`}.
+        </p>
+      ) : null}
+      <div className="flex gap-2">
+        <label htmlFor={`${id}-add`} className="sr-only">
+          Metric to add
+        </label>
+        <select
+          id={`${id}-add`}
+          className={SELECT}
+          value={adding}
+          disabled={full}
+          onChange={(e) => setAdding(e.target.value)}
+        >
+          <option value="">{full ? "No more metrics fit" : "Pick a metric"}</option>
+          <optgroup label="Catalog">
+            {rest
+              .filter((m) => !m.custom)
+              .map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+          </optgroup>
+          {rest.some((m) => m.custom) ? (
+            <optgroup label="Custom, from sheets and files">
+              {rest
+                .filter((m) => m.custom)
+                .map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label}
+                  </option>
+                ))}
+            </optgroup>
+          ) : null}
+        </select>
+        <Button
+          variant="secondary"
+          disabled={full || adding === ""}
+          onClick={() => {
+            onChange([...picked, adding]);
+            setAdding("");
+          }}
+        >
+          Add
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
