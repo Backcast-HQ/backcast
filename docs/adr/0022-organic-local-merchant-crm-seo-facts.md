@@ -1,0 +1,413 @@
+# 0022. Warehouse facts for organic, local, merchant, CRM and SEO sources
+
+- Status: Proposed
+- Amends: [0002](0002-warehouse.md) (new `wh` tables, two new metric aggregations),
+  [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics),
+  [0011](0011-engagements-and-efforts.md) (HubSpot marketing emails become efforts)
+- Date: 2026-12-09
+
+## Context
+
+Signal, the in-house tool Backcast replaces, reads five sources Backcast has no facts for: Google
+Business Profile, YouTube, Google Merchant Center, HubSpot and Semrush. None fits the existing
+tables. `wh.ad_campaign_daily` is paid media with spend; `wh.web_sessions_daily` and the Search
+Console tables are one platform's shape each; `wh.email_*` is Klaviyo's. The build plan's "Beyond
+paid" section puts every connector run on your own credentials in the open source core, with local,
+organic social, SEO rank tracking and CRM as first-class channels.
+
+What Signal learned, and this ADR keeps:
+
+- **Two grains of one source disagree, and the coarser one is right.** YouTube's per-video report
+  drops views it won't attribute to a video; summing it understates the channel. Merchant Center's
+  per-product cut may withhold products. Totals come from the uncapped stream (ADR 0002).
+- **Store sums, never averages.** Signal stores star rating as a rating sum and a count, YouTube
+  watch time rather than average view duration, and rank as a position sum and a ranked-keyword
+  count. It refuses ratio measures at configuration time.
+- **Some figures have no history.** Business Profile review totals exist only as they stand now.
+  Semrush domain and backlink figures are monthly. Keyword counts are levels: "keywords in the top
+  10" summed over a month is keyword-days, not keywords.
+- **Access is the slow part.** A Google Cloud project gets zero Business Profile quota until Google
+  approves an access request. The Merchant API needs the project registered with a merchant account
+  before any call works. Semrush bills per line, and daily Position Tracking drained a 2M-unit
+  package in six days, so Signal reads it weekly.
+- **Names keep channels apart.** A free-listing click is neither a paid click nor an organic search
+  click; Signal prefixes its measures so they can't be summed into `clicks`.
+
+The SDK already supports every grain needed (`day`, `week`, `month`, `snapshot`, `record`), and
+the catalog already has `last` aggregation and unbound `reach`, `engagements`, `followers_gained`,
+`keywords_top_3` and `keywords_top_10`. What's missing is tables, bindings and a few metrics.
+
+## Decision
+
+Tables are named for the subject, not the provider, so the next provider of the same kind (Ahrefs,
+DataForSEO, Meta organic, TikTok organic, Salesforce) lands in the same table under its own ADR
+instead of a parallel one. Every table follows ADR 0002: `workspace_id` and `connection_id`, RLS
+and grants on the parent only, month partitions on the date column, `numeric(20, 6)` money with
+`currency`, `run_id`, and a `source_tz` (or, for record grain, `report_tz`). A platform figure a
+provider doesn't report is `null`, never 0: no data, not zero.
+
+Every source below is **core** (AGPL, own credentials). Nothing here is PRO. The PRO features
+that read these facts, as the build plan has it, are alerts on ceiling metrics (a ranking drop, a
+rating below target), AI channel summaries and portfolio rollups. **Cloud** offers managed Google
+apps with Business Profile access approved, the Merchant API registered and OAuth verification
+done, so its users skip those steps. Semrush and HubSpot stay bring-your-own-key in every edition;
+Backcast doesn't resell rank data.
+
+### Google Business Profile (local)
+
+**What it gives.** The Performance API returns daily values per location: call clicks, website
+clicks, direction requests, bookings, conversations, and impressions split four ways (desktop or
+mobile, Search or Maps). The legacy v4 reviews list returns every review with its `createTime`,
+`updateTime` and star rating, plus the location's current total and average. There's no history
+of totals, but every review is dated, so history can be rebuilt from the list.
+
+**Tables.**
+
+- `wh.local_locations` (dimension): `location_id`, `account_id` (v4 reviews need
+  `accounts/<a>/locations/<l>`), `title`, `locality` (storefront city; offices of one business
+  often share a title), `updated_at`.
+- `wh.local_location_daily` (day, totals): key (`connection_id`, `date`, `location_id`).
+  `call_clicks`, `website_clicks`, `direction_requests`, `bookings`, `conversations`,
+  `impressions_search_desktop`, `impressions_search_mobile`, `impressions_maps_desktop`,
+  `impressions_maps_mobile`, all `bigint`. A location-day with every value 0 has no row (Signal:
+  otherwise a row per location per day forever). Restatement 7 days (Signal's window). `source_tz`
+  is provisionally `utc`, because Google doesn't document the Performance API's day; the
+  connector PR verifies it against the Profile's own insights before shipping and fixes it if
+  that's wrong.
+- `wh.local_reviews` (record): one row per review. `review_id`, `location_id`, `created_at`,
+  `updated_at`, `report_date` (`created_at` in the brand's reporting zone, as Shopify orders are),
+  `report_tz`, `star_rating smallint` (1 to 5, null when unrated), `has_reply boolean`. No reviewer
+  name, photo or text. Each sync re-lists a location's reviews in full (hundreds per location, a
+  few pages) and replaces its rows, so a review Google removes leaves history. After each sync the
+  loader compares the row count with Google's `totalReviewCount` and reports a mismatch as a sync
+  warning.
+
+**Catalog.**
+
+| Metric                     | Kind                                                               | Direction |
+| -------------------------- | ------------------------------------------------------------------ | --------- |
+| `local_impressions`        | sum of the four impression columns                                 | up        |
+| `local_search_impressions` | sum of the two Search columns                                      | up        |
+| `local_maps_impressions`   | sum of the two Maps columns                                        | up        |
+| `local_calls`              | sum                                                                | up        |
+| `local_website_clicks`     | sum                                                                | up        |
+| `local_direction_requests` | sum                                                                | up        |
+| `local_bookings`           | sum                                                                | up        |
+| `new_reviews`              | sum: reviews with `report_date` in the period                      | up        |
+| `new_review_rating_sum`    | sum: their star ratings                                            | up        |
+| `new_review_rating`        | ratio `new_review_rating_sum / new_rated_reviews`                  | up        |
+| `reviews_total`            | **cumulative**: reviews created on or before the period's last day | up        |
+| `review_rating`            | ratio of cumulatives `rating_sum_total / rated_reviews_total`      | up        |
+
+`new_rated_reviews`, `rating_sum_total` and `rated_reviews_total` are inputs, so the ratios divide
+by rated reviews only; an unrated review counts toward the totals and adds nothing to the rating.
+`cumulative` is a new aggregation (see "Catalog changes" below).
+
+**Efforts.** None. A location is an always-on asset, not a campaign. It's a dimension for filtering
+and for a multi-location brand, whose locations sum (ADR 0002: selection keys on the account).
+
+**Access for a self-hoster.** A Google Cloud project with the Business Profile APIs enabled, an
+OAuth client with the `business.manage` scope, and Google's approval of the Business Profile API
+access request. Until approval the project's quota is 0 requests a minute, which the connector
+reports as "access not approved", not as a rate limit. Approval takes days to weeks and needs a
+business that manages profiles, so the setup checklist says to file it first.
+
+### YouTube (organic social)
+
+**What it gives.** The YouTube Analytics Query API returns any window on demand, by day, for a
+channel: views, estimated minutes watched, subscribers gained and lost, likes, comments, shares.
+Its top-videos report takes no `day` dimension and returns at most 200 videos, so it's asked one
+day at a time. Averages and rates (average view duration, CTR) are also offered and aren't stored.
+Thumbnail impressions exist only in the bulk Reporting API, which covers the 30 days before a job
+is created, so they're out. The Data API gives the channel's current subscriber count and each
+video's title, publish time and duration.
+
+**Tables.** YouTube is the first provider of four generic organic social tables. Meta Pages,
+Instagram, TikTok and LinkedIn Pages extend them later by adding nullable columns in their own ADR.
+
+- `wh.social_accounts` (dimension): `account_id` (the `UC…` channel id), `name`, `handle`.
+- `wh.social_posts` (dimension): `post_id` (video id), `account_id`, `title`, `published_at`,
+  `format` (`video`, `short`, `live`), `duration_seconds`. Titles are data, never instructions.
+- `wh.social_account_daily` (day, totals): key (`connection_id`, `date`, `account_id`). `views`,
+  `watch_minutes numeric`, `likes`, `comments`, `shares`, `followers_gained`, `followers_lost`.
+  Gained and lost are both stored: netting them at load throws away the difference between churn
+  and growth. `source_tz` `America/Los_Angeles` (YouTube Analytics reports Pacific days; verify in
+  the connector PR). Reporting lag 2 days, restatement 7, backfill 12 months.
+- `wh.social_post_daily` (day, capped re-cut of `social_account_daily`): key adds `post_id` and
+  `folded`. The top 200 videos a day by views, and one `(other)` row, flagged `folded`, holding the
+  channel total less the listed videos, computed by the connector from the same day's channel row.
+  Never used for totals.
+- `wh.social_account_snapshot` (snapshot): `date`, `account_id`, `followers`, `posts`. Dated the
+  day read, not backfilled. YouTube rounds public subscriber counts, but the owner's own grant
+  reads the exact figure.
+
+**Catalog.**
+
+| Metric                  | Kind                                                               | Direction |
+| ----------------------- | ------------------------------------------------------------------ | --------- |
+| `video_views`           | sum                                                                | up        |
+| `watch_minutes`         | sum                                                                | up        |
+| `average_view_duration` | ratio `watch_minutes / video_views`, ×60 to seconds                | up        |
+| `likes`                 | sum                                                                | up        |
+| `comments`              | sum                                                                | up        |
+| `shares`                | sum                                                                | up        |
+| `engagements`           | existing input, bound to `likes + comments + shares` after summing | up        |
+| `followers_gained`      | existing input, bound to `followers_gained`                        | up        |
+| `followers_lost`        | sum                                                                | down      |
+| `net_followers`         | **difference** `followers_gained − followers_lost`                 | up        |
+| `followers`             | last (snapshot)                                                    | up        |
+
+The existing `engagement_rate` (`engagements / reach`) stays unbound for YouTube, which reports
+no reach. `video_views` is not `page_views` or `views` of any other kind. A per-video engagement rate
+(`engagements / video_views`) is left to a later ADR with the other social platforms, so
+engagement rate means one thing across them.
+
+**Efforts.** Videos aren't discovered as efforts. An active channel posts several a week, and
+Shorts make it dozens, which would bury the unassigned list ADR 0011 already worries about. A
+person can link a video to an effort by hand once `effort_links.object_type` gains `social_post`,
+an additive value that ships with the first UI for it.
+
+**Access for a self-hoster.** A Google OAuth client with `youtube.readonly` and
+`yt-analytics.readonly`. Both are sensitive scopes: an unverified app works for up to 100 users
+behind Google's warning screen, which suits most self-hosters, and Google's verification removes
+the limit. The app must be published ("In production"), because Google expires refresh tokens
+from apps in "Testing" after 7 days. A grant covers one channel (a Brand Account), so a brand
+with two channels makes two grants; the connector addresses `channel==<id>`, never `MINE`, so a
+grant can't silently report another channel.
+
+### Google Merchant Center (merchant)
+
+**What it gives.** The Merchant API's `reports:search` with MerchantQL over
+`product_performance_view`: daily clicks, impressions, conversions and conversion value, by
+marketing method (`ORGANIC` free listings or `ADS` Shopping ads), customer country, and for the
+product cut, offer id and catalogue attributes. The Content API for Shopping shut down on August
+18, 2026, so only the Merchant API is in scope.
+
+**Tables.**
+
+- `wh.merchant_products` (dimension): `offer_id`, `title`, `brand`, `category_l1`…`l5`,
+  `product_type_l1`…`l5`, `custom_label_0`…`4`, `updated_at`.
+- `wh.merchant_performance_daily` (day, totals): key (`connection_id`, `date`,
+  `marketing_method`, `customer_country`). `clicks`, `impressions` (`bigint`), `conversions`
+  (`numeric`), `conversion_value` (`numeric(20, 6)`), `currency` (the value's `currencyCode`;
+  micros divided exactly). `source_tz` is the Merchant Center account's zone, recorded on the
+  connection. Restatement 30 days (conversions land on the click's date, weeks later), 31-day
+  request chunks, backfill as far as the API serves.
+- `wh.merchant_product_daily` (day, re-cut): key adds `offer_id`, same measures. Treated as a
+  re-cut, never totals, until Google documents whether it withholds low-volume products.
+
+**Catalog.** Prefixed `listing_` so they never sum into paid `clicks` or organic `search_clicks`
+(the catalog's rule for organic search, applied again).
+
+| Metric                     | Kind                                             | Direction |
+| -------------------------- | ------------------------------------------------ | --------- |
+| `listing_impressions`      | sum, `marketing_method = 'ORGANIC'`              | up        |
+| `listing_clicks`           | sum, `ORGANIC`                                   | up        |
+| `listing_conversions`      | sum, `ORGANIC`                                   | up        |
+| `listing_conversion_value` | sum, `ORGANIC`, converted per row before summing | up        |
+| `listing_ctr`              | ratio `listing_clicks / listing_impressions`     | up        |
+| `listing_conversion_rate`  | ratio `listing_conversions / listing_clicks`     | up        |
+
+`ADS` rows are stored, because the product view shows free and paid together, but no catalog metric
+binds them: they're the same Shopping clicks Google Ads already reports, and binding them would
+count those twice. A query can still read them with a `marketing_method` filter.
+
+**Efforts.** None. Products are a catalogue, not campaigns. Shopping campaigns are already efforts
+through Google Ads.
+
+**Access for a self-hoster.** An OAuth client with the `content` scope (sensitive; same
+verification and "In production" rules as YouTube), and a one-time developer registration of the
+Google Cloud project with a Merchant Center account, without which every call fails as "not
+registered". The connector's error says so and links the registration call. Shopify brands
+usually have a Merchant Center account already through Shopify's Google & YouTube channel.
+
+### HubSpot (CRM and email)
+
+**What it gives.** The CRM search API returns contacts and deals with their properties and
+timestamps: create date, lifecycle stage, original source, and for deals pipeline, stage, close
+date, won or lost, and `amount_in_home_currency`. It holds no property history on that API, so a
+record's stage is its stage now. The marketing email API returns each email's lifetime counters
+(sent, delivered, opens, clicks, bounces, unsubscribes, spam reports) and its publish date. Search
+stops at 10,000 results per query; Signal halves a slice until it fits, and throws on a single day
+over the cap rather than undercount.
+
+**Tables.** CRM data lands as records, because HubSpot has the timestamps and records let stage
+changes reach all history, not only a trailing window.
+
+- `wh.crm_contacts` (record): `contact_key` (a keyed hash of the HubSpot id, as Shopify customers;
+  no name, email, phone or company), `created_at`, `report_date` (created in the brand's reporting
+  zone), `report_tz`, `lifecycle_stage`, `original_source`, `became_customer_at` (nullable). Partitioned
+  on `report_date`. Synced incrementally by `lastmodifieddate`; the load replaces each returned
+  contact's row. Deletions and merges come from the CRM's archived list on each sync.
+- `wh.crm_deals` (record): `deal_id`, `created_at`, `created_report_date`, `closed_at`,
+  `closed_report_date` (both nullable), `report_tz`, `pipeline_id`, `stage_id`, `is_closed`,
+  `is_won`, `amount numeric(20, 6)`, `currency` (the portal's company currency, read from the
+  account), `original_source`. Partitioned on `created_report_date`; synced like contacts.
+- `wh.crm_pipelines` (dimension): pipeline and stage ids with their labels, so a renamed stage
+  shows its new name on all history.
+- **Marketing email reuses `wh.email_campaigns` and `wh.email_campaign_daily`** with
+  `send_channel` `email`: one row per email, dated the portal-local day it was published,
+  carrying its lifetime counters (`recipients` is HubSpot's `sent`). Restated for 30 days, after
+  which the counters freeze, as Klaviyo's do at 60. HubSpot attributes no orders to an email, so
+  this ADR makes `conversion_metric_id`, `conversions` and `conversion_value` nullable on
+  `email_campaign_daily` (null: the provider doesn't attribute) instead of writing a false 0.
+  Klaviyo rows keep them filled; a check enforces that by provider.
+
+**Catalog.**
+
+| Metric              | Kind                                             | Direction |
+| ------------------- | ------------------------------------------------ | --------- |
+| `crm_contacts`      | sum: contacts with `report_date` in the period   | up        |
+| `deals_created`     | sum, on `created_report_date`                    | up        |
+| `pipeline_created`  | sum of `amount`, on `created_report_date`        | up        |
+| `deals_won`         | sum, on `closed_report_date`, `is_won`           | up        |
+| `deals_lost`        | sum, on `closed_report_date`, closed and not won | down      |
+| `deals_closed`      | sum, on `closed_report_date`, `is_closed`        | neutral   |
+| `won_revenue`       | sum of `amount`, won, on `closed_report_date`    | up        |
+| `deal_win_rate`     | ratio `deals_won / deals_closed`                 | up        |
+| `average_deal_size` | ratio `won_revenue / deals_won`, currency        | up        |
+
+The email metrics (`delivered`, `opens`, `email_clicks`, `unsubscribes` and their rates) bind to
+HubSpot through the existing email tables. `won_revenue` is not `revenue`: Shopify stays the
+ground truth for store revenue, and a deal is not an order. Leads stay the brand's chosen key
+events (ADR 0013); whether a HubSpot lifecycle stage can be chosen as one is an open question.
+
+**Efforts.** Each HubSpot marketing email becomes an `email_campaign` effort through the existing
+discovery job (ADR 0011), channel `email`. Deals and contacts don't; they're outcomes, not
+marketing efforts.
+
+**Access for a self-hoster.** No review. A HubSpot private app (or service key) in the brand's
+portal with `crm.objects.contacts.read`, `crm.objects.deals.read`, `crm.schemas.deals.read` and
+`content` for marketing email. Marketing email stats need Marketing Hub. The key is stored with
+envelope encryption (ADR 0006) and checked against the portal id on every run, so a replaced key
+from another portal can never mix two CRMs.
+
+### Semrush (SEO rank and domain)
+
+**What it gives.** Position Tracking returns, per tracked keyword, each day's position (or none
+outside the top 100), visibility, estimated traffic and landing URL, with the keyword's tags and
+search volume. A wide window costs no more than a narrow one, but each request bills 100 units per
+keyword. `domain_rank_history` returns monthly organic and paid keyword counts, traffic and traffic
+cost (USD). `backlinks_historical` returns monthly backlinks, referring domains and Authority
+Score. Both monthly reports bill per line, so the connector asks only for the months the window
+holds.
+
+**Tables.** Provider-neutral, so Ahrefs or DataForSEO rank data lands in them later.
+
+- `wh.rank_keywords` (dimension): `tracking_id` (the Semrush campaign: one location and device),
+  `keyword`, `tags text[]`, `search_volume`, `updated_at`. Search volume is a property of the
+  keyword, never summed over days.
+- `wh.rank_keyword_daily` (day): key (`connection_id`, `date`, `tracking_id`, `keyword`).
+  `position smallint` (null when not in the top 100: unranked is not 0 and not 101),
+  `visibility numeric`, `estimated_traffic numeric`, `landing_url`. Only days Semrush harvested
+  have rows. `source_tz` `utc`. Read weekly (Signal's cadence) with a 35-day window, so every day
+  is still loaded.
+- `wh.seo_domain_monthly` (month): key (`connection_id`, `date` (the 1st), `domain`, `database`).
+  `organic_keywords`, `organic_traffic`, `organic_traffic_cost`, `paid_keywords`,
+  `paid_traffic`, `paid_traffic_cost`, `currency` `USD`.
+- `wh.seo_backlinks_monthly` (month): same key. `backlinks`, `referring_domains`,
+  `authority_score`.
+
+A Semrush connection is `own` or `competitor` (a connection setting). Catalog bindings read `own`
+connections only; competitor rows are reachable through a `domain` dimension for comparison.
+
+**Catalog.**
+
+| Metric                | Kind                                                            | Direction |
+| --------------------- | --------------------------------------------------------------- | --------- |
+| `keywords_tracked`    | last: keywords with a row on the period's last harvested day    | neutral   |
+| `keywords_ranked`     | last: of those, with a position                                 | up        |
+| `keywords_top_3`      | existing, last: position ≤ 3                                    | up        |
+| `keywords_top_10`     | existing, last: position ≤ 10                                   | up        |
+| `average_rank`        | ratio `rank_position_sum / ranked_keyword_days` over the period | down      |
+| `rank_visibility`     | ratio `visibility_sum / tracked_keyword_days`                   | up        |
+| `rank_est_traffic`    | sum                                                             | up        |
+| `organic_keywords`    | month, level                                                    | up        |
+| `organic_traffic_est` | month                                                           | up        |
+| `referring_domains`   | month, level                                                    | up        |
+| `backlinks`           | month, level                                                    | up        |
+| `authority_score`     | month, level                                                    | up        |
+
+The keyword counts are levels: summed across days they'd be keyword-days, so the headline is the
+last day. Average rank and visibility are means over keyword-days, ratios of sums, which is what
+"average position this month" means. The monthly metrics follow ADR 0002: a result row that covers
+exactly one stored month gets the value; any other gets null and a warning. Semrush Rank isn't
+stored: it's a global ordinal and no aggregate of it means anything.
+
+**Efforts.** None. Keywords and tags aren't campaigns. A technical SEO effort is made by hand and
+targets a brand-wide metric (ADR 0011).
+
+**Access for a self-hoster.** No review. A Semrush plan with API access (Business) and API units
+bought on top; the key is the whole credential, stored per workspace with envelope encryption.
+Position Tracking needs the projects set up in that Semrush account. The setup page shows the
+expected weekly unit cost (keywords × 100 per run, plus a line per month for the monthly reports)
+before the connection is saved.
+
+### Catalog changes
+
+All in `packages/semantic`, the shared contract this ADR asks to change:
+
+- The metrics in the tables above, and bindings for the existing `engagements`,
+  `followers_gained`, `keywords_top_3` and `keywords_top_10`.
+- Two aggregations beside `sum`, `last` and `ratio`:
+  - `difference`: `a − b`, each summed first (`net_followers`). A ratio can't express it, and
+    storing a net figure loses the churn.
+  - `cumulative`: a sum over all rows up to the period's last day, not only the period's
+    (`reviews_total`, and the rating inputs). A rate may divide two cumulatives.
+- Bindings filter rows (marketing method, `is_won`, connection role), as `Binding.rows` already
+  allows for custom data (ADR 0015).
+
+### Build order
+
+1. **Merchant Center.** It serves Backcast's core audience: Shopify brands, most of whom already
+   have an account through Shopify's Google channel. It's daily grain with no new aggregation, the
+   smallest change, and its gate (developer registration) takes minutes.
+2. **HubSpot.** Key-based with no review. Marketing email reuses the email tables and discovery,
+   and the CRM tables make lead-gen brands reportable. The records model
+   is the largest new design here, so it goes early, while Shopify's record loader is fresh.
+3. **YouTube.** It creates the organic social tables that Meta Pages and Instagram reuse next,
+   and the `difference` aggregation. Its OAuth setup matches what self-hosters already do for
+   Google Ads and GA4.
+4. **Google Business Profile.** Its access approval takes the longest, so the request is filed
+   when this ADR is accepted and the build waits for approval. It brings the `cumulative`
+   aggregation.
+5. **Semrush.** It costs the user money per sync, and its headline metrics need the `last` and
+   month-grain paths tested first on the sources above. Search Console already covers organic
+   search for brands without a Semrush plan.
+
+## Consequences
+
+- Seventeen new `wh` tables, each with its migration, up and down tests and tenant isolation tests.
+  Provider-neutral names mean Ahrefs, DataForSEO, Meta organic, TikTok and Salesforce extend tables
+  rather than add them, but each extension still needs its own ADR for new columns.
+- Two new aggregations touch the query compiler, targets and pacing. Cumulative and last metrics
+  can't build toward a target day by day, so they get the sparkline view the plan describes, not
+  the cumulative pace chart.
+- Record grain for HubSpot and reviews keeps history right when stages change or reviews vanish,
+  at the cost of incremental sync and delete handling in two more connectors.
+- `email_campaign_daily` gains nullable conversion columns, a migration on an existing table.
+  Queries that sum `conversions` already treat null as no data.
+- Self-hosters face three Google gates (Business Profile approval, Merchant API registration,
+  OAuth publishing and the 100-user limit) and two paid plans (HubSpot Marketing Hub for email
+  stats, Semrush Business and units). The setup checklist names each one, and Business Profile's
+  is flagged as slow.
+- No PRO code is involved, and no PRO hook is needed.
+
+## Open questions
+
+1. **HubSpot day.** Bucket records in the brand's reporting zone (as Shopify, and as proposed), or
+   in the portal's zone, which matches HubSpot's own reports when the two differ?
+2. **HubSpot leads.** May a brand choose a lifecycle stage (contacts reaching MQL, say) as a lead,
+   beside GA4 key events (ADR 0013)? If so, that's a follow-up ADR.
+3. **Contact volume.** A large portal holds millions of contacts. Is a hashed record per contact
+   acceptable, or should contacts land as daily counts by stage and source (Signal's shape), giving
+   up stage changes outside the restatement window?
+4. **Review text.** Reviews carry no text here. Keeping it would let the AI find stories in reviews
+   (as data, never instructions), but it's third-party personal content. Keep it, keep it for a
+   limited time, or leave it out?
+5. **Video efforts.** Confirm videos aren't discovered as efforts, and that the `social_post` link
+   type waits for its UI.
+6. **Semrush competitors.** Is a competitor a connection with an `own` or `competitor` role, as
+   proposed, or a list of domains on the brand?
+7. **Generic social tables.** Confirm YouTube should shape `wh.social_*` now, rather than a
+   YouTube-only table that a later organic social ADR generalises.
