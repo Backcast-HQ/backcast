@@ -24,6 +24,7 @@ import {
   type MetricInfo,
 } from "../../lib/report-view.ts";
 import { warningNotices } from "../../lib/notices.ts";
+import { emptyLabel, removedByRetention } from "../../lib/retention.ts";
 import { KpiTile } from "../kpi-tile.tsx";
 import { RunningTargetsList } from "../running-targets.tsx";
 
@@ -205,7 +206,7 @@ function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewCont
     key === "platform" || key === "campaign_name" || ctx.dimensions.has(key)
       ? dimensionLabel(key, ctx.dimensions).toLowerCase()
       : metricInfo(key).label;
-  const notices = warningNotices(response.meta.warnings, label, ctx.timeZone);
+  const notices = warningNotices(response.meta.warnings, label, ctx.timeZone, ctx.locale);
   const partial = response.meta.complete_through < to;
   if (notices.length === 0 && !partial) return null;
   return (
@@ -369,7 +370,7 @@ function Chart({
                 unit: metricInfo(k).unit,
                 currency: ctx.currency,
                 locale: ctx.locale,
-              }) ?? "No data",
+              }) ?? emptyLabel(removedByRetention(response.meta.warnings), r.to),
           ),
         ])}
       />

@@ -10,7 +10,8 @@ import {
 } from "@backcast/db";
 import { getMetric, METRICS } from "@backcast/semantic";
 import type { TargetStatus } from "@backcast/goals";
-import { formatValue, type BadgeTone } from "@backcast/ui";
+import { formatValue, type BadgeTone, type ValueUnit } from "@backcast/ui";
+import { dayText, removedLabel } from "./retention.ts";
 import { z } from "zod";
 
 export const RULE_LABELS: Record<TargetRule, string> = {
@@ -159,14 +160,42 @@ export function describeProgress(
         value: string;
         cumulative: boolean;
         progress: { status: TargetStatus; expected: number | null };
+        removed?: { months: number; removedBefore: string };
       }
-    | { kind: "unmeasured"; reason: keyof typeof UNMEASURED },
+    | { kind: "unmeasured"; reason: keyof typeof UNMEASURED }
+    | { kind: "unmeasured"; reason: "data_retention"; months: number },
   t: { metricKey: string },
   currency: string,
   locale?: string,
 ): string {
-  if (view.kind === "unmeasured") return UNMEASURED[view.reason];
+  if (view.kind === "unmeasured") {
+    return view.reason === "data_retention"
+      ? `${removedLabel(view.months)}.`
+      : UNMEASURED[view.reason];
+  }
   const unit = getMetric(t.metricKey)?.unit ?? "count";
+  // A span that reaches back past the data retention setting counts only the days kept.
+  const cut = view.removed
+    ? ` Days before ${dayText(view.removed.removedBefore, locale)} were removed by your data retention setting (${view.removed.months} months), so they aren't counted.`
+    : "";
+  return describeMeasured(view, t.metricKey, unit, currency, locale) + cut;
+}
+
+function describeMeasured(
+  view: {
+    span: { from: string; to: string; ongoing?: boolean };
+    measured: { from: string; to: string } | null;
+    actual: string | null;
+    value: string;
+    cumulative: boolean;
+    progress: { status: TargetStatus; expected: number | null };
+  },
+  metricKey: string,
+  unit: ValueUnit,
+  currency: string,
+  locale?: string,
+): string {
+  const t = { metricKey };
   const fmt = (v: string | number) => formatValue(v, { unit, currency, locale }) ?? String(v);
   if (!view.measured) return `Starts ${spanText(view.span.from, view.span.from, locale)}.`;
   const days = spanText(view.measured.from, view.measured.to, locale);

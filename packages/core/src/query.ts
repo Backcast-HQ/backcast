@@ -189,6 +189,15 @@ export const QueryWarning = z.discriminatedUnion("code", [
     complete_through: Day,
   }),
   /**
+   * The install keeps report data for `months` months (ADR 0025): days before `removed_before`
+   * were removed by that data retention setting, so they have no rows.
+   */
+  z.object({
+    code: z.literal("data_retention"),
+    months: z.int().min(13),
+    removed_before: Day,
+  }),
+  /**
    * A custom metric's values add up rows from more than one connection (ADR 0015). Custom metrics
    * have no unit yet, so the sheets' currencies or units may differ.
    */

@@ -1,4 +1,5 @@
 import type { QueryWarning } from "@backcast/core";
+import { dayText } from "./retention.ts";
 
 /**
  * The query's warnings as plain sentences, one per cause: metrics that read the same missing
@@ -8,6 +9,7 @@ export function warningNotices(
   warnings: readonly QueryWarning[],
   label: (key: string) => string,
   brandZone: string,
+  locale?: string,
 ): string[] {
   const unbound = new Map<string, string[]>(); // input -> metrics
   const notices: string[] = [];
@@ -42,6 +44,11 @@ export function warningNotices(
       case "not_by_dimension":
         add(
           `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
+        );
+        break;
+      case "data_retention":
+        add(
+          `Days before ${dayText(w.removed_before, locale)} were removed by your data retention setting (${w.months} months), so totals that reach back past it count only the days kept.`,
         );
         break;
       case "time_zone_mismatch":

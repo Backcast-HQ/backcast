@@ -399,6 +399,21 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     expect(warnings.some((w) => w.code === "missing_fx_rate")).toBe(false);
   });
 
+  it("warns when the range starts before the first day data retention keeps", async () => {
+    // 13 months on April 10, 2027 keeps from April 2026: March 2026 was removed.
+    const now = new Date("2027-04-10T12:00:00Z");
+    const cut = await query({ metrics: ["spend"], now, whRetentionMonths: 13 });
+    expect(cut.warnings).toContainEqual({
+      code: "data_retention",
+      months: 13,
+      removedBefore: "2026-04-01",
+    });
+    const all = await query({ metrics: ["spend"], now, whRetentionMonths: null });
+    expect(all.warnings.some((w) => w.code === "data_retention")).toBe(false);
+    const kept = await query({ metrics: ["spend"], now, whRetentionMonths: 25 });
+    expect(kept.warnings.some((w) => w.code === "data_retention")).toBe(false);
+  });
+
   it("stops at the last finished day in the brand's zone", async () => {
     // 03:00 UTC on the 4th is still the 3rd in New York, so the 2nd is the last whole day.
     const result = await query({ metrics: ["spend"], now: new Date("2026-03-04T03:00:00Z") });

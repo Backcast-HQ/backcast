@@ -1,6 +1,8 @@
 import { getMetric, type MetricDefinition } from "@backcast/semantic";
 import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
+import { removedByRetention } from "../lib/retention.ts";
+import { EmptyValue } from "./empty-value.tsx";
 import { formatDay, formatDays } from "../lib/overview.ts";
 import {
   describeChange,
@@ -41,10 +43,14 @@ export function ReportBody({
   // one it's set against, would read as a fall that didn't happen.
   const before = report.previousComplete && !partial ? (previous.rows[0]?.values ?? {}) : {};
   const yearAgo = report.lastYearComplete && !partial ? (lastYear.rows[0]?.values ?? {}) : {};
+  // A month, or the ones it's set against, removed by data retention says so (ADR 0025).
+  const retention = [...month.meta.warnings, ...previous.meta.warnings, ...lastYear.meta.warnings];
+  const removed = removedByRetention(retention);
   const notices = warningNotices(
-    month.meta.warnings,
+    [...month.meta.warnings, ...retention.filter((w) => w.code === "data_retention")],
     (key) => getMetric(key)?.label ?? key,
     month.meta.time_zone,
+    locale,
   );
   const chartMetric = charted ? metric(charted) : null;
 
@@ -108,7 +114,9 @@ export function ReportBody({
                     <td className="tabular py-2 pl-2 text-right font-mono whitespace-nowrap">
                       {unbound.has(key)
                         ? "No source yet"
-                        : (formatValue(values[key] ?? null, opts) ?? "No data")}
+                        : (formatValue(values[key] ?? null, opts) ?? (
+                            <EmptyValue removed={removed} to={report.span.to} />
+                          ))}
                     </td>
                     <td className="tabular py-2 pl-2 text-right font-mono whitespace-nowrap text-text-2">
                       {unbound.has(key) ? "–" : describeChange(values[key], before[key], locale)}

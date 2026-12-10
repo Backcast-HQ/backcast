@@ -317,6 +317,12 @@ To see what it would drop now, without dropping anything:
 docker compose -f docker/compose.yml run --rm worker retention --dry-run
 ```
 
+Dashboards, reports and targets say "Removed by your data retention setting (N months)" for a
+period entirely before the first month kept, where they would otherwise say "No data", and a
+note above the numbers says which days were removed when a range reaches back past it. The query
+API, MCP and the AI get the same as a `data_retention` warning (see
+[Query the API](../how-to/query-the-api.mdx)).
+
 ## Use managed Postgres
 
 You can run the database on a managed Postgres 16 service instead of the `postgres` service in the

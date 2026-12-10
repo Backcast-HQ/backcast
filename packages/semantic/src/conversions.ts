@@ -21,6 +21,7 @@ import {
   dayIn,
   fxTable,
   QueryError,
+  retentionWarning,
   syncedThrough,
   UUID,
   type QueryWarning,
@@ -75,7 +76,7 @@ export interface ConversionBreakdown {
   currency: string;
   timeZone: string;
   sources: ConversionSource[];
-  /** `missing_fx_rate` and `sync_behind`, as `queryMetrics` words them. */
+  /** `missing_fx_rate`, `sync_behind` and `data_retention`, as `queryMetrics` words them. */
   warnings: QueryWarning[];
 }
 
@@ -94,7 +95,7 @@ interface Row {
  */
 export async function conversionBreakdown(
   tx: ScopedTx,
-  q: { brandId: string; from: string; to: string; now?: Date },
+  q: { brandId: string; from: string; to: string; now?: Date; whRetentionMonths?: number | null },
 ): Promise<ConversionBreakdown> {
   if (!UUID.test(q.brandId)) throw new QueryError(`${q.brandId} is not a brand id`);
   if (q.from > q.to) throw new QueryError("from is after to");
@@ -122,6 +123,8 @@ export async function conversionBreakdown(
   const ids = accounts.map((a) => a.id);
 
   const warnings: QueryWarning[] = [];
+  const removed = retentionWarning(q.from, q.whRetentionMonths, q.now);
+  if (removed) warnings.push(removed);
   const yesterday = addDays(dayIn(brand.tz, q.now ?? new Date()), -1);
   let to = q.to < yesterday ? q.to : yesterday;
   const tables = new Set([adConversionActionDaily, adCampaignDaily]);

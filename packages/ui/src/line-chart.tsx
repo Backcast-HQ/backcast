@@ -12,6 +12,12 @@ export interface LineChartProps {
   compare?: readonly (string | null)[] | undefined;
   /** The compared period's own labels, point for point, so the tooltip names its days. */
   compareLabels?: readonly string[] | undefined;
+  /**
+   * What the tooltip says for a point with no value, point for point (default "No data"), such as
+   * a month removed by data retention. The same for `compare` in `compareEmptyLabels`.
+   */
+  emptyLabels?: readonly (string | undefined)[] | undefined;
+  compareEmptyLabels?: readonly (string | undefined)[] | undefined;
   /** Names for the tooltip. */
   name: string;
   compareName?: string | undefined;
@@ -52,6 +58,7 @@ export function LineChart(props: LineChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const { labels, values, compare, compareLabels, name, compareName, unit, currency, locale } =
     props;
+  const { emptyLabels, compareEmptyLabels } = props;
   const kind = props.kind ?? "area";
 
   useEffect(() => {
@@ -76,12 +83,14 @@ export function LineChart(props: LineChartProps) {
         renderers.SVGRenderer,
       ]);
       const chart = core.init(el, undefined, { renderer: "svg" });
-      const fmt = (v: unknown) =>
+      const fmt = (v: unknown, empty: string | undefined) =>
         formatValue(typeof v === "number" || typeof v === "string" ? v : null, {
           unit,
           currency,
           locale,
-        }) ?? "No data";
+        }) ??
+        empty ??
+        "No data";
       const axisLabel = (v: number) =>
         formatValue(v, { unit, currency, locale, compact: true }) ?? "";
       // Built from text nodes, never HTML strings, so no label can inject markup.
@@ -92,7 +101,8 @@ export function LineChart(props: LineChartProps) {
           const isCompare = compare !== undefined && p.seriesIndex === 0;
           const day = (isCompare ? compareLabels : labels)?.[p.dataIndex] ?? "";
           const row = document.createElement("div");
-          row.textContent = `${day}: ${fmt(p.value)}`;
+          const empty = (isCompare ? compareEmptyLabels : emptyLabels)?.[p.dataIndex];
+          row.textContent = `${day}: ${fmt(p.value, empty)}`;
           if (isCompare) row.style.opacity = "0.75";
           box.append(row);
         }
@@ -198,6 +208,8 @@ export function LineChart(props: LineChartProps) {
     values,
     compare,
     compareLabels,
+    emptyLabels,
+    compareEmptyLabels,
     name,
     compareName,
     unit,

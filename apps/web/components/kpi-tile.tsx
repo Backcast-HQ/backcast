@@ -12,6 +12,10 @@ export interface KpiTileProps {
   previous?: string | null | undefined;
   /** True when the metric has no source in the warehouse yet. */
   unavailable: boolean;
+  /** Said instead of "No data" when data retention removed the whole period (ADR 0025). */
+  removed?: string | undefined;
+  /** Said instead of "Nothing to compare" when it removed the whole compared period. */
+  previousRemoved?: string | undefined;
   currency: string;
   locale?: string | undefined;
   /** Opens this metric in the chart. */
@@ -49,7 +53,7 @@ export function KpiTile(props: KpiTileProps) {
         {props.unavailable ? (
           <span className="text-muted">No source yet</span>
         ) : value === null ? (
-          <span className="text-muted">No data</span>
+          <span className="text-muted">{props.removed ?? "No data"}</span>
         ) : change !== null && tone !== null ? (
           <>
             <span className={cn("flex items-center gap-1 font-medium", TONE_CLASS[tone])}>
@@ -67,7 +71,7 @@ export function KpiTile(props: KpiTileProps) {
             </span>
           </>
         ) : props.previous !== undefined ? (
-          <span className="text-muted">Nothing to compare</span>
+          <span className="text-muted">{props.previousRemoved ?? "Nothing to compare"}</span>
         ) : null}
       </span>
     </>

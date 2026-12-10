@@ -12,7 +12,7 @@ import {
   type TargetSummary,
   type TargetVersion,
 } from "@backcast/goals";
-import { getMetric, isRate, QueryError, runQuery } from "@backcast/semantic";
+import { getMetric, isRate, QueryError, retentionWarning, runQuery } from "@backcast/semantic";
 
 export type ProgressView =
   | {
@@ -24,6 +24,11 @@ export type ProgressView =
       value: string;
       cumulative: boolean;
       progress: TargetProgress;
+      /**
+       * Set when the span starts before the first day the data retention setting keeps (ADR 0025):
+       * the days before `removedBefore` were removed, so they aren't counted.
+       */
+      removed?: { months: number; removedBefore: string };
     }
   /**
    * Not judged: an effort's target or one reading only its efforts (campaign-level data isn't
@@ -33,7 +38,9 @@ export type ProgressView =
   | {
       kind: "unmeasured";
       reason: "efforts" | "no_value" | "no_span" | "no_source" | "unanswerable";
-    };
+    }
+  /** Its whole span is before the first day the data retention setting keeps (ADR 0025). */
+  | { kind: "unmeasured"; reason: "data_retention"; months: number };
 
 /** Whether a metric adds up over days, so its targets are paced. */
 export function isCumulative(metricKey: string): boolean {
@@ -56,7 +63,13 @@ export async function loadTargetProgress(
   targets: readonly TargetSummary[],
   ownerOf: (t: TargetSummary) => OwnerDates | undefined,
   history: ReadonlyMap<string, readonly TargetVersion[]>,
-  opts: { today: string; now: Date; asOf?: string },
+  opts: {
+    today: string;
+    now: Date;
+    asOf?: string;
+    /** How many months report data is kept, for tests. Default: the install's setting. */
+    whRetentionMonths?: number | null;
+  },
 ): Promise<Map<string, ProgressView>> {
   const { today, now } = opts;
   const asOf = opts.asOf && opts.asOf < today ? opts.asOf : undefined;
@@ -83,6 +96,13 @@ export async function loadTargetProgress(
       out.set(t.id, { kind: "unmeasured", reason: "no_value" });
       continue;
     }
+    // Days the data retention setting removed are gone, not missing (ADR 0025).
+    const cut = retentionWarning(span.from, opts.whRetentionMonths, now);
+    if (cut && span.to < cut.removedBefore) {
+      out.set(t.id, { kind: "unmeasured", reason: "data_retention", months: cut.months });
+      continue;
+    }
+    const removed = cut ? { months: cut.months, removedBefore: cut.removedBefore } : undefined;
     const cumulative = isCumulative(t.metricKey);
     const target = Number(value);
     // The last day that may count: yesterday, or the day asked about if that's earlier.
@@ -130,7 +150,16 @@ export async function loadTargetProgress(
       span,
       measured,
     });
-    out.set(t.id, { kind: "measured", span, measured, actual, value, cumulative, progress });
+    out.set(t.id, {
+      kind: "measured",
+      span,
+      measured,
+      actual,
+      value,
+      cumulative,
+      progress,
+      ...(removed ? { removed } : {}),
+    });
   }
   return out;
 }

@@ -114,6 +114,31 @@ describe("describeProgress", () => {
     ).toMatch(/^\$13,000 of \$25,000 so far, Nov 1\s–\s15\. \$12,500 by now is on pace\.$/);
   });
 
+  it("says a target's period was removed, or cut short, by data retention", () => {
+    expect(
+      describeProgress({ kind: "unmeasured", reason: "data_retention", months: 13 }, t, "USD"),
+    ).toBe("Removed by your data retention setting (13 months).");
+    expect(
+      describeProgress(
+        {
+          kind: "measured",
+          span: { from: "2025-06-01", to: "2026-05-31" },
+          measured: { from: "2025-06-01", to: "2025-11-30" },
+          actual: "13000",
+          value: "25000",
+          cumulative: true,
+          progress: { status: "off_track", expected: null },
+          removed: { months: 13, removedBefore: "2025-12-01" },
+        },
+        t,
+        "USD",
+        "en-US",
+      ),
+    ).toMatch(
+      /so far, Jun 1\s–\sNov 30\. Days before Dec 1, 2025 were removed by your data retention setting \(13 months\), so they aren't counted\.$/,
+    );
+  });
+
   it("gives a finished period's total, and a rate against its target", () => {
     const done = {
       kind: "measured",

@@ -49,7 +49,12 @@ stops it at once.
   one metric, added up across them, and since a sheet doesn't say what its numbers are in, a
   metric summed from more than one connection carries a `custom_metric_mixed_sources` warning
   naming them: check they count in the same currency or unit.
-- **`from`, `to`**: inclusive days in the brand's reporting time zone, at most 1096 days.
+- **`from`, `to`**: inclusive days in the brand's reporting time zone, at most 1096 days. When the
+  install keeps report data for a limited time (see
+  [Keep data for a limited time](../get-started/self-hosting.mdx#keep-data-for-a-limited-time)) and
+  `from` is before the first day kept, the answer carries a `data_retention` warning with `months`
+  and `removed_before`: days before it were removed by that setting, so they have no rows. They're
+  not missing.
 - **`granularity`**: `day`, `week` (weeks start Monday), `month` or `total`.
 - **`revenue_scope`**: `whole_store` (default) or `attributed`. Attributed orders and revenue count
   the conversion actions the brand chose as purchases on its **Conversions** tab; with none
