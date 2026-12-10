@@ -75,7 +75,10 @@ export async function useTheme(page: Page, theme: Theme): Promise<void> {
 export async function openShareDialog(page: Page): Promise<Locator> {
   const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Share", exact: true }).click();
+    // Once it's open the button is behind the modal, so a late-opening dialog isn't clicked again.
+    if (!(await dialog.isVisible())) {
+      await page.getByRole("button", { name: "Share", exact: true }).click({ timeout: 2_000 });
+    }
     await expect(dialog).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
   return dialog;
