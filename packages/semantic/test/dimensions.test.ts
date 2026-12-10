@@ -197,6 +197,51 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
     ]);
   });
 
+  it("splits by platform and by campaign name, built in for every brand", async () => {
+    const byPlatform = await query({ metrics: ["spend", "ctr"], groupBy: "platform" });
+    expect(byPlatform.rows).toEqual([
+      row({ platform: "google-ads" }, { spend: "60", ctr: "1.5" }),
+      row({ platform: "meta-ads" }, { spend: "45", ctr: "1" }),
+    ]);
+    expect(byPlatform.warnings.filter((w) => w.code === "not_by_dimension")).toEqual([]);
+    const byCampaign = await query({ metrics: ["spend", "sessions"], groupBy: "campaign_name" });
+    expect(byCampaign.rows.map((r) => [r.dimensions?.campaign_name, r.values.spend])).toEqual([
+      ["BR_PMax_Shop", "30"],
+      ["BR_Search_Brand", "30"],
+      ["BR_Social_Prospecting", "40"],
+      [null, "5"],
+    ]);
+    expect(byCampaign.warnings).toContainEqual({
+      code: "not_by_dimension",
+      metric: "sessions",
+      input: "sessions",
+      dimension: "campaign_name",
+    });
+  });
+
+  it("filters by a list, every filter applying", async () => {
+    const both = await query({
+      groupBy: "campaign_name",
+      filter: [
+        { dimension: "platform", values: ["google-ads"] },
+        { dimension: "media", values: ["Search", "Social"] },
+      ],
+    });
+    expect(both.rows.map((r) => [r.dimensions?.campaign_name, r.values.spend])).toEqual([
+      ["BR_Search_Brand", "30"],
+    ]);
+    const meta = await query({ filter: [{ dimension: "platform", values: ["meta-ads"] }] });
+    expect(meta.rows.map((r) => r.values.spend)).toEqual(["45"]);
+    await expect(
+      query({
+        filter: [
+          { dimension: "platform", values: ["meta-ads"] },
+          { dimension: "platform", values: ["google-ads"] },
+        ],
+      }),
+    ).rejects.toThrow(/each dimension once/);
+  });
+
   it("refuses a dimension the brand doesn't have or has turned off", async () => {
     for (const key of ["nowhere", "unused"]) {
       await expect(query({ groupBy: key })).rejects.toThrow(QueryError);
@@ -278,6 +323,24 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
         }),
       ),
     ).rejects.toThrow(/not found/);
+    for (const by of [
+      { groupBy: "platform" },
+      { groupBy: "campaign_name" },
+      { filter: [{ dimension: "platform", values: ["meta-ads"] }] },
+    ]) {
+      await expect(
+        c.tenant.withWorkspace(B, (tx) =>
+          queryMetrics(tx, {
+            brandId: brand,
+            metrics: ["spend"],
+            from: "2026-03-02",
+            to: "2026-03-03",
+            granularity: "total",
+            ...by,
+          }),
+        ),
+      ).rejects.toThrow(/not found/);
+    }
     await expect(
       c.tenant.withWorkspace(B, (tx) => campaignTotals(tx, brand, "2026-03-02", "2026-03-03")),
     ).rejects.toThrow(/not found/);

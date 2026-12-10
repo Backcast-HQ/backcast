@@ -15,7 +15,7 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
-import { MAX_QUERY_DAYS } from "@backcast/core";
+import { BUILT_IN_DIMENSIONS, MAX_QUERY_DAYS } from "@backcast/core";
 import Decimal from "decimal.js";
 import { and, between, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -58,15 +58,26 @@ export interface MetricQuery {
    * comparison uses this to answer the main query's own periods, shifted, so its rows line up.
    */
   periods?: readonly { from: string; to: string }[];
-  /** Split each period by one of the brand's enabled custom dimensions (ADR 0014). */
+  /**
+   * Split each period by `platform`, `campaign_name` (ADR 0019) or one of the brand's enabled
+   * custom dimensions (ADR 0014).
+   */
   groupBy?: string;
-  /** Count only campaigns whose custom dimension has one of these values (null: no value). */
-  filter?: { dimension: string; values: readonly (string | null)[] };
+  /**
+   * Count only rows whose dimension has one of these values (null: no value). A list must all
+   * match, each on its own dimension.
+   */
+  filter?: DimensionFilter | readonly DimensionFilter[];
   /**
    * With `groupBy`: groups to answer even where the range has no rows for them, so a comparison
    * lists the same groups on both sides.
    */
   groups?: readonly (string | null)[];
+}
+
+export interface DimensionFilter {
+  dimension: string;
+  values: readonly (string | null)[];
 }
 
 export type QueryWarning =
@@ -194,17 +205,18 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     }
   }
 
-  // A custom dimension splits or filters only inputs read per campaign (ADR 0014). The others
-  // answer null rather than an unsplit total.
-  const split = await campaignSplit(tx, query, ids);
-  if (split) {
+  // A campaign or custom dimension splits or filters only inputs read per campaign (ADR 0014).
+  // The others answer null rather than an unsplit total. Every row has a platform.
+  const split = await campaignSplit(tx, query, accounts);
+  const dimension = split?.dimension;
+  if (dimension) {
     for (const [input, bindings] of bound) {
       if (bindings.every((b) => b.campaignId)) continue;
       bound.delete(input);
       unbound.add(input);
       for (const metric of query.metrics) {
         if (inputsOf(metricOf(metric)).includes(input)) {
-          warnings.push({ code: "not_by_dimension", metric, input, dimension: split.dimension });
+          warnings.push({ code: "not_by_dimension", metric, input, dimension });
         }
       }
     }
@@ -246,7 +258,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
-      for (const row of await readBinding(tx, binding, ids, query.from, to, split !== null)) {
+      for (const row of await readBinding(tx, binding, ids, query.from, to, !!dimension)) {
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
         }
@@ -358,46 +370,81 @@ export function compareGroups(a: string, b: string): number {
 }
 
 interface Split {
-  /** The dimension named in warnings: the group_by, or else the filter's. */
-  dimension: string;
+  /**
+   * The first campaign or custom dimension the query groups or filters by, named in
+   * `not_by_dimension` warnings; null when it uses only `platform`, which every input has.
+   */
+  dimension: string | null;
   groupBy: string | undefined;
-  /** Where a campaign's rows go: its group, and whether the filter keeps it. */
+  /** Where a row goes: its group, and whether every filter keeps it. */
   place(connectionId: string, campaignId: string): { group: string | null; kept: boolean };
 }
 
+const BUILT_IN = new Set<string>(BUILT_IN_DIMENSIONS);
+
+/** A query's filters as a list, whichever way it gave them. */
+export function filtersOf(filter: MetricQuery["filter"]): readonly DimensionFilter[] {
+  if (filter === undefined) return [];
+  return isList(filter) ? filter : [filter];
+}
+const isList = (f: DimensionFilter | readonly DimensionFilter[]): f is readonly DimensionFilter[] =>
+  Array.isArray(f);
+
 /**
- * Reads the brand's custom dimensions and campaigns when the query groups or filters by one, so
- * each fact row can be placed by its campaign. Null when it does neither.
+ * Reads what the query groups or filters by, so each fact row can be placed: its connection's
+ * platform, or its campaign's name or custom dimension values. Null when it does neither.
  */
 async function campaignSplit(
   tx: ScopedTx,
   query: MetricQuery,
-  ids: readonly string[],
+  accounts: readonly { id: string; provider: string }[],
 ): Promise<Split | null> {
-  const { groupBy, filter } = query;
-  if (groupBy === undefined && filter === undefined) return null;
-  const all = await listBrandFields(tx, query.brandId);
-  const fields: FieldSet = new Map(all.map((f) => [f.key, f] as const));
-  const enabled = new Set(all.filter((f) => f.enabled).map((f) => f.key));
-  for (const key of [groupBy, filter?.dimension]) {
-    if (key !== undefined && !enabled.has(key)) {
-      throw new QueryError(`${key} is not one of the brand's custom dimensions`);
+  const { groupBy } = query;
+  const filters = filtersOf(query.filter);
+  if (groupBy === undefined && filters.length === 0) return null;
+  if (new Set(filters.map((f) => f.dimension)).size !== filters.length) {
+    throw new QueryError("filter each dimension once");
+  }
+  const keys = [...(groupBy === undefined ? [] : [groupBy]), ...filters.map((f) => f.dimension)];
+  const custom = keys.filter((k) => !BUILT_IN.has(k));
+  let fields: FieldSet = new Map();
+  if (custom.length > 0) {
+    const all = await listBrandFields(tx, query.brandId);
+    fields = new Map(all.map((f) => [f.key, f] as const));
+    const enabled = new Set(all.filter((f) => f.enabled).map((f) => f.key));
+    for (const key of custom) {
+      if (!enabled.has(key)) {
+        throw new QueryError(`${key} is not one of the brand's custom dimensions`);
+      }
     }
   }
-  const campaigns = await campaignsOf(tx, ids);
-  const wanted = filter ? new Set(filter.values) : null;
+  const providers = new Map(accounts.map((a) => [a.id, a.provider]));
+  const campaigns = await campaignsOf(
+    tx,
+    accounts.map((a) => a.id),
+  );
+  const wanted = filters.map((f) => ({ key: f.dimension, values: new Set(f.values) }));
   const placed = new Map<string, { group: string | null; kept: boolean }>();
   return {
-    dimension: groupBy ?? filter?.dimension ?? "",
+    dimension: keys.find((k) => k !== "platform") ?? null,
     groupBy,
     place(connectionId, campaignId) {
       const id = `${connectionId}/${campaignId}`;
       let p = placed.get(id);
       if (!p) {
-        const values = fieldValues(fields, campaigns(connectionId, campaignId));
+        const campaign = campaigns(connectionId, campaignId);
+        const values = fieldValues(fields, campaign);
+        const valueOf = (key: string): string | null => {
+          if (key === "platform") return providers.get(connectionId) ?? null;
+          if (key === "campaign_name") {
+            const name = campaign.campaign_name;
+            return name === null || name.trim() === "" ? null : name;
+          }
+          return values(key);
+        };
         p = {
-          group: groupBy === undefined ? null : values(groupBy),
-          kept: !filter || (wanted?.has(values(filter.dimension)) ?? true),
+          group: groupBy === undefined ? null : valueOf(groupBy),
+          kept: wanted.every((f) => f.values.has(valueOf(f.key))),
         };
         placed.set(id, p);
       }

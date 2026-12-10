@@ -25,6 +25,26 @@ const spanDays = (from: string, to: string) =>
 /** Any 8-4-4-4-12 hex id, as Postgres stores it, whatever its version. */
 const Id = z.guid();
 
+/**
+ * Breakdowns every brand has (ADR 0019): `platform` is the connection's provider, `campaign_name`
+ * the platform's campaign, by name. Both are campaign field names, which a custom dimension's key
+ * can never be, so the two never collide.
+ */
+export const BUILT_IN_DIMENSIONS = ["platform", "campaign_name"] as const;
+export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
+/** What a query can group or filter by: a built-in breakdown or a custom dimension's key. */
+export const DimensionKey = z.union([z.enum(BUILT_IN_DIMENSIONS), FieldKey]);
+/** The most filters one query takes. */
+export const MAX_QUERY_FILTERS = 5;
+
+export const QueryFilter = z
+  .object({
+    dimension: DimensionKey,
+    values: z.array(z.string().max(200).nullable()).min(1).max(200),
+  })
+  .strict();
+export type QueryFilter = z.infer<typeof QueryFilter>;
+
 export const QueryRequest = z
   .object({
     brand_id: Id.meta({ description: "The brand to report on." }),
@@ -68,20 +88,25 @@ export const QueryRequest = z
       description:
         "Also answer for the period before (as many days) or the same days a year earlier.",
     }),
-    group_by: FieldKey.optional().meta({
+    group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by one of the brand's custom dimensions, by its key. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) can be split; others answer null with a not_by_dimension warning.",
+        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), or one of the brand's custom dimensions, by its key. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension; others answer null with a not_by_dimension warning.",
     }),
     filter: z
-      .object({
-        dimension: FieldKey,
-        values: z.array(z.string().max(200).nullable()).min(1).max(200),
-      })
-      .strict()
+      .union([
+        QueryFilter,
+        z
+          .array(QueryFilter)
+          .min(1)
+          .max(MAX_QUERY_FILTERS)
+          .refine(
+            (fs) => new Set(fs.map((f) => f.dimension)).size === fs.length,
+            "each dimension once",
+          ),
+      ])
       .optional()
       .meta({
-        description:
-          "Count only campaigns whose custom dimension has one of these values (null: no value). Metrics that can't be split answer null with a not_by_dimension warning.",
+        description: `Count only rows whose dimension has one of these values (null: no value). One filter, or a list of up to ${MAX_QUERY_FILTERS} on different dimensions, all of which must match. A platform filter applies to every metric; for a campaign or custom dimension filter, metrics that can't be split answer null with a not_by_dimension warning.`,
       }),
     targets: z.boolean().optional().meta({
       description:
