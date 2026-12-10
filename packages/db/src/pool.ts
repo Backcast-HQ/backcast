@@ -1,7 +1,8 @@
 import { createLogger, type Logger } from "@backcast/core";
 import pg from "pg";
 
-const defaultLog = createLogger({ fields: { service: "db" } });
+/** The logger the db package writes to when a caller passes none. */
+export const dbLog = createLogger({ fields: { service: "db" } });
 
 /**
  * A connection pool whose idle connections may end without taking the process down. Postgres
@@ -11,11 +12,7 @@ const defaultLog = createLogger({ fields: { service: "db" } });
  * next needs one, so the error is logged (its code and message, never the connection string) and
  * work carries on.
  */
-export function guardedPool(
-  config: pg.PoolConfig,
-  name: string,
-  log: Logger = defaultLog,
-): pg.Pool {
+export function guardedPool(config: pg.PoolConfig, name: string, log: Logger = dbLog): pg.Pool {
   const pool = new pg.Pool(config);
   pool.on("error", (error: Error & { code?: string }) => {
     log.warn("an idle database connection ended; the pool opens a new one when it needs one", {
