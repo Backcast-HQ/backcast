@@ -46,6 +46,20 @@ import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Conversions" };
 
+/** How each platform words the actions that overlap the counted ones, and why they aren't added. */
+const OVERLAPPING: Readonly<Record<string, { title: string; label: string; why: string }>> = {
+  "meta-ads": {
+    title: "Other types Meta reports",
+    label: "Other Meta types",
+    why: "The same conversions as above, seen by one source (the pixel, the app, offline), and custom conversions, each a filtered slice of one pixel event. They overlap the counted ones, so they aren't added up.",
+  },
+  "tiktok-ads": {
+    title: "Other types TikTok reports",
+    label: "Other TikTok types",
+    why: "The event each ad group optimizes for: a purchase in one ad group, a form in the next. Wherever it's a purchase, it counts the purchases above again, so it isn't added up.",
+  },
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SELECT =
   "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
@@ -293,6 +307,11 @@ function SourceCard({
     "tiktok-ads":
       "TikTok's website purchases, from its pixel, and the event each ad group optimizes for, in TikTok's attribution setting.",
   };
+  const others = OVERLAPPING[source.provider] ?? {
+    title: `Other types ${providerName(source.provider)} reports`,
+    label: `Other ${providerName(source.provider)} types`,
+    why: "They overlap the counted ones, so they aren't added up.",
+  };
   return (
     <Card
       className="flex flex-col gap-4"
@@ -360,16 +379,12 @@ function SourceCard({
       {overlapping.length > 0 ? (
         <details className="group rounded-lg border border-border">
           <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium">
-            Other types Meta reports ({overlapping.length})
+            {others.title} ({overlapping.length})
           </summary>
           <div className="flex flex-col gap-3 border-t border-border p-4">
-            <p className="text-sm text-text-2">
-              The same conversions as above, seen by one source (the pixel, the app, offline), and
-              custom conversions, each a filtered slice of one pixel event. They overlap the counted
-              ones, so they aren&apos;t added up.
-            </p>
+            <p className="text-sm text-text-2">{others.why}</p>
             <ActionTable
-              label="Other Meta types"
+              label={others.label}
               source={source}
               lines={overlapping}
               money={money}
