@@ -82,6 +82,16 @@ describe("expiryFor", () => {
     );
   });
 
+  it("starts the next day at once where clocks jump at midnight", () => {
+    // Santiago and Havana skip from 00:00 to 01:00: the day ends at the first instant of the next.
+    expect(expiryFor("2026-09-05", "America/Santiago")?.toISOString()).toBe(
+      "2026-09-06T04:00:00.000Z",
+    );
+    expect(expiryFor("2026-03-07", "America/Havana")?.toISOString()).toBe(
+      "2026-03-08T05:00:00.000Z",
+    );
+  });
+
   it("refuses something that isn't a day", () => {
     for (const bad of ["", "2026-02-30", "2026-13-01", "12/10/2026", "2026-12-10T00:00"]) {
       expect(expiryFor(bad, "UTC"), bad).toBeNull();

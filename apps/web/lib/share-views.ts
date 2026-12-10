@@ -94,9 +94,19 @@ export function expiryFor(day: string, timeZone: string): Date | null {
   if (Number.isNaN(next) || new Date(next - 86_400_000).toISOString().slice(0, 10) !== day) {
     return null;
   }
-  // Midnight there is `next` less the offset at that moment; a second pass settles a day whose
-  // offset changes overnight.
-  let at = next - offsetMs(timeZone, next);
-  at = next - offsetMs(timeZone, at);
-  return new Date(at);
+  // Midnight there is `next` less the offset at that moment; a second guess settles a day whose
+  // offset changes overnight. Where clocks jump at midnight (Santiago, Havana) midnight doesn't
+  // exist: take the earliest guess that falls on the next day there, never one still on `day`.
+  const first = next - offsetMs(timeZone, next);
+  const second = next - offsetMs(timeZone, first);
+  const after = [first, second].filter((at) => localDay(timeZone, at) > day).sort((a, b) => a - b);
+  return new Date(after[0] ?? Math.max(first, second));
 }
+
+const localDay = (timeZone: string, at: number) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(at);

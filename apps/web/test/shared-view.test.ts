@@ -21,7 +21,7 @@ import { createEngagement, createTarget } from "@backcast/goals";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadReport } from "../lib/report-data.ts";
-import { openShareLink, type SharedData } from "../lib/shared-view.ts";
+import { loadSharedView, openShareLink, type SharedData } from "../lib/shared-view.ts";
 
 const W = randomUUID();
 const other = randomUUID();
@@ -160,20 +160,21 @@ describe.runIf(adminUrl)("openShareLink", () => {
     expect(await openShareLink(deps(), token, NOW)).toBeNull();
   });
 
-  it("reads only the link's own workspace", async () => {
-    const { token, linkId } = await link();
-    // A link moved to another workspace's id (only possible by hand) names a brand that isn't
-    // there: the read, scoped to that workspace, finds nothing.
-    await admin.query("alter table share_links disable trigger all");
-    try {
-      await admin.query("update share_links set workspace_id = $1 where link_id = $2", [
-        other,
-        linkId,
-      ]);
-    } finally {
-      await admin.query("alter table share_links enable trigger all");
-    }
-    expect(await openShareLink(deps(), token, NOW)).toBeNull();
+  it("reads only the scope's own workspace", async () => {
+    const { linkId } = await link();
+    // A scope naming this brand but another workspace (forged: no link resolves to one) reads
+    // under that workspace's RLS, finds no brand, and counts nothing on the real link.
+    const forged = {
+      workspaceId: other,
+      linkId,
+      brandId: brand,
+      view: { kind: "brand_report" as const, brandId: brand, controls: { month: "latest" } },
+    };
+    expect(await loadSharedView(deps(), forged, NOW)).toBeNull();
+    const [row] = (await inW((tx) => listShareLinks(tx, W, brand))).filter(
+      (l) => l.linkId === linkId,
+    );
+    expect(row?.viewCount).toBe(0);
   });
 
   it("opens the brand's Overview with its saved controls", async () => {
