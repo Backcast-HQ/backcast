@@ -51,8 +51,7 @@ no usable credentials.
 Run a version you chose, such as `ghcr.io/backcast-hq/backcast:0.9.0`, not `:latest`. `:latest`
 moves to each new release as it's published, so any `docker compose pull`, or a server rebuilt
 from scratch, can upgrade you without warning, past versions whose notes you haven't read. With an
-exact tag, an upgrade happens only when you change it. `:0.9` follows that version's patch releases,
-which never need action, if you'd rather take fixes whenever you pull.
+exact tag, an upgrade happens only when you change it.
 
 </Step>
 </Steps>
@@ -136,7 +135,7 @@ loses nothing, since each sync reloads a trailing window of days.
 
 **Downtime.** Backcast is down from the moment web stops until the new web app passes its health
 check. Most upgrades take well under a minute: moving a database with a year of demo data from
-0.4.0 straight to 0.9.0, fifteen migrations, took under ten seconds once the image was pulled. A
+0.4.0 straight to 0.9.0, thirteen migrations, took under ten seconds once the image was pulled. A
 migration that rewrites a large table can take longer, and the version's upgrade notes say so.
 There's no zero-downtime upgrade path yet. Pick a quiet time.
 
@@ -271,7 +270,14 @@ To go back, restore the backup you took before upgrading:
 2. Set `BACKCAST_IMAGE` back to the old tag, and `git checkout` the old release.
 3. Empty the database and restore the dump, as in
    [Restore a dump](../how-to/back-up-and-restore.mdx#restore-a-dump).
-4. Start it: `docker compose -f docker/compose.yml up -d`.
+4. **Only when going back from 0.9.0 or later to 0.8.0 or earlier:** a dump doesn't hold roles,
+   so `backcast_system` still lacks the `BYPASSRLS` attribute 0.9.0 took away, and the older
+   version needs it to sign anyone in. Give it back:
+   ```sh
+   docker compose -f docker/compose.yml exec postgres \
+     psql -U backcast_owner -d backcast -c 'alter role backcast_system bypassrls'
+   ```
+5. Start it: `docker compose -f docker/compose.yml up -d`.
 
 For the all-in-one image, remove the container, put the copy back into the volume, and start the
 old tag:

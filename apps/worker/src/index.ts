@@ -254,7 +254,7 @@ if (demo) {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     log.info(`${signal}, stopping`);
-    // Let running jobs finish for up to 25 seconds; Docker sends SIGKILL after 30 by default.
+    // Let running jobs finish for up to 25 seconds; docker/compose.yml waits 30 before SIGKILL.
     void (async () => {
       let code = 0;
       try {

@@ -90,6 +90,8 @@ services:
   worker:
     <<: *app
     command: ["worker"]
+    # The worker lets running jobs finish for up to 25 seconds on stop; Compose's default is 10.
+    stop_grace_period: 30s
     environment:
       <<: *app-env
       # The sync dispatcher finds due connections across workspaces as the system role (ADR 0008).

@@ -34,10 +34,11 @@ upgrade as usual.
 - **Managed Postgres works.** `migrate up` now runs as the admin user Amazon RDS, Cloud SQL, Azure
   Database for PostgreSQL, Neon and Supabase give you. See
   [Use managed Postgres](./self-hosting.mdx#use-managed-postgres).
-- **New optional setting `BACKCAST_CSV_ALLOW_PRIVATE`** (default `off`), on web and worker. CSV
-  links have been checked against private addresses when connecting since 0.8.0; from 0.9.0 every
-  sync is checked too. A CSV connection whose link now resolves to an address on your own network
-  stops syncing unless you set it to `on`. Read
+- **New optional setting `BACKCAST_CSV_ALLOW_PRIVATE`** (default `off`), on web and worker. Since
+  0.8.0, CSV links naming a local host (such as `nas.lan` or an IP address on your network) have
+  been refused. From 0.9.0 the check also applies to the address each name resolves to, on every
+  sync, so a CSV connection whose public-looking host name resolves to a private address stops
+  syncing unless you set this to `on`. Read
   [the warning](./self-hosting.mdx#read-csv-files-from-your-own-network) before you do.
 
 ## 0.8.0
