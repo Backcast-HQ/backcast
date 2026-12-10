@@ -35,6 +35,7 @@ export const CONVERSION_PROVIDERS = [
   "meta-ads",
   "tiktok-ads",
   "linkedin-ads",
+  "choozle",
 ] as const;
 export type ConversionProvider = (typeof CONVERSION_PROVIDERS)[number];
 

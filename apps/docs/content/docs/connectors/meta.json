@@ -1,5 +1,12 @@
 {
   "title": "Connectors",
   "defaultOpen": true,
-  "pages": ["index", "tiktok-ads", "linkedin-ads", "merchant-center", "write-a-connector"]
+  "pages": [
+    "index",
+    "tiktok-ads",
+    "linkedin-ads",
+    "choozle",
+    "merchant-center",
+    "write-a-connector"
+  ]
 }

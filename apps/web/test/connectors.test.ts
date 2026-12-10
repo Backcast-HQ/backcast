@@ -26,6 +26,7 @@ describe("provider setups", () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.sort()).toEqual([
+      "choozle",
       "csv",
       "ga4",
       "google-ads",
@@ -70,6 +71,20 @@ describe("provider setups", () => {
     for (const p of PROVIDERS) expect(p.emptyHelp.length).toBeGreaterThan(40);
   });
 
+  it("name a Choozle login by its API profile's email, and list its accounts with no typed ID", () => {
+    const setup = providerSetup("choozle");
+    if (!setup) throw new Error("no choozle setup");
+    expect(setup.loginLabel?.({ email: " api@example.com ", apiKey: "secret" })).toBe(
+      "Choozle (api@example.com)",
+    );
+    expect(setup.fields.find((f) => f.name === "apiKey")?.secret).toBe(true);
+    expect(() => typedAccountId(setup, "4821")).toThrow("can't be typed in");
+    const account = { id: "4821", name: "Demo", timeZone: null, currency: "USD" };
+    expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual({
+      accountId: "4821",
+    });
+  });
+
   it("keep a CSV login's file host as an origin, however it's pasted", () => {
     expect(fileOrigin("reports.example.com")).toBe("https://reports.example.com");
     expect(fileOrigin("https://Reports.example.com/exports/a.csv?x=1")).toBe(
@@ -81,6 +96,7 @@ describe("provider setups", () => {
 
   it("are listed alphabetically by name", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
+      "Choozle",
       "CSV file",
       "Google Ads",
       "Google Analytics 4",

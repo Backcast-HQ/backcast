@@ -512,13 +512,21 @@ needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
 The account-picker spec runs against `e2e/fake-meta.mjs`, a stand-in for Meta's Graph API that
 Playwright's dev server loads with `NODE_OPTIONS=--import`, and the TikTok spec against
 `e2e/fake-tiktok.mjs`, the same for TikTok's Business API, and the LinkedIn spec against
-`e2e/fake-linkedin.mjs`, for LinkedIn's token endpoint and Marketing API, all loaded the same way.
+`e2e/fake-linkedin.mjs`, for LinkedIn's token endpoint and Marketing API, and the Choozle spec
+against `e2e/fake-choozle.mjs`, for Choozle's sign-in and Reporting API, all loaded the same way.
 Each answers only
-its own two fake tokens (one reaching invented ad accounts, one reaching none) and passes every other request to the
-real `fetch`. Against an app you started yourself, start it with the same `NODE_OPTIONS`. Each
+its own two fake logins (one reaching invented ad accounts, one reaching none) and passes every other request to the
+real `fetch`; the Choozle stand-in checks each sign-in's HMAC signature and timestamp as Choozle
+does, so a wrong key is refused. Against an app you started yourself, start it with the same `NODE_OPTIONS`. Each
 project ticks its own accounts and removes those connections after each test. Screens:
-`docs/screenshots/connect-pick-*`, `docs/screenshots/connect-tiktok-*` and
-`docs/screenshots/connect-linkedin-*`.
+`docs/screenshots/connect-pick-*`, `docs/screenshots/connect-tiktok-*`,
+`docs/screenshots/connect-linkedin-*` and `docs/screenshots/connect-choozle-*`.
+
+**Choozle** pastes an API profile's email (a plain input) and secret key (a password input), with
+no sign-in to offer: Choozle has no OAuth. The login is keyed by the email (`identityKey`, lower
+case) and named "Choozle (<email>)" (`loginLabel`), as one profile usually reaches many accounts.
+A refused key is the generic "Choozle refused these credentials" error, with the key field
+cleared; a profile that reaches no account is refused at paste, as it has no typed ID.
 
 ## Health
 

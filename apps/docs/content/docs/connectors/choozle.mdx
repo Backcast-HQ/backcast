@@ -1,0 +1,60 @@
+---
+title: Choozle
+description: Programmatic display, video and CTV spend, delivery and pixel conversions from Choozle, per campaign and day, and how to get the API profile Backcast signs in with.
+---
+
+The Choozle connector reads each account's campaigns from Choozle's Outbound Reporting API, per
+day, in US dollars. Every campaign with data becomes an effort after its first sync, ready to assign
+to an engagement.
+
+## What it reads
+
+| Stream                   | What it holds                                                                                                               |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | Each campaign's spend, impressions and clicks, with its name. Auctions bid on are kept in the raw data too.                  |
+| `campaign_actions_daily` | Each campaign's conversions per day, per conversion pixel, split into post-click and post-view, with the revenue each sent. |
+
+Choozle reports one row per ad group per day. Backcast adds each campaign's ad groups together, so
+a campaign's day is exactly the sum of its ad groups. Spend is what the advertiser is billed,
+Choozle's **Spend**, and impressions are the ones served.
+
+Spend, impressions and clicks feed the paid media metrics beside Google Ads, Meta, TikTok and
+LinkedIn. Choozle's campaigns are programmatic display, video and CTV; their efforts use the
+**Other** channel for now.
+
+On the brand's **Conversions** tab, Choozle lists one action per conversion pixel and attribution,
+such as **Conversion pixel 2 (post-view)**. The API doesn't say what each pixel counts, so none of
+them counts as a purchase unless you tick it. Most of Choozle's conversions are post-view: someone
+saw an ad, didn't click it, and converted later.
+
+Ratios (CPM, CPC, CTR, CPA, win rate) are never stored: Backcast works them out from the counts, so
+they stay right over any range.
+
+Choozle reports in UTC, so each day here is a UTC day. Its conversions keep landing on a day after
+it ends, so the last 30 days are re-read on every sync. A new connection loads the last year.
+
+## Get an API profile
+
+Choozle signs API requests with an API profile's secret key. There's no app to set up.
+
+1. An organization admin or advertiser admin creates an API profile for each account Backcast
+   should read, under an email address of its own. A Google-hosted alias, such as
+   `you+choozle@yourdomain.com`, works.
+2. Ask Choozle for the profile's secret key with a ticket in its Customer Portal.
+3. In Backcast, on a brand's **Connections** tab, **Add a connection**, pick **Choozle**, and paste
+   the **API profile email** and **Secret key**.
+
+Backcast lists every account the profile can read; tick the ones that belong to the brand. One
+profile can serve every brand that uses it: the next time, pick the saved login.
+
+The key never leaves Backcast. Each sync signs the profile's email and the current time with it and
+trades the signature for a token that lasts two hours. Choozle refuses a signature more than five
+minutes off its clock, so the server Backcast runs on needs the right time.
+
+## Limits
+
+- The API names no currency: Choozle buys and reports every account in US dollars.
+- Choozle's own conversions total isn't stored separately: it's the sum of the pixel counts.
+- A campaign Choozle sends no name for is named **Choozle campaign** and its ID.
+- Ad groups (what other platforms call line items) aren't kept separately; only their sum per
+  campaign.

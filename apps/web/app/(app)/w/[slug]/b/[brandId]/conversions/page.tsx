@@ -327,6 +327,8 @@ function SourceCard({
       "TikTok's website purchases, from its pixel, and the event each ad group optimizes for, in TikTok's attribution setting.",
     "linkedin-ads":
       "LinkedIn's Insight Tag conversions, every kind summed, and Lead Gen Form leads, in each conversion's own attribution window.",
+    choozle:
+      "Each Choozle conversion pixel, split into post-click and post-view, as Choozle attributes them. Most of Choozle's are post-view.",
   };
   const others = OVERLAPPING[source.provider] ?? {
     title: `Other types ${providerName(source.provider)} reports`,

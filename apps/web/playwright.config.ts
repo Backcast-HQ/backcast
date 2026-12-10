@@ -26,6 +26,7 @@ const signedOut = { storageState: { cookies: [], origins: [] } };
 const FAKE_META = new URL("./e2e/fake-meta.mjs", import.meta.url).href;
 const FAKE_TIKTOK = new URL("./e2e/fake-tiktok.mjs", import.meta.url).href;
 const FAKE_LINKEDIN = new URL("./e2e/fake-linkedin.mjs", import.meta.url).href;
+const FAKE_CHOOZLE = new URL("./e2e/fake-choozle.mjs", import.meta.url).href;
 const FAKE_MERCHANT = new URL("./e2e/fake-merchant.mjs", import.meta.url).href;
 
 export default defineConfig({
@@ -114,10 +115,11 @@ export default defineConfig({
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
-              // Stand-ins for Meta's Graph API, TikTok's Business API, LinkedIn's Marketing API and
-              // Google's Merchant API that answer only their own fake tokens, so the connect specs
-              // can list and pick accounts. A running app needs the same flags.
-              NODE_OPTIONS: [FAKE_META, FAKE_TIKTOK, FAKE_LINKEDIN, FAKE_MERCHANT]
+              // Stand-ins for Meta's Graph API, TikTok's Business API, LinkedIn's Marketing API,
+              // Choozle's Reporting API and Google's Merchant API that answer only their own fake
+              // logins, so the connect specs can list and pick accounts. A running app needs the
+              // same flags.
+              NODE_OPTIONS: [FAKE_META, FAKE_TIKTOK, FAKE_LINKEDIN, FAKE_CHOOZLE, FAKE_MERCHANT]
                 .map((f) => `--import ${f}`)
                 .join(" "),
               // The AI assistant's screens, behind their flag until the chat panel ships (ADR 0024).

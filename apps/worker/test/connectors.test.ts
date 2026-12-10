@@ -8,6 +8,7 @@ describe("the connector registry", () => {
   it("lists each mapped provider under its own id", () => {
     expect([...connectors.keys()].sort()).toEqual(
       [
+        "choozle",
         "csv",
         "ga4",
         "google-ads",
