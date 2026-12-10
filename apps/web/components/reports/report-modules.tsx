@@ -35,6 +35,8 @@ export interface ViewContext {
   internal: boolean;
   /** Custom dimensions' names, by key. */
   dimensions: ReadonlyMap<string, string>;
+  /** Where a data module's numbers download as CSV, when the view offers it. */
+  csvHref?: ((moduleId: string) => string) | undefined;
 }
 
 const WIDTH: Record<NonNullable<Module["width"]>, string> = {
@@ -102,13 +104,25 @@ function ModuleCard({
   const title = module.title ?? autoTitle(module, ctx);
   return (
     <Card className="flex h-full flex-col gap-3 break-inside-avoid">
-      <CardTitle>{title}</CardTitle>
+      <div className="flex items-start justify-between gap-2">
+        <CardTitle>{title}</CardTitle>
+        {ctx.csvHref && module.type !== "targets" && run.answers.main?.ok ? (
+          <a
+            href={ctx.csvHref(module.id)}
+            download
+            className="shrink-0 text-[13px] text-action underline underline-offset-2 print:hidden"
+            aria-label={`Download ${title} as CSV`}
+          >
+            CSV
+          </a>
+        ) : null}
+      </div>
       <ModuleBody run={run} ctx={ctx} title={title} />
     </Card>
   );
 }
 
-function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewContext): string {
+export function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewContext): string {
   if (module.type === "chart" && module.breakdown) {
     return `${metricInfo(module.metrics[0] ?? "").label} by ${dimensionLabel(module.breakdown, ctx.dimensions).toLowerCase()}`;
   }

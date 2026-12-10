@@ -191,6 +191,7 @@ Behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). `/w/<slug>/b/<brand id>/reports`
 - **Grid**. One column below 640 px; from there six columns, modules `full`, `half` or `third` of the row, in tab order.
 - **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis; a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). Tables put the change under each value and a totals row from its own request in `tfoot`; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML.
 - Report tabs are links (`?tab=`) styled like the brand tabs and keep `c` and `internal`. Prints like the monthly report.
+- **CSV**. Each data module's card has a **CSV** link (`print:hidden`) to `/reports/<id>/csv?module=<id>&tab=&c=&internal=`, a route that runs the same tab with the same picks and writes the module's main answer, its comparison and a table's totals with `moduleCsv` (`lib/report-csv.ts`): exact decimals, and text starting `=`, `+`, `-`, `@`, tab or CR prefixed with `'`.
 
 ## Conversions
 
