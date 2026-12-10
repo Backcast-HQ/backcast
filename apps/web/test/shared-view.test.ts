@@ -234,8 +234,8 @@ describe.runIf(adminUrl)("openShareLink", () => {
     expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.totals.compare_rows).toBe(
       undefined,
     );
-    expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.charted).not.toBe(
-      "orders",
+    expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.charted).toBe(
+      "revenue",
     );
   });
 });
