@@ -48,6 +48,40 @@ In a client configured with JSON, such as Cursor or VS Code, add a server like t
 Clients that connect only with OAuth, such as connectors added in Claude's web app, can't use a
 key yet. OAuth sign-in for the server is planned.
 
+### Clients that launch a local command
+
+Some desktop clients, such as Claude Desktop, start an MCP server as a local command rather than
+connecting to a URL. For those, Backcast has a small bridge, `@backcast/mcp`. It runs on your
+machine, forwards every request to your host's `/mcp` with your key, and has no tools of its own,
+so it always matches your host.
+
+It isn't published to npm yet. Until it is, build it from the Backcast repository:
+
+```sh
+pnpm install
+pnpm --filter @backcast/mcp build
+```
+
+Then add it to your client. In Claude Desktop's `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "backcast": {
+      "command": "node",
+      "args": ["/path/to/backcast/packages/mcp/dist/cli.js"],
+      "env": {
+        "BACKCAST_URL": "https://<your-host>",
+        "BACKCAST_API_KEY": "bck_<key id>_<secret>"
+      }
+    }
+  }
+}
+```
+
+`BACKCAST_URL` must use `https`, except for a host on your own machine. The bridge checks the key
+when it starts, and exits with a message if the host turns it away.
+
 Keep the key out of anything you share: whoever holds it reads what it reads. Revoking it on the
 API keys page stops it at once.
 

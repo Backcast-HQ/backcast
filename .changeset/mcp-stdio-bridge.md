@@ -1,0 +1,5 @@
+---
+"@backcast/mcp": minor
+---
+
+`@backcast/mcp`, a local stdio MCP server for desktop clients that launch a command, such as Claude Desktop. It forwards every request to a Backcast host's `/mcp` with an API key (`BACKCAST_URL`, `BACKCAST_API_KEY`), and has no tools of its own. It's Apache-2.0 and ready to publish, but stays private until the npm organization exists; until then, build it from the repository.
