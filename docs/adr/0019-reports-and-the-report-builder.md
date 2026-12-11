@@ -570,7 +570,7 @@ reportTemplates?: (
 interface HostTemplate {
   id: string; // the host's id: 1 to 64 of a-z, 0-9, - and _
   version: number; // a positive integer; a new version replaces the last
-  source: string; // the section it's listed under, such as an agency's library name
+  library: string; // the section it's listed under, such as an agency's library name
   kind: "report" | "tab";
   name: string;
   purpose?: string; // "What it's for"
@@ -586,11 +586,13 @@ interface HostTemplate {
   logged with its id and problems, never shown. So is a second template with the same id, and a
   locked page: a lock covers a whole report, so only a `report` may be locked.
 - Host templates join the list at the one place saved templates do (`templateChoices`), after the
-  workspace's own, each under its `source`. A locked template says so in the picker.
+  workspace's own, each under its `library`. A locked template says so in the picker.
 - **It fails open.** The core waits at most 2 seconds (`REPORT_TEMPLATES_TIMEOUT_MS`). A slower
   answer, or a thrown error, is logged, and the pickers show the starters and the workspace's
   templates without the host's. Making a report from a host template that's no longer listed is
   refused with "That template isn't available right now", and nothing is made.
+- Only a report made from a host template remembers it (seam 2). A page added from one is copied
+  like a saved page and records nothing, so pages are never locked and get no proposals.
 
 **2. A report remembers its template, and may be locked to it.** Migration `0047` adds to
 `reports`:
@@ -604,13 +606,12 @@ interface HostTemplate {
 
 - The three `template_` columns are all set or all null, and `locked_definition` only with them.
   `template_key` keeps naming a built-in starter only, so a report from a host template has it null.
-- `report_versions` gains `template_version` (nullable integer): the version an entry a template
-  proposed came from (seam 3).
+- The core sets `template_source` from the `name` of the plugin whose service listed the template;
+  a host never passes it. So a plugin's name must not change once reports carry it: a renamed
+  plugin no longer finds its reports, though their locks still hold (they're checked in the core).
+- `report_versions` gains `template_version` (nullable integer), set on the entries a proposal
+  writes (seam 3).
 - An index on `(workspace_id, template_source, template_id)` serves the host's lookups.
-- `listReportsFromTemplate(tx, { source, templateId })` in `@backcast/db`, re-exported from
-  `@backcast/plugin-api`, lists the reports in one workspace made from a template: id, brand,
-  `template_version`, whether it's locked, and `published_version`. It runs in a workspace-scoped
-  transaction, so RLS applies as it does to every other read.
 - **Locked reports.** When `locked_definition` is set, a save, publish, discard or restore is
   refused unless what it writes differs from `locked_definition` only in the report's name and its
   controls' `default` values (the starting dates, comparison and filter values). The refusal is a
@@ -624,57 +625,82 @@ interface HostTemplate {
   the core, on every write. It never asks the host, so a host outage or a removed plugin never
   unlocks a report. Without a plugin no report has the columns set, and nothing changes.
 
-**3. `proposeReportDraft`.** `@backcast/db` gains, re-exported from `@backcast/plugin-api`:
+**3. Reaching the reports made from a template.** A host gets no database client. Instead
+`BackcastPlugin` gains an optional `start(core: CoreServices)`, called once when the web app or
+the worker starts, and `CoreServices` holds:
 
 ```ts
-proposeReportDraft(tx, {
-  reportId: string;
-  source: string; templateId: string; version: number;
-  definition: unknown; // the template's new version, checked like any definition
-  publish?: boolean;   // only for a locked report
-}): Promise<"proposed" | "published" | "skipped">
+reports: {
+  listFromTemplate(workspaceId: string, templateId: string): Promise<readonly TemplateReport[]>;
+  proposeDraft(workspaceId: string, proposal: {
+    reportId: string;
+    templateId: string;
+    version: number;
+    definition: unknown; // the template's new version, checked like any definition
+    publish?: boolean;   // only for a locked report
+  }): Promise<"proposed" | "published" | "skipped" | "detached">;
+}
+// TemplateReport: id, brandId, templateVersion, locked, publishedVersion
 ```
 
-- The host calls it from its own jobs, as the system rather than as a member, inside a
-  workspace-scoped transaction, so RLS still keeps it to one workspace. The entries it writes
-  have `saved_by` null and its `template_version` set.
-- A report that isn't from that template, or was detached, is refused. A version that isn't newer
-  than the report's `template_version` is `skipped`, so a host can retry a run safely.
-- **History first.** The draft the proposal would replace is already the report's latest history
-  entry (draft and publish, above), and the proposal is added as a new entry, so nothing a person
-  saved is lost.
-- **An unlocked report** keeps its draft. The proposal waits as that entry, and the builder shows
-  **Template updated, review changes** while the report's latest proposal is newer than its
-  `template_version`. **Review** shows the proposal; **Use it** restores it into the draft (an
-  ordinary restore, to publish as usual) and moves `template_version` on; **Keep mine** moves
+- Each call runs `listReportsFromTemplate` or `proposeReportDraft` in `@backcast/db` through
+  `TenantDatabase.withWorkspace`: the app role with that workspace set and no member, never
+  `backcast_system`, so RLS keeps it to one workspace as it does every other read and write. The
+  core fills in the plugin's name as `template_source`, so a plugin only reaches its own reports.
+- `listFromTemplate` lists the workspace's reports made from that template.
+- `proposeDraft` first takes the report's row `FOR UPDATE`, so proposals wait for each other and
+  for a member's save, and the checks below see the last one. A proposal never conflicts itself.
+- A report that isn't from that template, or was detached, answers `"detached"`, so a rollout job
+  can tell it from a failure. A definition that fails `checkDefinition` is a `ReportInvalidError`.
+- A version that isn't newer than both the report's `template_version` and its latest proposal's
+  is `"skipped"`, so a host can retry a run safely.
+- The entries a proposal writes have `saved_by` null and `template_version` set. History shows
+  them as "Template update". Pruning (`KEEP_DRAFT_SAVES`) counts and removes only members' draft
+  saves, never these.
+- **An unlocked report** keeps its draft. The proposal is a history entry beside the draft chain,
+  not in it: the draft is the report's latest entry without `template_version`, and saving,
+  coalescing, discard and restore read that one. The proposal doesn't touch `reports.updated_at`,
+  so nobody's open builder conflicts; the builder shows **Template updated, review changes** on
+  its next load, while the report's latest proposal is newer than its `template_version`.
+  **Review** shows the proposal. **Use it** restores it into the draft (an ordinary restore, by the
+  member who chose it, to publish as usual) and moves `template_version` on. **Keep mine** moves
   `template_version` on and leaves the draft as it is. `publish: true` on an unlocked report is
   refused: the people who own the report decide what its readers see.
-- **A locked report** takes the proposal as its draft and `locked_definition`, keeping the
-  report's own name and control defaults where the new version still has those controls. With
-  `publish: true` it is also published as the next version, so readers see the template's change
+- **A locked report** takes the proposal as its draft. The draft it replaces is already the
+  report's latest history entry (draft and publish, above), so nothing a person saved is lost. The
+  new draft is the template's version with the current draft's name, and the current draft's
+  `default` for each control whose id, type and (for a filter) dimension are unchanged. If that
+  fails `checkDefinition`, the template's defaults are used throughout. `locked_definition` becomes
+  the template's version and `template_version` moves on. With `publish: true` the new draft is
+  published as is as the next version, including a name or starting values a member changed since
+  the last publish (the only changes a locked draft can hold), so readers see the template's change
   without anyone opening the builder. Without it, it waits for **Publish** like any draft.
-- Every proposal sets `updated_at`, so a builder open on the report at the time gets the usual
-  conflict and keeps its edits on the page (draft and publish, Conflicts).
+- A locked proposal sets `updated_at`, so a builder open on the report at the time gets a
+  conflict that says "The template was updated" and keeps its edits on the page (draft and
+  publish, Conflicts).
 
 **Nothing changes with no plugin.** Without a `reportTemplates` service the pickers list what
 they list now. No report gets the new columns, so no lock applies and no proposal arrives.
-`listReportsFromTemplate` and `proposeReportDraft` are only ever called by a host.
+`start` is never called, and nothing but a host proposes.
 
 ### Consequences
 
 - A host can offer a shared template library, lock reports to it and roll its changes out, all
-  through plugin-api, without a core table of its own templates or a copy of the core's checks.
+  through plugin-api, without a core table of its own templates, a copy of the core's checks or a
+  database client of its own.
 - Listing fails open and locking fails closed, for the reasons above: a missing template costs
   someone a choice, while a lock that lifted on an outage would let a report drift from what its
   template promised.
 - The core stores which host template a report came from, but not the template itself. A host
   that loses a template still has every report made from it, each a full definition.
 - Migration `0047`'s down drops the four columns and `report_versions.template_version`. Locked
-  reports become ordinary reports, and proposals become ordinary history entries.
+  reports become ordinary reports, and proposals, pending ones too, become ordinary history
+  entries with no one named as saving them.
 
 ### Settled at acceptance
 
-These points were settled on December 10, 2026, under the maintainer's delegation, and are recorded here for review:
+These points were settled on December 10, 2026, under the maintainer's delegation, and are
+recorded here for review:
 
 1. The service takes the workspace and the brand, so a host can offer templates that suit the
    brand's type, as starters do.
@@ -682,6 +708,8 @@ These points were settled on December 10, 2026, under the maintainer's delegatio
 3. Detaching is for owners and admins, and is one way.
 4. `publish: true` applies only to a locked report.
 5. The 2-second limit on listing, and failing open there while locks fail closed.
-6. The three seams ship as separate pull requests on migration `0047`, each tested against a fake
-   host service, with tenant isolation tests on `listReportsFromTemplate` and
-   `proposeReportDraft`, and documented in the plugin docs.
+6. The seams ship as three pull requests, each tested against a fake host service and documented
+   in the plugin docs. The first (the service) needs no migration. The second ships migration
+   `0047` with all its columns, `report_versions.template_version` included. The third (`start`
+   and `CoreServices`) adds tenant isolation tests on `listReportsFromTemplate` and
+   `proposeReportDraft`.
