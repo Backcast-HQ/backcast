@@ -48,6 +48,9 @@ How much it loads, and how it keeps it right:
   clicks count recipients or events, or whether they leave out bot and Apple Mail Privacy opens, so
   they can't yet sit beside Klaviyo's in the email metrics. They'll load once that's settled: see
   [#104](https://github.com/Backcast-HQ/backcast/issues/104).
+- **With data retention on,** a deal is kept by the day it was created: one created before the
+  retention limit isn't kept, even if it's won or lost later. Long sales cycles count fewer wins
+  in recent months than HubSpot shows. Retention is off unless a self-hoster sets it.
 - **Deleted deals.** HubSpot lists deleted deals for about 90 days. A deal deleted while syncing was
   off for longer, or deleted permanently, can stay in Backcast until
   [a later change](https://github.com/Backcast-HQ/backcast/issues/98) lands.
