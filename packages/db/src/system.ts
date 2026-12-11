@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { Logger } from "@backcast/core";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
+import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
 import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
 import { releaseStore, type ReleaseStore } from "./releases.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
@@ -177,6 +178,8 @@ export interface SystemDatabase {
   rateLimits: RateLimitStore;
   /** What the daily update check found, for the whole install (releases.ts). */
   releases: ReleaseStore;
+  /** Sessions as a member (ADR 0030): opened, checked, ended and swept across workspaces. */
+  operateAs: OperateAsStore;
   close(): Promise<void>;
 }
 
@@ -561,6 +564,7 @@ export function systemDatabase(
     dropExpiredPartition: (partition, cutoff) => dropExpiredPartition(pool, partition, cutoff),
     rateLimits: rateLimitStore(db),
     releases: releaseStore(db),
+    operateAs: operateAsStore(db),
     close: () => pool.end(),
   };
 }

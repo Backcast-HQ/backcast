@@ -176,6 +176,26 @@ export {
   type ShareLinkSummary,
   type ShareView,
 } from "./share-links.ts";
+export {
+  checkOperateAsRequest,
+  hashOperateAsToken,
+  isOperateAsToken,
+  listOperateAsSessions,
+  newOperateAsToken,
+  OPERATE_AS_LINK_SECONDS,
+  OPERATE_AS_MAX_MINUTES,
+  OPERATE_AS_REASON_MAX,
+  OPERATE_AS_STAFF_NAME_MAX,
+  OperateAsRefusedError,
+  operateAsStore,
+  startOperateAs,
+  type ActiveOperateAs,
+  type OperateAsRecord,
+  type OperateAsRequest,
+  type OperateAsStaff,
+  type OperateAsStore,
+  type StartedOperateAs,
+} from "./operate-as.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
