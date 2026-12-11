@@ -22,7 +22,7 @@ not change them.
 1. Give it a **Name**. The **Key** is made from it, and is what the API calls the field. It can't
    change once the field is saved.
 2. Add rules. Each rule has conditions ("if") and a value ("then"). Rules run in order, and the
-   first one whose conditions all match gives the value, so use the arrows to put specific rules
+   first one whose conditions match gives the value, so use the arrows to put specific rules
    above general ones.
 3. Choose what a campaign gets when no rule matches: a value, part of a field, or no value.
 
@@ -46,6 +46,20 @@ fields. Text is matched ignoring case.
 A pattern is checked as you type it, and a broken one is explained under the box and can't be
 saved. Patterns use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), which has no
 back-references or look-arounds, so no pattern can slow a report down.
+
+### All or any, and groups
+
+A rule with more than one condition asks whether **all** of them are true, or **any** of them.
+Choose **all** or **any** in "… of these are true" at the top of the rule; the word between the
+conditions changes to "and" or "or" to match.
+
+**Add a group** puts a box of conditions inside a rule that combines its own way, for a rule like
+"Platform is Google Ads, **and** Campaign name contains brand **or** contains search". A group can
+hold up to ten conditions, but not another group. A rule with no conditions matches every
+campaign.
+
+The same rules run in the preview, in reports and in the API, so what the preview shows is what a
+report gets.
 
 ### Values
 

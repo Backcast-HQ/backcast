@@ -124,4 +124,71 @@ describe("fieldValues", () => {
     ]);
     expect(() => fieldValues(loop, campaign(name))("a")).toThrow(/reads itself/);
   });
+
+  it("combines a rule's conditions with all or any, and a group its own way", () => {
+    const has = (value: string): FieldCondition => ({
+      field: "campaign_name",
+      op: "contains",
+      value,
+    });
+    const google: FieldCondition = { field: "platform", op: "is", value: "google-ads" };
+    const one = (rule: FieldRules["rules"][number]) => (c: Campaign) =>
+      fieldValues(new Map([["f", { rules: [rule], fallback: null }]]), c)("f");
+    const yes = { value: "yes" };
+
+    // Saved before "any" existed: no match means all.
+    const all = one({ when: [has("brand"), has("search")], then: yes });
+    expect(all(campaign(name))).toBe("yes");
+    expect(all(campaign("BR_Search_Generic"))).toBeNull();
+
+    const any = one({ match: "any", when: [has("brand"), has("pmax")], then: yes });
+    expect(any(campaign(name))).toBe("yes");
+    expect(any(campaign("PMax_All"))).toBe("yes");
+    expect(any(campaign("Display_Retargeting"))).toBeNull();
+
+    // Google Ads, and (brand or pmax).
+    const grouped = one({
+      when: [google, { op: "any", when: [has("brand"), has("pmax")] }],
+      then: yes,
+    });
+    expect(grouped(campaign(name))).toBe("yes");
+    expect(grouped(campaign("PMax_All"))).toBe("yes");
+    expect(grouped(campaign("PMax_All", { platform: "meta-ads" }))).toBeNull();
+    expect(grouped(campaign("Display_Retargeting"))).toBeNull();
+
+    // Meta Ads, or (brand and search).
+    const either = one({
+      match: "any",
+      when: [
+        { field: "platform", op: "is", value: "meta-ads" },
+        { op: "all", when: [has("brand"), has("search")] },
+      ],
+      then: yes,
+    });
+    expect(either(campaign("Prospecting", { platform: "meta-ads" }))).toBe("yes");
+    expect(either(campaign(name))).toBe("yes");
+    expect(either(campaign("BR_Search_Generic"))).toBeNull();
+
+    // No conditions holds for every campaign, whichever way it combines.
+    expect(one({ match: "any", when: [], then: yes })(campaign(null))).toBe("yes");
+  });
+
+  it("tries the next rule when an any rule's part is missing, like any other", () => {
+    const fields: FieldSet = new Map([
+      [
+        "market",
+        {
+          rules: [
+            {
+              match: "any",
+              when: [{ field: "platform", op: "is", value: "google-ads" }],
+              then: { field: "campaign_name", delimiter: "_", part: 9 },
+            },
+          ],
+          fallback: { value: "Global" },
+        },
+      ],
+    ]);
+    expect(fieldValues(fields, campaign(name))("market")).toBe("Global");
+  });
 });

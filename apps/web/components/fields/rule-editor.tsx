@@ -2,21 +2,28 @@
 
 import {
   CAMPAIGN_FIELDS,
+  FIELD_MATCHES,
   FIELD_OPERATORS,
+  isGroup,
   MAX_CONDITIONS,
   MAX_PART,
   MAX_RULES,
   type FieldCondition,
+  type FieldGroup,
+  type FieldMatch,
   type FieldOperator,
   type FieldOutput,
   type FieldRule,
+  type FieldTest,
 } from "@backcast/core/fields";
 import { Button, cn, Icon, Input } from "@backcast/ui";
 import { useId } from "react";
 import {
   CAMPAIGN_FIELD_LABELS,
   conditionFor,
+  emptyGroup,
   emptyRule,
+  MATCH_WORDS,
   OPERATOR_LABELS,
 } from "../../lib/fields.ts";
 
@@ -89,42 +96,81 @@ export function RuleEditor({
             </div>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-[13px] font-medium">If</legend>
-              {rule.when.length === 0 ? (
-                <p className="text-sm text-muted">Every campaign</p>
-              ) : (
-                rule.when.map((c, ci) => (
-                  <ConditionRow
-                    key={ci}
-                    label={`Rule ${i + 1}, condition ${ci + 1}`}
-                    condition={c}
+              {rule.when.length === 0 ? <p className="text-sm text-muted">Every campaign</p> : null}
+              {rule.when.length > 1 ? (
+                <MatchPicker
+                  label={`Rule ${i + 1}: all or any of these are true`}
+                  match={rule.match ?? "all"}
+                  // "All" is left unsaid, so rules saved before "any" existed read the same.
+                  onChange={(match) => {
+                    const { match: _match, ...rest } = rule;
+                    update(i, match === "any" ? { ...rest, match } : rest);
+                  }}
+                />
+              ) : null}
+              {rule.when.map((t, ti) => {
+                const setTest = (next: FieldTest) =>
+                  update(i, { ...rule, when: rule.when.map((x, j) => (j === ti ? next : x)) });
+                // Below two entries the picker hides, so "any" goes with it rather than linger.
+                const remove = () => {
+                  const { match: _match, ...rest } = rule;
+                  const when = rule.when.filter((_, j) => j !== ti);
+                  update(i, when.length < 2 ? { ...rest, when } : { ...rule, when });
+                };
+                const joiner = ti === 0 ? null : MATCH_WORDS[rule.match ?? "all"].joiner;
+                return isGroup(t) ? (
+                  <GroupBox
+                    key={ti}
+                    label={`Rule ${i + 1}, group ${ti + 1}`}
+                    group={t}
+                    joiner={joiner}
                     fields={fields}
-                    suggestions={suggestions[c.field] ?? []}
-                    path={`rules.${i}.when.${ci}`}
+                    suggestions={suggestions}
+                    path={`rules.${i}.when.${ti}`}
                     problems={problems}
-                    first={ci === 0}
-                    onChange={(next) =>
-                      update(i, { ...rule, when: rule.when.map((x, j) => (j === ci ? next : x)) })
-                    }
-                    onRemove={() =>
-                      update(i, { ...rule, when: rule.when.filter((_, j) => j !== ci) })
-                    }
+                    onChange={setTest}
+                    onRemove={remove}
                   />
-                ))
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                disabled={rule.when.length >= MAX_CONDITIONS}
-                onClick={() =>
-                  update(i, {
-                    ...rule,
-                    when: [...rule.when, { field: "campaign_name", op: "contains", value: "" }],
-                  })
-                }
-              >
-                Add a condition
-              </Button>
+                ) : (
+                  <ConditionRow
+                    key={ti}
+                    label={`Rule ${i + 1}, condition ${ti + 1}`}
+                    condition={t}
+                    fields={fields}
+                    suggestions={suggestions[t.field] ?? []}
+                    path={`rules.${i}.when.${ti}`}
+                    problems={problems}
+                    joiner={joiner}
+                    onChange={setTest}
+                    onRemove={remove}
+                  />
+                );
+              })}
+              <div className="flex flex-wrap gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={rule.when.length >= MAX_CONDITIONS}
+                  onClick={() =>
+                    update(i, {
+                      ...rule,
+                      when: [...rule.when, { field: "campaign_name", op: "contains", value: "" }],
+                    })
+                  }
+                >
+                  Add a condition
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={rule.when.length >= MAX_CONDITIONS}
+                  onClick={() =>
+                    update(i, { ...rule, when: [...rule.when, emptyGroup(rule.match ?? "all")] })
+                  }
+                >
+                  Add a group
+                </Button>
+              </div>
             </fieldset>
             <OutputEditor
               legend="Then the value is"
@@ -192,6 +238,118 @@ function IconButton({
   );
 }
 
+/** "All" or "any" of the conditions below, as a short select. */
+function MatchPicker({
+  label,
+  match,
+  onChange,
+}: {
+  label: string;
+  match: FieldMatch;
+  onChange: (match: FieldMatch) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <select
+        aria-label={label}
+        className={cn(selectClass, "w-24")}
+        value={match}
+        onChange={(e) => onChange(e.target.value as FieldMatch)}
+      >
+        {FIELD_MATCHES.map((m) => (
+          <option key={m} value={m}>
+            {MATCH_WORDS[m].label}
+          </option>
+        ))}
+      </select>
+      <span>of these are true</span>
+    </div>
+  );
+}
+
+/** The word between two conditions: "and" or "or". */
+function Joiner({ word }: { word: string | null }) {
+  if (!word) return null;
+  return <span className="text-xs font-semibold text-muted sm:h-10 sm:leading-10">{word}</span>;
+}
+
+/** A group of conditions inside a rule, combined its own way. */
+function GroupBox({
+  label,
+  group,
+  joiner,
+  fields,
+  suggestions,
+  path,
+  problems,
+  onChange,
+  onRemove,
+}: {
+  label: string;
+  group: FieldGroup;
+  joiner: string | null;
+  fields: readonly { key: string; label: string }[];
+  suggestions: Partial<Record<string, readonly string[]>>;
+  path: string;
+  problems: ReadonlyMap<string, string>;
+  onChange: (g: FieldGroup) => void;
+  onRemove: () => void;
+}) {
+  const id = useId();
+  const listProblem = problems.get(`${path}.when`);
+  return (
+    <>
+      <Joiner word={joiner} />
+      <div
+        role="group"
+        aria-label={label}
+        className="flex flex-col gap-2 rounded-md border border-border-strong bg-surface p-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <MatchPicker
+            label={`${label}: all or any of these are true`}
+            match={group.op}
+            onChange={(op) => onChange({ ...group, op })}
+          />
+          <IconButton label={`Remove ${label.toLowerCase()}`} icon="close" onClick={onRemove} />
+        </div>
+        {group.when.map((c, ci) => (
+          <ConditionRow
+            key={ci}
+            label={`${label}, condition ${ci + 1}`}
+            condition={c}
+            fields={fields}
+            suggestions={suggestions[c.field] ?? []}
+            path={`${path}.when.${ci}`}
+            problems={problems}
+            joiner={ci === 0 ? null : MATCH_WORDS[group.op].joiner}
+            onChange={(next) =>
+              onChange({ ...group, when: group.when.map((x, j) => (j === ci ? next : x)) })
+            }
+            onRemove={() => onChange({ ...group, when: group.when.filter((_, j) => j !== ci) })}
+          />
+        ))}
+        <Problem id={`${id}-when`} text={listProblem} />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          aria-describedby={listProblem ? `${id}-when` : undefined}
+          disabled={group.when.length >= MAX_CONDITIONS}
+          onClick={() =>
+            onChange({
+              ...group,
+              when: [...group.when, { field: "campaign_name", op: "contains", value: "" }],
+            })
+          }
+        >
+          Add a condition to the group
+        </Button>
+      </div>
+    </>
+  );
+}
+
 /** One problem under the control it's about, announced through aria-describedby. */
 function Problem({ id, text }: { id: string; text: string | undefined }) {
   if (!text) return null;
@@ -210,7 +368,7 @@ function ConditionRow({
   suggestions,
   path,
   problems,
-  first,
+  joiner,
   onChange,
   onRemove,
 }: {
@@ -220,7 +378,8 @@ function ConditionRow({
   suggestions: readonly string[];
   path: string;
   problems: ReadonlyMap<string, string>;
-  first: boolean;
+  /** The word before it, "and" or "or"; null for the first. */
+  joiner: string | null;
   onChange: (c: FieldCondition) => void;
   onRemove: () => void;
 }) {
@@ -241,9 +400,7 @@ function ConditionRow({
       aria-label={label}
       className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start"
     >
-      {!first ? (
-        <span className="text-xs font-semibold text-muted sm:h-10 sm:leading-10">and</span>
-      ) : null}
+      <Joiner word={joiner} />
       <select
         aria-label={`${label}: field`}
         className={cn(selectClass, "sm:w-44")}

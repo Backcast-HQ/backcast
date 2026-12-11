@@ -1,6 +1,6 @@
 "use client";
 
-import type { FieldCondition } from "@backcast/core/fields";
+import { isGroup, type FieldCondition, type FieldRule } from "@backcast/core/fields";
 import { Alert, Badge, Button, Card, cn, useToast } from "@backcast/ui";
 import { useState, useTransition } from "react";
 import {
@@ -9,7 +9,13 @@ import {
   saveField,
   setFieldEnabled,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/actions.ts";
-import { fieldLabel, OPERATOR_LABELS, outputText, type FieldView } from "../../lib/fields.ts";
+import {
+  fieldLabel,
+  MATCH_WORDS,
+  OPERATOR_LABELS,
+  outputText,
+  type FieldView,
+} from "../../lib/fields.ts";
 import { FieldEditor, type EditorContext } from "./field-editor.tsx";
 import { FieldPreview } from "./field-preview.tsx";
 import { customReads, fieldReads } from "@backcast/core/fields";
@@ -125,10 +131,7 @@ export function FieldCard({
         <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 text-text-2">
           {field.rules.map((rule, i) => (
             <li key={i}>
-              {rule.when.length === 0
-                ? "Every campaign"
-                : rule.when.map((c) => conditionText(c, labels)).join(", and ")}{" "}
-              → {outputText(rule.then, labels)}
+              {ruleText(rule, labels)} → {outputText(rule.then, labels)}
             </li>
           ))}
         </ol>
@@ -202,6 +205,23 @@ export function FieldCard({
         </div>
       ) : null}
     </Card>
+  );
+}
+
+/** A rule's conditions in words, a group in brackets: "A, and (B, or C)". */
+function ruleText(rule: FieldRule, labels: ReadonlyMap<string, string>): string {
+  if (rule.when.length === 0) return "Every campaign";
+  const join = (parts: string[], word: string) => parts.join(`, ${word} `);
+  return join(
+    rule.when.map((t) =>
+      isGroup(t)
+        ? `(${join(
+            t.when.map((c) => conditionText(c, labels)),
+            MATCH_WORDS[t.op].joiner,
+          )})`
+        : conditionText(t, labels),
+    ),
+    MATCH_WORDS[rule.match ?? "all"].joiner,
   );
 }
 
