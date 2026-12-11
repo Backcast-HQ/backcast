@@ -21,12 +21,13 @@ import {
   Button,
   Card,
   CardTitle,
+  cn,
   Field,
   Icon,
   Input,
   Modal,
   ModalButtons,
-  cn,
+  Select,
 } from "@backcast/ui";
 import Link from "next/link";
 import {
@@ -77,7 +78,6 @@ import {
 import {
   COMPARE_WORDS,
   ModuleEditor,
-  SELECT,
   TYPE_HELP,
   TYPE_LABELS,
   type Choice,
@@ -1160,9 +1160,8 @@ function ControlsCard({
       {range ? (
         <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
           <Field id="control-range" label="Dates">
-            <select
+            <Select
               id="control-range"
-              className={SELECT}
               value={typeof range.default === "string" ? range.default : ""}
               onChange={(e) => put({ ...range, default: e.target.value as RangePreset })}
             >
@@ -1172,7 +1171,7 @@ function ControlsCard({
                   {RANGE_LABELS[p]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {locked ? null : <Interactive control={range} put={put} what="the dates" />}
         </div>
@@ -1180,9 +1179,8 @@ function ControlsCard({
       {compare ? (
         <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
           <Field id="control-compare" label="Compared with">
-            <select
+            <Select
               id="control-compare"
-              className={SELECT}
               value={compare.default}
               onChange={(e) => put({ ...compare, default: e.target.value as Compare })}
             >
@@ -1191,7 +1189,7 @@ function ControlsCard({
                   {COMPARE_WORDS[c]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {locked ? null : <Interactive control={compare} put={put} what="the comparison" />}
         </div>
@@ -1227,9 +1225,8 @@ function ControlsCard({
           <label htmlFor="control-add-filter" className="sr-only">
             Filter to add
           </label>
-          <select
+          <Select
             id="control-add-filter"
-            className={SELECT}
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
           >
@@ -1239,7 +1236,7 @@ function ControlsCard({
                 {d.label}
               </option>
             ))}
-          </select>
+          </Select>
           <Button
             variant="secondary"
             disabled={adding === ""}
@@ -1331,10 +1328,9 @@ function TabNameDialog({
         >
           {offer ? (
             <Field id={`${id}-start`} label="Start with">
-              <select
+              <Select
                 id={`${id}-start`}
                 name="start"
-                className={SELECT}
                 value={picked}
                 onChange={(e) => setPicked(e.target.value)}
               >
@@ -1359,7 +1355,7 @@ function TabNameDialog({
                     </optgroup>
                   ),
                 )}
-              </select>
+              </Select>
             </Field>
           ) : null}
           <Field

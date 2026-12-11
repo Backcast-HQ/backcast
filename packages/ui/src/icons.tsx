@@ -32,6 +32,7 @@ const PATHS = {
   close: "M6 6l12 12M18 6 6 18",
   chevronsUpDown: "M8 9l4-4 4 4M8 15l4 4 4-4",
   chevronRight: "M9 6l6 6-6 6",
+  chevronDown: "M6 9l6 6 6-6",
   signOut: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
   spark:
     "M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6zM18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
