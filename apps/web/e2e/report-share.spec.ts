@@ -70,7 +70,10 @@ test("a published report is shared from its page, opens at the link, and is revo
   const made = page.getByRole("dialog", { name: "Your link is ready" });
   const link = (await made.getByTestId("new-share-link").textContent()) ?? "";
   expect(link).toMatch(/\/r\/[a-z0-9]{16}_[A-Za-z0-9_-]{43}$/);
-  await made.getByRole("button", { name: "Done" }).click();
+  // The dialog points at the report's own list, and lands focus on it.
+  await made.getByRole("link", { name: "Share links" }).click();
+  await expect(made).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Share links" })).toBeFocused();
 
   const section = page.getByRole("region", { name: "Share links" });
   const card = section.getByRole("listitem").filter({ hasText: "Board pack" });
