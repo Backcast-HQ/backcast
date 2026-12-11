@@ -207,4 +207,34 @@ describe.runIf(adminUrl)("hubspot mappings, loaded", () => {
     rows = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(crmDeals));
     expect(rows.map((r) => r.dealId)).toEqual(["602"]);
   });
+
+  it("names a stage from a deal older than the retention floor, without keeping the deal", async () => {
+    const groups = ["690"];
+    await rawDestination({
+      db: c,
+      workspaceId: ws,
+      runId: runId(),
+      streams: [{ name: "deals", key: ["dealId"], restateBy: "dealId" }],
+    }).replaceGroups(conn, "deals", "dealId", groups, [
+      deal({ dealId: "690", pipelineId: "renewals", stageId: "won2", stageLabel: "Renewed" }),
+    ] as never);
+    await mappings.groupLoaderFor(
+      "hubspot",
+      "deals",
+    )?.({
+      db: c,
+      workspaceId: ws,
+      connectionId: conn,
+      stream: "deals",
+      groups,
+      runId: runId(),
+      sourceTz: "America/New_York",
+      reportTz: "America/New_York",
+      keepFrom: "2026-06-01",
+    });
+    const deals = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(crmDeals));
+    expect(deals.map((d) => d.dealId)).not.toContain("690");
+    const stages = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(crmPipelines));
+    expect(stages.find((s) => s.pipelineId === "renewals")?.stageLabel).toBe("Renewed");
+  });
 });

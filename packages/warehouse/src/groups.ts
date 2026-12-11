@@ -228,7 +228,8 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
               keep === null ? undefined : gte(mapping.table.reportDate, keep),
             ),
           );
-        const values = kept(await mapBatch(tx, batch));
+        const mapped = await mapBatch(tx, batch);
+        const values = kept(mapped);
         const outside = reportDates(values).find((d) => !covered(d));
         if (outside !== undefined) {
           // Raw changed between the passes (a sync landed a newer line): try again.
@@ -240,7 +241,8 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
           await tx.insert(mapping.table).values(values.slice(i, i + INSERT_BATCH));
         }
         if (mapping.dimension) {
-          await upsertDimension(tx, mapping.dimension, values.payloads, ctx, {
+          // Names come from every row read, kept or not: a pipeline's stages are named the same.
+          await upsertDimension(tx, mapping.dimension, mapped.payloads, ctx, {
             label: `${mapping.provider} ${mapping.stream}`,
             namesAreLatest: opts.namesAreLatest ?? true,
           });
