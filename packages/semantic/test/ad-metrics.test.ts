@@ -245,6 +245,13 @@ describe.runIf(adminUrl)("ad conversions, leads and Meta's actions", () => {
       filter: { dimension: "campaign_name", values: ["Lead gen"] },
     });
     expect(leadGen.rows.map((r) => r.values)).toEqual([{ ad_conversions: null, ad_leads: "2" }]);
+    // Asked alone, nothing of LinkedIn's is read: still no data, not Google's days as 0.
+    const alone = await query({
+      metrics: ["ad_conversions"],
+      filter: { dimension: "campaign_name", values: ["Lead gen"] },
+      granularity: "day",
+    });
+    expect(alone.rows.map((r) => r.values.ad_conversions)).toEqual([null, null]);
     // Meta reported the 3rd without conversions: 0 there, from Meta's own campaign.
     const prospecting = await query({
       metrics: ["ad_conversions"],

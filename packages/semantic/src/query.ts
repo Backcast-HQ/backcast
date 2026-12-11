@@ -361,10 +361,11 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // not missing (ADR 0009).
   // Split or filtered by campaign, a group with rows takes 0s only from the connections whose
   // campaigns it holds: a LinkedIn campaign has no ad conversions on a day Google reported some,
-  // since LinkedIn reports none (ADR 0032). A group with none in range (one a comparison asks for,
-  // or a filter nothing matched) takes them from every connection, as before.
+  // since LinkedIn reports none (ADR 0032). A filter nothing matched is no data. A group a
+  // comparison asks for with none in range takes them from every connection, as before.
   for (const [group, sums] of groups) {
     const held = perCampaign ? members.get(group) : undefined;
+    if (perCampaign && group === ALL && !held) continue;
     for (const [input, days] of sums) {
       for (const [connectionId, seen] of reported.get(input) ?? []) {
         const own = split?.source(connectionId).group;
@@ -440,7 +441,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
 const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["ad_conversions", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
   ["ad_conversion_value", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
-  ["ad_leads", new Set(["google-ads", "meta-ads"])],
+  ["ad_leads", new Set(["meta-ads"])],
 ]);
 
 /** The single group of an ungrouped query. */
