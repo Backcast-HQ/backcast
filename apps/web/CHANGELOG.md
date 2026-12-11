@@ -1,5 +1,62 @@
 # @backcast/web
 
+## 0.12.0
+
+### Minor Changes
+
+- ac3a1d1: A chart's compared period is now a dashed line, so it reads as the comparison at a glance and not only by its paler colour. Charts in saved reports get a legend naming the days shown and the compared days, and the Overview chart's legend shows the dashed line too. `ChartLegend` in `@backcast/ui` draws the key.
+- 7c4c407: A HubSpot connector (ADR 0022), connected with a HubSpot service key or a private app's access token. It reads new contacts per day by lifecycle stage and original source, as counts with no contact data; and deals as records, replaced whole when they change and removed when HubSpot archives them. Marketing emails aren't loaded yet (#104). A HubSpot connection counts the brand's reporting days. New catalog metrics: `crm_contacts`, `deals_created`, `pipeline_created`, `deals_won`, `deals_lost`, `deals_closed`, `won_revenue`, `won_deals_with_amount`, `deal_win_rate` and `average_deal_size`. Migration 0042 adds `wh.crm_contact_daily`, `wh.crm_deals` and `wh.crm_pipelines`, and the `hubspot` platform app kind. A group-restated warehouse mapping can now upsert names into a dimension table, as window mappings do. See "HubSpot" in the connector docs.
+- 08a9c0a: A report module can carry a subtitle: one muted line under its title, such as where its numbers come from. A text module with only a heading and a subtitle starts a section, such as "Paid media" over "Google Ads and Meta Ads". The subtitle is optional, trimmed, and at most 160 characters.
+- 0a80e61: A saved report's line under its controls now says what its days are compared with, such as "Nov 1 – 30, 2026 compared with Oct 1 – 31, 2026", the days its modules were compared with, as the query API answered them. With no comparison, or when its modules differ, it names the days only.
+- 979225d: A chart by a breakdown can be drawn as a donut of each value's share of the whole, with a legend of values and shares; up to six slices, the rest summed as Other. Only for a metric that adds up; a rate draws as bars. Adds `donut` to `CHART_KINDS`, with `OVER_TIME_KINDS` and `MAX_DONUT_SLICES`.
+- 282735f: Saved reports can be duplicated: **Duplicate…** on a report makes a new, unpublished report from its draft, keeping its template and any lock, and opens it in the builder.
+- 95e3dad: A chart can be a funnel: two to four metrics as steps, each with its total for the days and its share of the step before (a ratio of the totals, only between counts). Adds `funnel` to `CHART_KINDS`; a funnel compiles to one total request.
+- 5238ea2: Report modules sit on a 12-column grid, with three new widths: two thirds, a quarter and a sixth, so up to six key numbers or small cards share a row on a wide screen. On a tablet a quarter is half the row and a sixth a third; on a phone every module is still full width. Reports saved with full, half or third widths look as before.
+- 15ca69a: In the report builder, a module can be dragged into place by its grip on a wide screen, with a line showing where it will land; Up and Down still reorder from the keyboard and on a phone. Adds a `grip` icon.
+- d9071e3: A saved report's module can be one to four rows tall on a wide screen, so shorter modules sit beside it; a tall chart over time grows to fill its rows.
+- dbfe811: A table by a breakdown can be a pivot: a column per day, week or month and one for each row's total, for one metric, with each period's total in the totals row. Adds `columns` to the table module and the `cells` and `column_totals` query roles; a pivot is never compared. Its CSV has the same grid.
+
+### Patch Changes
+
+- Updated dependencies [b325694]
+- Updated dependencies [98bb177]
+- Updated dependencies [ac3a1d1]
+- Updated dependencies [7c4c407]
+- Updated dependencies [08a9c0a]
+- Updated dependencies [979225d]
+- Updated dependencies [282735f]
+- Updated dependencies [95e3dad]
+- Updated dependencies [5238ea2]
+- Updated dependencies [15ca69a]
+- Updated dependencies [d9071e3]
+- Updated dependencies [dbfe811]
+- Updated dependencies [9c352eb]
+  - @backcast/db@0.12.0
+  - @backcast/connector-hubspot@0.12.0
+  - @backcast/ui@0.12.0
+  - @backcast/semantic@0.12.0
+  - @backcast/reporting@0.12.0
+  - @backcast/auth@0.12.0
+  - @backcast/demo@0.12.0
+  - @backcast/goals@0.12.0
+  - @backcast/plugin-api@0.12.0
+  - @backcast/connector-ga4@0.12.0
+  - @backcast/connector-gsc@0.12.0
+  - @backcast/connector-klaviyo@0.12.0
+  - @backcast/connector-merchant-center@0.12.0
+  - @backcast/plugins@0.12.0
+  - @backcast/ai@0.12.0
+  - @backcast/connectors-sdk@0.12.0
+  - @backcast/connector-choozle@0.12.0
+  - @backcast/connector-csv@0.12.0
+  - @backcast/connector-google-ads@0.12.0
+  - @backcast/connector-linkedin-ads@0.12.0
+  - @backcast/connector-meta-ads@0.12.0
+  - @backcast/connector-sheets@0.12.0
+  - @backcast/connector-shopify@0.12.0
+  - @backcast/connector-tiktok-ads@0.12.0
+  - @backcast/core@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes

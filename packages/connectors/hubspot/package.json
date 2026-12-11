@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-hubspot",
-  "version": "0.9.0",
+  "version": "0.12.0",
   "private": true,
   "description": "HubSpot connector: CRM contacts and deals",
   "license": "AGPL-3.0-only",

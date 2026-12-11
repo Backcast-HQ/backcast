@@ -1,5 +1,12 @@
 # @backcast/ai
 
+## 0.12.0
+
+### Patch Changes
+
+- @backcast/connector-csv@0.12.0
+  - @backcast/core@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes

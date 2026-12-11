@@ -1,5 +1,11 @@
 # @backcast/connector-linkedin-ads
 
+## 0.12.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes

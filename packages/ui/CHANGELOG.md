@@ -1,5 +1,16 @@
 # @backcast/ui
 
+## 0.12.0
+
+### Minor Changes
+
+- ac3a1d1: A chart's compared period is now a dashed line, so it reads as the comparison at a glance and not only by its paler colour. Charts in saved reports get a legend naming the days shown and the compared days, and the Overview chart's legend shows the dashed line too. `ChartLegend` in `@backcast/ui` draws the key.
+- 15ca69a: In the report builder, a module can be dragged into place by its grip on a wide screen, with a line showing where it will land; Up and Down still reorder from the keyboard and on a phone. Adds a `grip` icon.
+
+### Patch Changes
+
+- 9c352eb: A count is always shown as a whole number: a count chart's axis steps by whole numbers (never 0.5 of an order), and its short form is whole below a thousand.
+
 ## 0.11.0
 
 ### Minor Changes
