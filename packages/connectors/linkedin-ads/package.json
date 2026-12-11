@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-linkedin-ads",
-  "version": "0.9.0",
+  "version": "0.11.0",
   "private": true,
   "description": "LinkedIn Ads connector",
   "license": "AGPL-3.0-only",

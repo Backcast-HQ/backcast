@@ -1,5 +1,41 @@
 # @backcast/plugin-api
 
+## 0.11.0
+
+### Minor Changes
+
+- df4016b: A host can offer report templates through the new `reportTemplates` service. They're checked like the workspace's own templates, listed after them under the host's library name in New report and Add tab, and left out if the host fails or takes longer than two seconds.
+- 03a030b: A plugin's `start(core)` runs when the web app and each worker start, with `core.reports` bound to that plugin: it lists the reports made from its templates and proposes their new versions, one workspace at a time.
+- 943f60d: Reports made from a host's report template remember it, and a locked one keeps to it: the builder offers only the name and the controls' starting values, and owners and admins can Detach it. `hostServiceOwners` names the plugin behind each host service.
+- bbdd92e: Sign-in limits now hold across several web replicas. Sign-in and sign-up attempts per address, failed sign-ins per account and confirmation emails count in a new `rate_limits` table, so two replicas behind a load balancer no longer give each visitor twice the allowance. The limits themselves are unchanged. Keys are stored as an HMAC made with `BACKCAST_AUTH_SECRET`, never as an address or email, and ended windows are deleted as new attempts arrive. Without a database the counts stay in memory, as before. A host plugin can count somewhere else with the new `rateLimiter` host service. Share link pages are still limited per process.
+
+  Upgrade: a new migration, 0048, which the `migrate` step applies. Nothing else to do.
+
+### Patch Changes
+
+- Updated dependencies [854c3b5]
+- Updated dependencies [aedee74]
+- Updated dependencies [aa44345]
+- Updated dependencies [0e198e6]
+- Updated dependencies [2211eb7]
+- Updated dependencies [f8d9417]
+- Updated dependencies [6e6ed69]
+- Updated dependencies [418395b]
+- Updated dependencies [6dbf5c3]
+- Updated dependencies [03a030b]
+- Updated dependencies [b861f6e]
+- Updated dependencies [2cf30b2]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [254e896]
+- Updated dependencies [d646386]
+- Updated dependencies [bbdd92e]
+- Updated dependencies [4317a6d]
+- Updated dependencies [1f3b1e1]
+- Updated dependencies [3109495]
+- Updated dependencies [349b9f0]
+  - @backcast/db@0.11.0
+  - @backcast/auth@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes

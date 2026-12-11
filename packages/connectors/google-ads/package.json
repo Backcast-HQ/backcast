@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-google-ads",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Google Ads connector",
   "license": "AGPL-3.0-only",

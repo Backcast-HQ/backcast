@@ -1,5 +1,17 @@
 # @backcast/docs
 
+## 0.11.0
+
+### Patch Changes
+
+- 2c831d9: The Connectors page is now a hub: every connector with what it needs before you connect it (an OAuth app, an API key or nothing), how apps, logins, connections and brands fit together, what the first sync and hourly syncs do, and what each connection error means. "Add platform apps" is now the general guide to the workspace's Apps page: which platforms use an app, the redirect URL each needs, one app for every brand or one per brand, editing and removing apps, and the server's own Google client.
+- d538379: Step-by-step setup pages for Klaviyo (the private API key and its four read scopes) and CSV files, and the TikTok Ads and Google Merchant Center pages brought up to the same standard: what each loads, what it needs, the platform-side steps, connecting a brand, troubleshooting each error, and what's stored.
+- 2ac485f: Step-by-step setup pages for Meta Ads, Google Ads, Google Analytics 4, Google Search Console and Google Sheets, plus a shared "Set up a Google client" page. Each says what the connector loads, how far back and how often, the roles and app it needs, every step on the platform's side (redirect URL, scopes, API access levels, review and verification), how to add the app and connect a brand, what each error means on that platform, and what's stored.
+- 1a76ea2: A step-by-step Shopify page: what it loads, which kind of app to make in Shopify's Dev Dashboard, the version's redirect URL and scopes, protected customer data access, the privacy webhooks, distribution and the IP allowlist, connecting a store, troubleshooting, and what's stored. How expiring tokens are refreshed, and that stores signed in through a public Shopify app before then should sign in again before April 1, 2027.
+- 6c2d17c: The docs have a public Roadmap page, built from GitHub issues labelled `roadmap`: what's being built now, what comes next and what may come later, grouped by area, with each item's 👍 votes and Cloud / PRO items marked, plus what recently shipped. The same items are published as `roadmap.json` for the website. The connector roadmap moves onto it, under Connectors.
+
+  Upgrade: none
+
 ## 0.10.0
 
 ### Patch Changes

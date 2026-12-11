@@ -1,6 +1,6 @@
 {
   "name": "@backcast/reporting",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Report definitions, how their modules compile to semantic queries, and starter templates",
   "license": "AGPL-3.0-only",
