@@ -24,6 +24,23 @@ export interface HostWorkspace {
   slug: string;
 }
 
+/** The icons a host's link can show, one of a fixed set the core draws in its own style. */
+export const HOST_LINK_ICONS = [
+  "account",
+  "billing",
+  "plan",
+  "help",
+  "support",
+  "docs",
+  "settings",
+  "chart",
+  "mail",
+  "external",
+] as const;
+
+/** One of `HOST_LINK_ICONS`. */
+export type HostLinkIcon = (typeof HOST_LINK_ICONS)[number];
+
 /**
  * A link a host adds to a page: a path on the current host (`/billing`) or an absolute http or
  * https URL. Any other link (`javascript:`, `//elsewhere`) is dropped, not shown.
@@ -31,6 +48,12 @@ export interface HostWorkspace {
 export interface HostLink {
   label: string;
   href: string;
+  /**
+   * The icon shown before the label, in `workspaceLinks` only; elsewhere (a refused brand's
+   * action, a read-only workspace's action) it's ignored. A name not in `HOST_LINK_ICONS` is
+   * ignored too, and the link shows with the menu's usual icon.
+   */
+  icon?: HostLinkIcon;
 }
 
 /** A host's answer on adding a brand: allowed, or refused with a reason and, if any, a way on. */

@@ -14,15 +14,25 @@ import {
   type SlugVerdict,
 } from "@backcast/plugin-api";
 import { plugins } from "@backcast/plugins";
+import { e2ePlugins } from "./e2e-plugins.ts";
 import { safeLink, safeLinks } from "./host-links.ts";
 import { hostTemplateChoices, type TemplateChoice } from "./report-templates.ts";
 import { RESERVED_WORKSPACE_LABELS, sharedLabel, workspaceDomain } from "./workspace-hosts.ts";
 
 let services: HostServices | undefined;
 
+/**
+ * The plugins this build runs with, and in the browser checks a stand-in host (lib/e2e-plugins.ts),
+ * unless an installed plugin already adds workspace links: two would conflict.
+ */
+function installed() {
+  if (plugins.some((plugin) => plugin.services?.workspaceLinks)) return plugins;
+  return [...plugins, ...e2ePlugins()];
+}
+
 /** The host services, resolved once. Throws PluginConflictError if two plugins set one service. */
 export function hostServices(): HostServices {
-  services ??= resolveHostServices(plugins);
+  services ??= resolveHostServices(installed());
   return services;
 }
 
@@ -32,7 +42,7 @@ export function hostServices(): HostServices {
  */
 export function reportTemplatesSource(): string | null {
   hostServices();
-  return hostServiceOwners(plugins).reportTemplates ?? null;
+  return hostServiceOwners(installed()).reportTemplates ?? null;
 }
 
 /**

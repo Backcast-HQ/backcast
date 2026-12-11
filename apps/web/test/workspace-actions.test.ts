@@ -30,6 +30,8 @@ const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/mcp/route.ts": "the MCP server's tools only read, which read-only workspaces keep",
   "app/api/assistant/route.ts":
     "asking writes only the person's own conversation and usage row, which read-only workspaces keep (ADR 0024)",
+  "app/api/assistant/conversations/route.ts":
+    "reads the person's own conversations, which read-only workspaces keep (ADR 0024)",
   "app/(app)/w/[slug]/b/[brandId]/reports/[reportId]/csv/route.ts":
     "a saved report module's numbers as CSV: reads only, which read-only workspaces keep",
   "app/(app)/w/[slug]/b/[brandId]/logo/[sha256]/route.ts":

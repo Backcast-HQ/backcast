@@ -164,17 +164,50 @@ menu, after its settings pages, as plain links (they're never marked as the curr
 asked on each page of the workspace, so keep it fast. Return links only for the roles that should
 see them. If it throws, the error is logged and the menu shows no host links.
 
+A link can name an `icon`, shown before its label in the menu's own style. It's one of a fixed set,
+exported as `HOST_LINK_ICONS` (type `HostLinkIcon`):
+
+| `icon`     | For                        |
+| ---------- | -------------------------- |
+| `account`  | An account or profile page |
+| `billing`  | Billing and invoices       |
+| `plan`     | A plan or subscription     |
+| `help`     | Help and guides            |
+| `support`  | Contacting support         |
+| `docs`     | Documentation              |
+| `settings` | The host's own settings    |
+| `chart`    | Usage or reports           |
+| `mail`     | Messages or email          |
+| `external` | Anything else off the app  |
+
+A link without an `icon` shows the menu's usual icon for a host's link. So does a link whose `icon`
+isn't in the set (a misspelling, a name from a newer release, or not a string at all): the link is
+still shown. The other places a host hands the core a link, a refused brand's `action` and a
+read-only workspace's `action`, ignore `icon` for now.
+
 ```ts
+import { definePlugin, HOST_LINK_ICONS } from "@backcast/plugin-api";
+
 definePlugin({
   name: "@example/account-link",
   services: {
     workspaceLinks: (workspace, role) =>
       role === "member"
         ? []
-        : [{ label: "Account", href: `https://host.example/account/${workspace.slug}` }],
+        : [
+            {
+              label: "Account",
+              href: `https://host.example/account/${workspace.slug}`,
+              icon: "account",
+            },
+            { label: "Billing", href: "/billing", icon: "billing" },
+          ],
   },
 });
 ```
+
+Use `HOST_LINK_ICONS` to check an icon name that comes from your own settings before handing it
+over.
 
 ### workspaceAccess
 

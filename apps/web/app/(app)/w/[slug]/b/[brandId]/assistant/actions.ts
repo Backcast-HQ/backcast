@@ -1,7 +1,6 @@
 "use server";
 
 import { deleteConversation } from "@backcast/db";
-import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { getDb } from "../../../../../../../lib/db.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
@@ -28,7 +27,6 @@ export const deleteConversationAction = workspaceAction(
       deleteConversation(tx, ctx.workspace.id, ctx.user.id, id),
     );
     if (!gone) return { error: "That conversation is already gone." };
-    revalidatePath(`/w/${slug}/b/${brandId}/assistant`);
     return {};
   },
   { allowReadOnly: () => true },
