@@ -54,9 +54,10 @@ brand looks exactly as today: Contour's tokens, untouched.
   `brands.accent_color` (null means Contour's default). The presets are seeds, not finished
   colors, picked to spread around the hue wheel away from the target's alpenglow and the status
   colors: Spruce (the default, `#1f4a3f`), Lagoon, Harbor, Indigo, Plum, Berry, Olive and Graphite.
-  **Choosing Spruce stores null**, not its hex: the derivation from Spruce matches Contour's
-  tokens but picks its own chart series, so "Spruce" and "no theme" must be the same thing, and
-  that's Contour exactly. A custom color whose hue sits close to alpenglow, or is too gray to read
+  **Choosing Spruce stores null**, not its hex, and `brandTheme` gives no theme for Spruce's hex
+  however it arrives (typed as a custom color, through the API, or stored before): the
+  derivation from Spruce matches Contour's tokens but picks its own chart series, so "Spruce" and
+  "no theme" must be the same thing, and that's Contour exactly. A custom color whose hue sits close to alpenglow, or is too gray to read
   as a color, is accepted with a notice that says why it may not work well; it's never refused.
   The notices show for custom colors only (Graphite is meant to be gray).
 - **Logo background**: as in the earlier tool, the color behind the logo in both modes, white
@@ -111,7 +112,8 @@ app, a server-rendered report and a PRO host all get the same colors from the sa
    - `--action-text` on `--action` and on `--action-hover`, and `--nav-active-text` on
      `--nav-active`: 4.5:1 (WCAG AA for text). The text is white or ink, whichever reads better.
    - `--info-text` on `--info-bg`, and `--muted` on `--ghost-hover`: 4.5:1; `--info` on `--info-bg`:
-     3:1.
+     3:1. These three aren't nudged: they follow from the pairs above, and the tests hold them
+     (their lows over every seed tested are 10.3, 5.1 and 5.0).
    - `--nav-active` on `--sidebar`: 1.5:1, so the active item can be seen.
    - `--action` as link text on `--surface` and on `--canvas`: 4.5:1.
    - `--focus` and `--chart-line` on `--surface` and `--canvas`: 3:1 (non-text, 1.4.11).
@@ -119,8 +121,8 @@ app, a server-rendered report and a PRO host all get the same colors from the sa
 
    Nudging moves lightness only, away from the background it's checked against (so text and
    lines go darker in light mode and lighter in dark mode, and the dark active nav item, checked
-   against its light text, goes darker); hue stays. A seed far too light for light mode (a pale yellow) still gives a dark enough button; it just
-   looks darker than the swatch. The settings card shows the result, not the seed.
+   against its light text, goes darker); hue stays. A seed far too light for light mode (a pale yellow) still gives a dark
+   enough button; it just looks darker than the swatch. The settings card shows the result, not the seed.
 
 The result is two flat maps of token to hex, `light` and `dark`, plus the chart palette.
 
@@ -172,8 +174,11 @@ theme, so nothing typed reaches the CSS.
 - **Workspace pages** (Brands, Health, Members and the rest) and sign-in stay Contour. The brands
   list shows each brand's logo, or a letter tile in its accent, as its icon.
 
-Without a logo, a brand's icon is a letter tile: the theme's button color with its button text in
-each mode (so the letter is 4.5:1 on the tile), or Contour's for a brand with no accent.
+Without a logo, a brand's icon is a letter tile, as in the earlier tool, but swapped by lightness
+rather than for ink or cream: in light mode the theme's button color with its button text; in
+dark mode its active menu color, lifted until it shows (1.5:1) on its own sidebar and on
+Contour's dark pages, where the brands list shows it, with whichever of light text and ink reads
+better. The letter is 4.5:1 on the tile in both. Contour's own for a brand with no accent.
 `packages/branding` exports it as `tileColors`, tested with the rest.
 
 ### The logo: storage and serving
