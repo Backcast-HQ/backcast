@@ -211,6 +211,7 @@ export {
   type RateLimitStore,
   type RateLimitWindow,
 } from "./rate-limits.ts";
+export { type ReleaseStore, type StoredReleaseCheck } from "./releases.ts";
 export {
   systemDatabase,
   type ApiKeyIdentity,

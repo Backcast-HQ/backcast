@@ -26,6 +26,7 @@ import {
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
 import { canSendEmail, sendEmail } from "@backcast/core/email";
+import { updateCheckEnabled } from "@backcast/core/updates";
 import {
   resolveHostServices,
   startHostKeyring,
@@ -43,6 +44,7 @@ import { runBackfill } from "./backfill-job.ts";
 import { PER_WORKER, startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
 import { startQueryLogSweep } from "./query-logs.ts";
+import { startUpdateCheck, stopUpdateCheck } from "./update-check.ts";
 import { RETENTION_LOCK_WAIT_MS, startRetention, SYNC_RETENTION_WAIT_MS } from "./retention.ts";
 import { ShopifyUnansweredError, startShopRedactions } from "./shop-redact.ts";
 import { DEFAULT_TIMEOUT_MS, syncConnection } from "./sync.ts";
@@ -63,6 +65,7 @@ if (!url) {
 const systemUrl = process.env.DATABASE_SYSTEM_URL;
 let demo = false;
 let fx = false;
+let updateCheck = false;
 let retention: RetentionSettings = { rawMonths: null, whMonths: null };
 let vault: Vault;
 let workspaceAccess: HostServices["workspaceAccess"];
@@ -77,6 +80,7 @@ try {
   );
   demo = demoEnabled(process.env.BACKCAST_DEMO);
   fx = fxEnabled(process.env.BACKCAST_FX);
+  updateCheck = updateCheckEnabled(process.env.BACKCAST_UPDATE_CHECK);
   // A retention setting under 13 months, or not a number, stops the worker (ADR 0025).
   retention = retentionSettings(process.env);
   for (const warning of retentionWarnings(retention)) log.warn(warning);
@@ -174,6 +178,30 @@ if (!fx) {
   } catch (error) {
     log.error("could not start the fx rates job", { error });
     Sentry.captureException(error);
+  }
+}
+if (!updateCheck) {
+  log.info("update check is off (BACKCAST_UPDATE_CHECK=off)");
+  try {
+    await stopUpdateCheck(boss);
+  } catch (error) {
+    log.warn("could not take away the update check's schedule", { error });
+  }
+} else if (!system) {
+  log.warn("update check is off: DATABASE_SYSTEM_URL is not set");
+} else {
+  // Asks GitHub's public releases API daily, sending nothing about this install.
+  try {
+    await startUpdateCheck({
+      boss,
+      system,
+      log,
+      running: process.env.BACKCAST_VERSION,
+      canSend: canSendEmail,
+      mail: sendEmail,
+    });
+  } catch (error) {
+    log.warn("could not start the update check", { error });
   }
 }
 if (system) {

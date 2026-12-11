@@ -157,7 +157,9 @@ Any `Security:` paragraph makes the release that carries it a security release:
 
 - its GitHub release notes open with the line `<!-- backcast:security-release -->` and a
   "Security release" callout listing the fixes;
-- its section in the upgrade notes says so, above what it asks.
+- its section in the upgrade notes says so, above what it asks;
+- installs with the update check on find the marker, and email every workspace owner once when
+  they run an older version and email is set up.
 
 Only that exact line, on a line of its own, marks a release, so keep it unchanged. To mark a
 release that's already published, edit its notes on GitHub and add the line at the top.

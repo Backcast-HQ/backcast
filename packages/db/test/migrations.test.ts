@@ -513,6 +513,34 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from rate_limits");
   });
 
+  it("0058 keeps one release check for the system role only, and its down drops it", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0058_release_check");
+    if (!migration) throw new Error("0058_release_check is missing");
+    const add = (id: number, version: string) =>
+      c.query("insert into release_check (id, checked_at, latest_version) values ($1, now(), $2)", [
+        id,
+        version,
+      ]);
+    await add(1, "0.12.0");
+    await expect(add(2, "0.12.0")).rejects.toThrow(/check/);
+    await expect(add(1, "0.13.0")).rejects.toThrow(/duplicate key/);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'release_check'::regclass",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all"]);
+    const { rows: grants } = await c.query<{ app: boolean; system: boolean }>(
+      `select has_table_privilege('backcast_app', 'release_check', 'select') as app,
+              has_table_privilege('backcast_system', 'release_check', 'update') as system`,
+    );
+    expect(grants).toEqual([{ app: false, system: true }]);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.release_check");
+    await c.query(migration.up);
+    await add(1, "0.12.0");
+    await c.query("delete from release_check");
+  });
+
   it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {
     const ws = "00000000-0000-4000-8000-000000000037";
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0037')", [ws]);

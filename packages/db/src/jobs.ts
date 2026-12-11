@@ -133,6 +133,8 @@ export const jobs = {
   }),
   /** Fetches the day's FX reference rates. Runs on a schedule. */
   fxRefresh: defineJob("fx.refresh", {}),
+  /** Asks GitHub for Backcast's newest releases (issue #192). Runs daily unless turned off. */
+  updateCheck: defineJob("update.check", {}),
   /** Deletes query log rows past their keeping time. Runs on a schedule. */
   queryLogsSweep: defineJob("query_logs.sweep", {}),
   /** Drops warehouse months past the retention settings (ADR 0025). Runs on a schedule. */

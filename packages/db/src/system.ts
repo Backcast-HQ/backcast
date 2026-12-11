@@ -9,6 +9,7 @@ import type { Logger } from "@backcast/core";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
+import { releaseStore, type ReleaseStore } from "./releases.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
@@ -174,6 +175,8 @@ export interface SystemDatabase {
   dropExpiredPartition(partition: string, cutoff: string): ReturnType<typeof dropExpiredPartition>;
   /** Attempt counts for the sign-in limits, shared by every web process (rate-limits.ts). */
   rateLimits: RateLimitStore;
+  /** What the daily update check found, for the whole install (releases.ts). */
+  releases: ReleaseStore;
   close(): Promise<void>;
 }
 
@@ -557,6 +560,7 @@ export function systemDatabase(
     expiredPartitions: (cutoffs) => expiredPartitions(pool, cutoffs),
     dropExpiredPartition: (partition, cutoff) => dropExpiredPartition(pool, partition, cutoff),
     rateLimits: rateLimitStore(db),
+    releases: releaseStore(db),
     close: () => pool.end(),
   };
 }
