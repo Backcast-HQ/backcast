@@ -1,0 +1,173 @@
+import { RANGE_LABELS, readControlValues, type ReadDefinition } from "@backcast/reporting";
+import { cn } from "@backcast/ui";
+import Link from "next/link";
+import { formatDays } from "../../lib/overview.ts";
+import type { TabRun } from "../../lib/report-run.ts";
+import { comparedDays, dimensionLabel, valueLabel } from "../../lib/report-view.ts";
+import { COMPARE_LABELS, ReportControlsBar } from "./report-controls-bar.tsx";
+import { ModuleGrid } from "./report-modules.tsx";
+
+/**
+ * A saved report's body (ADR 0019), as the team's page and a share link both show it: the controls
+ * (pickers for the interactive ones, a plain line for the fixed), the days covered, the pages, and
+ * the open page's modules. Everything comes from the definition and the run; the URL only carries
+ * the page (`tab`) and the reader's picks (`c`).
+ */
+export function SavedReportBody({
+  brand,
+  definition,
+  run,
+  choices,
+  dimensions,
+  locale,
+  picks,
+  internal,
+  internalToggle,
+  csvHref,
+}: {
+  brand: { reportingCurrency: string; reportingTimeZone: string };
+  definition: ReadDefinition;
+  run: TabRun;
+  choices: Record<string, (string | null)[]>;
+  /** Custom dimensions' names, by key. */
+  dimensions: ReadonlyMap<string, string>;
+  locale: string | undefined;
+  /** The `c` parameter as given, kept when moving between pages. */
+  picks: string | undefined;
+  /** Whether internal targets show: only ever on the team's own page. */
+  internal: boolean;
+  /** Where the team switches between shared and internal targets; none on a share link. */
+  internalToggle?: string | undefined;
+  csvHref?: ((moduleId: string) => string) | undefined;
+}) {
+  const resolved = run.resolved;
+  const dims = (key: string) => dimensionLabel(key, dimensions);
+  const current = Object.fromEntries(
+    definition.controls.map((c) => {
+      const value =
+        c.type === "date_range"
+          ? (readControlValues(definition.controls, picks)[c.id] ?? c.default)
+          : c.type === "compare"
+            ? resolved.compare.value
+            : (resolved.filters.find((f) => f.id === c.id)?.values ?? c.default);
+      return [c.id, value];
+    }),
+  );
+  const lockedText = Object.fromEntries(
+    definition.controls
+      .filter((c) => !c.interactive)
+      .map((c) => {
+        if (c.type === "date_range") {
+          const days = formatDays(resolved.range.days.from, resolved.range.days.to, locale);
+          const name = typeof c.default === "string" ? `${RANGE_LABELS[c.default]}, ` : "";
+          return [c.id, `${c.label ?? "Dates"}: ${name}${days}`];
+        }
+        if (c.type === "compare") {
+          return [c.id, `${c.label ?? "Compared with"}: ${COMPARE_LABELS[c.default]}`];
+        }
+        const picked = c.default.map((v) => valueLabel(c.dimension, v));
+        return [
+          c.id,
+          `${c.label ?? dims(c.dimension)}: ${picked.length > 0 ? picked.join(", ") : "All"}`,
+        ];
+      }),
+  );
+  const options = Object.fromEntries(
+    Object.entries(choices).map(([id, values]) => {
+      const dimension = definition.controls.find((c) => c.id === id && c.type === "filter");
+      const key = dimension && dimension.type === "filter" ? dimension.dimension : "";
+      return [
+        id,
+        values
+          .map((v) => ({ value: v, label: valueLabel(key, v) }))
+          .sort((a, b) => a.label.localeCompare(b.label, locale)),
+      ];
+    }),
+  );
+  const dimensionNames = Object.fromEntries(
+    definition.controls.flatMap((c) => (c.type === "filter" ? [[c.id, dims(c.dimension)]] : [])),
+  );
+  const tabHref = (tabId: string) => {
+    const p = new URLSearchParams();
+    p.set("tab", tabId);
+    if (picks) p.set("c", picks);
+    if (internal) p.set("internal", "1");
+    return `?${p.toString()}`;
+  };
+  const compared = comparedDays(run);
+
+  return (
+    <>
+      {/* Keyed by the picks in the URL, so back, forward or a pasted link starts it afresh. */}
+      <ReportControlsBar
+        key={picks ?? ""}
+        controls={definition.controls}
+        current={current}
+        options={options}
+        dimensionNames={dimensionNames}
+        lockedText={lockedText}
+      />
+      <p className="text-sm text-text-2">
+        {formatDays(resolved.range.days.from, resolved.range.days.to, locale)}
+        {compared ? ` compared with ${formatDays(compared.from, compared.to, locale)}` : null}
+        <span className="text-muted">
+          {" "}
+          · {brand.reportingCurrency} · {brand.reportingTimeZone.replaceAll("_", " ")}
+          {internal ? " · Includes internal targets" : ""}
+        </span>{" "}
+        {internalToggle ? (
+          <Link
+            href={internalToggle}
+            className="text-action underline underline-offset-2 print:hidden"
+          >
+            {internal ? "Show shared targets only" : "Include internal targets"}
+          </Link>
+        ) : null}
+      </p>
+      {definition.tabs.length > 1 ? (
+        <nav
+          aria-label="Report pages"
+          className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 print:hidden"
+        >
+          <ul className="flex min-w-max gap-1 border-b border-border">
+            {definition.tabs.map((t) => {
+              const active = t.id === run.tab.id;
+              return (
+                <li key={t.id}>
+                  <Link
+                    href={tabHref(t.id)}
+                    scroll={false}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "-mb-px flex h-11 items-center border-b-2 px-3 text-sm",
+                      active
+                        ? "border-action font-semibold text-text"
+                        : "border-transparent text-text-2 hover:text-text",
+                    )}
+                  >
+                    {t.name}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      ) : null}
+      <h2 className="sr-only">{run.tab.name}</h2>
+      <ModuleGrid
+        runs={run.modules}
+        ctx={{
+          currency: brand.reportingCurrency,
+          timeZone: brand.reportingTimeZone,
+          locale,
+          internal,
+          dimensions,
+          csvHref,
+        }}
+      />
+      <p className="text-xs text-muted">
+        Prepared with Backcast. Days with no data show no value rather than zero.
+      </p>
+    </>
+  );
+}

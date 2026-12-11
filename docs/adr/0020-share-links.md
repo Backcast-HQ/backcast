@@ -51,7 +51,7 @@ brand too.
 | ---------------- | ------------ | ------------------------------------------------------ |
 | `brand_report`   | the brand    | `month`: `latest` (rolls forward) or one `YYYY-MM`     |
 | `brand_overview` | the brand    | `range`, `compare` and `metric`, as the Overview takes |
-| `saved_report`   | saved report | planned: added with ADR 0019's table, if it's accepted |
+| `saved_report`   | saved report | none: the report's own controls, as published          |
 
 Each kind's controls are a Zod schema in the web app, checked when a link is made and again every
 time it opens; a link whose controls no longer parse doesn't open. No kind has an internal-targets
@@ -164,3 +164,13 @@ A maintainer accepted this ADR on December 9, 2026, and settled its open questio
   month and the Overview's are its date range and comparison.
 - The token is kept sealed with the workspace's data key, beside the hash used to check it, so the
   team can copy a link again. Neither is ever logged.
+
+## Saved reports (December 11, 2026)
+
+Migration 0045 adds the `saved_report` kind, as the Consequences foresaw: a check-constraint value
+and a resolver, no new table. Its `id` is the report and its `controls` are empty, since a saved
+report carries its own control definitions (ADR 0019). A link is made only to a report of its brand
+that has a published version, and always opens the latest published version, never the draft. Its
+reader gets the report's interactive controls and its pages, read with the report's own schema, and
+shared targets only. Deleting the report revokes its links in the same transaction. Links are made
+and listed on the report's own page.

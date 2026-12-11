@@ -13,6 +13,13 @@ import { SHARE_LABEL_MAX } from "../lib/share-link-forms.ts";
 export type ShareTarget =
   | { kind: "brand_report"; month: string; monthLabel: string }
   | {
+      kind: "saved_report";
+      reportId: string;
+      name: string;
+      /** Whether it has a published version, which is what a link shows. */
+      published: boolean;
+    }
+  | {
       kind: "brand_overview";
       range: string;
       compare: string;
@@ -28,8 +35,8 @@ interface Made {
 
 /**
  * "Share": a dialog that makes a read-only link to this view. Once made, the same dialog shows the
- * link once, with Copy; closing it puts the link away for good. The brand's links are listed on its
- * Sharing tab, where they're revoked.
+ * link once, with Copy; closing it puts the link away for good. Links are listed where
+ * `sharingHref` points (a saved report's own page, under Share links), to copy again or revoke.
  */
 export function ShareLinkButton({
   slug,
@@ -37,6 +44,7 @@ export function ShareLinkButton({
   target,
   today,
   sharingHref,
+  sharingLabel,
 }: {
   slug: string;
   brandId: string;
@@ -44,12 +52,20 @@ export function ShareLinkButton({
   /** Today in the brand's time zone: the earliest day a link can run through. */
   today: string;
   sharingHref: string;
+  /** What `sharingHref` is called in the dialog: "Sharing" tab, or "Share links". */
+  sharingLabel?: string;
 }) {
   const [made, setMade] = useState<Made | null>(null);
   const [sending, setSending] = useState(false);
   return (
     <Modal
-      title={made ? "Your link is ready" : "Share a read-only link"}
+      title={
+        made
+          ? "Your link is ready"
+          : target.kind === "saved_report"
+            ? "Share this report"
+            : "Share a read-only link"
+      }
       // Once the link shows, a stray Escape or click outside mustn't lose it: only Done closes it.
       locked={sending || made !== null}
       onClosed={() => {
@@ -64,7 +80,25 @@ export function ShareLinkButton({
     >
       {(close) =>
         made ? (
-          <NewLink made={made} sharingHref={sharingHref} onDone={close} />
+          <NewLink
+            made={made}
+            sharingHref={sharingHref}
+            sharingLabel={sharingLabel ?? "Sharing"}
+            onDone={close}
+          />
+        ) : target.kind === "saved_report" && !target.published ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-text-2">
+              A link shows this report as last published, so publish it first. Open{" "}
+              <strong className="font-semibold text-text">Edit</strong>, then select{" "}
+              <strong className="font-semibold text-text">Publish</strong>.
+            </p>
+            <ModalButtons>
+              <Button variant="secondary" onClick={close}>
+                Close
+              </Button>
+            </ModalButtons>
+          </div>
         ) : (
           <LinkForm
             slug={slug}
@@ -130,7 +164,16 @@ function LinkForm({
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="kind" value={target.kind} />
-      {target.kind === "brand_report" ? (
+      {target.kind === "saved_report" ? (
+        <>
+          <input type="hidden" name="reportId" value={target.reportId} />
+          <p className="text-sm">
+            <span className="font-medium">Shows: </span>
+            {target.name} as last published, with every page. Readers can change only the controls
+            the report lets them, and a later publish shows through the same link.
+          </p>
+        </>
+      ) : target.kind === "brand_report" ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1.5 text-[13px] font-medium">Month it shows</legend>
           <Choice
@@ -237,10 +280,12 @@ function Choice({
 function NewLink({
   made,
   sharingHref,
+  sharingLabel,
   onDone,
 }: {
   made: Made;
   sharingHref: string;
+  sharingLabel: string;
   onDone: () => void;
 }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
@@ -258,11 +303,15 @@ function NewLink({
     <div className="flex flex-col gap-4">
       <p className="text-sm text-text-2">
         Anyone with this link can see this view, with shared targets only, until it ends or you
-        revoke it. Copy it again or revoke it any time on the{" "}
-        <Link href={sharingHref} className="text-action underline underline-offset-2">
-          Sharing
-        </Link>{" "}
-        tab.
+        revoke it. Copy it again or revoke it any time under{" "}
+        <Link
+          href={sharingHref}
+          onClick={onDone}
+          className="text-action underline underline-offset-2"
+        >
+          {sharingLabel}
+        </Link>
+        .
       </p>
       <div className="flex flex-col gap-1.5">
         <span className="text-[13px] font-medium">Your link</span>

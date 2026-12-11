@@ -4,15 +4,19 @@
 // reader is always `shared` (ADR 0011), so an internal target never comes back through a link.
 import {
   getBrand,
+  getPublishedReport,
+  listBrandFields,
   recordShareView,
   type BrandSummary,
   type Connection,
   type SystemDatabase,
 } from "@backcast/db";
+import { readControlValues, readDefinition, type ReadDefinition } from "@backcast/reporting";
 import { loadOverview, type OverviewData } from "./overview-data.ts";
 import { todayIn, type CompareKey, type OverviewView, type RangeKey } from "./overview.ts";
 import { loadReport, type ReportData } from "./report-data.ts";
 import { lastCompleteMonth, recentMonths, type ReportView } from "./report.ts";
+import { filterChoices, runReportTab, type TabRun } from "./report-run.ts";
 import { readerControls, readShareView, type SharedView } from "./share-views.ts";
 
 /** What a link may read. Built only from the link's own row. */
@@ -25,7 +29,21 @@ export interface SharedScope {
 
 export type SharedData =
   | { kind: "brand_report"; brand: BrandSummary; view: ReportView; report: ReportData }
-  | { kind: "brand_overview"; brand: BrandSummary; view: OverviewView; overview: OverviewData };
+  | { kind: "brand_overview"; brand: BrandSummary; view: OverviewView; overview: OverviewData }
+  | {
+      kind: "saved_report";
+      brand: BrandSummary;
+      /** The latest published version: its name and number. */
+      report: { id: string; name: string; version: number };
+      definition: ReadDefinition;
+      run: TabRun;
+      /** Each filter control's values to pick from, under the report's fixed filters. */
+      choices: Record<string, (string | null)[]>;
+      /** Custom dimensions' names, by key. */
+      dimensions: ReadonlyMap<string, string>;
+      /** The reader's picks, as the `c` parameter carried them, to keep across pages. */
+      picks: string | undefined;
+    };
 
 /** The shared page's URL parameters, as Next gives them. Only interactive controls are read. */
 export type ReaderParams = Readonly<Record<string, string | string[] | undefined>>;
@@ -46,7 +64,7 @@ export async function resolveShareLink(
 ): Promise<SharedScope | null> {
   const found = await deps.system.shareLinkByToken(token, now);
   if (!found) return null;
-  const view = readShareView(found.view);
+  const view = readShareView(found.view, found.brandId);
   if (!view || view.brandId !== found.brandId) return null;
   return { workspaceId: found.workspaceId, linkId: found.linkId, brandId: found.brandId, view };
 }
@@ -69,7 +87,44 @@ export async function loadSharedView(
     let data: SharedData | null;
     const { view } = scope;
     const chosen = readerControls(view, params);
-    if (view.kind === "brand_report") {
+    if (view.kind === "saved_report") {
+      // The latest published version only (ADR 0019): a draft never reaches a link.
+      const published = await getPublishedReport(tx, scope.brandId, view.reportId);
+      const read = published ? readDefinition(published.definition) : null;
+      if (!published || !read?.ok) return null;
+      const definition = read.definition;
+      const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+      const picks = one(params.c);
+      // Only the report's interactive controls, each in its shape, as on the team's page.
+      const values = readControlValues(definition.controls, picks);
+      const today = todayIn(brand.reportingTimeZone, now);
+      const run = await runReportTab(tx, {
+        brandId: scope.brandId,
+        definition,
+        tabId: one(params.tab),
+        values,
+        today,
+        now,
+        reader: "shared",
+      });
+      const choices = await filterChoices(tx, {
+        brandId: scope.brandId,
+        definition,
+        resolved: run.resolved,
+        now,
+      });
+      const fields = await listBrandFields(tx, scope.brandId);
+      data = {
+        kind: view.kind,
+        brand,
+        report: { id: view.reportId, name: published.name, version: published.version },
+        definition,
+        run,
+        choices,
+        dimensions: new Map(fields.map((f) => [f.key, f.label] as const)),
+        picks,
+      };
+    } else if (view.kind === "brand_report") {
       const today = todayIn(brand.reportingTimeZone, now);
       const latest = lastCompleteMonth(today);
       const saved = view.controls.month === "latest" ? latest : view.controls.month;

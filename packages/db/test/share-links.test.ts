@@ -13,6 +13,7 @@ import {
   parseShareToken,
   postgresError,
   recordShareView,
+  revokeReportLinks,
   revokeShareLink,
   shareLinkToken,
   systemDatabase,
@@ -367,5 +368,74 @@ describe.runIf(adminUrl)("share links", () => {
     } finally {
       await sys.end();
     }
+  });
+
+  describe("saved reports (migration 0045)", () => {
+    const published = randomUUID();
+    const draft = randomUUID();
+    const otherBrand = randomUUID();
+    const savedReport = (id: string) => ({ kind: "saved_report" as const, id, controls: {} });
+
+    beforeAll(async () => {
+      // As the owner: a published report and a draft of brand A, and a published one of brand B.
+      for (const [ws, brand, id, version] of [
+        [A, brandA, published, 1],
+        [A, brandA, draft, null],
+        [B, brandB, otherBrand, 1],
+      ] as const) {
+        await admin.query(
+          "insert into reports (workspace_id, id, brand_id, name, definition, published_version) values ($1, $2, $3, 'r', '{}', $4)",
+          [ws, id, brand, version],
+        );
+      }
+    });
+
+    it("links to a published report of its brand, and lists that report's links alone", async () => {
+      const made = await inA((tx) =>
+        createShareLink(tx, vault, A, { brandId: brandA, view: savedReport(published) }),
+      );
+      expect(await system.shareLinkByToken(made.token)).toEqual({
+        workspaceId: A,
+        linkId: made.linkId,
+        brandId: brandA,
+        view: { kind: "saved_report", id: published, controls: {} },
+      });
+      const listed = await inA((tx) => listShareLinks(tx, A, brandA, "saved_report", published));
+      expect(listed.map((l) => l.linkId)).toEqual([made.linkId]);
+      expect(await inA((tx) => listShareLinks(tx, A, brandA, "saved_report", draft))).toEqual([]);
+    });
+
+    it("refuses a draft never published, another brand's report, and a made-up one", async () => {
+      for (const id of [draft, otherBrand, randomUUID()]) {
+        await expect(
+          inA((tx) => createShareLink(tx, vault, A, { brandId: brandA, view: savedReport(id) })),
+        ).rejects.toThrow(RangeError);
+      }
+    });
+
+    it("keeps each workspace's report links to itself", async () => {
+      const { linkId } = await inB((tx) =>
+        createShareLink(tx, vault, B, { brandId: brandB, view: savedReport(otherBrand) }),
+      );
+      expect(await inA((tx) => listShareLinks(tx, B, brandB, "saved_report", otherBrand))).toEqual(
+        [],
+      );
+      expect(await inA((tx) => revokeReportLinks(tx, B, otherBrand))).toBe(0);
+      const [still] = await inB((tx) => listShareLinks(tx, B, brandB, "saved_report", otherBrand));
+      expect(still).toMatchObject({ linkId, revokedAt: null });
+    });
+
+    it("revokes every live link to a report as it's deleted, and only those", async () => {
+      const keep = await inA((tx) =>
+        createShareLink(tx, vault, A, { brandId: brandA, view: report(brandA) }),
+      );
+      const gone = await inA((tx) =>
+        createShareLink(tx, vault, A, { brandId: brandA, view: savedReport(published) }),
+      );
+      expect(await inA((tx) => revokeReportLinks(tx, A, published))).toBeGreaterThanOrEqual(1);
+      expect(await system.shareLinkByToken(gone.token)).toBeNull();
+      expect(await system.shareLinkByToken(keep.token)).not.toBeNull();
+      expect(await inA((tx) => revokeReportLinks(tx, A, published))).toBe(0);
+    });
   });
 });

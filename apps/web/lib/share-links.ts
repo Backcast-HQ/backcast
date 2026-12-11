@@ -5,6 +5,7 @@
 import {
   createShareLink,
   getBrand,
+  getPublishedReport,
   listMembers,
   listShareLinks,
   revokeShareLink,
@@ -53,6 +54,9 @@ interface Who {
 
 /** The view a form asks for. */
 function viewFrom(input: NewShareLinkInput): SharedView {
+  if (input.kind === "saved_report") {
+    return { kind: input.kind, brandId: input.brandId, reportId: input.reportId, controls: {} };
+  }
   return input.kind === "brand_report"
     ? { kind: input.kind, brandId: input.brandId, controls: { month: input.month } }
     : {
@@ -74,7 +78,8 @@ const ownOnly = (who: Pick<Who, "userId" | "role">) =>
 
 /**
  * Makes a link for any member. A link chosen to run through a day stops at the end of that day in
- * the brand's time zone; a fixed month must be one that's finished.
+ * the brand's time zone; a fixed month must be one that's finished; a saved report must be this
+ * brand's and published, since a link shows its latest published version.
  */
 export async function makeShareLink(
   tx: ScopedTx,
@@ -92,6 +97,12 @@ export async function makeShareLink(
     if (!expiresAt) return { ok: false, field: "through", error: "Pick a day." };
     if (input.through < today) {
       return { ok: false, field: "through", error: "That day has already passed." };
+    }
+  }
+  if (input.kind === "saved_report") {
+    const report = await getPublishedReport(tx, brand.id, input.reportId);
+    if (!report) {
+      return { ok: false, error: "Publish this report first: a link shows what's published." };
     }
   }
   if (input.kind === "brand_report" && input.month !== "latest") {
@@ -150,7 +161,7 @@ export function describeLinks(
   return links.map((l) => ({
     linkId: l.linkId,
     label: l.label,
-    view: readShareView(l.view),
+    view: readShareView(l.view, l.brandId),
     state: l.revokedAt ? "revoked" : l.expiresAt && l.expiresAt <= now ? "expired" : "live",
     madeBy: l.createdBy ? (names.get(l.createdBy) ?? null) : null,
     mine: all || l.createdBy === who.userId,
@@ -164,25 +175,36 @@ export function describeLinks(
 
 /**
  * A brand's links as one reader sees them, live ones first, then newest first: every link for an
- * owner or admin, a member's own for a member.
+ * owner or admin, a member's own for a member. With `reportId`, only that saved report's links.
  */
 export async function loadShareLinks(
   tx: ScopedTx,
   who: Who,
   brandId: string,
   now: Date,
+  reportId?: string,
 ): Promise<ShareLinkRow[]> {
   const members = await listMembers(tx);
   const names = new Map(members.map((m) => [m.userId, m.name ?? m.email]));
-  const links = await listShareLinks(tx, who.workspaceId, brandId);
+  const links = reportId
+    ? await listShareLinks(tx, who.workspaceId, brandId, "saved_report", reportId)
+    : await listShareLinks(tx, who.workspaceId, brandId);
   const rows = describeLinks(links, names, who, now).filter((r) => r.mine);
   const rank = (r: ShareLinkRow) => (r.state === "live" ? 0 : 1);
   return rows.sort((a, b) => rank(a) - rank(b));
 }
 
-/** What a link shows, in words: "Report · latest complete month", "Overview · Last month". */
-export function describeView(view: SharedView | null, locale?: string): string {
+/**
+ * What a link shows, in words: "Report · latest complete month", "Overview · Last month", or for a
+ * saved report its name when known.
+ */
+export function describeView(
+  view: SharedView | null,
+  locale?: string,
+  reportName?: string,
+): string {
   if (!view) return "A view this version can't open";
+  if (view.kind === "saved_report") return reportName ?? "Saved report";
   if (view.kind === "brand_report") {
     const { month } = view.controls;
     return `Report · ${month === "latest" ? "latest complete month" : monthLabel(month, locale)}`;

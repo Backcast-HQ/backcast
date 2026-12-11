@@ -40,6 +40,8 @@ const typed = (form: FormData) => {
 
 const pagesFor = (slug: string, brandId: string) => {
   for (const page of ["", "/sharing"]) revalidatePath(`/w/${slug}/b/${brandId}${page}`);
+  // A saved report's page lists its own links.
+  revalidatePath(`/w/${slug}/b/${brandId}/reports`, "layout");
 };
 
 /** The shared host serves every link, so a workspace's own host never shows in one. */

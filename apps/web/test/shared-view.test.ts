@@ -5,11 +5,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   brands,
   connect,
+  createReport,
   createShareLink,
   envMasterKeyring,
   listShareLinks,
   memberships,
+  publishReport,
   revokeShareLink,
+  saveReport,
   systemDatabase,
   users,
   Vault,
@@ -235,5 +238,91 @@ describe.runIf(adminUrl)("openShareLink", () => {
       undefined,
     );
     expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.charted).toBe("revenue");
+  });
+
+  describe("a saved report's link", () => {
+    const definition = (title: string) => ({
+      version: 1,
+      controls: [
+        { id: "dates", type: "date_range", default: "last_month", interactive: true },
+        { id: "vs", type: "compare", default: "none", interactive: false },
+      ],
+      tabs: [
+        { id: "one", name: title, modules: [{ id: "g", type: "targets" }] },
+        { id: "two", name: "Second page", modules: [{ id: "t", type: "text", body: "Hi" }] },
+      ],
+    });
+    const visibilities = (data: SharedData | undefined) => {
+      const run = data?.kind === "saved_report" ? data.run : undefined;
+      const goals = run?.modules[0];
+      return goals?.kind === "ready"
+        ? (goals.targets?.engagements.flatMap((e) => e.targets.map((t) => t.visibility)) ?? [])
+        : [];
+    };
+
+    it("shows the latest published version, shared targets only, and every page", async () => {
+      const made = await inW((tx) =>
+        createReport(tx, {
+          brandId: brand,
+          userId: user,
+          name: "Board pack",
+          definition: definition("Goals"),
+        }),
+      );
+      const published = await inW((tx) =>
+        publishReport(tx, { brandId: brand, id: made.id, loadedAt: made.updatedAt, userId: user }),
+      );
+      const { token } = await inW((tx) =>
+        createShareLink(tx, vault, W, {
+          brandId: brand,
+          view: { kind: "saved_report", id: made.id, controls: {} },
+        }),
+      );
+      // A later draft, not published, never reaches the link.
+      await inW((tx) =>
+        saveReport(tx, {
+          brandId: brand,
+          id: made.id,
+          loadedAt: published?.updatedAt ?? made.updatedAt,
+          userId: user,
+          name: "Draft name",
+          definition: definition("Draft page"),
+        }),
+      );
+
+      const opened = await openShareLink(deps(), token, NOW);
+      expect(opened?.data.kind).toBe("saved_report");
+      const data = opened?.data.kind === "saved_report" ? opened.data : undefined;
+      expect(data?.report).toMatchObject({ id: made.id, name: "Board pack", version: 1 });
+      expect(data?.run.tab.name).toBe("Goals");
+      expect(data?.run.resolved.range.days).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+      expect(visibilities(opened?.data)).toEqual(["shared"]);
+
+      // The reader picks a page and, where the report lets them, the dates.
+      const second = await openShareLink(deps(), token, NOW, { tab: "two" });
+      expect(second?.data.kind === "saved_report" && second.data.run.tab.id).toBe("two");
+    });
+
+    it("stops opening once its report is deleted", async () => {
+      const made = await inW((tx) =>
+        createReport(tx, {
+          brandId: brand,
+          userId: user,
+          name: "Gone",
+          definition: definition("Goals"),
+        }),
+      );
+      await inW((tx) =>
+        publishReport(tx, { brandId: brand, id: made.id, loadedAt: made.updatedAt, userId: user }),
+      );
+      const { token } = await inW((tx) =>
+        createShareLink(tx, vault, W, {
+          brandId: brand,
+          view: { kind: "saved_report", id: made.id, controls: {} },
+        }),
+      );
+      await admin.query("delete from reports where id = $1", [made.id]);
+      expect(await openShareLink(deps(), token, NOW)).toBeNull();
+    });
   });
 });

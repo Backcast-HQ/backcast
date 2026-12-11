@@ -7,6 +7,7 @@ import { OverviewBody } from "../../../components/overview-body.tsx";
 import { PrintButton, PrintInLight } from "../../../components/print-button.tsx";
 import { ReportBody } from "../../../components/report-body.tsx";
 import { ReportControls } from "../../../components/report-controls.tsx";
+import { SavedReportBody } from "../../../components/reports/saved-report-body.tsx";
 import { SharedFrame } from "../../../components/shared-frame.tsx";
 import { ViewControls } from "../../../components/view-controls.tsx";
 import { appNow } from "../../../lib/clock.ts";
@@ -47,13 +48,18 @@ export async function generateMetadata(props: PageProps<"/r/[token]">): Promise<
   const { data } = opened;
   const locale = pickLocale((await headers()).get("accept-language"));
   const what =
-    data.kind === "brand_report" ? `Report: ${monthLabel(data.view.month, locale)}` : "Overview";
+    data.kind === "saved_report"
+      ? data.report.name
+      : data.kind === "brand_report"
+        ? `Report: ${monthLabel(data.view.month, locale)}`
+        : "Overview";
   return { title: { absolute: `${what} · ${data.brand.name}` }, ...PRIVATE };
 }
 
 /**
- * A share link's page (ADR 0020): a brand's monthly report or Overview, read-only, for anyone with
- * the link and no account. Shared targets only, always. Every link that doesn't open (unknown,
+ * A share link's page (ADR 0020): a saved report's latest published version, or, for links made
+ * before reports were shared one by one, a brand's monthly report or Overview. Read-only, for anyone
+ * with the link and no account. Shared targets only, always. Every link that doesn't open (unknown,
  * wrong, revoked, expired, or for an archived brand) gets the same not-found page.
  */
 export default async function SharedPage(props: PageProps<"/r/[token]">) {
@@ -62,6 +68,24 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
   const { data } = opened;
   const locale = pickLocale((await headers()).get("accept-language"));
 
+  if (data.kind === "saved_report") {
+    return (
+      <SharedFrame brand={data.brand.name}>
+        <PageHeader eyebrow={data.brand.name} title={data.report.name} actions={<PrintButton />} />
+        <PrintInLight />
+        <SavedReportBody
+          brand={data.brand}
+          definition={data.definition}
+          run={data.run}
+          choices={data.choices}
+          dimensions={data.dimensions}
+          locale={locale}
+          picks={data.picks}
+          internal={false}
+        />
+      </SharedFrame>
+    );
+  }
   if (data.kind === "brand_report") {
     const { report, view } = data;
     return (

@@ -1,29 +1,24 @@
 import { getBrand, listBrandFields } from "@backcast/db";
-import { RANGE_LABELS, readControlValues, readDefinition } from "@backcast/reporting";
-import { Alert, Badge, Button, cn } from "@backcast/ui";
+import { readControlValues, readDefinition } from "@backcast/reporting";
+import { Alert, Badge, Button } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../../components/app-shell.tsx";
 import { PrintButton, PrintInLight } from "../../../../../../../../components/print-button.tsx";
-import {
-  COMPARE_LABELS,
-  ReportControlsBar,
-} from "../../../../../../../../components/reports/report-controls-bar.tsx";
 import { DuplicateReportButton } from "../../../../../../../../components/reports/report-dialogs.tsx";
-import { ModuleGrid } from "../../../../../../../../components/reports/report-modules.tsx";
+import { ShareLinkCard } from "../../../../../../../../components/share-link-card.tsx";
+import { ShareLinkButton } from "../../../../../../../../components/share-link-dialog.tsx";
+import { SavedReportBody } from "../../../../../../../../components/reports/saved-report-body.tsx";
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
-import { formatDays, todayIn } from "../../../../../../../../lib/overview.ts";
+import { todayIn } from "../../../../../../../../lib/overview.ts";
 import { filterChoices, runReportTab } from "../../../../../../../../lib/report-run.ts";
-import {
-  comparedDays,
-  dimensionLabel,
-  valueLabel,
-} from "../../../../../../../../lib/report-view.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { shownReport } from "../../../../../../../../lib/report-shown.ts";
+import { canManageAllShareLinks } from "../../../../../../../../lib/share-link-forms.ts";
+import { loadShareLinks } from "../../../../../../../../lib/share-links.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Report" };
@@ -48,7 +43,7 @@ export default async function SavedReportPage({
   const query = await searchParams;
   const internal = one(query.internal) === "1";
   const now = appNow();
-  const data = await inWorkspace(ctx, async (tx) => {
+  const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     // The published version, or the draft of a report never published, labeled as one.
@@ -57,7 +52,10 @@ export default async function SavedReportPage({
     const read = readDefinition(report.definition);
     const fields = await listBrandFields(tx, brandId);
     const names = new Map(fields.map((f) => [f.key, f.label] as const));
-    if (!read.ok) return { brand, report, names, problems: read.problems } as const;
+    // This report's share links, as this member may see them (ADR 0020).
+    const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
+    const links = await loadShareLinks(tx, who, brandId, now, reportId);
+    if (!read.ok) return { brand, report, names, links, problems: read.problems } as const;
     const definition = read.definition;
     const today = todayIn(brand.reportingTimeZone, now);
     const values = readControlValues(definition.controls, one(query.c));
@@ -71,10 +69,20 @@ export default async function SavedReportPage({
       reader: internal ? "internal" : "shared",
     });
     const choices = await filterChoices(tx, { brandId, definition, resolved: run.resolved, now });
-    return { brand, report, names, definition, run, choices, problems: null } as const;
+    return {
+      brand,
+      report,
+      names,
+      links,
+      role,
+      definition,
+      run,
+      choices,
+      problems: null,
+    } as const;
   });
   if (!data) notFound();
-  const { brand, report, names } = data;
+  const { brand, report, names, links } = data;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const header = (
     <PageHeader
@@ -92,6 +100,21 @@ export default async function SavedReportPage({
           <Button size="sm" variant="secondary" asChild className="print:hidden">
             <Link href={`${base}/reports/${report.id}/edit`}>Edit</Link>
           </Button>
+          <div className="print:hidden">
+            <ShareLinkButton
+              slug={slug}
+              brandId={brandId}
+              target={{
+                kind: "saved_report",
+                reportId: report.id,
+                name: report.name,
+                published: report.version !== null,
+              }}
+              today={todayIn(brand.reportingTimeZone, now)}
+              sharingHref="#share-links"
+              sharingLabel="Share links"
+            />
+          </div>
           <DuplicateReportButton
             slug={slug}
             brandId={brandId}
@@ -112,62 +135,6 @@ export default async function SavedReportPage({
     );
   }
   const { definition, run, choices } = data;
-  const resolved = run.resolved;
-  const dims = (key: string) => dimensionLabel(key, names);
-  const current = Object.fromEntries(
-    definition.controls.map((c) => {
-      const value =
-        c.type === "date_range"
-          ? (readControlValues(definition.controls, one(query.c))[c.id] ?? c.default)
-          : c.type === "compare"
-            ? resolved.compare.value
-            : (resolved.filters.find((f) => f.id === c.id)?.values ?? c.default);
-      return [c.id, value];
-    }),
-  );
-  const lockedText = Object.fromEntries(
-    definition.controls
-      .filter((c) => !c.interactive)
-      .map((c) => {
-        if (c.type === "date_range") {
-          const days = formatDays(resolved.range.days.from, resolved.range.days.to, locale);
-          const name = typeof c.default === "string" ? `${RANGE_LABELS[c.default]}, ` : "";
-          return [c.id, `${c.label ?? "Dates"}: ${name}${days}`];
-        }
-        if (c.type === "compare") {
-          return [c.id, `${c.label ?? "Compared with"}: ${COMPARE_LABELS[c.default]}`];
-        }
-        const picked = c.default.map((v) => valueLabel(c.dimension, v));
-        return [
-          c.id,
-          `${c.label ?? dims(c.dimension)}: ${picked.length > 0 ? picked.join(", ") : "All"}`,
-        ];
-      }),
-  );
-  const options = Object.fromEntries(
-    Object.entries(choices).map(([id, values]) => {
-      const dimension = definition.controls.find((c) => c.id === id && c.type === "filter");
-      const key = dimension && dimension.type === "filter" ? dimension.dimension : "";
-      return [
-        id,
-        values
-          .map((v) => ({ value: v, label: valueLabel(key, v) }))
-          .sort((a, b) => a.label.localeCompare(b.label, locale)),
-      ];
-    }),
-  );
-  const dimensionNames = Object.fromEntries(
-    definition.controls.flatMap((c) => (c.type === "filter" ? [[c.id, dims(c.dimension)]] : [])),
-  );
-  const tabHref = (tabId: string) => {
-    const p = new URLSearchParams();
-    p.set("tab", tabId);
-    const c = one(query.c);
-    if (c) p.set("c", c);
-    if (internal) p.set("internal", "1");
-    return `?${p.toString()}`;
-  };
-  const compared = comparedDays(run);
   const otherReader = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
     const val = one(v);
@@ -179,80 +146,54 @@ export default async function SavedReportPage({
     <>
       {header}
       <PrintInLight />
-      {/* Keyed by the picks in the URL, so back, forward or a pasted link starts it afresh. */}
-      <ReportControlsBar
-        key={one(query.c) ?? ""}
-        controls={definition.controls}
-        current={current}
-        options={options}
-        dimensionNames={dimensionNames}
-        lockedText={lockedText}
-      />
-      <p className="text-sm text-text-2">
-        {formatDays(resolved.range.days.from, resolved.range.days.to, locale)}
-        {compared ? ` compared with ${formatDays(compared.from, compared.to, locale)}` : null}
-        <span className="text-muted">
-          {" "}
-          · {brand.reportingCurrency} · {brand.reportingTimeZone.replaceAll("_", " ")}
-          {internal ? " · Includes internal targets" : ""}
-        </span>{" "}
-        <Link
-          href={`?${otherReader.toString()}`}
-          className="text-action underline underline-offset-2 print:hidden"
-        >
-          {internal ? "Show shared targets only" : "Include internal targets"}
-        </Link>
-      </p>
-      {definition.tabs.length > 1 ? (
-        <nav
-          aria-label="Report tabs"
-          className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 print:hidden"
-        >
-          <ul className="flex min-w-max gap-1 border-b border-border">
-            {definition.tabs.map((t) => {
-              const active = t.id === run.tab.id;
-              return (
-                <li key={t.id}>
-                  <Link
-                    href={tabHref(t.id)}
-                    scroll={false}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "-mb-px flex h-11 items-center border-b-2 px-3 text-sm",
-                      active
-                        ? "border-action font-semibold text-text"
-                        : "border-transparent text-text-2 hover:text-text",
-                    )}
-                  >
-                    {t.name}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      ) : null}
-      <h2 className="sr-only">{run.tab.name}</h2>
-      <ModuleGrid
-        runs={run.modules}
-        ctx={{
-          currency: brand.reportingCurrency,
-          timeZone: brand.reportingTimeZone,
-          locale,
-          internal,
-          dimensions: names,
-          csvHref: (moduleId) => {
-            const q = new URLSearchParams({ module: moduleId, tab: run.tab.id });
-            const c = one(query.c);
-            if (c) q.set("c", c);
-            if (internal) q.set("internal", "1");
-            return `${base}/reports/${report.id}/csv?${q.toString()}`;
-          },
+      <SavedReportBody
+        brand={brand}
+        definition={definition}
+        run={run}
+        choices={choices}
+        dimensions={names}
+        locale={locale}
+        picks={one(query.c)}
+        internal={internal}
+        internalToggle={`?${otherReader.toString()}`}
+        csvHref={(moduleId) => {
+          const q = new URLSearchParams({ module: moduleId, tab: run.tab.id });
+          const c = one(query.c);
+          if (c) q.set("c", c);
+          if (internal) q.set("internal", "1");
+          return `${base}/reports/${report.id}/csv?${q.toString()}`;
         }}
       />
-      <p className="text-xs text-muted">
-        Prepared with Backcast. Days with no data show no value rather than zero.
-      </p>
+      {links.length > 0 ? (
+        <section
+          id="share-links"
+          aria-labelledby="share-links-heading"
+          className="flex scroll-mt-20 flex-col gap-3 print:hidden"
+        >
+          <h2 id="share-links-heading" className="text-base font-semibold">
+            Share links
+          </h2>
+          <p className="text-sm text-text-2">
+            {canManageAllShareLinks(data.role)
+              ? "Every link to this report. Each shows the latest published version."
+              : "The links you made to this report. Owners and admins see everyone's."}
+          </p>
+          <ul aria-label="Share links" className="flex flex-col gap-3">
+            {links.map((l) => (
+              <li key={l.linkId}>
+                <ShareLinkCard
+                  link={l}
+                  slug={slug}
+                  brandId={brandId}
+                  timeZone={brand.reportingTimeZone}
+                  locale={locale}
+                  reportName={report.name}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </>
   );
 }
