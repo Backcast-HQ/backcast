@@ -10,6 +10,53 @@ Read the notes for every version between the one you run and the one you're movi
 A new setting that's off unless you set it needs no action. To use one in Compose, update your
 checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
 
+## 0.11.0
+
+**No action needed.** Run the upgrade as usual.
+
+- **Migrations 0038, 0040, 0043, 0044, 0046, 0047 and 0048** apply on start:
+  - 0038 adds paid ad engagement, and fills it for TikTok Ads history already synced, from data
+    Backcast already holds, with no new reads from TikTok.
+  - 0040 adds the AI provider settings (with the workspace's sealed key), each person's
+    conversations, and usage.
+  - 0043 adds a function that only the system role may run, which drops old warehouse months.
+  - 0044 publishes every existing saved report as its version 1.
+  - 0046 stores saved report templates, and 0047 lets a report keep to a host's template.
+  - 0048 adds shared sign-in limits.
+
+  None of them changes a role, or grants on anything that existed before.
+
+- **New: the AI assistant.** Each brand has an **Assistant** page in its menu, and owners and admins
+  set up a provider under **Workspace > AI**. Nothing reaches a model until they do. See
+  [Set up the AI assistant](../how-to/set-up-ai.mdx).
+- **AI base URLs may reach your own network** by default, so a workspace can use Ollama or LM
+  Studio. On a deployment that serves outside teams, set `BACKCAST_AI_PRIVATE_URLS=off`. See
+  [Models on your own network](../how-to/set-up-ai.mdx#models-on-your-own-network).
+- **Share links are on for every workspace**, and `BACKCAST_SHARE_LINKS` is ignored, so you can
+  remove it from your `.env`. Any member can make a link. Owners and admins see, copy and revoke
+  every link to a brand; members see only their own. See [Share links](../how-to/share-links.mdx).
+- **Whole-month ranges compare with whole calendar months:** October against September, not the 31
+  days before, and February against the whole of February a year earlier. Saved comparisons and API
+  queries over whole months show the new figures.
+- **Sign-in limits are counted in Postgres**, so they hold across several `web` replicas. With one
+  replica there's nothing to do. See
+  [Run more than one web replica](./self-hosting.mdx#run-more-than-one-web-replica).
+- **Optional warehouse retention:** set `BACKCAST_RAW_RETENTION_MONTHS` and
+  `BACKCAST_WH_RETENTION_MONTHS` to 13 or more, and the worker drops older months once a day. The
+  worker also needs `DATABASE_SYSTEM_URL`, which Compose sets. Preview what would go with
+  `docker compose run --rm worker retention --dry-run`. Under 25 months of report data there's no
+  year-over-year comparison. Leave both unset and Backcast keeps everything, as before. See
+  [Keep data for a limited time](./self-hosting.mdx#keep-data-for-a-limited-time).
+- **Shopify stores signed in through an app under Apps move to expiring tokens on their next
+  sync**, unless the connection is paused. Pasted tokens stay as they are. Shopify refuses public
+  apps' non-expiring tokens from 1 April 2027, so reconnect any store Backcast asks you to before
+  then. See [Shopify](../connectors/shopify.mdx).
+- **New connectors need no server settings.** LinkedIn Ads connects through LinkedIn apps added
+  under **Apps**, and Choozle through an API profile's email and secret key, pasted on the connect
+  page.
+- **Still a preview, off by default:** `BACKCAST_REPORT_BUILDER=on` shows saved reports and the
+  builder. The web app reads it, but `docker/compose.yml` doesn't pass it on yet.
+
 ## 0.10.0
 
 **No action needed.** Run the upgrade as usual.
