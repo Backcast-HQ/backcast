@@ -13,10 +13,11 @@ import {
   type MembershipRole,
   type ScopedTx,
   type ShareLinkSummary,
+  type ShareViewKind,
   type Vault,
 } from "@backcast/db";
 import { COMPARES, RANGES, todayIn } from "./overview.ts";
-import { lastCompleteMonth, monthLabel } from "./report.ts";
+import { monthLabel } from "./report.ts";
 import {
   canManageAllShareLinks,
   type NewShareLinkInput,
@@ -33,6 +34,8 @@ export type ShareLinkState = "live" | "expired" | "revoked";
 export interface ShareLinkRow {
   linkId: string;
   label: string | null;
+  /** The kind stored, even when its view no longer parses. */
+  kind: ShareViewKind;
   view: SharedView | null;
   state: ShareLinkState;
   /** The member who made it, by name or email; null once they've left. */
@@ -54,20 +57,7 @@ interface Who {
 
 /** The view a form asks for. */
 function viewFrom(input: NewShareLinkInput): SharedView {
-  if (input.kind === "saved_report") {
-    return { kind: input.kind, brandId: input.brandId, reportId: input.reportId, controls: {} };
-  }
-  return input.kind === "brand_report"
-    ? { kind: input.kind, brandId: input.brandId, controls: { month: input.month } }
-    : {
-        kind: input.kind,
-        brandId: input.brandId,
-        controls: {
-          range: input.range,
-          compare: input.compare,
-          metric: input.metric || null,
-        },
-      };
+  return { kind: input.kind, brandId: input.brandId, reportId: input.reportId, controls: {} };
 }
 
 type TokenVault = Pick<Vault, "encrypt" | "decrypt">;
@@ -77,9 +67,9 @@ const ownOnly = (who: Pick<Who, "userId" | "role">) =>
   canManageAllShareLinks(who.role) ? {} : { createdBy: who.userId };
 
 /**
- * Makes a link for any member. A link chosen to run through a day stops at the end of that day in
- * the brand's time zone; a fixed month must be one that's finished; a saved report must be this
- * brand's and published, since a link shows its latest published version.
+ * Makes a link to a saved report, for any member. A link chosen to run through a day stops at the
+ * end of that day in the brand's time zone; the report must be this brand's and published, since a
+ * link shows its latest published version.
  */
 export async function makeShareLink(
   tx: ScopedTx,
@@ -99,16 +89,9 @@ export async function makeShareLink(
       return { ok: false, field: "through", error: "That day has already passed." };
     }
   }
-  if (input.kind === "saved_report") {
-    const report = await getPublishedReport(tx, brand.id, input.reportId);
-    if (!report) {
-      return { ok: false, error: "Publish this report first: a link shows what's published." };
-    }
-  }
-  if (input.kind === "brand_report" && input.month !== "latest") {
-    if (input.month > lastCompleteMonth(today)) {
-      return { ok: false, field: "month", error: "That month hasn't finished yet." };
-    }
+  const report = await getPublishedReport(tx, brand.id, input.reportId);
+  if (!report) {
+    return { ok: false, error: "Publish this report first: a link shows what's published." };
   }
   const made = await createShareLink(
     tx,
@@ -162,6 +145,7 @@ export function describeLinks(
     linkId: l.linkId,
     label: l.label,
     view: readShareView(l.view, l.brandId),
+    kind: l.view.kind,
     state: l.revokedAt ? "revoked" : l.expiresAt && l.expiresAt <= now ? "expired" : "live",
     madeBy: l.createdBy ? (names.get(l.createdBy) ?? null) : null,
     mine: all || l.createdBy === who.userId,

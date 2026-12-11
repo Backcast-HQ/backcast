@@ -174,3 +174,10 @@ that has a published version, and always opens the latest published version, nev
 reader gets the report's interactive controls and its pages, read with the report's own schema, and
 shared targets only. Deleting the report revokes its links in the same transaction. Links are made
 and listed on the report's own page.
+
+## Brand links retired (December 11, 2026)
+
+Links are made to saved reports only (#185): the brand's Overview lost its Share and its Sharing
+tab went, and the form takes no brand kind. The `brand_report` and `brand_overview` kinds stay in
+the check constraint and their resolvers stay, so every link already sent opens until it's revoked
+or expires; they are listed under Older brand links on the brand's Reports page.
