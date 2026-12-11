@@ -607,17 +607,21 @@ interface HostTemplate {
 - The three `template_` columns are all set or all null, and `locked_definition` only with them.
   `template_key` keeps naming a built-in starter only, so a report from a host template has it null.
 - The core sets `template_source` from the `name` of the plugin whose service listed the template;
-  a host never passes it. So a plugin's name must not change once reports carry it: a renamed
-  plugin no longer finds its reports, though their locks still hold (they're checked in the core).
-- `report_versions` gains `template_version` (nullable integer), set on the entries a proposal
-  writes (seam 3).
+  a host never passes it. `resolveHostServices` keeps which plugin set each service (it already
+  checks that no two set the same one) and the core reads the owner from there. So a plugin's name
+  must not change once reports carry it: a renamed plugin no longer finds its reports, though
+  their locks still hold (they're checked in the core).
+- `report_versions` gains `proposed_version` (nullable integer), set only on a proposal waiting
+  beside an unlocked report's draft chain (seam 3).
 - An index on `(workspace_id, template_source, template_id)` serves the host's lookups.
 - **Locked reports.** When `locked_definition` is set, a save, publish, discard or restore is
   refused unless what it writes differs from `locked_definition` only in the report's name and its
   controls' `default` values (the starting dates, comparison and filter values). The refusal is a
   `ReportInvalidError`: "This report keeps to a locked template: only its name and its controls'
   starting values can change." The builder disables everything else, with a line saying the report
-  follows a locked template.
+  follows a locked template. **Discard** on a locked report rebuilds the draft from
+  `locked_definition` with the published version's name and starting values, by the same rule a
+  proposal uses (seam 3), so it still works after the template has moved on.
 - **Detach.** Owners and admins can detach a report: it clears all four columns, the report keeps
   its definition and history, and it's an ordinary report from then on. Detaching can't be undone
   from the core; making a new report from the template is the way back.
@@ -643,38 +647,43 @@ reports: {
 // TemplateReport: id, brandId, templateVersion, locked, publishedVersion
 ```
 
-- Each call runs `listReportsFromTemplate` or `proposeReportDraft` in `@backcast/db` through
-  `TenantDatabase.withWorkspace`: the app role with that workspace set and no member, never
-  `backcast_system`, so RLS keeps it to one workspace as it does every other read and write. The
-  core fills in the plugin's name as `template_source`, so a plugin only reaches its own reports.
+- The core builds a `CoreServices` for each plugin, with that plugin's name bound in, and passes
+  it to that plugin's `start`. Each call runs `listReportsFromTemplate` or `proposeReportDraft` in
+  `@backcast/db` through `TenantDatabase.withWorkspace`: the app role with that workspace set and
+  no member, never `backcast_system`, so RLS keeps it to one workspace as it does every other read
+  and write. Both filter on the bound name as `template_source`, so a plugin only reaches its own
+  reports.
 - `listFromTemplate` lists the workspace's reports made from that template.
 - `proposeDraft` first takes the report's row `FOR UPDATE`, so proposals wait for each other and
   for a member's save, and the checks below see the last one. A proposal never conflicts itself.
 - A report that isn't from that template, or was detached, answers `"detached"`, so a rollout job
   can tell it from a failure. A definition that fails `checkDefinition` is a `ReportInvalidError`.
-- A version that isn't newer than both the report's `template_version` and its latest proposal's
-  is `"skipped"`, so a host can retry a run safely.
-- The entries a proposal writes have `saved_by` null and `template_version` set. History shows
-  them as "Template update". Pruning (`KEEP_DRAFT_SAVES`) counts and removes only members' draft
-  saves, never these.
-- **An unlocked report** keeps its draft. The proposal is a history entry beside the draft chain,
-  not in it: the draft is the report's latest entry without `template_version`, and saving,
-  coalescing, discard and restore read that one. The proposal doesn't touch `reports.updated_at`,
-  so nobody's open builder conflicts; the builder shows **Template updated, review changes** on
-  its next load, while the report's latest proposal is newer than its `template_version`.
-  **Review** shows the proposal. **Use it** restores it into the draft (an ordinary restore, by the
-  member who chose it, to publish as usual) and moves `template_version` on. **Keep mine** moves
-  `template_version` on and leaves the draft as it is. `publish: true` on an unlocked report is
-  refused: the people who own the report decide what its readers see.
-- **A locked report** takes the proposal as its draft. The draft it replaces is already the
-  report's latest history entry (draft and publish, above), so nothing a person saved is lost. The
-  new draft is the template's version with the current draft's name, and the current draft's
-  `default` for each control whose id, type and (for a filter) dimension are unchanged. If that
-  fails `checkDefinition`, the template's defaults are used throughout. `locked_definition` becomes
-  the template's version and `template_version` moves on. With `publish: true` the new draft is
-  published as is as the next version, including a name or starting values a member changed since
-  the last publish (the only changes a locked draft can hold), so readers see the template's change
-  without anyone opening the builder. Without it, it waits for **Publish** like any draft.
+- A version that isn't newer than both the report's `template_version` and its latest
+  `proposed_version` is `"skipped"`, so a host can retry a run safely.
+- The entries a proposal writes have `saved_by` null, and History shows them as "Template update".
+- **An unlocked report** keeps its draft. The proposal is an entry with `proposed_version` set,
+  beside the draft chain, not in it: the draft is the report's latest entry without
+  `proposed_version`, and saving, coalescing, discard and restore read that one. Pruning
+  (`KEEP_DRAFT_SAVES`) never removes an entry with `proposed_version`. The proposal doesn't touch
+  `reports.updated_at`, so nobody's open builder conflicts; the builder shows **Template updated,
+  review changes** on its next load, while the report's latest `proposed_version` is newer than
+  its `template_version`. **Review** shows that proposal. **Use it** restores it into the draft
+  (an ordinary restore, by the member who chose it, to publish as usual) and sets
+  `template_version` to the reviewed proposal's version. **Keep mine** sets it the same way and
+  leaves the draft as it is. Either way a newer proposal that landed during the review still
+  prompts. `publish: true` on an unlocked report is refused: the people who own the report decide
+  what its readers see.
+- **A locked report** takes the proposal as its draft: an ordinary draft entry (no
+  `proposed_version`), so it's the draft chain's latest from then on. The draft it replaces is
+  already in history (draft and publish, above), so nothing a person saved is lost. The new draft
+  is the template's version with the current draft's name, and the current draft's `default` for
+  each control whose id, type and (for a filter) dimension are unchanged. If that fails
+  `checkDefinition`, the template's defaults are used throughout. `locked_definition` becomes the
+  template's version and `template_version` moves to the proposal's. With `publish: true` the new
+  draft is published as is as the next version, including a name or starting values a member
+  changed since the last publish (the only changes a locked draft can hold), so readers see the
+  template's change without anyone opening the builder. Without it, it waits for **Publish** like
+  any draft.
 - A locked proposal sets `updated_at`, so a builder open on the report at the time gets a
   conflict that says "The template was updated" and keeps its edits on the page (draft and
   publish, Conflicts).
@@ -693,7 +702,7 @@ they list now. No report gets the new columns, so no lock applies and no proposa
   template promised.
 - The core stores which host template a report came from, but not the template itself. A host
   that loses a template still has every report made from it, each a full definition.
-- Migration `0047`'s down drops the four columns and `report_versions.template_version`. Locked
+- Migration `0047`'s down drops the four columns and `report_versions.proposed_version`. Locked
   reports become ordinary reports, and proposals, pending ones too, become ordinary history
   entries with no one named as saving them.
 
@@ -710,6 +719,6 @@ recorded here for review:
 5. The 2-second limit on listing, and failing open there while locks fail closed.
 6. The seams ship as three pull requests, each tested against a fake host service and documented
    in the plugin docs. The first (the service) needs no migration. The second ships migration
-   `0047` with all its columns, `report_versions.template_version` included. The third (`start`
+   `0047` with all its columns, `report_versions.proposed_version` included. The third (`start`
    and `CoreServices`) adds tenant isolation tests on `listReportsFromTemplate` and
    `proposeReportDraft`.
