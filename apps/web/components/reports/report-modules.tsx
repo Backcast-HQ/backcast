@@ -269,11 +269,7 @@ function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewCont
   const compared = (response.meta.compare_warnings ?? []).filter(
     (w) => w.code === "data_retention",
   );
-  const notices = warningNotices(
-    [...response.meta.warnings, ...compared],
-    label,
-    ctx.locale,
-  );
+  const notices = warningNotices([...response.meta.warnings, ...compared], label, ctx.locale);
   const partial = response.meta.complete_through < to;
   if (notices.length === 0 && !partial) return null;
   return (

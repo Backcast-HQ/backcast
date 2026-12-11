@@ -82,7 +82,7 @@ test("a connection whose days are in another zone says so once (ADR 0028)", asyn
   const note = "Each one counts as the brand's day of the same date.";
   // Search Console counts its days in Pacific time, whatever the site.
   const search = list.filter({ hasText: "sc-domain:fernhill.example" });
-  await expect(search).toContainText("America/Los Angeles · No currency");
+  await expect(search).toContainText("America/Los Angeles · USD");
   await expect(search).toContainText(
     `The platform counts its days in America/Los Angeles. ${note}`,
   );

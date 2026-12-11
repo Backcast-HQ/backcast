@@ -751,8 +751,15 @@ describe.runIf(adminUrl)("queryMetrics", () => {
   });
 
   it("reads an account's days as the brand's days, without a warning (ADR 0028)", async () => {
-    const { warnings } = await query({ metrics: ["spend"] });
-    expect(warnings.map((w) => w.code)).not.toContain("time_zone_mismatch");
+    // Meta's Berlin March 2 and Google's New York March 2 are both the brand's March 2.
+    const { rows, warnings } = await query({
+      metrics: ["impressions"],
+      from: "2026-03-02",
+      to: "2026-03-02",
+      granularity: "day",
+    });
+    expect(rows.map((r) => r.values.impressions)).toEqual(["2000"]);
+    expect(warnings).toEqual([]);
   });
 
   it("can't see another workspace's brand", async () => {

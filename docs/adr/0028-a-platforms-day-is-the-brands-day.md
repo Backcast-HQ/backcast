@@ -22,15 +22,16 @@ unacceptable and asked whether everything should be stored in UTC and converted 
 
 Converting needs to know when something happened. Two kinds of source exist:
 
-- **Sources that give timestamps.** Shopify orders and sales, and HubSpot contacts and deals:
-  each record has the instant it happened. HubSpot's connection is set to the brand's zone when
-  it's connected, so its contacts are counted on the brand's days (ADR 0022). Backcast already keeps the instant (`happened_at`, `timestamptz`, which is
-  UTC underneath) and computes `report_date` in the brand's zone, so these are exact. If the brand
-  changes its zone, a job recomputes the days.
-- **Sources that give only daily totals.** Google Ads, Meta, TikTok, LinkedIn, Choozle,
-  GA4, Search Console, Merchant Center and Klaviyo's reports. The platform has already added up each day in its own zone and returns one number per
-  day. A Los Angeles day runs from 07:00 UTC to 07:00 UTC the next day, so it covers parts of two
-  Denver days. With only the total, there's no way to know how much of it belongs to which.
+- **Sources that give timestamps.** Shopify orders and sales, and HubSpot deals: each record has
+  the instant it happened. Backcast already keeps the instant (`happened_at`, `timestamptz`, which
+  is UTC underneath) and computes `report_date` in the brand's zone, so these are exact. HubSpot's
+  contacts are counted per day from their timestamps, in the connection's zone, which is set to
+  the brand's when it's connected (ADR 0022), so they're on the brand's days too.
+- **Sources that give only daily totals.** Google Ads, Meta, TikTok, LinkedIn, Choozle, GA4,
+  Search Console, Merchant Center and Klaviyo's reports. The platform has already added up each
+  day in its own zone and returns one number per day. A Los Angeles day starts at 1 a.m. in
+  Denver, so it covers parts of two Denver days. With only the total, there's no way to know how
+  much of it belongs to which.
 
 Storing in UTC doesn't help the second kind. UTC is just another zone: a platform's daily total
 stays a total over the platform's own day, whatever label it's stored under, and a UTC day is
@@ -85,11 +86,12 @@ Options 1, 3 and 4 together. Hourly re-bucketing (option 2) is not built.
   code is removed from the query API's warning schema (`/v1` isn't published yet, so this isn't a
   breaking change). Dashboards, reports, exports, the AI assistant and MCP no longer mention it.
 - **Said once, where it's chosen and where it's listed.**
-  - The account picker at connect time shows each account's zone and marks the ones that don't
-    match the brand's, so a login with several accounts leads to the right one. For GA4 it adds
-    that the property's zone can be changed in GA4's admin.
-  - The connections list marks a connection whose zone isn't the brand's, with one line: "Days
-    are this account's days, which start and end in its own time zone."
+  - The account picker at connect time marks each account the platform lists with a zone that
+    isn't the brand's, so a login with several accounts leads to the right one.
+  - The connections list marks a connection whose zone isn't the brand's, with one line: "The
+    platform counts its days in America/Los Angeles. Each one counts as the brand's day of the
+    same date." For GA4, whose property list carries no zone, that row adds that the property's
+    zone can be changed in GA4's admin.
   - One docs page, "Time zones", explains the rule, the sources that are exact, and why
     platform days can't be moved. Each connector page links to it instead of saying Backcast
     converts.

@@ -9,9 +9,9 @@ targets and pacing all use it.
 ## Orders and other timestamped records are exact
 
 Some platforms send each record with the moment it happened: Shopify orders, sales and returns,
-and HubSpot contacts and deals. Backcast keeps that moment and puts each record on the right day in
-the brand's time zone, so these days are exact. If the brand's time zone changes, Backcast moves
-them to the new zone.
+and HubSpot deals. Backcast keeps that moment and puts each record on the right day in the brand's
+time zone, so these days are exact. HubSpot contacts are counted on the brand's days too: a
+HubSpot connection takes the brand's time zone when it's connected.
 
 ## Ad and analytics platforms count their own days
 
@@ -32,10 +32,12 @@ Some platforms always use one zone:
 
 ## Where you see it
 
-- **Adding a connection.** The account list shows each account's time zone and marks the ones
-  that count their days in another zone than the brand's. Where a login reaches several
-  accounts, pick the one in the brand's time zone if you can.
-- **Connections.** A connection whose days are in another zone says so under its name.
+- **Adding a connection.** Where the platform lists each account's time zone (Google Ads, Meta,
+  TikTok and others), the account list marks the ones that count their days in another zone than
+  the brand's. Where a login reaches several accounts, pick the one in the brand's time zone if
+  you can.
+- **Connections.** A connection whose days are in another zone says so under its name, and a
+  Google Analytics connection adds how to change the property's zone.
 - Charts, reports, exports and the AI assistant don't repeat it.
 
 ## Changing an account's time zone

@@ -117,7 +117,8 @@ export default async function ConnectionsPage({
             const id = `connection-${c.id}`;
             const target = { slug: ctx.workspace.slug, brandId: brand.id, connectionId: c.id };
             const error = lastError(c);
-            const connector = providerSetup(c.provider)?.connector;
+            const setup = providerSetup(c.provider);
+            const connector = setup?.connector;
             const days = {
               zone: (connector && daysZone(connector, c.accountTimeZone)) ?? c.accountTimeZone,
               other: connector ? otherDaysZone(connector, c.accountTimeZone, zone) : null,
@@ -141,7 +142,9 @@ export default async function ConnectionsPage({
                       </p>
                       {days.other ? (
                         // Said here once, not on every chart (ADR 0028).
-                        <p className="text-xs text-text-2">{otherDaysNote(days.other)}</p>
+                        <p className="text-xs text-text-2">
+                          {otherDaysNote(days.other)} {setup?.zoneHelp ?? null}
+                        </p>
                       ) : null}
                     </div>
                     <Badge tone={state.tone}>{state.label}</Badge>

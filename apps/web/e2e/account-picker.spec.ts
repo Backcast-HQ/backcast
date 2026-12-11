@@ -58,8 +58,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Tick these" }).click();
     await expect(page.getByText("2 of 8 ticked · 2 shown")).toBeVisible();
     // An account in another zone says so at connect time, once, not later on every chart.
+    // Rows the search hides stay in the page, so look only in the shown row.
     await expect(
-      page.getByText("Counts its days in America/Los Angeles, not the brand's America/New York."),
+      page
+        .getByRole("listitem")
+        .filter({ hasText: picks(info.project.name).names[1] })
+        .getByText("Counts its days in America/Los Angeles, not the brand's America/New York."),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "How Backcast counts days" })).toBeVisible();
     await expectAccessible(page);
