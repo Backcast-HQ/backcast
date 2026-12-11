@@ -13,6 +13,28 @@ import { templateDefinition } from "../../lib/report-templates.ts";
 
 const PURPOSE_MAX = 500;
 
+/**
+ * What the form held when it was sent. React resets a form after its action runs, back to the
+ * fields' default values, so these become the defaults: a refusal keeps what was typed.
+ */
+interface Entered {
+  name: string;
+  purpose: string;
+  kind: "report" | "tab";
+}
+
+function entered(form: FormData): Entered {
+  const text = (key: string) => {
+    const v = form.get(key);
+    return typeof v === "string" ? v : "";
+  };
+  return {
+    name: text("name"),
+    purpose: text("purpose"),
+    kind: form.get("kind") === "report" ? "report" : "tab",
+  };
+}
+
 /** The fields every template form has: its name and what it's for. */
 function TemplateFields({
   idPrefix,
@@ -92,6 +114,7 @@ export function SaveTemplateButton({
 }) {
   const [state, setState] = useState<TemplateState | null>(null);
   const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState<Entered | null>(null);
   return (
     <Modal
       title={state?.done ? "Template saved" : "Save as a template"}
@@ -101,7 +124,10 @@ export function SaveTemplateButton({
           : "Anyone in this workspace can start a report or a tab from it. Reports made from it get their own copy."
       }
       locked={pending}
-      onClosed={() => setState(null)}
+      onClosed={() => {
+        setState(null);
+        setSent(null);
+      }}
       trigger={(open) => (
         <Button variant="secondary" onClick={open} disabled={disabled}>
           Save as a template
@@ -117,8 +143,9 @@ export function SaveTemplateButton({
           <form
             className="flex flex-col gap-4"
             action={async (form) => {
-              const kind = form.get("kind") === "tab" ? "tab" : "report";
-              const saved = templateDefinition(definition, kind, tabId);
+              const now = entered(form);
+              setSent(now);
+              const saved = templateDefinition(definition, now.kind, tabId);
               if (!saved) {
                 setState({ error: "That page is gone. Pick another and try again." });
                 return;
@@ -144,20 +171,26 @@ export function SaveTemplateButton({
                   type="radio"
                   name="kind"
                   value="tab"
-                  defaultChecked
+                  defaultChecked={sent?.kind !== "report"}
                   className="size-4 accent-action"
                 />
                 This page, {tabName}
               </label>
               <label className="flex items-center gap-2.5 text-sm">
-                <input type="radio" name="kind" value="report" className="size-4 accent-action" />
+                <input
+                  type="radio"
+                  name="kind"
+                  value="report"
+                  defaultChecked={sent?.kind === "report"}
+                  className="size-4 accent-action"
+                />
                 The whole report
               </label>
             </fieldset>
             <TemplateFields
               idPrefix="save-template"
-              name={tabName}
-              purpose=""
+              name={sent?.name ?? tabName}
+              purpose={sent?.purpose ?? ""}
               invalid={Boolean(state && !state.done)}
             />
             <ModalButtons onCancel={close} busy={pending}>
@@ -233,12 +266,16 @@ function EditTemplateButton({
 }) {
   const [state, setState] = useState<TemplateState | null>(null);
   const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState<Entered | null>(null);
   return (
     <Modal
       title="Edit template"
       description="Its name and what it's for. Reports already made from it don't change."
       locked={pending}
-      onClosed={() => setState(null)}
+      onClosed={() => {
+        setState(null);
+        setSent(null);
+      }}
       trigger={(open) => (
         <Button size="sm" variant="secondary" onClick={open} aria-label={`Edit ${template.name}`}>
           Edit
@@ -249,6 +286,7 @@ function EditTemplateButton({
         <form
           className="flex flex-col gap-4"
           action={async (form) => {
+            setSent(entered(form));
             setPending(true);
             try {
               const answer = await updateTemplateAction(form);
@@ -267,8 +305,8 @@ function EditTemplateButton({
           <input type="hidden" name="templateId" value={template.id} />
           <TemplateFields
             idPrefix={`edit-template-${template.id}`}
-            name={template.name}
-            purpose={template.purpose}
+            name={sent?.name ?? template.name}
+            purpose={sent?.purpose ?? template.purpose}
             invalid={Boolean(state && !state.done)}
           />
           <ModalButtons onCancel={close} busy={pending}>

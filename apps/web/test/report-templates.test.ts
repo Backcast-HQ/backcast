@@ -120,6 +120,54 @@ describe("addTemplateTab", () => {
     expect(checkDefinition(added.definition).ok).toBe(true);
   });
 
+  it("ignores the report's extra filters when a module would filter too many dimensions", () => {
+    const four: ReportDefinition = {
+      version: 1,
+      controls: [
+        { id: "dates", type: "date_range", default: "last_month", interactive: true },
+        { id: "vs", type: "compare", default: "previous_period", interactive: true },
+      ],
+      tabs: [
+        {
+          id: "fixed",
+          name: "Fixed",
+          modules: [
+            {
+              id: "narrow",
+              type: "kpis",
+              metrics: ["spend"],
+              filters: ["region", "tier", "season", "market"].map((dimension) => ({
+                dimension,
+                values: ["a"],
+              })),
+            },
+          ],
+        },
+      ],
+    };
+    const wide: ReportDefinition = {
+      ...receiver,
+      controls: [
+        ...receiver.controls,
+        {
+          id: "campaign",
+          type: "filter",
+          dimension: "campaign_name",
+          default: [],
+          interactive: true,
+        },
+        { id: "region", type: "filter", dimension: "region", default: [], interactive: true },
+      ],
+    };
+    const added = addTemplateTab(wide, four);
+    if (!added) throw new Error("not added");
+    // Four of its own plus region (already its own) and platform: campaign is the one ignored.
+    expect(added.definition.tabs.at(-1)?.modules[0]).toMatchObject({
+      ignore_controls: ["campaign"],
+    });
+    expect(checkDefinition(added.definition).ok).toBe(true);
+  });
+
   it("mints fresh ids, so the same page can be added twice", () => {
     const once = addTemplateTab(receiver, page);
     const twice = once && addTemplateTab(once.definition, page);

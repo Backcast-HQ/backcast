@@ -152,6 +152,8 @@ export const createReportAction = workspaceAction(
       });
     });
     if (made === "gone") {
+      // The picker still lists it: refresh the page so the next choice is from what's there.
+      revalidatePath(reportsPath(slug, brandId));
       return { error: "That template was deleted. Pick another.", name, start: START_BLANK };
     }
     if (!made) notFound();

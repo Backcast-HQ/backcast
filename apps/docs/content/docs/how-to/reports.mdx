@@ -146,9 +146,10 @@ workspace to start from. Give it a name and say what it's for: both show under *
 when someone makes a report or adds a tab, for any brand in the workspace. Making something from a
 template copies it, so changing or deleting the template later never changes a report.
 
-A page added to a report uses that report's date range and comparison. A filter on the page joins
-the report's filter on the same field; if the report has none, the page's modules show every
-value.
+A page added to a report uses that report's date range and comparison, except in modules that keep
+their own fixed dates or comparison. A filter on the page joins the report's filter on the same
+field; if the report has none, the page's modules show every value. A module that would filter by
+more than five fields leaves out the report's extra filters.
 
 Your templates are listed on the Reports page. Owners and admins can **Edit** a template's name and
 what it's for, or **Delete** it.

@@ -7,6 +7,7 @@ import {
   type Module,
   type ReportDefinition,
 } from "@backcast/reporting";
+import { MAX_QUERY_FILTERS } from "@backcast/core";
 import { addStarterTab } from "./report-edit.ts";
 
 /** A choice key for a saved template: `saved:<id>`. */
@@ -91,7 +92,9 @@ function matching(control: Control, controls: readonly Control[]): Control | und
  * A saved page added to a report as a new tab. What its modules say about the template's controls
  * is moved onto the report's matching ones (the date range, the comparison, a filter by the same
  * dimension); a control the report doesn't have is dropped, with the module's own range or
- * comparison that went with it. Ids are minted afresh where the report already uses them.
+ * comparison that went with it. A module that would filter more dimensions than one query allows
+ * ignores the report's extra filters. Ids are minted afresh where the report already
+ * uses them.
  */
 export function addTemplateTab(
   d: ReportDefinition,
@@ -104,29 +107,32 @@ export function addTemplateTab(
   );
   const rangeId = d.controls.find((c) => c.type === "date_range")?.id;
   const compareId = d.controls.find((c) => c.type === "compare")?.id;
+  const filters = d.controls.filter((c) => c.type === "filter");
   const modules = tab.modules.map((m): Module => {
-    if (!("ignore_controls" in m) || !m.ignore_controls) return m;
-    const ignored = m.ignore_controls.flatMap((id) => {
+    if (m.type !== "kpis" && m.type !== "chart" && m.type !== "table") return m;
+    const ignored = (m.ignore_controls ?? []).flatMap((id) => {
       const c = ids.get(id);
       return c ? [c.id] : [];
     });
-    const {
-      ignore_controls: _ignored,
-      range: _range,
-      compare: _compare,
-      ...rest
-    } = m as typeof m & {
-      range?: unknown;
-      compare?: unknown;
-    };
+    // The module's own filters and the report's it doesn't ignore must fit in one query: past
+    // the limit, it ignores the report's other filters, last first.
+    const own = new Set((m.filters ?? []).map((f) => f.dimension));
+    const applied = () =>
+      new Set([...own, ...filters.filter((c) => !ignored.includes(c.id)).map((c) => c.dimension)])
+        .size;
+    for (const c of [...filters].reverse()) {
+      if (applied() <= MAX_QUERY_FILTERS) break;
+      if (!ignored.includes(c.id) && !own.has(c.dimension)) ignored.push(c.id);
+    }
+    const { ignore_controls: _ignored, range, compare, ...rest } = m;
     return {
       ...rest,
       ...(ignored.length > 0 ? { ignore_controls: ignored } : {}),
-      ...("range" in m && rangeId !== undefined && ignored.includes(rangeId)
-        ? { range: m.range }
+      ...(range !== undefined && rangeId !== undefined && ignored.includes(rangeId)
+        ? { range }
         : {}),
-      ...("compare" in m && compareId !== undefined && ignored.includes(compareId)
-        ? { compare: m.compare }
+      ...(compare !== undefined && compareId !== undefined && ignored.includes(compareId)
+        ? { compare }
         : {}),
     } as Module;
   });
