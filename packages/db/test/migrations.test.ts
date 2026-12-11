@@ -553,6 +553,8 @@ describe.runIf(adminUrl)("migrations", () => {
       );
     await add("klaviyo", "klaviyo-client-1");
     await add("linkedin", "86client");
+    // 0042's HubSpot apps stay allowed both ways.
+    await add("hubspot", "hubspot-client-1");
     const migration = loadMigrations().find((m) => m.id === "0054_klaviyo_apps");
     if (!migration) throw new Error("0054_klaviyo_apps is missing");
     await c.query(migration.down);
@@ -563,11 +565,11 @@ describe.runIf(adminUrl)("migrations", () => {
           [ws],
         )
       ).rows.map((r) => r.kind);
-    expect(await kinds()).toEqual(["linkedin"]);
+    expect(await kinds()).toEqual(["hubspot", "linkedin"]);
     await expect(add("klaviyo", "klaviyo-client-2")).rejects.toThrow(/platform_apps_kind_check/);
     await c.query(migration.up);
     await add("klaviyo", "klaviyo-client-2");
-    expect(await kinds()).toEqual(["klaviyo", "linkedin"]);
+    expect(await kinds()).toEqual(["hubspot", "klaviyo", "linkedin"]);
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
