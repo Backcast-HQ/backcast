@@ -10,7 +10,7 @@ import {
   LOCKED_MESSAGE,
   type ReportDefinition,
 } from "@backcast/reporting";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, max, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { reports, reportVersions } from "./schema/reports.ts";
 import { users } from "./schema/tenancy.ts";
@@ -304,9 +304,14 @@ async function addEntry(
     reportId: string;
     name: string;
     definition: unknown;
-    userId: string;
+    /** The member; null for a template's proposal, which no member made. */
+    userId: string | null;
     version?: number;
     restoredFrom?: string;
+    /** For a template's proposal: the template version it came from. */
+    templateVersion?: number;
+    /** For a proposal waiting beside an unlocked report's draft chain. */
+    proposed?: boolean;
   },
 ): Promise<void> {
   await tx.insert(reportVersions).values({
@@ -318,6 +323,8 @@ async function addEntry(
     definition: entry.definition,
     savedBy: entry.userId,
     restoredFrom: entry.restoredFrom ?? null,
+    templateVersion: entry.templateVersion ?? null,
+    proposedVersion: entry.proposed ? (entry.templateVersion ?? null) : null,
     // The clock, not the transaction's start, so two entries one change writes keep their order.
     savedAt: sql`clock_timestamp()`,
   });
@@ -508,6 +515,10 @@ export interface ReportHistoryEntry {
   savedBy: string | null;
   /** The entry this one restored, while it's still kept. */
   restoredFrom: string | null;
+  /** Set when a template's new version wrote it: History calls it a template update. */
+  templateVersion: number | null;
+  /** Set on a template's proposal waiting for the report's people to review. */
+  proposedVersion: number | null;
 }
 
 /** A report's history, newest first: every kept save and every publish. Empty for no such report. */
@@ -524,6 +535,8 @@ export async function listReportHistory(
       savedAt: reportVersions.savedAt,
       savedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
       restoredFrom: reportVersions.restoredFrom,
+      templateVersion: reportVersions.templateVersion,
+      proposedVersion: reportVersions.proposedVersion,
     })
     .from(reportVersions)
     .innerJoin(
@@ -595,4 +608,182 @@ export async function deleteReport(tx: ScopedTx, brandId: string, id: string): P
     .where(and(eq(reports.brandId, brandId), eq(reports.id, id)))
     .returning({ id: reports.id });
   return gone.length > 0;
+}
+
+/** A report made from a host template, as the host sees it. */
+export interface TemplateReport {
+  id: string;
+  brandId: string;
+  /** The template version the report follows. */
+  templateVersion: number;
+  locked: boolean;
+  publishedVersion: number | null;
+}
+
+/**
+ * The workspace's reports made from one of a plugin's templates (ADR 0019, "Amendment: host
+ * templates", seam 3). `source` is the plugin's name, which the core binds in: a plugin only ever
+ * reaches its own reports.
+ */
+export async function listReportsFromTemplate(
+  tx: ScopedTx,
+  input: { source: string; templateId: string },
+): Promise<TemplateReport[]> {
+  const rows = await tx
+    .select({
+      id: reports.id,
+      brandId: reports.brandId,
+      templateVersion: reports.templateVersion,
+      locked: sql<boolean>`${reports.lockedDefinition} is not null`,
+      publishedVersion: reports.publishedVersion,
+    })
+    .from(reports)
+    .where(and(eq(reports.templateSource, input.source), eq(reports.templateId, input.templateId)))
+    .orderBy(reports.id);
+  return rows.flatMap((r) =>
+    r.templateVersion === null ? [] : [{ ...r, templateVersion: r.templateVersion }],
+  );
+}
+
+export interface ReportProposal {
+  /** The plugin's name, bound in by the core. */
+  source: string;
+  reportId: string;
+  templateId: string;
+  /** The template's new version. */
+  version: number;
+  /** Its definition, checked like any other. */
+  definition: unknown;
+  /** Publish it too: only for a locked report. */
+  publish?: boolean;
+}
+
+export type ProposalOutcome = "proposed" | "published" | "skipped" | "detached";
+
+/**
+ * Offers a template's new version to a report made from it (seam 3). The report's row is taken
+ * first (FOR UPDATE), so proposals wait for each other and for a member's save.
+ *
+ * - A report that isn't from that template, was detached, or isn't there: "detached".
+ * - A version no newer than the report's and its latest proposal's: "skipped", so a host can retry.
+ * - An unlocked report keeps its draft: the proposal waits beside the draft chain for its people
+ *   to review, and nobody's open builder conflicts. `publish` is refused.
+ * - A locked report takes it as its draft (keeping the draft's name and the starting values of
+ *   controls that stayed the same) and as its lock, and is published too with `publish`.
+ *
+ * Throws ReportInvalidError for a definition that fails the checks.
+ */
+export async function proposeReportDraft(
+  tx: ScopedTx,
+  input: ReportProposal,
+): Promise<ProposalOutcome> {
+  if (!Number.isSafeInteger(input.version) || input.version < 1) {
+    throw new ReportInvalidError(["Version: a positive integer"]);
+  }
+  const definition = check(input.definition);
+  const [row] = await tx
+    .select({
+      name: reports.name,
+      definition: reports.definition,
+      templateSource: reports.templateSource,
+      templateId: reports.templateId,
+      templateVersion: reports.templateVersion,
+      lockedDefinition: reports.lockedDefinition,
+    })
+    .from(reports)
+    .where(eq(reports.id, input.reportId))
+    .for("update");
+  if (
+    !row ||
+    row.templateSource !== input.source ||
+    row.templateId !== input.templateId ||
+    row.templateVersion === null
+  ) {
+    return "detached";
+  }
+  const [latest] = await tx
+    .select({ version: max(reportVersions.proposedVersion) })
+    .from(reportVersions)
+    .where(eq(reportVersions.reportId, input.reportId));
+  if (input.version <= Math.max(row.templateVersion, latest?.version ?? 0)) return "skipped";
+
+  if (row.lockedDefinition === null) {
+    if (input.publish) {
+      throw new ReportInvalidError([
+        "Only a locked report can be published by its template: this report's people decide.",
+      ]);
+    }
+    await addEntry(tx, {
+      reportId: input.reportId,
+      name: row.name,
+      definition,
+      userId: null,
+      templateVersion: input.version,
+      proposed: true,
+    });
+    return "proposed";
+  }
+
+  // The draft it replaces is already the draft chain's latest entry, so nothing is lost.
+  const current = checkDefinition(row.definition);
+  const draft = current.ok ? keepDefaults(definition, current.definition) : definition;
+  const [updated] = await tx
+    .update(reports)
+    .set({
+      definition: draft,
+      lockedDefinition: definition,
+      templateVersion: input.version,
+      updatedBy: null,
+      updatedAt: sql`now()`,
+      ...(input.publish
+        ? { publishedVersion: sql`coalesce(${reports.publishedVersion}, 0) + 1` }
+        : {}),
+    })
+    .where(eq(reports.id, input.reportId))
+    .returning({ publishedVersion: reports.publishedVersion });
+  await addEntry(tx, {
+    reportId: input.reportId,
+    name: row.name,
+    definition: draft,
+    userId: null,
+    templateVersion: input.version,
+  });
+  if (!input.publish) return "proposed";
+  await addEntry(tx, {
+    reportId: input.reportId,
+    name: row.name,
+    definition: draft,
+    userId: null,
+    templateVersion: input.version,
+    version: updated?.publishedVersion ?? 1,
+  });
+  return "published";
+}
+
+/**
+ * Settles a template's proposal on an unlocked report, after Use it or Keep mine: the report
+ * follows that version from now on, so only a newer one prompts again. False when there's no such
+ * report, or no waiting proposal of that version newer than what it follows.
+ */
+export async function settleTemplateProposal(
+  tx: ScopedTx,
+  input: { brandId: string; id: string; version: number },
+): Promise<boolean> {
+  const done = await tx
+    .update(reports)
+    .set({ templateVersion: input.version })
+    .where(
+      and(
+        eq(reports.brandId, input.brandId),
+        eq(reports.id, input.id),
+        lt(reports.templateVersion, input.version),
+        sql`exists (
+          select 1 from report_versions v
+          where v.workspace_id = ${reports.workspaceId} and v.report_id = ${reports.id}
+            and v.proposed_version = ${input.version}
+        )`,
+      ),
+    )
+    .returning({ id: reports.id });
+  return done.length > 0;
 }

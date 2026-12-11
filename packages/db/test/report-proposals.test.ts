@@ -1,0 +1,288 @@
+// A template's new versions reaching reports made from it (ADR 0019, "Amendment: host templates",
+// seam 3): a host lists its reports and proposes, only ever in one workspace and for its own
+// templates. An unlocked report keeps its draft until its people choose; a locked one follows.
+import { randomUUID } from "node:crypto";
+import type { ReportDefinition } from "@backcast/reporting";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  brands,
+  connect,
+  createReport,
+  detachReport,
+  getPublishedReport,
+  getReport,
+  listReportHistory,
+  listReportsFromTemplate,
+  memberships,
+  proposeReportDraft,
+  ReportConflictError,
+  ReportInvalidError,
+  saveReport,
+  settleTemplateProposal,
+  users,
+  workspaces,
+  type Connection,
+  type ScopedTx,
+} from "../src/index.ts";
+import { adminUrl, migratedDatabase } from "./support.ts";
+
+const A = randomUUID();
+const B = randomUUID();
+const brandA = randomUUID();
+const brandB = randomUUID();
+const userA = randomUUID();
+const userB = randomUUID();
+const SOURCE = "@example/library";
+
+const v1: ReportDefinition = {
+  version: 1,
+  controls: [
+    { id: "range", type: "date_range", default: "last_month", interactive: true },
+    { id: "compare", type: "compare", default: "previous_period", interactive: true },
+  ],
+  tabs: [
+    {
+      id: "summary",
+      name: "Summary",
+      modules: [{ id: "kpis", type: "kpis", metrics: ["revenue", "orders"] }],
+    },
+  ],
+};
+const v2: ReportDefinition = {
+  ...v1,
+  tabs: [
+    {
+      id: "summary",
+      name: "Summary",
+      modules: [{ id: "kpis", type: "kpis", metrics: ["revenue"] }],
+    },
+  ],
+};
+const v3: ReportDefinition = { ...v2, tabs: v2.tabs.map((t) => ({ ...t, name: "At a glance" })) };
+const mineRange = (d: ReportDefinition): ReportDefinition => ({
+  ...d,
+  controls: d.controls.map((c) => (c.type === "date_range" ? { ...c, default: "last_7_days" } : c)),
+});
+
+async function outcome<T>(promise: Promise<T>): Promise<T | Error> {
+  return promise.catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+}
+
+describe.runIf(adminUrl)("template proposals", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
+  const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
+  const make = (templateId: string, locked: boolean, ws = A) =>
+    conn.tenant.withWorkspace(ws, (tx) =>
+      createReport(tx, {
+        brandId: ws === A ? brandA : brandB,
+        name: "Monthly",
+        definition: v1,
+        template: { source: SOURCE, id: templateId, version: 1, locked },
+        userId: ws === A ? userA : userB,
+      }),
+    );
+  const propose = (
+    reportId: string,
+    templateId: string,
+    version: number,
+    definition: unknown,
+    publish?: boolean,
+  ) =>
+    inA((tx) =>
+      proposeReportDraft(tx, {
+        source: SOURCE,
+        reportId,
+        templateId,
+        version,
+        definition,
+        ...(publish === undefined ? {} : { publish }),
+      }),
+    );
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_report_proposals");
+    conn = connect(db.appUrl, { max: 4 });
+    for (const [user, email] of [
+      [userA, "a@example.com"],
+      [userB, "b@example.com"],
+    ] as const) {
+      await conn.tenant.withUser(user, (tx) => tx.insert(users).values({ id: user, email }));
+    }
+    for (const [ws, slug, brand, user] of [
+      [A, "alpha", brandA, userA],
+      [B, "bravo", brandB, userB],
+    ] as const) {
+      await conn.tenant.withWorkspace(ws, async (tx) => {
+        await tx.insert(workspaces).values({ id: ws, name: slug, slug });
+        await tx.insert(brands).values({
+          workspaceId: ws,
+          id: brand,
+          name: slug,
+          reportingTimeZone: "UTC",
+          reportingCurrency: "USD",
+        });
+        await tx.insert(memberships).values({ workspaceId: ws, userId: user, role: "owner" });
+      });
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await conn?.close();
+    await db?.drop();
+  });
+
+  it("lists one workspace's reports from a template, and only the plugin's own", async () => {
+    const one = await make("listed", false);
+    const two = await make("listed", true);
+    await make("listed", false, B);
+    await make("other", false);
+    const listed = await inA((tx) =>
+      listReportsFromTemplate(tx, { source: SOURCE, templateId: "listed" }),
+    );
+    expect(listed.map((r) => r.id).sort()).toEqual([one.id, two.id].sort());
+    expect(listed.find((r) => r.id === two.id)).toMatchObject({
+      templateVersion: 1,
+      locked: true,
+      publishedVersion: null,
+    });
+    expect(
+      await inA((tx) =>
+        listReportsFromTemplate(tx, { source: "@example/other", templateId: "listed" }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("leaves an unlocked report's draft alone: the proposal waits, then Keep mine settles it", async () => {
+    const made = await make("open", false);
+    const saved = await inA((tx) =>
+      saveReport(tx, {
+        brandId: brandA,
+        id: made.id,
+        loadedAt: made.updatedAt,
+        userId: userA,
+        name: "Mine",
+        definition: mineRange(v1),
+      }),
+    );
+    if (!saved) throw new Error("not saved");
+    expect(await propose(made.id, "open", 2, v2)).toBe("proposed");
+    const after = await inA((tx) => getReport(tx, brandA, made.id));
+    expect(after?.definition).toEqual(mineRange(v1));
+    // Nobody's open builder conflicts: updated_at didn't move.
+    expect(after?.updatedAt).toEqual(saved.updatedAt);
+    const history = await inA((tx) => listReportHistory(tx, brandA, made.id));
+    expect(history[0]).toMatchObject({ savedBy: null, templateVersion: 2, proposedVersion: 2 });
+    // Retrying the same version, or an older one, does nothing.
+    expect(await propose(made.id, "open", 2, v2)).toBe("skipped");
+    expect(await propose(made.id, "open", 1, v2)).toBe("skipped");
+    // A member's save after it still coalesces into their own draft entry, not the proposal.
+    await inA((tx) =>
+      saveReport(tx, {
+        brandId: brandA,
+        id: made.id,
+        loadedAt: saved.updatedAt,
+        userId: userA,
+        name: "Mine",
+        definition: v1,
+      }),
+    );
+    expect(
+      (await inA((tx) => listReportHistory(tx, brandA, made.id))).filter(
+        (e) => e.proposedVersion === 2,
+      ),
+    ).toHaveLength(1);
+    expect(
+      await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: made.id, version: 2 })),
+    ).toBe(true);
+    expect((await inA((tx) => getReport(tx, brandA, made.id)))?.template?.version).toBe(2);
+    expect(
+      await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: made.id, version: 2 })),
+    ).toBe(false);
+    expect(
+      await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: made.id, version: 9 })),
+    ).toBe(false);
+  });
+
+  it("refuses to publish an unlocked report for its template", async () => {
+    const made = await make("nopub", false);
+    expect(await outcome(propose(made.id, "nopub", 2, v2, true))).toBeInstanceOf(
+      ReportInvalidError,
+    );
+    expect(await outcome(propose(made.id, "nopub", 2, { version: 1 }))).toBeInstanceOf(
+      ReportInvalidError,
+    );
+  });
+
+  it("moves a locked report onto the new version, keeping its name and starting values", async () => {
+    const made = await make("locked", true);
+    const saved = await inA((tx) =>
+      saveReport(tx, {
+        brandId: brandA,
+        id: made.id,
+        loadedAt: made.updatedAt,
+        userId: userA,
+        name: "Ours",
+        definition: mineRange(v1),
+      }),
+    );
+    if (!saved) throw new Error("not saved");
+    expect(await propose(made.id, "locked", 2, v2)).toBe("proposed");
+    const after = await inA((tx) => getReport(tx, brandA, made.id));
+    expect(after).toMatchObject({
+      name: "Ours",
+      definition: mineRange(v2),
+      template: { version: 2, locked: true },
+    });
+    // A builder open from before gets a conflict, with no member named.
+    const stale = await outcome(
+      inA((tx) =>
+        saveReport(tx, {
+          brandId: brandA,
+          id: made.id,
+          loadedAt: saved.updatedAt,
+          userId: userA,
+          name: "Ours",
+          definition: mineRange(v1),
+        }),
+      ),
+    );
+    expect(stale).toBeInstanceOf(ReportConflictError);
+    expect((stale as ReportConflictError).updatedBy).toBeNull();
+    // With publish, readers see it at once.
+    expect(await propose(made.id, "locked", 3, v3, true)).toBe("published");
+    const published = await inA((tx) => getPublishedReport(tx, brandA, made.id));
+    expect(published).toMatchObject({ version: 1, name: "Ours", definition: mineRange(v3) });
+  });
+
+  it("answers detached for a report from another template, a detached one, or none", async () => {
+    const made = await make("gone", true);
+    expect(await propose(made.id, "elsewhere", 2, v2)).toBe("detached");
+    expect(
+      await inA((tx) =>
+        proposeReportDraft(tx, {
+          source: "@example/other",
+          reportId: made.id,
+          templateId: "gone",
+          version: 2,
+          definition: v2,
+        }),
+      ),
+    ).toBe("detached");
+    await inA((tx) =>
+      detachReport(tx, { brandId: brandA, id: made.id, loadedAt: made.updatedAt, userId: userA }),
+    );
+    expect(await propose(made.id, "gone", 2, v2)).toBe("detached");
+    expect(await propose(randomUUID(), "gone", 2, v2)).toBe("detached");
+  });
+
+  it("never reaches another workspace's report", async () => {
+    const theirs = await make("theirs", true, B);
+    expect(await propose(theirs.id, "theirs", 2, v2)).toBe("detached");
+    expect(
+      await inA((tx) => settleTemplateProposal(tx, { brandId: brandB, id: theirs.id, version: 2 })),
+    ).toBe(false);
+    expect((await inB((tx) => getReport(tx, brandB, theirs.id)))?.template?.version).toBe(1);
+  });
+});
