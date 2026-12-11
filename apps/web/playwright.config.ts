@@ -122,9 +122,6 @@ export default defineConfig({
               NODE_OPTIONS: [FAKE_META, FAKE_TIKTOK, FAKE_LINKEDIN, FAKE_CHOOZLE, FAKE_MERCHANT]
                 .map((f) => `--import ${f}`)
                 .join(" "),
-              // The AI assistant's screens, behind their flag until the chat panel ships (ADR 0024).
-              // The AI spec starts its own stand-in model server on a free local port.
-              BACKCAST_AI: "on",
               ...(verifying ? { BACKCAST_EMAIL_VERIFICATION: "on" } : {}),
             },
           },

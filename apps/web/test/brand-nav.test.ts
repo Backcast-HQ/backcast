@@ -20,7 +20,7 @@ const labels = (flags: BrandPageFlags) =>
 describe("brandPages", () => {
   it("lists a brand's pages in three runs, in order", () => {
     expect(labels(ON)).toEqual([
-      ["Overview", "Reports", "Report"],
+      ["Overview", "Reports", "Report", "Assistant"],
       ["Efforts", "Engagements"],
       ["Conversions", "Fields", "Connections", "Sharing", "Settings"],
     ]);
@@ -30,7 +30,7 @@ describe("brandPages", () => {
 
   it("leaves out Reports while the report builder is off", () => {
     expect(labels(OFF)).toEqual([
-      ["Overview", "Report"],
+      ["Overview", "Report", "Assistant"],
       ["Efforts", "Engagements"],
       ["Conversions", "Fields", "Connections", "Sharing", "Settings"],
     ]);

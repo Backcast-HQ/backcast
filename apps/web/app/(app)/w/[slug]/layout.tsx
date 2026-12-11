@@ -3,7 +3,6 @@ import { BrandNav } from "../../../../components/brand-nav.tsx";
 import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
 import { ReadOnlyBanner } from "../../../../components/read-only-banner.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
-import { aiEnabled } from "../../../../lib/ai-forms.ts";
 import { reportBuilderEnabled } from "../../../../lib/report-builder.ts";
 import { workspaceLinks } from "../../../../lib/plugins.ts";
 import { workspaceAccess } from "../../../../lib/workspace-access.ts";
@@ -24,7 +23,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   ]);
   return (
     <SignedInShell
-      nav={workspaceNav(workspace.slug, links, { ai: aiEnabled() })}
+      nav={workspaceNav(workspace.slug, links)}
       context={
         <WorkspaceSwitcher
           workspace={workspace}

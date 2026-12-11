@@ -1,6 +1,6 @@
 // Asking the assistant (ADR 0024): one question from a person on one brand, answered with the
 // workspace's own model and key through the read tools, checked, saved to the person's private
-// conversation, and counted in ai_usage. Behind BACKCAST_AI until the chat panel lands.
+// conversation, and counted in ai_usage.
 import "server-only";
 import {
   aiFetch,
@@ -57,6 +57,8 @@ export interface AskInput {
   /** Null to start a conversation. */
   conversationId: string | null;
   question: string;
+  /** Told as each tool call starts: the chat shows what's being read while the model works. */
+  onToolCall?: (tool: string) => void;
 }
 
 export type AskRefusal =
@@ -73,6 +75,8 @@ export type AskOutcome =
       byModel: boolean;
       check: TurnResult["check"];
       model: string;
+      /** Which tools ran, with what input; never their results. */
+      toolCalls: { tool: string; input: unknown }[];
     }
   | { ok: false; reason: AskRefusal; message: string };
 
@@ -185,6 +189,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
     metricWords: METRIC_WORDS,
     ...(deps.limits ? { limits: deps.limits } : {}),
     ...(deps.report ? { report: deps.report } : {}),
+    ...(input.onToolCall ? { onToolCall: input.onToolCall } : {}),
   });
 
   // What the answer used, filled in before anything else can fail, in its own transaction.
@@ -234,6 +239,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
     byModel: turn.outcome === "answered",
     check: turn.check,
     model: settings.model,
+    toolCalls: turn.toolCalls.map((c) => ({ tool: c.tool, input: inputWithoutNul(c.input) })),
   };
 }
 

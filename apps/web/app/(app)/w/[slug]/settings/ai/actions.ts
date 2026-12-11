@@ -10,7 +10,6 @@ import {
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import {
-  aiEnabled,
   AiSettingsForm,
   canManageAi,
   normalBaseUrl,
@@ -35,7 +34,6 @@ export interface SaveState {
 type Parsed = { ok: true; form: AiSettingsForm } | { ok: false; state: SaveState };
 
 function parse(form: FormData): Parsed {
-  if (!aiEnabled()) notFound();
   const parsed = AiSettingsForm.safeParse(Object.fromEntries(form));
   if (parsed.success) return { ok: true, form: parsed.data };
   const issue = parsed.error.issues[0];
@@ -114,7 +112,6 @@ export const testAi = workspaceAction(
 export const removeAi = workspaceAction(asError, async function removeAi(form: FormData): Promise<{
   error?: string;
 }> {
-  if (!aiEnabled()) notFound();
   const slug = form.get("slug");
   if (typeof slug !== "string" || !slug) notFound();
   const ctx = await requireWorkspace(slug);

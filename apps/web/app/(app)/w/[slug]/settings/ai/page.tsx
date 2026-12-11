@@ -2,13 +2,12 @@ import { privateUrlsAllowed } from "@backcast/ai";
 import { getAiSettings } from "@backcast/db";
 import { Badge, Card } from "@backcast/ui";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import {
   AiSettingsButton,
   RemoveAiButton,
 } from "../../../../../../components/ai-settings-dialogs.tsx";
-import { aiEnabled, canManageAi, providerLabel } from "../../../../../../lib/ai-forms.ts";
+import { canManageAi, providerLabel } from "../../../../../../lib/ai-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 
 export const metadata: Metadata = { title: "AI" };
@@ -19,7 +18,6 @@ export const metadata: Metadata = { title: "AI" };
  * it's set up. The key is never shown again, not even in part.
  */
 export default async function AiSettingsPage({ params }: PageProps<"/w/[slug]/settings/ai">) {
-  if (!aiEnabled()) notFound();
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
   const { settings, role } = await inWorkspace(ctx, async (tx, role) => ({

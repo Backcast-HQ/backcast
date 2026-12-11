@@ -167,6 +167,7 @@ test("flag-gated pages are in the brand's menu only while their flag is on", asy
     "Overview",
     ...(reports ? ["Reports"] : []),
     "Report",
+    "Assistant",
     "Efforts",
     "Engagements",
     "Conversions",

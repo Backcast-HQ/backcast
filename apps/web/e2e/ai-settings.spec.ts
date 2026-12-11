@@ -5,8 +5,7 @@ import { expectAccessible, openMenu, screenshot, toast, useTheme, type Theme } f
 
 // The demo workspace's AI settings (ADR 0024), as an admin, against a stand-in OpenAI-compatible
 // server this spec starts on a free port. The workspace has one set of settings, so each test holds
-// a lock the other project's tests wait on, and starts from none. Needs the server started with
-// BACKCAST_AI=on (playwright.config.ts sets it for `next dev`).
+// a lock the other project's tests wait on, and starts from none.
 const AI_PAGE = "/w/demo/settings/ai";
 let fake: FakeOpenAI;
 
