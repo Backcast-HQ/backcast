@@ -823,8 +823,9 @@ function ControlsCard({
     <Card className="flex flex-col gap-4">
       <CardTitle>Controls</CardTitle>
       <p className="text-sm text-text-2">
-        What readers can change above the report, here and on a share link. A locked control stays
-        at the default you pick.
+        {locked
+          ? "Where the report starts for readers. The template sets which controls they can change."
+          : "What readers can change above the report, here and on a share link. A locked control stays at the default you pick."}
       </p>
       {range ? (
         <div className="grid gap-2 sm:grid-cols-2 sm:items-end">

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
+import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // The report builder. Each test makes its own report, named for the spec, the project and the run,
@@ -324,7 +324,10 @@ async function lockReport(page: Page) {
 
 test("a report from a locked template changes only its name and starting values, until detached", async ({
   page,
+  request,
 }, info) => {
+  // Detach is for owners and admins.
+  await makeDemoAdmin(request);
   const name = `${PREFIX} locked ${info.project.name} ${Date.now()}`;
   await newReport(page, name);
   await addKeyNumbers(page, ["Spend"], "Headline");
@@ -355,7 +358,11 @@ test("a report from a locked template changes only its name and starting values,
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`a locked report's builder is accessible in ${theme} mode`, async ({ page }, info) => {
+  test(`a locked report's builder is accessible in ${theme} mode`, async ({
+    page,
+    request,
+  }, info) => {
+    await makeDemoAdmin(request);
     await useTheme(page, theme);
     const name = `${PREFIX} locked look ${theme} ${info.project.name} ${Date.now()}`;
     await newReport(page, name);
