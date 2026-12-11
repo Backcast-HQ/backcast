@@ -241,7 +241,8 @@ describe.runIf(adminUrl)("migrations", () => {
       "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'operate_as_sessions'::regclass",
     );
     expect(rls).toEqual([{ on: true, forced: true }]);
-    // The app starts sessions; only the system role ends them, and nobody deletes one.
+    // The app starts sessions; only the system role opens and ends them, through the columns that
+    // record that alone, and nobody deletes one.
     const { rows: grants } = await c.query<{ grantee: string; privilege: string }>(
       `select grantee, privilege_type as privilege from information_schema.role_table_grants
        where table_name = 'operate_as_sessions' and grantee in ('backcast_app', 'backcast_system')
@@ -251,7 +252,20 @@ describe.runIf(adminUrl)("migrations", () => {
       { grantee: "backcast_app", privilege: "INSERT" },
       { grantee: "backcast_app", privilege: "SELECT" },
       { grantee: "backcast_system", privilege: "SELECT" },
-      { grantee: "backcast_system", privilege: "UPDATE" },
+    ]);
+    const { rows: columns } = await c.query<{ column: string }>(
+      `select column_name as column from information_schema.column_privileges
+       where table_name = 'operate_as_sessions' and grantee = 'backcast_system'
+         and privilege_type = 'UPDATE' order by 1`,
+    );
+    expect(columns.map((r) => r.column)).toEqual([
+      "end_notified_at",
+      "end_reason",
+      "ended_at",
+      "redeemed_at",
+      "redeemed_ip",
+      "redeemed_user_agent",
+      "session_token_hash",
     ]);
     await migrateDown(c, before.at(-1) ?? null);
     expect(await publicTables(c)).not.toContain("public.operate_as_sessions");

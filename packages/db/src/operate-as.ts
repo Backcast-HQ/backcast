@@ -63,6 +63,12 @@ export interface StartedOperateAs extends OperateAsRecord {
   linkExpiresAt: Date;
 }
 
+/** Where a link was opened from, as the request reported it: kept for the record. */
+export interface OperateAsClient {
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
 /** A session that's open: what a request made with its cookie runs as. */
 export interface ActiveOperateAs {
   sessionId: string;
@@ -72,6 +78,12 @@ export interface ActiveOperateAs {
   staff: OperateAsStaff;
   write: boolean;
   expiresAt: Date;
+}
+
+/** A string cut to at most `max` characters, or null when there's none. */
+function clip(value: string | null | undefined, max: number): string | null {
+  const v = typeof value === "string" ? value.trim() : "";
+  return v ? v.slice(0, max) : null;
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -162,7 +174,9 @@ export async function startOperateAs(
       write: req.write,
       linkTokenHash: hashOperateAsToken(linkToken),
       startedAt: sql`now()`,
-      linkExpiresAt: sql`now() + make_interval(secs => ${OPERATE_AS_LINK_SECONDS})`,
+      // Never past the session's own expiry, for a session shorter than its link.
+      linkExpiresAt: sql`least(now() + make_interval(secs => ${OPERATE_AS_LINK_SECONDS}),
+        now() + make_interval(mins => ${req.ttlMinutes}))`,
       expiresAt: sql`now() + make_interval(mins => ${req.ttlMinutes})`,
     })
     .returning();
@@ -213,16 +227,20 @@ export interface OperateAsStore {
     linkToken: string,
     sessionToken: string,
     workspaceSlug?: string,
+    client?: OperateAsClient,
   ): Promise<ActiveOperateAs | null>;
   /** The open session a cookie's token names, or null when it's unknown, ended or expired. */
   active(sessionToken: string): Promise<ActiveOperateAs | null>;
   /**
-   * Ends a session the cookie's token names, if it's still running. Returns its record, or null.
+   * Ends a session the cookie's token names, if it hasn't ended. Returns its record, or null. A
+   * session already past its expiry is recorded as expired, at its expiry.
    */
   endByToken(sessionToken: string, reason: OperateAsEndReason): Promise<OperateAsRecord | null>;
   /**
-   * Ends a session by id, if it's still running and, with `startedBy`, that plugin started it.
-   * Returns its record, or null.
+   * Ends a session by id, if it hasn't ended and, with `startedBy`, that plugin started it.
+   * Returns its record, or null. A session already past its expiry is recorded as expired, at its
+   * expiry. The host still hears of the end, once, even for hook_failed: a start it took too long
+   * to accept may have been accepted after all.
    */
   end(
     sessionId: string,
@@ -279,6 +297,14 @@ export function operateAsStore(db: NodePgDatabase): OperateAsStore {
   const isMember = sql`exists (select 1 from ${memberships} m
     where m.workspace_id = ${s.workspaceId} and m.user_id = ${s.userId})`;
   const running = and(isNull(s.endedAt), sql`${s.expiresAt} > now()`);
+  // Ending a session that ran out but wasn't swept yet records what happened: it expired, then.
+  const ending = (reason: OperateAsEndReason) => ({
+    endedAt: sql<Date>`least(now(), ${s.expiresAt})`,
+    endReason:
+      reason === "hook_failed"
+        ? reason
+        : sql<OperateAsEndReason>`case when ${s.expiresAt} <= now() then 'expired' else ${reason} end`,
+  });
 
   async function findActive(sessionToken: string): Promise<ActiveOperateAs | null> {
     if (!isOperateAsToken(sessionToken)) return null;
@@ -298,13 +324,18 @@ export function operateAsStore(db: NodePgDatabase): OperateAsStore {
   }
 
   return {
-    async redeem(linkToken, sessionToken, workspaceSlug) {
+    async redeem(linkToken, sessionToken, workspaceSlug, client) {
       if (!isOperateAsToken(linkToken) || !isOperateAsToken(sessionToken)) return null;
       // One statement: the row lock makes a second redemption waiting on it re-check
       // redeemed_at once the first commits, and find nothing.
       const [row] = await db
         .update(s)
-        .set({ redeemedAt: sql`now()`, sessionTokenHash: hashOperateAsToken(sessionToken) })
+        .set({
+          redeemedAt: sql`now()`,
+          sessionTokenHash: hashOperateAsToken(sessionToken),
+          redeemedIp: clip(client?.ip, 64),
+          redeemedUserAgent: clip(client?.userAgent, 512),
+        })
         .where(
           and(
             eq(s.linkTokenHash, hashOperateAsToken(linkToken)),
@@ -329,7 +360,7 @@ export function operateAsStore(db: NodePgDatabase): OperateAsStore {
       if (!isOperateAsToken(sessionToken)) return null;
       const [row] = await db
         .update(s)
-        .set({ endedAt: sql`now()`, endReason: reason })
+        .set(ending(reason))
         .where(and(eq(s.sessionTokenHash, hashOperateAsToken(sessionToken)), isNull(s.endedAt)))
         .returning();
       return row ? record(row) : null;
@@ -338,12 +369,7 @@ export function operateAsStore(db: NodePgDatabase): OperateAsStore {
       if (!UUID.test(sessionId)) return null;
       const [row] = await db
         .update(s)
-        .set({
-          endedAt: sql`now()`,
-          endReason: reason,
-          // A start the host refused is never announced as ended.
-          ...(reason === "hook_failed" ? { endNotifiedAt: sql`now()` } : {}),
-        })
+        .set(ending(reason))
         .where(
           and(
             eq(s.id, sessionId),

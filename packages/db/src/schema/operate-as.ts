@@ -33,6 +33,8 @@ export const operateAsSessions = pgTable(
       .unique("operate_as_sessions_link_token_hash_key"),
     linkExpiresAt: instant("link_expires_at").notNull(),
     redeemedAt: instant("redeemed_at"),
+    redeemedIp: text("redeemed_ip"),
+    redeemedUserAgent: text("redeemed_user_agent"),
     /** SHA-256 of the cookie's token, hex, set when the link is opened. Never the token. */
     sessionTokenHash: text("session_token_hash").unique(
       "operate_as_sessions_session_token_hash_key",

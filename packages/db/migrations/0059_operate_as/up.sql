@@ -22,6 +22,10 @@ create table operate_as_sessions (
   link_token_hash text not null unique check (link_token_hash ~ '^[0-9a-f]{64}$'),
   link_expires_at timestamptz not null,
   redeemed_at timestamptz,
+  -- Where the link was opened from, for the record: the client's address and browser, as the
+  -- request reported them.
+  redeemed_ip text check (length(redeemed_ip) <= 64),
+  redeemed_user_agent text check (length(redeemed_user_agent) <= 512),
   session_token_hash text unique check (session_token_hash ~ '^[0-9a-f]{64}$'),
   expires_at timestamptz not null,
   ended_at timestamptz,
@@ -32,7 +36,8 @@ create table operate_as_sessions (
   constraint operate_as_sessions_ttl
     check (expires_at > started_at and expires_at <= started_at + interval '30 minutes'),
   constraint operate_as_sessions_link
-    check (link_expires_at > started_at and link_expires_at <= started_at + interval '2 minutes'),
+    check (link_expires_at > started_at and link_expires_at <= started_at + interval '2 minutes'
+      and link_expires_at <= expires_at),
   constraint operate_as_sessions_redeemed
     check ((redeemed_at is null) = (session_token_hash is null)),
   constraint operate_as_sessions_ended check ((ended_at is null) = (end_reason is null)),
@@ -54,6 +59,9 @@ create policy system_all on operate_as_sessions to backcast_system using (true) 
 
 -- Started inside the workspace, as the app, after checking the member; opened, checked on each
 -- request, ended and swept as backcast_system, which finds a session by its token before any
--- workspace is known. Rows are never deleted by the app.
+-- workspace is known. Rows are never deleted by the app, and backcast_system can change only what
+-- opening and ending a session sets: never who, as whom, why, the mode or the expiry.
 grant select, insert on operate_as_sessions to backcast_app;
-grant select, update on operate_as_sessions to backcast_system;
+grant select on operate_as_sessions to backcast_system;
+grant update (redeemed_at, redeemed_ip, redeemed_user_agent, session_token_hash, ended_at,
+  end_reason, end_notified_at) on operate_as_sessions to backcast_system;

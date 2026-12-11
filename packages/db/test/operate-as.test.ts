@@ -65,6 +65,9 @@ describe("checkOperateAsRequest", () => {
   });
 });
 
+/** A query error whose database cause says `message` (the query builder wraps the cause). */
+const refusedBy = (message: RegExp) => ({ cause: { message: expect.stringMatching(message) } });
+
 describe.runIf(adminUrl)("operate as", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
@@ -153,7 +156,10 @@ describe.runIf(adminUrl)("operate as", () => {
   it("opens a link once, and gives the member, workspace and mode", async () => {
     const started = await start({ write: true });
     const cookie = newOperateAsToken();
-    const active = await system.operateAs.redeem(started.linkToken, cookie);
+    const active = await system.operateAs.redeem(started.linkToken, cookie, undefined, {
+      ip: "203.0.113.7",
+      userAgent: "Test Browser/1.0",
+    });
     expect(active).toMatchObject({
       sessionId: started.sessionId,
       workspaceId: A,
@@ -170,6 +176,22 @@ describe.runIf(adminUrl)("operate as", () => {
       started.sessionId,
     ]);
     expect(JSON.stringify(rows)).not.toContain(cookie);
+    // Where it was opened from is kept for the record.
+    expect(rows[0]).toMatchObject({
+      redeemed_ip: "203.0.113.7",
+      redeemed_user_agent: "Test Browser/1.0",
+    });
+  });
+
+  it("never lets a link outlive a session shorter than it", async () => {
+    const started = await start({ ttlMinutes: 1 });
+    expect(started.linkExpiresAt).toEqual(started.expiresAt);
+    await expect(
+      admin.query(
+        "update operate_as_sessions set link_expires_at = expires_at + interval '1 second' where id = $1",
+        [started.sessionId],
+      ),
+    ).rejects.toThrow(/operate_as_sessions_link/);
   });
 
   it("opens a link only on its own workspace's host, when asked to check", async () => {
@@ -260,7 +282,30 @@ describe.runIf(adminUrl)("operate as", () => {
     expect(await system.operateAs.redeem(three.linkToken, newOperateAsToken())).toBeNull();
   });
 
-  it("tells of each end at most once; a refused start never", async () => {
+  it("records a session ended after its expiry, but before the sweep, as expired then", async () => {
+    const one = await opened({ ttlMinutes: 5 });
+    const two = await opened({ ttlMinutes: 5 });
+    await admin.query(
+      `update operate_as_sessions set started_at = started_at - interval '10 minutes',
+         link_expires_at = link_expires_at - interval '10 minutes',
+         redeemed_at = redeemed_at - interval '10 minutes',
+         expires_at = expires_at - interval '10 minutes' where id = any($1)`,
+      [[one.started.sessionId, two.started.sessionId]],
+    );
+    await system.operateAs.endByToken(one.cookie, "ended");
+    await system.operateAs.end(two.started.sessionId, "ended", PLUGIN);
+    const { rows } = await admin.query<{ end_reason: string; ended_at: Date; expires_at: Date }>(
+      "select end_reason, ended_at, expires_at from operate_as_sessions where id = any($1)",
+      [[one.started.sessionId, two.started.sessionId]],
+    );
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.end_reason).toBe("expired");
+      expect(row.ended_at).toEqual(row.expires_at);
+    }
+  });
+
+  it("tells of each end at most once, a refused start's too", async () => {
     const { started } = await opened();
     expect(await system.operateAs.claimEndNotice(started.sessionId)).toBeNull();
     await system.operateAs.end(started.sessionId, "ended");
@@ -271,6 +316,10 @@ describe.runIf(adminUrl)("operate as", () => {
 
     const refused = await start();
     await system.operateAs.end(refused.sessionId, "hook_failed");
+    // The host may have accepted the start after timing out, so it hears of the end too.
+    expect(await system.operateAs.claimEndNotice(refused.sessionId)).toMatchObject({
+      sessionId: refused.sessionId,
+    });
     expect(await system.operateAs.claimEndNotice(refused.sessionId)).toBeNull();
   });
 
@@ -359,14 +408,38 @@ describe.runIf(adminUrl)("operate as", () => {
              now() + interval '1 minute', now() + interval '5 minutes')` as never,
         ),
       ),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject(refusedBy(/row-level security/));
     await expect(
       conn.tenant.withWorkspace(A, (tx) =>
         tx.execute("update operate_as_sessions set write = true" as never),
       ),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject(refusedBy(/permission denied/));
     await expect(
       conn.tenant.withWorkspace(A, (tx) => tx.execute("delete from operate_as_sessions" as never)),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject(refusedBy(/permission denied/));
+  });
+
+  it("lets the system role change only what opening and ending a session sets", async () => {
+    const sys = new pg.Client({ connectionString: db.systemUrl });
+    await sys.connect();
+    try {
+      for (const set of [
+        "write = true",
+        "expires_at = expires_at + interval '1 minute'",
+        "user_id = user_id",
+        "staff_name = 'x'",
+        "reason = 'x'",
+        "workspace_id = workspace_id",
+      ]) {
+        await expect(sys.query(`update operate_as_sessions set ${set}`), set).rejects.toThrow(
+          /permission denied/,
+        );
+      }
+      await expect(sys.query("delete from operate_as_sessions")).rejects.toThrow(
+        /permission denied/,
+      );
+    } finally {
+      await sys.end();
+    }
   });
 });
