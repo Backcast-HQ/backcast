@@ -7,6 +7,7 @@ alter table report_versions
 drop index reports_template;
 
 alter table reports
+  drop constraint reports_starter_or_template,
   drop constraint reports_locked_from_template,
   drop constraint reports_template_all_or_none,
   drop column locked_definition,

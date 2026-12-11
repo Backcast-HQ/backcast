@@ -14,6 +14,10 @@ alter table reports
   ),
   add constraint reports_locked_from_template check (
     locked_definition is null or template_source is not null
+  ),
+  -- A report starts from a built-in starter or a host's template, never both.
+  add constraint reports_starter_or_template check (
+    template_key is null or template_source is null
   );
 
 create index reports_template on reports (workspace_id, template_source, template_id)

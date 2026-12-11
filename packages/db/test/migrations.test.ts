@@ -404,6 +404,9 @@ describe.runIf(adminUrl)("migrations", () => {
       /reports_locked_from_template/,
     );
     await expect(
+      add("template_key, template_source, template_id, template_version='monthly', 'host', 'm', 1"),
+    ).rejects.toThrow(/reports_starter_or_template/);
+    await expect(
       add("template_source, template_id, template_version='host', 'Not An Id', 1"),
     ).rejects.toThrow(/check/);
     const {

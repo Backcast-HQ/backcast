@@ -173,6 +173,16 @@ export async function createReport(tx: ScopedTx, input: NewReport): Promise<Stor
     throw new ReportInvalidError(["Template: not a starter's key"]);
   }
   const template = input.template ?? null;
+  if (
+    template !== null &&
+    (template.source.length < 1 ||
+      template.source.length > 214 ||
+      !/^[a-z0-9_-]{1,64}$/.test(template.id) ||
+      !Number.isSafeInteger(template.version) ||
+      template.version < 1)
+  ) {
+    throw new ReportInvalidError(["Template: not a host template's source, id and version"]);
+  }
   if (template !== null && templateKey !== null) {
     throw new ReportInvalidError([
       "Template: a report starts from a starter or a template, not both",
@@ -241,16 +251,25 @@ async function claim(
   lockedDefinition: unknown;
 } | null> {
   // Timestamps are kept to the microsecond and a Date to the millisecond, so compare at that.
+  const unchanged = and(
+    eq(reports.brandId, change.brandId),
+    eq(reports.id, change.id),
+    sql`date_trunc('milliseconds', ${reports.updatedAt}) = ${change.loadedAt.toISOString()}::timestamptz`,
+  );
+  // The lock is checked before anything is written, on the row taken for this change, so no
+  // caller can keep a refused change by catching the error inside its transaction.
+  const [taken] = await tx
+    .select({ definition: reports.definition, lockedDefinition: reports.lockedDefinition })
+    .from(reports)
+    .where(unchanged)
+    .for("update");
+  if (taken && set.lockedDefinition !== null) {
+    keepLock(taken.lockedDefinition, set.definition ?? taken.definition);
+  }
   const [row] = await tx
     .update(reports)
     .set({ ...set, updatedBy: change.userId, updatedAt: sql`now()` })
-    .where(
-      and(
-        eq(reports.brandId, change.brandId),
-        eq(reports.id, change.id),
-        sql`date_trunc('milliseconds', ${reports.updatedAt}) = ${change.loadedAt.toISOString()}::timestamptz`,
-      ),
-    )
+    .where(unchanged)
     .returning({
       name: reports.name,
       definition: reports.definition,
@@ -367,7 +386,6 @@ export async function saveReport(tx: ScopedTx, input: ReportSave): Promise<Store
   const definition = check(input.definition);
   const claimed = await claim(tx, input, { name, definition });
   if (!claimed) return null;
-  keepLock(claimed.lockedDefinition, definition);
   await recordSave(tx, input.id, name, definition, input.userId);
   return getReport(tx, input.brandId, input.id);
 }
@@ -386,7 +404,6 @@ export async function publishReport(
   if (!claimed) return null;
   // The draft was checked when it was saved; check again, as a format change may have come since.
   check(claimed.definition);
-  keepLock(claimed.lockedDefinition, claimed.definition);
   await addEntry(tx, {
     reportId: change.id,
     name: claimed.name,
@@ -464,13 +481,14 @@ export async function discardDraft(
     .select({ lockedDefinition: reports.lockedDefinition })
     .from(reports)
     .where(and(eq(reports.brandId, change.brandId), eq(reports.id, change.id)));
-  const lock = row?.lockedDefinition == null ? null : check(row.lockedDefinition);
+  const lockRead = row?.lockedDefinition == null ? null : checkDefinition(row.lockedDefinition);
+  if (lockRead && !lockRead.ok) throw new ReportInvalidError([LOCKED_MESSAGE]);
+  const lock = lockRead?.ok ? lockRead.definition : null;
   const definition = lock
     ? keepDefaults(lock, check(published.definition))
     : check(published.definition);
   const claimed = await claim(tx, change, { name: published.name, definition });
   if (!claimed) return null;
-  keepLock(claimed.lockedDefinition, definition);
   await addEntry(tx, {
     reportId: change.id,
     name: published.name,
@@ -538,7 +556,6 @@ export async function restoreReportVersion(
   // draft (make, save, publish, discard, restore, and the migration) records it as it goes.
   const claimed = await claim(tx, change, { name: entry.name, definition });
   if (!claimed) return null;
-  keepLock(claimed.lockedDefinition, definition);
   await addEntry(tx, {
     reportId: change.id,
     name: entry.name,
@@ -558,6 +575,9 @@ export async function detachReport(
   tx: ScopedTx,
   change: ReportChange,
 ): Promise<StoredReport | null> {
+  const report = await getReport(tx, change.brandId, change.id);
+  // Nothing to detach: no change, so a builder open on it doesn't conflict.
+  if (!report?.template) return report;
   const claimed = await claim(tx, change, {
     templateSource: null,
     templateId: null,

@@ -11,7 +11,10 @@ import {
   createReport,
   detachReport,
   discardDraft,
+  getPublishedReport,
   getReport,
+  KEEP_DRAFT_SAVES,
+  listReportHistory,
   memberships,
   publishReport,
   ReportInvalidError,
@@ -174,6 +177,72 @@ describe.runIf(adminUrl)("reports from a host template", () => {
     expect(await entries(made.id)).toEqual(before);
   });
 
+  it("refuses to publish a draft the lock no longer allows, publishing nothing", async () => {
+    const made = await make(true);
+    // The lock moves on without the draft (as a template's proposal could leave it).
+    await inA((tx) =>
+      tx.update(reports).set({ lockedDefinition: otherModules }).where(eq(reports.id, made.id)),
+    );
+    const now = await inA((tx) => getReport(tx, brandA, made.id));
+    if (!now) throw new Error("gone");
+    const refused = await outcome(inA((tx) => publishReport(tx, change(now))));
+    expect((refused as ReportInvalidError).problems).toEqual([LOCKED_MESSAGE]);
+    expect((await inA((tx) => getReport(tx, brandA, made.id)))?.publishedVersion).toBeNull();
+  });
+
+  it("keeps a refused change out even when the caller catches the error in its transaction", async () => {
+    const made = await make(true);
+    await inA(async (tx) => {
+      await outcome(saveReport(tx, { ...change(made), name: "Sneaky", definition: otherModules }));
+    });
+    const after = await inA((tx) => getReport(tx, brandA, made.id));
+    expect(after).toMatchObject({ name: "Monthly", definition });
+  });
+
+  it("fails closed on a lock this release can't read", async () => {
+    const made = await make(true);
+    await inA((tx) =>
+      tx
+        .update(reports)
+        .set({ lockedDefinition: { version: 99 } })
+        .where(eq(reports.id, made.id)),
+    );
+    const now = await inA((tx) => getReport(tx, brandA, made.id));
+    if (!now) throw new Error("gone");
+    const save = await outcome(
+      inA((tx) => saveReport(tx, { ...change(now), name: "X", definition })),
+    );
+    expect((save as ReportInvalidError).problems).toEqual([LOCKED_MESSAGE]);
+    const publish = await outcome(inA((tx) => publishReport(tx, change(now))));
+    expect((publish as ReportInvalidError).problems).toEqual([LOCKED_MESSAGE]);
+    const [entry] = await inA((tx) => listReportHistory(tx, brandA, made.id));
+    if (!entry) throw new Error("no history");
+    const restore = await outcome(
+      inA((tx) => restoreReportVersion(tx, { ...change(now), entryId: entry.id })),
+    );
+    expect((restore as ReportInvalidError).problems).toEqual([LOCKED_MESSAGE]);
+  });
+
+  it("restores an entry that differs from the lock only in its starting values", async () => {
+    const made = await make(true);
+    const week = randomUUID();
+    await inA((tx) =>
+      tx.insert(reportVersions).values({
+        workspaceId: A,
+        id: week,
+        reportId: made.id,
+        name: "Week",
+        definition: withRange("last_7_days"),
+        savedBy: userA,
+        savedAt: sql`now() - interval '1 day'`,
+      }),
+    );
+    const restored = await inA((tx) =>
+      restoreReportVersion(tx, { ...change(made), entryId: week }),
+    );
+    expect(restored?.definition).toEqual(withRange("last_7_days"));
+  });
+
   it("refuses to restore an entry the lock doesn't allow", async () => {
     const made = await make(true);
     const outside = randomUUID();
@@ -219,6 +288,13 @@ describe.runIf(adminUrl)("reports from a host template", () => {
   });
 
   it("detaches for good: the report keeps its definition and takes any change", async () => {
+    const plain = await inA((tx) =>
+      createReport(tx, { brandId: brandA, name: "Plain", definition, userId: userA }),
+    );
+    // An ordinary report has nothing to detach, and isn't touched.
+    expect((await inA((tx) => detachReport(tx, change(plain))))?.updatedAt).toEqual(
+      plain.updatedAt,
+    );
     const made = await make(true);
     const detached = await inA((tx) => detachReport(tx, change(made)));
     expect(detached?.template).toBeNull();
@@ -259,12 +335,32 @@ describe.runIf(adminUrl)("reports from a host template", () => {
     );
     expect(kept).toEqual([{ definition: otherModules, proposed: 3 }]);
     expect(await entries(made.id)).toHaveLength(2);
+    // Saves past the kept number, each a new entry (backdated past coalescing), never prune it.
+    await inA((tx) =>
+      tx.execute(sql`
+        insert into report_versions (workspace_id, id, report_id, name, definition, saved_by, saved_at)
+        select ${A}, gen_random_uuid(), ${made.id}, 'Monthly', ${JSON.stringify(definition)}::jsonb,
+               ${userA}, now() - make_interval(hours => n)
+        from generate_series(1, ${KEEP_DRAFT_SAVES}) n`),
+    );
+    const latest = await inA((tx) => getReport(tx, brandA, made.id));
+    if (!latest) throw new Error("gone");
+    // The save coalesces into the draft entry, then prunes the chain back to the kept number.
+    await inA((tx) => saveReport(tx, { ...change(latest), name: "Monthly", definition }));
+    const after = await entries(made.id);
+    expect(after).toHaveLength(KEEP_DRAFT_SAVES + 1);
+    expect(after.some((e) => e.id === proposal)).toBe(true);
   });
 
   it("keeps another workspace out: it can't read, change or detach the report", async () => {
     const made = await make(true);
     expect(await inB((tx) => getReport(tx, brandA, made.id))).toBeNull();
     expect(await inB((tx) => detachReport(tx, change(made, userB)))).toBeNull();
+    expect(
+      await inB((tx) => saveReport(tx, { ...change(made, userB), name: "X", definition })),
+    ).toBeNull();
+    expect(await inB((tx) => discardDraft(tx, change(made, userB)))).toBeNull();
+    expect(await inB((tx) => getPublishedReport(tx, brandA, made.id))).toBeNull();
     expect((await inA((tx) => getReport(tx, brandA, made.id)))?.template).toEqual(template);
   });
 });
