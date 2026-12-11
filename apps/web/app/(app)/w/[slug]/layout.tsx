@@ -39,7 +39,6 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
             href: workspacePath(workspace.slug, `/b/${b.id}`),
           }))}
           flags={{ reports: reportBuilderEnabled() }}
-          allHref={workspacePath(workspace.slug)}
         />
       }
     >

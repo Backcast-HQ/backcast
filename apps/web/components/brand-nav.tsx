@@ -21,12 +21,10 @@ import { NavItems } from "./nav-links.tsx";
 export function BrandNav({
   brands,
   flags,
-  allHref,
 }: {
   /** The workspace's brands the person can open (listBrands, under RLS). */
   brands: readonly NavBrand[];
   flags: BrandPageFlags;
-  allHref: string;
 }) {
   const pathname = usePathname();
   const headingId = useId();
@@ -39,7 +37,6 @@ export function BrandNav({
         brands={brands}
         current={brand}
         hrefFor={(next) => switchBrandHref(pathname, brand, next, flags)}
-        allHref={allHref}
       />
       {brand ? (
         <nav aria-labelledby={headingId} className="flex flex-col gap-1.5 text-sm">
