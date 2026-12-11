@@ -275,8 +275,9 @@ A maintainer accepted this ADR on December 10, 2026, and settled:
 1. **CRM deals are kept whole.** `wh.crm_deals` (ADR 0022) holds one row per deal on the day it
    was created, and a deal is won or lost months later. Dropping its creation month would take
    wins out of months still kept, and a floor on group loads would never land a long-cycle deal's
-   win. So the daily job never lists its partitions (`KEPT_WHOLE` in `packages/db`), and group
-   loads into it take no floor. Its raw rows stay under the `raw` limit: HubSpot's deal rows are
+   win. So the daily job never lists its partitions (`KEPT_WHOLE` in `packages/db`),
+   `drop_expired_partition` refuses them whoever asks (migration 0049), and group loads into it
+   take no floor. Its raw rows stay under the `raw` limit: HubSpot's deal rows are
    dated by the deal's last change, so a deal that still changes is always in raw, and a load
    reads only the copies from raw's first kept day, leaving an older copy for the job to drop. It
    replaces only the deals raw holds from that day, so a change raw didn't keep never deletes a

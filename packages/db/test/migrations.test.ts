@@ -243,6 +243,49 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(await exists()).toEqual([{ system: true }]);
   });
 
+  it("0049 makes drop_expired_partition refuse CRM deals, and its down lets it ask as before", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0049_keep_crm_deals");
+    if (!migration) throw new Error("0049_keep_crm_deals is missing");
+    // This month's partition: 0043's checks refuse it as too new, 0049's as kept whole first.
+    const now = new Date();
+    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+    await c.query("select ensure_month_partitions('wh.crm_deals'::regclass, $1::date, $1::date)", [
+      month,
+    ]);
+    const partition = `wh.crm_deals_p${month.slice(0, 7).replace("-", "")}`;
+    const refusal = () =>
+      c.query("select * from drop_expired_partition($1, '2000-01-01')", [partition]).then(
+        () => "dropped",
+        (e: { message: string }) => e.message,
+      );
+    await c.query(migration.up);
+    expect(await refusal()).toBe(`${partition} is kept whole: retention never drops it`);
+    await c.query(migration.down);
+    expect(await refusal()).toMatch(/is not entirely before/);
+    await c.query(migration.up);
+    expect(await refusal()).toMatch(/kept whole/);
+    // Still the system role's alone, a security definer with its pinned search_path.
+    const { rows } = await c.query<{
+      system: boolean;
+      app: boolean;
+      definer: boolean;
+      config: string[];
+    }>(
+      `select has_function_privilege('backcast_system', p.oid, 'execute') as system,
+         has_function_privilege('backcast_app', p.oid, 'execute') as app, p.prosecdef as definer,
+         p.proconfig as config
+       from pg_proc p where p.proname = 'drop_expired_partition'`,
+    );
+    expect(rows).toEqual([
+      {
+        system: true,
+        app: false,
+        definer: true,
+        config: ["search_path=pg_catalog, pg_temp", "DateStyle=ISO, YMD", "lock_timeout=2s"],
+      },
+    ]);
+  });
+
   it("0035 adds reports, which go with their brand, and its down drops them", async () => {
     const ws = "00000000-0000-4000-8000-000000000351";
     const brand = "00000000-0000-4000-8000-000000000352";
