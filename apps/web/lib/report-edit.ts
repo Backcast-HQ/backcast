@@ -6,6 +6,7 @@ import {
   DEFINITION_VERSION,
   MAX_MODULES_PER_TAB,
   MAX_TABS,
+  type BrandType,
   type Control,
   type Module,
   type ModuleType,
@@ -44,23 +45,6 @@ export function mintId(word: string, taken: ReadonlySet<string>): string {
   for (let n = 2; ; n++) {
     const id = `${stem}-${n}`;
     if (!taken.has(id)) return id;
-  }
-}
-
-/** A module of the type with the settings it needs, for the editor to fill in. */
-export function blankModule(type: ModuleType, id: string): Module {
-  switch (type) {
-    case "kpis":
-    case "scorecard":
-      return { id, type, metrics: [], spark: true, targets: true };
-    case "chart":
-      return { id, type, chart: "line", metrics: [] };
-    case "table":
-      return { id, type, rows: { breakdown: "platform" }, metrics: [], totals: true };
-    case "targets":
-      return { id, type };
-    case "text":
-      return { id, type, body: "" };
   }
 }
 
@@ -234,4 +218,63 @@ export function removeControl(d: ReportDefinition, controlId: string): ReportDef
       }),
     })),
   };
+}
+
+/** What a new module starts with, by brand type: the brand's headline, so it draws at once. */
+const SUGGESTED: Record<BrandType, readonly [string, string, ...string[]]> = {
+  online_store: ["spend", "revenue", "orders", "roas"],
+  lead_generation: ["spend", "leads", "cost_per_lead", "clicks"],
+  both: ["spend", "revenue", "leads", "roas"],
+};
+
+/**
+ * A module added in the builder, with suggested settings rather than empty ones, so the canvas
+ * draws it on the brand's data straight away and the panel changes it from there.
+ */
+export function suggestedModule(type: ModuleType, id: string, brandType: BrandType): Module {
+  const [spend, result, ...rest] = SUGGESTED[brandType];
+  switch (type) {
+    case "kpis":
+      return { id, type, metrics: [spend, result, ...rest], spark: true, targets: true };
+    case "scorecard":
+      return { id, type, metrics: [result], spark: true, targets: true };
+    case "chart":
+      return { id, type, chart: "line", metrics: [result] };
+    case "table":
+      return { id, type, rows: { breakdown: "platform" }, metrics: [spend, result], totals: true };
+    case "targets":
+      return { id, type };
+    case "text":
+      return { id, type, title: "New section" };
+  }
+}
+
+/**
+ * Puts a new module just after the module `after`, or last when that's null or not on the tab, as
+ * adding with a module selected does.
+ */
+export function insertModule(
+  d: ReportDefinition,
+  tabId: string,
+  module: Module,
+  after: string | null,
+): ReportDefinition {
+  return onTab(d, tabId, (modules) => {
+    const at = modules.findIndex((m) => m.id === after);
+    return at < 0
+      ? [...modules, module]
+      : [...modules.slice(0, at + 1), module, ...modules.slice(at + 1)];
+  });
+}
+
+/** A copy of a module, with an id of its own, just after it; null when the tab is full. */
+export function duplicateModule(
+  d: ReportDefinition,
+  tabId: string,
+  moduleId: string,
+): { definition: ReportDefinition; id: string } | null {
+  const found = d.tabs.find((t) => t.id === tabId)?.modules.find((m) => m.id === moduleId);
+  if (!found || !canAddModule(d, tabId)) return null;
+  const id = mintId(found.type, idsIn(d));
+  return { definition: insertModule(d, tabId, { ...found, id }, moduleId), id };
 }

@@ -45,8 +45,8 @@ report has one or more tabs of modules:
   by side; a period with no data for a row is blank, not zero. A column per day goes up to 92 days, about a quarter; for longer, pick weeks or months.
 - **Targets**: the engagements that ran in the report's days, with each target's progress.
 - **Text**: a heading and paragraphs, shown as written. A text module with only a heading and a
-  subtitle starts a section, such as "Paid search" over "Google Ads". **Section heading** in Add
-  module starts one for you.
+  subtitle starts a section, such as "Paid search" over "Google Ads". **Section heading**, among
+  the kinds the builder can add, starts one for you.
 
 ### Controls
 
@@ -111,17 +111,32 @@ releases that change a starter don't change reports already made from it.
   report keeps at least one tab. **Add tab** shows the same cards as **New report**, one page each:
   **Blank**, each starter's tab, and the pages under **Your templates** and any library. One click
   adds the tab. Leave its name empty to use the card's ("New tab" for **Blank**).
-- **Modules**: **Add module** asks which kind, then its settings. Pick metrics from the catalog or
-  your custom metrics from sheets and CSV files, in the order they should show. Each module can
-  be full width, two thirds, half, a third, a quarter or a sixth of a wide screen; on a tablet a
-  quarter is half the row and a sixth a third, and on a phone every module is full width. Its
-  **Height on a wide screen**, one to four rows, lets shorter modules sit beside a tall one, such as
-  two key numbers stacked next to a chart two rows tall. A tall chart over time grows to fill its
-  rows; other modules keep their size, with space below. A
-  **Subtitle** is an optional muted line under the title, such as where the numbers come from. Under
-  **The report's controls**, a module can keep its own dates or comparison, or ignore a filter.
-  **Up** and **Down** reorder modules, or on a wide screen drag a module by its grip: a line shows
-  where it will land. **Remove** takes one off.
+- **Modules**: the builder is the page itself. Each module on the open tab is drawn as the report
+  draws it, on the brand's real data with the controls at their starting values, at its real width
+  and height. About half a second after each change the page redraws, so you see a chart, a table
+  or a key number change as you edit it. A preview only reads: nothing is saved or published by it.
+  Shared targets show, as readers see them.
+
+  Select a module (click it, or its **Edit** button) to open its settings in the panel beside the
+  page; on a phone the panel slides up from the bottom of the screen. Every change applies at once.
+  A change that would leave the module incomplete, such as taking away its last metric, waits in
+  the panel with what's missing, and the page keeps the module as it was until you fix it.
+  **Done** closes the settings. With no module selected, the panel lists the kinds you can add, and
+  **Section heading**, and the report's controls. A new module goes after the selected one, or at the end, starting with the
+  brand's headline metrics (spend and revenue for an online store, spend and leads for lead
+  generation), so it draws straight away; change them from there.
+
+  Pick metrics from the catalog or your custom metrics from sheets and CSV files, in the order they
+  should show. Each module can be full width, two thirds, half, a third, a quarter or a sixth of a
+  wide screen; on a tablet a quarter is half the row and a sixth a third, and on a phone every
+  module is full width. Its **Height on a wide screen**, one to four rows, lets shorter modules sit
+  beside a tall one, such as two key numbers stacked next to a chart two rows tall. A tall chart
+  over time grows to fill its rows; other modules keep their size, with space below. A
+  **Subtitle** is an optional muted line under the title, such as where the numbers come from.
+  Under **The report's controls**, a module can keep its own dates or comparison, or ignore a
+  filter. The selected module has buttons to move it earlier or later, **Duplicate** it, or
+  **Remove** it; on a wide screen you can also drag a module to a new place, and a bar shows where
+  it will land.
 
 Your changes save to the report's draft as you go, about a second after each edit, and **Save**
 saves them at once. A report that can't be saved yet, such as one with no name or a module with

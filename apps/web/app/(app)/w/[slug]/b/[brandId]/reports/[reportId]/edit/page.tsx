@@ -102,6 +102,7 @@ export default async function EditReportPage({
           canDetach={report.template !== null && canDetachReports(role)}
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}
+          brandType={brand.businessType}
           metrics={[
             ...METRICS.map((m) => ({ key: m.key, label: m.label, custom: false, unit: m.unit })),
             ...custom.map((c) => ({
