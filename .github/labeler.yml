@@ -1,0 +1,39 @@
+# Labels pull requests by the paths they change (.github/workflows/labels.yml, actions/labeler).
+# Labels are only added, never removed. scripts/pr-labels.mjs adds the labels that depend on what
+# the files say: `security`, and `contract` for a migration that changes the raw, wh or agg schema
+# under any name. See "Pull request labels" in CONTRIBUTING.md.
+
+# A shared contract: the connector SDK, the warehouse schemas, the metric catalog. Changing one
+# takes an ADR the maintainer has accepted. A connector's raw-to-wh mapping ships with the
+# connector, so packages/warehouse/src/mappings doesn't count.
+contract:
+  - changed-files:
+      - any-glob-to-any-file:
+          - packages/connectors-sdk/**
+          - packages/db/src/schema/raw.ts
+          - packages/db/src/schema/wh.ts
+          - packages/db/src/schema/agg.ts
+          - packages/db/migrations/*_raw/**
+          - packages/db/migrations/*_raw_*/**
+          - packages/db/migrations/*_wh/**
+          - packages/db/migrations/*_wh_*/**
+          - packages/db/migrations/*_agg/**
+          - packages/db/migrations/*_agg_*/**
+          - packages/semantic/src/catalog.ts
+  - changed-files:
+      - all-globs-to-any-file:
+          - packages/warehouse/**
+          - "!packages/warehouse/src/mappings/**"
+
+infra:
+  - changed-files:
+      - any-glob-to-any-file:
+          - AGENTS.md
+          - CLAUDE.md
+          - CONTRIBUTING.md
+          - .github/**
+
+migration:
+  - changed-files:
+      - any-glob-to-any-file:
+          - packages/db/migrations/**

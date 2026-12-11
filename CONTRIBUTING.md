@@ -50,6 +50,25 @@ those rules. The short version:
   GitHub's `cancelled` conclusion, is allowed on a line marked `us-english-ignore`.
 - Run `pnpm lint && pnpm typecheck && pnpm test` before pushing. CI runs the same checks.
 
+### Pull request labels
+
+A workflow labels each pull request by what it touches, so a reviewer can see at a glance what
+needs a closer look. It only adds labels; a maintainer removes one that doesn't fit.
+
+- `contract`: it changes a shared contract, the connector SDK, the warehouse schemas or the metric
+  catalog. The warehouse schemas are the `raw`, `wh` and `agg` table definitions, `packages/warehouse`
+  other than a connector's own mapping, and any migration that touches those schemas. These need the
+  maintainer.
+- `infra`: it changes AGENTS.md, CLAUDE.md, CONTRIBUTING.md or anything under `.github/`.
+- `migration`: it adds or changes a database migration.
+- `security`: one of its changesets has a `Security:` paragraph (see
+  [Security releases](#security-releases)).
+
+The path rules are in `.github/labeler.yml`; `scripts/pr-labels.mjs` adds `security`, and
+`contract` for a migration that touches a warehouse schema, by reading the pull request's diff
+from the GitHub API. The workflow runs as main has it and never runs the pull request's code.
+`.github/CODEOWNERS` names the maintainer for the contract and infra paths.
+
 ## The roadmap
 
 The [roadmap](https://docs.backcasthq.com/roadmap) is built from GitHub issues, so it can't fall
