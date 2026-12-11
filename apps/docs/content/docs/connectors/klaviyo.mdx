@@ -68,13 +68,18 @@ writing:
    | `metrics:read`   | The account's metrics, to count conversions on |
 
 4. Add the redirect URL from step 1 to the app's redirect URLs, exactly as copied.
-5. Copy the app's **Client ID** and **Client secret**. Klaviyo shows the secret only once.
+5. Copy the app's **Client ID** and **Client secret**. Copy the secret now: if you lose it,
+   generate a new one in Klaviyo and edit the app in Backcast.
 6. In Backcast, select **Add a Klaviyo app** on the **Klaviyo** card, name it, paste the client ID
    and secret, and select **Add Klaviyo app**.
 
-The app doesn't need to be listed in Klaviyo's marketplace for brands to install it. Until Klaviyo
-reviews it (which needs five installs by real accounts), the install screen warns that the app
-hasn't been reviewed; it still installs and works.
+The app doesn't need to be listed in Klaviyo's marketplace for brands to install it: the sign-in
+installs it on each account. Listing it in the marketplace is optional, and Klaviyo asks for 5
+active installs before you can submit it.
+
+If you rotate the app's secret in Klaviyo, edit the app here with the new one. Each login keeps its
+own copy, so its connections show **Needs a login** until someone signs in with Klaviyo again for
+that account.
 
 ## Make a private API key
 
@@ -131,9 +136,9 @@ the connection's history again, so past days count the new one.
 | What you see                                                   | Usual cause on Klaviyo                                                                                                                                                            | What to do                                                                                                                                                            |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Needs a login**                                              | The key was deleted in Klaviyo, or it lacks one of the four scopes (Klaviyo's 401 or 403). Through the app: the app was uninstalled from the account, or went unused for 90 days. | Make a new key as above, or sign in with Klaviyo again, under **Add a connection**, picking the same account: Backcast adds it to the existing connection.            |
-| **Failing**, "The login no longer has access to this account." | The key belongs to a different Klaviyo account than the connection.                                                                                                               | Paste a key made in the connected account.                                                                                                                            |
+| **Failing**, "The login no longer has access to this account." | The key, or the app's install, belongs to a different Klaviyo account than the connection.                                                                                        | Paste a key made in the connected account, or switch to that account in Klaviyo and sign in with Klaviyo again.                                                       |
 | "The platform refused the request."                            | The account has no **Placed Order** metric, or no currency set.                                                                                                                   | Select **Conversion metric** on the connection (the card links to it) and pick the metric that counts orders. If that's set, check the account's currency in Klaviyo. |
-| **Waiting for quota**, or slow first syncs                     | Klaviyo's reporting endpoints allow 2 requests a minute and 225 a day per account, shared by every tool using a private key on that account.                                      | Nothing: Backcast spaces its requests and resumes after Klaviyo's reset. Other tools reading the same account use the same allowance.                                 |
+| **Waiting for quota**, or slow first syncs                     | Klaviyo's reporting endpoints allow 2 requests a minute and 225 a day per account, shared by every tool reading that account.                                                     | Nothing: Backcast spaces its requests and resumes after Klaviyo's reset. Other tools reading the same account use the same allowance.                                 |
 | "Klaviyo refused these credentials." when pasting              | The key is wrong or deleted, or it's a public key (site ID) rather than a private one.                                                                                            | Copy a private key, starting `pk_`.                                                                                                                                   |
 | A campaign shows no data                                       | It hasn't been sent, or was sent more than a year ago.                                                                                                                            | Nothing: only sent campaigns have data.                                                                                                                               |
 

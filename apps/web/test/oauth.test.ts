@@ -155,6 +155,35 @@ describe("oauth apps", () => {
     );
   });
 
+  it("finishes Klaviyo's sign-in with the verifier its start challenged", async () => {
+    // As the start and callback routes each derive it: from the state's nonce and the secret.
+    const nonce = newNonce();
+    const url = authorizeUrl(
+      "klaviyo",
+      appFor("klaviyo"),
+      "https://t.example/cb",
+      "st",
+      undefined,
+      pkceChallenge(pkceVerifier(nonce, SECRET)),
+    );
+    const sent: Request[] = [];
+    await exchangeCode(
+      async (r) => {
+        sent.push(r);
+        return Response.json({ access_token: "a", refresh_token: "r", expires_in: 3600 });
+      },
+      "klaviyo",
+      appFor("klaviyo"),
+      "c",
+      "https://t.example/cb",
+      { codeVerifier: pkceVerifier(nonce, SECRET) },
+    );
+    const verifier = new URLSearchParams((await sent[0]?.text()) ?? "").get("code_verifier") ?? "";
+    expect(createHash("sha256").update(verifier).digest("base64url")).toBe(
+      url.searchParams.get("code_challenge"),
+    );
+  });
+
   it("derives each sign-in's PKCE verifier from its nonce and the server's secret", () => {
     const verifier = pkceVerifier("n".repeat(32), SECRET);
     // 43 to 128 characters of the unreserved set, as RFC 7636 asks.

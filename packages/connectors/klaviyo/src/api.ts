@@ -99,7 +99,12 @@ export async function refreshKlaviyo(
     if (code === "invalid_grant") {
       throw new ReauthRequiredError(`Klaviyo refused the refresh token (${code})`);
     }
-    // invalid_client and the rest: the stored app is wrong, which signing in again won't fix.
+    // invalid_client (a 401): the app's secret was rotated. Each login keeps its own copy of it,
+    // and signing in again through the edited app replaces that copy.
+    if (code === "invalid_client" || res.status === 401) {
+      throw new ReauthRequiredError(`Klaviyo refused the app's credentials (${code})`);
+    }
+    // invalid_request and the rest: a request Backcast got wrong, which signing in won't fix.
     throw new PermanentError(`Klaviyo token refresh: ${code}`);
   }
   const token = tokenResponse.safeParse(safeJson(text));

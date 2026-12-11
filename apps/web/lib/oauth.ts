@@ -179,7 +179,8 @@ export function claimedNonce(token: string): string | null {
  * no one without the server's secret can work out from the state Klaviyo sees.
  */
 export function pkceVerifier(nonce: string, secret: string): string {
-  return createHmac("sha256", stateKey(secret)).update(`pkce:${nonce}`).digest("base64url");
+  const key = hkdfSync("sha256", secret, Buffer.alloc(0), "backcast:oauth-pkce:v1", 32);
+  return createHmac("sha256", Buffer.from(key)).update(nonce).digest("base64url");
 }
 
 /** The S256 challenge for a verifier, sent with the authorization request. */
@@ -311,7 +312,8 @@ export const KLAVIYO_AUTHORIZE_URL = "https://www.klaviyo.com/oauth/authorize";
 
 /**
  * Klaviyo's code exchange: the app's ID and secret in a Basic header, and the PKCE verifier. An
- * install's access token lasts an hour and its refresh token until the app is uninstalled.
+ * install's access token lasts an hour, and its refresh token until the app is uninstalled or goes
+ * unused for 90 days.
  */
 async function klaviyoToken(
   http: Http,

@@ -79,11 +79,18 @@ describe("refreshKlaviyo", () => {
     expect(key.sent).toHaveLength(0);
   });
 
-  it("retries Klaviyo's outages and stops on a wrong app", async () => {
+  it("needs a sign-in after the app's secret is rotated, since each login holds its own copy", async () => {
+    const rotated = ctx(install, { status: 401, body: { error: "invalid_client" } });
+    const error = await refreshKlaviyo(rotated.ctx).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReauthRequiredError);
+    expect(String(error)).not.toContain("not-real");
+  });
+
+  it("retries Klaviyo's outages and stops on a request it refuses", async () => {
     const down = ctx(install, { status: 503, body: {} });
     await expect(refreshKlaviyo(down.ctx)).rejects.toBeInstanceOf(TransientError);
-    const wrong = ctx(install, { status: 401, body: { error: "invalid_client" } });
-    const error = await refreshKlaviyo(wrong.ctx).catch((e: unknown) => e);
+    const bad = ctx(install, { status: 400, body: { error: "invalid_request" } });
+    const error = await refreshKlaviyo(bad.ctx).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PermanentError);
     expect(String(error)).not.toContain("not-real");
   });
