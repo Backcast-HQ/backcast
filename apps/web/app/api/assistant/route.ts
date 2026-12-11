@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
             conversationId,
             question,
             ...(page ? { page } : {}),
+            active: user.own,
             onToolCall: (tool) => send({ type: "tool", tool }),
           },
         );

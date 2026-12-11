@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { DEMO_WORKSPACE_ID } from "./fixtures.ts";
 import { E2E_USER } from "./support.ts";
 
 /** Slugs of the workspaces the create specs make start with this, so they can be removed. */
@@ -252,4 +253,61 @@ export async function seedKeyEvents(brandId: string, names: readonly string[]): 
       );
     }
   });
+}
+
+/** The demo members the last-active spec adds, one pair per Playwright project. */
+export function activityFixture(project: string) {
+  return {
+    recent: { email: `e2e-active-${project}@example.com`, name: `Avery Active (${project})` },
+    never: { email: `e2e-never-${project}@example.com`, name: `Noor New (${project})` },
+  };
+}
+
+/**
+ * Adds two members to the demo workspace: one last active three days ago, one not yet. Removes any
+ * an earlier run left first. False when there's no DATABASE_SYSTEM_URL to write with.
+ */
+export async function addActivityFixture(project: string): Promise<boolean> {
+  await removeActivityFixture(project);
+  const { recent, never } = activityFixture(project);
+  return asSystem(async (client) => {
+    for (const [person, at] of [
+      [recent, "now() - interval '3 days 2 hours'"],
+      [never, "null"],
+    ] as const) {
+      const id = randomUUID();
+      await client.query("insert into users (id, email, name) values ($1, $2, $3)", [
+        id,
+        person.email,
+        person.name,
+      ]);
+      await client.query(
+        `insert into memberships (workspace_id, user_id, role, last_active_at)
+         values ($1, $2, 'member', ${at})`,
+        [DEMO_WORKSPACE_ID, id],
+      );
+    }
+  });
+}
+
+/** Removes the last-active spec's members, their memberships with them. */
+export async function removeActivityFixture(project: string): Promise<void> {
+  const { recent, never } = activityFixture(project);
+  await asSystem((client) =>
+    client.query("delete from users where email = any($1)", [[recent.email, never.email]]),
+  );
+}
+
+/** When the e2e user was last active in the demo workspace, or null. */
+export async function e2eLastActive(): Promise<Date | null> {
+  let at: Date | null = null;
+  await asSystem(async (client) => {
+    const { rows } = await client.query<{ at: Date | null }>(
+      `select m.last_active_at as at from memberships m join users u on u.id = m.user_id
+        where m.workspace_id = $1 and u.email = $2`,
+      [DEMO_WORKSPACE_ID, E2E_USER.email],
+    );
+    at = rows[0]?.at ?? null;
+  });
+  return at;
 }

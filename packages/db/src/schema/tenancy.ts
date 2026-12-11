@@ -11,7 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0057's brand theme). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0057's brand theme, 0060's last active). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -52,6 +52,8 @@ export const memberships = pgTable(
     role: text("role", { enum: MEMBERSHIP_ROLES }).notNull(),
     /** Whether an owner or admin gets connection alert emails (migration 0030). Their own choice. */
     connectionAlerts: boolean("connection_alerts").notNull().default(true),
+    /** When they last used the workspace, to the hour (migration 0060). Null: not yet. */
+    lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

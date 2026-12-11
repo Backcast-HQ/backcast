@@ -10,6 +10,7 @@ import {
   type BusinessType,
   type MembershipRole,
 } from "./schema/tenancy.ts";
+import { noteActive } from "./activity.ts";
 import { postgresError, type ScopedTx, type TenantDatabase } from "./tenant.ts";
 
 export interface MemberWorkspace {
@@ -86,12 +87,17 @@ export async function workspacesForUser(
 /**
  * Runs `fn` inside the workspace, as `withWorkspace` does, after checking in the same transaction
  * that the user is a member. Throws NotAMemberError otherwise, before `fn` runs.
+ *
+ * With `active`, notes the member as active (activity.ts): pass it only for a request the member
+ * makes themselves, signed in through their own session. Anyone acting as them (support staff in an
+ * operate-as session) leaves it off, so their visits never count as the member's.
  */
 export async function withMember<T>(
   tenant: TenantDatabase,
   userId: string,
   workspaceId: string,
   fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
+  options: { active?: boolean } = {},
 ): Promise<T> {
   return tenant.withWorkspace(workspaceId, async (tx) => {
     const [membership] = await tx
@@ -99,6 +105,9 @@ export async function withMember<T>(
       .from(memberships)
       .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
     if (!membership) throw new NotAMemberError();
+    // Every signed-in page load, action and API call passes here: their last active time, written
+    // at most hourly in the background, never holding up or failing this request.
+    if (options.active) noteActive(tenant, workspaceId, userId);
     // app.user_id stays unset: with it, own_memberships would also show the user's rows in their
     // other workspaces, and fn must see this workspace only.
     return fn(tx, membership.role);

@@ -7,6 +7,8 @@ import {
   createReport,
   createShareLink,
   envMasterKeyring,
+  lastActive,
+  systemDatabase,
   memberships,
   publishReport,
   users,
@@ -27,6 +29,7 @@ import {
   revokeLink,
 } from "../lib/share-links.ts";
 import { canManageAllShareLinks, NewShareLinkForm } from "../lib/share-link-forms.ts";
+import { openShareLink, resolveShareLink } from "../lib/shared-view.ts";
 
 const W = randomUUID();
 const other = randomUUID();
@@ -298,5 +301,21 @@ describe.runIf(adminUrl)("share links for the team", () => {
     expect(await inW((tx) => copyLink(tx, vault, as(owner, "owner"), made.linkId, NOW))).toBe(
       made.token,
     );
+  });
+
+  it("never counts a share link's view as anyone being active", async () => {
+    const made = await inW((tx) => makeShareLink(tx, vault, as(owner, "owner"), report(), NOW));
+    if (!made.ok) throw new Error("the link wasn't made");
+    const system = systemDatabase(db.systemUrl);
+    try {
+      // The link opens: its view is read and counted inside the workspace, as the app role.
+      expect(await resolveShareLink({ system }, made.token, NOW)).not.toBeNull();
+      await openShareLink({ db: c, system }, made.token, NOW);
+    } finally {
+      await system.close();
+    }
+    const seen = await inW((tx) => lastActive(tx, W));
+    expect(seen).toHaveLength(3);
+    expect(seen.every((m) => m.lastActiveAt === null)).toBe(true);
   });
 });
