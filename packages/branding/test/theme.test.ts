@@ -126,8 +126,10 @@ describe("brandTheme", () => {
     expect(brandTheme(" #5E2F6E ")?.accent).toBe("#5e2f6e");
   });
 
-  it("sets every theme token, in both modes, to a color and nothing else", () => {
-    for (const seed of SEEDS) {
+  // One test per seed: deriving every seed in one test can outrun the timeout on a slow runner.
+  it.each(SEEDS)(
+    "sets every theme token from %s, in both modes, to a color and nothing else",
+    (seed) => {
       const theme = themeOf(seed);
       for (const mode of [theme.light, theme.dark]) {
         expect(Object.keys(mode).sort()).toEqual([...THEME_TOKENS].sort());
@@ -137,8 +139,8 @@ describe("brandTheme", () => {
           else expect(isHex(value), `${seed} ${name} ${value}`).toBe(true);
         }
       }
-    }
-  });
+    },
+  );
 
   it.each(SEEDS)("passes every contrast and distinctness check from %s", (seed) => {
     const theme = themeOf(seed);
