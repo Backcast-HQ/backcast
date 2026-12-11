@@ -2,4 +2,4 @@
 "@backcast/ui": patch
 ---
 
-A count is always shown as a whole number: a chart axis no longer shows a fractional count below a thousand (29.7), and a count chart's axis steps by whole numbers.
+A count is always shown as a whole number: a count chart's axis steps by whole numbers (never 0.5 of an order), and its short form is whole below a thousand.
