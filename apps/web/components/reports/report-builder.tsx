@@ -948,9 +948,10 @@ function ModuleList({
           setBefore(landing(e.clientY));
         }}
         onDragLeave={(e) => {
-          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
-            setBefore(null);
-          }
+          // Only when it's known to have left: some browsers give no relatedTarget between
+          // children, and clearing then would flicker the line.
+          const to = e.relatedTarget;
+          if (to instanceof Node && !e.currentTarget.contains(to)) setBefore(null);
         }}
         onDrop={(e) => {
           if (dragging === null) return;
