@@ -96,6 +96,10 @@ describe.runIf(adminUrl)("loadDashboard", () => {
     const listed = await inWs(A, (tx) => listReports(tx, store));
     expect(listed).toMatchObject([{ dashboard: true, templateKey: DASHBOARD_KEY }]);
 
+    // Read-only, a brand that has its Dashboard still shows it, not the starter.
+    const readOnly = await load(A, store, false);
+    expect(readOnly?.report?.id).toBe(first.report?.id);
+
     const lead = await load(A, leads);
     if (!lead?.ok) throw new Error("the Dashboard didn't load");
     expect(lead.definition.tabs[0]?.modules[1]).toMatchObject({ module: { metrics: ["leads"] } });

@@ -1,16 +1,23 @@
 // A brand's Dashboard: the saved report its Overview shows (gap file, "Dashboard report"). It's
 // made from the core's `dashboard` starter the first time anyone opens the brand, and is an
 // ordinary report from then on: drafts, versions, history and share links.
-import { ensureDashboard, getBrand, listBrandFields, type ScopedTx } from "@backcast/db";
+import {
+  ensureDashboard,
+  getBrand,
+  listBrandFields,
+  listReports,
+  type ScopedTx,
+} from "@backcast/db";
 import {
   dashboardDefinition,
   readControlValues,
   readDefinition,
+  resolveControls,
   type BrandType,
   type ReadDefinition,
 } from "@backcast/reporting";
 import { todayIn } from "./overview.ts";
-import { shownReport } from "./report-shown.ts";
+import { shownReport, type ShownReport } from "./report-shown.ts";
 import { filterChoices, runReportTab, type TabRun } from "./report-run.ts";
 
 export const DASHBOARD_NAME = "Dashboard";
@@ -34,6 +41,30 @@ export type LoadedDashboard =
     };
 type Brand = NonNullable<Awaited<ReturnType<typeof getBrand>>>;
 type Shown = { id: string; name: string; version: number | null };
+
+/** The version of the brand's Dashboard its team's pages show; null until it has one. */
+export async function findDashboard(tx: ScopedTx, brandId: string): Promise<ShownReport | null> {
+  const found = (await listReports(tx, brandId)).find((r) => r.dashboard);
+  return found ? shownReport(tx, brandId, found.id) : null;
+}
+
+/**
+ * The days the Overview shows for `picks` (its `c` query), on `today` in the brand's zone: the
+ * Dashboard's date range control, the reader's pick or its default. Null before it has one.
+ */
+export async function dashboardDays(
+  tx: ScopedTx,
+  brandId: string,
+  picks: string | undefined,
+  today: string,
+): Promise<{ from: string; to: string } | null> {
+  const shown = await findDashboard(tx, brandId);
+  if (!shown) return null;
+  const read = readDefinition(shown.definition);
+  if (!read.ok) return null;
+  const { controls } = read.definition;
+  return resolveControls(controls, readControlValues(controls, picks), today).range.days;
+}
 
 /**
  * The brand's Dashboard as its Overview shows it, run for this reader: null when the brand isn't
@@ -60,21 +91,20 @@ export async function loadDashboard(
       brand.businessType,
       fields.map((f) => f.key),
     );
-  let report: Shown | null = null;
-  let stored: unknown = starter();
-  if (opts.make) {
+  let shown = await findDashboard(tx, brand.id);
+  if (!shown && opts.make) {
     const made = await ensureDashboard(tx, {
       brandId: brand.id,
       name: DASHBOARD_NAME,
-      definition: stored,
+      definition: starter(),
       userId: opts.userId,
     });
-    const shown = await shownReport(tx, brand.id, made.id);
-    if (shown) {
-      report = { id: shown.id, name: shown.name, version: shown.version };
-      stored = shown.definition;
-    }
+    shown = await shownReport(tx, brand.id, made.id);
   }
+  const report: Shown | null = shown
+    ? { id: shown.id, name: shown.name, version: shown.version }
+    : null;
+  const stored: unknown = shown ? shown.definition : starter();
   const read = readDefinition(stored);
   if (!read.ok) return { ok: false, brand, report, problems: read.problems };
   const definition = read.definition;

@@ -37,7 +37,7 @@ test("the Dashboard's numbers come from the catalog, for last month by default",
   await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
 });
 
-test("Edit opens the Dashboard in the builder, where it can be reset but not deleted", async ({
+test("Edit opens the Dashboard in the builder, which offers Reset but not Delete", async ({
   page,
 }) => {
   await page.goto(OVERVIEW);
@@ -45,11 +45,8 @@ test("Edit opens the Dashboard in the builder, where it can be reset but not del
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]+\/edit$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit Dashboard");
   await expect(page.getByRole("button", { name: "Delete…" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Reset to the starter" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Reset" }).click();
-  await expect(
-    page.getByText("The starter is in the draft. Publish to show readers."),
-  ).toBeVisible();
+  // Resetting is tested on a brand of its own (create.spec.ts): phone and desktop share this one.
+  await expect(page.getByRole("button", { name: "Reset to the starter" })).toBeVisible();
 });
 
 test("the Reports list pins the Dashboard first, with its badge", async ({ page }) => {

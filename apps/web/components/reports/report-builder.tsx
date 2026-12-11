@@ -524,21 +524,29 @@ export function ReportBuilder({
               )}
             >
               {(close) => (
-                <ModalButtons onCancel={close}>
-                  <Button
-                    variant="danger"
-                    disabled={saving || stopped}
-                    onClick={() => {
-                      change(
-                        resetDashboardAction,
-                        "The starter is in the draft. Publish to show readers.",
-                      );
-                      close();
-                    }}
-                  >
-                    Reset
-                  </Button>
-                </ModalButtons>
+                <>
+                  {unsaveable ? (
+                    <Alert tone="warning">
+                      Your latest changes can't be saved as they are, so they won't be in History.
+                      Resetting drops them.
+                    </Alert>
+                  ) : null}
+                  <ModalButtons onCancel={close}>
+                    <Button
+                      variant="danger"
+                      disabled={saving || stopped}
+                      onClick={() => {
+                        change(
+                          resetDashboardAction,
+                          "The starter is in the draft. Publish to show readers.",
+                        );
+                        close();
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  </ModalButtons>
+                </>
               )}
             </Modal>
           ) : null}

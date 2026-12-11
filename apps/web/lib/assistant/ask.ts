@@ -33,6 +33,7 @@ import {
 } from "@backcast/db";
 import { appNow } from "../clock.ts";
 import { todayIn } from "../overview.ts";
+import { dashboardDays } from "../dashboard.ts";
 import { shownReport } from "../report-shown.ts";
 import { readPage } from "./page-context.ts";
 import { assistantTools, METRIC_WORDS } from "./tools.ts";
@@ -133,9 +134,15 @@ async function pageFor(
   now: Date,
 ): Promise<PromptPage | undefined> {
   if (!url) return undefined;
-  const page = readPage(url, brand.id, todayIn(brand.reportingTimeZone, now));
+  const today = todayIn(brand.reportingTimeZone, now);
+  const page = readPage(url, brand.id);
   if (!page) return undefined;
-  const { reportId, ...rest } = page;
+  const { reportId, dashboard, ...rest } = page;
+  if (dashboard) {
+    // The Overview shows its Dashboard: the days are its date range, as the page resolves it.
+    const days = await dashboardDays(tx, brand.id, dashboard.picks, today);
+    return days ? { ...rest, ...days } : rest;
+  }
   if (!reportId) return rest;
   const report = await shownReport(tx, brand.id, reportId);
   return report ? { ...rest, report: report.name } : undefined;
