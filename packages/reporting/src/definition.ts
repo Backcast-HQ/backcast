@@ -47,8 +47,11 @@ export type Height = (typeof HEIGHTS)[number];
 export const DIRECTIONS = ["up", "down", "neutral"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
-/** How a chart draws: over time as a line, bars or an area; by a breakdown as bars or a donut. */
-export const CHART_KINDS = ["line", "bar", "area", "donut"] as const;
+/**
+ * How a chart draws: over time as a line, bars or an area; by a breakdown as bars or a donut; or
+ * its metrics as the steps of a funnel, each a total for the days.
+ */
+export const CHART_KINDS = ["line", "bar", "area", "donut", "funnel"] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
 /** The kinds a chart over time can be. */
 export const OVER_TIME_KINDS = ["line", "bar", "area"] as const;
@@ -165,6 +168,10 @@ export const ChartModule = z
   .refine((m) => m.chart !== "donut" || m.breakdown !== undefined, {
     message: "a donut shows shares by a breakdown",
     path: ["chart"],
+  })
+  .refine((m) => m.chart !== "funnel" || m.metrics.length >= 2, {
+    message: "a funnel has at least two steps",
+    path: ["metrics"],
   })
   .refine((m) => m.limit === undefined || m.breakdown !== undefined, {
     message: "a limit is for a chart by a breakdown",

@@ -70,6 +70,7 @@ const CHART_LABELS: Record<ChartKind, string> = {
   area: "Area",
   bar: "Bars",
   donut: "Donut (shares)",
+  funnel: "Funnel (steps)",
 };
 const GRANULARITY_LABELS: Record<ModuleGranularity, string> = {
   auto: "Fits the dates",
@@ -429,36 +430,52 @@ function ChartSettings({
         </Field>
       ) : (
         <>
-          <Field id={`${id}-kind`} label="Chart">
+          <Field
+            id={`${id}-kind`}
+            label="Chart"
+            help={
+              draft.chart === "funnel"
+                ? "Each metric is a step, in the order added, with the share of the step before. Put the widest first, like Impressions, then Clicks, then Orders."
+                : undefined
+            }
+          >
             <select
               id={`${id}-kind`}
               className={SELECT}
               value={draft.chart as ChartKind}
-              onChange={(e) => set({ chart: e.target.value })}
+              onChange={(e) =>
+                set({
+                  chart: e.target.value,
+                  ...(e.target.value === "funnel" ? { granularity: undefined } : {}),
+                })
+              }
+              aria-describedby={draft.chart === "funnel" ? `${id}-kind-help` : undefined}
             >
-              {OVER_TIME_KINDS.map((k) => (
+              {[...OVER_TIME_KINDS, "funnel" as const].map((k) => (
                 <option key={k} value={k}>
                   {CHART_LABELS[k]}
                 </option>
               ))}
             </select>
           </Field>
-          <Field id={`${id}-granularity`} label="Points">
-            <select
-              id={`${id}-granularity`}
-              className={SELECT}
-              value={(draft.granularity as ModuleGranularity | undefined) ?? "auto"}
-              onChange={(e) =>
-                set({ granularity: e.target.value === "auto" ? undefined : e.target.value })
-              }
-            >
-              {GRANULARITIES.map((g) => (
-                <option key={g} value={g}>
-                  {GRANULARITY_LABELS[g]}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {draft.chart === "funnel" ? null : (
+            <Field id={`${id}-granularity`} label="Points">
+              <select
+                id={`${id}-granularity`}
+                className={SELECT}
+                value={(draft.granularity as ModuleGranularity | undefined) ?? "auto"}
+                onChange={(e) =>
+                  set({ granularity: e.target.value === "auto" ? undefined : e.target.value })
+                }
+              >
+                {GRANULARITIES.map((g) => (
+                  <option key={g} value={g}>
+                    {GRANULARITY_LABELS[g]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
         </>
       )}
     </>

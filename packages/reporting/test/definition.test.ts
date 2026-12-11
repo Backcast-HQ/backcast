@@ -103,6 +103,15 @@ describe("checkDefinition", () => {
     );
   });
 
+  it("draws a funnel of at least two steps, never by a breakdown", () => {
+    const chart = { id: "c", type: "chart", chart: "funnel" };
+    expect(Module.safeParse({ ...chart, metrics: ["clicks", "orders"] }).success).toBe(true);
+    expect(Module.safeParse({ ...chart, metrics: ["clicks"] }).success).toBe(false);
+    expect(Module.safeParse({ ...chart, metrics: ["clicks"], breakdown: "platform" }).success).toBe(
+      false,
+    );
+  });
+
   it("takes a subtitle on any module, trimmed, never blank or too long", () => {
     const kpis = { id: "k", type: "kpis", metrics: ["revenue"] };
     expect(Module.parse({ ...kpis, subtitle: "  Shopify  " }).subtitle).toBe("Shopify");

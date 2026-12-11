@@ -164,6 +164,7 @@ function queriesFor(
           { role: "main", request: request("total", { ...compared, group_by: module.breakdown }) },
         ];
       }
+      if (module.chart === "funnel") return [{ role: "main", request: request("total", compared) }];
       const g = module.granularity ?? "auto";
       return [
         {

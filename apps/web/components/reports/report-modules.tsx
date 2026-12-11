@@ -20,12 +20,14 @@ import {
   canShare,
   dimensionLabel,
   donutSlices,
+  funnelSteps,
   metricInfo,
   paragraphs,
   sparkPaths,
   tableLines,
   type MetricInfo,
   type Slice,
+  type Step,
 } from "../../lib/report-view.ts";
 import { warningNotices } from "../../lib/notices.ts";
 import {
@@ -410,6 +412,18 @@ function Chart({
       />
     );
   }
+  if (module.chart === "funnel") {
+    return (
+      <Funnel
+        steps={funnelSteps(response, module.metrics, module.directions)}
+        ctx={ctx}
+        title={title}
+        directions={module.directions}
+        empty={removedFor(removedOf(response), range.to)}
+        noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
+      />
+    );
+  }
   // A donut is only by a breakdown; the schema refuses one over time.
   const kind = module.chart === "donut" ? "bar" : module.chart;
   const labels = response.rows.map((r) => periodLabel(r, ctx.locale));
@@ -650,6 +664,82 @@ function Donut({
           </p>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Steps of a funnel: each step's total, a bar against the widest, and its share of the step before. */
+function Funnel({
+  steps,
+  ctx,
+  title,
+  directions,
+  empty,
+  noChange,
+}: {
+  steps: Step[];
+  ctx: ViewContext;
+  title: string;
+  directions: ChartModule["directions"];
+  empty: string | undefined;
+  noChange: string | undefined;
+}) {
+  if (steps.every((s) => s.amount === null)) {
+    return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
+  }
+  const percent = (rate: number) =>
+    new Intl.NumberFormat(ctx.locale, {
+      style: "percent",
+      maximumFractionDigits: rate < 0.1 ? 2 : 1,
+    }).format(rate);
+  return (
+    <div className="flex flex-col gap-2">
+      <ol className="flex flex-col gap-3" aria-label={title}>
+        {steps.map((s, i) => {
+          const m = metricInfo(s.key, directions);
+          const opts = { unit: m.unit, currency: ctx.currency, locale: ctx.locale };
+          const before = steps[i - 1];
+          return (
+            <li key={s.key} className="flex flex-col gap-1">
+              {before ? (
+                <span className="text-xs text-text-2">
+                  {s.rate === null ? (
+                    <>No rate from {before.label.toLowerCase()}</>
+                  ) : (
+                    <>
+                      <span className="tabular font-mono font-medium text-text">
+                        {percent(s.rate)}
+                      </span>{" "}
+                      of {before.label.toLowerCase()}
+                    </>
+                  )}
+                </span>
+              ) : null}
+              <span className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate">{s.label}</span>
+                <span className="tabular shrink-0 font-mono">
+                  {formatValue(s.amount, opts) ?? <span className="text-muted">No data</span>}
+                  {s.previous !== undefined && noChange === undefined ? (
+                    <span className="ml-2 text-xs text-text-2">
+                      {changeWords(s.amount, s.previous, m, ctx.locale)}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+              <span className="flex h-3 justify-center rounded-sm bg-sunken" aria-hidden="true">
+                <span
+                  className="block h-3 rounded-sm bg-(--chart-line) [print-color-adjust:exact]"
+                  // A step above zero keeps a sliver (6 px), so a narrow one still shows.
+                  style={{ width: s.width > 0 ? `max(6px, ${(s.width * 100).toFixed(1)}%)` : 0 }}
+                />
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {noChange !== undefined && steps.some((s) => s.previous !== undefined) ? (
+        <p className="text-xs text-muted">{noChange}</p>
+      ) : null}
     </div>
   );
 }
