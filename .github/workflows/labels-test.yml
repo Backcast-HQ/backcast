@@ -1,0 +1,50 @@
+name: Labels test (do not merge)
+
+# The label job of labels.yml, run on pull_request to try it on a branch.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: labels-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Label by what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          numbers=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.sha == \"$HEAD_SHA\" and .head.repo.full_name == \"$HEAD_REPO\") | .number")
+          if [ -z "$numbers" ]; then
+            echo "No open pull request has head $HEAD_SHA (it moved on, or closed)."
+          fi
+          # One number a line, as the labeler's pr-number takes them.
+          { echo "numbers<<EOF"; echo "$numbers"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        if: steps.pr.outputs.numbers != ''
+        with:
+          pr-number: ${{ steps.pr.outputs.numbers }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pr.outputs.numbers != ''
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Label by file contents
+        if: steps.pr.outputs.numbers != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBERS: ${{ steps.pr.outputs.numbers }}
+        run: for n in $PR_NUMBERS; do PR_NUMBER="$n" node scripts/pr-labels.mjs; done
