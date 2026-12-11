@@ -22,13 +22,13 @@ unacceptable and asked whether everything should be stored in UTC and converted 
 
 Converting needs to know when something happened. Two kinds of source exist:
 
-- **Sources that give timestamps.** Shopify orders and sales, HubSpot deals: each record has the
-  instant it happened. Backcast already keeps the instant (`happened_at`, `timestamptz`, which is
+- **Sources that give timestamps.** Shopify orders and sales, and HubSpot contacts and deals:
+  each record has the instant it happened. HubSpot's connection is set to the brand's zone when
+  it's connected, so its contacts are counted on the brand's days (ADR 0022). Backcast already keeps the instant (`happened_at`, `timestamptz`, which is
   UTC underneath) and computes `report_date` in the brand's zone, so these are exact. If the brand
   changes its zone, a job recomputes the days.
 - **Sources that give only daily totals.** Google Ads, Meta, TikTok, LinkedIn, Choozle,
-  GA4, Search Console, Merchant Center, Klaviyo's reports and HubSpot's contact
-  counts. The platform has already added up each day in its own zone and returns one number per
+  GA4, Search Console, Merchant Center and Klaviyo's reports. The platform has already added up each day in its own zone and returns one number per
   day. A Los Angeles day runs from 07:00 UTC to 07:00 UTC the next day, so it covers parts of two
   Denver days. With only the total, there's no way to know how much of it belongs to which.
 
@@ -54,7 +54,7 @@ records are bucketed into the shop's or portal's zone, and "today" is one agency
 
 ## Options
 
-1. **Convert exactly wherever timestamps exist.** Already done for Shopify and HubSpot deals.
+1. **Convert exactly wherever timestamps exist.** Already done for Shopify and HubSpot.
    Right, but it covers only record sources.
 2. **Re-bucket from hourly data where a platform offers it.** Exact in principle, with real costs:
    - A brand's numbers would no longer match the platform's own screens or its invoices, by day or
@@ -97,9 +97,8 @@ Options 1, 3 and 4 together. Hourly re-bucketing (option 2) is not built.
 ### Shared contracts
 
 This decision changes no shared contract. The warehouse schemas keep `source_tz`, `happened_at`
-and `report_date` as they are; the connector SDK and the metric catalog don't change. Making
-HubSpot's contact counts exact would mean turning `contact_daily` into a record stream with its own
-`wh` table: a warehouse schema change, left as an open question for the maintainer.
+and `report_date` as they are; the connector SDK and the metric catalog don't change. Any later step
+that would (an opt-in to hourly data, below) needs its own ADR the maintainer accepts.
 
 ## Consequences
 
@@ -113,7 +112,8 @@ HubSpot's contact counts exact would mean turning `contact_daily` into a record 
 
 ## Open questions
 
-- Should HubSpot's contact counts move from a daily total in the portal's zone to records bucketed
-  in the brand's zone? It needs a new `wh` table and stream (a contract change).
+- Klaviyo's reports take a timeframe with an offset. If its daily series follow the offset asked
+  for, Klaviyo could be read in the brand's zone the way HubSpot is. That needs checking against a
+  recorded response first.
 - Should a connection be able to opt in to hourly re-bucketing later, for a brand that wants its
   ad days exactly in its own zone and accepts that the numbers won't match the platform's screens?
