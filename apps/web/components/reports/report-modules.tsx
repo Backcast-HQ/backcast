@@ -416,6 +416,8 @@ function Scorecard({
         {module.subtitle ? <span className="text-xs text-muted">{module.subtitle}</span> : null}
         {path ? <Spark path={path} /> : null}
         {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
+        {/* What any data module says: days not synced yet, a missing rate, retention. */}
+        <Notices response={response} ctx={ctx} to={range.to} />
         <span className="mt-auto text-xs text-muted">
           {formatDays(range.from, range.to, ctx.locale)}
           {compared && response.meta.compare_range
