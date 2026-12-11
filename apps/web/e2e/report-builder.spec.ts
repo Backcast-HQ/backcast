@@ -28,7 +28,7 @@ async function newReport(page: Page, name: string, start = "Blank") {
   await page.goto(REPORTS);
   await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
-  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.getByRole("radio", { name: start }).check();
   await dialog.getByRole("button", { name: "Make report" }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
@@ -196,7 +196,9 @@ test("the monthly report saves as a report set to its month", async ({ page }, i
   await page.goto(`${REPORTS.replace(/\/reports$/, "/report")}?month=2026-10`);
   await page.getByRole("button", { name: "Save as a report" }).click();
   const dialog = page.getByRole("dialog", { name: "Save as a report" });
-  await dialog.getByLabel("Name").fill(`${PREFIX} monthly ${info.project.name} ${Date.now()}`);
+  await dialog
+    .getByLabel("Name", { exact: true })
+    .fill(`${PREFIX} monthly ${info.project.name} ${Date.now()}`);
   await dialog.getByRole("button", { name: "Save report" }).click();
   await page.waitForURL(/\/reports\/[0-9a-f-]+\/edit$/);
   await expect(page.getByRole("button", { name: "Monthly report", pressed: true })).toBeVisible();
@@ -252,7 +254,10 @@ test("the draft saves itself, Discard goes back to what readers see, and History
 
 test("a page saved as a template starts a report and a tab, and can be edited and deleted", async ({
   page,
+  request,
 }, info) => {
+  // Editing and deleting templates is for owners and admins.
+  await makeDemoAdmin(request);
   const name = `${PREFIX} template ${info.project.name} ${Date.now()}`;
   const template = `${name} page`;
   await newReport(page, name);
@@ -261,7 +266,7 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   await page.getByRole("button", { name: "Save as a template" }).click();
   const save = page.getByRole("dialog", { name: "Save as a template" });
   await expect(save.getByRole("radio", { name: /^This page/ })).toBeChecked();
-  await save.getByLabel("Name").fill(template);
+  await save.getByLabel("Name", { exact: true }).fill(template);
   await save.getByLabel("What it's for").fill("Spend and clicks for the monthly call");
   await save.getByRole("button", { name: "Save template" }).click();
   await expect(page.getByRole("dialog", { name: "Template saved" })).toBeVisible();
@@ -281,7 +286,7 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   await page.goto(REPORTS);
   await page.getByRole("button", { name: "New report" }).click();
   const made = page.getByRole("dialog", { name: "New report" });
-  await made.getByLabel("Name").fill(`${name} from template`);
+  await made.getByLabel("Name", { exact: true }).fill(`${name} from template`);
   const yours = made.getByRole("group", { name: "Your templates" });
   await yours.getByRole("radio", { name: template }).check();
   await made.getByRole("button", { name: "Make report" }).click();
@@ -294,7 +299,7 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   await expect(list).toContainText("Spend and clicks for the monthly call");
   await page.getByRole("button", { name: `Edit ${template}` }).click();
   const edit = page.getByRole("dialog", { name: "Edit template" });
-  await edit.getByLabel("Name").fill(`${template} renamed`);
+  await edit.getByLabel("Name", { exact: true }).fill(`${template} renamed`);
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
   await expect(list).toContainText(`${template} renamed`);
@@ -505,7 +510,7 @@ for (const theme of ["light", "dark"] as const) {
     await expectAccessible(page);
     await screenshot(page, info, `report-save-template-${theme}`);
     const save = page.getByRole("dialog", { name: "Save as a template" });
-    await save.getByLabel("Name").fill(`${name} template`);
+    await save.getByLabel("Name", { exact: true }).fill(`${name} template`);
     await save.getByLabel("What it's for").fill("The headline numbers, for a monthly call.");
     await save.getByRole("button", { name: "Save template" }).click();
     await page.getByRole("button", { name: "Done" }).click();
