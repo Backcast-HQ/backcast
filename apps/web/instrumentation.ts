@@ -33,6 +33,7 @@ export async function register(): Promise<void> {
     // Next logs a throw from here but keeps the server up, failing every request: exit instead.
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
+    return;
   }
   // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a
   // time. A plugin's failure is logged; the app carries on.
