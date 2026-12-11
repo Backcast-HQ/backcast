@@ -7,7 +7,7 @@ import {
   type Module,
   type ReportDefinition,
 } from "@backcast/reporting";
-import { MAX_QUERY_FILTERS } from "@backcast/core";
+import { MAX_QUERY_FILTERS } from "@backcast/core/query";
 import { addStarterTab } from "./report-edit.ts";
 
 /** A choice key for a saved template: `saved:<id>`. */
