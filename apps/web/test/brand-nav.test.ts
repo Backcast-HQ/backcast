@@ -11,7 +11,7 @@ const labels = () => brandPages(A.href).map((g) => g.map((i) => i.label));
 describe("brandPages", () => {
   it("lists a brand's pages in three runs, in order", () => {
     expect(labels()).toEqual([
-      ["Overview", "Reports", "Assistant"],
+      ["Overview", "Reports"],
       ["Efforts", "Engagements"],
       ["Conversions", "Fields", "Connections", "Settings"],
     ]);

@@ -1,0 +1,19 @@
+name: Pull request
+
+# Does nothing itself: its runs, one per push to a pull request, trigger Labels
+# (.github/workflows/labels.yml) through workflow_run. Labels needs a token that can write to the
+# pull request, which a pull_request run from a fork never gets, and GitHub blocks
+# pull_request_target on public repositories by default.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  opened:
+    name: Pull request updated
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Labels runs next, as main has it."

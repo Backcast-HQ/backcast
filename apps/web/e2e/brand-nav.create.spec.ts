@@ -170,7 +170,6 @@ test("the brand's menu lists its pages, Reports and no Report", async ({ page })
   await expect(links).toHaveText([
     "Overview",
     "Reports",
-    "Assistant",
     "Efforts",
     "Engagements",
     "Conversions",

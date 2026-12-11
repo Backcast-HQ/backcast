@@ -163,7 +163,8 @@ function queriesFor(
   compared: Partial<QueryRequest>,
 ): CompiledQuery[] {
   switch (module.type) {
-    case "kpis": {
+    case "kpis":
+    case "scorecard": {
       const queries: CompiledQuery[] = [
         {
           role: "main",

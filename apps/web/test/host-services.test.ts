@@ -251,6 +251,69 @@ describe("workspaceLinks", () => {
     ]);
   });
 
+  it("keeps an icon from the fixed set and shows it in the menu", async () => {
+    registered.push(
+      definePlugin({
+        name: "links",
+        services: {
+          workspaceLinks: () => [
+            { label: "Billing", href: "https://host.example/billing", icon: "billing" },
+            { label: "Help", href: "/help", icon: "help" },
+            { label: "Account", href: "/account" },
+          ],
+        },
+      }),
+    );
+    const { workspaceLinks } = await import("../lib/plugins.ts");
+    const { workspaceNav } = await import("../lib/workspace-nav.ts");
+    const links = await workspaceLinks(WORKSPACE, "owner");
+    expect(links).toEqual([
+      { label: "Billing", href: "https://host.example/billing", icon: "billing" },
+      { label: "Help", href: "/help", icon: "help" },
+      { label: "Account", href: "/account" },
+    ]);
+    expect(workspaceNav("acme", links).slice(-3)).toEqual([
+      { href: "https://host.example/billing", label: "Billing", icon: "card", host: true },
+      { href: "/help", label: "Help", icon: "help", host: true },
+      // No icon: the menu's usual one, as before icons.
+      { href: "/account", label: "Account", icon: "settings", host: true },
+    ]);
+  });
+
+  it("shows a link whose icon isn't one of the set, without the icon", async () => {
+    registered.push(
+      definePlugin({
+        name: "links",
+        services: {
+          // Plugins are untyped at runtime: these reach the core all the same.
+          workspaceLinks: () =>
+            [
+              { label: "Rocket", href: "/a", icon: "rocket" },
+              { label: "Number", href: "/b", icon: 7 },
+              { label: "Object", href: "/c", icon: { name: "billing" } },
+              { label: "Proto", href: "/d", icon: "toString" },
+              { label: "Case", href: "/e", icon: "Billing" },
+            ] as unknown as HostLink[],
+        },
+      }),
+    );
+    const { workspaceLinks } = await import("../lib/plugins.ts");
+    const { workspaceNav } = await import("../lib/workspace-nav.ts");
+    const links = await workspaceLinks(WORKSPACE, "owner");
+    expect(links).toEqual([
+      { label: "Rocket", href: "/a" },
+      { label: "Number", href: "/b" },
+      { label: "Object", href: "/c" },
+      { label: "Proto", href: "/d" },
+      { label: "Case", href: "/e" },
+    ]);
+    expect(
+      workspaceNav("acme", links)
+        .filter((i) => i.host)
+        .map((i) => i.icon),
+    ).toEqual(["settings", "settings", "settings", "settings", "settings"]);
+  });
+
   it("logs a service that throws and shows no links", async () => {
     registered.push(
       definePlugin({
