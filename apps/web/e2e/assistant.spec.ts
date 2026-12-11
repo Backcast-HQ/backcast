@@ -125,19 +125,27 @@ test("keeps a late answer to a replaced chat out of the new one", async ({ page 
     release();
     await done;
     await page.unroute("**/api/assistant");
-
-    // The new chat stays new: the late answer names no conversation here, so there's no title,
-    // no Delete pointing at the hidden one, and no answer.
-    await expect(answer).toHaveCount(0);
-    await expect(chat.getByRole("heading", { name: question })).toHaveCount(0);
-    await expect(chat.getByRole("button", { name: "Delete" })).toHaveCount(0);
-    // The answer was still saved, in its own conversation, which isn't the one open.
+    // A round trip after the late answer was delivered, so the checks below see what it did:
+    // the list, reloaded by Conversations.
+    const listed = page.waitForResponse((r) => r.url().includes("/api/assistant/conversations"));
     await chat.getByRole("button", { name: "Conversations" }).click();
+    await listed;
     const item = chat
       .getByRole("navigation", { name: "Your conversations" })
       .getByRole("button", { name: question });
     await expect(item).toBeVisible();
+    // Its conversation isn't the one open.
     await expect(item).not.toHaveAttribute("aria-current", "true");
+
+    // The new chat stays new: the late answer names no conversation here, so there's no title,
+    // no Delete pointing at the hidden one, and no answer.
+    await chat.getByRole("button", { name: "Conversations" }).click();
+    await expect(form).toBeVisible();
+    await expect(answer).toHaveCount(0);
+    await expect(chat.getByRole("heading", { name: question })).toHaveCount(0);
+    await expect(chat.getByRole("button", { name: "Delete" })).toHaveCount(0);
+    // The answer was still saved, in its own conversation.
+    await chat.getByRole("button", { name: "Conversations" }).click();
     await item.click();
     await expect(answer).toHaveCount(2);
   });
