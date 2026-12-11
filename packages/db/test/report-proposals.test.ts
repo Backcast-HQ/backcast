@@ -15,8 +15,10 @@ import {
   listReportsFromTemplate,
   memberships,
   proposeReportDraft,
+  publishReport,
   ReportConflictError,
   ReportInvalidError,
+  restoreReportVersion,
   saveReport,
   settleTemplateProposal,
   users,
@@ -250,14 +252,81 @@ describe.runIf(adminUrl)("template proposals", () => {
     );
     expect(stale).toBeInstanceOf(ReportConflictError);
     expect((stale as ReportConflictError).updatedBy).toBeNull();
-    // With publish, readers see it at once.
-    expect(await propose(made.id, "locked", 3, v3, true)).toBe("published");
+    expect((stale as ReportConflictError).byTemplate).toBe(true);
+    // A report its people never published stays unpublished, even with publish.
+    expect(await propose(made.id, "locked", 3, v3, true)).toBe("proposed");
+    expect(await inA((tx) => getPublishedReport(tx, brandA, made.id))).toBeNull();
+    // Once they've published, publish makes the next version at once, written by the template.
+    const now = await inA((tx) => getReport(tx, brandA, made.id));
+    if (!now) throw new Error("gone");
+    await inA((tx) =>
+      publishReport(tx, { brandId: brandA, id: made.id, loadedAt: now.updatedAt, userId: userA }),
+    );
+    expect(await propose(made.id, "locked", 4, v2, true)).toBe("published");
     const published = await inA((tx) => getPublishedReport(tx, brandA, made.id));
-    expect(published).toMatchObject({ version: 1, name: "Ours", definition: mineRange(v3) });
+    expect(published).toMatchObject({ version: 2, name: "Ours", definition: mineRange(v2) });
+    const [publish, draft] = await inA((tx) => listReportHistory(tx, brandA, made.id));
+    expect(publish).toMatchObject({
+      version: 2,
+      savedBy: null,
+      templateVersion: 4,
+      proposedVersion: null,
+    });
+    expect(draft).toMatchObject({
+      version: null,
+      savedBy: null,
+      templateVersion: 4,
+      proposedVersion: null,
+    });
+  });
+
+  it("lets a newer proposal supersede one under review, and Use it settles only the reviewed one", async () => {
+    const made = await make("review", false);
+    expect(await propose(made.id, "review", 2, mineRange(v2))).toBe("proposed");
+    expect(await propose(made.id, "review", 3, v3)).toBe("proposed");
+    const history = await inA((tx) => listReportHistory(tx, brandA, made.id));
+    const two = history.find((e) => e.proposedVersion === 2);
+    if (!two) throw new Error("no proposal");
+    // The proposal keeps the report's own starting values (from v1), not the template's.
+    const used = await inA((tx) =>
+      restoreReportVersion(tx, {
+        brandId: brandA,
+        id: made.id,
+        loadedAt: made.updatedAt,
+        userId: userA,
+        entryId: two.id,
+      }),
+    );
+    expect(used?.definition).toEqual(v2);
+    expect(
+      await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: made.id, version: 2 })),
+    ).toBe(true);
+    // v3 is still newer than what the report follows, so it still prompts.
+    const after = await inA((tx) => getReport(tx, brandA, made.id));
+    const latest = Math.max(
+      ...(await inA((tx) => listReportHistory(tx, brandA, made.id))).map(
+        (e) => e.proposedVersion ?? 0,
+      ),
+    );
+    expect(after?.template?.version).toBe(2);
+    expect(latest).toBe(3);
+  });
+
+  it("takes two proposals of the same version at once as one proposed and one skipped", async () => {
+    const made = await make("race", false);
+    const answers = await Promise.all([
+      propose(made.id, "race", 2, v2),
+      propose(made.id, "race", 2, v2),
+    ]);
+    expect(answers.sort()).toEqual(["proposed", "skipped"]);
   });
 
   it("answers detached for a report from another template, a detached one, or none", async () => {
     const made = await make("gone", true);
+    expect(await propose("not-a-uuid", "gone", 2, v2)).toBe("detached");
+    expect(await outcome(propose(made.id, "gone", 2_147_483_648, v2))).toBeInstanceOf(
+      ReportInvalidError,
+    );
     expect(await propose(made.id, "elsewhere", 2, v2)).toBe("detached");
     expect(
       await inA((tx) =>
@@ -274,11 +343,22 @@ describe.runIf(adminUrl)("template proposals", () => {
       detachReport(tx, { brandId: brandA, id: made.id, loadedAt: made.updatedAt, userId: userA }),
     );
     expect(await propose(made.id, "gone", 2, v2)).toBe("detached");
+    // Detached comes first: even a definition that fails the checks gets that answer.
+    expect(await propose(made.id, "gone", 2, { version: 1 })).toBe("detached");
+    expect(
+      await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: made.id, version: 2 })),
+    ).toBe(false);
     expect(await propose(randomUUID(), "gone", 2, v2)).toBe("detached");
   });
 
   it("never reaches another workspace's report", async () => {
     const theirs = await make("theirs", true, B);
+    expect(
+      await inB((tx) => listReportsFromTemplate(tx, { source: SOURCE, templateId: "listed" })),
+    ).toEqual(expect.not.arrayContaining([expect.objectContaining({ brandId: brandA })]));
+    expect(
+      await inA((tx) => listReportsFromTemplate(tx, { source: SOURCE, templateId: "theirs" })),
+    ).toEqual([]);
     expect(await propose(theirs.id, "theirs", 2, v2)).toBe("detached");
     expect(
       await inA((tx) => settleTemplateProposal(tx, { brandId: brandB, id: theirs.id, version: 2 })),

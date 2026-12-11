@@ -32,16 +32,24 @@ export class ReportInvalidError extends Error {
   }
 }
 
-/** Someone saved the report after it was loaded: who, and when. */
+/**
+ * Someone saved the report after it was loaded: who, and when. `byTemplate` when it was its
+ * template's new version, which no member saved.
+ */
 export class ReportConflictError extends Error {
   override readonly name = "ReportConflictError";
   constructor(
     readonly updatedAt: Date,
     readonly updatedBy: string | null,
+    readonly byTemplate = false,
   ) {
     super("This report was changed since it was opened.");
   }
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_INT = 2_147_483_647;
+const validVersion = (v: number) => Number.isSafeInteger(v) && v >= 1 && v <= MAX_INT;
 
 /** The host template a report was made from (ADR 0019, "Amendment: host templates"). */
 export interface ReportTemplateLink {
@@ -178,8 +186,7 @@ export async function createReport(tx: ScopedTx, input: NewReport): Promise<Stor
     (template.source.length < 1 ||
       template.source.length > 214 ||
       !/^[a-z0-9_-]{1,64}$/.test(template.id) ||
-      !Number.isSafeInteger(template.version) ||
-      template.version < 1)
+      !validVersion(template.version))
   ) {
     throw new ReportInvalidError(["Template: not a host template's source, id and version"]);
   }
@@ -279,7 +286,18 @@ async function claim(
   if (row) return row;
   const current = await getReport(tx, change.brandId, change.id);
   if (!current) return null;
-  throw new ReportConflictError(current.updatedAt, current.updatedBy);
+  // No member named: a removed member's save, or the template's new version (its entry says so).
+  let byTemplate = false;
+  if (current.updatedBy === null) {
+    const [last] = await tx
+      .select({ savedBy: reportVersions.savedBy, templateVersion: reportVersions.templateVersion })
+      .from(reportVersions)
+      .where(and(eq(reportVersions.reportId, change.id), isNull(reportVersions.proposedVersion)))
+      .orderBy(desc(reportVersions.savedAt), desc(reportVersions.id))
+      .limit(1);
+    byTemplate = last?.savedBy === null && last.templateVersion !== null;
+  }
+  throw new ReportConflictError(current.updatedAt, current.updatedBy, byTemplate);
 }
 
 /**
@@ -677,10 +695,11 @@ export async function proposeReportDraft(
   tx: ScopedTx,
   input: ReportProposal,
 ): Promise<ProposalOutcome> {
-  if (!Number.isSafeInteger(input.version) || input.version < 1) {
-    throw new ReportInvalidError(["Version: a positive integer"]);
+  if (!validVersion(input.version)) {
+    throw new ReportInvalidError(["Version: a positive integer, at most 2147483647"]);
   }
-  const definition = check(input.definition);
+  // Not a report id at all: there's no report from the template to propose to.
+  if (!UUID.test(input.reportId)) return "detached";
   const [row] = await tx
     .select({
       name: reports.name,
@@ -689,6 +708,7 @@ export async function proposeReportDraft(
       templateId: reports.templateId,
       templateVersion: reports.templateVersion,
       lockedDefinition: reports.lockedDefinition,
+      publishedVersion: reports.publishedVersion,
     })
     .from(reports)
     .where(eq(reports.id, input.reportId))
@@ -701,22 +721,28 @@ export async function proposeReportDraft(
   ) {
     return "detached";
   }
+  const locked = row.lockedDefinition !== null;
+  if (input.publish && !locked) {
+    throw new ReportInvalidError([
+      "Only a locked report can be published by its template: this report's people decide.",
+    ]);
+  }
   const [latest] = await tx
     .select({ version: max(reportVersions.proposedVersion) })
     .from(reportVersions)
     .where(eq(reportVersions.reportId, input.reportId));
   if (input.version <= Math.max(row.templateVersion, latest?.version ?? 0)) return "skipped";
+  const definition = check(input.definition);
+  // Either way the report keeps its own starting values for controls that stayed the same, so
+  // Use it on an unlocked report doesn't reset its dates, comparison and filters.
+  const current = checkDefinition(row.definition);
+  const draft = current.ok ? keepDefaults(definition, current.definition) : definition;
 
-  if (row.lockedDefinition === null) {
-    if (input.publish) {
-      throw new ReportInvalidError([
-        "Only a locked report can be published by its template: this report's people decide.",
-      ]);
-    }
+  if (!locked) {
     await addEntry(tx, {
       reportId: input.reportId,
       name: row.name,
-      definition,
+      definition: draft,
       userId: null,
       templateVersion: input.version,
       proposed: true,
@@ -724,9 +750,9 @@ export async function proposeReportDraft(
     return "proposed";
   }
 
-  // The draft it replaces is already the draft chain's latest entry, so nothing is lost.
-  const current = checkDefinition(row.definition);
-  const draft = current.ok ? keepDefaults(definition, current.definition) : definition;
+  // The draft it replaces is already the draft chain's latest entry, so nothing is lost. A report
+  // never published stays unpublished: its people make the first publish.
+  const publish = input.publish === true && row.publishedVersion !== null;
   const [updated] = await tx
     .update(reports)
     .set({
@@ -735,9 +761,7 @@ export async function proposeReportDraft(
       templateVersion: input.version,
       updatedBy: null,
       updatedAt: sql`now()`,
-      ...(input.publish
-        ? { publishedVersion: sql`coalesce(${reports.publishedVersion}, 0) + 1` }
-        : {}),
+      ...(publish ? { publishedVersion: sql`${reports.publishedVersion} + 1` } : {}),
     })
     .where(eq(reports.id, input.reportId))
     .returning({ publishedVersion: reports.publishedVersion });
@@ -748,14 +772,14 @@ export async function proposeReportDraft(
     userId: null,
     templateVersion: input.version,
   });
-  if (!input.publish) return "proposed";
+  if (!publish || updated?.publishedVersion == null) return "proposed";
   await addEntry(tx, {
     reportId: input.reportId,
     name: row.name,
     definition: draft,
     userId: null,
     templateVersion: input.version,
-    version: updated?.publishedVersion ?? 1,
+    version: updated.publishedVersion,
   });
   return "published";
 }
