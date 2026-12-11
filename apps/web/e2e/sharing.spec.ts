@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
 import {
+  clickUntilShown,
   expectAccessible,
   followMenuLink,
   openShareDialog,
@@ -81,8 +82,12 @@ test("a live link can be copied again, then revoked", async ({ page }) => {
   const card = page.getByRole("listitem").filter({ hasText: name });
   await expect(card).toContainText("Report · latest complete month");
 
-  await card.getByRole("button", { name: `Copy link: ${name}` }).click();
-  await expect(card.getByRole("status").first()).toHaveText("Copied to the clipboard.");
+  // The page was just loaded, so the first click can land before it has hydrated and do nothing.
+  // Copying again is harmless, so it clicks until the copy says it's done.
+  await clickUntilShown(
+    card.getByRole("button", { name: `Copy link: ${name}` }),
+    card.getByRole("status").filter({ hasText: "Copied to the clipboard." }),
+  );
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
 
   await card.getByText("Revoke…").click();
