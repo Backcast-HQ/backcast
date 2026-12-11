@@ -750,6 +750,50 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0057 adds a brand's theme and logo, deletes the logo with its brand, and reverts", async () => {
+    const ws = "00000000-0000-4000-8000-000000000571";
+    const brand = "00000000-0000-4000-8000-000000000572";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0057')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency,
+         accent_color, logo_background)
+       values ($1, $2, 'b', 'UTC', 'USD', '#3b3f8f', null)`,
+      [ws, brand],
+    );
+    // Only six-digit lowercase hex reaches the page's CSS.
+    for (const bad of ["#3B3F8F", "#abc", "red", "#3b3f8f;}body{x:y"]) {
+      await expect(
+        c.query("update brands set accent_color = $1 where id = $2", [bad, brand]),
+      ).rejects.toThrow(/brands_accent_color_check/);
+    }
+    const logo = (type: string, size: number) =>
+      c.query(
+        `insert into brand_logos (workspace_id, brand_id, content_type, bytes, sha256, width, height)
+         values ($1, $2, $3, $4, $5, 64, 64)
+         on conflict (workspace_id, brand_id) do update set bytes = excluded.bytes`,
+        [ws, brand, type, Buffer.alloc(size, 1), "a".repeat(64)],
+      );
+    await expect(logo("image/svg+xml", 10)).rejects.toThrow(/content_type_check/);
+    await expect(logo("image/png", 524_289)).rejects.toThrow(/bytes_check/);
+    await logo("image/png", 524_288);
+
+    await c.query("delete from brands where id = $1", [brand]);
+    const { rows } = await c.query("select 1 from brand_logos where workspace_id = $1", [ws]);
+    expect(rows).toEqual([]);
+
+    const migration = loadMigrations().find((m) => m.id === "0057_brand_theme");
+    if (!migration) throw new Error("0057_brand_theme is missing");
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.brand_logos");
+    const { rows: columns } = await c.query(
+      `select column_name from information_schema.columns
+       where table_name = 'brands' and column_name in ('accent_color', 'logo_background')`,
+    );
+    expect(columns).toEqual([]);
+    await c.query(migration.up);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
   it("matches the Drizzle schema: same tables, columns, types and nullability", async () => {
     const tables = Object.values(allTables) as PgTable[];
     expect(await publicTables(c)).toEqual(tables.map(qualified).sort());

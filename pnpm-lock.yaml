@@ -96,6 +96,9 @@ importers:
       '@backcast/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@backcast/branding':
+        specifier: workspace:*
+        version: link:../../packages/branding
       '@backcast/connector-choozle':
         specifier: workspace:*
         version: link:../../packages/connectors/choozle

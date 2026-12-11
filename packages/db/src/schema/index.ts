@@ -46,7 +46,7 @@ import {
   webKeyEventDaily,
   webSessionsDaily,
 } from "./wh.ts";
-import { brands, memberships, users, workspaces } from "./tenancy.ts";
+import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
 export * from "./ai.ts";
 export * from "./auth.ts";
@@ -79,6 +79,7 @@ export const allTables = {
   users,
   memberships,
   brands,
+  brandLogos,
   workspaceKeys,
   apiKeys,
   shareLinks,

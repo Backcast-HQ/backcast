@@ -1,14 +1,24 @@
 import { Badge, Logo } from "@backcast/ui";
 import type { ReactNode } from "react";
+import { BrandTheme } from "./brand-theme.tsx";
 
 /**
  * The frame around a share link's page (ADR 0020): no workspace navigation, just what's shown and
- * who made the page. This is the one place a branded or white-label frame would replace; the core
- * always says "Powered by Backcast".
+ * who made the page, in the brand's theme (ADR 0029) when it has one. This is the one place a
+ * white-label frame would replace; the core always says "Powered by Backcast".
  */
-export function SharedFrame({ brand, children }: { brand?: string; children: ReactNode }) {
+export function SharedFrame({
+  brand,
+  accent,
+  children,
+}: {
+  brand?: string;
+  accent?: string | null;
+  children: ReactNode;
+}) {
   return (
     <div className="flex min-h-dvh flex-col print:p-[12mm] print:[box-decoration-break:clone]">
+      <BrandTheme accent={accent} />
       {/* No page margin when printing, so the browser has nowhere to print its header and footer:
           they'd carry the page's address, which is the link itself. The frame pads instead, on every
           printed page. */}

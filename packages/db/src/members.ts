@@ -25,7 +25,22 @@ export interface BrandSummary {
   reportingCurrency: string;
   reportingTimeZone: string;
   businessType: BusinessType;
+  /** The seed of its theme, or null for Contour's own colors (ADR 0029). */
+  accentColor: string | null;
+  /** The color behind its logo, or null for white. */
+  logoBackground: string | null;
 }
+
+/** The columns a BrandSummary reads. */
+const BRAND_SUMMARY = {
+  id: brands.id,
+  name: brands.name,
+  reportingCurrency: brands.reportingCurrency,
+  reportingTimeZone: brands.reportingTimeZone,
+  businessType: brands.businessType,
+  accentColor: brands.accentColor,
+  logoBackground: brands.logoBackground,
+};
 
 /** Thrown when someone opens a workspace they don't belong to. Treat it as not found. */
 export class NotAMemberError extends Error {
@@ -86,13 +101,7 @@ export async function withMember<T>(
 /** The workspace's brands that aren't archived, by name. Run inside withMember. */
 export async function listBrands(tx: ScopedTx): Promise<BrandSummary[]> {
   return tx
-    .select({
-      id: brands.id,
-      name: brands.name,
-      reportingCurrency: brands.reportingCurrency,
-      reportingTimeZone: brands.reportingTimeZone,
-      businessType: brands.businessType,
-    })
+    .select(BRAND_SUMMARY)
     .from(brands)
     .where(isNull(brands.archivedAt))
     .orderBy(asc(brands.name), asc(brands.id));
@@ -101,13 +110,7 @@ export async function listBrands(tx: ScopedTx): Promise<BrandSummary[]> {
 /** One brand of the workspace, or null if it has none by that id (or it's archived). */
 export async function getBrand(tx: ScopedTx, brandId: string): Promise<BrandSummary | null> {
   const [row] = await tx
-    .select({
-      id: brands.id,
-      name: brands.name,
-      reportingCurrency: brands.reportingCurrency,
-      reportingTimeZone: brands.reportingTimeZone,
-      businessType: brands.businessType,
-    })
+    .select(BRAND_SUMMARY)
     .from(brands)
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)));
   return row ?? null;
@@ -199,13 +202,7 @@ export async function createBrand(
   const [row] = await tx
     .insert(brands)
     .values({ workspaceId, id: randomUUID(), ...input })
-    .returning({
-      id: brands.id,
-      name: brands.name,
-      reportingCurrency: brands.reportingCurrency,
-      reportingTimeZone: brands.reportingTimeZone,
-      businessType: brands.businessType,
-    });
+    .returning(BRAND_SUMMARY);
   if (!row) throw new Error("the brand was not saved");
   return row;
 }
@@ -233,10 +230,13 @@ export async function lockActiveBrandCount(tx: ScopedTx, workspaceId: string): P
 export interface BrandChanges {
   name?: string;
   businessType?: BusinessType;
+  /** Six-digit lowercase hex, or null for Contour's own colors. The caller checks the format. */
+  accentColor?: string | null;
+  logoBackground?: string | null;
 }
 
 /**
- * Changes a brand's name or business type. Run inside withMember; the caller decides which roles
+ * Changes a brand's name, business type or theme. Run inside withMember; the caller decides which roles
  * may. Null when the workspace has no such brand, or it's archived.
  */
 export async function updateBrand(
@@ -244,19 +244,12 @@ export async function updateBrand(
   brandId: string,
   changes: BrandChanges,
 ): Promise<BrandSummary | null> {
-  if (changes.name === undefined && changes.businessType === undefined)
-    return getBrand(tx, brandId);
+  if (Object.values(changes).every((v) => v === undefined)) return getBrand(tx, brandId);
   const [row] = await tx
     .update(brands)
     .set(changes)
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
-    .returning({
-      id: brands.id,
-      name: brands.name,
-      reportingCurrency: brands.reportingCurrency,
-      reportingTimeZone: brands.reportingTimeZone,
-      businessType: brands.businessType,
-    });
+    .returning(BRAND_SUMMARY);
   return row ?? null;
 }
 
