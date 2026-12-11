@@ -1,5 +1,32 @@
 # @backcast/auth
 
+## 0.11.0
+
+### Patch Changes
+
+- f8d9417: An idle database connection that Postgres ends, when it restarts or fails over or a proxy closes a quiet connection, no longer crashes web or the worker. It's logged as a warning, with its error code and never the connection string, and the next query opens a new connection.
+- Updated dependencies [854c3b5]
+- Updated dependencies [aedee74]
+- Updated dependencies [aa44345]
+- Updated dependencies [0e198e6]
+- Updated dependencies [2211eb7]
+- Updated dependencies [f8d9417]
+- Updated dependencies [6e6ed69]
+- Updated dependencies [418395b]
+- Updated dependencies [6dbf5c3]
+- Updated dependencies [03a030b]
+- Updated dependencies [b861f6e]
+- Updated dependencies [2cf30b2]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [254e896]
+- Updated dependencies [d646386]
+- Updated dependencies [bbdd92e]
+- Updated dependencies [4317a6d]
+- Updated dependencies [1f3b1e1]
+- Updated dependencies [3109495]
+- Updated dependencies [349b9f0]
+  - @backcast/db@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes

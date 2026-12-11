@@ -1,6 +1,6 @@
 {
   "name": "@backcast/ai",
-  "version": "0.9.0",
+  "version": "0.11.0",
   "private": true,
   "description": "The AI assistant's provider layer, prompt, number checker and data marking (ADR 0024)",
   "license": "AGPL-3.0-only",

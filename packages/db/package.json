@@ -1,6 +1,6 @@
 {
   "name": "@backcast/db",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Schema, migrations and RLS-scoped database helpers",
   "license": "AGPL-3.0-only",

@@ -1,5 +1,70 @@
 # @backcast/db
 
+## 0.11.0
+
+### Minor Changes
+
+- aa44345: The AI assistant's server side (ADR 0024): a turn runs the eight MCP read tools in process, as the person on one brand, plus an exact `compute` tool; every number in the answer is checked against the turn's queries, run again, and flagged when it doesn't trace; conversations are saved privately per person, with a usage row per answer, a rate of 30 questions in 10 minutes and the workspace's monthly token limit. The MCP read tools now take a reader rather than an API key (no change to what they answer), and the data marking moves to `@backcast/core`. Real-model evals run in a manual or nightly "AI evals" workflow when a key is set, never in PR CI.
+- 0e198e6: AI provider settings for the assistant (ADR 0024), under Workspace > AI. Owners and admins pick a provider (Anthropic, OpenAI, Google Gemini, or any OpenAI-compatible endpoint, with Ollama and LM Studio presets), a model, an optional base URL and monthly token limit, and the workspace's own API key, then test the connection. The key is sealed with the workspace's key, bound to its provider and base URL, never shown again or logged; changing the provider or base URL needs the key again. Base URLs may reach your own network unless `BACKCAST_AI_PRIVATE_URLS=off`, and never a cloud metadata address. Migration 0040 adds the settings, conversation and usage tables. See "Set up the AI assistant" in the docs.
+- 2211eb7: Add the Choozle connector: daily programmatic campaign spend, impressions and clicks per account,
+  summed exactly from Choozle's ad groups and loaded into the same ad tables as the other ad
+  platforms, with conversions per pixel, post-click and post-view. Connect by pasting an API
+  profile's email and secret key, then pick its accounts. Every Choozle campaign becomes an effort
+  after its sync, on the Other channel for now.
+- 418395b: Add the LinkedIn Ads connector: daily campaign spend, impressions and clicks per ad account, loaded
+  into the same ad tables as Google Ads, Meta and TikTok, with website conversions and Lead Gen Form
+  leads by type. Workspaces can add LinkedIn apps under Apps and connect ad accounts by signing in
+  with LinkedIn or pasting a refresh token, then pick them from the account picker. Every LinkedIn
+  campaign becomes an effort after its sync.
+- 6dbf5c3: Add paid ad engagement (ADR 0023): video views, likes, comments, shares, follows and the
+  platform's engagement total on each ad campaign day, from TikTok and LinkedIn, with cost per video
+  view, cost per paid engagement and paid engagement rate. Each rate counts spend and impressions
+  only on the rows that report its count. The upgrade fills history already synced from raw, with no
+  new reads from the platforms.
+- 03a030b: A plugin's `start(core)` runs when the web app and each worker start, with `core.reports` bound to that plugin: it lists the reports made from its templates and proposes their new versions, one workspace at a time.
+- b861f6e: Migration 0047: a report can remember the host template it was made from and be locked to it. A locked report takes only name and starting-value changes on every save, publish, discard and restore, and `detachReport` ends that for good. Nothing sets these columns yet.
+- 2cf30b2: `proposeReportDraft`, `listReportsFromTemplate` and `settleTemplateProposal` let a template's new version reach the reports made from it: an unlocked report keeps its draft until its people choose, a locked one follows the template. Nothing calls them yet.
+- 67a5f7f: A report made from an unlocked template says when the template has a new version: Review changes lists what it would change, Use it puts it in the draft (keeping the report's starting values unless you choose the template's), and Keep mine leaves the draft. History names template updates and removed members.
+- 254e896: Saved report templates are stored (migration 0046): a workspace's own pages and whole reports, each with a name and what it's for, behind row-level security. The builder and pickers use them in a following release.
+
+  Upgrade: none. The migration adds an empty table.
+
+- d646386: Saved reports have a draft and published versions (migration 0044). Saving changes the draft; **Publish** in the builder makes it the next version, and the report's page shows the published version with its number, or the draft marked "Draft, not published" before the first publish. Every save and publish is kept in the report's history. Existing reports are published as version 1, so readers see what they saw before.
+
+  Upgrade: none. The migration publishes every existing report as version 1.
+
+- bbdd92e: Sign-in limits now hold across several web replicas. Sign-in and sign-up attempts per address, failed sign-ins per account and confirmation emails count in a new `rate_limits` table, so two replicas behind a load balancer no longer give each visitor twice the allowance. The limits themselves are unchanged. Keys are stored as an HMAC made with `BACKCAST_AUTH_SECRET`, never as an address or email, and ended windows are deleted as new attempts arrive. Without a database the counts stay in memory, as before. A host plugin can count somewhere else with the new `rateLimiter` host service. Share link pages are still limited per process.
+
+  Upgrade: a new migration, 0048, which the `migrate` step applies. Nothing else to do.
+
+- 349b9f0: Optional warehouse data retention (ADR 0025). `BACKCAST_RAW_RETENTION_MONTHS` and `BACKCAST_WH_RETENTION_MONTHS` keep the current month and the months before it, 13 or more; unset keeps everything, as before. Once a day the worker drops whole monthly partitions past each limit, through a narrow function only the system role may run (migration 0043), logging each one, and syncs hold a shared lock so it never drops a month being written. Loads never write a month past the limit, and never clear a report month raw can no longer refill. `backcast retention --dry-run` lists what would be dropped and drops nothing. The web app and worker refuse a value under 13 months and warn when report data keeps fewer than 25.
+
+### Patch Changes
+
+- 854c3b5: A connection whose account the platform refuses to every login now says "The login no longer has access to this account." instead of "No login could reach the account. Sign in to the platform again." Signing in again never fixed it: the account's access does. When any of the logins needs signing in again, it still says so. The logins themselves stay working for their other accounts, as before.
+- aedee74: An advisory lock's connection that ends is now logged as a warning instead of passing silently: an idle one (it's replaced on next use), and one that ends while the lock is held, which means the work it guards is no longer serialized.
+- f8d9417: An idle database connection that Postgres ends, when it restarts or fails over or a proxy closes a quiet connection, no longer crashes web or the worker. It's logged as a warning, with its error code and never the connection string, and the next query opens a new connection.
+- 6e6ed69: A Klaviyo connection's conversion metric can now be chosen. Owners and admins use **Conversion metric** on the connection to pick from the account's own metrics. Until now, an account without a "Placed Order" metric couldn't sync at all. Changing the metric reads the connection's history again. When such an account's sync is refused, its card links to the choice.
+
+  Upgrade: none.
+
+- 4317a6d: A Shopify sign-in whose non-expiring token Shopify won't exchange for an expiring one now keeps syncing with that token. The exchange is tried again a day later. Until now a refusal marked the store "Needs a login", even though its token still worked.
+- 1f3b1e1: A Shopify sign-in from before expiring offline tokens is exchanged for an expiring pair on the next sync, when the workspace app is still in Settings. The merchant doesn't have to sign in again. Pasted tokens and a pasted app's client credentials are left as they are. Shopify rejects non-expiring tokens from public apps on 2027-04-01.
+- 3109495: Until 2027-04-01, Connections and Health ask an owner or admin to reconnect a Shopify store whose sign-in still holds a non-expiring token that the next sync can't swap by itself: its app was removed, the connection is paused, or Shopify refused the swap. Signing in again keeps the connection and its history. A pasted token is left as it is.
+
+  Upgrade: nothing to do. Stores whose app is still on the Apps page move to expiring tokens on their next sync; reconnect any store the note names before 1 April 2027.
+
+- Updated dependencies [aa44345]
+- Updated dependencies [c0f1c0d]
+- Updated dependencies [b874c5b]
+- Updated dependencies [f427b9b]
+- Updated dependencies [b861f6e]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [0605047]
+- Updated dependencies [349b9f0]
+  - @backcast/core@0.11.0
+  - @backcast/reporting@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes
