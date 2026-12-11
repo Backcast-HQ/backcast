@@ -62,6 +62,8 @@ export interface MetricQuery {
   now?: Date;
   /** How many months report data is kept (ADR 0025), for tests. Default: the install's setting. */
   whRetentionMonths?: number | null;
+  /** The most rows a source's own breakdown may answer, for tests. Default: MAX_QUERY_ROWS. */
+  maxRows?: number;
   /**
    * The rows to answer, in order, inside `from`..`to`, instead of splitting by `granularity`. A
    * comparison uses this to answer the main query's own periods, shifted, so its rows line up.
@@ -315,11 +317,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         .filter((p) => p.from <= to)
         .map((p) => ({ from: p.from, to: p.to < to ? p.to : to }))
     : periods(query.from, to, query.granularity);
-  // A breakdown with many values (Search Console keeps hundreds of queries a day) times many
-  // periods would answer millions of rows: refuse it before filling them in.
-  if (asked.length * groups.size > MAX_QUERY_ROWS) {
+  // A source's own breakdown can have many values (Search Console keeps hundreds of queries a
+  // day), and times many periods would answer millions of rows, mostly 0: refuse that answer
+  // before filling it in. The rows read are bounded by the range already. Campaign and custom
+  // breakdowns answer as they always have.
+  const limit = query.maxRows ?? MAX_QUERY_ROWS;
+  if (columns.length > 0 && asked.length * groups.size > limit) {
     throw new QueryError(
-      `this would answer more than ${MAX_QUERY_ROWS} rows (${groups.size} groups): filter it, or ask for fewer periods`,
+      `this would answer more than ${limit} rows (${groups.size} groups): filter it, or ask for fewer periods`,
     );
   }
   // A day the source reported with no rows in a group (or none left by the filter) is 0 there,

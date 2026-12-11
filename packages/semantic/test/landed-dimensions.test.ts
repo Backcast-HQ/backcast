@@ -20,7 +20,7 @@ import {
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { queryMetrics, runQuery, type MetricQuery } from "../src/index.ts";
+import { queryMetrics, QueryError, runQuery, type MetricQuery } from "../src/index.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -316,6 +316,26 @@ describe.runIf(adminUrl)("queries by a source's own dimensions", () => {
     expect(both.warnings).toContainEqual(
       expect.objectContaining({ code: "not_by_dimension", metric: "search_clicks" }),
     );
+  });
+
+  it("refuses a source's breakdown past the row cap, and only that", async () => {
+    // Three channels: one period is 3 rows, by day 6.
+    const total = await query({ groupBy: "web.channel_group", maxRows: 3 });
+    expect(total.rows).toHaveLength(3);
+    await expect(
+      query({ groupBy: "web.channel_group", granularity: "day", maxRows: 3 }),
+    ).rejects.toThrow(/more than 3 rows \(3 groups\)/);
+    await expect(
+      query({
+        metrics: ["search_clicks"],
+        groupBy: "search.query",
+        granularity: "day",
+        maxRows: 1,
+      }),
+    ).rejects.toThrow(QueryError);
+    // A platform breakdown answers as it always has.
+    const platforms = await query({ groupBy: "platform", granularity: "day", maxRows: 1 });
+    expect(platforms.rows.length).toBeGreaterThan(1);
   });
 
   it("takes the new keys on the wire, and no other dotted key", async () => {

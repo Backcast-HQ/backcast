@@ -95,7 +95,7 @@ Leads split by channel group but not by source or medium, because GA4's key even
 group only. Search Console's queries add up to less than its total: it leaves out anonymized
 queries, and Backcast keeps each day's top queries and folds the rest, which no query group
 includes. A query by `search.query` and `search.device` together has no data, since queries land
-without a device. An answer of more than 100,000 rows (periods times groups) is refused: queries by day over a long range can reach that, so filter them or ask by week, month or in total.
+without a device. A breakdown by one of these that would answer more than 100,000 rows (periods times groups) is refused: queries by day over a long range can reach that, so filter them or ask by week, month or in total.
 
 Any metric whose source lacks a dimension the request groups or filters by comes back `null` with
 a `not_by_dimension` warning, never as an unsplit total or 0.
