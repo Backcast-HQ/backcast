@@ -22,7 +22,10 @@ export interface CompileContext {
  * Why a request is made: `main` is what the module draws; `totals` is a table's totals row;
  * `spark` is the trend under each KPI.
  */
-export type QueryRole = "main" | "totals" | "spark";
+/**
+ * `cells` and `column_totals` are a pivot's: its rows by period, and the totals of each period.
+ */
+export type QueryRole = "main" | "totals" | "spark" | "cells" | "column_totals";
 
 export interface CompiledQuery {
   role: QueryRole;
@@ -33,7 +36,12 @@ export type CompileNote =
   /** The module's filter and a control's on the same dimension have no value in common. */
   | { code: "filter_excludes_all"; dimension: string }
   /** More dimensions filtered than one query takes; the module isn't read. */
-  | { code: "too_many_filters" };
+  | { code: "too_many_filters" }
+  /** A pivot by day over more than MAX_PIVOT_DAYS days; the module isn't read. */
+  | { code: "too_many_columns"; days: number };
+
+/** The most day columns a pivot shows, about a quarter; longer, it's by week or month. */
+export const MAX_PIVOT_DAYS = 92;
 
 export interface CompiledModule {
   /** The days and comparison the module reads: the report's, or its own when it ignores them. */
@@ -113,9 +121,19 @@ export function compileModule(module: Module, ctx: CompileContext): CompiledModu
     };
   }
   const range = moduleRange(module, ctx);
-  const compare = moduleCompare(module, ctx);
+  // A pivot's columns are the days side by side: it's never compared.
+  const pivot = module.type === "table" && module.columns !== undefined;
+  const compare = pivot ? "none" : moduleCompare(module, ctx);
   const { filters, note } = moduleFilters(module, ctx.resolved);
   if (note) return { range, compare, queries: [], notes: [note] };
+  if (pivot && module.columns?.period === "day" && daysIn(range) > MAX_PIVOT_DAYS) {
+    return {
+      range,
+      compare,
+      queries: [],
+      notes: [{ code: "too_many_columns", days: daysIn(range) }],
+    };
+  }
 
   const [only] = filters;
   const filter = filters.length > 1 ? { filter: filters } : only ? { filter: only } : {};
@@ -174,6 +192,21 @@ function queriesFor(
       ];
     }
     case "table": {
+      if (module.columns && "breakdown" in module.rows) {
+        // Rows from their own totals, so they sort, cut and total as any table by a breakdown.
+        const by = { group_by: module.rows.breakdown };
+        const queries: CompiledQuery[] = [
+          { role: "main", request: request("total", by) },
+          { role: "cells", request: request(module.columns.period, by) },
+        ];
+        if (module.totals) {
+          queries.push(
+            { role: "totals", request: request("total") },
+            { role: "column_totals", request: request(module.columns.period) },
+          );
+        }
+        return queries;
+      }
       const main =
         "breakdown" in module.rows
           ? request("total", { ...compared, group_by: module.rows.breakdown })

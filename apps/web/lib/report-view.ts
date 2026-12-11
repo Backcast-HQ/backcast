@@ -217,6 +217,8 @@ export function funnelSteps(
 export interface TableLine {
   /** The row's label: a dimension value or a period's days. */
   label: string;
+  /** By a breakdown: the row's value, null for "(not set)". */
+  value?: string | null | undefined;
   key: string;
   /** The row's days. */
   from: string;
@@ -242,6 +244,7 @@ export function tableLines(
     const value = byBreakdown ? groupOf(row, byBreakdown) : null;
     return {
       label: byBreakdown ? valueLabel(byBreakdown, value) : periodLabel(row),
+      ...(byBreakdown ? { value } : {}),
       key: byBreakdown ? `v:${value ?? ""}:${i}` : row.from,
       from: row.from,
       to: row.to,
@@ -270,6 +273,69 @@ export function tableLines(
   }
   const shown = module.limit === undefined ? lines : lines.slice(0, module.limit);
   return { lines: shown, more: lines.length - shown.length };
+}
+
+export interface PivotGrid {
+  /** One per period, oldest first. */
+  columns: { from: string; to: string; label: string }[];
+  /** In the table's order, cut to its limit; `total` is the row's own total, a ratio of sums. */
+  rows: { key: string; label: string; cells: (string | null)[]; total: string | null }[];
+  more: number;
+  /** With totals: each period's total, then the whole's. */
+  totals?: { cells: (string | null)[]; total: string | null } | undefined;
+}
+
+/**
+ * A pivot's grid. Rows come from `main` (each value's total for the days, sorted and cut as any
+ * table by a breakdown), columns from `cells` (the same values by period). A cell with no row in
+ * `cells` is no data, never zero.
+ */
+export function pivotGrid(
+  module: Pick<TableModule, "rows" | "metrics" | "sort" | "limit">,
+  main: QueryResponse,
+  cells: QueryResponse,
+  periodLabel: (row: { from: string; to: string }) => string,
+  totals?: { whole?: QueryResponse | undefined; columns?: QueryResponse | undefined } | undefined,
+): PivotGrid {
+  const dimension = "breakdown" in module.rows ? module.rows.breakdown : "";
+  const metric = module.metrics[0] ?? "";
+  const seen = new Set<string>();
+  const columns: PivotGrid["columns"] = [];
+  for (const row of cells.rows) {
+    // A period that starts after the last complete day has no data yet: no column, as a chart's
+    // line stops there.
+    if (seen.has(row.from) || row.from > cells.meta.complete_through) continue;
+    seen.add(row.from);
+    columns.push({ from: row.from, to: row.to, label: periodLabel(row) });
+  }
+  columns.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  const cellOf = new Map<string, string | null>();
+  const id = (value: string | null, from: string) =>
+    `${value === null ? "\u0000" : `v${value}`}|${from}`;
+  for (const row of cells.rows) {
+    cellOf.set(id(groupOf(row, dimension), row.from), row.values[metric] ?? null);
+  }
+  const { lines, more } = tableLines(module, main, () => "");
+  const rows = lines.map((line) => ({
+    key: line.key,
+    label: line.label,
+    cells: columns.map((c) => cellOf.get(id(line.value ?? null, c.from)) ?? null),
+    total: line.values[metric] ?? null,
+  }));
+  // Either half of the totals row shows if its request answered; the other is no data.
+  const byPeriod = new Map(totals?.columns?.rows.map((r) => [r.from, r.values[metric] ?? null]));
+  return {
+    columns,
+    rows,
+    more,
+    totals:
+      totals && (totals.whole || totals.columns)
+        ? {
+            cells: columns.map((c) => byPeriod.get(c.from) ?? null),
+            total: totals.whole?.rows[0]?.values[metric] ?? null,
+          }
+        : undefined,
+  };
 }
 
 /** A text module's body as paragraphs: split on blank lines, each trimmed, empty ones dropped. */

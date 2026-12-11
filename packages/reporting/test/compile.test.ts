@@ -98,6 +98,50 @@ describe("compileModule", () => {
     ]);
   });
 
+  it("a pivot reads its rows' totals, its cells by period and, with totals, each period's", () => {
+    const pivot: Module = {
+      id: "p",
+      type: "table",
+      rows: { breakdown: "platform" },
+      columns: { period: "week" },
+      metrics: ["spend"],
+      totals: true,
+    };
+    const base = { ...span, metrics: ["spend"] };
+    expect(compile(pivot)).toMatchObject({
+      compare: "none",
+      queries: [
+        { role: "main", request: { ...base, granularity: "total", group_by: "platform" } },
+        { role: "cells", request: { ...base, granularity: "week", group_by: "platform" } },
+        { role: "totals", request: { ...base, granularity: "total" } },
+        { role: "column_totals", request: { ...base, granularity: "week" } },
+      ],
+    });
+    // Never compared, whatever the report's comparison.
+    for (const q of compile(pivot).queries) expect(q.request.compare).toBeUndefined();
+  });
+
+  it("a pivot by day reads up to 92 days; past that it's a note, not a query", () => {
+    const pivot: Module = {
+      id: "p",
+      type: "table",
+      rows: { breakdown: "platform" },
+      columns: { period: "day" },
+      metrics: ["spend"],
+    };
+    expect(compile(pivot, view(days("2026-08-31", "2026-11-30"))).queries).toHaveLength(2);
+    expect(compile(pivot, view(days("2026-08-30", "2026-11-30")))).toMatchObject({
+      queries: [],
+      notes: [{ code: "too_many_columns", days: 92 + 1 }],
+    });
+    // By week, any length is fine.
+    const weeks = compile(
+      { ...pivot, columns: { period: "week" } },
+      view(days("2025-12-01", "2026-11-30")),
+    );
+    expect(weeks.queries).toHaveLength(2);
+  });
+
   it("a chart by a breakdown is one total grouped by it", () => {
     const { queries } = compile({
       id: "c",

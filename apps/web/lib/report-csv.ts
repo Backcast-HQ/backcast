@@ -2,8 +2,8 @@
 // spreadsheet. Labels come from the data (campaign names, field values), so a cell that a
 // spreadsheet would read as a formula is written as text.
 import type { QueryResponse } from "@backcast/core";
-import type { DataModule } from "@backcast/reporting";
-import { breakdownBars, tableLines } from "./report-view.ts";
+import type { DataModule, TableModule } from "@backcast/reporting";
+import { breakdownBars, pivotGrid, tableLines } from "./report-view.ts";
 
 interface CsvRow {
   label: (string | null)[];
@@ -68,10 +68,18 @@ export function moduleCsv(
   main: QueryResponse,
   opts: {
     totals?: QueryResponse | undefined;
+    /** A pivot's cells by period, and with totals each period's total. */
+    cells?: QueryResponse | undefined;
+    columnTotals?: QueryResponse | undefined;
     metricLabel: (key: string) => string;
     dimensionLabel: (key: string) => string;
   },
-): string {
+): string | null {
+  if (module.type === "table" && module.columns) {
+    // Never a different file: without its cells a pivot has no CSV.
+    if (!opts.cells) return null;
+    return pivotCsv(module, main, opts.cells, opts);
+  }
   const breakdown =
     module.type === "chart"
       ? module.breakdown
@@ -106,6 +114,40 @@ export function moduleCsv(
     );
   }
   // A byte order mark, so a spreadsheet reads the file as UTF-8.
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
+/**
+ * A pivot as CSV: the breakdown, a column per period (its first and last day) and the row's total;
+ * with totals, a last row of each period's total and the whole's.
+ */
+function pivotCsv(
+  module: TableModule,
+  main: QueryResponse,
+  cells: QueryResponse,
+  opts: {
+    totals?: QueryResponse | undefined;
+    columnTotals?: QueryResponse | undefined;
+    metricLabel: (key: string) => string;
+    dimensionLabel: (key: string) => string;
+  },
+): string {
+  const grid = pivotGrid(
+    module,
+    main,
+    cells,
+    (r) => (r.from === r.to ? r.from : `${r.from} to ${r.to}`),
+    opts.totals || opts.columnTotals
+      ? { whole: opts.totals, columns: opts.columnTotals }
+      : undefined,
+  );
+  const first = "breakdown" in module.rows ? opts.dimensionLabel(module.rows.breakdown) : "";
+  const metric = opts.metricLabel(module.metrics[0] ?? "");
+  const lines = [
+    csvLine([first, ...grid.columns.map((c) => `${metric} ${c.label}`), `${metric} total`]),
+    ...grid.rows.map((r) => csvLine([r.label, ...r.cells, r.total])),
+  ];
+  if (grid.totals) lines.push(csvLine(["Total", ...grid.totals.cells, grid.totals.total]));
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 

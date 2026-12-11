@@ -14,7 +14,8 @@ const labels = {
 };
 const BOM = "﻿";
 /** The file's lines, without its byte order mark. */
-const linesOf = (csv: string) => {
+const linesOf = (file: string | null) => {
+  const csv = file ?? "";
   expect(csv.startsWith(BOM)).toBe(true);
   return csv.slice(BOM.length).split("\r\n");
 };
@@ -163,6 +164,77 @@ describe("moduleCsv", () => {
       "None,,",
       "",
     ]);
+  });
+
+  it("writes a pivot: a column per period and the row's total, then each period's total", () => {
+    const cell = (platform: string | null, from: string, to: string, spend: string | null) => ({
+      from,
+      to,
+      dimensions: { platform },
+      values: { spend },
+    });
+    const main: QueryResponse = {
+      rows: [
+        row({ platform: "meta-ads" }, { spend: "30" }),
+        row({ platform: "google-ads" }, { spend: "50" }),
+      ],
+      meta,
+    };
+    const cells: QueryResponse = {
+      rows: [
+        cell("google-ads", "2026-11-01", "2026-11-15", "20"),
+        cell("google-ads", "2026-11-16", "2026-11-30", "30"),
+        cell("meta-ads", "2026-11-16", "2026-11-30", "30"),
+      ],
+      meta,
+    };
+    const csv = moduleCsv(
+      {
+        id: "p",
+        type: "table",
+        rows: { breakdown: "platform" },
+        columns: { period: "month" },
+        metrics: ["spend"],
+        totals: true,
+      },
+      main,
+      {
+        ...labels,
+        cells,
+        totals: { rows: [row({}, { spend: "80" })], meta },
+        columnTotals: {
+          rows: [
+            { from: "2026-11-01", to: "2026-11-15", dimensions: {}, values: { spend: "20" } },
+            { from: "2026-11-16", to: "2026-11-30", dimensions: {}, values: { spend: "60" } },
+          ],
+          meta,
+        },
+      },
+    );
+    expect(linesOf(csv)).toEqual([
+      "Platform,Spend 2026-11-01 to 2026-11-15,Spend 2026-11-16 to 2026-11-30,Spend total",
+      "Google Ads,20,30,50",
+      // No row in a period is no data, not zero.
+      "Meta Ads,,30,30",
+      "Total,20,60,80",
+      "",
+    ]);
+    // Without its cells, a pivot has no file rather than a different one.
+    const pivot = {
+      id: "p",
+      type: "table" as const,
+      rows: { breakdown: "platform" },
+      columns: { period: "month" as const },
+      metrics: ["spend"],
+    };
+    expect(moduleCsv(pivot, main, labels)).toBeNull();
+    // With only the whole's total answered, the totals row still has it.
+    const partial = moduleCsv({ ...pivot, totals: true }, main, {
+      ...labels,
+      cells,
+      totals: { rows: [row({}, { spend: "80" })], meta },
+    });
+    expect(linesOf(partial).at(-2)).toBe("Total,,,80");
   });
 
   it("writes rows over time with their days", () => {

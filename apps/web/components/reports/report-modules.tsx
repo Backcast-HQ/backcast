@@ -1,5 +1,11 @@
 import type { QueryResponse, QueryRow, QueryTarget } from "@backcast/core";
-import type { ChartModule, KpisModule, Module, TableModule } from "@backcast/reporting";
+import {
+  MAX_PIVOT_DAYS,
+  type ChartModule,
+  type KpisModule,
+  type Module,
+  type TableModule,
+} from "@backcast/reporting";
 import {
   Alert,
   Card,
@@ -23,6 +29,7 @@ import {
   funnelSteps,
   metricInfo,
   paragraphs,
+  pivotGrid,
   sparkPaths,
   tableLines,
   type MetricInfo,
@@ -141,7 +148,11 @@ function ModuleCard({
           <CardTitle>{title}</CardTitle>
           {module.subtitle ? <p className="text-sm text-muted">{module.subtitle}</p> : null}
         </div>
-        {ctx.csvHref && module.type !== "targets" && run.answers.main?.ok ? (
+        {ctx.csvHref &&
+        module.type !== "targets" &&
+        run.answers.main?.ok &&
+        // A pivot without its cells has no file.
+        (module.type !== "table" || !module.columns || run.answers.cells?.ok) ? (
           <a
             href={ctx.csvHref(module.id)}
             download
@@ -200,7 +211,9 @@ function ModuleBody({
       <p className="text-sm text-text-2">
         {note.code === "filter_excludes_all"
           ? `Its own ${dimensionLabel(note.dimension, ctx.dimensions).toLowerCase()} filter and the report's have no value in common, so there's nothing to show.`
-          : "It filters by more dimensions than one query can, so there's nothing to show."}
+          : note.code === "too_many_columns"
+            ? `A column per day would be ${note.days} columns, more than the ${MAX_PIVOT_DAYS} a table shows. Pick weeks or months in its settings for days this long.`
+            : "It filters by more dimensions than one query can, so there's nothing to show."}
       </p>
     );
   }
@@ -222,6 +235,17 @@ function ModuleBody({
         <Kpis module={module} response={response} spark={answers.spark} ctx={ctx} />
       ) : module.type === "chart" ? (
         <Chart module={module} response={response} ctx={ctx} title={title} range={compiled.range} />
+      ) : module.columns ? (
+        <Pivot
+          module={module}
+          main={response}
+          cells={answers.cells}
+          totals={answers.totals}
+          columnTotals={answers.column_totals}
+          ctx={ctx}
+          title={title}
+          to={compiled.range.to}
+        />
       ) : (
         <Table
           module={module}
@@ -837,8 +861,123 @@ function changeWords(
   );
 }
 
-function periodLabel(row: QueryRow, locale: string | undefined): string {
+function periodLabel(row: Pick<QueryRow, "from" | "to">, locale: string | undefined): string {
   return row.from === row.to ? formatDay(row.from, locale) : formatDays(row.from, row.to, locale);
+}
+
+/**
+ * A pivot: a row per breakdown value, a column per period and one for the row's total, for one
+ * metric, with a totals row when asked. The first column stays put while the rest scroll.
+ */
+function Pivot({
+  module,
+  main,
+  cells,
+  totals,
+  columnTotals,
+  ctx,
+  title,
+  to,
+}: {
+  module: TableModule;
+  main: QueryResponse;
+  cells: Answer | undefined;
+  totals: Answer | undefined;
+  columnTotals: Answer | undefined;
+  ctx: ViewContext;
+  title: string;
+  to: string;
+}) {
+  if (!cells?.ok) {
+    return <p className="text-sm text-text-2">The columns couldn't be worked out. Try again.</p>;
+  }
+  const grid = pivotGrid(module, main, cells.response, (r) => periodLabel(r, ctx.locale), {
+    whole: totals?.ok ? totals.response : undefined,
+    columns: columnTotals?.ok ? columnTotals.response : undefined,
+  });
+  const m = metricInfo(module.metrics[0] ?? "", module.directions);
+  const cell = (v: string | null) =>
+    formatValue(v, { unit: m.unit, currency: ctx.currency, locale: ctx.locale }) ?? "–";
+  const first =
+    "breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "";
+  // Printed, nothing scrolls: cells may wrap and the type is smaller, so the grid fits the page.
+  const num = "tabular py-2 pl-3 text-right font-mono whitespace-nowrap print:whitespace-normal";
+  const sticky = "sticky left-0 z-10 bg-surface pr-3 print:static";
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs text-text-2">{m.label}</p>
+      {/* Focusable so it can scroll sideways from the keyboard on a phone. */}
+      <div
+        className="overflow-x-auto print:overflow-visible"
+        tabIndex={0}
+        role="region"
+        aria-label={title}
+      >
+        <table className="w-full text-left text-[13px] sm:text-sm print:text-[10px]">
+          <thead className="text-xs text-muted">
+            <tr>
+              <th scope="col" className={cn("py-2 font-medium", sticky)}>
+                {first}
+              </th>
+              {grid.columns.map((c) => (
+                <th
+                  key={c.from}
+                  scope="col"
+                  className="py-2 pl-3 text-right font-medium whitespace-nowrap print:whitespace-normal"
+                >
+                  {c.label}
+                </th>
+              ))}
+              <th scope="col" className="py-2 pl-3 text-right font-medium">
+                Total
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {grid.rows.length === 0 ? (
+              <tr>
+                <td colSpan={grid.columns.length + 2} className="py-3 text-text-2">
+                  {removedFor(removedOf(main), to) ?? "No data in these days."}
+                </td>
+              </tr>
+            ) : (
+              grid.rows.map((row) => (
+                <tr key={row.key} className="border-t border-sunken align-top">
+                  <th scope="row" className={cn("max-w-56 py-2 font-normal break-words", sticky)}>
+                    {row.label}
+                  </th>
+                  {row.cells.map((v, i) => (
+                    <td key={grid.columns[i]?.from ?? i} className={num}>
+                      {cell(v)}
+                    </td>
+                  ))}
+                  <td className={cn(num, "font-medium")}>{cell(row.total)}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+          {grid.totals ? (
+            <tfoot>
+              <tr className="border-t-2 border-border font-medium">
+                <th scope="row" className={cn("py-2", sticky)}>
+                  Total
+                </th>
+                {grid.totals.cells.map((v, i) => (
+                  <td key={grid.columns[i]?.from ?? i} className={num}>
+                    {cell(v)}
+                  </td>
+                ))}
+                <td className={num}>{cell(grid.totals.total)}</td>
+              </tr>
+            </tfoot>
+          ) : null}
+        </table>
+      </div>
+      {grid.more > 0 ? (
+        <p className="text-xs text-muted">{grid.more} more rows not shown.</p>
+      ) : null}
+    </div>
+  );
 }
 
 function Table({

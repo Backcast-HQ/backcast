@@ -61,7 +61,11 @@ report has one or more tabs of modules:
   so there's none from spend to clicks. Every chart has its numbers
   under **Show as a table**.
 - **Tables**: rows by platform, campaign, a field or period, a column per metric with its change,
-  and a totals row worked out from the whole, so a rate's total is the rate of the totals.
+  and a totals row worked out from the whole, so a rate's total is the rate of the totals. With rows
+  by platform, campaign or a field, **Columns** can be a column per day, week or month instead: a
+  pivot of one metric, with each row's total in the last column and each period's total in the
+  totals row. A pivot isn't compared with another period, as its columns already set the days side
+  by side; a period with no data for a row is blank, not zero. A column per day goes up to 92 days, about a quarter; for longer, pick weeks or months.
 - **Targets**: the engagements that ran in the report's days, with each target's progress.
 - **Text**: a heading and paragraphs, shown as written. A text module with only a heading and a
   subtitle starts a section, such as "Paid search" over "Google Ads".
