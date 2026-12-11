@@ -9,8 +9,8 @@ import {
   verificationEmailsPerHour,
 } from "./email-verification.ts";
 import { hostServices } from "./plugins.ts";
+import { rateLimiter } from "./rate-limits.ts";
 import { sessionCookiePrefix, workspaceDomain } from "./workspace-hosts.ts";
-import { Throttle } from "./throttle.ts";
 
 let instance: ReturnType<typeof createAuth> | undefined;
 
@@ -70,12 +70,14 @@ function sharedSession(): {
 }
 
 const log = createLogger({ fields: { service: "web", task: "verify-email" } });
-const perAddress = new Throttle({
+const perAddress = rateLimiter({
+  scope: "verify-email:address",
   limit: VERIFICATION_EMAILS_PER_ADDRESS_HOUR,
   windowMs: 60 * 60_000,
 });
 // So a script cycling through addresses can't send mail in bulk from the install's address.
-const install = new Throttle({
+const install = rateLimiter({
+  scope: "verify-email:install",
   limit: verificationEmailsPerHour(process.env),
   windowMs: 60 * 60_000,
 });
@@ -85,20 +87,23 @@ const install = new Throttle({
  * as one for a taken address that doesn't, so the time it takes can't tell anyone which it was,
  * and the sign-up lock isn't held through an SMTP round trip. Past the hourly limit for the
  * address it sends nothing, and a failed send is logged: either way the form says to check email,
- * and signing in again sends another.
+ * and signing in again sends another. The limits are checked off the request too: they're a
+ * database round trip that only a sign-up that mails would wait for. A limit that can't be checked
+ * sends nothing, and is logged.
  */
 function sendVerification({ to, url }: { to: string; url: string }): Promise<void> {
-  if (perAddress.wait(to) > 0) {
-    log.warn("verification email skipped: hourly limit for the address");
-    return Promise.resolve();
-  }
-  if (install.hit("install") > 0) {
-    log.warn("verification email skipped: hourly limit for the install");
-    return Promise.resolve();
-  }
-  perAddress.hit(to);
   void (async () => {
     try {
+      // The address first, counted in the same step as checked, so sends at once can't pass it
+      // together; one address over its limit never reaches the install's count.
+      if ((await perAddress.hit(to)) > 0) {
+        log.warn("verification email skipped: hourly limit for the address");
+        return;
+      }
+      if ((await install.hit("install")) > 0) {
+        log.warn("verification email skipped: hourly limit for the install");
+        return;
+      }
       // Loaded when first needed: the sender is server-only.
       const { sendEmail } = await import("./email.ts");
       await sendEmail(verificationEmail({ to, link: url, hours: VERIFICATION_LINK_HOURS }));

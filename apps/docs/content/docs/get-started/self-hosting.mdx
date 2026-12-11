@@ -392,6 +392,21 @@ Roles belong to the whole server, not one database. If one server holds several 
 upgrade them all together: see
 [Several databases on one Postgres server](./upgrading.mdx#several-databases-on-one-postgres-server).
 
+## Run more than one web replica
+
+You can run several `web` containers behind a load balancer, with one `worker`. Every replica must
+use the same database, `BACKCAST_AUTH_SECRET` and `BACKCAST_MASTER_KEY`.
+
+Sign-in limits are shared: attempts count in the database, so a visitor gets the same allowance
+however many replicas there are. That covers sign-in and sign-up attempts per address, failed
+sign-ins per account, and confirmation emails. Without a database (in development, say) the counts
+stay in each process's memory. Keys are stored as a hash made with `BACKCAST_AUTH_SECRET`, never as
+an address or email, and rows are deleted once their window ends.
+
+Share link pages are still limited per replica, so with two replicas a visitor may open twice as
+many a minute. Set `BACKCAST_TRUSTED_PROXY_HOPS` to count your load balancer, so the limits see each
+visitor's address rather than the balancer's.
+
 ## Backups
 
 The `backup` service runs `pg_dump` every 24 hours into the `backups` volume and keeps the newest

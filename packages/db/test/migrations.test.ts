@@ -441,6 +441,35 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0048 adds rate limits for the system role only, and its down drops them", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0048_rate_limits");
+    if (!migration) throw new Error("0048_rate_limits is missing");
+    const add = (key: string, start: string, end: string) =>
+      c.query(
+        "insert into rate_limits (key, window_start, expires_at, count) values ($1, $2, $3, 1)",
+        [key, start, end],
+      );
+    await add("auth:client:abc", "2026-12-01T00:00:00Z", "2026-12-01T00:15:00Z");
+    await expect(add("bad", "2026-12-01T00:15:00Z", "2026-12-01T00:00:00Z")).rejects.toThrow(
+      /check/,
+    );
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'rate_limits'::regclass order by 1",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all"]);
+    const { rows: grants } = await c.query<{ app: boolean; system: boolean }>(
+      `select has_table_privilege('backcast_app', 'rate_limits', 'select') as app,
+              has_table_privilege('backcast_system', 'rate_limits', 'insert') as system`,
+    );
+    expect(grants).toEqual([{ app: false, system: true }]);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.rate_limits");
+    await c.query(migration.up);
+    await add("auth:client:abc", "2026-12-01T00:00:00Z", "2026-12-01T00:15:00Z");
+    await c.query("delete from rate_limits");
+  });
+
   it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {
     const ws = "00000000-0000-4000-8000-000000000037";
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0037')", [ws]);

@@ -11,7 +11,7 @@ import {
 } from "../../lib/auth.ts";
 import { authErrorMessage, confirmedUrl, safeNext } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
-import { Throttle } from "../../lib/throttle.ts";
+import { rateLimiter } from "../../lib/rate-limits.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password";
@@ -44,10 +44,11 @@ const SignUp = z.object({
 // sign-up routes are disabled in @backcast/auth. These forms are the only way in, and they count
 // attempts themselves. Every attempt counts against the client's address, when a trusted proxy gives one
 // (BACKCAST_TRUSTED_PROXY_HOPS). Only failed sign-ins count against an account, and per address
-// where there is one, so someone guessing can't spend the owner's attempts and lock them out.
+// where there is one, so someone guessing can't spend the owner's attempts and lock them out. Every
+// web process shares the counts (lib/rate-limits.ts).
 const WINDOW_MS = 15 * 60_000;
-const perClient = new Throttle({ limit: 50, windowMs: WINDOW_MS });
-const failedSignIns = new Throttle({ limit: 10, windowMs: WINDOW_MS });
+const perClient = rateLimiter({ scope: "auth:client", limit: 50, windowMs: WINDOW_MS });
+const failedSignIns = rateLimiter({ scope: "auth:failed", limit: 10, windowMs: WINDOW_MS });
 
 async function requestClient(): Promise<string | null> {
   return clientAddress((await headers()).get("x-forwarded-for"), trustedProxyHops());
@@ -70,7 +71,11 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   if (!parsed.success) return { error: "Enter your email and password.", email };
   const client = await requestClient();
   const account = client ? `${parsed.data.email} ${client}` : parsed.data.email;
-  const wait = tooMany(Math.max(failedSignIns.wait(account), client ? perClient.hit(client) : 0));
+  const [failed, fromClient] = await Promise.all([
+    failedSignIns.wait(account),
+    client ? perClient.hit(client) : 0,
+  ]);
+  const wait = tooMany(Math.max(failed, fromClient));
   if (wait) return { error: wait, email };
   const next = safeNext(form.get("next"));
   try {
@@ -81,10 +86,10 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
       : parsed.data;
     await getAuth().api.signInEmail({ body, headers: await headers() });
   } catch (error) {
-    failedSignIns.hit(account);
+    await failedSignIns.hit(account);
     return { error: authErrorMessage(error, "sign-in"), email };
   }
-  failedSignIns.reset(account);
+  await failedSignIns.reset(account);
   redirect(next);
 }
 
@@ -107,7 +112,7 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
     return { error: SIGN_UP_ERRORS[field], field, email, name };
   }
   const client = await requestClient();
-  const wait = tooMany(client ? perClient.hit(client) : 0);
+  const wait = tooMany(client ? await perClient.hit(client) : 0);
   if (wait) return { error: wait, email, name };
   const next = safeNext(form.get("next"));
   const verify = emailVerificationRequired();

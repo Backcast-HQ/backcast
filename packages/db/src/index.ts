@@ -202,6 +202,16 @@ export {
 } from "./locks.ts";
 export { guardedPool } from "./pool.ts";
 export {
+  hashedKeys,
+  postgresRateLimiter,
+  RATE_LIMIT_SWEEP_MS,
+  rateLimitKey,
+  type RateLimiter,
+  type RateLimitSpec,
+  type RateLimitStore,
+  type RateLimitWindow,
+} from "./rate-limits.ts";
+export {
   systemDatabase,
   type ApiKeyIdentity,
   type DueSync,

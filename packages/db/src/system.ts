@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { Logger } from "@backcast/core";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
+import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
@@ -171,6 +172,8 @@ export interface SystemDatabase {
    * it again and refuses anything else.
    */
   dropExpiredPartition(partition: string, cutoff: string): ReturnType<typeof dropExpiredPartition>;
+  /** Attempt counts for the sign-in limits, shared by every web process (rate-limits.ts). */
+  rateLimits: RateLimitStore;
   close(): Promise<void>;
 }
 
@@ -542,6 +545,7 @@ export function systemDatabase(
     },
     expiredPartitions: (cutoffs) => expiredPartitions(pool, cutoffs),
     dropExpiredPartition: (partition, cutoff) => dropExpiredPartition(pool, partition, cutoff),
+    rateLimits: rateLimitStore(db),
     close: () => pool.end(),
   };
 }
