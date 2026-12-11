@@ -48,7 +48,8 @@ export function KpiTile(props: KpiTileProps) {
   const body = (
     <>
       <span className="text-[13px] leading-snug text-text-2">{props.label}</span>
-      <span className="tabular font-mono text-[22px] leading-tight font-medium sm:text-[28px]">
+      {/* Sized to the tile, not the screen, so a number fits a narrow card. */}
+      <span className="tabular font-mono text-lg leading-tight font-medium @[8.5rem]:text-[22px] @[11rem]:text-[28px]">
         {value ?? <span className="text-muted">–</span>}
       </span>
       <span className="flex items-center gap-1 text-xs">
@@ -81,7 +82,7 @@ export function KpiTile(props: KpiTileProps) {
     </>
   );
   const className = cn(
-    "flex min-h-[116px] flex-col gap-1.5 rounded-lg border bg-surface p-3.5 sm:p-4",
+    "@container flex min-h-[116px] min-w-0 flex-col gap-1.5 rounded-lg border bg-surface p-3.5 sm:p-4",
     props.selected ? "border-action ring-1 ring-action" : "border-border",
   );
   return props.href ? (

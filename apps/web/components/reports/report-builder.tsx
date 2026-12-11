@@ -13,6 +13,7 @@ import {
   type RangePreset,
   type ReportDefinition,
   type StarterTab,
+  type Width,
 } from "@backcast/reporting";
 import {
   Alert,
@@ -72,7 +73,14 @@ import {
   type MetricOption,
 } from "./module-editor.tsx";
 
-const WIDTH_WORDS = { full: "Full width", half: "Half width", third: "A third" } as const;
+const WIDTH_WORDS: Record<Width, string> = {
+  full: "Full width",
+  two_thirds: "Two thirds",
+  half: "Half width",
+  third: "A third",
+  quarter: "A quarter",
+  sixth: "A sixth",
+};
 
 /**
  * The report builder (ADR 0019): the report's name, its controls, its tabs and each tab's modules,

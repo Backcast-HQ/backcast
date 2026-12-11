@@ -107,6 +107,17 @@ describe("checkDefinition", () => {
     );
   });
 
+  it("takes every width on the 12-column grid, and no other", () => {
+    for (const width of ["full", "two_thirds", "half", "third", "quarter", "sixth"]) {
+      expect(Module.safeParse({ id: "k", type: "kpis", metrics: ["spend"], width }).success).toBe(
+        true,
+      );
+    }
+    expect(
+      Module.safeParse({ id: "k", type: "kpis", metrics: ["spend"], width: "fifth" }).success,
+    ).toBe(false);
+  });
+
   it("accepts a custom range", () => {
     const d = { ...valid, controls: withRange({ from: "2026-11-01", to: "2026-11-30" }) };
     expect(checkDefinition(d).ok).toBe(true);
