@@ -771,6 +771,7 @@ export function ReportBuilder({
                         <span className="truncate text-sm font-semibold">{title}</span>
                         <span className="text-xs text-muted">
                           {TYPE_LABELS[m.type]} · {WIDTH_WORDS[m.width ?? "full"]}
+                          {m.height && m.height > 1 ? ` · ${m.height} rows tall` : null}
                         </span>
                       </div>
                       {locked ? null : (

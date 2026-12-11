@@ -118,6 +118,16 @@ describe("checkDefinition", () => {
     ).toBe(false);
   });
 
+  it("takes a height of one to four rows, and no other", () => {
+    const kpis = { id: "k", type: "kpis", metrics: ["spend"] };
+    for (const height of [1, 2, 3, 4]) {
+      expect(Module.safeParse({ ...kpis, height }).success).toBe(true);
+    }
+    for (const height of [0, 5, 1.5, "2"]) {
+      expect(Module.safeParse({ ...kpis, height }).success).toBe(false);
+    }
+  });
+
   it("accepts a custom range", () => {
     const d = { ...valid, controls: withRange({ from: "2026-11-01", to: "2026-11-30" }) };
     expect(checkDefinition(d).ok).toBe(true);

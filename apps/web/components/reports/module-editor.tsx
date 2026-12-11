@@ -4,12 +4,14 @@ import {
   CHART_KINDS,
   COMPARES,
   GRANULARITIES,
+  HEIGHTS,
   MAX_SUBTITLE,
   Module,
   PERIODS,
   RANGE_LABELS,
   RANGE_PRESETS,
   type ChartKind,
+  type Height,
   type Compare,
   type Control,
   type ModuleGranularity,
@@ -55,6 +57,12 @@ const WIDTH_LABELS: Record<Width, string> = {
   third: "A third",
   quarter: "A quarter",
   sixth: "A sixth",
+};
+const HEIGHT_LABELS: Record<Height, string> = {
+  1: "One row",
+  2: "Two rows",
+  3: "Three rows",
+  4: "Four rows",
 };
 const CHART_LABELS: Record<ChartKind, string> = { line: "Line", area: "Area", bar: "Bars" };
 const GRANULARITY_LABELS: Record<ModuleGranularity, string> = {
@@ -179,6 +187,28 @@ export function ModuleEditor({
           {Object.entries(WIDTH_LABELS).map(([k, label]) => (
             <option key={k} value={k}>
               {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        id={`${id}-height`}
+        label="Height on a wide screen"
+        help="Rows it spans, so shorter modules can sit beside it. On a phone, it's as tall as it needs."
+      >
+        <select
+          id={`${id}-height`}
+          className={SELECT}
+          value={String((draft.height as Height | undefined) ?? 1)}
+          onChange={(e) => {
+            const height = Number(e.target.value);
+            set({ height: height === 1 ? undefined : height });
+          }}
+          aria-describedby={`${id}-height-help`}
+        >
+          {HEIGHTS.map((h) => (
+            <option key={h} value={String(h)}>
+              {HEIGHT_LABELS[h]}
             </option>
           ))}
         </select>
