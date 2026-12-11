@@ -39,25 +39,29 @@ Nothing here yet.
 
 ## Recently shipped
 
-### [v0.9.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.9.0)
+### [v0.12.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.12.0)
 
-- Show which sheets and CSV files feed each custom metric, and warn when one is summed across more than one.
-- Two optional host services: `brandAllowance`, asked under a lock on the workspace before a brand is added, whose refusal shows its reason and link on the form; and `workspaceLinks`, which adds a host's links to the workspace's menu by role.
-- An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only.
+- A chart's compared period is now a dashed line, so it reads as the comparison at a glance and not only by its paler colour.
+- A HubSpot connector \(ADR 0022\), connected with a HubSpot service key or a private app's access token.
+- A report module can carry a subtitle: one muted line under its title, such as where its numbers come from.
+- A saved report's line under its controls now says what its days are compared with, such as "Nov 1 – 30, 2026 compared with Oct 1 – 31, 2026", the days its modules were compared with, as the query API answered them.
+- A chart by a breakdown can be drawn as a donut of each value's share of the whole, with a legend of values and shares; up to six slices, the rest summed as Other.
 
-### [v0.8.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.8.0)
+### [v0.11.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.11.0)
 
-- Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.
-- Optional email verification for password sign-up.
-- A host deployment that builds the core inside its own workspace can set `BACKCAST_TRACING_ROOT` at build time, so the web app's standalone server traces its files from the host's root and includes the host's installed packages and plugins.
-- With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address.
-- An optional mode serves each workspace on its own subdomain.
+- The AI assistant's server side \(ADR 0024\): a turn runs the eight MCP read tools in process, as the person on one brand, plus an exact `compute` tool; every number in the answer is checked against the turn's queries, run again, and flagged when it doesn't trace; conversations are…
+- The AI assistant's chat, on every brand's new Assistant tab \(ADR 0024\).
+- AI provider settings for the assistant \(ADR 0024\), under Workspace \> AI.
+- A brand's pages move from a row of tabs into the menu.
+- Add the Choozle connector: daily programmatic campaign spend, impressions and clicks per account, summed exactly from Choozle's ad groups and loaded into the same ad tables as the other ad platforms, with conversions per pixel, post-click and post-view.
 
-### [v0.7.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.7.0)
+### [v0.10.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.10.0)
 
-- Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.
-- A connected sheet's number columns load into the warehouse as custom metrics \(`custom.<header>`\), which the query API reads \(ADR 0015, migration 0032\).
-- Adding a connection offers the workspace's saved logins for that platform first, under Use a saved login, so connecting another brand's account doesn't mean signing in or pasting credentials again.
+- An MCP server at `/mcp` \(ADR 0021\).
+- A Google Merchant Center connector \(ADR 0022\).
+- Show a saved report, behind `BACKCAST_REPORT_BUILDER=on` \(ADR 0019\).
+- Share links, groundwork: a `share_links` table \(migration 0036\) and the logic to make, copy, list, revoke and open a read-only link to a brand's monthly report or Overview.
+- Share links now open a page, in preview behind `BACKCAST_SHARE_LINKS=on`.
 
 Every change is in the [release notes](https://github.com/Backcast-HQ/backcast/releases). The website reads
 this page's items from [roadmap.json](/roadmap.json), described in
