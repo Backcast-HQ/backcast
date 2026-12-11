@@ -97,7 +97,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
         </LinkList>
       ) : (
         <EmptyState title="No reports yet">
-          Make one with New report, or use the monthly report on the Report tab.
+          Make one with New report, from a starter such as Monthly report, or from a template.
         </EmptyState>
       )}
       {templates.length > 0 ? (

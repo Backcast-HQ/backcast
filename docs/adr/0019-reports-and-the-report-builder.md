@@ -385,7 +385,7 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
    and an interactive flag, and a viewer, on a share link too, can change only the interactive
    ones. Modules can ignore a control or carry fixed filters of their own (Controls, above).
 
-The flag `BACKCAST_REPORT_BUILDER`, off by default, stands.
+The flag `BACKCAST_REPORT_BUILDER`, off by default, stands. _(Removed on December 11, 2026, #185.)_
 
 ## Amendment: draft and publish (2026-12-10)
 

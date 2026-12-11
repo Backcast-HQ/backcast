@@ -161,19 +161,15 @@ test("a click switches too; a page the other brand has no copy of goes to its li
   await heading(page, "Brands");
 });
 
-test("flag-gated pages are in the brand's menu only while their flag is on", async ({ page }) => {
+test("the brand's menu lists its pages, Reports and no Report", async ({ page }) => {
   const { brand } = fixture();
   const base = brand("Alder Tea");
-  // Each flag's page is a 404 while it's off.
-  const on = async (sub: string) => (await page.request.get(`${base}${sub}`)).status() !== 404;
-  const reports = await on("/reports");
   await page.goto(base);
   const menu = await appMenu(page);
   const links = menu.getByRole("navigation", { name: "Alder Tea" }).getByRole("link");
   await expect(links).toHaveText([
     "Overview",
-    ...(reports ? ["Reports"] : []),
-    "Report",
+    "Reports",
     "Assistant",
     "Efforts",
     "Engagements",

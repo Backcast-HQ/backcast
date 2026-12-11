@@ -6,22 +6,27 @@ import { expectAccessible, screenshot, useTheme } from "./support.ts";
 // and its today is 2026-12-15, so it keeps from December 2024: November 2024 was removed. The
 // monthly report is read through report links as an earlier version made them, one set to each
 // month.
-const LABEL = "E2E retention ";
+// Per project, so the phone and desktop runs, in parallel, never revoke each other's links.
+const label = (project: string) => `E2E retention ${project} `;
 const links = new Map<string, string>();
 const month = (m: string) => links.get(m) ?? "";
 
-test.beforeAll(async () => {
+// Playwright reads fixtures from a destructured first argument, so it must be there, even empty.
+// eslint-disable-next-line no-empty-pattern
+test.beforeAll(async ({}, info) => {
   for (const m of ["2024-11", "2026-11"]) {
-    links.set(m, await seedBrandLink("brand_report", { month: m }, `${LABEL}${m} ${Date.now()}`));
+    const name = `${label(info.project.name)}${m} ${Date.now()}`;
+    links.set(m, await seedBrandLink("brand_report", { month: m }, name));
   }
 });
 
-test.afterAll(async () => {
+// eslint-disable-next-line no-empty-pattern
+test.afterAll(async ({}, info) => {
   await inDemo((c) =>
     c
       .query(
         "update share_links set revoked_at = now() where workspace_id = $1 and starts_with(label, $2) and revoked_at is null",
-        [DEMO_WORKSPACE_ID, LABEL],
+        [DEMO_WORKSPACE_ID, label(info.project.name)],
       )
       .then(() => undefined),
   );

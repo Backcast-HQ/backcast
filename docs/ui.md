@@ -198,9 +198,9 @@ it's been opened. A live link has **Copy link** (`components/share-link-copy.tsx
 the address from its sealed copy only when pressed, never with the page, and shows it to select by
 hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button.
 
-**Share** (`components/share-link-dialog.tsx`) sits in the Report's control row and beside the
-Overview's. Its dialog makes a link to the view on screen: from the report, the latest complete
-month or the one shown; from the Overview, the dates, comparison and metric shown. A label and an
+**Share** (`components/share-link-dialog.tsx`) sits beside the Overview's controls. Its dialog
+makes a link to the view on screen: the dates, comparison and metric shown. Monthly report links
+made before the Report page went still open, and can't be made any more. A label and an
 optional last day (min today) follow. After **Make link** the dialog locks (only **Done** closes
 it) and shows the address with **Copy link**. Creating is a write, so a read-only workspace refuses
 it; copying and revoking aren't, so they still work there.

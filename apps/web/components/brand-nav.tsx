@@ -2,12 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { Fragment, useId } from "react";
-import {
-  brandPages,
-  currentBrand,
-  switchBrandHref,
-  type NavBrand,
-} from "../lib/brand-nav.ts";
+import { brandPages, currentBrand, switchBrandHref, type NavBrand } from "../lib/brand-nav.ts";
 import { activeHref } from "../lib/nav.ts";
 import { BrandSwitcher } from "./brand-switcher.tsx";
 import { NavItems } from "./nav-links.tsx";
