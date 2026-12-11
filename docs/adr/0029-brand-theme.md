@@ -9,10 +9,11 @@
 ## Context
 
 Every Backcast page wears the Contour kit's colors: Spruce green for actions, navigation, focus and
-the first chart series, on green-tinted Stone neutrals, light and dark (`packages/ui/src/styles.css`,
-`docs/ui.md`). That's the product's own identity, and it is opinionated: a report for a brand whose
-color is plum or navy reads as Backcast's, not the brand's. A team that reports on many brands also
-has nothing on screen that tells one brand's pages from another's but the name in the heading.
+the first chart series, on green-tinted Stone neutrals, light and dark
+(`packages/ui/src/styles.css`, `docs/ui.md`). That's the product's own identity, and it is
+opinionated: a report for a brand whose color is plum or navy reads as Backcast's, not the brand's.
+A team that reports on many brands also has nothing on screen that tells one brand's pages from
+another's but the name in the heading.
 
 The maintainer's earlier tool keeps, per client, a logo URL, a primary color, a secondary color
 for charts, a chart palette and a "logo background". What it does well, and what this design keeps:
@@ -51,15 +52,16 @@ Each brand has an optional theme: an **accent color** and an optional **logo**. 
 brand looks exactly as today: Contour's tokens, untouched.
 
 - **Accent**: one of eight presets, or a custom color as six-digit hex. Stored as the hex, in
-  `brands.accent_color` (null means Contour's default). The presets are seeds, not finished
-  colors, picked to spread around the hue wheel away from the target's alpenglow and the status
-  colors: Spruce (the default, `#1f4a3f`), Lagoon, Harbor, Indigo, Plum, Berry, Olive and Graphite.
+  `brands.accent_color` (null means Contour's default). The presets are seeds, not finished colors,
+  picked to spread around the hue wheel away from the target's alpenglow and the status colors:
+  Spruce (the default, `#1f4a3f`), Lagoon, Harbor, Indigo, Plum, Berry, Olive and Graphite.
   **Choosing Spruce stores null**, not its hex, and `brandTheme` gives no theme for Spruce's hex
-  however it arrives (typed as a custom color, through the API, or stored before): the
-  derivation from Spruce matches Contour's tokens but picks its own chart series, so "Spruce" and
-  "no theme" must be the same thing, and that's Contour exactly. A custom color whose hue sits close to alpenglow, or is too gray to read
-  as a color, is accepted with a notice that says why it may not work well; it's never refused.
-  The notices show for custom colors only (Graphite is meant to be gray).
+  however it arrives (typed as a custom color, through the API, or stored before): the derivation
+  from Spruce matches Contour's tokens but picks its own chart series, so "Spruce" and "no theme"
+  must be the same thing, and that's Contour exactly. A custom color whose hue sits close to
+  alpenglow, or is too gray to read as a color, is accepted with a notice that says why it may not
+  work well; it's never refused. The notices show for custom colors only (Graphite is meant to be
+  gray).
 - **Logo background**: as in the earlier tool, the color behind the logo in both modes, white
   unless set, for a logo drawn for a dark background (`brands.logo_background`).
 
@@ -119,10 +121,11 @@ app, a server-rendered report and a PRO host all get the same colors from the sa
    - `--focus` and `--chart-line` on `--surface` and `--canvas`: 3:1 (non-text, 1.4.11).
    - `--text`, `--text-2` and `--muted` on `--surface`, `--canvas` and `--sunken`: 4.5:1.
 
-   Nudging moves lightness only, away from the background it's checked against (so text and
-   lines go darker in light mode and lighter in dark mode, and the dark active nav item, checked
-   against its light text, goes darker); hue stays. A seed far too light for light mode (a pale yellow) still gives a dark
-   enough button; it just looks darker than the swatch. The settings card shows the result, not the seed.
+   Nudging moves lightness only, away from the background it's checked against (so text and lines go
+   darker in light mode and lighter in dark mode, and the dark active nav item, checked against its
+   light text, goes darker); hue stays. A seed far too light for light mode (a pale yellow) still
+   gives a dark enough button; it just looks darker than the swatch. The settings card shows the
+   result, not the seed.
 
 The result is two flat maps of token to hex, `light` and `dark`, plus the chart palette.
 
@@ -184,9 +187,9 @@ better. The letter is 4.5:1 on the tile in both. Contour's own for a brand with 
 ### The logo: storage and serving
 
 - **Types**: PNG, JPEG and WebP, checked by the file's leading bytes, not its name or the browser's
-  claim; the stored `content_type` is the one the bytes show. Animated PNG and WebP are refused:
-  a logo doesn't move. **SVG is refused** in this version: an SVG is a document that can carry script and
-  external references, and sanitizing it safely is its own project. The settings card says to
+  claim; the stored `content_type` is the one the bytes show. Animated PNG and WebP are refused: a
+  logo doesn't move. **SVG is refused** in this version: an SVG is a document that can carry script
+  and external references, and sanitizing it safely is its own project. The settings card says to
   export a PNG.
 - **Size**: at most 512 KB, and between 32 and 4096 pixels on each side, read from the image
   header. A wider logo is shown scaled down by the browser; nothing is re-encoded.
