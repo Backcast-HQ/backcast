@@ -612,5 +612,5 @@ export function differenceWords(
   // A change too small to write ("up $0") is no change, as written.
   if (size === write(0)) return "no change";
   if (opts.unit !== "percent") return `${d > 0 ? "up" : "down"} ${size}`;
-  return `${d > 0 ? "up" : "down"} ${size} ${Math.abs(d) === 1 && size === write(1) ? "point" : "points"}`;
+  return `${d > 0 ? "up" : "down"} ${size} ${size === write(1) ? "point" : "points"}`;
 }
