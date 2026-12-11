@@ -1,8 +1,9 @@
 # 0032. Breakdowns and metrics for data already landed
 
 - Status: Accepted (2026-12-11)
-- Amends: [0009](0009-semantic-layer-and-query-api.md) (more built-in dimensions, and how a
-  binding declares which it has), [0019](0019-reports-and-the-report-builder.md) (the breakdowns a
+- Amends: [0002](0002-warehouse.md) (Meta's action counts read from the conversion re-cut),
+  [0009](0009-semantic-layer-and-query-api.md) (more built-in dimensions, and how a binding
+  declares which it has), [0019](0019-reports-and-the-report-builder.md) (the breakdowns a
   report module can pick) and [0023](0023-paid-ad-engagement.md) (a rate can pair its parts by
   platform). Adds to the metric catalog ([0004](0004-core-data-model.md)).
 - Date: 2026-12-11
@@ -20,7 +21,7 @@ can't reach it:
   source and medium are columns of `wh.web_sessions_daily`; Search Console's query is the whole of
   `wh.search_query_daily`, and its device a column of `wh.search_device_daily`. None is reachable.
 - **Metrics.** Columns no catalog metric reads: GA4's `engaged_sessions`, `total_revenue` and
-  `key_events` (read only through the brand's chosen lead events); Search Console's
+  `key_events` (leads read the key event re-cut, never this column); Search Console's
   `position_impressions`; Google Ads' `conversions` and `conversions_value`; Klaviyo's
   `recipients`, `bounced`, `conversions` and `conversion_value`; and Meta's `link_click`,
   `post_engagement`, `lead` and `schedule_total` action rows in `wh.ad_conversion_action_daily`,
@@ -104,6 +105,18 @@ whose other input's bindings all name platforms reads only those platforms' conn
 ad conversion then divides the spend of Google Ads, Meta and TikTok accounts by their conversions,
 never LinkedIn's spend over nobody's conversions. This beats Signal, whose CPA divides all spend.
 
+- An input pairs by platform when **every** one of its bindings names its platforms, Google's
+  binding on the campaign facts included. A paired part then reads only the connections of the
+  union of those platforms. Otherwise ADR 0023's same-table row pairing applies, unchanged.
+- A connection of a named platform with spend and no landed action rows stays in: its campaign
+  facts mark the days it reported, so its conversions are 0 there, not missing (below).
+- A binding that names platforms reads only those platforms' connections, resolved when the query
+  runs. So the re-cut bindings below never read Google's rows, whose `PURCHASE` and
+  `SUBMIT_LEAD_FORM` categories come from `all_conversions` and would count Google's conversions a
+  second time.
+- `ad_conversion_rate` divides by `clicks`, which for Meta is all clicks, not link clicks, as in
+  Signal's `paidClicks`.
+
 ### New catalog metrics
 
 Every rate is a ratio of sums over the range, never an average of daily rates. Each input reads
@@ -131,15 +144,15 @@ none is 0.
 
 | Key                           | Label                   | Definition                                           | Unit, direction |
 | ----------------------------- | ----------------------- | ---------------------------------------------------- | --------------- |
-| `search_position_impressions` | (internal)              | sum(`position_impressions`)                          | count           |
+| `search_position_impressions` | (internal)              | sum(`position_impressions`)                          | count, neutral  |
 | `search_average_position`     | Average search position | `search_position_impressions` / `search_impressions` | ratio, down     |
 
 - Search Console reports each row's average position; the warehouse stores position ×
   impressions, so the mean over days, devices or queries is a ratio of sums, as Search Console
   itself weights it. Lower is better: position 1 is the top.
 - `search_position_impressions` is an intermediate. It's in the catalog because a rate's parts
-  must be, and marked **internal**: the API answers it, but metric pickers, the MCP server's metric
-  list and the assistant never offer it.
+  must be, and carries a new catalog flag, `internal: true`: the API answers it, but metric
+  pickers, the MCP server's metric list and the assistant never offer it.
 
 **Ad platforms (splits by `platform`, `campaign_name` and custom dimensions)**
 
@@ -174,9 +187,16 @@ none is 0.
   purchase actions, which needs a migration), Google contributes no ad leads, and the docs say
   so. `ad_leads` is not `leads` (the brand's chosen GA4 key events, ADR 0013): a lead from an ad is
   in both, so the two are never summed.
-- **Meta's actions** read the conversion re-cut by action id, and only Meta's connections. A day a
-  Meta account reported campaign totals but none of the action is 0, not no data. Appointments and
+- **Meta's actions** read the conversion re-cut by action id, and only Meta's connections. They're
+  totals read from a re-cut, which ADR 0002 otherwise keeps for a dimension only the re-cut has:
+  as for conversions (ADR 0009), the action rows are the only place Meta reports these counts, and
+  each action id is one row per campaign and day, so nothing is counted twice. Appointments and
   leads stay apart, as in Signal.
+- **No data versus 0.** Every input read from the re-cut (`ad_conversions` and `ad_conversion_value`
+  for Meta and TikTok, `ad_leads` for Meta and LinkedIn, and Meta's three actions) also reads its
+  platforms' campaign facts, counted as 0, as attributed purchases do (ADR 0016). A day such an
+  account reported campaign totals and none of the action is 0; a day it reported nothing is no
+  data.
 - `post_engagements` is not `paid_engagements` (ADR 0023, the platforms' own totals on the
   campaign facts: LinkedIn's). Meta's `post_engagement` counts reactions, comments, shares, clicks
   and video plays, a different act; keeping it apart keeps cost per paid engagement paired on one
@@ -193,13 +213,23 @@ none is 0.
 | `email_conversion_value` | Email conversion value | sum(`conversion_value`)                    | currency, up    |
 
 - Klaviyo counts conversions of one metric per account, the one it names (`conversion_metric_id`,
-  usually Placed Order), so each account's conversions are one type. `email_conversion_value`
-  never adds into `revenue`: Klaviyo credits itself, as an ad platform does.
+  usually Placed Order), so each account's conversions are one type.
+
+**Conversions by type.** AGENTS.md and ADR 0009 filter conversions by type. Three new inputs are
+each a platform's own headline total, a deliberate exception that matches what the platform shows
+and what Signal reports: `key_events` (every key event, GA4's own total, as Signal's
+`conversions__GA4`), Google's part of `ad_conversions` (the account's primary actions, as Google
+Ads counts its Conversions column) and `email_conversions` (each account's one conversion metric,
+which can differ between accounts, or change in one). Their labels and docs say so. A brand that
+needs one type reads `leads` (chosen key events, ADR 0013) or attributed `orders` (chosen purchase
+actions, ADR 0016). `email_conversion_value`
+never adds into `revenue`: Klaviyo credits itself, as an ad platform does.
 
 ### The API
 
 Every change is additive to `/v1`: new `group_by` and filter values, new metric keys and one
-internal one. A request that worked before answers the same. The `not_by_dimension` warning keeps
+internal one. A request that worked before answers the same. A metric whose input can't split gets one `not_by_dimension` warning per input, naming the first
+of the query's dimensions that input lacks. The `not_by_dimension` warning keeps
 its shape; its description now covers every dimension, not only campaign ones.
 
 ## Consequences
