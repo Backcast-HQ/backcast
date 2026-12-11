@@ -44,7 +44,8 @@ export function historyLabel(
   follows: number | null = null,
 ) {
   // A template's entries (ADR 0019): no member saved them, and they carry the template's version.
-  if (entry.proposedVersion != null && (follows === null || entry.proposedVersion > follows)) {
+  // Only while the report still follows the template: a detached report reviews nothing.
+  if (entry.proposedVersion != null && follows !== null && entry.proposedVersion > follows) {
     return `Template version ${entry.proposedVersion}, waiting for review`;
   }
   if (entry.savedBy === null && entry.templateVersion != null) {

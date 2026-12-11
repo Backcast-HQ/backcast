@@ -45,8 +45,9 @@ describe("historyLabel", () => {
     const template = { savedBy: null, templateVersion: 4, restoredFrom: null };
     expect(historyLabel({ ...template, version: null })).toBe("Template update: version 4");
     expect(historyLabel({ ...template, version: 7 })).toBe("Template update: version 7 published");
+    // Detached (no version followed): nothing waits any more.
     expect(historyLabel({ ...template, version: null, proposedVersion: 4 })).toBe(
-      "Template version 4, waiting for review",
+      "Template update: version 4",
     );
     expect(historyLabel({ ...template, version: null, proposedVersion: 4 }, 3)).toBe(
       "Template version 4, waiting for review",
