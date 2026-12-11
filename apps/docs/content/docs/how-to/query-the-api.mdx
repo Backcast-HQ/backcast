@@ -83,13 +83,13 @@ campaigns, so they split spend, impressions, clicks and the rates built from the
 
 A source's own breakdowns split only that source's metrics:
 
-| Dimension           | What it is                                                 | Splits                                        |
-| ------------------- | ---------------------------------------------------------- | --------------------------------------------- |
-| `web.channel_group` | GA4's session default channel group, such as `Paid Search` | Sessions, page views, organic sessions, leads |
-| `web.source`        | GA4's session source, such as `google`                     | Sessions, page views, organic sessions        |
-| `web.medium`        | GA4's session medium, such as `cpc` or `(none)`            | Sessions, page views, organic sessions        |
-| `search.query`      | The Search Console query                                   | Search impressions, clicks and CTR            |
-| `search.device`     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`     | Search impressions, clicks and CTR            |
+| Dimension           | What it is                                                 | Splits                      |
+| ------------------- | ---------------------------------------------------------- | --------------------------- |
+| `web.channel_group` | GA4's session default channel group, such as `Paid Search` | GA4 metrics, leads included |
+| `web.source`        | GA4's session source, such as `google`                     | GA4 metrics but leads       |
+| `web.medium`        | GA4's session medium, such as `cpc` or `(none)`            | GA4 metrics but leads       |
+| `search.query`      | The Search Console query                                   | Search Console metrics      |
+| `search.device`     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`     | Search Console metrics      |
 
 Leads split by channel group but not by source or medium, because GA4's key events land by channel
 group only. Search Console's queries add up to less than its total: it leaves out anonymized

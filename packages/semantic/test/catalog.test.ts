@@ -45,6 +45,9 @@ describe("catalog integrity", () => {
         "cost_per_video_view",
         "cpm",
         "deals_lost",
+        "email_bounce_rate",
+        "email_bounces",
+        "search_average_position",
         "unsubscribe_rate",
       ].sort(),
     );
@@ -52,6 +55,7 @@ describe("catalog integrity", () => {
       "spend",
       "discounts",
       "returns",
+      "search_position_impressions",
       "deals_closed",
     ]);
   });
@@ -106,6 +110,11 @@ const twoDays = [
     paid_engagements: "10",
     "spend~paid_engagements": "50.00",
     "impressions~paid_engagements": "500",
+    sessions: "200",
+    engaged_sessions: "20",
+    search_position_impressions: "2000",
+    email_recipients: "1000",
+    email_bounces: "10",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -136,6 +145,11 @@ const twoDays = [
     paid_engagements: "30",
     "spend~paid_engagements": "150.00",
     "impressions~paid_engagements": "1500",
+    sessions: "800",
+    engaged_sessions: "480",
+    search_position_impressions: "40000",
+    email_recipients: "3000",
+    email_bounces: "90",
   }),
 ];
 
@@ -162,6 +176,9 @@ describe("derived rates are a ratio of sums", () => {
     ["cost_per_video_view", "0.2"], // 160 / 800
     ["cost_per_paid_engagement", "5"], // 200 / 40
     ["paid_engagement_rate", "2"], // 40 / 2000 * 100
+    ["web_engagement_rate", "50"], // 500 / 1000 * 100, not the 35 the days' rates average
+    ["search_average_position", "4.2"], // 42000 / 10000, not the days' mean of 3
+    ["email_bounce_rate", "2.5"], // 100 / 4000 * 100
   ];
 
   it("covers every rate in the catalog", () => {
