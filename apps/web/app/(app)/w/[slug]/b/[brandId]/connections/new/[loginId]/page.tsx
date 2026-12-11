@@ -169,7 +169,7 @@ export default async function PickAccountPage({
               // Said once at connect time, where it can still be acted on (ADR 0028).
               <p className="text-sm text-text-2">
                 Each day an account reports counts as the brand&apos;s day of the same date, so
-                where you can, pick one in the brand&apos;s time zone. {setup.zoneHelp ?? null}{" "}
+                where you can, pick one in the brand&apos;s time zone.{" "}
                 <a
                   href="https://docs.backcasthq.com/how-to/time-zones"
                   className="text-action underline underline-offset-2"

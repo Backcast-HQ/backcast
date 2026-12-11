@@ -90,7 +90,7 @@ export interface ProviderSetup {
   /** Why a login can list no accounts here, and what to do about it, in a sentence or two. */
   emptyHelp: string;
   /**
-   * How to set an account's time zone on the platform, shown when an account counts its days in
+   * How to set an account's time zone on the platform, shown on a connection whose days are in
    * another zone than the brand's (ADR 0028). Absent where the zone can't be changed.
    */
   zoneHelp?: string;
