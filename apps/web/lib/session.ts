@@ -26,8 +26,9 @@ export const currentUser = cache(async (): Promise<SignedInUser | null> => {
   const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, email, name } = session.user;
-  // Better Auth's session cookie is only ever the person's own.
-  return { id, email, name: name || null, own: true };
+  // A session someone else started as them (Better Auth's impersonation marks it) isn't their own.
+  const impersonated = (session.session as { impersonatedBy?: unknown }).impersonatedBy;
+  return { id, email, name: name || null, own: !impersonated };
 });
 
 /**

@@ -43,6 +43,39 @@ describe("noteActive", () => {
     expect(calls).toBe(2);
   });
 
+  it("returns before the write finishes", async () => {
+    let finish: (at: Date) => void = () => undefined;
+    const slow = {
+      withWorkspace: () => new Promise<Date>((resolve) => (finish = resolve)),
+    } as unknown as TenantDatabase;
+    noteActive(slow, randomUUID(), randomUUID(), 0);
+    // Still pending: noteActive returned without waiting for it.
+    finish(new Date(0));
+    await settleActivity();
+  });
+
+  it("waits at least a minute when this clock is ahead of the database's", async () => {
+    let calls = 0;
+    const tenant = {
+      withWorkspace: async () => {
+        calls += 1;
+        return new Date(0);
+      },
+    } as unknown as TenantDatabase;
+    const ws = randomUUID();
+    const user = randomUUID();
+    // Two hours ahead: the stored time an hour on is already past here.
+    const ahead = 2 * ACTIVE_EVERY_MS;
+    noteActive(tenant, ws, user, ahead);
+    await settleActivity();
+    noteActive(tenant, ws, user, ahead + 59_000);
+    await settleActivity();
+    expect(calls).toBe(1);
+    noteActive(tenant, ws, user, ahead + 60_000);
+    await settleActivity();
+    expect(calls).toBe(2);
+  });
+
   it("asks the database once an hour per person and workspace, from the time it found", async () => {
     let calls = 0;
     const at = new Date(10_000);

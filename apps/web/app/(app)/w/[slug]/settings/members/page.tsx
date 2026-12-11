@@ -89,7 +89,11 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
                           <span className="text-sm break-all text-text-2">{m.email}</span>
                         ) : null}
                         {canSeeActivity(role) ? (
-                          <LastActive at={self ? now : m.lastActiveAt} now={now} locale={locale} />
+                          <LastActive
+                            at={self && ctx.user.own ? now : m.lastActiveAt}
+                            now={now}
+                            locale={locale}
+                          />
                         ) : null}
                       </div>
                       <Badge>{ROLE_COPY[m.role].label}</Badge>

@@ -29,8 +29,15 @@ const writing = new Set<Promise<void>>();
 function remember(key: string, due: number, now: number): void {
   if (nextDue.size >= MAX_REMEMBERED && !nextDue.has(key)) {
     for (const [k, d] of nextDue) if (d <= now) nextDue.delete(k);
-    // Still full of people active within the hour: start over rather than grow without bound.
-    if (nextDue.size >= MAX_REMEMBERED) nextDue.clear();
+    // Still full of people active within the hour: forget the earliest tenth (a Map keeps insertion
+    // order), so it never grows without bound and never drops everyone at once.
+    if (nextDue.size >= MAX_REMEMBERED) {
+      let drop = Math.ceil(MAX_REMEMBERED / 10);
+      for (const k of nextDue.keys()) {
+        if (drop-- <= 0) break;
+        nextDue.delete(k);
+      }
+    }
   }
   nextDue.set(key, due);
 }
@@ -92,7 +99,10 @@ export function noteActive(
   const write = markActive(tenant, workspaceId, userId)
     .then(
       (at) => {
-        if (at) remember(key, at.getTime() + ACTIVE_EVERY_MS, now);
+        // The stored time is the database's clock. If this one runs ahead of it, the time an hour
+        // on may already have passed here: wait at least a minute, so a skewed clock can't make
+        // every request ask again.
+        if (at) remember(key, Math.max(at.getTime() + ACTIVE_EVERY_MS, now + RETRY_MS), now);
       },
       () => remember(key, now + RETRY_MS, now),
     )
