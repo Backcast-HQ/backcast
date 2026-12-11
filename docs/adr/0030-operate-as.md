@@ -1,6 +1,6 @@
 # 0030. Operate as: a host-started, time-limited session as a member
 
-- Status: Proposed
+- Status: Accepted (2026-12-11)
 - Extends: [0017](0017-plugin-host-services.md): adds a core service a plugin calls
   (`sessions`) and a host hook (`onOperateAs`), with their failure modes.
 - Date: 2026-12-11
