@@ -534,15 +534,6 @@ function ActionTable({
                       {line.actionId}
                     </span>
                   ) : null}
-                  <span className="mt-1 flex flex-wrap gap-1.5">
-                    {isUncategorised(line.category) ? (
-                      <Badge tone="warning">Uncategorized</Badge>
-                    ) : (
-                      <Badge>{categoryLabel(line.category)}</Badge>
-                    )}
-                    {chosen ? <Badge tone="success">Counts as a purchase</Badge> : null}
-                    {lead ? <Badge tone="success">Counts as a lead</Badge> : null}
-                  </span>
                   {editable && google ? (
                     <>
                       <input type="hidden" form={LEAD_FORM_ID} name="leadShown" value={key} />
@@ -555,10 +546,20 @@ function ActionTable({
                           defaultChecked={lead}
                           className="size-5 shrink-0 accent-(--action)"
                         />
-                        Count as a lead<span className="sr-only">: {label}</span>
+                        <span aria-hidden="true">Count as a lead</span>
+                        <span className="sr-only">Count as a lead: {label}</span>
                       </label>
                     </>
                   ) : null}
+                  <span className="mt-1 flex flex-wrap gap-1.5">
+                    {isUncategorised(line.category) ? (
+                      <Badge tone="warning">Uncategorized</Badge>
+                    ) : (
+                      <Badge>{categoryLabel(line.category)}</Badge>
+                    )}
+                    {chosen ? <Badge tone="success">Counts as a purchase</Badge> : null}
+                    {lead ? <Badge tone="success">Counts as a lead</Badge> : null}
+                  </span>
                 </th>
                 <td className="tabular py-2 align-top pl-2 text-right font-mono whitespace-nowrap">
                   {formatCount(line.conversions, locale)}
