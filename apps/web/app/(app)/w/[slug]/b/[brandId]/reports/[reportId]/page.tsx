@@ -17,7 +17,11 @@ import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { formatDays, todayIn } from "../../../../../../../../lib/overview.ts";
 import { reportBuilderEnabled } from "../../../../../../../../lib/report-builder.ts";
 import { filterChoices, runReportTab } from "../../../../../../../../lib/report-run.ts";
-import { dimensionLabel, valueLabel } from "../../../../../../../../lib/report-view.ts";
+import {
+  comparedDays,
+  dimensionLabel,
+  valueLabel,
+} from "../../../../../../../../lib/report-view.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { shownReport } from "../../../../../../../../lib/report-shown.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
@@ -158,6 +162,7 @@ export default async function SavedReportPage({
     if (internal) p.set("internal", "1");
     return `?${p.toString()}`;
   };
+  const compared = comparedDays(run);
   const otherReader = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
     const val = one(v);
@@ -180,6 +185,7 @@ export default async function SavedReportPage({
       />
       <p className="text-sm text-text-2">
         {formatDays(resolved.range.days.from, resolved.range.days.to, locale)}
+        {compared ? ` compared with ${formatDays(compared.from, compared.to, locale)}` : null}
         <span className="text-muted">
           {" "}
           · {brand.reportingCurrency} · {brand.reportingTimeZone.replaceAll("_", " ")}

@@ -2,6 +2,7 @@ import type { QueryResponse } from "@backcast/core";
 import { describe, expect, it } from "vitest";
 import {
   breakdownBars,
+  comparedDays,
   dimensionLabel,
   metricInfo,
   paragraphs,
@@ -181,5 +182,83 @@ describe("text and trend lines", () => {
     expect(sparkPaths(["1", null, "3", "2"])).toBe("M0.00 22.00 M66.67 2.00 L100.00 12.00");
     expect(sparkPaths(["1"])).toBeNull();
     expect(sparkPaths(["5", "5"])).toBe("M0.00 22.00 L100.00 22.00");
+  });
+});
+
+describe("comparedDays", () => {
+  const resolved = {
+    range: { id: "dates", days: { from: "2026-11-01", to: "2026-11-30" } },
+    compare: { id: "vs", value: "previous_period" as const },
+    filters: [],
+  };
+  const answered = (
+    id: string,
+    compareRange: { from: string; to: string } | undefined,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    kind: "ready" as const,
+    module: { id, type: "kpis" as const, metrics: ["spend"], ...extra },
+    compiled: {
+      range: resolved.range.days,
+      compare: "previous_period" as const,
+      queries: [],
+      notes: [],
+    },
+    answers: {
+      main: {
+        ok: true as const,
+        response: {
+          rows: [],
+          meta: { ...meta, ...(compareRange ? { compare_range: compareRange } : {}) },
+        },
+      },
+    },
+  });
+  const oct = { from: "2026-10-01", to: "2026-10-31" };
+
+  it("takes the compared days the modules that follow the report were answered with", () => {
+    // A stream behind cut the days, so the API compared with October 3 to 31, not all October.
+    const cut = { from: "2026-10-03", to: "2026-10-31" };
+    expect(comparedDays({ resolved, modules: [answered("a", cut), answered("b", cut)] })).toEqual(
+      cut,
+    );
+  });
+
+  it("leaves out modules with their own dates or comparison, text, and failed answers", () => {
+    const own = answered(
+      "own",
+      { from: "2025-11-01", to: "2025-11-30" },
+      {
+        ignore_controls: ["vs"],
+        compare: "previous_year",
+      },
+    );
+    const failed = {
+      ...answered("x", undefined),
+      answers: { main: { ok: false as const, message: "no" } },
+    };
+    const text = {
+      kind: "ready" as const,
+      module: { id: "t", type: "text" as const, body: "Hi" },
+      compiled: answered("t", undefined).compiled,
+      answers: {},
+    };
+    expect(comparedDays({ resolved, modules: [own, failed, text, answered("a", oct)] })).toEqual(
+      oct,
+    );
+  });
+
+  it("says nothing when the modules differ, none compared, or the report compares with nothing", () => {
+    const nov = { from: "2026-10-02", to: "2026-10-31" };
+    expect(
+      comparedDays({ resolved, modules: [answered("a", oct), answered("b", nov)] }),
+    ).toBeNull();
+    expect(comparedDays({ resolved, modules: [answered("a", undefined)] })).toBeNull();
+    expect(
+      comparedDays({
+        resolved: { ...resolved, compare: { id: "vs", value: "none" } },
+        modules: [answered("a", oct)],
+      }),
+    ).toBeNull();
   });
 });
