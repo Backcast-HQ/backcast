@@ -57,6 +57,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("checkbox")).toHaveCount(2);
     await page.getByRole("button", { name: "Tick these" }).click();
     await expect(page.getByText("2 of 8 ticked · 2 shown")).toBeVisible();
+    // An account in another zone says so at connect time, once, not later on every chart.
+    await expect(
+      page.getByText("Counts its days in America/Los Angeles, not the brand's America/New York."),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "How Backcast counts days" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `connect-pick-${theme}`);
   });

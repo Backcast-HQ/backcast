@@ -1,6 +1,6 @@
 # 0028. A platform's day is the brand's day
 
-- Status: Proposed
+- Status: Accepted
 - Amends: [0002](0002-warehouse.md) and [0004](0004-core-data-model.md): a connection whose
   account reports days in another zone than the brand's is no longer flagged on every query. Its
   days are read as the brand's days, and the difference is said once, where the connection is
