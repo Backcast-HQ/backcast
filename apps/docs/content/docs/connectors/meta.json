@@ -3,6 +3,7 @@
   "defaultOpen": true,
   "pages": [
     "index",
+    "shopify",
     "google-client",
     "google-ads",
     "ga4",

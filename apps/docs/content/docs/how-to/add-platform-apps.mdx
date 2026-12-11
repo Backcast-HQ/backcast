@@ -98,18 +98,9 @@ are only ever added per workspace.
 
 ## Shopify
 
-1. Create an app in Shopify's Dev Dashboard: one you distribute to many stores, or one made for a
-   single store.
-2. Give it the `read_orders` and `read_all_orders` scopes, and allow the redirect URL the Apps
-   page shows, `https://<your-host>/api/connect/callback/shopify`.
-3. On the Apps page, under **Shopify**, select **Add a Shopify app**. Name it, and paste its
-   **Client ID** and **Client secret**.
-4. The app's row then shows its **Privacy webhooks URL**,
-   `https://<your-host>/api/shopify/webhooks/<workspace-id>/<app-id>`. In the app's configuration,
-   set it as the URL for all three privacy webhooks (customer data request, customer data erasure
-   and shop data erasure). Every Shopify app must answer them; see
-   [Self-hosting](../get-started/self-hosting.mdx#shopifys-privacy-webhooks) for what Backcast does
-   with each.
+[Shopify](../connectors/shopify.mdx#set-up-the-shopify-app) has the steps in Shopify's Dev
+Dashboard: the kind of app to make, its version's redirect URL and scopes, protected customer data
+access, the IP allowlist, and where its **Privacy webhooks URL** goes.
 
 Signing in asks Shopify for an expiring offline token: an access token that lasts an hour and a
 refresh token that lasts 90 days, which Backcast refreshes and replaces as it syncs. Shopify requires
