@@ -105,6 +105,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Playwright installs Chromium's libraries with apt, which refreshes every source the runner
+      # image lists. Backcast needs only Ubuntu's own, so drop the image's extra ones: when one of
+      # them breaks (a 403, or a lapsed signature), it fails the whole install.
+      - name: Use only Ubuntu's apt sources
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu*' -print -delete
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
@@ -181,6 +187,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Playwright installs Chromium's libraries with apt, which refreshes every source the runner
+      # image lists. Backcast needs only Ubuntu's own, so drop the image's extra ones: when one of
+      # them breaks (a 403, or a lapsed signature), it fails the whole install.
+      - name: Use only Ubuntu's apt sources
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu*' -print -delete
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
