@@ -1,7 +1,6 @@
 "use client";
 
 import { Alert, Button, Modal, ModalButtons } from "@backcast/ui";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 /** Deletes one of the person's conversations, after a confirmation. It's gone for good. */
@@ -11,17 +10,16 @@ export function DeleteConversation({
   brandId,
   conversationId,
   title,
-  after,
+  onDeleted,
 }: {
   action: (form: FormData) => Promise<{ error?: string }>;
   slug: string;
   brandId: string;
   conversationId: string;
   title: string;
-  /** Where to go once it's gone. */
-  after: string;
+  /** Told once it's gone. */
+  onDeleted: () => void;
 }) {
-  const router = useRouter();
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
@@ -54,7 +52,7 @@ export function DeleteConversation({
                     return;
                   }
                   close();
-                  router.push(after);
+                  onDeleted();
                 })
               }
             >
