@@ -49,14 +49,14 @@ export type Direction = (typeof DIRECTIONS)[number];
 
 /**
  * How a chart draws: over time as a line, bars or an area, or as a combo of bars and lines on up
- * to two axes; by a breakdown as bars or a donut; or its metrics as the steps of a funnel, each a
- * total for the days.
+ * to two axes; by a breakdown as bars (up to four metrics, side by side or stacked, across or
+ * upright), a donut or a pie; or its metrics as the steps of a funnel, each a total for the days.
  */
-export const CHART_KINDS = ["line", "bar", "area", "combo", "donut", "funnel"] as const;
+export const CHART_KINDS = ["line", "bar", "area", "combo", "donut", "pie", "funnel"] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
 /** The kinds a chart over time can be. */
 export const OVER_TIME_KINDS = ["line", "bar", "area"] as const;
-/** The most slices a donut draws before the rest are one "Other" slice. */
+/** The most slices a donut or pie draws before the rest are one "Other" slice. */
 export const MAX_DONUT_SLICES = 6;
 
 export const GRANULARITIES = ["auto", "day", "week", "month"] as const;
@@ -151,7 +151,7 @@ export const ChartModule = z
     metrics: metricList(1, 4),
     /** Over time. Ignored with a breakdown, which has one bar per value. */
     granularity: z.enum(GRANULARITIES).optional(),
-    /** A built-in or custom dimension: a bar per value, for one metric. */
+    /** A built-in or custom dimension: a bar (or slice) per value. */
     breakdown: DimensionKey.optional(),
     /** With a breakdown: the largest this many values; the rest are one "Other" bar. */
     limit: z.number().int().min(1).max(50).optional(),
@@ -160,6 +160,10 @@ export const ChartModule = z
      * one unit share an axis; a second unit gets the right axis (ADR 0019).
      */
     lines: metricList(1, 3).optional(),
+    /** Bars by a breakdown, two metrics or more in one unit: stacked into one bar per value. */
+    stacked: z.boolean().optional(),
+    /** Bars by a breakdown: upright columns instead of bars across. */
+    vertical: z.boolean().optional(),
   })
   .strict()
   .refine(directionsShown, directionsMessage)
@@ -179,17 +183,25 @@ export const ChartModule = z
     message: "a combo chart keeps at least one metric as bars",
     path: ["lines"],
   })
-  .refine((m) => !m.breakdown || m.metrics.length === 1, {
-    message: "a chart by a breakdown shows one metric",
+  .refine((m) => !m.breakdown || m.chart === "bar" || m.metrics.length === 1, {
+    message: "a donut or pie shows one metric",
     path: ["metrics"],
   })
-  .refine((m) => !m.breakdown || m.chart === "bar" || m.chart === "donut", {
-    message: "a chart by a breakdown is bars or a donut",
+  .refine((m) => !m.breakdown || m.chart === "bar" || m.chart === "donut" || m.chart === "pie", {
+    message: "a chart by a breakdown is bars, a donut or a pie",
     path: ["chart"],
   })
-  .refine((m) => m.chart !== "donut" || m.breakdown !== undefined, {
-    message: "a donut shows shares by a breakdown",
+  .refine((m) => (m.chart !== "donut" && m.chart !== "pie") || m.breakdown !== undefined, {
+    message: "a donut or pie shows shares by a breakdown",
     path: ["chart"],
+  })
+  .refine((m) => !m.stacked || (m.chart === "bar" && !!m.breakdown && m.metrics.length >= 2), {
+    message: "stacking is for bars by a breakdown, two metrics or more",
+    path: ["stacked"],
+  })
+  .refine((m) => !m.vertical || (m.chart === "bar" && m.breakdown !== undefined), {
+    message: "upright columns are for bars by a breakdown",
+    path: ["vertical"],
   })
   .refine((m) => m.chart !== "funnel" || m.metrics.length >= 2, {
     message: "a funnel has at least two steps",
@@ -524,6 +536,8 @@ const PATH_WORDS: Record<string, string> = {
   chart: "Chart",
   limit: "Limit",
   lines: "Lines",
+  stacked: "Stacked",
+  vertical: "Upright",
   sort: "Sort",
   rows: "Rows",
   filters: "Filters",

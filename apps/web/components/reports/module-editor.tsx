@@ -73,6 +73,7 @@ const CHART_LABELS: Record<ChartKind, string> = {
   bar: "Bars",
   combo: "Combo (bars and lines)",
   donut: "Donut (shares)",
+  pie: "Pie (shares)",
   funnel: "Funnel (steps)",
 };
 const GRANULARITY_LABELS: Record<ModuleGranularity, string> = {
@@ -137,7 +138,8 @@ export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
     After: (props) => <UnderTheNumbers {...props} />,
   },
   chart: {
-    maxMetrics: (draft) => (draft.breakdown ? 1 : 4),
+    // Bars by a breakdown take up to four metrics; a donut or pie of shares takes one.
+    maxMetrics: (draft) => (draft.breakdown && draft.chart !== "bar" ? 1 : 4),
     Before: ({ draft, set, id, dimensions }) => (
       <ChartSettings draft={draft} set={set} id={id} dims={dimensions} />
     ),
@@ -246,6 +248,18 @@ function problemsOf(
     return {
       problems: [
         "Metrics: a combo chart has at most two units, one per axis. Pick metrics in one or two units.",
+      ],
+    };
+  }
+  if (
+    draft.type === "chart" &&
+    draft.chart === "bar" &&
+    draft.breakdown !== undefined &&
+    units.size > 1
+  ) {
+    return {
+      problems: [
+        "Metrics: bars by a breakdown share one axis, so their metrics are in one unit. Pick metrics in one unit, or make a chart for each.",
       ],
     };
   }
@@ -433,6 +447,7 @@ function forMetrics(draft: Draft, picked: readonly string[]): Record<string, unk
   return {
     // A combo keeps at least one metric as bars.
     lines: lines && lines.length > 0 && lines.length < picked.length ? lines : undefined,
+    stacked: draft.stacked === true && picked.length > 1 ? true : undefined,
     directions: kept && Object.keys(kept).length > 0 ? kept : undefined,
     sort: sort && (sort.by === "label" || picked.includes(sort.by)) ? sort : undefined,
   };
@@ -450,6 +465,7 @@ function ChartSettings({
   dims: readonly Choice[];
 }) {
   const breakdown = draft.breakdown as string | undefined;
+  const shares = draft.chart === "donut" || draft.chart === "pie";
   return (
     <>
       <Field id={`${id}-by`} label="Shows">
@@ -463,7 +479,7 @@ function ChartSettings({
               by
                 ? {
                     breakdown: by,
-                    chart: draft.chart === "donut" ? "donut" : "bar",
+                    chart: draft.chart === "donut" || draft.chart === "pie" ? draft.chart : "bar",
                     granularity: undefined,
                     metrics: metrics.slice(0, 1),
                     ...forMetrics(draft, metrics.slice(0, 1)),
@@ -472,7 +488,9 @@ function ChartSettings({
                 : {
                     breakdown: undefined,
                     limit: undefined,
-                    ...(draft.chart === "donut" ? { chart: "line" } : {}),
+                    stacked: undefined,
+                    vertical: undefined,
+                    ...(draft.chart === "donut" || draft.chart === "pie" ? { chart: "line" } : {}),
                   },
             );
           }}
@@ -493,28 +511,42 @@ function ChartSettings({
         >
           <Select
             id={`${id}-draw`}
-            value={draft.chart === "donut" ? "donut" : "bar"}
+            value={draft.chart === "donut" || draft.chart === "pie" ? draft.chart : "bar"}
             onChange={(e) => {
-              const donut = e.target.value === "donut";
+              const donut = e.target.value === "donut" || e.target.value === "pie";
+              const metrics = (draft.metrics as string[] | undefined) ?? [];
               // A bars limit outside a donut's 2 to 6 slices would block saving: drop it to the
               // default.
               const limit = typeof draft.limit === "number" ? draft.limit : undefined;
               const outside = limit !== undefined && (limit < 2 || limit > MAX_DONUT_SLICES);
-              set({ chart: e.target.value, ...(donut && outside ? { limit: undefined } : {}) });
+              set({
+                chart: e.target.value,
+                ...(donut && outside ? { limit: undefined } : {}),
+                // A donut or pie shows one metric, never stacked or upright.
+                ...(donut
+                  ? {
+                      metrics: metrics.slice(0, 1),
+                      ...forMetrics(draft, metrics.slice(0, 1)),
+                      stacked: undefined,
+                      vertical: undefined,
+                    }
+                  : {}),
+              });
             }}
             aria-describedby={`${id}-draw-help`}
           >
             <option value="bar">Bars</option>
             <option value="donut">Donut (shares)</option>
+            <option value="pie">Pie (shares)</option>
           </Select>
         </Field>
       ) : null}
       {breakdown ? (
         <Field
           id={`${id}-limit`}
-          label={draft.chart === "donut" ? "Slices" : "Show"}
+          label={shares ? "Slices" : "Show"}
           help={
-            draft.chart === "donut"
+            shares
               ? "2 to 6, the default; past that the smallest are one Other slice."
               : "The largest values, up to 50."
           }
@@ -522,18 +554,37 @@ function ChartSettings({
           <Input
             id={`${id}-limit`}
             type="number"
-            min={draft.chart === "donut" ? 2 : 1}
-            max={draft.chart === "donut" ? MAX_DONUT_SLICES : 50}
+            min={shares ? 2 : 1}
+            max={shares ? MAX_DONUT_SLICES : 50}
             inputMode="numeric"
             value={typeof draft.limit === "number" ? draft.limit : ""}
-            placeholder={draft.chart === "donut" ? "6" : "10"}
+            placeholder={shares ? "6" : "10"}
             onChange={(e) =>
               set({ limit: e.target.value === "" ? undefined : Number(e.target.value) })
             }
             aria-describedby={`${id}-limit-help`}
           />
         </Field>
-      ) : (
+      ) : null}
+      {breakdown && !shares ? (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1.5 text-[13px] font-medium">Bars</legend>
+          <Check
+            id={`${id}-vertical`}
+            label="Upright columns"
+            checked={draft.vertical === true}
+            onChange={(v) => set({ vertical: v || undefined })}
+          />
+          <Check
+            id={`${id}-stacked`}
+            label="Stacked, one bar per value (two metrics or more that add up)"
+            checked={draft.stacked === true}
+            disabled={((draft.metrics as string[] | undefined) ?? []).length < 2}
+            onChange={(v) => set({ stacked: v || undefined })}
+          />
+        </fieldset>
+      ) : null}
+      {breakdown ? null : (
         <>
           <Field
             id={`${id}-kind`}
