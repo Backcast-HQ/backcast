@@ -268,13 +268,16 @@ describe.runIf(adminUrl)("migrations", () => {
 
     const migration = loadMigrations().find((m) => m.id === "0035_reports");
     const versions = loadMigrations().find((m) => m.id === "0044_report_versions");
-    if (!migration || !versions) throw new Error("0035_reports or 0044_report_versions is missing");
-    // 0044's history hangs off reports, so it comes down first and goes back up after.
+    const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
+    if (!migration || !versions || !lock) throw new Error("0035, 0044 or 0047 is missing");
+    // 0044's history and 0047's columns hang off reports, so they come down first and go back up after.
+    await c.query(lock.down);
     await c.query(versions.down);
     await c.query(migration.down);
     expect(await publicTables(c)).not.toContain("public.reports");
     await c.query(migration.up);
     await c.query(versions.up);
+    await c.query(lock.up);
     await insert('{"version": 1}');
     await c.query("delete from brands where id = $1", [brand]);
     const { rows } = await c.query("select 1 from reports where workspace_id = $1", [ws]);
@@ -287,7 +290,10 @@ describe.runIf(adminUrl)("migrations", () => {
     const brand = "00000000-0000-4000-8000-000000000442";
     const report = "00000000-0000-4000-8000-000000000443";
     const migration = loadMigrations().find((m) => m.id === "0044_report_versions");
-    if (!migration) throw new Error("0044_report_versions is missing");
+    const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
+    if (!migration || !lock) throw new Error("0044_report_versions or 0047 is missing");
+    // 0047 adds columns to report_versions, so it comes down first and goes back up after.
+    await c.query(lock.down);
     await c.query(migration.down);
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0044')", [ws]);
     await c.query(
@@ -302,6 +308,7 @@ describe.runIf(adminUrl)("migrations", () => {
     );
 
     await c.query(migration.up);
+    await c.query(lock.up);
     const { rows: published } = await c.query(
       `select r.published_version, v.version, v.name, v.definition
        from reports r join report_versions v on v.report_id = r.id where r.id = $1`,
@@ -326,6 +333,7 @@ describe.runIf(adminUrl)("migrations", () => {
       `update reports set name = 'Draft', definition = '{"version": 1, "draft": true}' where id = $1`,
       [report],
     );
+    await c.query(lock.down);
     await c.query(migration.down);
     expect(await publicTables(c)).not.toContain("public.report_versions");
     const { rows: after } = await c.query("select name, definition from reports where id = $1", [
@@ -335,6 +343,7 @@ describe.runIf(adminUrl)("migrations", () => {
     const { rows: left } = await c.query("select name from reports where workspace_id = $1", [ws]);
     expect(left).toEqual([{ name: "Monthly" }]);
     await c.query(migration.up);
+    await c.query(lock.up);
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
@@ -364,6 +373,72 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
     const { rows } = await c.query("select 1 from report_templates where workspace_id = $1", [ws]);
     expect(rows).toEqual([]);
+  });
+
+  it("0047 records a report's host template all or none, and its down drops the columns", async () => {
+    const ws = "00000000-0000-4000-8000-000000000471";
+    const brand = "00000000-0000-4000-8000-000000000472";
+    const migration = loadMigrations().find((m) => m.id === "0047_report_template_lock");
+    if (!migration) throw new Error("0047_report_template_lock is missing");
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0047')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    const add = (template: string) =>
+      c.query(
+        `insert into reports (workspace_id, id, brand_id, name, definition${template ? ", " + template.split("=")[0] : ""})
+         values ($1, gen_random_uuid(), $2, 'r', '{"version": 1}'::jsonb${template ? ", " + template.split("=")[1] : ""})`,
+        [ws, brand],
+      );
+    await add("");
+    await add(
+      "template_source, template_id, template_version, locked_definition='host', 'monthly', 2, '{}'::jsonb",
+    );
+    await add("template_source, template_id, template_version='host', 'monthly', 2");
+    await expect(add("template_source, template_id='host', 'monthly'")).rejects.toThrow(
+      /reports_template_all_or_none/,
+    );
+    await expect(add("locked_definition='{}'::jsonb")).rejects.toThrow(
+      /reports_locked_from_template/,
+    );
+    await expect(
+      add("template_key, template_source, template_id, template_version='monthly', 'host', 'm', 1"),
+    ).rejects.toThrow(/reports_starter_or_template/);
+    await expect(
+      add("template_source, template_id, template_version='host', 'Not An Id', 1"),
+    ).rejects.toThrow(/check/);
+    const {
+      rows: [report],
+    } = await c.query<{ id: string }>("select id from reports where workspace_id = $1 limit 1", [
+      ws,
+    ]);
+    const entry = (columns: string) =>
+      c.query(
+        `insert into report_versions (workspace_id, id, report_id, name, definition${columns ? ", " + columns.split("=")[0] : ""})
+         values ($1, gen_random_uuid(), $2, 'r', '{}'::jsonb${columns ? ", " + columns.split("=")[1] : ""})`,
+        [ws, report?.id],
+      );
+    await entry("template_version, proposed_version=3, 3");
+    await entry("template_version=3");
+    await expect(entry("proposed_version=3")).rejects.toThrow(
+      /report_versions_proposed_from_template/,
+    );
+
+    await c.query(migration.down);
+    const columns = async (table: string) =>
+      (
+        await c.query<{ name: string }>(
+          "select column_name as name from information_schema.columns where table_name = $1",
+          [table],
+        )
+      ).rows.map((r) => r.name);
+    expect(await columns("reports")).not.toContain("locked_definition");
+    expect(await columns("report_versions")).not.toContain("proposed_version");
+    await c.query(migration.up);
+    expect(await columns("reports")).toContain("template_source");
+    await c.query("delete from workspaces where id = $1", [ws]);
   });
 
   it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {

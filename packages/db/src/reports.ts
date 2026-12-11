@@ -3,8 +3,14 @@
 // version, through getPublishedReport. Every save and publish is kept in report_versions. A definition is checked by @backcast/reporting before it's written and refused with
 // its problems in words; one read back is the caller's to read with `readDefinition`, so a module a
 // later release no longer understands shows its problem instead of failing the report.
-import { checkDefinition, type ReportDefinition } from "@backcast/reporting";
-import { and, desc, eq, sql } from "drizzle-orm";
+import {
+  checkDefinition,
+  keepDefaults,
+  keepsToLock,
+  LOCKED_MESSAGE,
+  type ReportDefinition,
+} from "@backcast/reporting";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { reports, reportVersions } from "./schema/reports.ts";
 import { users } from "./schema/tenancy.ts";
@@ -37,11 +43,24 @@ export class ReportConflictError extends Error {
   }
 }
 
+/** The host template a report was made from (ADR 0019, "Amendment: host templates"). */
+export interface ReportTemplateLink {
+  /** The name of the plugin that listed it. */
+  source: string;
+  /** The host's id for it. */
+  id: string;
+  /** The version the report follows. */
+  version: number;
+  /** Whether the report keeps to it: only its name and its controls' defaults can change. */
+  locked: boolean;
+}
+
 export interface ReportSummary {
   id: string;
   brandId: string;
   name: string;
   templateKey: string | null;
+  template: ReportTemplateLink | null;
   /** The version readers see; null until the first publish. */
   publishedVersion: number | null;
   updatedAt: Date;
@@ -60,10 +79,35 @@ const summary = {
   brandId: reports.brandId,
   name: reports.name,
   templateKey: reports.templateKey,
+  templateSource: reports.templateSource,
+  templateId: reports.templateId,
+  templateVersion: reports.templateVersion,
+  locked: sql<boolean>`${reports.lockedDefinition} is not null`,
   publishedVersion: reports.publishedVersion,
   updatedAt: reports.updatedAt,
   updatedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
 };
+
+type SummaryRow = {
+  templateSource: string | null;
+  templateId: string | null;
+  templateVersion: number | null;
+  locked: boolean;
+};
+
+/** A row as read, with its host template folded into one field. */
+function linked<T extends SummaryRow>(
+  row: T,
+): Omit<T, keyof SummaryRow> & { template: ReportTemplateLink | null } {
+  const { templateSource, templateId, templateVersion, locked, ...rest } = row;
+  return {
+    ...rest,
+    template:
+      templateSource !== null && templateId !== null && templateVersion !== null
+        ? { source: templateSource, id: templateId, version: templateVersion, locked }
+        : null,
+  };
+}
 
 function checkName(name: string): string {
   const trimmed = name.trim().replace(/\s+/g, " ");
@@ -82,12 +126,13 @@ function check(definition: unknown): ReportDefinition {
 
 /** A brand's reports, most recently saved first. */
 export async function listReports(tx: ScopedTx, brandId: string): Promise<ReportSummary[]> {
-  return tx
+  const rows = await tx
     .select(summary)
     .from(reports)
     .leftJoin(users, eq(users.id, reports.updatedBy))
     .where(eq(reports.brandId, brandId))
     .orderBy(desc(reports.updatedAt), reports.name);
+  return rows.map(linked);
 }
 
 /** One of the brand's reports, or null when the brand has no such report. */
@@ -101,7 +146,7 @@ export async function getReport(
     .from(reports)
     .leftJoin(users, eq(users.id, reports.updatedBy))
     .where(and(eq(reports.brandId, brandId), eq(reports.id, id)));
-  return row ?? null;
+  return row ? linked(row) : null;
 }
 
 export interface NewReport {
@@ -110,6 +155,11 @@ export interface NewReport {
   definition: unknown;
   /** The starter it began from. */
   templateKey?: string | null;
+  /**
+   * The host template it's made from: the plugin's name, the host's id and version, and whether
+   * the report keeps to it. A locked report keeps to `definition` as given.
+   */
+  template?: { source: string; id: string; version: number; locked: boolean } | null;
   /** The member making it. */
   userId: string;
 }
@@ -122,6 +172,22 @@ export async function createReport(tx: ScopedTx, input: NewReport): Promise<Stor
   if (templateKey !== null && !TEMPLATE_KEY.test(templateKey)) {
     throw new ReportInvalidError(["Template: not a starter's key"]);
   }
+  const template = input.template ?? null;
+  if (
+    template !== null &&
+    (template.source.length < 1 ||
+      template.source.length > 214 ||
+      !/^[a-z0-9_-]{1,64}$/.test(template.id) ||
+      !Number.isSafeInteger(template.version) ||
+      template.version < 1)
+  ) {
+    throw new ReportInvalidError(["Template: not a host template's source, id and version"]);
+  }
+  if (template !== null && templateKey !== null) {
+    throw new ReportInvalidError([
+      "Template: a report starts from a starter or a template, not both",
+    ]);
+  }
   const id = randomUUID();
   await tx.insert(reports).values({
     workspaceId: sql`app_workspace_id()`,
@@ -130,6 +196,14 @@ export async function createReport(tx: ScopedTx, input: NewReport): Promise<Stor
     name,
     definition,
     templateKey,
+    ...(template
+      ? {
+          templateSource: template.source,
+          templateId: template.id,
+          templateVersion: template.version,
+          lockedDefinition: template.locked ? definition : null,
+        }
+      : {}),
     createdBy: input.userId,
     updatedBy: input.userId,
   });
@@ -161,28 +235,66 @@ export interface ReportChange {
 async function claim(
   tx: ScopedTx,
   change: ReportChange,
-  set: { name?: string; definition?: ReportDefinition; publishedVersion?: ReturnType<typeof sql> },
-): Promise<{ name: string; definition: unknown; publishedVersion: number | null } | null> {
+  set: {
+    name?: string;
+    definition?: ReportDefinition;
+    publishedVersion?: ReturnType<typeof sql>;
+    templateSource?: null;
+    templateId?: null;
+    templateVersion?: null;
+    lockedDefinition?: null;
+  },
+): Promise<{
+  name: string;
+  definition: unknown;
+  publishedVersion: number | null;
+  lockedDefinition: unknown;
+} | null> {
   // Timestamps are kept to the microsecond and a Date to the millisecond, so compare at that.
+  const unchanged = and(
+    eq(reports.brandId, change.brandId),
+    eq(reports.id, change.id),
+    sql`date_trunc('milliseconds', ${reports.updatedAt}) = ${change.loadedAt.toISOString()}::timestamptz`,
+  );
+  // The lock is checked before anything is written, on the row taken for this change, so no
+  // caller can keep a refused change by catching the error inside its transaction.
+  const [taken] = await tx
+    .select({ definition: reports.definition, lockedDefinition: reports.lockedDefinition })
+    .from(reports)
+    .where(unchanged)
+    .for("update");
+  if (taken && set.lockedDefinition !== null) {
+    keepLock(taken.lockedDefinition, set.definition ?? taken.definition);
+  }
   const [row] = await tx
     .update(reports)
     .set({ ...set, updatedBy: change.userId, updatedAt: sql`now()` })
-    .where(
-      and(
-        eq(reports.brandId, change.brandId),
-        eq(reports.id, change.id),
-        sql`date_trunc('milliseconds', ${reports.updatedAt}) = ${change.loadedAt.toISOString()}::timestamptz`,
-      ),
-    )
+    .where(unchanged)
     .returning({
       name: reports.name,
       definition: reports.definition,
       publishedVersion: reports.publishedVersion,
+      lockedDefinition: reports.lockedDefinition,
     });
   if (row) return row;
   const current = await getReport(tx, change.brandId, change.id);
   if (!current) return null;
   throw new ReportConflictError(current.updatedAt, current.updatedBy);
+}
+
+/**
+ * Refuses a definition a locked report can't take (ADR 0019, "Amendment: host templates"): the
+ * lock is read from the report's own row, never from the host, so it holds through any outage.
+ * Called after `claim`, inside the change's transaction, so a refusal changes nothing.
+ */
+function keepLock(lockedDefinition: unknown, definition: unknown): void {
+  if (lockedDefinition === null) return;
+  const lock = checkDefinition(lockedDefinition);
+  const next = checkDefinition(definition);
+  // A lock this release can't read refuses every change: failing closed.
+  if (!lock.ok || !next.ok || !keepsToLock(lock.definition, next.definition)) {
+    throw new ReportInvalidError([LOCKED_MESSAGE]);
+  }
 }
 
 /** Adds a history entry: a publish when `version` is given, else a save of the draft. */
@@ -232,7 +344,8 @@ async function recordSave(
       recent: sql<boolean>`${reportVersions.savedAt} > now() - make_interval(mins => ${COALESCE_MINUTES})`,
     })
     .from(reportVersions)
-    .where(eq(reportVersions.reportId, reportId))
+    // The draft chain: a template's proposal waiting beside it (proposed_version) isn't part of it.
+    .where(and(eq(reportVersions.reportId, reportId), isNull(reportVersions.proposedVersion)))
     .orderBy(desc(reportVersions.savedAt), desc(reportVersions.id))
     .limit(1);
   if (
@@ -253,9 +366,10 @@ async function recordSave(
     delete from report_versions
     where report_id = ${reportId}
       and version is null
+      and proposed_version is null
       and id not in (
         select id from report_versions
-        where report_id = ${reportId} and version is null
+        where report_id = ${reportId} and version is null and proposed_version is null
         order by saved_at desc, id desc
         limit ${KEEP_DRAFT_SAVES}
       )`);
@@ -348,7 +462,9 @@ export async function getPublishedReport(
 
 /**
  * Puts the draft back to the latest published version. Refused (ReportInvalidError) before the
- * first publish, as there's nothing to go back to. Null when there's no such report.
+ * first publish, as there's nothing to go back to. Null when there's no such report. On a locked
+ * report the draft is the lock's definition with the published name and starting values, so a
+ * discard still works after the template has moved on.
  */
 export async function discardDraft(
   tx: ScopedTx,
@@ -361,15 +477,22 @@ export async function discardDraft(
       "This report hasn't been published, so there's no draft to discard.",
     ]);
   }
-  const claimed = await claim(tx, change, {
-    name: published.name,
-    definition: check(published.definition),
-  });
+  const [row] = await tx
+    .select({ lockedDefinition: reports.lockedDefinition })
+    .from(reports)
+    .where(and(eq(reports.brandId, change.brandId), eq(reports.id, change.id)));
+  const lockRead = row?.lockedDefinition == null ? null : checkDefinition(row.lockedDefinition);
+  if (lockRead && !lockRead.ok) throw new ReportInvalidError([LOCKED_MESSAGE]);
+  const lock = lockRead?.ok ? lockRead.definition : null;
+  const definition = lock
+    ? keepDefaults(lock, check(published.definition))
+    : check(published.definition);
+  const claimed = await claim(tx, change, { name: published.name, definition });
   if (!claimed) return null;
   await addEntry(tx, {
     reportId: change.id,
     name: published.name,
-    definition: published.definition,
+    definition,
     userId: change.userId,
   });
   return getReport(tx, change.brandId, change.id);
@@ -440,6 +563,28 @@ export async function restoreReportVersion(
     userId: change.userId,
     restoredFrom: change.entryId,
   });
+  return getReport(tx, change.brandId, change.id);
+}
+
+/**
+ * Detaches a report from its host template: it keeps its definition and history and is an
+ * ordinary report from then on, never locked and never offered the template's new versions. One
+ * way. Callers check the person may (owners and admins). Null when there's no such report.
+ */
+export async function detachReport(
+  tx: ScopedTx,
+  change: ReportChange,
+): Promise<StoredReport | null> {
+  const report = await getReport(tx, change.brandId, change.id);
+  // Nothing to detach: no change, so a builder open on it doesn't conflict.
+  if (!report?.template) return report;
+  const claimed = await claim(tx, change, {
+    templateSource: null,
+    templateId: null,
+    templateVersion: null,
+    lockedDefinition: null,
+  });
+  if (!claimed) return null;
   return getReport(tx, change.brandId, change.id);
 }
 
