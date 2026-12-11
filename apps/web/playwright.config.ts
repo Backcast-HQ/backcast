@@ -116,7 +116,7 @@ export default defineConfig({
             env: {
               // The specs read the demo year, so the app's "today" is pinned inside it (lib/clock.ts).
               BACKCAST_E2E_NOW: process.env.BACKCAST_E2E_NOW ?? E2E_NOW,
-              // The version the update notice compares with (e2e/update-notice.create.spec.ts).
+              // The version the update notice compares with (e2e/update-notice.spec.ts).
               BACKCAST_E2E_VERSION: "0.1.0",
               // Email goes to the catcher below, which keeps each message for the specs to read.
               BACKCAST_SMTP_URL: `smtp://e2e:e2e@127.0.0.1:${E2E_SMTP_PORT}`,
