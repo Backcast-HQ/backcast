@@ -98,7 +98,9 @@ export const newTargetForm = z
     brandId: z.uuid(),
     engagementId: z.uuid().optional(),
     effortId: z.uuid().optional(),
-    metricKey: z.string().refine((k) => getMetric(k) !== undefined, "Pick a metric from the list."),
+    metricKey: z
+      .string()
+      .refine((k) => LISTED_METRICS.some((m) => m.key === k), "Pick a metric from the list."),
     rule: z.enum(TARGET_RULES, "Pick a rule."),
     period: z.enum(TARGET_PERIODS, "Pick a period."),
     value: targetValueField,

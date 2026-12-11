@@ -5,6 +5,7 @@ import {
   inputsOf,
   isRate,
   isRevenueMetric,
+  LISTED_METRICS,
   METRICS,
   type DailyValues,
 } from "../src/index.ts";
@@ -34,7 +35,14 @@ describe("catalog integrity", () => {
     }
   });
 
-  it("marks costs, unsubscribes and lost deals down-is-good, spend, discounts, returns and closed deals neutral, everything else up", () => {
+  it("lists every metric but internal intermediates", () => {
+    const listed = LISTED_METRICS.map((m) => m.key);
+    expect(listed).not.toContain("search_position_impressions");
+    expect(listed).toContain("search_average_position");
+    expect(METRICS.length - listed.length).toBe(1);
+  });
+
+  it("marks costs, bounces, unsubscribes, search position and lost deals down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
       [

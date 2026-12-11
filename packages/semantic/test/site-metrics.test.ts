@@ -16,9 +16,9 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getMetric, LISTED_METRICS, queryMetrics, type MetricQuery } from "../src/index.ts";
+import { getMetric, queryMetrics, type MetricQuery } from "../src/index.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -28,6 +28,8 @@ const ga4 = randomUUID();
 const gsc = randomUUID();
 const klaviyo = randomUUID();
 const klaviyoB = randomUUID();
+const ga4B = randomUUID();
+const gscB = randomUUID();
 const run = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
 const tz = "America/New_York";
@@ -205,6 +207,31 @@ describe.runIf(adminUrl)("site, search and email metrics", () => {
         ...send(B, klaviyoB, "email", { recipients: 7, bounced: 7, conversions: 0, value: "0" }),
         flowId: "f9",
       });
+      // The same channel and query as workspace A's, so only RLS tells them apart.
+      await tx.insert(connections).values(
+        [
+          [ga4B, "ga4"],
+          [gscB, "gsc"],
+        ].map(([id = "", provider = ""]) => ({
+          workspaceId: B,
+          id,
+          brandId: brandB,
+          provider,
+          externalAccountId: id,
+          name: `${provider} account`,
+        })),
+      );
+      await tx.insert(webSessionsDaily).values({
+        ...session("2026-03-02", "Organic Search", 10, 1, "2", "3"),
+        workspaceId: B,
+        connectionId: ga4B,
+      });
+      await tx.insert(searchQueryDaily).values({
+        ...search(10, "70"),
+        workspaceId: B,
+        connectionId: gscB,
+        query: "shoes",
+      });
     });
   }, 120_000);
 
@@ -265,11 +292,9 @@ describe.runIf(adminUrl)("site, search and email metrics", () => {
     expect(byDevice.rows.map((r) => r.values.search_average_position)).toEqual(["2", "5"]);
   });
 
-  it("answers the internal intermediate, and never lists it", async () => {
+  it("answers the internal intermediate", async () => {
     const result = await query({ metrics: ["search_position_impressions"] });
     expect(result.rows.map((r) => r.values)).toEqual([{ search_position_impressions: "4500" }]);
-    expect(LISTED_METRICS.map((m) => m.key)).not.toContain("search_position_impressions");
-    expect(LISTED_METRICS.map((m) => m.key)).toContain("search_average_position");
     expect(getMetric("search_average_position")).toMatchObject({
       unit: "ratio",
       direction: "down",
@@ -307,6 +332,35 @@ describe.runIf(adminUrl)("site, search and email metrics", () => {
     expect(mine.rows.map((r) => r.values)).toEqual([
       { email_recipients: "7", email_bounce_rate: "100" },
     ]);
+    const site = await query(
+      { metrics: ["web_engagement_rate", "key_events"], groupBy: "web.channel_group" },
+      B,
+      brandB,
+    );
+    expect(site.rows.map((r) => r.values)).toEqual([
+      { web_engagement_rate: "10", key_events: "2" },
+    ]);
+    const queries = await query(
+      { metrics: ["search_average_position"], groupBy: "search.query" },
+      B,
+      brandB,
+    );
+    expect(queries.rows.map((r) => r.values)).toEqual([{ search_average_position: "7" }]);
+    // RLS itself: B reads none of A's rows, even naming A's connections.
+    await c.tenant.withWorkspace(B, async (tx) => {
+      for (const table of [
+        webSessionsDaily,
+        searchQueryDaily,
+        emailCampaignDaily,
+        emailFlowDaily,
+      ]) {
+        const rows = await tx
+          .select({ id: table.connectionId })
+          .from(table)
+          .where(inArray(table.connectionId, [ga4, gsc, klaviyo]));
+        expect(rows).toEqual([]);
+      }
+    });
     for (const metrics of [
       ["web_engagement_rate"],
       ["search_average_position"],
