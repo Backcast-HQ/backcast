@@ -111,6 +111,9 @@ importers:
       '@backcast/connector-gsc':
         specifier: workspace:*
         version: link:../../packages/connectors/gsc
+      '@backcast/connector-hubspot':
+        specifier: workspace:*
+        version: link:../../packages/connectors/hubspot
       '@backcast/connector-klaviyo':
         specifier: workspace:*
         version: link:../../packages/connectors/klaviyo
@@ -253,6 +256,9 @@ importers:
       '@backcast/connector-gsc':
         specifier: workspace:*
         version: link:../../packages/connectors/gsc
+      '@backcast/connector-hubspot':
+        specifier: workspace:*
+        version: link:../../packages/connectors/hubspot
       '@backcast/connector-klaviyo':
         specifier: workspace:*
         version: link:../../packages/connectors/klaviyo
@@ -441,6 +447,19 @@ importers:
         version: 4.6.7
 
   packages/connectors/gsc:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@backcast/warehouse':
+        specifier: workspace:*
+        version: link:../../warehouse
+
+  packages/connectors/hubspot:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*

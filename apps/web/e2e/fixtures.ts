@@ -565,6 +565,25 @@ export async function deleteFakeMerchantConnections(accounts: readonly string[])
 }
 
 /**
+ * Removes the demo brand's connection to a fake HubSpot portal (e2e/fake-hubspot.mjs) and returns
+ * the zone it was saved with, if there was one. The login stays, as the Meta spec's do.
+ */
+export async function deleteFakeHubSpotConnection(portalId: string): Promise<string | null> {
+  let zone: string | null = null;
+  await inDemo(async (c) => {
+    const found = await c.query<{ account_time_zone: string | null }>(
+      `delete from connections
+       where workspace_id = $1 and brand_id = $2 and provider = 'hubspot'
+         and external_account_id = $3
+       returning account_time_zone`,
+      [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, portalId],
+    );
+    zone = found.rows[0]?.account_time_zone ?? null;
+  });
+  return zone;
+}
+
+/**
  * Two CSV files per project that share a custom metric (ADR 0015), so their cards say what each
  * feeds and what it's summed with. Paused and never synced, so they hold nothing back; in reports,
  * but custom metrics feed no dashboard number. Made again on each run.

@@ -13,6 +13,7 @@ describe("the connector registry", () => {
         "ga4",
         "google-ads",
         "gsc",
+        "hubspot",
         "klaviyo",
         "linkedin-ads",
         "merchant-center",

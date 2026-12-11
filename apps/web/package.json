@@ -21,6 +21,7 @@
     "@backcast/connector-ga4": "workspace:*",
     "@backcast/connector-google-ads": "workspace:*",
     "@backcast/connector-gsc": "workspace:*",
+    "@backcast/connector-hubspot": "workspace:*",
     "@backcast/connector-klaviyo": "workspace:*",
     "@backcast/connector-linkedin-ads": "workspace:*",
     "@backcast/connector-merchant-center": "workspace:*",

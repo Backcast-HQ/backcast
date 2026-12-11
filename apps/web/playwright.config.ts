@@ -28,6 +28,7 @@ const FAKE_TIKTOK = new URL("./e2e/fake-tiktok.mjs", import.meta.url).href;
 const FAKE_LINKEDIN = new URL("./e2e/fake-linkedin.mjs", import.meta.url).href;
 const FAKE_CHOOZLE = new URL("./e2e/fake-choozle.mjs", import.meta.url).href;
 const FAKE_MERCHANT = new URL("./e2e/fake-merchant.mjs", import.meta.url).href;
+const FAKE_HUBSPOT = new URL("./e2e/fake-hubspot.mjs", import.meta.url).href;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -116,10 +117,17 @@ export default defineConfig({
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
               // Stand-ins for Meta's Graph API, TikTok's Business API, LinkedIn's Marketing API,
-              // Choozle's Reporting API and Google's Merchant API that answer only their own fake
-              // logins, so the connect specs can list and pick accounts. A running app needs the
-              // same flags.
-              NODE_OPTIONS: [FAKE_META, FAKE_TIKTOK, FAKE_LINKEDIN, FAKE_CHOOZLE, FAKE_MERCHANT]
+              // Choozle's Reporting API, Google's Merchant API and HubSpot's API that answer only
+              // their own fake logins, so the connect specs can list and pick accounts. A running
+              // app needs the same flags.
+              NODE_OPTIONS: [
+                FAKE_META,
+                FAKE_TIKTOK,
+                FAKE_LINKEDIN,
+                FAKE_CHOOZLE,
+                FAKE_MERCHANT,
+                FAKE_HUBSPOT,
+              ]
                 .map((f) => `--import ${f}`)
                 .join(" "),
               ...(verifying ? { BACKCAST_EMAIL_VERIFICATION: "on" } : {}),

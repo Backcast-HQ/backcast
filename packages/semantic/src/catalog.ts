@@ -139,6 +139,17 @@ export const METRICS: readonly MetricDefinition[] = [
   input("listing_clicks", "Free listing clicks"),
   input("listing_conversions", "Free listing conversions"),
   input("listing_conversion_value", "Free listing conversion value", { unit: "currency" }),
+  // HubSpot's CRM (ADR 0022). Deals are outcomes in the CRM, never store revenue: Shopify stays
+  // the ground truth for that, so won revenue never adds into `revenue`.
+  input("crm_contacts", "New contacts"),
+  input("deals_created", "Deals created"),
+  input("pipeline_created", "Pipeline created", { unit: "currency" }),
+  input("deals_won", "Deals won"),
+  input("deals_lost", "Deals lost", { direction: "down" }),
+  input("deals_closed", "Deals closed", { direction: "neutral" }),
+  input("won_revenue", "Won revenue", { unit: "currency" }),
+  // Won deals that have an amount, so deals with none don't pull the average down.
+  input("won_deals_with_amount", "Won deals with an amount"),
   // Engagement on ads (ADR 0023), apart from organic `social_engagements` (ADR 0022) so the two never sum.
   input("paid_engagements", "Paid engagements"),
   input("video_views", "Video views"),
@@ -183,6 +194,10 @@ export const METRICS: readonly MetricDefinition[] = [
     "listing_conversions",
     "listing_clicks",
   ),
+  rate("deal_win_rate", "Deal win rate", "deals_won", "deals_closed"),
+  rate("average_deal_size", "Average deal size", "won_revenue", "won_deals_with_amount", {
+    unit: "currency",
+  }),
   rate("cost_per_video_view", "Cost per video view", "spend", "video_views", {
     unit: "currency",
     direction: "down",

@@ -291,7 +291,7 @@ function mapRow<Payload, Table extends WhDailyTable>(
  * row leaves out (null) keeps what the table holds. When the window is older than facts already
  * loaded, only names not yet known are added.
  */
-async function upsertDimension<Payload>(
+export async function upsertDimension<Payload>(
   tx: ScopedTx,
   dimension: WhDimension<Payload>,
   payloads: readonly Payload[],

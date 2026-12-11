@@ -10,7 +10,7 @@ import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core
 import type { z } from "zod";
 import { classifyLoadError, OUT_OF_RANGE } from "./errors.ts";
 import { floorsNow } from "./retention.ts";
-import type { MapContext } from "./wh.ts";
+import { upsertDimension, type MapContext, type WhDimension } from "./wh.ts";
 
 /**
  * A wh fact table restated by group rather than by window (Shopify's sales lines and orders):
@@ -39,6 +39,11 @@ export interface WhGroupMapping<Payload = unknown, Table extends WhGroupTable = 
   group: PgColumn;
   payload: z.ZodType<Payload>;
   map: (row: Payload, ctx: GroupMapContext) => Table["$inferInsert"][];
+  /**
+   * Names the stream carries (a deal's pipeline and stage), upserted with each load. A group load
+   * replaces records as they stand now, so its names are always the latest.
+   */
+  dimension?: WhDimension<Payload>;
 }
 
 export function defineWhGroupMapping<Payload, Table extends WhGroupTable>(
@@ -58,6 +63,12 @@ export interface LoadWhGroupsOptions<Payload, Table extends WhGroupTable> {
   sourceTz: string;
   reportTz: string;
   mapping: WhGroupMapping<Payload, Table>;
+  /**
+   * Whether the groups were just landed, so their names are the newest: true after a sync, the
+   * default. A rebuild of old groups passes false, so names read long ago fill gaps but never
+   * overwrite newer ones.
+   */
+  namesAreLatest?: boolean;
   /**
    * The first day wh keeps (ADR 0025): only rows dated from it are deleted and inserted, so an old
    * order that changes today lands its new lines while its lines past the limit stay gone. Null
@@ -117,7 +128,8 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
   const mapBatch = async (tx: ScopedTx, batch: string[]) => {
     const wanted = new Set(batch);
     const raws = await readGroups(tx, opts, batch);
-    return raws.flatMap((raw) => {
+    const payloads: Payload[] = [];
+    const rows = raws.flatMap((raw) => {
       const parsed = mapping.payload.safeParse(raw.payload);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
@@ -154,8 +166,10 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
           );
         }
       }
+      payloads.push(parsed.data);
       return rows;
     });
+    return Object.assign(rows, { payloads });
   };
   const reportDates = (rows: readonly Table["$inferInsert"][]) =>
     rows.map((r) => (r as Record<string, unknown>).reportDate as string);
@@ -214,7 +228,8 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
               keep === null ? undefined : gte(mapping.table.reportDate, keep),
             ),
           );
-        const values = kept(await mapBatch(tx, batch));
+        const mapped = await mapBatch(tx, batch);
+        const values = kept(mapped);
         const outside = reportDates(values).find((d) => !covered(d));
         if (outside !== undefined) {
           // Raw changed between the passes (a sync landed a newer line): try again.
@@ -224,6 +239,13 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
         }
         for (let i = 0; i < values.length; i += INSERT_BATCH) {
           await tx.insert(mapping.table).values(values.slice(i, i + INSERT_BATCH));
+        }
+        if (mapping.dimension) {
+          // Names come from every row read, kept or not: a pipeline's stages are named the same.
+          await upsertDimension(tx, mapping.dimension, mapped.payloads, ctx, {
+            label: `${mapping.provider} ${mapping.stream}`,
+            namesAreLatest: opts.namesAreLatest ?? true,
+          });
         }
         loaded += values.length;
       }

@@ -536,3 +536,24 @@ soon as this ADR is accepted, because both reviews take weeks.
    values in two currencies; if it does, each currency is its own row, kept in its source currency
    and converted when read, instead of a sync that stops. A free listing row with no value from
    Google holds 0, like its conversions; Shopping and affiliate rows hold null.
+2. **HubSpot contacts table.** Settled answer 3 made contacts daily counts, so `wh.crm_contacts`
+   (record) is `wh.crm_contact_daily` instead: key (`connection_id`, `date`, `lifecycle_stage`,
+   `original_source`), `contacts bigint`, `source_tz`, restated for 60 days. There's no
+   `contact_key` or `became_customer_at`, and no weekly contacts-list job: counts hold no ids to
+   reconcile.
+3. **HubSpot days.** Settled answer 1 is met by giving a HubSpot connection the brand's reporting
+   zone when it's made, as Google Sheets does, so contacts are counted on the brand's days, not
+   the portal's. Deals are bucketed into the brand's zone at each load.
+   Brands can't change their zone today; if that comes, a HubSpot connection's counts move only
+   inside the restatement window.
+4. **HubSpot deletions.** Deals deleted or merged away land as tombstones from the CRM's archived
+   list on each sync, which keeps about 90 days and omits permanent deletes. Reconciling against
+   the full set of live ids is an SDK capability, tracked in
+   [#98](https://github.com/Backcast-HQ/backcast/issues/98).
+5. **HubSpot marketing emails not loaded yet.** The HubSpot connector reads contacts and deals
+   only. HubSpot's API doesn't document whether `counters.open` and `counters.click` count
+   recipients or events, or follow the portal's bot filtering, so they can't be summed with
+   Klaviyo's, and counting HubSpot's delivered alone would skew open and click rates. Marketing
+   emails wait on that definitions question, which ADR 0026 (proposed in
+   [#110](https://github.com/Backcast-HQ/backcast/pull/110)) takes up, and are tracked in
+   [#104](https://github.com/Backcast-HQ/backcast/issues/104).

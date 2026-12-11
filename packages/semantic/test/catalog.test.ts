@@ -34,7 +34,7 @@ describe("catalog integrity", () => {
     }
   });
 
-  it("marks costs and unsubscribes down-is-good, spend, discounts and returns neutral, everything else up", () => {
+  it("marks costs, unsubscribes and lost deals down-is-good, spend, discounts, returns and closed deals neutral, everything else up", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
       [
@@ -44,6 +44,7 @@ describe("catalog integrity", () => {
         "cost_per_paid_engagement",
         "cost_per_video_view",
         "cpm",
+        "deals_lost",
         "unsubscribe_rate",
       ].sort(),
     );
@@ -51,6 +52,7 @@ describe("catalog integrity", () => {
       "spend",
       "discounts",
       "returns",
+      "deals_closed",
     ]);
   });
 
@@ -94,6 +96,10 @@ const twoDays = [
     listing_conversions: "1",
     reach: "500",
     engagements: "50",
+    deals_won: "1",
+    deals_closed: "4",
+    won_revenue: "1000",
+    won_deals_with_amount: "1",
     // A paired rate's parts: spend and impressions only on rows that report the count.
     video_views: "200",
     "spend~video_views": "40.00",
@@ -121,6 +127,10 @@ const twoDays = [
     listing_conversions: "3.5",
     reach: "1500",
     engagements: "250",
+    deals_won: "2",
+    deals_closed: "4",
+    won_revenue: "500",
+    won_deals_with_amount: "2",
     video_views: "600",
     "spend~video_views": "120.00",
     paid_engagements: "30",
@@ -146,6 +156,8 @@ describe("derived rates are a ratio of sums", () => {
     ["listing_ctr", "5"], // 100 / 2000 * 100
     ["listing_conversion_rate", "4.5"], // 4.5 / 100 * 100
     ["engagement_rate", "15"], // 300 / 2000 * 100
+    ["deal_win_rate", "37.5"], // 3 / 8 * 100
+    ["average_deal_size", "500"], // 1500 / 3
     // Paired: spend and impressions of the rows reporting the count, not all of them.
     ["cost_per_video_view", "0.2"], // 160 / 800
     ["cost_per_paid_engagement", "5"], // 200 / 40

@@ -22,6 +22,7 @@ platform side step by step, and what to do when it stops syncing.
 | [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                  | Available | A LinkedIn app with the Advertising API, approved by LinkedIn |
 | [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV         | Available | An API profile's email and secret key (paste). No app.        |
 | [Klaviyo](./klaviyo.mdx)                        | Email, SMS and push campaigns and flows     | Available | A private API key (paste). No app.                            |
+| [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                      | Available | A service key or private app token (paste). No app.           |
 | [CSV file](./csv.mdx)                           | Anything you can export to a file           | Available | Nothing for a public link; a header for a file behind a login |
 
 A **Google client** is one OAuth client from a Google Cloud project. One client serves every Google
@@ -51,7 +52,8 @@ Four things fit together. Knowing them makes every connector's page shorter.
 So connecting an account for a brand goes like this:
 
 1. **Once per workspace,** add the platform's app under **Apps**, if you want people to sign in
-   rather than paste credentials. Klaviyo, Choozle and CSV files have no app: you always paste.
+   rather than paste credentials. Klaviyo, Choozle, HubSpot and CSV files have no app: you always
+   paste.
 2. **For each brand,** open the brand, then **Connections**, and select **Add a connection**. Pick
    the platform.
 3. **Sign in, paste, or reuse.** Sign in with the platform through one of the workspace's apps, or
@@ -73,7 +75,8 @@ state means, and how to pause, backfill or remove one.
 - **Syncing** runs about once an hour for every connection. Each run reads the platform's recent
   days again, because platforms revise numbers after the fact (late conversions, returns, sheets
   corrected by hand). How far back each run reaches is on each connector's page.
-- **Days** are counted in the account's own time zone, as the platform reports them. Backcast
+- **Days** are counted in the account's own time zone, as the platform reports them (HubSpot's on
+  the brand's own days). Backcast
   converts to the brand's reporting time zone and currency when it reports.
 - **Every campaign** with data on an ad or email connection becomes an
   [effort](../how-to/efforts.mdx) after its sync, ready to assign to an engagement.

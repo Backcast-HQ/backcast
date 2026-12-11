@@ -5,6 +5,7 @@ import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
+import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
@@ -297,6 +298,19 @@ const SETUPS: readonly ProviderSetup[] = [
     keepConfig: ["conversionMetricId"],
     emptyHelp:
       "A Klaviyo key belongs to one account. If none is listed, the key may have been deleted in Klaviyo: paste a new one.",
+  },
+  {
+    id: "hubspot",
+    name: "HubSpot",
+    connector: as(hubspot),
+    pasteHelp:
+      "In the brand's HubSpot portal, go to Development, then Keys, then Service keys, and create a key with the scopes crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read. A private app's access token with the same scopes works too. Paste it here. It starts with pat-.",
+    fields: [{ name: "accessToken", label: "Service key or private app token", secret: true }],
+    configFor: (a) => ({ portalId: a.id }),
+    // Contacts and deals are counted on the brand's reporting days (ADR 0022).
+    brandZone: true,
+    emptyHelp:
+      "A service key or private app token belongs to one HubSpot portal. If none is listed, it may have been deleted or rotated: make a new one and paste it.",
   },
 ];
 
