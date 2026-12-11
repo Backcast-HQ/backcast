@@ -17,7 +17,8 @@ describe("the Dashboard starter", () => {
         const inputs = isRate(metric) ? inputsOf(metric) : [key];
         for (const input of inputs) {
           for (const scope of REVENUE_SCOPES) {
-            const resolved = resolveInput(input, scope);
+            // With lead events chosen, so leads are bound and checked for campaigns too.
+            const resolved = resolveInput(input, scope, "net", { leadEvents: ["generate_lead"] });
             if (!("bindings" in resolved)) throw new Error(`${input} is unbound`);
             for (const b of resolved.bindings) {
               expect(b.campaignId, `${key} reads ${input} without a campaign`).toBeDefined();
