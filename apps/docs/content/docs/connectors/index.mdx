@@ -1,35 +1,111 @@
 ---
 title: Connectors
-description: The data sources Backcast reads from, and how connectors behave.
+description: Every source Backcast reads from, what each needs before you connect it, and how connecting works.
 ---
 
-Each connector syncs daily into the warehouse and re-reads a trailing window, so numbers a
-platform revises later are corrected. Connect them from a brand's **Connections** page: see
-[Manage connections](../how-to/connections.mdx).
+A connector reads one platform's data into Backcast's warehouse: a store's orders, an ad account's
+spend, a site's search clicks. Each connector has its own page with what it loads, how to set up the
+platform side step by step, and what to do when it stops syncing.
 
-| Source                                          | Reads                            |
-| ----------------------------------------------- | -------------------------------- |
-| Google Analytics 4                              | Site and app analytics           |
-| Google Ads                                      | Paid search and video            |
-| Meta Ads                                        | Paid social                      |
-| [TikTok Ads](./tiktok-ads.mdx)                  | Paid social                      |
-| [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands       |
-| [Choozle](./choozle.mdx)                        | Programmatic display and CTV     |
-| Google Search Console                           | Organic search                   |
-| [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping |
-| Klaviyo                                         | Email and SMS                    |
-| Shopify                                         | Orders, refunds and customers    |
-| Google Sheets                                   | Numbers you keep in a sheet      |
-| CSV                                             | Anything you can export          |
+## Every connector
+
+| Connector                                       | Reads                                       | Status    | What you need to connect it                                   |
+| ----------------------------------------------- | ------------------------------------------- | --------- | ------------------------------------------------------------- |
+| Shopify                                         | Orders, sales, discounts and returns        | Available | A Shopify app, made in Shopify's Dev Dashboard                |
+| Meta Ads                                        | Paid social on Facebook and Instagram       | Available | A Meta app (sign-in), or a system user token (paste)          |
+| Google Ads                                      | Paid search, Shopping, video and more       | Available | A Google client with Google Ads API access                    |
+| Google Analytics 4                              | Sessions, channels, key events and revenue  | Available | A Google client                                               |
+| Google Search Console                           | Organic search clicks, impressions, queries | Available | A Google client                                               |
+| [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping            | Available | A Google client, registered with the Merchant API once        |
+| Google Sheets                                   | Numbers you keep in a sheet                 | Available | A Google client                                               |
+| [TikTok Ads](./tiktok-ads.mdx)                  | Paid social on TikTok                       | Available | A TikTok app, approved by TikTok                              |
+| [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                  | Available | A LinkedIn app with the Advertising API, approved by LinkedIn |
+| [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV         | Available | An API profile's email and secret key (paste). No app.        |
+| Klaviyo                                         | Email, SMS and push campaigns and flows     | Available | A private API key (paste). No app.                            |
+| CSV file                                        | Anything you can export to a file           | Available | Nothing for a public link; a header for a file behind a login |
+
+A **Google client** is one OAuth client from a Google Cloud project. One client serves every Google
+connector, and every brand, once the project has each API turned on.
+
+For the sources that may come next, see the [roadmap](../roadmap.mdx). To add a source
+yourself, see [Write a connector](./write-a-connector.mdx).
+
+## How connecting works
+
+Four things fit together. Knowing them makes every connector's page shorter.
+
+- **Apps** belong to the workspace. An app is your own developer app on a platform (a Google
+  client, a Meta app, a Shopify app, a TikTok app or a LinkedIn app) that people sign in through. Owners and admins
+  add them under **Apps** in the workspace's menu. A workspace can have any number of each: one app
+  for every brand, one for each brand, or both. See [Add platform apps](../how-to/add-platform-apps.mdx).
+- **Logins** belong to the workspace too. A login is one person's grant on a platform (a Google
+  account's refresh token, a Meta user's token, a Shopify store's token, a Klaviyo key), made by
+  signing in through an app or by pasting credentials. Backcast stores it encrypted and never shows
+  it again.
+- **Connections** belong to a brand. A connection is one platform account read for that brand: a
+  Shopify store, a Google Ads account, a GA4 property. Each is made through a login.
+- **Brands** are the businesses you report on. Each brand has its own connections, under the brand's
+  **Connections**.
+
+So connecting an account for a brand goes like this:
+
+1. **Once per workspace,** add the platform's app under **Apps**, if you want people to sign in
+   rather than paste credentials. Klaviyo, Choozle and CSV files have no app: you always paste.
+2. **For each brand,** open the brand, then **Connections**, and select **Add a connection**. Pick
+   the platform.
+3. **Sign in, paste, or reuse.** Sign in with the platform through one of the workspace's apps, or
+   paste credentials, or pick a login the workspace already has under **Use a saved login**. A saved
+   login is reused across brands: an agency signs in to Google Ads once and connects each brand's
+   Google Ads accounts from that one login. Logins are per connector: a Google Ads login isn't
+   offered for GA4.
+4. **Pick the accounts** that belong to this brand. Each becomes its own connection, and its first
+   sync starts within a few minutes.
+
+See [Manage connections](../how-to/connections.mdx) for each step in full, what a connection's
+state means, and how to pause, backfill or remove one.
+
+## What happens after you connect
+
+- **The first sync** reads the recent days first, then fills in history a month at a time, newest
+  first, about three months per run. Most connectors load a year of history; each connector's page
+  says how much.
+- **Syncing** runs about once an hour for every connection. Each run reads the platform's recent
+  days again, because platforms revise numbers after the fact (late conversions, returns, sheets
+  corrected by hand). How far back each run reaches is on each connector's page.
+- **Days** are counted in the account's own time zone, as the platform reports them. Backcast
+  converts to the brand's reporting time zone and currency when it reports.
+- **Every campaign** with data on an ad or email connection becomes an
+  [effort](../how-to/efforts.mdx) after its sync, ready to assign to an engagement.
 
 ## How every connector behaves
 
-- **Read-only.** A connector never changes anything on the platform.
+- **Read-only.** A connector never changes anything on the platform, even where the platform's only
+  permission allows changes (Google Ads and Merchant Center).
 - **Pinned API versions.** Each connector records the platform API version it's tested against and
   when that version is retired. CI warns 90 days before.
 - **Same rules everywhere.** The runner plans sync windows, retries, rate limits, token refresh and
   restatement, so every source behaves the same way.
-- **Credentials stay encrypted.** They're stored with a key per workspace and never logged.
+- **Credentials stay encrypted.** They're stored with a key per workspace, never logged and never
+  sent back to the browser.
+- **Fixed words for errors.** A connection that fails says why in a short sentence of Backcast's
+  own, never the platform's message, which can quote account data.
 
-For the sources that may come next, see the [roadmap](../roadmap.mdx). To add a source,
-see [Write a connector](./write-a-connector.mdx).
+## When a connection stops syncing
+
+A connection's card shows its state in a word, and its last error in one of a few fixed sentences.
+They mean the same thing on every platform:
+
+| What the card says                                                                    | What happened                                                                                                                                                 | What to do                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**, "No login could reach the account. Sign in to the platform again." | The platform stopped accepting the login: it expired, was revoked, or lost a permission.                                                                      | Add a connection for the same platform and sign in again as the same user, or paste that user's new credentials: every connection the login serves resumes. A new Klaviyo key or Shopify token makes a new login, which fixes only this connection. |
+| **Failing**, "The login no longer has access to this account."                        | The platform refused every login linked to the connection for this account: its access was removed or narrowed. The logins keep syncing their other accounts. | Give the user access to the account again on the platform, and it's tried again within a day, or connect the account through a login that can read it. Signing in again as the same user doesn't help until access is back.                         |
+| "The platform didn't answer after several tries. It's tried again later."             | An outage, a timeout, or a rate limit that didn't clear.                                                                                                      | Nothing: Backcast keeps retrying, waiting longer each time.                                                                                                                                                                                         |
+| "The platform refused the request."                                                   | A setup problem no retry fixes: an API turned off, an app missing a permission, a closed account.                                                             | See the connector's page for that platform's usual causes.                                                                                                                                                                                          |
+| **Waiting for quota**                                                                 | The platform's allowance ran out, for the account or for every login that can reach it (such as a Meta user's own call limit).                                | Nothing: syncing resumes when it resets.                                                                                                                                                                                                            |
+
+When connecting fails, the page says so in words of its own too, such as "Shopify refused these
+credentials" or "These credentials work, but Google Ads won't let them read that account". Each
+connector's page maps them to that platform's causes.
+
+**Health**, in the workspace's menu, lists every connection across all brands with its state and
+last error.
