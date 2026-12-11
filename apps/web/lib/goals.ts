@@ -56,7 +56,7 @@ export interface EffortView {
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const isoDay = z.iso.date();
 
-/** The view the URL asks for. Anything it doesn't recognise falls back to the default. */
+/** The view the URL asks for. Anything it doesn't recognize falls back to the default. */
 export function parseEffortView(params: Record<string, string | string[] | undefined>): EffortView {
   const engagement = first(params.engagement);
   const channel = first(params.channel);

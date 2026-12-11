@@ -42,7 +42,7 @@ export const tiktokCampaignReportDaily = z.object({
 export const tiktokCampaignActionsDaily = z.object({
   date: z.iso.date(),
   campaignId: z.string().min(1),
-  /** complete_payment (website purchases) or conversion (each ad group's optimisation event). */
+  /** complete_payment (website purchases) or conversion (each ad group's optimization event). */
   actionType: z.string().min(1),
   conversions: decimalString,
   conversionsValue: decimalString,
@@ -50,8 +50,8 @@ export const tiktokCampaignActionsDaily = z.object({
 });
 
 /**
- * Website purchases count as purchases. `conversion` is whatever event each ad group optimises
- * for, which overlaps purchases where an ad group optimises for them, so it stays DEFAULT: stored,
+ * Website purchases count as purchases. `conversion` is whatever event each ad group optimizes
+ * for, which overlaps purchases where an ad group optimizes for them, so it stays DEFAULT: stored,
  * filterable, never counted as a purchase.
  */
 const ACTIONS: Readonly<Record<string, { category: string; name: string }>> = {

@@ -273,9 +273,9 @@ describe("login customer id", () => {
     expect(error).not.toBeInstanceOf(ReauthRequiredError);
   });
 
-  it("goes past a candidate that is itself cancelled to a manager that works", async () => {
+  it("goes past a candidate that is itself canceled to a manager that works", async () => {
     const denied = failing("userPermissionDenied");
-    const cancelled = failing("customerNotEnabled");
+    const canceled = failing("customerNotEnabled");
     const base = replay(all);
     const tried: (string | null)[] = [];
     const http = async (req: Request) => {
@@ -288,7 +288,7 @@ describe("login customer id", () => {
         return new Response(JSON.stringify(denied.body), { status: denied.status });
       }
       if (login === "5550000000") {
-        return new Response(JSON.stringify(cancelled.body), { status: cancelled.status });
+        return new Response(JSON.stringify(canceled.body), { status: canceled.status });
       }
       return base.http(req);
     };

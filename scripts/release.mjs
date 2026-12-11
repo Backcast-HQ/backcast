@@ -1,11 +1,11 @@
 // Tags v<version> and creates the GitHub release for every version that's missing one, each at
 // the commit that set that version (scripts/release-plan.mjs). Run by .github/workflows/release.yml
 // on every push to main and after every CI run that passes on main, before the changesets step.
-// A run that was cancelled or failed is made up by the next one; versions that have a tag are
+// A run that was canceled or failed is made up by the next one; versions that have a tag are
 // skipped, so running it twice changes nothing.
 //
 // A version is released only once CI passed on its commit (scripts/ci-gate.mjs). While that CI
-// is running it waits; when CI failed, was cancelled or never ran, the version is held, the
+// is running it waits; when CI failed, was canceled or never ran, the version is held, the
 // others still go ahead, and the script exits non-zero so the run shows red. Re-running CI on
 // that commit until it passes starts a release run that makes the held release.
 // With --dry-run it prints the tags it would create, where, and what CI says, and changes

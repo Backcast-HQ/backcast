@@ -137,7 +137,7 @@ Every data module also takes:
 - `range` and `compare`: the module's own, fixed, used only when it ignores the report's control.
 - `revenue_scope` and `revenue_basis`, as the query API takes them (ADR 0009, 0016).
 - `directions`: per metric, `up`, `down` or `neutral`, overriding the catalog's default for how a
-  change is coloured and worded.
+  change is colored and worded.
 
 There are no module formulas. A ratio a report needs belongs in the catalog, so every module,
 target, export, the API and the AI compute it the same way. A custom metric is a sheet column
@@ -414,7 +414,7 @@ monthly report with **Save as a report**, starts as an unpublished draft.
 - The team sees the published version on the report's page too. A badge there names the version,
   and an **Edit** link opens the draft.
 - The builder's preview renders the draft with real data, through the same renderer and queries.
-- A report that has never been published shows its draft to the team only, labelled **Draft, not
+- A report that has never been published shows its draft to the team only, labeled **Draft, not
   published**. Nothing outside the app can read it:
   - a share link can't be made to it;
   - the API, MCP and AI don't list it, and asking for it by id answers not found;
@@ -488,7 +488,7 @@ through `getPublishedReport` only.
 **One unit per axis.** This makes explicit what the renderer already does. A `chart` module
 draws each metric on its own chart, with its own value axis, so two units never share an axis.
 **Combo charts:** a future `combo` module, with bars and a line, may put two series on one chart
-with two value axes, but only when the series have different units. Each axis is labelled with
+with two value axes, but only when the series have different units. Each axis is labeled with
 its unit. Two series in the same unit share one axis. No chart has more than two value axes. That
 allows the spend-and-ROAS chart people ask for without ever putting two units on one axis.
 
@@ -514,7 +514,7 @@ A maintainer accepted this amendment on December 10, 2026, with these points set
 4. Migration `0044` adds `report_versions` and `reports.published_version`.
 5. Restoring keeps the current draft in history.
 6. Combo charts may use two axes only when the two series have different units, each axis
-   labelled with its unit.
+   labeled with its unit.
 
 7. Saved templates are split between editions, as below.
 
@@ -666,7 +666,7 @@ reports: {
   `proposed_version` is `"skipped"`, so a host can retry a run safely.
 - The entries a proposal writes have `saved_by` null and `template_version` set, and History
   labels them "Template update" from `template_version`. An entry with `saved_by` null and no
-  `template_version` is a removed member's save, labelled as such.
+  `template_version` is a removed member's save, labeled as such.
 - **An unlocked report** keeps its draft. The proposal is an entry with `proposed_version` set,
   beside the draft chain, not in it: the draft is the report's latest entry without
   `proposed_version`, and saving, coalescing, discard and restore read that one. Pruning

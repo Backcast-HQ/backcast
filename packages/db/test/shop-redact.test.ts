@@ -27,7 +27,7 @@ const B = randomUUID();
 const SHOP = "gone-store.myshopify.com";
 const OTHER = "staying-store.myshopify.com";
 const APP = "our-app-client-id";
-const LIVE = "token-shopify-still-honours";
+const LIVE = "token-shopify-still-honors";
 
 describe.runIf(adminUrl)("redacting a Shopify store", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -43,7 +43,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     customLoginA: randomUUID(), // a pasted custom-app token for SHOP
     otherLoginA: randomUUID(), // our app, OTHER
     oldAppA: randomUUID(), // SHOP, granted to another app: kept and reported
-    liveA: randomUUID(), // our app, SHOP, but Shopify still honours its token: kept and reported
+    liveA: randomUUID(), // our app, SHOP, but Shopify still honors its token: kept and reported
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
     legacyA: randomUUID(), // SHOP, signed in before apps were recorded: ours once Shopify refuses it
     legacyConnA: randomUUID(), // the connection only it serves

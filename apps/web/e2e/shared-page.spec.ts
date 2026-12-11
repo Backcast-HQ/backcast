@@ -5,7 +5,7 @@ import { E2E_NOW, expectAccessible, openShareDialog, screenshot, useTheme } from
 
 // A share link's page (ADR 0020), as the person it was sent to sees it: signed out, read-only,
 // shared targets only, and the same "doesn't work" page for a revoked or expired link. The links
-// are made through the team's Share dialog, labelled per project, and revoked when the project's
+// are made through the team's Share dialog, labeled per project, and revoked when the project's
 // done.
 const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
 // Not "E2E <project> ": that prefix is the Sharing spec's, which revokes its own links when it's done.

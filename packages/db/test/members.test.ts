@@ -165,7 +165,7 @@ describe.runIf(adminUrl)("members", () => {
   it("refuses a kind of business the column doesn't know", async () => {
     await expect(
       withMember(conn.tenant, owner, A, (tx) =>
-        // @ts-expect-error: the database's check is the last line of defence.
+        // @ts-expect-error: the database's check is the last line of defense.
         updateBrand(tx, brandA1, { businessType: "marketplace" }),
       ),
     ).rejects.toThrow();

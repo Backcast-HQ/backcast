@@ -105,7 +105,7 @@ export function removeTab(d: ReportDefinition, tabId: string): ReportDefinition 
   return { ...d, tabs: d.tabs.filter((t) => t.id !== tabId) };
 }
 
-/** Swaps an item with its neighbour, by -1 (earlier) or 1 (later). Unchanged at either end. */
+/** Swaps an item with its neighbor, by -1 (earlier) or 1 (later). Unchanged at either end. */
 function move<T>(list: readonly T[], index: number, by: -1 | 1): T[] {
   const to = index + by;
   if (index < 0 || to < 0 || to >= list.length) return [...list];

@@ -14,7 +14,7 @@ import {
 /**
  * A brand's chat with the assistant (ADR 0024). The question goes to /api/assistant, which
  * streams each tool call as it starts and then the checked answer; numbers that didn't check out
- * are marked in the answer. Every answer is a draft, labelled as AI with its model.
+ * are marked in the answer. Every answer is a draft, labeled as AI with its model.
  */
 export function AssistantChat({
   slug,

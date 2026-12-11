@@ -3,7 +3,7 @@
 import { decimalString, microsToDecimal, PermanentError } from "@backcast/connectors-sdk";
 import { z } from "zod";
 
-/** The catalogue attributes the product cut carries: response field to MerchantQL field. */
+/** The catalog attributes the product cut carries: response field to MerchantQL field. */
 export const PRODUCT_ATTRIBUTES = {
   title: "title",
   brand: "brand",
@@ -222,7 +222,7 @@ export function totalsRows(pages: readonly ReportPage[]): TotalsRow[] {
   return [...out.values()];
 }
 
-/** As totalsRows, for the product cut: one row per offer too, with its catalogue attributes. */
+/** As totalsRows, for the product cut: one row per offer too, with its catalog attributes. */
 export function productRows(pages: readonly ReportPage[]): ProductRow[] {
   const out = new Map<string, ProductRow>();
   for (const page of pages) {

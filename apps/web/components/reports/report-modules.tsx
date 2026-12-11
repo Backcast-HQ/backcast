@@ -577,7 +577,7 @@ function DataTable({ caption, head, rows }: { caption: string; head: string[]; r
 }
 
 // A donut's slices in one hue, darkest first; "Other" is muted. The legend names every slice, so
-// the shades only need to tell neighbours apart.
+// the shades only need to tell neighbors apart.
 const SLICE_OPACITY = [1, 0.62, 0.4, 0.28, 0.2, 0.14];
 
 /** Shares of a whole by a breakdown: a server-drawn ring, and a legend with each value and share. */

@@ -45,7 +45,7 @@ for the tables that exist today:
 | `leads`                                              | `ad_conversion_action_daily`                | `conversions`                                            | `action_category` in the client's lead categories                                                                                                                                                                                                           |
 | `orders` (attributed)                                | `ad_conversion_action_daily`                | `conversions`                                            | `action_category = 'PURCHASE'`, primary actions only                                                                                                                                                                                                        |
 | `revenue` (attributed)                               | `ad_conversion_action_daily`                | `conversions_value`                                      | `action_category = 'PURCHASE'`, primary actions only                                                                                                                                                                                                        |
-| `orders` (whole store)                               | `shopify_orders`                            | `count(*)`                                               | every loaded order, cancelled included (ADR 0002)                                                                                                                                                                                                           |
+| `orders` (whole store)                               | `shopify_orders`                            | `count(*)`                                               | every loaded order, canceled included (ADR 0002)                                                                                                                                                                                                            |
 | `revenue` (whole store, net basis)                   | `shopify_sales`                             | `total_amount - total_tax`                               | product and adjustment lines (net sales: discounts, returns and return adjustments net)                                                                                                                                                                     |
 | `revenue` (whole store, gross basis), `gross_sales`  | `shopify_sales`                             | `total_amount - total_tax + total_discount_before_taxes` | product lines from orders and order edits                                                                                                                                                                                                                   |
 | `discounts`                                          | `shopify_sales`                             | `-total_discount_before_taxes`                           | product lines from orders and order edits                                                                                                                                                                                                                   |
@@ -82,7 +82,7 @@ values from two providers overlap: an attributed value built from more than one 
 an `attribution_overlap` warning, and breakdowns by provider are the honest view.
 
 Whole-store AOV and cost per order divide revenue by `orders`, which counts every order,
-cancelled ones included, while net sales takes cancellations off. Whatever revenue definition is
+canceled ones included, while net sales takes cancellations off. Whatever revenue definition is
 chosen, AOV is that revenue over all orders, and the definition is tested.
 
 ### Picking rows
@@ -149,7 +149,7 @@ and MCP tools are generated from them.
 
 `packages/semantic` compiles a query into a plan (bindings, filters, dates) and runs it through
 the `WarehouseAdapter` (ADR 0002). It reads `wh` directly. When `agg` exists it becomes an
-optimisation with identical answers, and a test runs the same queries against both.
+optimization with identical answers, and a test runs the same queries against both.
 
 ## Consequences
 

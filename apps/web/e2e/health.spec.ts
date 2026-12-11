@@ -94,7 +94,7 @@ test("each connection shows its state, last sync, complete day and last error", 
   await expect(state).toContainText("Last error (Campaign performance daily, Dec 14, 9:00 AM EST)");
   await expect(state).toContainText("The platform refused the request.");
   // The oldest stream's last clean sync, in the brand's zone, named: on a phone in one line under
-  // the state, labelled; on a desktop in its own column.
+  // the state, labeled; on a desktop in its own column.
   if (info.project.name === "phone") {
     await expect(
       state.getByText("Last synced Dec 13, 9:00 AM EST. Complete through Dec 12, 2026."),

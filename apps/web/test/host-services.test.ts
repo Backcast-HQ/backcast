@@ -51,7 +51,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const BRAND_FORM = () => {
   const form = new FormData();
-  form.set("name", "Harbour Tea");
+  form.set("name", "Harbor Tea");
   form.set("timeZone", "Europe/London");
   form.set("currency", "GBP");
   form.set("businessType", "online_store");
@@ -74,7 +74,7 @@ describe("brandAllowance", () => {
     await expect(addBrandAction("acme", {}, BRAND_FORM())).rejects.toThrow(
       "redirect:/w/acme/b/22222222-2222-4222-8222-222222222222",
     );
-    expect(created).toEqual(["Harbour Tea"]);
+    expect(created).toEqual(["Harbor Tea"]);
     expect(locked).toEqual([]);
   });
 
@@ -96,7 +96,7 @@ describe("brandAllowance", () => {
     await expect(addBrandAction("acme", {}, BRAND_FORM())).rejects.toThrow(/redirect:/);
     expect(locked).toEqual([WORKSPACE.id]);
     expect(asked).toEqual([[WORKSPACE, 3]]);
-    expect(created).toEqual(["Harbour Tea"]);
+    expect(created).toEqual(["Harbor Tea"]);
   });
 
   it("shows a refusal's reason and link in the form, and adds nothing", async () => {
@@ -121,7 +121,7 @@ describe("brandAllowance", () => {
     expect(state).toMatchObject({
       error: "This workspace has all the brands it can have.",
       action: { label: "See options", href: "https://host.example/options" },
-      values: { name: "Harbour Tea" },
+      values: { name: "Harbor Tea" },
     });
     expect(created).toEqual([]);
   });

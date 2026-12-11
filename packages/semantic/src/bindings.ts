@@ -260,7 +260,7 @@ const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Bind
         date: shopifyOrders.reportDate,
         // The zone report_date was bucketed in: the brand's, unless it changed since the load.
         sourceTz: shopifyOrders.reportTz,
-        // Every loaded order counts, cancelled and refunded included (ADR 0002).
+        // Every loaded order counts, canceled and refunded included (ADR 0002).
         measure: sql`1`,
       },
     ],

@@ -101,7 +101,7 @@ describe("tiktok mappings", () => {
 
   it("counts website purchases as purchases, and nothing else", () => {
     expect(mappings.tiktokActionCategory("complete_payment")).toBe("PURCHASE");
-    // Each ad group's optimisation event overlaps purchases: never counted as one.
+    // Each ad group's optimization event overlaps purchases: never counted as one.
     expect(mappings.tiktokActionCategory("conversion")).toBe("DEFAULT");
     expect(mappings.tiktokActionCategory("constructor")).toBe("DEFAULT");
     expect(mappings.tiktokActionName("complete_payment")).toBe("Purchases (website)");

@@ -94,7 +94,7 @@ export const connector = defineConnector<Config, Credentials>({
       try {
         rows = await search(ctx, root, CUSTOMER_CLIENT_QUERY, root);
       } catch (error) {
-        // One customer the login can't query (cancelled, or a link that was removed) mustn't hide
+        // One customer the login can't query (canceled, or a link that was removed) mustn't hide
         // the rest.
         if (error instanceof AccessDeniedError || error instanceof PermanentError) {
           ctx.log("google-ads customer skipped in discovery", { customerId: root });

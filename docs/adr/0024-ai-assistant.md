@@ -137,7 +137,7 @@ publish text (stories, narrative) will block on a flag instead, in their own ADR
 
 ### Drafts and acceptance
 
-Nothing the v1 assistant does changes data. Its answers are drafts the person reads, labelled as
+Nothing the v1 assistant does changes data. Its answers are drafts the person reads, labeled as
 written by AI with the model's name, and saved nowhere else. When write tools come (draft a
 dimension, propose a target), each returns a draft the person reviews and accepts in the app's own
 form, recorded with the model and prompt version that made it, in its own ADR.

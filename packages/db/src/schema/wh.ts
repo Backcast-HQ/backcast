@@ -406,7 +406,7 @@ export const customDaily = whSchema.table(
 
 // Mirrors migrations/0041_wh_merchant/up.sql (ADR 0022).
 
-/** Merchant Center offers as the catalogue describes them now. Facts carry only the offer id. */
+/** Merchant Center offers as the catalog describes them now. Facts carry only the offer id. */
 export const merchantProducts = whSchema.table(
   "merchant_products",
   {

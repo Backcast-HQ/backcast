@@ -53,7 +53,7 @@ export default async function SavedReportPage({
   const data = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    // The published version, or the draft of a report never published, labelled as one.
+    // The published version, or the draft of a report never published, labeled as one.
     const report = await shownReport(tx, brandId, reportId);
     if (!report) return null;
     const read = readDefinition(report.definition);

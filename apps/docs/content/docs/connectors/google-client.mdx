@@ -13,9 +13,9 @@ guide is [Manage OAuth clients](https://support.google.com/cloud/answer/15549257
 ## Before you start
 
 - **A Google account that can create a Cloud project**, such as your agency's Google Workspace
-  admin, or anyone your organisation lets create projects.
+  admin, or anyone your organization lets create projects.
 - **A domain you own** with a homepage and a privacy policy, if people outside your own Google
-  Workspace organisation will sign in (see [Publish and verify](#4-publish-and-verify)).
+  Workspace organization will sign in (see [Publish and verify](#4-publish-and-verify)).
 - **Owner or admin in the Backcast workspace**, to add the client under **Apps**.
 
 ## 1. Create a project and turn on the APIs
@@ -42,13 +42,13 @@ from the console's menu, or go to [its overview](https://console.cloud.google.co
 and select **Get started** if the project has none yet.
 
 1. **Branding**: the app name people see when they sign in (such as "Backcast for our agency"), a
-   support email, and, for an External app, your homepage, privacy policy link and authorised
+   support email, and, for an External app, your homepage, privacy policy link and authorized
    domain.
 2. **Audience**: choose who can sign in
    ([Audience](https://support.google.com/cloud/answer/15549945)):
-   - **Internal**: only accounts in your own Google Workspace or Cloud organisation. No
+   - **Internal**: only accounts in your own Google Workspace or Cloud organization. No
      verification needed. Choose this if everyone who connects accounts signs in with your
-     organisation's Google accounts.
+     organization's Google accounts.
    - **External**: any Google account. Needed if people sign in with personal Gmail accounts, or a
      brand's own Google accounts.
 3. **Data access**: add the scopes for the connectors you'll use. Backcast asks for exactly these,
@@ -109,7 +109,7 @@ used. Google says this takes up to about 10 business days
 
 1. Open **Apps** in the workspace's menu.
 2. Under **Google**, select **Add a Google client**.
-3. **Name**: something your team will recognise, such as "Agency Google client".
+3. **Name**: something your team will recognize, such as "Agency Google client".
 4. **Client ID** and **Client secret**: from step 3.
 5. Select **Add Google client**.
 
@@ -138,7 +138,7 @@ connector's scope, such as one from Google's
 | What you see                                                         | Cause                                                                                                                                                          | What to do                                                                                           |
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Google says `redirect_uri_mismatch`                                  | The redirect URI on the client doesn't match Backcast's exactly.                                                                                               | Copy it from the **Google** card again; check `https` and the host. Wait a few minutes after saving. |
-| Google says the app is blocked, or access is denied                  | An External app in Testing, and the person isn't a test user; or an Internal app and the account is outside your organisation.                                 | Add them as a test user, or publish the app.                                                         |
+| Google says the app is blocked, or access is denied                  | An External app in Testing, and the person isn't a test user; or an Internal app and the account is outside your organization.                                 | Add them as a test user, or publish the app.                                                         |
 | Every Google connection **Needs a login** about a week after sign-in | The app is External and still in Testing.                                                                                                                      | Publish it (**In production**), then sign in again.                                                  |
 | "The platform refused the request."                                  | The connector's API isn't enabled in the client's project.                                                                                                     | Enable it under **APIs & Services → Library**.                                                       |
 | **Needs a login** at any other time                                  | The person revoked access in their Google account, or the login is one of more than 100 the same Google account granted this client (Google drops the oldest). | Sign in again as the same Google account: every connection the login serves resumes.                 |

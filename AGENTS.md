@@ -74,7 +74,7 @@ Workspace > Brand > Engagement > Effort, with Targets on Engagements and Efforts
 ## Pull requests
 
 - One change per PR. Aim for under about 400 changed lines of source: tests, fixtures, recordings, docs, generated files and lockfiles don't count. CI warns above that; it doesn't fail. Going over is fine when the description says why.
-- Split by behaviour, not by line count. Never split tests away from the code they verify. When work is genuinely bigger, ship a stack of dependent PRs, each with its own tests.
+- Split by behavior, not by line count. Never split tests away from the code they verify. When work is genuinely bigger, ship a stack of dependent PRs, each with its own tests.
 - Merge to main at least daily. Unfinished features go behind a feature flag, off by default.
 - Conventional Commit title, a changeset, and docs for anything user-facing. Docs are MDX pages in `apps/docs/content/docs`, published at docs.backcasthq.com. Say what and why, and link the issue.
 - Every PR passes CI and an automated code review before it merges, and a maintainer reviews it.

@@ -52,7 +52,7 @@ describe("parseNewWorkspace", () => {
 
 describe("parseNewBrand", () => {
   const good = {
-    name: "Harbour Tea",
+    name: "Harbor Tea",
     timeZone: "Europe/London",
     currency: "gbp",
     businessType: "lead_generation",
@@ -62,7 +62,7 @@ describe("parseNewBrand", () => {
     expect(parseNewBrand(good)).toEqual({
       ok: true,
       data: {
-        name: "Harbour Tea",
+        name: "Harbor Tea",
         reportingTimeZone: "Europe/London",
         reportingCurrency: "GBP",
         businessType: "lead_generation",
