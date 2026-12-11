@@ -226,6 +226,52 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0059");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.operate_as_sessions");
+    expect(await migrateUp(c)).toContain("0059_operate_as");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'operate_as_sessions' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'operate_as_sessions'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    // The app starts sessions; only the system role opens and ends them, through the columns that
+    // record that alone, and nobody deletes one.
+    const { rows: grants } = await c.query<{ grantee: string; privilege: string }>(
+      `select grantee, privilege_type as privilege from information_schema.role_table_grants
+       where table_name = 'operate_as_sessions' and grantee in ('backcast_app', 'backcast_system')
+       order by 1, 2`,
+    );
+    expect(grants).toEqual([
+      { grantee: "backcast_app", privilege: "INSERT" },
+      { grantee: "backcast_app", privilege: "SELECT" },
+      { grantee: "backcast_system", privilege: "SELECT" },
+    ]);
+    const { rows: columns } = await c.query<{ column: string }>(
+      `select column_name as column from information_schema.column_privileges
+       where table_name = 'operate_as_sessions' and grantee = 'backcast_system'
+         and privilege_type = 'UPDATE' order by 1`,
+    );
+    expect(columns.map((r) => r.column)).toEqual([
+      "end_notified_at",
+      "end_reason",
+      "ended_at",
+      "redeemed_at",
+      "redeemed_ip",
+      "redeemed_user_agent",
+      "session_token_hash",
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.operate_as_sessions");
+    await migrateUp(c);
+  });
+
   it("0043 adds drop_expired_partition for the system role, and its down takes it away", async () => {
     const exists = async () =>
       (

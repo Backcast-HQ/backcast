@@ -5,12 +5,20 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { BrandSettingsForm } from "../../../../../../../components/brand-settings-form.tsx";
+import { BrandLogoImage } from "../../../../../../../components/brand-logo.tsx";
+import { BrandLogoForm } from "../../../../../../../components/brand-logo-form.tsx";
 import { BrandThemeForm } from "../../../../../../../components/brand-theme-form.tsx";
-import { accentName } from "../../../../../../../lib/brand-theme.ts";
+import { accentName, logoUrl } from "../../../../../../../lib/brand-theme.ts";
 import { hasLeads, hasSales } from "../../../../../../../lib/business-types.ts";
 import { canAddBrands, timeZoneLabel } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { changeBrandPart, saveBrandSettings, saveBrandTheme } from "./actions.ts";
+import {
+  changeBrandPart,
+  removeLogo,
+  saveBrandLogo,
+  saveBrandSettings,
+  saveBrandTheme,
+} from "./actions.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Brand settings" };
@@ -41,6 +49,7 @@ export default async function BrandSettingsPage({
   const part = (name: "sales" | "leads", on: boolean) =>
     changeBrandPart.bind(null, ctx.workspace.slug, brand.id, name, on);
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
+  const logo = logoUrl(base, brand.logo);
   return (
     <>
       <PageHeader eyebrow={brand.name} title="Settings" />
@@ -79,6 +88,26 @@ export default async function BrandSettingsPage({
               </dd>
             </div>
           </dl>
+        )}
+      </Card>
+      <Card className="flex max-w-xl flex-col gap-4 p-5 sm:p-6">
+        <CardTitle>Logo</CardTitle>
+        {editable ? (
+          <BrandLogoForm
+            save={saveBrandLogo.bind(null, ctx.workspace.slug, brand.id)}
+            remove={removeLogo.bind(null, ctx.workspace.slug, brand.id)}
+            logo={logo}
+            background={brand.logoBackground}
+          />
+        ) : logo ? (
+          <BrandLogoImage
+            src={logo}
+            background={brand.logoBackground}
+            height={56}
+            alt="The brand's logo"
+          />
+        ) : (
+          <p className="text-sm text-muted">No logo yet: the brand shows its initials.</p>
         )}
       </Card>
       {sales ? (

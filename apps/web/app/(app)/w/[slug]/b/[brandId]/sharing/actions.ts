@@ -1,5 +1,8 @@
 "use server";
 
+// Share link actions (ADR 0020), used by a saved report's Share and the share link cards. They stay
+// at this path, the old Sharing tab's, though the tab is now only a redirect to Reports.
+
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { appNow } from "../../../../../../../lib/clock.ts";
@@ -24,32 +27,27 @@ export interface NewShareLinkState {
   /** What was typed, kept after an error. */
   label?: string;
   through?: string;
-  month?: string;
 }
 
 const typed = (form: FormData) => {
   const label = form.get("label");
   const through = form.get("through");
-  const month = form.get("month");
   return {
     ...(typeof label === "string" ? { label } : {}),
     ...(typeof through === "string" ? { through } : {}),
-    ...(typeof month === "string" ? { month } : {}),
   };
 };
 
-const pagesFor = (slug: string, brandId: string) => {
-  for (const page of ["", "/sharing"]) revalidatePath(`/w/${slug}/b/${brandId}${page}`);
-  // A saved report's page lists its own links.
+// The Reports page lists older brand links, and each saved report's page its own.
+const pagesFor = (slug: string, brandId: string) =>
   revalidatePath(`/w/${slug}/b/${brandId}/reports`, "layout");
-};
 
 /** The shared host serves every link, so a workspace's own host never shows in one. */
 const linkUrl = (token: string) => sharedUrl(`/r/${token}`);
 
 /**
- * Makes a share link (ADR 0020), for any member. A change to the workspace, so a read-only one
- * refuses it.
+ * Makes a share link to a saved report (ADR 0020), for any member. The form takes no other kind,
+ * so brand links can't be made any more. A change to the workspace, so a read-only one refuses it.
  */
 export const createShareLinkAction = workspaceAction(
   asError,
@@ -61,7 +59,7 @@ export const createShareLinkAction = workspaceAction(
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       const field = issue?.path[0];
-      if (field === "label" || field === "through" || field === "month") {
+      if (field === "label" || field === "through") {
         return { error: issue?.message ?? "Check the form.", field, ...typed(form) };
       }
       notFound();

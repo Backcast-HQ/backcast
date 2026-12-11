@@ -4,7 +4,7 @@ import { cn, Icon } from "@backcast/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { matchesBrand, type NavBrand } from "../lib/brand-nav.ts";
-import { InitialsTile } from "./list.tsx";
+import { BrandTile } from "./brand-logo.tsx";
 
 /**
  * The menu's brand switcher: a button showing the brand open (or "Choose a brand"), which opens a
@@ -118,7 +118,14 @@ export function BrandSwitcher({
         }}
         className="flex min-h-11 items-center gap-2.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-left hover:bg-ghost-hover"
       >
-        {current ? <InitialsTile name={current.name} size={28} /> : null}
+        {current ? (
+          <BrandTile
+            name={current.name}
+            logo={current.logo ?? null}
+            background={current.logoBackground ?? null}
+            size={28}
+          />
+        ) : null}
         <span
           className={cn(
             "min-w-0 flex-1 truncate text-[13px]",

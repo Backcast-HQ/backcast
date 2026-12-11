@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   breakdownBars,
   canShare,
+  comboParts,
   comparedDays,
   dimensionLabel,
   donutSlices,
@@ -159,6 +160,32 @@ describe("donutSlices", () => {
   it("leaves out zero, negative and missing values, and has no slices when none is above zero", () => {
     const response: QueryResponse = { rows: [row("a", "0"), row("b", "-3"), row("c", null)], meta };
     expect(donutSlices(response, "platform", "spend", undefined)).toEqual({ slices: [], left: 3 });
+  });
+});
+
+describe("comboParts", () => {
+  it("draws the last metric as a line by default, the rest as bars", () => {
+    const { parts, left } = comboParts({ metrics: ["spend", "roas"] });
+    expect(parts.map((p) => [p.key, p.draw, p.unit])).toEqual([
+      ["spend", "bar", "currency"],
+      ["roas", "line", "ratio"],
+    ]);
+    expect(left).toEqual([]);
+  });
+
+  it("keeps two units, one per axis, and leaves a third unit out", () => {
+    const { parts, left, axes } = comboParts({
+      metrics: ["spend", "cpc", "clicks", "roas"],
+      lines: ["roas"],
+    });
+    // Spend and cost per click share the currency axis; clicks are a second unit.
+    expect(parts.map((p) => [p.key, p.draw])).toEqual([
+      ["spend", "bar"],
+      ["cpc", "bar"],
+      ["clicks", "bar"],
+    ]);
+    expect(left.map((m) => m.key)).toEqual(["roas"]);
+    expect(axes).toEqual(["currency", "count"]);
   });
 });
 

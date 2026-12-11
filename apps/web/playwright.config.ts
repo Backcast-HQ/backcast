@@ -124,6 +124,9 @@ export default defineConfig({
               // Google's token, userinfo and Sheets endpoints answered by lib/e2e-google.ts, so the
               // sheet spec runs the wizard to the end. Ignored outside `next dev`.
               BACKCAST_E2E_FAKE_GOOGLE: "on",
+              // A stand-in host that adds menu links in "e2e-hostlinks-" workspaces only
+              // (lib/e2e-plugins.ts), for e2e/host-links.create.spec.ts. Ignored outside `next dev`.
+              BACKCAST_E2E_HOST_LINKS: "on",
               // Report data kept 25 months (ADR 0025): the demo year is inside it, and the retention
               // spec opens a month before it.
               BACKCAST_WH_RETENTION_MONTHS: "25",

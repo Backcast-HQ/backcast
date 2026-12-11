@@ -60,6 +60,16 @@ workspace's own pages don't. Keep it a plain `<style>` with no `href` or `preced
 hoist that and keep it after the brand's pages unmount. A theme never touches the target, status
 or `--brand` (Backcast's wordmark) tokens. Screens: `docs/screenshots/brand-theme-*`.
 
+A brand's logo is in `brand_logos` (migration 0057), set in the Settings' **Logo** card
+(`components/brand-logo-form.tsx`, `saveBrandLogo` and `removeLogo`). `lib/logo-file.ts` checks the
+upload by its bytes: PNG, JPEG or WebP, not animated, at most 512 KB, 32 to 4096 pixels a side;
+SVG is refused. `BrandSummary.logo` is the logo's SHA-256, and `logoUrl` makes the team's URL from
+it, `<brand>/logo/<sha256>`, served immutable; a share link's page loads `/r/<token>/logo`, which
+checks the token and is never stored. Both send `nosniff`, a sandboxing CSP and
+`Cross-Origin-Resource-Policy: same-origin` (`lib/logo-response.ts`). `BrandTile` shows the logo, or
+the initials without one, in the brand switcher and the Brands list; `SharedFrame` shows it in its
+header. Screens: `docs/screenshots/brand-logo-*`.
+
 ## Layout
 
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a
@@ -81,8 +91,8 @@ The menu has three parts, the same in the sidebar and the phone panel:
    to the other's Efforts, from one engagement or saved report to the other brand's list, and
    otherwise to its Overview (`switchBrandHref` in `lib/brand-nav.ts`).
 3. **The brand open**, headed with its name, on its pages only: Overview, Reports,
-   Assistant; Efforts, Engagements; Conversions, Fields, Connections, Sharing,
-   Settings. Ten links in one run are hard to scan, so they're three, split by a rule: the
+   Assistant; Efforts, Engagements; Conversions, Fields, Connections,
+   Settings. Nine links in one run are hard to scan, so they're three, split by a rule: the
    brand's results, the work being measured, and how it's set up. No second tier of headings: the
    brand's name is the section's.
 
@@ -227,27 +237,28 @@ saved reports, where it's the Monthly report starter. Its body (`components/repo
 
 ## Sharing
 
-`/w/<slug>/b/<brand id>/sharing`: a brand's read-only share links (ADR 0020), from
-`loadShareLinks` in `lib/share-links.ts`. Owners and admins see every link; a member sees
-their own. One card per link, live ones first: the label, a state badge (Live, Expired, Revoked),
-what it shows, who made it and when, its last day in the brand's time zone, and how often
+Share links (ADR 0020) are made from a saved report's page: **Share** in its header
+(`components/share-link-dialog.tsx`) says what the link shows (the report as last published, every
+page), or, for a report with no published version, asks to publish it first and offers no form. A
+label and an optional last day (min today) follow. After **Make link** the dialog locks (only
+**Done** closes it) and shows the address with **Copy link**, and **Share links** in its text closes
+it and moves focus to the list's heading. Creating is a write, so a read-only workspace refuses it;
+copying and revoking aren't, so they still work there.
+
+The report's page lists its own links under **Share links**, from `loadShareLinks` in
+`lib/share-links.ts`: owners and admins see every link, a member their own. One card per link
+(`components/share-link-card.tsx`), live ones first: the label, a state badge (Live, Expired,
+Revoked), what it shows, who made it and when, its last day in the brand's time zone, and how often
 it's been opened. A live link has **Copy link** (`components/share-link-copy.tsx`), which fetches
 the address from its sealed copy only when pressed, never with the page, and shows it to select by
-hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button.
+hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button. Shared,
+the report renders through `components/reports/saved-report-body.tsx`, the same body as the team's
+page, without the internal targets switch or CSV downloads.
 
-A saved report's page lists its own links under **Share links**, the same cards
-(`components/share-link-card.tsx`), and its header has **Share**: the dialog says what the link
-shows (the report as last published, every page), or, for a report with no published version,
-asks to publish it first and offers no form. Shared, the report renders through
-`components/reports/saved-report-body.tsx`, the same body as the team's page, without the internal
-targets switch or CSV downloads.
-
-**Share** (`components/share-link-dialog.tsx`) also sits beside the Overview's controls. Its dialog
-makes a link to the view on screen: the dates, comparison and metric shown. Monthly report links
-made before the Report page went still open, and can't be made any more. A label and an
-optional last day (min today) follow. After **Make link** the dialog locks (only **Done** closes
-it) and shows the address with **Copy link**. Creating is a write, so a read-only workspace refuses
-it; copying and revoking aren't, so they still work there.
+Brand links (the monthly report and the Overview) can't be made any more: the Overview has no
+Share, the form takes only saved reports, and the brand's Sharing tab is gone
+(`/w/<slug>/b/<brand id>/sharing` redirects to Reports). Those made before are listed, live ones first, under
+**Older brand links** on the Reports page, the same cards, until revoked.
 
 ## Shared page
 
@@ -275,7 +286,7 @@ ADR 0019. `/w/<slug>/b/<brand id>/reports` lists the brand's saved reports (`lis
 - **Controls** (`components/reports/report-controls-bar.tsx`). Interactive controls are one form applied with **Apply**, so a pick is one navigation and one `c`; locked ones are a plain list ("Campaign: All"). A filter is a disclosure of checkboxes with 40px rows, listing the values `filterChoices` reads under the report's locked filters, plus any picked value the data no longer has so it can be cleared. A custom range shows two date inputs.
 - **Range line**. Under the controls bar: the report's days, then "compared with" and the compared days (`comparedDays` in `lib/report-view.ts`: the `compare_range` the open tab's modules that follow the report's dates and comparison were answered with, so a cut for incomplete days shows; left out when those modules differ or none compared), then the currency and time zone in `text-muted`. Nothing about comparison with **No comparison**.
 - **Grid**. One column below 640 px; from there twelve columns, modules `full` (12), `two_thirds` (8), `half` (6), `third` (4), `quarter` (3) or `sixth` (2) of the row, except that below 1024 px a `quarter` spans 6 and a `sixth` 4, so nothing is narrower than a third on a tablet, in tab order. A module's `height` (1 to 4) spans that many grid rows from 640 px (`sm:row-span-N`), so shorter modules flow beside it; a tall chart over time's `LineChart` grows to fill them (at least its one-row 224 px, size-contained so its drawn height never holds rows open); breakdown bars, key numbers, tables and targets keep their size, with space below. The builder's module line adds "N rows tall" past one.
-- **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis, the compared period a dashed `--muted` line (paler bars for `bar`) keyed by `ChartLegend` (the module's days, then the compared days; the Overview chart uses the same legend); a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). A breakdown drawn as a `donut` is a server-drawn SVG ring (`Donut`, slices from `donutSlices` in `lib/report-view.ts`): one hue, `--chart-line` at falling opacity, largest first, "Other" in `--muted`, a hairline gap between slices, `print-color-adjust: exact`; the legend beside it (below on a phone) gives each value in mono, its change in words under its name as bars do, and its share, and the ring's `aria-label` reads the shares. Up to `MAX_DONUT_SLICES` (6) slices; past the limit the smallest are one "Other", so the shares come to the whole. Only a metric `canShare` allows (a sum that adds across values) draws as a donut; a rate or a non-additive measure falls back to bars. Its CSV holds every value, exact, not the drawn "Other" sum; switching Draw as to Donut drops a limit outside 2 to 6, and changing the breakdown keeps the donut. Values at zero or below, or with no data, get no slice and are counted under the legend. The editor's **Draw as** select appears with a breakdown. A `funnel` chart (over time's **Chart** select, which then hides **Points**; 2 to 4 metrics) compiles to one total request and draws as an `ol` of steps (`Funnel`, `funnelSteps` in `lib/report-view.ts`): each step's name and total in mono with its change in words, a centered `--chart-line` bar against the widest step in the same unit, and from the second step "N% of <step before>" above it. The rate is a ratio of the two totals, shown only between two additive counts (`canShare` and unit `count`); otherwise "No rate from <step>". Tables put the change under each value and a totals row from its own request in `tfoot`; a table by a breakdown with `columns: { period }` is a pivot (`Pivot`, `pivotGrid` in `lib/report-view.ts`): one metric, named above the grid, a column per period and a **Total** column, the first column `sticky` while the rest scroll, rows sorted and cut from their own totals request as any table by a breakdown, cells from a second request by period (a missing cell is "–", never zero; no column for a period starting after `complete_through`), and with totals a `tfoot` of each period's total and the whole's. By day it reads at most `MAX_PIVOT_DAYS` (92) days; past that compile returns a `too_many_columns` note and the module says to pick weeks or months. It's never compared (the editor hides **Compared with** for it); printed, the grid isn't clipped (`print:overflow-visible`, the first column `print:static`); each half of the totals row shows if its own request answered; without its cells a pivot has no CSV rather than a different one. The editor's **Columns** select appears with rows by a breakdown and keeps one metric; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML. Any module's optional `subtitle` is one `text-muted` line under its title (or heading), so a text module with a heading and subtitle is a section heading.
+- **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis, the compared period a dashed `--muted` line (paler bars for `bar`) keyed by `ChartLegend` (the module's days, then the compared days; the Overview chart uses the same legend); a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). A breakdown drawn as a `donut` is a server-drawn SVG ring (`Donut`, slices from `donutSlices` in `lib/report-view.ts`): one hue, `--chart-line` at falling opacity, largest first, "Other" in `--muted`, a hairline gap between slices, `print-color-adjust: exact`; the legend beside it (below on a phone) gives each value in mono, its change in words under its name as bars do, and its share, and the ring's `aria-label` reads the shares. Up to `MAX_DONUT_SLICES` (6) slices; past the limit the smallest are one "Other", so the shares come to the whole. Only a metric `canShare` allows (a sum that adds across values) draws as a donut; a rate or a non-additive measure falls back to bars. Its CSV holds every value, exact, not the drawn "Other" sum; switching Draw as to Donut drops a limit outside 2 to 6, and changing the breakdown keeps the donut. Values at zero or below, or with no data, get no slice and are counted under the legend. The editor's **Draw as** select appears with a breakdown. A `funnel` chart (over time's **Chart** select, which then hides **Points**; 2 to 4 metrics) compiles to one total request and draws as an `ol` of steps (`Funnel`, `funnelSteps` in `lib/report-view.ts`): each step's name and total in mono with its change in words, a centered `--chart-line` bar against the widest step in the same unit, and from the second step "N% of <step before>" above it. The rate is a ratio of the two totals, shown only between two additive counts (`canShare` and unit `count`); otherwise "No rate from <step>". A `combo` chart (over time's **Chart** select, 2 to 4 metrics) is one `ComboChart` in `@backcast/ui` on ECharts through the shared `EChart` (which reads `--viz-1` to `--viz-6`, `--chart-grid` and the text colors from its own element, so a brand theme and dark mode apply): each metric in its `--viz-N` color, its `lines` (default the last metric; the editor keeps one metric as bars) as lines over the rest as bars, one value axis per unit, named by its metrics, the second on the right without grid lines (`comboParts` in `lib/report-view.ts` leaves out a third unit and the module says so; the editor refuses one), each line compared as a dashed `--muted` line, as `LineChart`'s, bars not compared. Its key is `SeriesLegend` (squares for bars, lines for lines, "(right axis)", a dashed swatch for the compared days); its tooltip is built from text nodes. Tables put the change under each value and a totals row from its own request in `tfoot`; a table by a breakdown with `columns: { period }` is a pivot (`Pivot`, `pivotGrid` in `lib/report-view.ts`): one metric, named above the grid, a column per period and a **Total** column, the first column `sticky` while the rest scroll, rows sorted and cut from their own totals request as any table by a breakdown, cells from a second request by period (a missing cell is "–", never zero; no column for a period starting after `complete_through`), and with totals a `tfoot` of each period's total and the whole's. By day it reads at most `MAX_PIVOT_DAYS` (92) days; past that compile returns a `too_many_columns` note and the module says to pick weeks or months. It's never compared (the editor hides **Compared with** for it); printed, the grid isn't clipped (`print:overflow-visible`, the first column `print:static`); each half of the totals row shows if its own request answered; without its cells a pivot has no CSV rather than a different one. The editor's **Columns** select appears with rows by a breakdown and keeps one metric; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML. Any module's optional `subtitle` is one `text-muted` line under its title (or heading), so a text module with a heading and subtitle is a section heading.
 - Report tabs are links (`?tab=`) styled as a row of tabs and keep `c` and `internal`. **Print or save as PDF** calls `window.print()`; `print:hidden` drops the app around it.
 - **CSV**. Each data module's card has a **CSV** link (`print:hidden`) to `/reports/<id>/csv?module=<id>&tab=&c=&internal=`, a route that runs the same tab with the same picks and writes the module's main answer, its comparison and a table's totals with `moduleCsv` (`lib/report-csv.ts`): exact decimals, and text starting `=`, `+`, `-`, `@`, tab or CR prefixed with `'`.
 
@@ -655,16 +666,31 @@ server actions check the role on every call and validate with `lib/platform-app-
 
 ## Assistant
 
-`/w/<slug>/b/<brand>/assistant` (ADR 0024): the person's own conversations about the brand and a
-chat; `?c=<id>` opens one. Not set up, it's an empty state with **Set it up** for owners and
-admins.
+A launcher on every brand page (ADR 0024, amended), from the brand's layout
+(`app/(app)/w/[slug]/b/[brandId]/layout.tsx`, `components/assistant-launcher.tsx`). It isn't in the
+brand's menu. `/w/<slug>/b/<brand>/assistant` redirects to the brand's Overview with
+`?assistant=new` (or `?assistant=<id>` from `?c=`), which opens the launcher and is then dropped
+from the address. Screens: `docs/screenshots/assistant-*`.
 
-- Phone first: the chat, then **Your conversations (n)** in a `<details>`, open; from `lg` the
-  list is a 16rem column on the left. The open one has `aria-current="page"`. **New conversation**
-  in the header once one is open.
-- The chat (`components/assistant-chat.tsx`) posts to `/api/assistant` and reads JSON lines: a
-  polite `role="status"` lists each tool as it starts ("Querying metrics"), then the answer
-  arrives whole, already checked. Numbers are never shown unchecked.
+- The launcher: a round spruce button fixed at the bottom right (`right-4 bottom-4`, `lg:right-6
+lg:bottom-6`), the spark icon, with **Assistant** beside it from 640px; `aria-expanded`, hidden
+  in print. The layout leaves a 4rem spacer at the foot of the page so it never covers the last
+  line.
+- The panel is a `<dialog>` labeled "Assistant", with the brand's name under the heading. On a
+  phone it's modal and fills the screen; from 640px it's non-modal, 400px wide and up to 640px
+  tall, floating over the corner above the launcher, so the page stays usable. Escape inside it (unless it's
+  meant for a dialog inside, such as the delete confirmation) and the close button hide it, and
+  focus returns to the launcher. Opening it focuses the box.
+- Hiding doesn't unmount it, and the layout stays mounted across the brand's pages, so an answer
+  on its way still arrives and the open conversation stays open from page to page.
+- Not set up: a heading and a line of help, with **Set it up** for owners and admins.
+- The header has **Conversations** (`aria-pressed`), which swaps the chat for the person's own
+  conversations as buttons (the open one has `aria-current`), and **New** once one is open. They
+  load from `GET /api/assistant/conversations` when the panel first opens.
+- The chat (`components/assistant-chat.tsx`) scrolls above the box, which stays at the foot. It
+  posts to `/api/assistant` with the page's address (`page`), for the page's context, and reads
+  JSON lines: a polite `role="status"` lists each tool as it starts ("Querying metrics"), then the
+  answer arrives whole, already checked. Numbers are never shown unchecked.
 - A question is a right-aligned sunken bubble. An answer is an `<article>` labeled "Answer,
   written by AI", headed "Written by AI · <model> · Draft"; a stop or failure is "From Backcast".
   A number that didn't check is a `<mark>` (warning tint, dotted underline, " (not checked)" for
@@ -673,7 +699,8 @@ admins.
   the results.
 - The box: a labeled textarea; Enter sends, Shift+Enter adds a line. A refusal (limits, not set
   up) shows a danger `Alert` and puts the question back in the box.
-- **Delete** confirms in a dialog and returns to a new conversation.
+- The open conversation's title heads the chat, with **Delete**, which confirms in a dialog and
+  starts a new conversation.
 
 ## AI
 

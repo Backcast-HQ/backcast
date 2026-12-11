@@ -39,3 +39,18 @@ describe("the Settings tabs", () => {
     expect(settingsHome("acme")).toBe("/w/acme/settings/members");
   });
 });
+
+describe("a host's links", () => {
+  it("show their icon, or the usual one without", () => {
+    const nav = workspaceNav("acme", [
+      { label: "Docs", href: "https://host.example/docs", icon: "docs" },
+      { label: "Mail", href: "/mail", icon: "mail" },
+      { label: "Plain", href: "/plain" },
+    ]);
+    expect(nav.filter((i) => i.host).map((i) => [i.label, i.icon])).toEqual([
+      ["Docs", "book"],
+      ["Mail", "mail"],
+      ["Plain", "settings"],
+    ]);
+  });
+});

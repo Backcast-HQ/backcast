@@ -4,8 +4,9 @@ description: Copy the nightly database dumps off the server, and restore one.
 ---
 
 In the [Compose setup](../get-started/self-hosting.mdx), the `backup` service writes a `pg_dump`
-every 24 hours to the `backups` volume and keeps the newest 14. Run these commands from the
-repository root on the server.
+every 24 hours to the `backups` volume and keeps the newest 14. Everything Backcast keeps is in the
+database, brands' logos included, so the dump is the whole of it: there's no file volume to copy as
+well. Run these commands from the repository root on the server.
 
 ## Copy backups off the server
 

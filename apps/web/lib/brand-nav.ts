@@ -7,22 +7,24 @@ export interface NavBrand {
   name: string;
   /** Its Overview: `/w/<slug>/b/<id>`, or `/b/<id>` on a workspace's own host. */
   href: string;
+  /** Its logo's URL (ADR 0029), and the color behind it; none shows its initials. */
+  logo?: string | null;
+  logoBackground?: string | null;
 }
 
 type BrandPage = Omit<NavItem, "href"> & { sub: string };
 
 /**
  * A brand's pages, in sidebar order, in three runs: what the brand's results are (Overview, its
- * saved reports, and the assistant to ask about them), the work being measured (efforts and the engagements they roll up
+ * saved reports), the work being measured (efforts and the engagements they roll up
  * to), and how the brand is set up (what counts, how campaigns group, where data comes from, who
- * sees it, the brand itself). Ten items in one list are hard to scan; three short runs read by
+ * sees it, the brand itself). Nine items in one list are hard to scan; three short runs read by
  * shape, without a second tier of headings under the brand's name.
  */
 const GROUPS: readonly (readonly BrandPage[])[] = [
   [
     { sub: "", label: "Overview", icon: "overview", exact: true },
     { sub: "/reports", label: "Reports", icon: "report" },
-    { sub: "/assistant", label: "Assistant", icon: "spark" },
   ],
   [
     { sub: "/efforts", label: "Efforts", icon: "trend" },
@@ -32,7 +34,6 @@ const GROUPS: readonly (readonly BrandPage[])[] = [
     { sub: "/conversions", label: "Conversions", icon: "check" },
     { sub: "/fields", label: "Fields", icon: "filter" },
     { sub: "/connections", label: "Connections", icon: "warehouse" },
-    { sub: "/sharing", label: "Sharing", icon: "share" },
     { sub: "/settings", label: "Settings", icon: "settings" },
   ],
 ];

@@ -88,6 +88,7 @@ describe("describeKeys", () => {
           businessType: "online_store",
           accentColor: null,
           logoBackground: null,
+          logo: null,
         },
       ],
     );

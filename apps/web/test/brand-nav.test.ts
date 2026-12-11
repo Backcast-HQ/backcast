@@ -11,9 +11,9 @@ const labels = () => brandPages(A.href).map((g) => g.map((i) => i.label));
 describe("brandPages", () => {
   it("lists a brand's pages in three runs, in order", () => {
     expect(labels()).toEqual([
-      ["Overview", "Reports", "Assistant"],
+      ["Overview", "Reports"],
       ["Efforts", "Engagements"],
-      ["Conversions", "Fields", "Connections", "Sharing", "Settings"],
+      ["Conversions", "Fields", "Connections", "Settings"],
     ]);
     expect(brandPages(A.href)[0]?.[0]).toMatchObject({ href: "/w/demo/b/a", exact: true });
     expect(brandPages(A.href)[1]?.[0]?.href).toBe("/w/demo/b/a/efforts");

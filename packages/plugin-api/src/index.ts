@@ -24,6 +24,23 @@ export interface HostWorkspace {
   slug: string;
 }
 
+/** The icons a host's link can show, one of a fixed set the core draws in its own style. */
+export const HOST_LINK_ICONS = [
+  "account",
+  "billing",
+  "plan",
+  "help",
+  "support",
+  "docs",
+  "settings",
+  "chart",
+  "mail",
+  "external",
+] as const;
+
+/** One of `HOST_LINK_ICONS`. */
+export type HostLinkIcon = (typeof HOST_LINK_ICONS)[number];
+
 /**
  * A link a host adds to a page: a path on the current host (`/billing`) or an absolute http or
  * https URL. Any other link (`javascript:`, `//elsewhere`) is dropped, not shown.
@@ -31,6 +48,12 @@ export interface HostWorkspace {
 export interface HostLink {
   label: string;
   href: string;
+  /**
+   * The icon shown before the label, in `workspaceLinks` only; elsewhere (a refused brand's
+   * action, a read-only workspace's action) it's ignored. A name not in `HOST_LINK_ICONS` is
+   * ignored too, and the link shows with the menu's usual icon.
+   */
+  icon?: HostLinkIcon;
 }
 
 /** A host's answer on adding a brand: allowed, or refused with a reason and, if any, a way on. */
@@ -134,8 +157,9 @@ export interface HostServices {
    * Report templates the host offers for a brand, listed after the workspace's own under each
    * one's `library`. Asked when New report or Add tab is shown, and again when a report is made
    * from one, so the definition copied is the host's current one. Each is checked as a saved
-   * template is; one that fails, a second with the same id, and (for now) a locked one are left
-   * out and logged. It fails open: a thrown error, or no answer within
+   * template is; one that fails (a locked page among them: only a report may be locked) and a
+   * second with the same id are left out and logged. A locked report is offered, marked locked,
+   * and reports made from it keep to it. It fails open: a thrown error, or no answer within
    * REPORT_TEMPLATES_TIMEOUT_MS, is logged and the pickers show the core's choices alone.
    */
   reportTemplates?: (

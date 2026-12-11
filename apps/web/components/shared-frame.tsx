@@ -1,5 +1,6 @@
 import { Badge, Logo } from "@backcast/ui";
 import type { ReactNode } from "react";
+import { BrandLogoImage } from "./brand-logo.tsx";
 import { BrandTheme } from "./brand-theme.tsx";
 
 /**
@@ -10,10 +11,13 @@ import { BrandTheme } from "./brand-theme.tsx";
 export function SharedFrame({
   brand,
   accent,
+  logo,
   children,
 }: {
   brand?: string;
   accent?: string | null;
+  /** The brand's logo, from the link's own logo route, and the color behind it. */
+  logo?: { src: string; background: string | null } | null;
   children: ReactNode;
 }) {
   return (
@@ -25,7 +29,12 @@ export function SharedFrame({
       <style>{"@media print { @page { margin: 0; } }"}</style>
       <header className="border-b border-border print:hidden">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <span className="min-w-0 truncate text-sm font-semibold">{brand ?? "Backcast"}</span>
+          <span className="flex min-w-0 items-center gap-2.5">
+            {logo ? (
+              <BrandLogoImage src={logo.src} background={logo.background} height={32} />
+            ) : null}
+            <span className="min-w-0 truncate text-sm font-semibold">{brand ?? "Backcast"}</span>
+          </span>
           <Badge>Read-only</Badge>
         </div>
       </header>

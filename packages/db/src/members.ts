@@ -2,7 +2,7 @@
 // workspaces apart, but `withWorkspace` trusts the id it's given; these helpers are how the app
 // checks the person is a member before it reads a workspace's data.
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import {
   brands,
   memberships,
@@ -29,6 +29,8 @@ export interface BrandSummary {
   accentColor: string | null;
   /** The color behind its logo, or null for white. */
   logoBackground: string | null;
+  /** Its logo's SHA-256, which the logo's URL carries, or null when it has none. */
+  logo: string | null;
 }
 
 /** The columns a BrandSummary reads. */
@@ -40,6 +42,11 @@ const BRAND_SUMMARY = {
   businessType: brands.businessType,
   accentColor: brands.accentColor,
   logoBackground: brands.logoBackground,
+  // Written out in full: Drizzle drops table names from a one-table select's columns, which would
+  // leave the inner query comparing brand_logos with itself. The outer table is always "brands".
+  logo: sql<
+    string | null
+  >`(select bl.sha256 from brand_logos bl where bl.workspace_id = "brands"."workspace_id" and bl.brand_id = "brands"."id")`,
 };
 
 /** Thrown when someone opens a workspace they don't belong to. Treat it as not found. */

@@ -67,6 +67,13 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
   if (!opened) notFound();
   const { data } = opened;
   const locale = pickLocale((await headers()).get("accept-language"));
+  // The logo through the link's own route, which checks the token as this page does.
+  const logo = data.brand.logo
+    ? {
+        src: `/r/${encodeURIComponent((await props.params).token)}/logo`,
+        background: data.brand.logoBackground,
+      }
+    : null;
 
   if (data.kind === "saved_report") {
     return (
@@ -89,7 +96,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
   if (data.kind === "brand_report") {
     const { report, view } = data;
     return (
-      <SharedFrame brand={data.brand.name} accent={data.brand.accentColor}>
+      <SharedFrame brand={data.brand.name} accent={data.brand.accentColor} logo={logo}>
         <PageHeader eyebrow={data.brand.name} title={`Report: ${monthLabel(view.month, locale)}`} />
         <PrintInLight />
         <ReportControls
@@ -103,7 +110,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
     );
   }
   return (
-    <SharedFrame brand={data.brand.name} accent={data.brand.accentColor}>
+    <SharedFrame brand={data.brand.name} accent={data.brand.accentColor} logo={logo}>
       <PageHeader eyebrow="Overview" title={data.brand.name} />
       <PrintInLight />
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between print:hidden">

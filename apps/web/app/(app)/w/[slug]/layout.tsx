@@ -1,3 +1,4 @@
+import { logoUrl } from "../../../../lib/brand-theme.ts";
 import { listBrands } from "@backcast/db";
 import { cookies } from "next/headers";
 import { BrandNav } from "../../../../components/brand-nav.tsx";
@@ -42,6 +43,8 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
             id: b.id,
             name: b.name,
             href: workspacePath(workspace.slug, `/b/${b.id}`),
+            logo: logoUrl(workspacePath(workspace.slug, `/b/${b.id}`), b.logo),
+            logoBackground: b.logoBackground,
           }))}
         />
       }

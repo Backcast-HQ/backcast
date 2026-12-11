@@ -9,24 +9,14 @@ import {
 } from "../app/(app)/w/[slug]/b/[brandId]/sharing/actions.ts";
 import { SHARE_LABEL_MAX } from "../lib/share-link-forms.ts";
 
-/** What the link will show, as hidden fields, and in words for the dialog. */
-export type ShareTarget =
-  | { kind: "brand_report"; month: string; monthLabel: string }
-  | {
-      kind: "saved_report";
-      reportId: string;
-      name: string;
-      /** Whether it has a published version, which is what a link shows. */
-      published: boolean;
-    }
-  | {
-      kind: "brand_overview";
-      range: string;
-      compare: string;
-      metric: string | null;
-      /** "Last month, compared with the previous period". */
-      summary: string;
-    };
+/** The saved report a link will show, as hidden fields, and in words for the dialog. */
+export interface ShareTarget {
+  kind: "saved_report";
+  reportId: string;
+  name: string;
+  /** Whether it has a published version, which is what a link shows. */
+  published: boolean;
+}
 
 interface Made {
   url: string;
@@ -34,9 +24,9 @@ interface Made {
 }
 
 /**
- * "Share": a dialog that makes a read-only link to this view. Once made, the same dialog shows the
- * link once, with Copy; closing it puts the link away for good. Links are listed where
- * `sharingHref` points (a saved report's own page, under Share links), to copy again or revoke.
+ * "Share": a dialog that makes a read-only link to a saved report. Once made, the same dialog shows
+ * the link once, with Copy; closing it puts the link away for good. Links are listed where
+ * `sharingHref` points (the report's own page, under Share links), to copy again or revoke.
  */
 export function ShareLinkButton({
   slug,
@@ -52,20 +42,14 @@ export function ShareLinkButton({
   /** Today in the brand's time zone: the earliest day a link can run through. */
   today: string;
   sharingHref: string;
-  /** What `sharingHref` is called in the dialog: "Sharing" tab, or "Share links". */
-  sharingLabel?: string;
+  /** What `sharingHref` is called in the dialog. */
+  sharingLabel: string;
 }) {
   const [made, setMade] = useState<Made | null>(null);
   const [sending, setSending] = useState(false);
   return (
     <Modal
-      title={
-        made
-          ? "Your link is ready"
-          : target.kind === "saved_report"
-            ? "Share this report"
-            : "Share a read-only link"
-      }
+      title={made ? "Your link is ready" : "Share this report"}
       // Once the link shows, a stray Escape or click outside mustn't lose it: only Done closes it.
       locked={sending || made !== null}
       onClosed={() => {
@@ -83,10 +67,10 @@ export function ShareLinkButton({
           <NewLink
             made={made}
             sharingHref={sharingHref}
-            sharingLabel={sharingLabel ?? "Sharing"}
+            sharingLabel={sharingLabel}
             onDone={close}
           />
-        ) : target.kind === "saved_report" && !target.published ? (
+        ) : !target.published ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-text-2">
               A link shows this report as last published, so publish it first. Open{" "}
@@ -148,10 +132,8 @@ function LinkForm({
     state.field === field
       ? { "aria-invalid": true as const, "aria-describedby": `${help} share-form-error` }
       : { "aria-describedby": help };
-  // React resets the form after each answer; what was picked comes back with an error.
-  const month = state.month ?? "latest";
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="Share a read-only link">
+    <form action={action} className="flex flex-col gap-4" aria-label="Share this report">
       {state.error ? (
         <Alert tone="danger" role="alert" id="share-form-error">
           {state.error}
@@ -164,45 +146,12 @@ function LinkForm({
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="kind" value={target.kind} />
-      {target.kind === "saved_report" ? (
-        <>
-          <input type="hidden" name="reportId" value={target.reportId} />
-          <p className="text-sm">
-            <span className="font-medium">Shows: </span>
-            {target.name} as last published, with every page. Readers can change only the controls
-            the report lets them, and a later publish shows through the same link.
-          </p>
-        </>
-      ) : target.kind === "brand_report" ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-[13px] font-medium">Month it shows</legend>
-          <Choice
-            name="month"
-            value="latest"
-            defaultChecked={month !== target.month}
-            label="The latest complete month"
-            help="Moves on by itself each month, so one link keeps working."
-          />
-          <Choice
-            name="month"
-            value={target.month}
-            defaultChecked={month === target.month}
-            label={`${target.monthLabel} only`}
-            help="Always this month, as it stands."
-            invalid={state.field === "month"}
-          />
-        </fieldset>
-      ) : (
-        <>
-          <input type="hidden" name="range" value={target.range} />
-          <input type="hidden" name="compare" value={target.compare} />
-          <input type="hidden" name="metric" value={target.metric ?? ""} />
-          <p className="text-sm">
-            <span className="font-medium">Shows: </span>
-            {target.summary}, rolling forward as days finish.
-          </p>
-        </>
-      )}
+      <input type="hidden" name="reportId" value={target.reportId} />
+      <p className="text-sm">
+        <span className="font-medium">Shows: </span>
+        {target.name} as last published, with every page. Readers can change only the controls the
+        report lets them, and a later publish shows through the same link.
+      </p>
       <Field id="share-label" label="Label (optional)" help="Who it's for, such as “Board pack”.">
         <Input
           id="share-label"
@@ -233,46 +182,6 @@ function LinkForm({
         </Button>
       </ModalButtons>
     </form>
-  );
-}
-
-function Choice({
-  name,
-  value,
-  label,
-  help,
-  defaultChecked,
-  invalid = false,
-}: {
-  name: string;
-  value: string;
-  label: string;
-  help: string;
-  defaultChecked?: boolean;
-  invalid?: boolean;
-}) {
-  const id = `share-${name}-${value}`;
-  return (
-    <div className="flex items-start gap-2.5">
-      <input
-        type="radio"
-        id={id}
-        name={name}
-        value={value}
-        defaultChecked={defaultChecked}
-        aria-describedby={invalid ? `${id}-help share-form-error` : `${id}-help`}
-        aria-invalid={invalid || undefined}
-        className="mt-0.5 size-4 shrink-0 accent-action"
-      />
-      <div className="flex flex-col gap-0.5">
-        <label htmlFor={id} className="text-sm font-medium">
-          {label}
-        </label>
-        <span id={`${id}-help`} className="text-xs text-muted">
-          {help}
-        </span>
-      </div>
-    </div>
   );
 }
 

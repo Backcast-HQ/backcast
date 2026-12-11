@@ -84,17 +84,6 @@ export async function useTheme(page: Page, theme: Theme): Promise<void> {
 }
 
 /**
- * Opens the Share dialog. The button needs JavaScript, and a click that lands before the page has
- * hydrated does nothing (likely right after a `goto` on `next dev`), so it clicks again until the
- * dialog shows.
- */
-export async function openShareDialog(page: Page): Promise<Locator> {
-  const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
-  await clickUntilShown(page.getByRole("button", { name: "Share", exact: true }), dialog);
-  return dialog;
-}
-
-/**
  * Clicks `button` until `shown` is visible, such as the dialog or confirmation it opens. A click
  * that lands before the page has hydrated does nothing (likely right after a `goto` on `next dev`).
  * Once `shown` is visible it never clicks again, so a late-opening dialog, or a confirmation whose

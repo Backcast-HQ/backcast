@@ -32,5 +32,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0025](0025-data-retention.md)                          | Optional warehouse data retention                                 | Accepted |
 | [0028](0028-a-platforms-day-is-the-brands-day.md)       | A platform's day is the brand's day                               | Accepted |
 | [0029](0029-brand-theme.md)                             | A brand's theme: logo, accent and chart colors                    | Accepted |
+| [0030](0030-operate-as.md)                              | Operate as: a host-started, time-limited session as a member      | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
