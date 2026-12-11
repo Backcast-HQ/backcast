@@ -53,7 +53,7 @@ brand looks exactly as today: Contour's tokens, untouched.
 - **Accent**: one of eight presets, or a custom color as six-digit hex. Stored as the hex, in
   `brands.accent_color` (null means Contour's default). The presets are seeds, not finished
   colors, picked to spread around the hue wheel away from the target's alpenglow and the status
-  colors: Spruce (the default, `#1f4a3f`), Lagoon, Harbor, Indigo, Plum, Berry, Clay and Graphite.
+  colors: Spruce (the default, `#1f4a3f`), Lagoon, Harbor, Indigo, Plum, Berry, Olive and Graphite.
   A custom color whose hue sits close to alpenglow, or is too gray to read as a color, is accepted
   with a notice that says why it may not work well; it's never refused.
 - **Logo background**: as in the earlier tool, the color behind the logo in both modes, white
@@ -87,13 +87,16 @@ gray neutrals.
 The derivation lives in `packages/branding`, as plain functions with no dependencies, so the web
 app, a server-rendered report and a PRO host all get the same colors from the same seed.
 
-1. Convert the seed to OKLCH. Its hue is the brand's hue; its chroma caps the ramp's.
-2. Build a ten-step ramp (50 to 900) at Spruce's own lightness steps, with the hue held and the
-   chroma eased off at both ends and clipped to the sRGB gamut. Build the neutral ramp the same
-   way at Stone's lightness and chroma.
-3. Map steps to tokens the way Contour maps Spruce and Stone today (light: `--action` is the 600
-   step, `--focus` 500; dark: `--action` 300, `--nav-active` 600, and so on), so the default
-   Spruce seed reproduces today's palette within rounding.
+1. Convert the seed to OKLCH. Its hue becomes the theme's hue.
+2. Take each Contour token the theme sets, keep its lightness, and turn it to the seed's hue.
+   Accent tokens take the seed's colorfulness (Contour's chroma scaled by the seed's against
+   Spruce's, capped so dark mode stays calm); neutrals keep Stone's low chroma, less for a grayer
+   seed, never more. Chroma is clipped into sRGB with hue and lightness held.
+3. In light mode the brand's own color is the button, link and active-nav color, darkened only as
+   far as contrast needs; hover is that color moved by Contour's own hover step. In dark mode the
+   button is Contour's dark action re-hued, and the active nav item is the light button color,
+   darkened until the light text on it reads. So the Spruce seed reproduces Contour's tokens
+   within a hair (a test holds them under ΔE 0.03).
 4. Check, and nudge lightness until each pair passes, in both modes:
    - `--action-text` on `--action`, and `--nav-active-text` on `--nav-active`: 4.5:1 (WCAG AA for
      text). The text is white or ink, whichever reads better.
@@ -112,18 +115,23 @@ The result is two flat maps of token to hex, `light` and `dark`, plus the chart 
 - `--chart-line` and `--viz-1` are the accent's chart step: 500 in light, 300 in dark, nudged to
   3:1 on the surface and canvas. `--chart-area` is the same color at 10% (light) or 12% (dark).
   `--chart-grid` is the neutral border.
-- `--viz-2` to `--viz-6` come from the kit's categorical hues (Glacier, Aspen, Lichen, Dusk,
-  Granite, with Teal and Rose as spares), in that order, skipping any within 35° of hue of the
-  accent, so the accent never has a near twin. Each keeps its hue and chroma, with its lightness
-  set so it reaches 3:1 on the surface and canvas in its mode. That fixes Aspen and Lichen in light
-  mode for themed brands; Contour's own default palette is left to the kit.
-- Every pair of series is at least 0.08 apart in OKLab (ΔE), in both modes, and still at least
-  0.05 apart with deuteranopia and protanopia simulated. Color is never the only key: charts keep
-  their legend, labels and the table of the same numbers beside them.
+- `--viz-2` to `--viz-6` are chosen, one at a time, from a pool of candidates: every 15° of hue
+  at two chromas and three lightnesses per mode, plus grays, each with a light and a dark version
+  set to 3:1 on the surface and canvas. Hues within 25° of alpenglow are left out, so a series
+  never passes for a target. Each pick is the candidate that looks most unlike every series
+  already chosen (the accent's first), in both modes, with normal vision, deuteranopia and
+  protanopia simulated, with a small weight for being a different hue, so the palette reads as
+  different colors and not shades of one. The order is the order of picking, so a chart with
+  three series gets the three most distinct.
+- Every pair of series is at least 0.06 apart in OKLab (ΔE) with normal vision, deuteranopia and
+  protanopia, in both modes, and every series is 3:1 on the page. Contour's own six colors
+  don't meet this (Glacier and Dusk are 0.01 apart with protanopia; Aspen and Lichen are under
+  3:1 in light); the default theme keeps them, as the kit has them. Color is never the only key:
+  charts keep their legend, labels and the table of the same numbers beside them.
 - Targets are still a dashed ink line, and the current value's dot is still alpenglow.
 
 Unit tests in `packages/branding` run every preset and a sweep of seeds (every 10° of hue at three
-chroma levels, plus black, white, mid gray and pale yellow) through the derivation and assert every
+chromas and two lightnesses, plus black, white, mid gray, pale yellow, pure red and alpenglow) through the derivation and assert every
 check above, so a change to the ramp can't quietly break contrast.
 
 ### Where the theme applies
@@ -210,10 +218,12 @@ portal.
 - Contrast is a property of the derivation, tested once, instead of something every brand's
   settings can break.
 - Contour stays the product's own look on workspace pages and for brands with no theme.
-- The default theme still comes from `styles.css`, by hand; the derivation reproduces it from
-  Spruce, and a test holds the two within a small distance, so they don't drift apart unnoticed.
+- The default theme still comes from `styles.css`, by hand; the derivation reproduces its tokens
+  (all but the chart series) from Spruce, and a test holds the two within a small distance, so
+  they don't drift apart unnoticed.
 - Backcast stores files for the first time, in Postgres. Backups grow by the logos' size.
 - Every brand page renders one more small `<style>` element; there is no client-side work.
+  Deriving a theme takes a few milliseconds; themes are kept per accent in the process.
 
 ## Open questions
 
