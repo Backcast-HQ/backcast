@@ -33,6 +33,8 @@ const Body = z.object({
   brandId: z.uuid(),
   conversationId: z.uuid().nullable(),
   question: z.string().max(20_000),
+  /** The page asked from, for its context; optional, and ignored when it isn't a brand page. */
+  page: z.string().max(2_000).optional(),
 });
 
 const refuse = (status: number, message: string) =>
@@ -44,7 +46,7 @@ export async function POST(request: NextRequest) {
   if (!user) return refuse(401, "Sign in again to ask.");
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return refuse(400, "That question couldn't be read. Reload the page.");
-  const { slug, brandId, conversationId, question } = parsed.data;
+  const { slug, brandId, conversationId, question, page } = parsed.data;
   const workspace = (await myWorkspaces(user.id)).find((w) => w.slug === slug);
   if (!workspace) return refuse(404, "No such brand or conversation.");
   // A read-only workspace keeps the assistant (ADR 0024): asking writes only the person's own
@@ -75,6 +77,7 @@ export async function POST(request: NextRequest) {
             brandId,
             conversationId,
             question,
+            ...(page ? { page } : {}),
             onToolCall: (tool) => send({ type: "tool", tool }),
           },
         );

@@ -19,7 +19,7 @@ import { appNow } from "../../../../../../../lib/clock.ts";
 import { hidesPeople, personName } from "../../../../../../../lib/demo-privacy.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { hostReportTemplates } from "../../../../../../../lib/plugins.ts";
-import { START_ALL, startChoices } from "../../../../../../../lib/report-start.ts";
+import { startChoices } from "../../../../../../../lib/report-start.ts";
 import { canManageTemplates } from "../../../../../../../lib/report-template-roles.ts";
 import { templateChoices } from "../../../../../../../lib/report-templates.ts";
 import { canManageAllShareLinks } from "../../../../../../../lib/share-link-forms.ts";
@@ -85,14 +85,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
           </Link>
         }
         title="Reports"
-        actions={
-          <NewReportButton
-            slug={ctx.workspace.slug}
-            brandId={brand.id}
-            choices={choices}
-            initial={START_ALL}
-          />
-        }
+        actions={<NewReportButton slug={ctx.workspace.slug} brandId={brand.id} choices={choices} />}
       />
       <p className="max-w-prose text-sm text-text-2">
         Reports you save for this brand: tabs of numbers, charts, tables and targets, with the date

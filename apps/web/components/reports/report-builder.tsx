@@ -55,6 +55,8 @@ import {
 import { AUTOSAVE_MS, autosaveDue, historyLabel, historyWhen } from "../../lib/report-autosave.ts";
 import { proposalChanges } from "../../lib/report-proposal.ts";
 import { addTemplateTab } from "../../lib/report-templates.ts";
+import { definitionThumbnail, thumbnail } from "../../lib/report-thumbnail.ts";
+import { AddTabDialog } from "./add-tab-dialog.tsx";
 import { SaveTemplateButton } from "./template-dialogs.tsx";
 import {
   addFilterControl,
@@ -132,7 +134,7 @@ export function ReportBuilder({
   dimensions: readonly Choice[];
   engagements: readonly Choice[];
   /** Each starter's tab for this brand, for Add tab. */
-  starters?: readonly { key: string; name: string; tab: StarterTab }[];
+  starters?: readonly { key: string; name: string; description: string; tab: StarterTab }[];
   /**
    * Whether the report keeps to a locked host template: only its name and its controls' starting
    * values can change (ADR 0019, "Amendment: host templates").
@@ -148,6 +150,7 @@ export function ReportBuilder({
   templates?: readonly {
     key: string;
     name: string;
+    description: string;
     source: string;
     definition: ReportDefinition;
   }[];
@@ -668,11 +671,23 @@ export function ReportBuilder({
         </div>
         {locked ? null : (
           <div className="flex flex-wrap gap-2">
-            <TabNameDialog
-              title="Add a tab"
-              trigger="Add tab"
+            <AddTabDialog
               disabled={!canAddTab(definition)}
-              starters={[...starters, ...templates]}
+              choices={[
+                ...starters.map((st) => ({
+                  key: st.key,
+                  name: st.name,
+                  description: st.description,
+                  thumbnail: thumbnail(st.tab.modules),
+                })),
+                ...templates.map((t) => ({
+                  key: t.key,
+                  name: t.name,
+                  description: t.description,
+                  source: t.source,
+                  thumbnail: definitionThumbnail(t.definition),
+                })),
+              ]}
               onDone={(n, starterKey) => {
                 const starter = starters.find((st) => st.key === starterKey);
                 const template = templates.find((t) => t.key === starterKey);
@@ -992,6 +1007,8 @@ export function moduleTitle(
   switch (m.type) {
     case "kpis":
       return m.metrics.map(metric).join(", ") || "Key numbers";
+    case "scorecard":
+      return m.metrics.map(metric).join(", ") || "Scorecard";
     case "chart":
       return m.metrics.length === 0
         ? "Chart"
@@ -1284,31 +1301,19 @@ function TabNameDialog({
   title,
   trigger,
   initial = "",
-  disabled = false,
-  starters,
   onDone,
 }: {
   title: string;
   trigger: string;
   initial?: string;
-  disabled?: boolean;
-  /**
-   * Offered as what the tab starts with: built-in starters, then templates under their source.
-   * Absent, the dialog only names it.
-   */
-  starters?: readonly { key: string; name: string; source?: string }[];
-  onDone: (name: string, starterKey?: string) => void;
+  onDone: (name: string) => void;
 }) {
   const id = useId();
-  const offer = starters !== undefined && starters.length > 0;
-  // Blank needs a name; a starter can lend its own.
-  const [picked, setPicked] = useState("");
   return (
     <Modal
       title={title}
-      onClosed={() => setPicked("")}
       trigger={(open) => (
-        <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
+        <Button size="sm" variant="secondary" onClick={open}>
           {trigger}
         </Button>
       )}
@@ -1318,60 +1323,20 @@ function TabNameDialog({
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            const form = new FormData(e.currentTarget);
-            const starterKey = String(form.get("start") ?? "");
-            const picked = starters?.find((st) => st.key === starterKey);
-            const value = String(form.get("name") ?? "").trim() || picked?.name || "";
+            const value = String(new FormData(e.currentTarget).get("name") ?? "").trim();
             if (value === "") return;
-            onDone(value, picked?.key);
+            onDone(value);
             close();
           }}
         >
-          {offer ? (
-            <Field id={`${id}-start`} label="Start with">
-              <Select
-                id={`${id}-start`}
-                name="start"
-                value={picked}
-                onChange={(e) => setPicked(e.target.value)}
-              >
-                <option value="">Blank</option>
-                {starters
-                  .filter((st) => !st.source)
-                  .map((st) => (
-                    <option key={st.key} value={st.key}>
-                      {st.name} starter
-                    </option>
-                  ))}
-                {[...new Set(starters.flatMap((st) => (st.source ? [st.source] : [])))].map(
-                  (source) => (
-                    <optgroup key={source} label={source}>
-                      {starters
-                        .filter((st) => st.source === source)
-                        .map((st) => (
-                          <option key={st.key} value={st.key}>
-                            {st.name}
-                          </option>
-                        ))}
-                    </optgroup>
-                  ),
-                )}
-              </Select>
-            </Field>
-          ) : null}
-          <Field
-            id={`${id}-name`}
-            label="Tab name"
-            help={offer && picked !== "" ? "Leave it empty to use its name." : undefined}
-          >
+          <Field id={`${id}-name`} label="Tab name">
             <Input
               id={`${id}-name`}
               name="name"
-              required={!offer || picked === ""}
+              required
               maxLength={120}
               defaultValue={initial}
               autoComplete="off"
-              aria-describedby={offer && picked !== "" ? `${id}-name-help` : undefined}
             />
           </Field>
           <ModalButtons onCancel={close}>

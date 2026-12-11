@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { e2ePlugins, E2E_HOST_LINKS, E2E_HOST_LINKS_PREFIX } from "../lib/e2e-plugins.ts";
+
+describe("the browser checks' stand-in host", () => {
+  it("runs only when asked for, and never in production", () => {
+    expect(e2ePlugins({})).toEqual([]);
+    expect(e2ePlugins({ BACKCAST_E2E_HOST_LINKS: "on", NODE_ENV: "production" })).toEqual([]);
+    expect(e2ePlugins({ BACKCAST_E2E_HOST_LINKS: "on", NODE_ENV: "development" })).toHaveLength(1);
+  });
+
+  it("adds links only in its own workspaces", async () => {
+    const [host] = e2ePlugins({ BACKCAST_E2E_HOST_LINKS: "on" });
+    const links = host?.services?.workspaceLinks;
+    if (!links) throw new Error("no workspaceLinks");
+    expect(await links({ id: "w", slug: `${E2E_HOST_LINKS_PREFIX}x` }, "owner")).toBe(
+      E2E_HOST_LINKS,
+    );
+    expect(await links({ id: "w", slug: "demo" }, "owner")).toEqual([]);
+  });
+});

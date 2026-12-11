@@ -66,7 +66,10 @@ needs a closer look. It only adds labels; a maintainer removes one that doesn't 
 
 The path rules are in `.github/labeler.yml`; `scripts/pr-labels.mjs` adds `security`, and
 `contract` for a migration that touches a warehouse schema, by reading the pull request's diff
-from the GitHub API. The workflow runs as main has it and never runs the pull request's code.
+from the GitHub API. The Labels workflow runs after each push to a pull request (triggered by the
+Pull request workflow, through `workflow_run`), as main has it, and never runs the pull request's
+code. Labels appear a minute or so after a push; on a first-time contributor's pull request, once
+a maintainer approves its workflows.
 `.github/CODEOWNERS` names the maintainer for the contract and infra paths.
 
 ## The roadmap

@@ -35,7 +35,13 @@ export {
   type ComputeOp,
   type ComputeOutcome,
 } from "./compute.ts";
-export { previousDay, PROMPT_VERSION, systemPrompt, type PromptBrand } from "./prompt.ts";
+export {
+  previousDay,
+  PROMPT_VERSION,
+  systemPrompt,
+  type PromptBrand,
+  type PromptPage,
+} from "./prompt.ts";
 export {
   runTurn,
   TURN_LIMITS,

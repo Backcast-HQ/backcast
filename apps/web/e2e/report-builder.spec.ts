@@ -29,8 +29,8 @@ async function newReport(page: Page, name: string, start = "Blank") {
   await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByRole("radio", { name: start }).check();
-  await dialog.getByRole("button", { name: "Make report" }).click();
+  // One click on a card makes the report.
+  await dialog.getByRole("button", { name: start, exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Edit ${name}`);
 }
@@ -495,7 +495,7 @@ test("a module can be edited and removed, and a tab added", async ({ page }, inf
   await page.getByRole("button", { name: "Add tab" }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
   await tab.getByLabel("Tab name").fill("Paid media");
-  await tab.getByRole("button", { name: "Done" }).click();
+  await tab.getByRole("button", { name: "Blank", exact: true }).click();
   await expect(page.getByRole("button", { name: "Paid media", pressed: true })).toBeVisible();
   await expect(page.getByText("Nothing on this tab yet.")).toBeVisible();
 
@@ -564,8 +564,11 @@ test("a report starts from the starters that suit the brand, and a tab from one"
 
   await page.getByRole("button", { name: "Add tab" }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
-  await tab.getByLabel("Start with").selectOption({ label: "Leads starter" });
-  await tab.getByRole("button", { name: "Done" }).click();
+  // A starter's card, drawn as its layout, adds its tab under its own name in one click.
+  await expect(
+    tab.getByRole("group", { name: "Start with" }).getByRole("button", { name: "Leads" }),
+  ).toBeVisible();
+  await tab.getByRole("button", { name: "Leads", exact: true }).click();
   await expect(page.getByRole("button", { name: "Leads", pressed: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Modules on Leads" })).toContainText("Targets");
 
@@ -646,8 +649,10 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   // Add tab offers it under Your templates.
   await page.getByRole("button", { name: "Add tab" }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
-  await tab.getByLabel("Start with").selectOption({ label: template });
-  await tab.getByRole("button", { name: "Done" }).click();
+  await tab
+    .getByRole("group", { name: "Your templates" })
+    .getByRole("button", { name: template })
+    .click();
   await expect(page.getByRole("button", { name: template, pressed: true })).toBeVisible();
   await expect(page.getByRole("list", { name: `Modules on ${template}` })).toContainText(
     "Headline",
@@ -657,11 +662,11 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   await page.goto(REPORTS);
   await page.getByRole("button", { name: "New report" }).click();
   const made = page.getByRole("dialog", { name: "New report" });
-  await made.getByLabel("Name", { exact: true }).fill(`${name} from template`);
+  // With no name typed, the report takes the template's.
   const yours = made.getByRole("group", { name: "Your templates" });
-  await yours.getByRole("radio", { name: template }).check();
-  await made.getByRole("button", { name: "Make report" }).click();
+  await yours.getByRole("button", { name: template }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Edit ${template}`);
   await expect(page.getByRole("list", { name: "Modules on Overview" })).toContainText("Headline");
 
   // Owners and admins edit and delete it on the reports page.
@@ -865,6 +870,11 @@ for (const theme of ["light", "dark"] as const) {
     await addKeyNumbers(page, ["Revenue", "Orders", "Spend"], "Headline");
     await expectAccessible(page);
     await screenshot(page, info, `report-builder-${theme}`);
+    await page.getByRole("button", { name: "Add tab" }).click();
+    await expect(page.getByRole("dialog", { name: "Add a tab" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-add-tab-${theme}`);
+    await page.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Edit Headline" }).click();
     const form = page.getByRole("dialog", { name: "Edit key numbers" });
     await expect(form).toBeVisible();

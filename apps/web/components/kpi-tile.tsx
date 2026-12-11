@@ -1,5 +1,6 @@
 import { cn, formatChange, formatValue, Icon, relativeChange, type ValueUnit } from "@backcast/ui";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { MetricDirection } from "@backcast/semantic";
 import { changeTone, type ChangeTone } from "../lib/overview.ts";
 
@@ -28,6 +29,9 @@ export interface KpiTileProps {
    * (a report module a sixth of the row). Default: by the screen, as on the Overview.
    */
   fitToTile?: boolean | undefined;
+  /** More under the change, inside the tile: a report scorecard's trend line and target. */
+  children?: ReactNode;
+  className?: string | undefined;
 }
 
 const TONE_CLASS = {
@@ -90,12 +94,14 @@ export function KpiTile(props: KpiTileProps) {
           <span className="text-muted">{props.previousRemoved ?? "Nothing to compare"}</span>
         ) : null}
       </span>
+      {props.children}
     </>
   );
   const className = cn(
     "flex min-h-[116px] min-w-0 flex-col gap-1.5 rounded-lg border bg-surface p-3.5 sm:p-4",
     props.fitToTile && "@container",
     props.selected ? "border-action ring-1 ring-action" : "border-border",
+    props.className,
   );
   return props.href ? (
     <Link
