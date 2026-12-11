@@ -94,14 +94,19 @@ const install = rateLimiter({
 function sendVerification({ to, url }: { to: string; url: string }): Promise<void> {
   void (async () => {
     try {
-      // The address first, counted in the same step as checked, so sends at once can't pass it
-      // together; one address over its limit never reaches the install's count.
-      if ((await perAddress.hit(to)) > 0) {
+      // The address is checked first, so one address over its limit never reaches the install's
+      // count, and counted only once the install allows a send. Counting it can still refuse when
+      // sends to one address race: then nothing goes.
+      if ((await perAddress.wait(to)) > 0) {
         log.warn("verification email skipped: hourly limit for the address");
         return;
       }
       if ((await install.hit("install")) > 0) {
         log.warn("verification email skipped: hourly limit for the install");
+        return;
+      }
+      if ((await perAddress.hit(to)) > 0) {
+        log.warn("verification email skipped: hourly limit for the address");
         return;
       }
       // Loaded when first needed: the sender is server-only.

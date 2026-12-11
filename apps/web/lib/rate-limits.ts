@@ -7,12 +7,24 @@
 import {
   hashedKeys,
   postgresRateLimiter,
+  systemDatabase,
   type RateLimiter,
   type RateLimitSpec,
+  type SystemDatabase,
 } from "@backcast/db";
-import { getSystemDb } from "./db.ts";
 import { hostServices } from "./plugins.ts";
 import { memoryRateLimiter } from "./throttle.ts";
+
+let counts: SystemDatabase | undefined;
+
+/**
+ * The limits' own small pool, apart from getSystemDb's: a flood of sign-in attempts then waits on
+ * these connections, never on the ones API keys, share links and invitations are checked with.
+ */
+function countsDb(url: string): SystemDatabase {
+  counts ??= systemDatabase(url, { max: 3 });
+  return counts;
+}
 
 function chosen(spec: RateLimitSpec): RateLimiter {
   const hosted = hostServices().rateLimiter;
@@ -21,9 +33,10 @@ function chosen(spec: RateLimitSpec): RateLimiter {
     if (!secret) throw new Error("BACKCAST_AUTH_SECRET must be set");
     return hashedKeys(hosted({ ...spec }), spec.scope, secret);
   }
-  if (!process.env.DATABASE_SYSTEM_URL) return memoryRateLimiter(spec);
+  const url = process.env.DATABASE_SYSTEM_URL;
+  if (!url) return memoryRateLimiter(spec);
   if (!secret) throw new Error("BACKCAST_AUTH_SECRET must be set");
-  return postgresRateLimiter(getSystemDb().rateLimits, spec, secret);
+  return postgresRateLimiter(countsDb(url).rateLimits, spec, secret);
 }
 
 /** A limiter for `spec`, counting wherever the install counts (see above). */

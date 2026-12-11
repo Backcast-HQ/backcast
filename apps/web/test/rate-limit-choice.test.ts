@@ -1,5 +1,6 @@
 // Which limiter the sign-in limits count with: a host's rateLimiter service, else Postgres when the
 // system database is set, else memory. The plugin list and the database are mocked.
+import type * as Db from "@backcast/db";
 import type { RateLimiter, RateLimitSpec, RateLimitStore } from "@backcast/db";
 import { definePlugin, type BackcastPlugin } from "@backcast/plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +19,11 @@ const store: RateLimitStore = {
 const getSystemDb = vi.fn(() => ({ rateLimits: store }));
 
 vi.mock("@backcast/plugins", () => ({ plugins: registered }));
-vi.mock("../lib/db.ts", () => ({ getSystemDb }));
+// The limits' own pool, made with systemDatabase; the rest of @backcast/db is real.
+vi.mock("@backcast/db", async (actual) => ({
+  ...(await actual<typeof Db>()),
+  systemDatabase: getSystemDb,
+}));
 
 const SPEC = { scope: "auth:client", limit: 2, windowMs: 60_000 };
 

@@ -50,6 +50,11 @@ const WINDOW_MS = 15 * 60_000;
 const perClient = rateLimiter({ scope: "auth:client", limit: 50, windowMs: WINDOW_MS });
 const failedSignIns = rateLimiter({ scope: "auth:failed", limit: 10, windowMs: WINDOW_MS });
 
+/** Logs a limit that couldn't be updated once the sign-in itself was decided. */
+function limitFailed(error: unknown): void {
+  console.warn("sign-in limit not updated:", error instanceof Error ? error.name : "unknown");
+}
+
 async function requestClient(): Promise<string | null> {
   return clientAddress((await headers()).get("x-forwarded-for"), trustedProxyHops());
 }
@@ -86,10 +91,11 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
       : parsed.data;
     await getAuth().api.signInEmail({ body, headers: await headers() });
   } catch (error) {
-    await failedSignIns.hit(account);
+    await failedSignIns.hit(account).catch(limitFailed);
     return { error: authErrorMessage(error, "sign-in"), email };
   }
-  await failedSignIns.reset(account);
+  // Signed in already: a reset that fails only leaves fewer attempts until the window ends.
+  await failedSignIns.reset(account).catch(limitFailed);
   redirect(next);
 }
 

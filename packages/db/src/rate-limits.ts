@@ -3,7 +3,7 @@
 // allowance, and parallel hits can't both take the last attempt. Keys are stored as an HMAC with
 // the install's secret, never as the address or email they're made from.
 import { createHmac } from "node:crypto";
-import { eq, lte, sql } from "drizzle-orm";
+import { and, eq, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { rateLimits } from "./schema/rate-limits.ts";
 
@@ -92,7 +92,11 @@ export function rateLimitStore(db: NodePgDatabase): RateLimitStore {
           .from(rateLimits)
           .where(lte(rateLimits.expiresAt, now))
           .limit(SWEEP_BATCH);
-        const done = await db.delete(rateLimits).where(sql`${rateLimits.key} in (${ended})`);
+        // The time again on the delete itself: a row a hit renewed since the select read it is
+        // checked again against this, and kept.
+        const done = await db
+          .delete(rateLimits)
+          .where(and(sql`${rateLimits.key} in (${ended})`, lte(rateLimits.expiresAt, now)));
         total += done.rowCount ?? 0;
         if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
       }
