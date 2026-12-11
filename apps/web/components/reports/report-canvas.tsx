@@ -141,6 +141,8 @@ export function ReportCanvas({
   // Only while its module is still the selected one: a resize cut short (the module removed or
   // deselected mid-drag) leaves nothing behind.
   const resizing = sizing && sizing.id === selected ? sizing : null;
+  // And dropped for good when the selection changes, so it can't come back on reselecting.
+  useEffect(() => setSizing(null), [selected]);
   const [over, setOver] = useState<{ id: string; before: boolean; across: boolean } | null>(null);
   const end = () => {
     setDragging(null);
