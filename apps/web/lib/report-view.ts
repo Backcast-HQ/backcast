@@ -47,9 +47,10 @@ export function metricInfo(
 const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   platform: "Platform",
   campaign_name: "Campaign",
-  "web.channel_group": "Channel",
-  "web.source": "Source",
-  "web.medium": "Medium",
+  // Named for GA4, so they never read the same as a brand's own channel or source field.
+  "web.channel_group": "GA4 channel",
+  "web.source": "GA4 source",
+  "web.medium": "GA4 medium",
   "search.query": "Search query",
   "search.device": "Search device",
 };

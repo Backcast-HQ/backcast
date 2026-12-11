@@ -105,9 +105,9 @@ describe("labels", () => {
   });
 
   it("names a source's own breakdowns, and Search Console's devices", () => {
-    expect(dimensionLabel("web.channel_group")).toBe("Channel");
-    expect(dimensionLabel("web.source")).toBe("Source");
-    expect(dimensionLabel("web.medium")).toBe("Medium");
+    expect(dimensionLabel("web.channel_group")).toBe("GA4 channel");
+    expect(dimensionLabel("web.source")).toBe("GA4 source");
+    expect(dimensionLabel("web.medium")).toBe("GA4 medium");
     expect(dimensionLabel("search.query")).toBe("Search query");
     expect(dimensionLabel("search.device")).toBe("Search device");
     // A custom key named like a built-in's label is still the brand's own.

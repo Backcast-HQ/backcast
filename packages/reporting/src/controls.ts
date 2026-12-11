@@ -63,7 +63,7 @@ export const FilterControl = z
   .object({
     ...controlBase,
     type: z.literal("filter"),
-    /** `platform`, `campaign_name` or one of the brand's custom dimensions. */
+    /** A built-in dimension (`platform`, `campaign_name`, `web.*`, `search.*`) or a custom one. */
     dimension: DimensionKey,
     default: FilterValues,
   })
