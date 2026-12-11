@@ -30,6 +30,17 @@ describe("formatValue", () => {
     expect(formatValue("1.5", { ...en, unit: "percent", compact: true })).toBe("1.50%");
   });
 
+  it("shows a count as a whole number, a fractional one too, in full or short form", () => {
+    // A platform's modelled conversions can come in fractional.
+    const count = { ...en, unit: "count" as const };
+    expect(formatValue("29.65", count)).toBe("30");
+    expect(formatValue("53.56", count)).toBe("54");
+    expect(formatValue("0.4", count)).toBe("0");
+    expect(formatValue("29.65", { ...count, compact: true })).toBe("30");
+    expect(formatValue("999.4", { ...count, compact: true })).toBe("999");
+    expect(formatValue("1500", { ...count, compact: true })).toBe("1.5K");
+  });
+
   it("gives null for no data, never zero", () => {
     expect(formatValue(null, { ...en, unit: "count" })).toBeNull();
     expect(formatValue("not a number", { ...en, unit: "count" })).toBeNull();

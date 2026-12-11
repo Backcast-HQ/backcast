@@ -243,7 +243,7 @@ Behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). `/w/<slug>/b/<brand id>/reports`
 - **Honest gaps.** A metric with no source in the warehouse yet shows "No source yet". A metric with no rows shows "No data", never zero; a period entirely before the install's data retention limit shows "Removed by the data retention setting (N months)" instead (ADR 0025). The query's warnings appear above the tiles in plain words. The page states the currency, time zone and last complete day.
 - **Charts.** `LineChart` in `@backcast/ui` loads only the ECharts parts it uses, renders SVG, and takes its colors from the CSS variables, so dark mode follows. Every chart has a table of the same numbers under "Show as a table".
 
-The page reads through `runQuery` from `@backcast/semantic`, in process, inside `inWorkspace`. It never calls the HTTP API. Numbers are formatted by `formatValue` in `@backcast/ui`, in the reader's language (from `Accept-Language`) and the brand's currency.
+The page reads through `runQuery` from `@backcast/semantic`, in process, inside `inWorkspace`. It never calls the HTTP API. Numbers are formatted by `formatValue` in `@backcast/ui`, in the reader's language (from `Accept-Language`) and the brand's currency. A count is always a whole number, in full and in an axis's short form below a thousand (a platform's modelled conversions can be fractional), and a count chart's axis steps by whole numbers (`minInterval`).
 
 ## Brand pages
 

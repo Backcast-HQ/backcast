@@ -24,9 +24,11 @@ export function formatValue(value: string | number | null, opts: FormatOptions):
   if (opts.compact && (opts.unit === "currency" || opts.unit === "count")) {
     return new Intl.NumberFormat(locale, {
       notation: "compact",
-      // Both bounds, explicitly: runtimes differ on the currency default for the minimum.
+      // Both bounds, explicitly: runtimes differ on the currency default for the minimum. A
+      // count under a thousand is whole (a platform's modelled conversions can be fractional);
+      // past it the decimal belongs to the short form (1.5K).
       minimumFractionDigits: 0,
-      maximumFractionDigits: 1,
+      maximumFractionDigits: opts.unit === "count" && Math.abs(n) < 1000 ? 0 : 1,
       ...(opts.unit === "currency" ? { style: "currency", currency: opts.currency } : {}),
     }).format(n);
   }
