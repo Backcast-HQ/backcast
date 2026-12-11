@@ -17,6 +17,8 @@ const signedIn = { storageState: STORAGE_STATE };
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 900 };
 const CREATE = /create\.spec\.ts$/;
+// The update notice's row is the whole install's, so its spec runs after all the others.
+const UPDATES = /update-notice\.spec\.ts$/;
 // Email verification changes sign-up for the whole app, so its spec runs on its own, against an app
 // started with BACKCAST_EMAIL_VERIFICATION=on: E2E_EMAIL_VERIFICATION=on runs only that spec, and
 // starts `next dev` with the setting. Without it, every other spec runs and that one doesn't.
@@ -67,13 +69,13 @@ export default defineConfig({
         {
           name: "phone",
           dependencies: ["setup"],
-          testIgnore: [CREATE, VERIFY],
+          testIgnore: [CREATE, UPDATES, VERIFY],
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
         },
         {
           name: "desktop",
           dependencies: ["setup"],
-          testIgnore: [CREATE, VERIFY],
+          testIgnore: [CREATE, UPDATES, VERIFY],
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
         },
         {
@@ -86,6 +88,18 @@ export default defineConfig({
           name: "create-desktop",
           dependencies: ["phone", "desktop"],
           testMatch: CREATE,
+          use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
+        },
+        {
+          name: "updates-phone",
+          dependencies: ["create-phone", "create-desktop"],
+          testMatch: UPDATES,
+          use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
+        },
+        {
+          name: "updates-desktop",
+          dependencies: ["create-phone", "create-desktop"],
+          testMatch: UPDATES,
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
         },
       ],
@@ -102,6 +116,8 @@ export default defineConfig({
             env: {
               // The specs read the demo year, so the app's "today" is pinned inside it (lib/clock.ts).
               BACKCAST_E2E_NOW: process.env.BACKCAST_E2E_NOW ?? E2E_NOW,
+              // The version the update notice compares with (e2e/update-notice.create.spec.ts).
+              BACKCAST_E2E_VERSION: "0.1.0",
               // Email goes to the catcher below, which keeps each message for the specs to read.
               BACKCAST_SMTP_URL: `smtp://e2e:e2e@127.0.0.1:${E2E_SMTP_PORT}`,
               BACKCAST_EMAIL_FROM: "Backcast <backcast@e2e.test>",

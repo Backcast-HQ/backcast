@@ -1,24 +1,30 @@
 import { listBrands } from "@backcast/db";
+import { cookies } from "next/headers";
 import { BrandNav } from "../../../../components/brand-nav.tsx";
 import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
 import { ReadOnlyBanner } from "../../../../components/read-only-banner.tsx";
+import { UpdateBanner } from "../../../../components/update-banner.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
+import { currentUpdateNotice } from "../../../../lib/update-notice.ts";
 import { workspaceLinks } from "../../../../lib/plugins.ts";
 import { workspaceAccess } from "../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
-import { sharedUrl, workspacePath } from "../../../../lib/workspace-hosts.ts";
+import { sharedUrl, workspaceDomain, workspacePath } from "../../../../lib/workspace-hosts.ts";
 import { workspaceNav } from "../../../../lib/workspace-nav.ts";
 
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/w/[slug]">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
   const { workspace, workspaces } = ctx;
-  const [links, access, brands] = await Promise.all([
+  const jar = await cookies();
+  const [links, access, brands, update] = await Promise.all([
     workspaceLinks(workspace, workspace.role),
     workspaceAccess(workspace.id, workspace.slug),
     // The switcher lists the brands this person can open: listBrands reads under RLS, in the
     // workspace, after the membership check.
     inWorkspace(ctx, (tx) => listBrands(tx)),
+    // Owners and admins hear about a newer release (issue #192); members never do.
+    currentUpdateNotice(workspace.role, { cookie: (name) => jar.get(name)?.value }),
   ]);
   return (
     <SignedInShell
@@ -41,6 +47,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
       }
     >
       {access.mode === "read_only" ? <ReadOnlyBanner access={access} /> : null}
+      {update ? <UpdateBanner notice={update} cookieDomain={workspaceDomain()?.domain} /> : null}
       {children}
     </SignedInShell>
   );
