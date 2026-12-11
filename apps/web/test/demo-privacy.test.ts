@@ -84,6 +84,7 @@ describe("the API and the MCP tools", () => {
   it("return no field that names a person", () => {
     const names = [...keys(openApiDocument()), ...keys(MCP_SCHEMAS)];
     // The walk finds the fields there are, so an empty list below means something.
+    expect(MCP_SCHEMAS.length).toBeGreaterThan(0);
     expect(names).toContain("brand_id");
     expect(names.filter((n) => PERSON.test(n))).toEqual([]);
   });
