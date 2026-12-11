@@ -10,6 +10,7 @@ import {
   brands,
   connect,
   connections,
+  syncState,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -153,6 +154,8 @@ describe.runIf(adminUrl)("ad conversions, leads and Meta's actions", () => {
         action(A, meta, "m1", "post_engagement", "DEFAULT", "40"),
         action(A, meta, "m1", "schedule_total", "DEFAULT", "3"),
         action(A, tiktok, "t1", "complete_payment", "PURCHASE", "1", "60"),
+        // TikTok's optimization events, many of them purchases: never counted.
+        action(A, tiktok, "t1", "conversion", "DEFAULT", "6"),
         action(A, linkedin, "l1", "one_click_leads", "SUBMIT_LEAD_FORM", "2"),
       ]);
     });
@@ -221,6 +224,83 @@ describe.runIf(adminUrl)("ad conversions, leads and Meta's actions", () => {
       // 7 leads over Meta's 80 and LinkedIn's 80 of spend.
       { ad_leads: "7", cost_per_ad_lead: "22.85714285714285714285714285714286" },
     ]);
+    // LinkedIn's leads are its own form fills, which no other platform can claim.
+    expect(result.warnings.filter((w) => w.code === "attribution_overlap")).toEqual([]);
+  });
+
+  it("warns of overlap only where one row adds up more than one platform's claims", async () => {
+    const byPlatform = await query({ metrics: ["ad_conversions"], groupBy: "platform" });
+    expect(byPlatform.warnings.filter((w) => w.code === "attribution_overlap")).toEqual([]);
+    const filtered = await query({
+      metrics: ["ad_conversions"],
+      filter: { dimension: "platform", values: ["meta-ads"] },
+    });
+    expect(filtered.rows.map((r) => r.values)).toEqual([{ ad_conversions: "2" }]);
+    expect(filtered.warnings.filter((w) => w.code === "attribution_overlap")).toEqual([]);
+  });
+
+  it("filtered to a campaign, has no data from platforms that don't report it", async () => {
+    const leadGen = await query({
+      metrics: ["ad_conversions", "ad_leads"],
+      filter: { dimension: "campaign_name", values: ["Lead gen"] },
+    });
+    expect(leadGen.rows.map((r) => r.values)).toEqual([{ ad_conversions: null, ad_leads: "2" }]);
+    // Meta reported the 3rd without conversions: 0 there, from Meta's own campaign.
+    const prospecting = await query({
+      metrics: ["ad_conversions"],
+      filter: { dimension: "campaign_name", values: ["Prospecting"] },
+      granularity: "day",
+    });
+    expect(prospecting.rows.map((r) => [r.from, r.values.ad_conversions])).toEqual([
+      ["2026-03-02", "2"],
+      ["2026-03-03", "0"],
+    ]);
+  });
+
+  it("gives a campaign no 0s from another account's days, for spend too", async () => {
+    const result = await query({
+      metrics: ["spend"],
+      groupBy: "campaign_name",
+      granularity: "day",
+    });
+    const leadGen = result.rows.filter((r) => r.dimensions?.campaign_name === "Lead gen");
+    // LinkedIn reported only the 2nd: the 3rd, which Google and Meta reported, is no data.
+    expect(leadGen.map((r) => [r.from, r.values.spend])).toEqual([
+      ["2026-03-02", "80"],
+      ["2026-03-03", null],
+    ]);
+  });
+
+  it("waits only for the streams of the platforms it reads", async () => {
+    await c.tenant.withWorkspace(A, (tx) =>
+      tx.insert(syncState).values([
+        // Google's actions stream feeds nothing here: its re-cut is never read.
+        {
+          workspaceId: A,
+          connectionId: google,
+          stream: "conversion_action_daily",
+          completeThrough: "2026-03-01",
+        },
+        {
+          workspaceId: A,
+          connectionId: linkedin,
+          stream: "campaign_actions_daily",
+          completeThrough: "2026-03-01",
+        },
+      ]),
+    );
+    try {
+      const conversions = await query({ metrics: ["ad_conversions", "link_clicks"] });
+      expect(conversions.completeThrough).toBe("2026-03-03");
+      expect(conversions.warnings.filter((w) => w.code === "sync_behind")).toEqual([]);
+      // LinkedIn's leads are read from that stream, so they wait for it.
+      const leads = await query({ metrics: ["ad_leads"] });
+      expect(leads.completeThrough).toBe("2026-03-01");
+    } finally {
+      await c.tenant.withWorkspace(A, (tx) =>
+        tx.delete(syncState).where(inArray(syncState.connectionId, [google, linkedin])),
+      );
+    }
   });
 
   it("reads Meta's actions by id, a day Meta reported without them 0", async () => {
