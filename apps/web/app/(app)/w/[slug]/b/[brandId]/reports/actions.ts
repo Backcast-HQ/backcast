@@ -29,6 +29,7 @@ import {
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { dashboardStarter } from "../../../../../../../lib/dashboard.ts";
 import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
 import {
   canDetachReports,
@@ -351,12 +352,15 @@ export const deleteReportAction = workspaceAction(
     if (!parsed.success) notFound();
     const { slug, brandId, reportId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    await inWorkspace(ctx, async (tx) => {
+    const refused = await inWorkspace(ctx, async (tx) => {
       // Its links stop the moment it goes, rather than opening on nothing.
       if (await deleteReport(tx, brandId, reportId)) {
         await revokeReportLinks(tx, ctx.workspace.id, reportId, appNow());
+        return false;
       }
+      return (await getReport(tx, brandId, reportId))?.dashboard === true;
     });
+    if (refused) return { error: "The Dashboard can't be deleted: it goes only with its brand." };
     revalidatePath(reportsPath(slug, brandId));
     redirect(reportsPath(slug, brandId));
   },
@@ -396,6 +400,54 @@ export const discardDraftAction = workspaceAction(
       if (!done) return { error: "This report was deleted.", gone: true };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
+      return draftOf(done);
+    } catch (e) {
+      if (e instanceof ReportInvalidError) return { error: e.problems.join(" ") };
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
+      throw e;
+    }
+  },
+);
+
+/**
+ * Puts the core's `dashboard` starter, as made for the brand now, into the Dashboard's draft,
+ * unless someone changed the report since it was opened. The draft it replaces stays in history;
+ * readers see the starter only once it's published.
+ */
+export const resetDashboardAction = workspaceAction(
+  asError,
+  async function resetDashboardAction(form: FormData): Promise<DraftReportState> {
+    const parsed = ChangeForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      return { error: "That reset wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, reportId, loadedAt } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    try {
+      const done = await inWorkspace(ctx, async (tx) => {
+        const [brand, report, fields] = await Promise.all([
+          getBrand(tx, brandId),
+          getReport(tx, brandId, reportId),
+          listBrandFields(tx, brandId),
+        ]);
+        if (!brand || !report) return null;
+        if (!report.dashboard) return "not";
+        return saveReport(tx, {
+          brandId,
+          id: reportId,
+          name: report.name,
+          definition: dashboardStarter(
+            brand.businessType,
+            fields.map((f) => f.key),
+          ),
+          loadedAt: new Date(loadedAt),
+          userId: ctx.user.id,
+        });
+      });
+      if (done === "not") return { error: "Only the brand's Dashboard has a starter to reset to." };
+      if (!done) return { error: "This report was deleted.", gone: true };
+      revalidatePath(reportsPath(slug, brandId));
       return draftOf(done);
     } catch (e) {
       if (e instanceof ReportInvalidError) return { error: e.problems.join(" ") };

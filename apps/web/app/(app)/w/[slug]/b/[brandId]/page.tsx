@@ -1,27 +1,30 @@
 import { listBrandConnections } from "@backcast/db";
+import { Alert, Button } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { ConnectionsDown } from "../../../../../../components/connections-down.tsx";
-import { OverviewBody } from "../../../../../../components/overview-body.tsx";
-import { ViewControls } from "../../../../../../components/view-controls.tsx";
+import { PrintButton, PrintInLight } from "../../../../../../components/print-button.tsx";
+import { SavedReportBody } from "../../../../../../components/reports/saved-report-body.tsx";
 import { appNow } from "../../../../../../lib/clock.ts";
 import { downConnections } from "../../../../../../lib/connections.ts";
+import { loadDashboard } from "../../../../../../lib/dashboard.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
-import { loadOverview } from "../../../../../../lib/overview-data.ts";
-import { parseView, viewQuery } from "../../../../../../lib/overview.ts";
+import { readOnly } from "../../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Overview" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
- * One brand's Overview: KPI tiles for the chosen complete days against a comparison, and one
- * metric by day. Everything reads through the semantic layer, in process, inside the workspace.
+ * One brand's Overview: its Dashboard, the saved report made for it from the `dashboard` starter
+ * the first time anyone opens the brand, and edited like any report. The header and the banner for
+ * connections that are down stay the Overview's own; the controls are the Dashboard's.
  */
 export default async function OverviewPage({
   params,
@@ -30,18 +33,35 @@ export default async function OverviewPage({
   const { slug, brandId } = await params;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
-  const view = parseView(await searchParams);
+  const query = await searchParams;
+  const internal = one(query.internal) === "1";
   const locale = pickLocale((await headers()).get("accept-language"));
+  // A read-only workspace saves nothing: a brand with no Dashboard yet shows the starter unsaved.
+  const make = (await readOnly(ctx.workspace)) === null;
 
   const loaded = await inWorkspace(ctx, async (tx) => {
-    const overview = await loadOverview(tx, brandId, view, appNow());
-    return overview && { overview, connections: await listBrandConnections(tx, brandId) };
+    const dashboard = await loadDashboard(tx, {
+      brandId,
+      userId: ctx.user.id,
+      make,
+      now: appNow(),
+      tabId: one(query.tab),
+      picks: one(query.c),
+      reader: internal ? "internal" : "shared",
+    });
+    return dashboard && { dashboard, connections: await listBrandConnections(tx, brandId) };
   });
   if (!loaded) notFound();
-  const data = loaded.overview;
+  const { dashboard } = loaded;
+  const { brand, report } = dashboard;
   const down = downConnections(loaded.connections);
-  const { brand } = data;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
+  const otherReader = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    const val = one(v);
+    if (val !== undefined && k !== "internal") otherReader.set(k, val);
+  }
+  if (!internal) otherReader.set("internal", "1");
 
   return (
     <>
@@ -55,15 +75,49 @@ export default async function OverviewPage({
           </Link>
         }
         title={brand.name}
+        actions={
+          <>
+            {report ? (
+              <Button size="sm" variant="secondary" asChild className="print:hidden">
+                <Link href={`${base}/reports/${report.id}/edit`} aria-label="Edit the Dashboard">
+                  Edit
+                </Link>
+              </Button>
+            ) : null}
+            <PrintButton />
+          </>
+        }
       />
       <ConnectionsDown down={down} connectionsHref={`${base}/connections`} />
-      <ViewControls view={view} />
-      <OverviewBody
-        data={data}
-        view={view}
-        locale={locale}
-        tileHref={(key) => `${base}${viewQuery({ ...view, metric: key })}`}
-      />
+      <PrintInLight />
+      {dashboard.ok ? (
+        <SavedReportBody
+          brand={brand}
+          definition={dashboard.definition}
+          run={dashboard.run}
+          choices={dashboard.choices}
+          dimensions={dashboard.dimensions}
+          locale={locale}
+          picks={one(query.c)}
+          internal={internal}
+          internalToggle={`?${otherReader.toString()}`}
+          csvHref={
+            report
+              ? (moduleId) => {
+                  const q = new URLSearchParams({ module: moduleId, tab: dashboard.run.tab.id });
+                  const c = one(query.c);
+                  if (c) q.set("c", c);
+                  if (internal) q.set("internal", "1");
+                  return `${base}/reports/${report.id}/csv?${q.toString()}`;
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <Alert tone="danger">
+          The Dashboard can&apos;t be shown: {dashboard.problems.join(" ")}
+        </Alert>
+      )}
     </>
   );
 }

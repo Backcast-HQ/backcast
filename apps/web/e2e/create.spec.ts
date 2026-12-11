@@ -59,9 +59,10 @@ test("someone creates a workspace, then adds its first brand", async ({ page }, 
   await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbor Tea");
 });
 
-const tiles = (page: Page) => page.getByRole("region", { name: "Totals" });
+// The Overview is the brand's Dashboard: its numbers, chart, campaigns and targets.
+const tiles = (page: Page) => page.getByRole("main");
 
-test("a brand's kind of business picks its Overview tiles, and its settings change it", async ({
+test("a brand's kind of business picks its Dashboard's numbers, and its settings change it", async ({
   page,
 }, info) => {
   const slug = freshSlug(info, "kind");
@@ -92,15 +93,22 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(toast(page)).toHaveText("Brand name saved.");
 
+  // The Dashboard is a saved report: it keeps its numbers until it's reset to the starter, which
+  // is made for the brand's kind of business as it is then.
   await page.goto(overview);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BLKDG");
+  await expect(tiles(page)).not.toContainText("Revenue");
+  await page.getByRole("link", { name: "Edit the Dashboard" }).click();
+  await page.getByRole("button", { name: "Reset to the starter" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reset" }).click();
+  await expect(
+    page.getByText("The starter is in the draft. Publish to show readers."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Published as version 2.")).toBeVisible();
+  await page.goto(overview);
   await expect(tiles(page)).toContainText("Revenue");
   await expect(tiles(page)).toContainText("Leads");
-  const leads = tiles(page)
-    .locator("> *")
-    .filter({ hasText: /^Leads/ })
-    .first();
-  await expect(leads).toContainText("No source yet");
 
   // Choosing which key events count gives leads a source, though this brand has no data yet.
   // They're chosen under Lead events on the Fields page, which Settings links to.
@@ -125,8 +133,6 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await page.getByRole("button", { name: "Save leads" }).click();
   await expect(toast(page)).toHaveText("Leads saved. They now count these events.");
   await screenshot(page, test.info(), "lead-events");
-  await page.goto(overview);
-  await expect(leads).not.toContainText("No source yet");
 
   // Removing leads leaves a store, and the leads section becomes a button again.
   await page.goto(`${overview}/settings`);
@@ -138,8 +144,6 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(page.getByText("Leads count 2 Google Analytics key events.")).toBeVisible();
   await page.getByRole("button", { name: "Remove leads" }).click();
   await expect(page.getByRole("button", { name: "Remove online sales" })).toHaveCount(0);
-  await page.goto(overview);
-  await expect(tiles(page)).not.toContainText("Leads");
 });
 
 test("a member reads a brand's settings but can't change them", async ({ page }, info) => {
