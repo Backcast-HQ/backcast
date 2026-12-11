@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
+import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // The report builder. Each test makes its own report, named for the spec, the project and the run,
@@ -305,6 +305,79 @@ test("a page saved as a template starts a report and a tab, and can be edited an
     .click();
   await expect(page.getByText(`${template} renamed`)).toHaveCount(0);
 });
+
+// A report from a locked host template. No plugin runs in the tests, so the report is linked in the
+// database, as the core does when it makes one from a host's template.
+async function lockReport(page: Page) {
+  const id = /\/reports\/([0-9a-f-]{36})\/edit$/.exec(page.url())?.[1];
+  if (!id) throw new Error("not on a report's builder");
+  await inDemo(async (client) => {
+    await client.query(
+      `update reports set template_source = '@example/e2e-library', template_id = 'e2e-locked',
+         template_version = 1, locked_definition = definition
+       where workspace_id = $1 and id = $2`,
+      [DEMO_WORKSPACE_ID, id],
+    );
+  });
+  await page.reload();
+}
+
+test("a report from a locked template changes only its name and starting values, until detached", async ({
+  page,
+  request,
+}, info) => {
+  // Detach is for owners and admins.
+  await makeDemoAdmin(request);
+  const name = `${PREFIX} locked ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  await addKeyNumbers(page, ["Spend"], "Headline");
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await lockReport(page);
+
+  await expect(page.getByText(/This report follows a locked template/)).toBeVisible();
+  for (const hidden of ["Add tab", "Add module", "Edit Headline", "Remove Headline"]) {
+    await expect(page.getByRole("button", { name: hidden })).toHaveCount(0);
+  }
+  await expect(page.getByLabel("Readers can change the dates")).toHaveCount(0);
+
+  // A starting value is the team's to change, and it saves.
+  await page.getByLabel("Dates").selectOption({ label: "Last 7 days" });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Detach" }).click();
+  const dialog = page.getByRole("dialog", { name: "Detach from the template?" });
+  await dialog.getByRole("button", { name: "Detach" }).click();
+  await expect(
+    page.getByText(/Detached: this report no longer follows its template/),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add module" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/This report follows a locked template/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit Headline" })).toBeVisible();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a locked report's builder is accessible in ${theme} mode`, async ({
+    page,
+    request,
+  }, info) => {
+    await makeDemoAdmin(request);
+    await useTheme(page, theme);
+    const name = `${PREFIX} locked look ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await addKeyNumbers(page, ["Revenue", "Orders", "Spend"], "Headline");
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await lockReport(page);
+    await expect(page.getByText(/This report follows a locked template/)).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-locked-${theme}`);
+    await page.getByRole("button", { name: "Detach" }).click();
+    await expect(page.getByRole("dialog", { name: "Detach from the template?" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-detach-${theme}`);
+  });
+}
 
 for (const theme of ["light", "dark"] as const) {
   test(`the builder is accessible in ${theme} mode`, async ({ page }, info) => {

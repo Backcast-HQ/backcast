@@ -33,6 +33,8 @@ export interface TemplateChoice {
   /** The section it's listed under. */
   source: string;
   definition: ReportDefinition;
+  /** For a host's template: its id and version, and whether reports made from it keep to it. */
+  host?: { id: string; version: number; locked: boolean };
 }
 
 export const YOUR_TEMPLATES = "Your templates";
@@ -78,6 +80,8 @@ const MAX_NAME = 120;
 const MAX_PURPOSE = 500;
 /** The most templates the pickers take from a host; the rest are left out and logged. */
 export const MAX_HOST_TEMPLATES = 200;
+/** The highest template version a report can record (a Postgres integer). */
+export const MAX_VERSION = 2_147_483_647;
 
 /** A host template the core left out, and why: for the log, never shown. */
 export interface DroppedTemplate {
@@ -91,8 +95,7 @@ const text = (v: unknown, max: number): string | null =>
 /**
  * A host's templates as choices, each checked as a saved one is: its id, version, text, kind and
  * definition (a page has exactly one tab). A template that fails is dropped with its problems, and
- * so is a second with the same id. A locked one is dropped too until the core keeps reports to a
- * locked template; only a report may ever be locked.
+ * so is a second with the same id, and a locked page: only a report may be locked.
  */
 export function hostTemplateChoices(list: readonly unknown[]): {
   choices: TemplateChoice[];
@@ -114,8 +117,13 @@ export function hostTemplateChoices(list: readonly unknown[]): {
     const problems: string[] = [];
     if (!HOST_ID.test(id)) problems.push("the id is 1 to 64 of a-z, 0-9, - and _");
     else if (seen.has(id)) problems.push("another template has this id");
-    if (!(typeof t.version === "number" && Number.isSafeInteger(t.version) && t.version > 0)) {
-      problems.push("the version is a positive integer");
+    if (!(
+      typeof t.version === "number" &&
+      Number.isSafeInteger(t.version) &&
+      t.version > 0 &&
+      t.version <= MAX_VERSION
+    )) {
+      problems.push(`the version is a whole number from 1 to ${MAX_VERSION}`);
     }
     const library = text(t.library, MAX_NAME);
     if (!library) problems.push(`the library is 1 to ${MAX_NAME} characters`);
@@ -137,7 +145,6 @@ export function hostTemplateChoices(list: readonly unknown[]): {
     if (!kind) problems.push('the kind is "report" or "tab"');
     if (typeof t.locked !== "boolean") problems.push("locked is true or false");
     else if (t.locked && kind === "tab") problems.push("only a report can be locked");
-    else if (t.locked) problems.push("locked templates aren't offered yet");
     const checked = checkDefinition(t.definition);
     if (!checked.ok) problems.push(...checked.problems);
     else if (kind === "tab" && checked.definition.tabs.length !== 1) {
@@ -152,13 +159,15 @@ export function hostTemplateChoices(list: readonly unknown[]): {
       key: `${HOST_PREFIX}${id}`,
       name,
       description:
-        purpose ||
-        (kind === "tab"
-          ? `A page from ${library}.`
-          : `A report from ${library}: ${checked.definition.tabs.map((x) => x.name).join(", ")}.`),
+        (purpose ||
+          (kind === "tab"
+            ? `A page from ${library}.`
+            : `A report from ${library}: ${checked.definition.tabs.map((x) => x.name).join(", ")}.`)) +
+        (t.locked ? ` Locked: reports made from it keep to it.` : ""),
       kind,
       source: library,
       definition: checked.definition,
+      host: { id, version: t.version as number, locked: t.locked === true },
     });
   }
   return { choices, dropped };

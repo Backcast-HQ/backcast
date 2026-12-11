@@ -1,4 +1,5 @@
 import { getBrand, getReport, listBrandFields, listReportTemplates } from "@backcast/db";
+import { canDetachReports } from "../../../../../../../../../lib/report-template-roles.ts";
 import { listEngagements } from "@backcast/goals";
 import { checkDefinition } from "@backcast/reporting";
 import { customMetricSources, METRICS } from "@backcast/semantic";
@@ -32,7 +33,7 @@ export default async function EditReportPage({
   const { slug, brandId, reportId } = await params;
   if (!UUID.test(brandId) || !UUID.test(reportId)) notFound();
   const ctx = await requireWorkspace(slug);
-  const data = await inWorkspace(ctx, async (tx) => {
+  const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     const report = await getReport(tx, brandId, reportId);
@@ -43,10 +44,10 @@ export default async function EditReportPage({
       listEngagements(tx, brandId),
       listReportTemplates(tx),
     ]);
-    return { brand, report, fields, custom, engagements, templates };
+    return { brand, report, fields, custom, engagements, templates, role };
   });
   if (!data) notFound();
-  const { brand, report, fields, custom, engagements, templates } = data;
+  const { brand, report, fields, custom, engagements, templates, role } = data;
   // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
   const host = await hostReportTemplates(ctx.workspace, brand);
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
@@ -80,6 +81,9 @@ export default async function EditReportPage({
           initialName={report.name}
           initial={checked.definition}
           publishedVersion={report.publishedVersion}
+          locked={report.template?.locked ?? false}
+          linked={report.template !== null}
+          canDetach={report.template !== null && canDetachReports(role)}
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}
           metrics={[

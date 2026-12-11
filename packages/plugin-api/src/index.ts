@@ -46,7 +46,7 @@ export interface HostTemplateBrand {
 export interface HostTemplate {
   /** The host's id: 1 to 64 of a-z, 0-9, - and _. Unique in one answer. */
   id: string;
-  /** A positive integer; a new version replaces the last. */
+  /** A whole number from 1 to 2147483647; a new version replaces the last. */
   version: number;
   /** The section it's listed under in the pickers, such as an agency's library name. */
   library: string;
@@ -199,6 +199,23 @@ export function askHostTemplates(
 /** Two plugins set the same host service, or two share a name. Thrown at startup. */
 export class PluginConflictError extends Error {
   override readonly name = "PluginConflictError";
+}
+
+/**
+ * Which plugin set each host service, by the plugin's name: what the core records where it must
+ * remember a service's owner (a report made from a host template keeps the plugin's name). Run
+ * resolveHostServices first; it refuses two owners for one service.
+ */
+export function hostServiceOwners(
+  plugins: readonly BackcastPlugin[],
+): Partial<Record<HostServiceName, string>> {
+  const owners: Partial<Record<HostServiceName, string>> = {};
+  for (const plugin of plugins) {
+    for (const [key, value] of Object.entries(plugin.services ?? {})) {
+      if (value !== undefined) owners[key as HostServiceName] ??= plugin.name;
+    }
+  }
+  return owners;
 }
 
 /**

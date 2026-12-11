@@ -607,8 +607,15 @@ export async function detachReport(
   change: ReportChange,
 ): Promise<StoredReport | null> {
   const report = await getReport(tx, change.brandId, change.id);
-  // Nothing to detach: no change, so a builder open on it doesn't conflict.
-  if (!report?.template) return report;
+  if (!report) return null;
+  // Nothing to detach: no change. Still a conflict if someone saved after the page loaded, so a
+  // stale page never takes the newer `updated_at` and saves over their change.
+  if (!report.template) {
+    if (report.updatedAt.getTime() !== change.loadedAt.getTime()) {
+      throw new ReportConflictError(report.updatedAt, report.updatedBy);
+    }
+    return report;
+  }
   const claimed = await claim(tx, change, {
     templateSource: null,
     templateId: null,

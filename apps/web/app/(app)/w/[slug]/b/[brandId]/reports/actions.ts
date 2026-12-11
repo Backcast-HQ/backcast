@@ -9,6 +9,7 @@ import {
   updateReportTemplate,
   listBrandFields,
   deleteReport,
+  detachReport,
   discardDraft,
   getBrand,
   listReportHistory,
@@ -29,13 +30,16 @@ import {
   startDefinition,
   START_BLANK,
 } from "../../../../../../../lib/report-start.ts";
-import { canManageTemplates } from "../../../../../../../lib/report-template-roles.ts";
+import {
+  canDetachReports,
+  canManageTemplates,
+} from "../../../../../../../lib/report-template-roles.ts";
 import {
   hostTemplateId,
   savedTemplateId,
   templateChoices,
 } from "../../../../../../../lib/report-templates.ts";
-import { hostTemplateFor } from "../../../../../../../lib/plugins.ts";
+import { hostTemplateFor, reportTemplatesSource } from "../../../../../../../lib/plugins.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -62,6 +66,9 @@ export type PublishReportState =
 
 /** "Someone saved after you opened it" in words, for any refused change. */
 function conflictMessage(e: ReportConflictError): string {
+  if (e.byTemplate) {
+    return "The template this report keeps to was updated after you opened it, so saving has stopped. Your changes are still on this page: copy anything you need, then reload to see the new version.";
+  }
   const who = e.updatedBy ? ` by ${e.updatedBy}` : "";
   return `This report was saved${who} after you opened it, so saving has stopped. Your changes are still on this page: copy anything you need, then reload to see theirs.`;
 }
@@ -132,6 +139,11 @@ export const createReportAction = workspaceAction(
         revalidatePath(reportsPath(slug, brandId));
         return { error: "That template isn't available right now.", name, start: START_BLANK };
       }
+      // A report from a host's report template remembers it (and keeps to it when it's locked); a
+      // page records nothing, as Add tab does.
+      const source = reportTemplatesSource();
+      const template =
+        choice.kind === "report" && choice.host && source ? { source, ...choice.host } : null;
       const made = await inWorkspace(ctx, async (tx) =>
         (await getBrand(tx, brandId))
           ? createReport(tx, {
@@ -139,6 +151,7 @@ export const createReportAction = workspaceAction(
               name,
               definition: choice.definition,
               templateKey: null,
+              template,
               userId: ctx.user.id,
             })
           : null,
@@ -555,5 +568,45 @@ export const deleteTemplateAction = workspaceAction(
     if (done === "forbidden") return { error: "Only owners and admins can delete templates." };
     revalidatePath(reportsPath(slug, brandId));
     return { done: true, name: "" };
+  },
+);
+
+export type DetachReportState =
+  { done: true; updatedAt: string } | ({ done?: false } & RefusedState);
+
+/**
+ * Detach (ADR 0019, "Amendment: host templates"): the report stops following its host template
+ * and is an ordinary report from then on. Owners and admins only; one way.
+ */
+export const detachReportAction = workspaceAction(
+  asError,
+  async function detachReportAction(form: FormData): Promise<DetachReportState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z
+      .object({ ...ref, reportId: z.uuid(), loadedAt: z.iso.datetime() })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      return { error: "That wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, reportId, loadedAt } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    try {
+      const done = await inWorkspace(ctx, async (tx, role) => {
+        if (!canDetachReports(role)) return "denied" as const;
+        return detachReport(tx, {
+          brandId,
+          id: reportId,
+          loadedAt: new Date(loadedAt),
+          userId: ctx.user.id,
+        });
+      });
+      if (done === "denied") return { error: "Only owners and admins can detach a report." };
+      if (!done) return { error: "This report was deleted.", gone: true };
+      revalidatePath(`${reportsPath(slug, brandId)}/${reportId}/edit`);
+      return { done: true, updatedAt: done.updatedAt.toISOString() };
+    } catch (e) {
+      if (e instanceof ReportConflictError) return conflicted(e);
+      throw e;
+    }
   },
 );

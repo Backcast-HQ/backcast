@@ -224,7 +224,7 @@ a list of templates, or a promise of one. Each template is:
 | Field        | What it is                                                                |
 | ------------ | ------------------------------------------------------------------------- |
 | `id`         | The host's id: 1 to 64 of `a-z`, `0-9`, `-` and `_`, unique in one answer |
-| `version`    | A positive integer; a new version replaces the last                       |
+| `version`    | A whole number from 1 to 2147483647; a new version replaces the last      |
 | `library`    | The section it's listed under, such as your library's name                |
 | `kind`       | `"report"` for a whole report, `"tab"` for a page added with **Add tab**  |
 | `name`       | Its name, 1 to 120 characters                                             |
@@ -235,14 +235,18 @@ a list of templates, or a promise of one. Each template is:
 Your templates are listed after the workspace's own, each under its `library`: reports in **New
 report**, pages in **New report** and **Add tab**. The core asks when it shows those pickers, and
 again when someone makes a report from one of yours, so the copy is always your current version.
-Making a report or a tab copies the definition: the report is the workspace's from then on.
+Making a tab copies the page into the report. Making a report copies the definition too, and the
+report remembers the template it came from: your plugin's `name` as its source, the template's `id`
+and the `version` it was made from. A report from a locked template keeps to it: the team can change
+its name and its controls' starting values, and nothing else. An owner or admin can **Detach** it,
+after which it's an ordinary report for good.
 
 The core checks every template as it checks one saved in the workspace, and leaves out, with a line
 in the log naming the id and the problems, any that fails: a bad id, version or text, a definition
 the report builder can't read, a page that isn't exactly one tab, a second template with the same
 id, a `library` named "Your templates" (the workspace's own section), or a locked page. An empty
-`purpose` counts as none. The pickers take at most 200 templates from a host. Locked reports aren't offered yet either: the core doesn't keep reports to a
-template until a later release.
+`purpose` counts as none. The pickers take at most 200 templates from a host. A locked report is
+offered with a line saying reports made from it keep to it.
 
 It fails open. If the function throws, or hasn't answered within two seconds
 (`REPORT_TEMPLATES_TIMEOUT_MS`), the error is logged and the pickers show the core's starters and

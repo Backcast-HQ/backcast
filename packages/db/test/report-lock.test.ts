@@ -17,6 +17,7 @@ import {
   listReportHistory,
   memberships,
   publishReport,
+  ReportConflictError,
   ReportInvalidError,
   reports,
   reportVersions,
@@ -295,6 +296,12 @@ describe.runIf(adminUrl)("reports from a host template", () => {
     expect((await inA((tx) => detachReport(tx, change(plain))))?.updatedAt).toEqual(
       plain.updatedAt,
     );
+    // From a page loaded before someone else's save, it's a conflict, not a quiet success.
+    await inA((tx) => saveReport(tx, { ...change(plain), name: "Plain, renamed", definition }));
+    const stale = await inA((tx) => detachReport(tx, change(plain))).catch((e: unknown) => e);
+    expect(stale).toBeInstanceOf(ReportConflictError);
+    // Named, as any other conflict names who saved.
+    expect((stale as ReportConflictError).updatedBy).not.toBeNull();
     const made = await make(true);
     const detached = await inA((tx) => detachReport(tx, change(made)));
     expect(detached?.template).toBeNull();
