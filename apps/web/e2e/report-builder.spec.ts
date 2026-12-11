@@ -921,3 +921,59 @@ for (const theme of ["light", "dark"] as const) {
     await screenshot(page, info, `report-save-monthly-${theme}`);
   });
 }
+
+async function addDonut(page: Page, metric: string) {
+  await page.getByRole("button", { name: "Add module" }).click();
+  await page
+    .getByRole("dialog", { name: "Add a module" })
+    .getByRole("button", { name: /^Chart/ })
+    .click();
+  const chart = page.getByRole("dialog", { name: "Add chart" });
+  await chart.getByLabel("Shows").selectOption({ label: "By platform" });
+  await chart.getByLabel("Draw as").selectOption({ label: "Donut (shares)" });
+  await chart.getByLabel("Metric to add").selectOption({ label: metric });
+  await chart.getByRole("button", { name: "Add", exact: true }).click();
+  await chart.getByRole("button", { name: "Done" }).click();
+  await expect(chart).toBeHidden();
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a chart by platform draws as a donut of shares, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} donut ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await addDonut(page, "Spend");
+    // A rate can't be a share of a whole: it draws as bars.
+    await addDonut(page, "Click-through rate");
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+
+    const ring = page.getByRole("img", { name: /^Spend by platform: / });
+    await expect(ring).toBeVisible();
+    const legend = page.getByRole("list", { name: "Spend by platform, shares" });
+    await expect(legend).toContainText("Google Ads");
+    // Each share is a percent, and together they make the whole, give or take rounding.
+    const shares = await legend
+      .getByRole("listitem")
+      .evaluateAll((items) =>
+        items.map((li) => Number((li.lastElementChild?.textContent ?? "").replace("%", ""))),
+      );
+    expect(shares.length).toBeGreaterThan(1);
+    expect(shares.every((n) => n > 0)).toBe(true);
+    expect(Math.abs(shares.reduce((a, b) => a + b, 0) - 100)).toBeLessThanOrEqual(1);
+    expect(shares).toEqual([...shares].sort((a, b) => b - a));
+
+    await expect(page.getByRole("img", { name: /^Click-through rate by platform: / })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole("list", { name: "Click-through rate by platform" })).toBeVisible();
+    await expectAccessible(page);
+    await ring.scrollIntoViewIfNeeded();
+    await screenshot(page, info, `report-donut-${theme}`);
+  });
+}

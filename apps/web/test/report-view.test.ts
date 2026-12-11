@@ -2,8 +2,10 @@ import type { QueryResponse } from "@backcast/core";
 import { describe, expect, it } from "vitest";
 import {
   breakdownBars,
+  canShare,
   comparedDays,
   dimensionLabel,
+  donutSlices,
   metricInfo,
   paragraphs,
   sparkPaths,
@@ -114,6 +116,56 @@ describe("breakdownBars", () => {
     const { bars, more } = breakdownBars(byPlatform, "platform", "spend", 2);
     expect(bars.map((b) => b.label)).toEqual(["Google Ads", "Meta Ads"]);
     expect(more).toBe(2);
+  });
+});
+
+describe("donutSlices", () => {
+  const row = (platform: string, spend: string | null) => ({
+    from: "2026-11-01",
+    to: "2026-11-30",
+    dimensions: { platform },
+    values: { spend },
+  });
+
+  it("gives each value above zero its share of the whole, largest first", () => {
+    const { slices, left } = donutSlices(byPlatform, "platform", "spend", undefined);
+    expect(slices.map((s) => [s.label, s.amount, s.share.toFixed(3), s.previous])).toEqual([
+      ["Google Ads", "60", "0.571", "60"],
+      ["Meta Ads", "40", "0.381", "20"],
+      ["tiktok", "5", "0.048", null],
+    ]);
+    expect(left).toBe(1);
+  });
+
+  it("sums the smallest past the limit as Other, so the shares come to the whole", () => {
+    const rows = ["a", "b", "c", "d", "e", "f", "g", "h"].map((p, i) =>
+      row(p, String(80 - i * 10)),
+    );
+    const response: QueryResponse = { rows, meta };
+    const six = donutSlices(response, "platform", "spend", undefined).slices;
+    expect(six.map((s) => s.label)).toEqual(["a", "b", "c", "d", "e", "Other"]);
+    expect(six.at(-1)).toMatchObject({ amount: "60", other: true });
+    expect(six.reduce((sum, s) => sum + s.share, 0)).toBeCloseTo(1);
+    expect(donutSlices(response, "platform", "spend", 3).slices.map((s) => s.label)).toEqual([
+      "a",
+      "b",
+      "Other",
+    ]);
+    expect(donutSlices(response, "platform", "spend", 40).slices).toHaveLength(6);
+  });
+
+  it("leaves out zero, negative and missing values, and has no slices when none is above zero", () => {
+    const response: QueryResponse = { rows: [row("a", "0"), row("b", "-3"), row("c", null)], meta };
+    expect(donutSlices(response, "platform", "spend", undefined)).toEqual({ slices: [], left: 3 });
+  });
+});
+
+describe("canShare", () => {
+  it("allows sums and custom metrics, never a rate", () => {
+    expect(canShare("spend")).toBe(true);
+    expect(canShare("custom.leads")).toBe(true);
+    expect(canShare("ctr")).toBe(false);
+    expect(canShare("roas")).toBe(false);
   });
 });
 

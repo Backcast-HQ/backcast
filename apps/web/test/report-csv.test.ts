@@ -141,6 +141,28 @@ describe("moduleCsv", () => {
       labels,
     );
     expect(linesOf(csv)).toEqual(["Campaign,Spend,Spend (compared)", "Big,50,40", "Mid,20,25", ""]);
+
+    // A donut's file has every value, exact: its Other slice is only drawn.
+    const donut = moduleCsv(
+      {
+        id: "c",
+        type: "chart",
+        chart: "donut",
+        metrics: ["spend"],
+        breakdown: "campaign_name",
+        limit: 2,
+      },
+      main,
+      labels,
+    );
+    expect(linesOf(donut)).toEqual([
+      "Campaign,Spend,Spend (compared)",
+      "Big,50,40",
+      "Mid,20,25",
+      "Small,1,2",
+      "None,,",
+      "",
+    ]);
   });
 
   it("writes rows over time with their days", () => {

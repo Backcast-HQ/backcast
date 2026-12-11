@@ -92,6 +92,17 @@ describe("checkDefinition", () => {
     expect(result).toEqual({ ok: true, definition: valid });
   });
 
+  it("draws a donut only by a breakdown", () => {
+    const chart = { id: "c", type: "chart", metrics: ["spend"] };
+    expect(Module.safeParse({ ...chart, chart: "donut", breakdown: "platform" }).success).toBe(
+      true,
+    );
+    expect(Module.safeParse({ ...chart, chart: "donut" }).success).toBe(false);
+    expect(Module.safeParse({ ...chart, chart: "line", breakdown: "platform" }).success).toBe(
+      false,
+    );
+  });
+
   it("takes a subtitle on any module, trimmed, never blank or too long", () => {
     const kpis = { id: "k", type: "kpis", metrics: ["revenue"] };
     expect(Module.parse({ ...kpis, subtitle: "  Shopify  " }).subtitle).toBe("Shopify");
@@ -147,7 +158,7 @@ describe("checkDefinition", () => {
     [
       "a breakdown chart drawn as a line",
       { id: "c", type: "chart", chart: "line", metrics: ["spend"], breakdown: "channel" },
-      /Chart: a chart by a breakdown is a bar chart/,
+      /Chart: a chart by a breakdown is bars or a donut/,
     ],
     [
       "a limit on a chart over time",
@@ -265,7 +276,7 @@ describe("checkDefinition", () => {
     );
     expect(result).toEqual({
       ok: false,
-      problems: ["Tab 1, module 1 (chart), Chart: a chart by a breakdown is a bar chart"],
+      problems: ["Tab 1, module 1 (chart), Chart: a chart by a breakdown is bars or a donut"],
     });
   });
 

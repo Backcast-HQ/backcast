@@ -2,7 +2,12 @@
 // is unit tested: labels for metrics and dimension values, rows sorted and cut for tables and bar
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
 import type { QueryResponse, QueryRow } from "@backcast/core";
-import type { DayRange, Direction, TableModule } from "@backcast/reporting";
+import {
+  MAX_DONUT_SLICES,
+  type DayRange,
+  type Direction,
+  type TableModule,
+} from "@backcast/reporting";
 import { getMetric, type MetricDirection } from "@backcast/semantic";
 import type { ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
@@ -85,6 +90,71 @@ export function breakdownBars(
   });
   const shown = limit === undefined ? all : all.slice(0, limit);
   return { bars: shown, more: all.length - shown.length };
+}
+
+/**
+ * Whether a metric's values can be shown as shares of a whole: a sum, never a rate or a measure
+ * that can't be added across values (a snapshot, weekly reach). A custom metric is a sum.
+ */
+export function canShare(key: string): boolean {
+  const m = getMetric(key);
+  if (!m) return true;
+  return m.aggregation === "sum" && m.additive;
+}
+
+export interface Slice {
+  label: string;
+  /** The value, as the semantic layer gave it; for "Other", the rest summed for display. */
+  amount: string;
+  /** Of the total of every value above zero, 0 to 1. */
+  share: number;
+  /** The compared period's value, when there's a comparison; none for "Other". */
+  previous?: string | null | undefined;
+  other?: boolean;
+}
+
+/**
+ * A donut's slices: each value above zero, largest first. At most `limit` slices (2 to
+ * MAX_DONUT_SLICES, that by default); past that the smallest are summed as one "Other", so the
+ * shares come to the whole. `left` counts values at or below zero, or with no data, which a share
+ * can't show. For a metric `canShare` allows.
+ */
+export function donutSlices(
+  response: QueryResponse,
+  dimension: string,
+  metric: string,
+  limit: number | undefined,
+): { slices: Slice[]; left: number } {
+  const compare = response.compare_rows;
+  const all = response.rows.map((row, i) => {
+    const amount = row.values[metric] ?? null;
+    const previous = compare ? (compare[i]?.values[metric] ?? null) : undefined;
+    return {
+      label: valueLabel(dimension, groupOf(row, dimension)),
+      amount,
+      n: num(amount),
+      previous,
+    };
+  });
+  const positive = all
+    .filter((r): r is typeof r & { amount: string; n: number } => r.n !== null && r.n > 0)
+    .sort((a, b) => b.n - a.n);
+  const total = positive.reduce((sum, r) => sum + r.n, 0);
+  const cap = Math.max(2, Math.min(limit ?? MAX_DONUT_SLICES, MAX_DONUT_SLICES));
+  const shown = positive.length > cap ? positive.slice(0, cap - 1) : positive;
+  const slices: Slice[] = shown.map((r) => ({
+    label: r.label,
+    amount: r.amount,
+    share: r.n / total,
+    previous: r.previous,
+  }));
+  const rest = positive.slice(shown.length);
+  if (rest.length > 0) {
+    // Drawn only: the semantic layer's exact values are summed for display, never stored.
+    const sum = rest.reduce((s, r) => s + r.n, 0);
+    slices.push({ label: "Other", amount: String(sum), share: sum / total, other: true });
+  }
+  return { slices, left: all.length - positive.length };
 }
 
 export interface TableLine {

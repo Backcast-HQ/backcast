@@ -13,7 +13,8 @@ interface CsvRow {
 
 /**
  * The rows the module shows, in its order: a table sorted and cut as the page does
- * (`tableLines`), a breakdown chart's bars largest first and cut to its limit (`breakdownBars`),
+ * (`tableLines`), a breakdown chart's bars largest first and cut to its limit (`breakdownBars`;
+ * a donut's every value, as its Other slice is only drawn),
  * anything else as the query gave it.
  */
 function shownRows(module: DataModule, main: QueryResponse): CsvRow[] {
@@ -27,7 +28,9 @@ function shownRows(module: DataModule, main: QueryResponse): CsvRow[] {
   }
   if (module.type === "chart" && module.breakdown) {
     const metric = module.metrics[0] ?? "";
-    return breakdownBars(main, module.breakdown, metric, module.limit).bars.map((bar) => ({
+    // A donut's file holds every value, exact: its Other slice is a sum drawn for display only.
+    const limit = module.chart === "donut" ? undefined : module.limit;
+    return breakdownBars(main, module.breakdown, metric, limit).bars.map((bar) => ({
       label: [bar.label],
       values: { [metric]: bar.amount },
       previous: { [metric]: bar.previous },
