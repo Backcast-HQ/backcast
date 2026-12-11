@@ -4,4 +4,4 @@
 alter table platform_apps drop constraint platform_apps_kind_check;
 alter table platform_apps
   add constraint platform_apps_kind_check
-  check (kind in ('google', 'meta', 'shopify', 'tiktok', 'linkedin', 'google-ads', 'klaviyo'));
+  check (kind in ('google', 'meta', 'shopify', 'tiktok', 'linkedin', 'hubspot', 'google-ads', 'klaviyo'));
