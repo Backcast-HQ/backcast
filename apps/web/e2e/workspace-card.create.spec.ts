@@ -30,7 +30,7 @@ const name = (link: Locator) => link.locator("[title]");
 async function measure(link: Locator) {
   await link.page().evaluate(() => document.fonts.ready);
   return link.evaluate((el) => {
-    const name = el.querySelector<HTMLElement>(".line-clamp-2");
+    const name = el.querySelector<HTMLElement>("[title]");
     if (!name) throw new Error("no name");
     const lineHeight = parseFloat(getComputedStyle(name).lineHeight);
     const box = el.getBoundingClientRect();
