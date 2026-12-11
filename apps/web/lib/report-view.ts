@@ -601,13 +601,16 @@ export function differenceWords(
   const then = num(previous);
   if (now === null || then === null) return null;
   const d = now - then;
-  if (Math.abs(d) < 1e-9) return "no change";
-  const size =
+  const write = (n: number) =>
     opts.unit === "percent"
-      ? `${new Intl.NumberFormat(opts.locale, {
+      ? new Intl.NumberFormat(opts.locale, {
           minimumFractionDigits: opts.decimals ?? 2,
           maximumFractionDigits: opts.decimals ?? 2,
-        }).format(Math.abs(d))} points`
-      : formatValue(Math.abs(d), opts);
-  return `${d > 0 ? "up" : "down"} ${size}`;
+        }).format(n)
+      : (formatValue(n, opts) ?? "");
+  const size = write(Math.abs(d));
+  // A change too small to write ("up $0") is no change, as written.
+  if (size === write(0)) return "no change";
+  if (opts.unit !== "percent") return `${d > 0 ? "up" : "down"} ${size}`;
+  return `${d > 0 ? "up" : "down"} ${size} ${Math.abs(d) === 1 && size === write(1) ? "point" : "points"}`;
 }

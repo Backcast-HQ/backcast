@@ -24,6 +24,7 @@ import { Alert, Button, Field, Input, Select, type ValueUnit } from "@backcast/u
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { inSentence } from "../../lib/labels.ts";
 import { HEIGHT_LABELS, WIDTH_LABELS } from "./module-layout.ts";
+import { Check } from "./editor-controls.tsx";
 import { TableOptions } from "./table-options.tsx";
 
 export interface MetricOption {
@@ -676,9 +677,13 @@ function TableSettings({
           value={value}
           onChange={(e) => {
             const [kind, key] = e.target.value.split(":") as [string, string];
+            const labels = draft.labels as Record<string, string> | undefined;
+            const { label: _renamed, ...kept } = labels ?? {};
             set({
               rows: kind === "by" ? { breakdown: key } : { period: key },
               sort: undefined,
+              // The first column's name was for the rows it had.
+              labels: Object.keys(kept).length > 0 ? kept : undefined,
               // Columns by period need rows by a breakdown.
               ...(kind === "by" ? {} : { columns: undefined }),
             });
@@ -713,6 +718,9 @@ function TableSettings({
                 period
                   ? {
                       columns: { period },
+                      // A pivot isn't compared, so it has no change columns.
+                      change_columns: undefined,
+                      change_as: undefined,
                       metrics: metrics.slice(0, 1),
                       ...forMetrics(draft, metrics.slice(0, 1)),
                       ...(sort && sort.by !== "label" && sort.by !== metrics[0]
@@ -858,36 +866,6 @@ function ControlSettings({
         ) : null}
       </div>
     </details>
-  );
-}
-
-export function Check({
-  id,
-  label,
-  checked,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  checked: boolean;
-  disabled?: boolean | undefined;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex min-h-10 items-center gap-2.5">
-      <input
-        type="checkbox"
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="size-4 shrink-0 accent-action"
-      />
-      <label htmlFor={id} className="text-sm">
-        {label}
-      </label>
-    </div>
   );
 }
 

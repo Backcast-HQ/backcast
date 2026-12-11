@@ -289,7 +289,14 @@ test("a table shades its cells, names its columns and puts the change beside eac
   await form.getByLabel("Sort by").scrollIntoViewIfNeeded();
   await expectAccessible(page);
   await screenshot(page, info, "report-table-editor", { fullPage: false });
-  await form.getByRole("button", { name: "Cancel" }).click();
+  // Sorting by the first column reads A to Z.
+  await form.getByLabel("Sort by").selectOption({ label: "Channel" });
+  await expect(form.getByLabel("Order")).toHaveValue("asc");
+  await expect(form.getByLabel("Order").locator("option:checked")).toHaveText("A to Z");
+  // A pivot isn't compared: turning the table into one drops its change columns, so it saves.
+  await form.getByLabel("Columns").selectOption({ label: "A column per month" });
+  await form.getByRole("button", { name: "Done" }).click();
+  await expect(form).toBeHidden();
 });
 
 for (const theme of ["light", "dark"] as const) {

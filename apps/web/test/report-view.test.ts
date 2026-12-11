@@ -235,6 +235,9 @@ describe("table extras", () => {
     expect(differenceWords("2.5", "3", { ...usd, unit: "percent" })).toBe("down 0.50 points");
     expect(differenceWords("3", "3", usd)).toBe("no change");
     expect(differenceWords("3", null, usd)).toBeNull();
+    // Too small to write is no change; one point is singular.
+    expect(differenceWords("3.001", "3", usd)).toBe("no change");
+    expect(differenceWords("4", "3", { ...usd, unit: "percent", decimals: 0 })).toBe("up 1 point");
   });
 
   it("reads a metric's number style and decimals", () => {

@@ -1,7 +1,8 @@
 "use client";
 
 import { Field, Input, Select } from "@backcast/ui";
-import { Check, type MetricOption } from "./module-editor.tsx";
+import { Check } from "./editor-controls.tsx";
+import type { MetricOption } from "./module-editor.tsx";
 
 type Draft = Record<string, unknown>;
 type SetDraft = (patch: Record<string, unknown>) => void;
@@ -38,6 +39,14 @@ export function TableOptions({
   const styles = draft.number_style as Record<string, "full" | "compact"> | undefined;
   const decimals = draft.decimals as Record<string, number> | undefined;
   const pivot = draft.columns !== undefined;
+  const byPeriod = "period" in ((draft.rows as object | undefined) ?? {});
+  // The order's words follow what's sorted: names, days or amounts.
+  const [down, up] =
+    sort?.by === "label"
+      ? byPeriod
+        ? ["Newest first", "Oldest first"]
+        : ["Z to A", "A to Z"]
+      : ["Largest first", "Smallest first"];
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -48,7 +57,11 @@ export function TableOptions({
             onChange={(e) =>
               set({
                 sort: e.target.value
-                  ? { by: e.target.value, direction: sort?.direction ?? "desc" }
+                  ? {
+                      by: e.target.value,
+                      // Names read A to Z and days oldest first; amounts largest first.
+                      direction: e.target.value === "label" ? "asc" : "desc",
+                    }
                   : undefined,
               })
             }
@@ -69,8 +82,8 @@ export function TableOptions({
             disabled={!sort}
             onChange={(e) => sort && set({ sort: { ...sort, direction: e.target.value } })}
           >
-            <option value="desc">Largest or last first</option>
-            <option value="asc">Smallest or first first</option>
+            <option value="desc">{down}</option>
+            <option value="asc">{up}</option>
           </Select>
         </Field>
       </div>
