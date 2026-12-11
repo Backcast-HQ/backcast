@@ -297,7 +297,8 @@ N-1 complete months before it, counted in UTC: 13 on December 10, 2026 keeps Dec
   history: Search Console keeps 16 months, Meta 37.
 - **Deleting report data** removes those months from dashboards and the API. They say "Removed by
   the data retention setting" instead of "No data". Year-over-year comparisons need 25 months, so
-  the worker warns when the limit is lower.
+  the worker warns when the limit is lower. HubSpot deals are the exception: they're kept whole,
+  since a deal won today can have been created years ago.
 - **Backups** keep deleted months until those backups rotate out (14 days with the `backup`
   service).
 

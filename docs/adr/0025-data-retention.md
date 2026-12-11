@@ -58,6 +58,7 @@ itself.
 - It drops monthly partitions of `raw` (with the `raw` limit) and of `wh` and `agg` (with the `wh`
   limit) whose whole range is before the oldest month kept. The limit applies to every partitioned
   table in those schemas, record tables such as `wh.shopify_orders` included, not only daily facts.
+  `wh.crm_deals` is the one exception (amended at build, below).
 - Dimension tables (campaigns, actions, flows, efforts and the like) are never partitioned and
   never dropped.
 - No `agg` table exists yet. When one is added, it is range-partitioned by month on its day with
@@ -268,6 +269,18 @@ A maintainer accepted this ADR on December 10, 2026, and settled:
   allowed with a warning.
 - Install-wide only. Per-workspace retention through a host service is left for later and not
   built.
+
+## Amended at build
+
+1. **CRM deals are kept whole.** `wh.crm_deals` (ADR 0022) holds one row per deal on the day it
+   was created, and a deal is won or lost months later. Dropping its creation month would take
+   wins out of months still kept, and a floor on group loads would never land a long-cycle deal's
+   win. So the daily job never lists its partitions (`KEPT_WHOLE` in `packages/db`), and group
+   loads into it take no floor. Its raw rows stay under the `raw` limit: HubSpot's deal rows are
+   dated by the deal's last change, so a deal that still changes is always in raw, and a load
+   reads only the copies from raw's first kept day, leaving an older copy for the job to drop. A
+   query reaching before the `wh` limit still carries the `data_retention` warning, though deal
+   metrics there are whole.
 
 ## Open questions
 

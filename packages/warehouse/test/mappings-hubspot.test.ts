@@ -10,7 +10,7 @@ import {
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkWhMappings, mappings, rawDestination } from "../src/index.ts";
 
@@ -18,6 +18,7 @@ const deal = (over: object = {}) => ({
   date: "2026-03-01",
   dealId: "601",
   happenedAt: "2026-03-01T14:00:00.000Z",
+  createdAt: "2026-03-01T14:00:00.000Z",
   deleted: false,
   closedAt: "2026-03-10T03:30:00.000Z",
   pipelineId: "default",
@@ -208,33 +209,60 @@ describe.runIf(adminUrl)("hubspot mappings, loaded", () => {
     expect(rows.map((r) => r.dealId)).toEqual(["602"]);
   });
 
-  it("names a stage from a deal older than the retention floor, without keeping the deal", async () => {
+  it("keeps a deal created before the retention floor, from its newest raw copy only", async () => {
+    // Made in January 2025, so past both floors, and changed twice since: raw holds an older copy
+    // past raw's floor, waiting for the daily job, and the newer one from the latest change.
     const groups = ["690"];
-    await rawDestination({
-      db: c,
-      workspaceId: ws,
-      runId: runId(),
-      streams: [{ name: "deals", key: ["dealId"], restateBy: "dealId" }],
-    }).replaceGroups(conn, "deals", "dealId", groups, [
-      deal({ dealId: "690", pipelineId: "renewals", stageId: "won2", stageLabel: "Renewed" }),
+    const copy = (date: string, stageLabel: string) =>
+      deal({
+        date,
+        dealId: "690",
+        happenedAt: `${date}T15:00:00.000Z`,
+        createdAt: "2025-01-15T15:00:00.000Z",
+        pipelineId: "renewals",
+        stageId: "won2",
+        stageLabel,
+      });
+    const rawFrom = (keepFrom: string | null) =>
+      rawDestination({
+        db: c,
+        workspaceId: ws,
+        runId: runId(),
+        keepFrom,
+        streams: [{ name: "deals", key: ["dealId"], restateBy: "dealId" }],
+      });
+    await rawFrom(null).replaceGroups(conn, "deals", "dealId", groups, [
+      copy("2026-01-05", "Renewing"),
     ] as never);
-    await mappings.groupLoaderFor(
-      "hubspot",
-      "deals",
-    )?.({
-      db: c,
-      workspaceId: ws,
-      connectionId: conn,
-      stream: "deals",
-      groups,
-      runId: runId(),
-      sourceTz: "America/New_York",
-      reportTz: "America/New_York",
-      keepFrom: "2026-06-01",
-    });
-    const deals = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(crmDeals));
-    expect(deals.map((d) => d.dealId)).not.toContain("690");
+    await rawFrom("2026-02-01").replaceGroups(conn, "deals", "dealId", groups, [
+      copy("2026-03-20", "Renewed"),
+    ] as never);
+    const load = () =>
+      mappings.groupLoaderFor(
+        "hubspot",
+        "deals",
+      )?.({
+        db: c,
+        workspaceId: ws,
+        connectionId: conn,
+        stream: "deals",
+        groups,
+        runId: runId(),
+        sourceTz: "America/New_York",
+        reportTz: "America/New_York",
+        keepFrom: "2026-06-01",
+        rawFrom: "2026-02-01",
+      });
+    expect(await load()).toBe(1);
+    const deals = await c.tenant.withWorkspace(ws, (tx) =>
+      tx.select().from(crmDeals).where(eq(crmDeals.dealId, "690")),
+    );
+    expect(deals.map((d) => [d.reportDate, d.closedReportDate])).toEqual([
+      ["2025-01-15", "2026-03-09"],
+    ]);
     const stages = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(crmPipelines));
     expect(stages.find((s) => s.pipelineId === "renewals")?.stageLabel).toBe("Renewed");
+    // Loading it again replaces it, never duplicates it.
+    expect(await load()).toBe(1);
   });
 });

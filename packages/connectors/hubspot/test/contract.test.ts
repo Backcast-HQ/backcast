@@ -83,10 +83,12 @@ describe("hubspot deals", () => {
     const { result, rows } = await sync("deals");
     expect(result.error).toBeUndefined();
     const byId = new Map(rows.map((r) => [r.dealId, r]));
+    // Raw keeps each deal on the day it last changed; it counts as created on its creation day.
     expect(byId.get("601")).toEqual({
-      date: "2026-11-03",
+      date: "2026-12-01",
       dealId: "601",
-      happenedAt: "2026-11-03T14:00:00.000Z",
+      happenedAt: "2026-12-01T18:05:00.000Z",
+      createdAt: "2026-11-03T14:00:00.000Z",
       deleted: false,
       closedAt: "2026-12-01T18:00:00.000Z",
       pipelineId: "default",
@@ -101,7 +103,7 @@ describe("hubspot deals", () => {
     });
     // An open deal's expected close date isn't a close; a deal with no amount has none.
     expect(byId.get("602")).toMatchObject({
-      date: "2026-06-01",
+      createdAt: "2026-06-01T14:00:00.000Z",
       isClosed: false,
       closedAt: null,
       amount: null,
@@ -153,8 +155,11 @@ describe("hubspot deals", () => {
 
   it("loads a deal of any age that changed in a backfill window, on its own day", async () => {
     const rows = await readDeals(context(), { from: "2026-12-01", to: "2026-12-06" });
-    // Made in June, changed in the window: loaded whole, on the day it was made.
-    expect(rows.find((r) => r.dealId === "602")).toMatchObject({ date: "2026-06-01" });
+    // Made in June, changed in the window: loaded whole, kept on the day it changed.
+    expect(rows.find((r) => r.dealId === "602")).toMatchObject({
+      date: "2026-12-03",
+      createdAt: expect.stringMatching(/^2026-06-01T/),
+    });
   });
 
   it("leaves out a deal whose creation date is impossible, rather than stop every deal", async () => {

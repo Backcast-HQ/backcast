@@ -46,9 +46,13 @@ export const contactRow = z.object({
 export type ContactRow = z.infer<typeof contactRow>;
 
 const liveDeal = z.object({
+  /** The day of the deal's last change, in the connection's zone: where raw keeps it. */
   date: z.iso.date(),
   dealId: z.string().regex(/^[0-9]{1,30}$/),
+  /** When the deal last changed, so raw retention never drops a deal that's still changing. */
   happenedAt: instant,
+  /** When it was created: the day it counts as created on. */
+  createdAt: instant,
   deleted: z.literal(false),
   closedAt: instant.nullable(),
   pipelineId: z.string().min(1).max(100),
@@ -191,7 +195,8 @@ export function dealRowOf(
   account: AccountDetails,
   labels: Awaited<ReturnType<typeof pipelineLabels>>,
 ): DealRow {
-  const happenedAt = required(rec, "createdate", "deal");
+  const createdAt = required(rec, "createdate", "deal");
+  const happenedAt = required(rec, "hs_lastmodifieddate", "deal");
   const p = rec.properties;
   const isClosed = p.hs_is_closed === "true";
   const isWon = isClosed && p.hs_is_closed_won === "true";
@@ -209,6 +214,7 @@ export function dealRowOf(
     date: dayIn(happenedAt, zone),
     dealId: rec.id,
     happenedAt,
+    createdAt,
     deleted: false,
     closedAt,
     pipelineId,
@@ -248,12 +254,17 @@ export async function readDeals(ctx: Ctx, window: DateWindow): Promise<DealRow[]
   )) {
     // A change can be to a deal of any age, and replaces the whole deal.
     const row = dealRowOf(rec, ctx.accountTimeZone, account, labels);
-    // A creation date before 2000, or after a change to the deal, is a bad import (a 0 or a typo):
-    // the warehouse holds no such day, so the deal is left out rather than stop every deal syncing.
-    if (row.date < EARLIEST_DAY || row.date > window.to) {
+    if (row.deleted) continue;
+    // A creation date before 2000, or after the deal's last change, is a bad import (a 0 or a
+    // typo): the warehouse holds no such day, so the deal is left out rather than stop every deal
+    // syncing.
+    const created = dayIn(row.createdAt, ctx.accountTimeZone);
+    if (created < EARLIEST_DAY || row.createdAt > row.happenedAt) {
       ctx.log("hubspot deal with an impossible creation date left out", { deal: rec.id });
       continue;
     }
+    // Changed after the window (the search reaches a day past it): the next window reads it.
+    if (row.date > window.to) continue;
     rows.set(rec.id, row);
   }
   for (const rec of await listArchived(ctx, "deals")) {
