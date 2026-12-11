@@ -177,7 +177,7 @@ function NewReportForm({
           defaultValue={state.name}
           // Enter would send the first card, Blank: a card is always picked by hand.
           onKeyDown={(e) => {
-            if (e.key === "Enter") e.preventDefault();
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault();
           }}
           aria-describedby={
             state.error ? "new-report-name-help new-report-error" : "new-report-name-help"
