@@ -187,6 +187,24 @@ describe.runIf(adminUrl)("queries by place", () => {
       ];
       await tx.insert(shopifyOrders).values(orders.map((o) => o.order));
       await tx.insert(shopifySales).values(orders.map((o) => o.sale));
+      // The next day: GA4 totals its place re-cut hasn't caught up with, and a California return.
+      await tx.insert(webSessionsDaily).values({
+        workspaceId: A,
+        connectionId: ga4,
+        date: "2026-03-03",
+        channelGroup: "Paid Search",
+        source: "google",
+        medium: "cpc",
+        ...measures(40),
+      });
+      const back = order(A, shop, "o1", ["US", "CA", "California"], -1500).sale;
+      await tx.insert(shopifySales).values({
+        ...back,
+        reportDate: "2026-03-03",
+        saleId: "o1/2",
+        happenedAt: new Date("2026-03-03T17:00:00Z"),
+        actionType: "return",
+      });
       await tx.insert(adCampaignDaily).values({
         workspaceId: A,
         connectionId: google,
@@ -279,6 +297,43 @@ describe.runIf(adminUrl)("queries by place", () => {
       ],
     });
     expect(california.rows.map((r) => r.values)).toEqual([{ orders: "2", sessions: "130" }]);
+  });
+
+  it("answers no data where GA4's place re-cut has no rows, and 0 where Shopify sold elsewhere", async () => {
+    const day = { from: "2026-03-03", to: "2026-03-03" };
+    expect((await query(day)).rows.map((r) => r.values.sessions)).toEqual(["40"]);
+    const byState = await query({ ...day, groupBy: "geo.region" });
+    expect(byState.rows).toEqual([]);
+    const canada = await query({
+      metrics: ["orders"],
+      filter: { dimension: "geo.country", values: ["CA"] },
+    });
+    expect(canada.rows.map((r) => r.values)).toEqual([{ orders: "0" }]);
+  });
+
+  it("carries a return to its order's place", async () => {
+    const both = { from: "2026-03-02", to: "2026-03-03" };
+    const byState = await query({
+      ...both,
+      metrics: ["gross_sales", "returns"],
+      groupBy: "geo.region",
+      filter: { dimension: "geo.country", values: ["US"] },
+    });
+    expect(table(byState.rows)).toEqual([
+      [{ "geo.region": "California" }, { gross_sales: "80", returns: "-15" }],
+      [{ "geo.region": "Texas" }, { gross_sales: "20", returns: "0" }],
+    ]);
+  });
+
+  it("has no place for sessions by source or medium", async () => {
+    const bySource = await query({
+      groupBy: "geo.region",
+      filter: { dimension: "web.source", values: ["google"] },
+    });
+    expect(bySource.rows).toEqual([]);
+    expect(bySource.warnings).toContainEqual(
+      expect.objectContaining({ code: "not_by_dimension", metric: "sessions" }),
+    );
   });
 
   it("has no place for a campaign dimension, so the two don't mix", async () => {

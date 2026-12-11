@@ -122,7 +122,8 @@ const web = {
 /**
  * GA4 sessions by place (ADR 0031): a re-cut of the web totals, read only for a query by
  * `geo.country` or `geo.region`, never with them. It keeps the channel group too, so sessions by
- * state can be narrowed to paid ones.
+ * state can be narrowed to paid ones. The table carries every sessions measure, so a GA4 metric
+ * bound to wh.web_sessions_daily later gets a re-cut here too, or it answers not_by_dimension.
  */
 const webGeo = {
   table: webGeoDaily,
