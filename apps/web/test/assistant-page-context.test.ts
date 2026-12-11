@@ -22,18 +22,6 @@ describe("readPage", () => {
     });
   });
 
-  it("reads the monthly report's month, and the last complete one by default", () => {
-    expect(readPage(`/b/${brand}/report?month=2026-10`, brand, today)).toEqual({
-      name: "Monthly report",
-      from: "2026-10-01",
-      to: "2026-10-31",
-    });
-    expect(readPage(`/b/${brand}/report`, brand, today)).toMatchObject({
-      from: "2026-11-01",
-      to: "2026-11-30",
-    });
-  });
-
   it("names a saved report by id, for the caller to look up", () => {
     expect(readPage(`/b/${brand}/reports/${report}?tab=x`, brand, today)).toEqual({
       name: "Saved report",
@@ -65,6 +53,8 @@ describe("readPage", () => {
     expect(readPage(`/b/${other}`, brand, today)).toBeNull();
     expect(readPage("/w/acme/settings/ai", brand, today)).toBeNull();
     expect(readPage(`/b/${brand}/nowhere`, brand, today)).toBeNull();
+    // The old monthly report address redirects to Reports; it isn't a page of its own.
+    expect(readPage(`/b/${brand}/report?month=2026-10`, brand, today)).toBeNull();
     expect(readPage("https://elsewhere.example/%E0%A4%A", brand, today)).toBeNull();
   });
 });

@@ -267,7 +267,7 @@ support-chat launcher (Intercom and the like), styled to the Contour kit.
 - **The page's context.** Each question carries the address of the page it's asked from. The
   server reads it the way the page does and tells the model, inside a `<backcast-data
 tool="page">` element, which page that is and the complete days it shows: the Overview's range,
-  the monthly report's month, the efforts' active range; on a saved report, its name. The name is
+  the efforts' active range; on a saved report, its name. The name is
   looked up as the person, under RLS, on the brand the assistant is on; a report of another brand
   leaves the page out. The prompt says to use the page's period when a question names none and to
   name its first and last dates rather than a count of days, which the checker would flag. `PROMPT_VERSION` is `2026-12-2`. The page's context is data like the

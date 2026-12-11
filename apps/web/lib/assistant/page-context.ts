@@ -3,7 +3,6 @@
 // without a database; a saved report's name is looked up by the caller, under RLS.
 import { parseEffortView } from "../goals.ts";
 import { parseView, rangeDays } from "../overview.ts";
-import { monthSpan, parseReportView } from "../report.ts";
 
 export interface PageContext {
   /** The page, in the menu's words. */
@@ -50,9 +49,6 @@ export function readPage(url: string, brandId: string, today: string): PageConte
 
   if (first === undefined) {
     return { name: "Overview", ...rangeDays(parseView(query).range, today) };
-  }
-  if (first === "report" && second === undefined) {
-    return { name: "Monthly report", ...monthSpan(parseReportView(query, today).month) };
   }
   if (first === "reports" && second !== undefined && UUID.test(second)) {
     return { name: "Saved report", reportId: second.toLowerCase() };

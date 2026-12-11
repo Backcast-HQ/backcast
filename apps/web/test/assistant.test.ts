@@ -298,7 +298,8 @@ describe.runIf(adminUrl)("ask", () => {
     }
     // A page of another brand isn't this one's.
     expect(await systemFor(`/b/${other}/efforts`)).not.toContain('tool="page"');
-  });
+    // Six answers, each a few transactions: more than the default five seconds on a busy machine.
+  }, 30_000);
 
   it("flags a number that isn't in the results, and records the usage", async () => {
     const result = await ask(
