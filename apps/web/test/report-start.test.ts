@@ -51,6 +51,12 @@ describe("starting a report", () => {
     );
   });
 
+  it("names a report from what it starts with, for when none is typed", () => {
+    expect(startDefinition(START_BLANK, store)?.name).toBe("Untitled report");
+    expect(startDefinition(START_ALL, store)?.name).toBe("Report");
+    expect(startDefinition("paid-media", store)?.name).toBe("Paid media");
+  });
+
   it("refuses a key that isn't a choice", () => {
     expect(startDefinition("nope", store)).toBeNull();
   });

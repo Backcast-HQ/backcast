@@ -1,13 +1,14 @@
 "use client";
 
 import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import {
   createReportAction,
   deleteReportAction,
   duplicateReportAction,
   type NewReportState,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
+import { submitted, TemplateGallery, type GalleryChoice } from "./template-gallery.tsx";
 
 /**
  * "Duplicate…" on a report: names the copy, then makes it from the report as it is in the builder
@@ -81,41 +82,31 @@ export function DuplicateReportButton({
   );
 }
 
-/** A choice of what a new report starts with: blank, every starter, or one starter. */
-export interface StartOption {
-  key: string;
-  name: string;
-  description: string;
-  /** The metrics it shows, by label. */
-  metrics?: string | undefined;
-  /** Why the brand can't fill it yet, when it can't. */
-  missing?: string | undefined;
-  /** For a template beyond the built-in starters: the section it's listed under. */
-  source?: string | undefined;
-}
+/** A choice of what a new report starts with: blank, every starter, one starter, or a template. */
+export type StartOption = GalleryChoice;
 
 /**
- * "New report": a name and what it starts with (blank, the starters that suit the brand, or one
- * starter), then the builder opens on it.
+ * "New report": a gallery of what it can start with (blank, the starters that suit the brand, each
+ * starter, then templates by source), each drawn as its layout. One click on a card makes the
+ * report and opens it in the builder; the name is optional and defaults to the card's.
  */
 export function NewReportButton({
   slug,
   brandId,
   choices,
-  initial,
 }: {
   slug: string;
   brandId: string;
   choices: readonly StartOption[];
-  initial: string;
 }) {
   const [sending, setSending] = useState(false);
   return (
     <Modal
       title="New report"
-      description="Name it and pick what it starts with. You can change everything next."
+      description="Pick what it starts with. You can change everything next."
       locked={sending}
       onClosed={() => setSending(false)}
+      className="w-[min(880px,calc(100vw-32px))]"
       trigger={(open) => (
         <Button size="sm" onClick={open}>
           New report
@@ -127,7 +118,6 @@ export function NewReportButton({
           slug={slug}
           brandId={brandId}
           choices={choices}
-          initial={initial}
           onCancel={close}
           onSending={setSending}
         />
@@ -140,95 +130,72 @@ function NewReportForm({
   slug,
   brandId,
   choices,
-  initial,
   onCancel,
   onSending,
 }: {
   slug: string;
   brandId: string;
   choices: readonly StartOption[];
-  initial: string;
   onCancel: () => void;
   onSending: (sending: boolean) => void;
 }) {
   const [state, action, pending] = useActionState<NewReportState, FormData>(createReportAction, {});
+  const [chosen, setChosen] = useState<string | null>(null);
   useEffect(() => {
     onSending(pending);
   }, [pending]);
+  // A refusal shows at the top, which may be screens above the card picked (now disabled, so
+  // focus is lost): bring it into view and focus it.
+  const refusal = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.error) refusal.current?.focus();
+  }, [state]);
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="New report">
+    <form
+      action={action}
+      onSubmit={(e) => setChosen(submitted(e.nativeEvent))}
+      className="flex flex-col gap-4"
+      aria-label="New report"
+    >
       {state.error ? (
-        <Alert tone="danger" role="alert" id="new-report-error">
+        <Alert tone="danger" role="alert" id="new-report-error" ref={refusal} tabIndex={-1}>
           {state.error}
         </Alert>
       ) : null}
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
-      <Field id="new-report-name" label="Name">
+      <Field
+        id="new-report-name"
+        label="Name"
+        help="Optional: leave it empty to use the name of what you pick."
+      >
         <Input
           id="new-report-name"
           name="name"
-          required
           maxLength={120}
           autoComplete="off"
           defaultValue={state.name}
-          {...(state.error
-            ? { "aria-invalid": true as const, "aria-describedby": "new-report-error" }
-            : {})}
+          // Enter would send the first card, Blank: a card is always picked by hand.
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault();
+          }}
+          aria-describedby={
+            state.error ? "new-report-name-help new-report-error" : "new-report-name-help"
+          }
+          {...(state.error ? { "aria-invalid": true as const } : {})}
         />
       </Field>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 text-[13px] font-medium">Start with</legend>
-        {choices
-          .filter((c) => !c.source)
-          .map((c) => (
-            <StartRadio key={c.key} choice={c} checked={(state.start ?? initial) === c.key} />
-          ))}
-        {[...new Set(choices.flatMap((c) => (c.source ? [c.source] : [])))].map((source) => (
-          <fieldset key={source} className="mt-2 flex flex-col gap-2">
-            <legend className="mb-1.5 text-[13px] font-medium">{source}</legend>
-            {choices
-              .filter((c) => c.source === source)
-              .map((c) => (
-                <StartRadio key={c.key} choice={c} checked={(state.start ?? initial) === c.key} />
-              ))}
-          </fieldset>
-        ))}
-      </fieldset>
+      <TemplateGallery
+        choices={choices}
+        builtIn="Start with"
+        pending={pending}
+        chosen={chosen}
+        verb="Making report…"
+      />
       <ModalButtons onCancel={onCancel} busy={pending}>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Making report…" : "Make report"}
-        </Button>
+        {null}
       </ModalButtons>
     </form>
-  );
-}
-
-/** One "Start with" radio: its name, what it is, the metrics it shows, and what it still needs. */
-function StartRadio({ choice: c, checked }: { choice: StartOption; checked: boolean }) {
-  const id = `new-report-start-${c.key.replace(/[^a-z0-9-]/gi, "-")}`;
-  return (
-    <div className="flex items-start gap-2.5">
-      <input
-        type="radio"
-        id={id}
-        name="start"
-        value={c.key}
-        defaultChecked={checked}
-        aria-describedby={`${id}-help`}
-        className="mt-0.5 size-4 shrink-0 accent-action"
-      />
-      <div className="flex flex-col gap-0.5">
-        <label htmlFor={id} className="text-sm font-medium">
-          {c.name}
-        </label>
-        <span id={`${id}-help`} className="text-xs text-muted">
-          {c.description}
-          {c.metrics ? <span className="block">Shows {c.metrics}.</span> : null}
-          {c.missing ? <span className="block text-warning-text">{c.missing}</span> : null}
-        </span>
-      </div>
-    </div>
   );
 }
 
