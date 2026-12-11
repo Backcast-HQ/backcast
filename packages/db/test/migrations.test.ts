@@ -265,12 +265,25 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query(migration.up);
     expect(await refusal()).toMatch(/kept whole/);
     // Still the system role's alone, a security definer with its pinned search_path.
-    const { rows } = await c.query<{ system: boolean; app: boolean; definer: boolean }>(
+    const { rows } = await c.query<{
+      system: boolean;
+      app: boolean;
+      definer: boolean;
+      config: string[];
+    }>(
       `select has_function_privilege('backcast_system', p.oid, 'execute') as system,
-         has_function_privilege('backcast_app', p.oid, 'execute') as app, p.prosecdef as definer
+         has_function_privilege('backcast_app', p.oid, 'execute') as app, p.prosecdef as definer,
+         p.proconfig as config
        from pg_proc p where p.proname = 'drop_expired_partition'`,
     );
-    expect(rows).toEqual([{ system: true, app: false, definer: true }]);
+    expect(rows).toEqual([
+      {
+        system: true,
+        app: false,
+        definer: true,
+        config: ["search_path=pg_catalog, pg_temp", "DateStyle=ISO, YMD", "lock_timeout=2s"],
+      },
+    ]);
   });
 
   it("0035 adds reports, which go with their brand, and its down drops them", async () => {
