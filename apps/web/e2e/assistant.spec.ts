@@ -8,10 +8,11 @@ import {
 } from "./fixtures.ts";
 import { appMenu, expectAccessible, screenshot, toast, useTheme, type Theme } from "./support.ts";
 
-// The demo brand's assistant (ADR 0024), as an admin, answered by a stand-in OpenAI-compatible
-// server this spec starts on a free port. The workspace has one set of AI settings, so each test
-// holds the lock the AI settings spec takes, and sets the stand-in up itself.
-const PANEL = `/w/demo/b/${DEMO_BRAND_ID}/assistant`;
+// The demo brand's assistant (ADR 0024, amended): a launcher on every brand page that opens the
+// chat over the page, as an admin, answered by a stand-in OpenAI-compatible server this spec
+// starts on a free port. The workspace has one set of AI settings, so each test holds the lock the
+// AI settings spec takes, and sets the stand-in up itself.
+const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
 let fake: FakeOpenAI;
 
 test.beforeAll(async ({ request }) => {
@@ -38,42 +39,79 @@ async function setUpChatModel(page: Page) {
   await expect(toast(page)).toHaveText("Saved the AI settings.");
 }
 
+const launcher = (page: Page) => page.getByRole("button", { name: "Assistant", exact: true });
+const panel = (page: Page) => page.getByRole("dialog", { name: "Assistant" });
+
+test("is a launcher on the brand's pages, not a page in its menu", async ({ page }) => {
+  await withAiSettingsLock(async () => {
+    await clearDemoAiSettings();
+    await page.goto(BRAND);
+    const menu = await appMenu(page);
+    await expect(menu.getByRole("link", { name: "Assistant", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // On another of the brand's pages too, and not on the workspace's own pages.
+    await page.goto(`${BRAND}/efforts`);
+    await expect(launcher(page)).toBeVisible();
+    await page.goto("/w/demo");
+    await expect(launcher(page)).toHaveCount(0);
+  });
+});
+
 test("says the assistant isn't set up, and links an admin to set it up", async ({ page }) => {
   await withAiSettingsLock(async () => {
     await clearDemoAiSettings();
-    await page.goto(`/w/demo/b/${DEMO_BRAND_ID}`);
-    // The brand's pages are in the menu: the sidebar, or on a phone the menu panel.
-    const menu = await appMenu(page);
-    await menu.getByRole("link", { name: "Assistant", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`${PANEL}$`));
-    await expect(page.getByRole("heading", { name: "The assistant isn't set up" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Set it up" })).toHaveAttribute(
+    await page.goto(BRAND);
+    await launcher(page).click();
+    await expect(panel(page)).toBeVisible();
+    await expect(
+      panel(page).getByRole("heading", { name: "The assistant isn't set up" }),
+    ).toBeVisible();
+    await expect(panel(page).getByRole("link", { name: "Set it up" })).toHaveAttribute(
       "href",
       "/w/demo/settings/ai",
     );
     await expectAccessible(page);
+    // Escape closes it and puts focus back on the launcher.
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(launcher(page)).toBeFocused();
+  });
+});
+
+test("sends the old Assistant page's address to the launcher, open", async ({ page }) => {
+  await withAiSettingsLock(async () => {
+    await clearDemoAiSettings();
+    await page.goto(`${BRAND}/assistant`);
+    await expect(panel(page)).toBeVisible();
+    // The address loses the parameter, so a reload doesn't open it again.
+    await expect(page).toHaveURL(new RegExp(`${BRAND}$`));
   });
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
-  test(`answers, marks a number it couldn't check, and deletes the conversation, in ${theme} mode`, async ({
+  test(`answers with the page's period, marks a number it couldn't check, and deletes the conversation, in ${theme} mode`, async ({
     page,
   }, info) => {
     await withAiSettingsLock(async () => {
       await clearDemoAiSettings();
       await useTheme(page, theme);
       await setUpChatModel(page);
-      await page.goto(PANEL);
-      await expect(page.getByText("Ask about")).not.toHaveCount(0);
+      await page.goto(`${BRAND}?range=last-7`);
+      await launcher(page).click();
+      const chat = panel(page);
+      await expect(chat.getByText("Ask about")).not.toHaveCount(0);
+      // The box has focus, ready to type.
+      await expect(chat.getByRole("textbox")).toBeFocused();
       await expectAccessible(page);
-      await screenshot(page, info, `assistant-empty-${theme}`);
+      await screenshot(page, info, `assistant-empty-${theme}`, { fullPage: false });
 
-      const question = `How many orders last month? (${info.project.name}, ${theme}, ${Date.now()})`;
-      const form = page.getByRole("form", { name: "Ask the assistant" });
+      const question = `How many orders? (${info.project.name}, ${theme}, ${Date.now()})`;
+      const form = chat.getByRole("form", { name: "Ask the assistant" });
       await form.getByRole("textbox").fill(question);
+      const asked = fake.systems.length;
       await form.getByRole("button", { name: "Ask" }).click();
 
-      const answer = page.getByRole("article", { name: "Answer, written by AI" });
+      const answer = chat.getByRole("article", { name: "Answer, written by AI" });
       // The flagged number carries words for a screen reader, so the text is read either side of it.
       for (const part of CHAT_ANSWER.split("4242")) await expect(answer).toContainText(part.trim());
       await expect(answer).toContainText("Written by AI · e2e-chat · Draft");
@@ -84,24 +122,42 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       await answer.getByText("1 tool call").click();
       await expect(answer).toContainText("Reading the brand");
       await expect(answer.locator("code")).toContainText("list_brands {}");
-      // The new conversation opens at its own address, and lists under the person's own.
-      await expect(page).toHaveURL(/\?c=[0-9a-f-]{36}$/);
-      const list = page.getByRole("navigation", { name: "Your conversations" });
-      await expect(list.getByRole("link", { name: question })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      // The model was told the page it was asked from, and the period that page shows.
+      const system = fake.systems.slice(asked)[0] ?? "";
+      expect(system).toContain('"page":"Overview","period":{"from":');
+      // The conversation is headed by its question, and lists under the person's own.
+      await expect(chat.getByRole("heading", { name: question })).toBeVisible();
       await expectAccessible(page);
-      await screenshot(page, info, `assistant-answer-${theme}`);
+      await screenshot(page, info, `assistant-answer-${theme}`, { fullPage: false });
+      await chat.getByRole("button", { name: "Conversations" }).click();
+      const list = chat.getByRole("navigation", { name: "Your conversations" });
+      await expect(list.getByRole("button", { name: question })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      await list.getByRole("button", { name: question }).click();
+      await expect(answer).toBeVisible();
+
+      // It goes with the person to the brand's other pages, as it was.
+      await chat.getByRole("button", { name: "Close the assistant" }).click();
+      await page.goto(`${BRAND}/efforts`);
+      await launcher(page).click();
+      await chat.getByRole("button", { name: "Conversations" }).click();
+      await list.getByRole("button", { name: question }).click();
+      await expect(answer).toContainText("Written by AI · e2e-chat · Draft");
 
       // Deleting it is for good, after a confirmation.
-      await page.getByRole("button", { name: "Delete" }).click();
+      await chat.getByRole("button", { name: "Delete" }).click();
       const dialog = page.getByRole("dialog", { name: "Delete this conversation?" });
       await expectAccessible(page);
       await screenshot(page, info, `assistant-delete-${theme}`, { fullPage: false });
       await dialog.getByRole("button", { name: "Delete" }).click();
-      await expect(page).toHaveURL(new RegExp(`${PANEL}$`));
-      await expect(list.getByRole("link", { name: question })).toHaveCount(0);
+      await expect(dialog).toBeHidden();
+      // The chat stays open, on a new conversation.
+      await expect(chat).toBeVisible();
+      await expect(chat.getByRole("heading", { name: question })).toHaveCount(0);
+      await chat.getByRole("button", { name: "Conversations" }).click();
+      await expect(list.getByRole("button", { name: question })).toHaveCount(0);
     });
   });
 }

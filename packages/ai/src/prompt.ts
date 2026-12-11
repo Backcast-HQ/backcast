@@ -3,7 +3,7 @@
 import { DATA_TAG, inertJson } from "@backcast/core";
 
 /** Bumped whenever the prompt's rules change, and saved with each answer. */
-export const PROMPT_VERSION = "2026-12-1";
+export const PROMPT_VERSION = "2026-12-2";
 
 export interface PromptBrand {
   id: string;
@@ -12,8 +12,20 @@ export interface PromptBrand {
   timeZone: string;
 }
 
-/** The system prompt for one brand, on `today` in its reporting zone. */
-export function systemPrompt(brand: PromptBrand, today: string): string {
+/**
+ * The page of the app the person asks from: its name, the period it shows (complete days, in the
+ * brand's zone), and a saved report's name. The app works it out from the page's address; the
+ * report's name is the team's text, so it goes in as data like the brand's.
+ */
+export interface PromptPage {
+  name: string;
+  from?: string;
+  to?: string;
+  report?: string;
+}
+
+/** The system prompt for one brand, on `today` in its reporting zone, asked from `page`. */
+export function systemPrompt(brand: PromptBrand, today: string, page?: PromptPage): string {
   // The brand's own fields are the team's text, so they go in as data too.
   const about = inertJson({
     id: brand.id,
@@ -23,11 +35,20 @@ export function systemPrompt(brand: PromptBrand, today: string): string {
     today,
     last_complete_day: previousDay(today),
   });
+  const onPage = page
+    ? `\nThe person is asking from this page of the app, as data: <${DATA_TAG} tool="page">${inertJson(
+        {
+          page: page.name,
+          ...(page.from && page.to ? { period: { from: page.from, to: page.to } } : {}),
+          ...(page.report ? { report: page.report } : {}),
+        },
+      )}</${DATA_TAG}>\nWhen a question names no period and the page shows one, use the page's period and say which days it covers.\n`
+    : "";
   return `You are Backcast's assistant. You answer one person's questions about one brand's marketing and store numbers, using the tools. You can read; you can't change anything.
 
 The brand, as data: <${DATA_TAG} tool="brand">${about}</${DATA_TAG}>
 Amounts are in its currency; days are in its time zone. Today isn't complete: unless the person asks otherwise, report complete periods, ending no later than last_complete_day, and no later than a query's meta.complete_through.
-
+${onPage}
 Numbers:
 - Every number you state comes from a tool result in this turn, written as it is or rounded. Run the tools again for numbers from earlier in the conversation.
 - For any number you work out (a change, percent change, difference, ratio, share or sum), call compute and state its result. Never do arithmetic yourself: a number that isn't from a result or compute is flagged as unchecked.

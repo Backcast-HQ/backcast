@@ -240,3 +240,47 @@ A maintainer accepted this ADR on December 9, 2026.
 - **The core's assistant is brand-scoped only.** A workspace-wide assistant overlaps the portfolio
   views, which are PRO. If PRO builds one, it would reach the core through a plugin-api seam
   proposed in its own ADR, not through this one.
+
+## Amendment: a launcher on every brand page (2026-12-11)
+
+- Status: Accepted
+- Issue: #185
+
+### Context
+
+The chat panel shipped as a page of its own, an item in the brand's menu. Asking about a chart
+meant leaving it: the person opened the Assistant page, lost the Overview's range or the report
+they were reading, and typed it all again. The maintainer's call on #185: the assistant should be a
+launcher over the page, not a page. Signal has no assistant to follow, so it follows the common
+support-chat launcher (Intercom and the like), styled to the Contour kit.
+
+### Decision
+
+- **A launcher on every brand page.** The brand's layout carries a round spruce button at the foot
+  of the screen (bottom right). It opens the chat over the current page: from 640px a floating
+  panel in the corner, a non-modal `<dialog>`, so the page stays usable beside it; on a phone a
+  modal `<dialog>` that fills the screen. Escape and the close button hide it, and focus returns to
+  the launcher. The workspace's own pages have none, as the core's assistant is brand-scoped.
+- **It keeps its state.** Hiding the panel doesn't unmount it, and the layout stays mounted across
+  the brand's pages, so an answer on its way still arrives and the open conversation goes with the
+  person from page to page.
+- **The page's context.** Each question carries the address of the page it's asked from. The
+  server reads it the way the page does and tells the model, inside a `<backcast-data
+tool="page">` element, which page that is and the complete days it shows: the Overview's range,
+  the monthly report's month, the efforts' active range; on a saved report, its name. The name is
+  looked up as the person, under RLS, on the brand the assistant is on; a report of another brand
+  leaves the page out. The prompt says to use the page's period when a question names none and to
+  say which days it used. `PROMPT_VERSION` is `2026-12-2`. The page's context is data like the
+  brand's: it adds no tool, no access and no instruction.
+- **No menu item; the old address redirects.** The brand's menu loses **Assistant**.
+  `/b/<brand>/assistant` redirects to the brand's Overview with `?assistant=new` (or
+  `?assistant=<conversation>` from `?c=`), which opens the launcher there and is then dropped from
+  the address.
+- **Conversations load when it opens.** The panel lists the person's own conversations from
+  `GET /api/assistant/conversations`, which reads through the same RLS policy as before (the
+  person and the workspace), after the brand check, as a member.
+
+Every other guarantee above stands unchanged: numbers checked against re-run queries and flagged
+in place, answers labelled as drafts written by AI with the model's name, conversations private to
+the person, and the same rate, tool-call, output and monthly token limits, all enforced by the same
+`/api/assistant` route.

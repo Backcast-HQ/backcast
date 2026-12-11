@@ -16,7 +16,7 @@ type BrandPage = Omit<NavItem, "href"> & { sub: string };
 
 /**
  * A brand's pages, in sidebar order, in three runs: what the brand's results are (Overview, its
- * saved reports, and the assistant to ask about them), the work being measured (efforts and the engagements they roll up
+ * saved reports), the work being measured (efforts and the engagements they roll up
  * to), and how the brand is set up (what counts, how campaigns group, where data comes from, who
  * sees it, the brand itself). Ten items in one list are hard to scan; three short runs read by
  * shape, without a second tier of headings under the brand's name.
@@ -25,7 +25,6 @@ const GROUPS: readonly (readonly BrandPage[])[] = [
   [
     { sub: "", label: "Overview", icon: "overview", exact: true },
     { sub: "/reports", label: "Reports", icon: "report" },
-    { sub: "/assistant", label: "Assistant", icon: "spark" },
   ],
   [
     { sub: "/efforts", label: "Efforts", icon: "trend" },

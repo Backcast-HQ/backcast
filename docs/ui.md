@@ -666,16 +666,31 @@ server actions check the role on every call and validate with `lib/platform-app-
 
 ## Assistant
 
-`/w/<slug>/b/<brand>/assistant` (ADR 0024): the person's own conversations about the brand and a
-chat; `?c=<id>` opens one. Not set up, it's an empty state with **Set it up** for owners and
-admins.
+A launcher on every brand page (ADR 0024, amended), from the brand's layout
+(`app/(app)/w/[slug]/b/[brandId]/layout.tsx`, `components/assistant-launcher.tsx`). It isn't in the
+brand's menu. `/w/<slug>/b/<brand>/assistant` redirects to the brand's Overview with
+`?assistant=new` (or `?assistant=<id>` from `?c=`), which opens the launcher and is then dropped
+from the address. Screens: `docs/screenshots/assistant-*`.
 
-- Phone first: the chat, then **Your conversations (n)** in a `<details>`, open; from `lg` the
-  list is a 16rem column on the left. The open one has `aria-current="page"`. **New conversation**
-  in the header once one is open.
-- The chat (`components/assistant-chat.tsx`) posts to `/api/assistant` and reads JSON lines: a
-  polite `role="status"` lists each tool as it starts ("Querying metrics"), then the answer
-  arrives whole, already checked. Numbers are never shown unchecked.
+- The launcher: a round spruce button fixed at the bottom right (`right-4 bottom-4`, `lg:right-6
+lg:bottom-6`), the spark icon, with **Assistant** beside it from 640px; `aria-expanded`, hidden
+  in print. The layout leaves a 4rem spacer at the foot of the page so it never covers the last
+  line.
+- The panel is a `<dialog>` labeled "Assistant", with the brand's name under the heading. On a
+  phone it's modal and fills the screen; from 640px it's non-modal, 400px wide and up to 640px
+  tall, floating over the corner above the launcher, so the page stays usable. Escape (unless it's
+  meant for a dialog inside, such as the delete confirmation) and the close button hide it, and
+  focus returns to the launcher. Opening it focuses the box.
+- Hiding doesn't unmount it, and the layout stays mounted across the brand's pages, so an answer
+  on its way still arrives and the open conversation stays open from page to page.
+- Not set up: a heading and a line of help, with **Set it up** for owners and admins.
+- The header has **Conversations** (`aria-pressed`), which swaps the chat for the person's own
+  conversations as buttons (the open one has `aria-current`), and **New** once one is open. They
+  load from `GET /api/assistant/conversations` when the panel first opens.
+- The chat (`components/assistant-chat.tsx`) scrolls above the box, which stays at the foot. It
+  posts to `/api/assistant` with the page's address (`page`), for the page's context, and reads
+  JSON lines: a polite `role="status"` lists each tool as it starts ("Querying metrics"), then the
+  answer arrives whole, already checked. Numbers are never shown unchecked.
 - A question is a right-aligned sunken bubble. An answer is an `<article>` labeled "Answer,
   written by AI", headed "Written by AI · <model> · Draft"; a stop or failure is "From Backcast".
   A number that didn't check is a `<mark>` (warning tint, dotted underline, " (not checked)" for
@@ -684,7 +699,8 @@ admins.
   the results.
 - The box: a labeled textarea; Enter sends, Shift+Enter adds a line. A refusal (limits, not set
   up) shows a danger `Alert` and puts the question back in the box.
-- **Delete** confirms in a dialog and returns to a new conversation.
+- The open conversation's title heads the chat, with **Delete**, which confirms in a dialog and
+  starts a new conversation.
 
 ## AI
 

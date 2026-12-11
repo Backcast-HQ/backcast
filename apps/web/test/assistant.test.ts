@@ -10,6 +10,7 @@ import {
   brands,
   connect,
   connections,
+  createReport,
   envMasterKeyring,
   getConversation,
   memberships,
@@ -23,6 +24,7 @@ import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ask, RATE_LIMIT, STOPPED, type AskDeps } from "../lib/assistant/ask.ts";
+import { loadConversations } from "../lib/assistant/panel.ts";
 
 vi.mock("server-only", () => ({}));
 
@@ -227,6 +229,18 @@ describe.runIf(adminUrl)("ask", () => {
         getConversation(tx, A, ana, first.conversationId),
       ),
     ).toBeNull();
+    // The launcher lists and opens it for Ben only, on its own brand only.
+    const benSees = await loadConversations(conn, A, ben, brand, first.conversationId);
+    expect(benSees?.conversations.map((c) => c.id)).toContain(first.conversationId);
+    expect(benSees?.open?.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    const anaSees = await loadConversations(conn, A, ana, brand, first.conversationId);
+    expect(anaSees).toEqual({ conversations: [], open: null });
+    expect(await loadConversations(conn, A, ben, other, first.conversationId)).toEqual({
+      conversations: [],
+      open: null,
+    });
+    // A brand of another workspace, named under this one: no such brand.
+    expect(await loadConversations(conn, A, ben, brandB, null)).toBeNull();
 
     // A follow-up sends the earlier text, never the earlier tool results.
     const d2 = deps([{ text: "Ask me for a period." }]);
@@ -246,6 +260,44 @@ describe.runIf(adminUrl)("ask", () => {
         question({ userId: ana, conversationId: first.conversationId }),
       ),
     ).toMatchObject({ ok: false, reason: "not_found" });
+  });
+
+  it("tells the model the page asked from, and a saved report's name only on its own brand", async () => {
+    const definition = {
+      version: 1,
+      controls: [
+        { id: "range", type: "date_range", default: "last_month", interactive: true },
+        { id: "compare", type: "compare", default: "previous_period", interactive: true },
+      ],
+      tabs: [{ id: "t", name: "T", modules: [{ id: "k", type: "kpis", metrics: ["revenue"] }] }],
+    };
+    const make = (ws: string, brandId: string, name: string) =>
+      conn.tenant.withWorkspace(ws, (tx) =>
+        createReport(tx, { brandId, name, definition, userId: ana }),
+      );
+    const mine = await make(A, brand, "Weekly pulse");
+    const elsewhere = await make(A, other, "Other brand report");
+    const otherWorkspace = await make(B, brandB, "Other workspace report");
+    const systemFor = async (page: string) => {
+      const d = deps([{ text: "Noted." }]);
+      expect(await ask(d, question({ page }))).toMatchObject({ ok: true });
+      return (d.prompts[0] as { content: string }[])[0]?.content ?? "";
+    };
+    // The Overview's range, as complete days in the brand's zone (today is 2026-03-20).
+    expect(await systemFor(`/w/x/b/${brand}?range=last-7`)).toContain(
+      '{"page":"Overview","period":{"from":"2026-03-13","to":"2026-03-19"}}',
+    );
+    expect(await systemFor(`/b/${brand}/reports/${mine.id}`)).toContain(
+      '{"page":"Saved report","report":"Weekly pulse"}',
+    );
+    // Another brand's report, or another workspace's, under this brand's address: no page at all.
+    for (const r of [elsewhere, otherWorkspace]) {
+      const system = await systemFor(`/b/${brand}/reports/${r.id}`);
+      expect(system).not.toContain('report"');
+      expect(system).not.toContain('tool="page"');
+    }
+    // A page of another brand isn't this one's.
+    expect(await systemFor(`/b/${other}/efforts`)).not.toContain('tool="page"');
   });
 
   it("flags a number that isn't in the results, and records the usage", async () => {

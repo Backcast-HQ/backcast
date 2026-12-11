@@ -1,8 +1,7 @@
 "use client";
 
 import { Alert, Button, cn } from "@backcast/ui";
-import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   checkSummary,
   flagRuns,
@@ -12,9 +11,10 @@ import {
 } from "../lib/assistant/chat.ts";
 
 /**
- * A brand's chat with the assistant (ADR 0024). The question goes to /api/assistant, which
- * streams each tool call as it starts and then the checked answer; numbers that didn't check out
- * are marked in the answer. Every answer is a draft, labeled as AI with its model.
+ * A brand's chat with the assistant (ADR 0024). The question goes to /api/assistant with the
+ * address of the page it's asked from, for the page's context; the route streams each tool call
+ * as it starts and then the checked answer, and numbers that didn't check out are marked in the
+ * answer. Every answer is a draft, labeled as AI with its model.
  */
 export function AssistantChat({
   slug,
@@ -22,22 +22,27 @@ export function AssistantChat({
   brandName,
   conversationId,
   messages: saved,
-  pageUrl,
+  onAnswered,
 }: {
   slug: string;
   brandId: string;
   brandName: string;
   conversationId: string | null;
   messages: ChatMessage[];
-  /** The panel's own address, to open a new conversation at once it has an id. */
-  pageUrl: string;
+  /** Told after each answer, with its conversation (new, for the first question). */
+  onAnswered?: (conversationId: string) => void;
 }) {
-  const router = useRouter();
   const [messages, setMessages] = useState(saved);
   const [current, setCurrent] = useState(conversationId);
   const [asking, setAsking] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const fieldId = useId();
+  // The latest message, or the progress, stays in view as the conversation grows.
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [messages.length, asking]);
 
   async function send(question: string) {
     setError(null);
@@ -57,7 +62,14 @@ export function AssistantChat({
       const response = await fetch("/api/assistant", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ slug, brandId, conversationId: current, question }),
+        body: JSON.stringify({
+          slug,
+          brandId,
+          conversationId: current,
+          question,
+          // The page behind the chat, for its context: the period it shows, the report open.
+          page: `${window.location.pathname}${window.location.search}`,
+        }),
       });
       if (!response.body) throw new Error("no body");
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -75,11 +87,8 @@ export function AssistantChat({
           else if (event.type === "refused") refused = event.message;
           else {
             setMessages((m) => [...m, event.message]);
-            if (!current) {
-              setCurrent(event.conversationId);
-              router.replace(`${pageUrl}?c=${event.conversationId}`, { scroll: false });
-            }
-            router.refresh();
+            setCurrent(event.conversationId);
+            onAnswered?.(event.conversationId);
           }
         }
       }
@@ -116,45 +125,52 @@ export function AssistantChat({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {messages.length === 0 && !asking ? (
-        <p className="text-sm text-text-2">
-          Ask about {brandName}&rsquo;s numbers: spend, sales, targets, how a channel is doing.
-          Answers come from this brand&rsquo;s data, and every number is checked against it.
-        </p>
-      ) : (
-        <ol aria-label="Conversation" className="flex flex-col gap-4">
-          {messages.map((m) => (
-            <li key={m.id}>{m.role === "user" ? <Question m={m} /> : <Answer m={m} />}</li>
-          ))}
-        </ol>
-      )}
-      {asking ? (
-        <div role="status" className="flex flex-col gap-1 text-sm text-text-2">
-          <p>Working on it…</p>
-          {asking.length > 0 ? (
-            <ul className="flex flex-col gap-0.5 text-[13px] text-muted">
-              {asking.map((tool, i) => (
-                <li key={i}>{toolWords(tool)}</li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-      {error ? (
-        <Alert tone="danger" role="alert">
-          {error}
-        </Alert>
-      ) : null}
-      <form onSubmit={onSubmit} aria-label="Ask the assistant" className="flex flex-col gap-2">
-        <label htmlFor="assistant-question" className="text-sm font-semibold">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+        {messages.length === 0 && !asking ? (
+          <p className="text-sm text-text-2">
+            Ask about {brandName}&rsquo;s numbers: spend, sales, targets, how a channel is doing.
+            Answers come from this brand&rsquo;s data, and every number is checked against it.
+          </p>
+        ) : (
+          <ol aria-label="Conversation" className="flex flex-col gap-4">
+            {messages.map((m) => (
+              <li key={m.id}>{m.role === "user" ? <Question m={m} /> : <Answer m={m} />}</li>
+            ))}
+          </ol>
+        )}
+        {asking ? (
+          <div role="status" className="flex flex-col gap-1 text-sm text-text-2">
+            <p>Working on it…</p>
+            {asking.length > 0 ? (
+              <ul className="flex flex-col gap-0.5 text-[13px] text-muted">
+                {asking.map((tool, i) => (
+                  <li key={i}>{toolWords(tool)}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+        {error ? (
+          <Alert tone="danger" role="alert">
+            {error}
+          </Alert>
+        ) : null}
+        <div ref={end} />
+      </div>
+      <form
+        onSubmit={onSubmit}
+        aria-label="Ask the assistant"
+        className="flex flex-col gap-2 border-t border-border px-4 py-3"
+      >
+        <label htmlFor={fieldId} className="text-sm font-semibold">
           Ask about {brandName}
         </label>
         <textarea
-          id="assistant-question"
+          id={fieldId}
           ref={field}
           name="question"
-          rows={3}
+          rows={2}
           maxLength={4000}
           required
           onKeyDown={onKeyDown}

@@ -30,16 +30,24 @@ it up and change it; members see whether it's set up.
 
 ## Ask a question
 
-Open a brand, then **Assistant**. Type a question about the brand's numbers and select **Ask**, or
-press Enter (Shift+Enter adds a line). While it works, the chat lists what it's reading, such as
-"Querying metrics". The answer arrives once its numbers are checked.
+On any of a brand's pages, select **Assistant**, the round button at the bottom right. The chat
+opens over the page: a panel in the corner on a wider screen, so you can keep reading the page
+beside it, and full screen on a phone. Escape or the close button hides it; it keeps your
+conversation, even an answer still on its way, while you move between the brand's pages.
 
+Type a question about the brand's numbers and select **Ask**, or press Enter (Shift+Enter adds a
+line). While it works, the chat lists what it's reading, such as "Querying metrics". The answer
+arrives once its numbers are checked.
+
+- The assistant knows the page you asked from. On the Overview it uses the range you picked, on
+  the monthly report that month, and on a saved report the report's name, when your question
+  doesn't name a period. It says which days it used.
 - An answer is labeled **Written by AI** with the model's name, and is a draft for you to read.
 - A number that couldn't be checked against the data is marked, and the line under the answer says
   how many. Check a marked number before you pass it on.
 - **Tool calls** under an answer shows which of Backcast's read tools it ran, with what input.
-- Your conversations about the brand are listed beside the chat; only you see them. **New
-  conversation** starts another, and **Delete** deletes the open one for good.
+- **Conversations** lists your conversations about the brand; only you see them. **New** starts
+  another, and **Delete** deletes the open one for good.
 
 ## How the key is kept
 
@@ -55,7 +63,8 @@ press Enter (Shift+Enter adds a line). While it works, the chat lists what it's 
 ## What the model is sent
 
 The assistant sends the provider aggregated metrics and the names of the brand's engagements,
-efforts, campaigns, custom dimensions and connections, with the questions people ask. It never
+efforts, campaigns, custom dimensions and connections, with the questions people ask and the page
+they asked from (its name, the days it shows, and a saved report's name). It never
 sends credentials or Shopify customer data. Pick a provider whose terms fit that.
 
 ## How answers are checked
