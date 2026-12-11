@@ -12,6 +12,7 @@ import {
   moveModule,
   moveTab,
   newDefinition,
+  placeModule,
   putControl,
   putModule,
   removeControl,
@@ -71,6 +72,19 @@ describe("report edits", () => {
     expect(d.tabs[0]?.modules[1]?.title).toBe("Results");
     d = removeModule(d, "overview", "b");
     expect(d.tabs[0]?.modules.map((m) => m.id)).toEqual(["a"]);
+  });
+
+  it("places a dragged module before the one it's dropped on, or last", () => {
+    let d = newDefinition();
+    for (const id of ["a", "b", "c", "d"]) d = putModule(d, "overview", kpis(id));
+    const ids = (x: typeof d) => x.tabs[0]?.modules.map((m) => m.id);
+    expect(ids(placeModule(d, "overview", "d", 0))).toEqual(["d", "a", "b", "c"]);
+    expect(ids(placeModule(d, "overview", "a", 2))).toEqual(["b", "a", "c", "d"]);
+    expect(ids(placeModule(d, "overview", "a", 4))).toEqual(["b", "c", "d", "a"]);
+    expect(ids(placeModule(d, "overview", "b", 1))).toEqual(["a", "b", "c", "d"]);
+    expect(ids(placeModule(d, "overview", "b", 2))).toEqual(["a", "b", "c", "d"]);
+    expect(ids(placeModule(d, "overview", "c", 99))).toEqual(["a", "b", "d", "c"]);
+    expect(ids(placeModule(d, "overview", "zz", 0))).toEqual(["a", "b", "c", "d"]);
   });
 
   it("leaves the definition passed in unchanged", () => {

@@ -429,6 +429,40 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+for (const theme of ["light", "dark"] as const) {
+  test(`a module can be dragged into place, in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} drag ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    for (const metric of ["Spend", "Clicks", "Orders"]) await addKeyNumbers(page, [metric], metric);
+    const list = page.getByRole("list", { name: "Modules on Overview" });
+    const card = (title: string) =>
+      list.getByRole("listitem").filter({ has: page.getByText(title, { exact: true }) });
+    await expect(list.getByRole("listitem")).toHaveCount(3);
+    await expectAccessible(page);
+    await screenshot(page, info, `report-drag-${theme}`);
+
+    // Orders, dropped on the top half of Spend, goes first.
+    await card("Orders").dragTo(card("Spend"), { targetPosition: { x: 40, y: 4 } });
+    const order = () =>
+      list
+        .getByRole("listitem")
+        .evaluateAll((items) =>
+          items.map((li) => li.querySelector(".font-semibold")?.textContent ?? ""),
+        );
+    await expect.poll(order).toEqual(["Orders", "Spend", "Clicks"]);
+    // Spend, dropped on the bottom half of Clicks, goes last.
+    const box = await card("Clicks").boundingBox();
+    await card("Spend").dragTo(card("Clicks"), {
+      targetPosition: { x: 40, y: (box?.height ?? 40) - 4 },
+    });
+    await expect.poll(order).toEqual(["Orders", "Clicks", "Spend"]);
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.reload();
+    await expect.poll(order).toEqual(["Orders", "Clicks", "Spend"]);
+  });
+}
+
 test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
   await newReport(page, name);

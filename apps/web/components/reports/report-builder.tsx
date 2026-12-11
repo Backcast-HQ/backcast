@@ -22,13 +22,23 @@ import {
   Card,
   CardTitle,
   Field,
+  Icon,
   Input,
   Modal,
   ModalButtons,
   cn,
 } from "@backcast/ui";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import {
   detachReportAction,
   discardDraftAction,
@@ -56,6 +66,7 @@ import {
   mintId,
   moveModule,
   moveTab,
+  placeModule,
   putControl,
   putModule,
   removeControl,
@@ -761,12 +772,26 @@ export function ReportBuilder({
               Nothing on this tab yet. Add key numbers, a chart, a table, targets or text.
             </p>
           ) : (
-            <ol className="flex flex-col gap-2" aria-label={`Modules on ${tab.name}`}>
+            <ModuleList
+              label={`Modules on ${tab.name}`}
+              ids={tab.modules.map((m) => m.id)}
+              draggable={!locked}
+              onPlace={(id, before) => edit(placeModule(definition, tab.id, id, before))}
+            >
               {tab.modules.map((m, i) => {
                 const title = moduleTitle(m, metricLabel, dimensionLabel);
                 return (
-                  <li key={m.id}>
+                  <li key={m.id} data-module={m.id}>
                     <Card className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      {locked ? null : (
+                        <span
+                          className="hidden shrink-0 cursor-grab text-muted sm:block"
+                          title="Drag to reorder"
+                          aria-hidden="true"
+                        >
+                          <Icon name="grip" strokeWidth={2.5} />
+                        </span>
+                      )}
                       <div className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm font-semibold">{title}</span>
                         <span className="text-xs text-muted">
@@ -839,11 +864,97 @@ export function ReportBuilder({
                   </li>
                 );
               })}
-            </ol>
+            </ModuleList>
           )}
         </section>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The open tab's modules, as an ordered list a pointer can reorder by dragging a card: a line shows
+ * where it will land, and a drop places it there. Up and Down do the same from the keyboard and on
+ * a touch screen, so dragging is only a shortcut.
+ */
+function ModuleList({
+  label,
+  ids,
+  draggable,
+  onPlace,
+  children,
+}: {
+  label: string;
+  ids: string[];
+  draggable: boolean;
+  onPlace: (id: string, before: number) => void;
+  children: React.ReactNode;
+}) {
+  const [dragging, setDragging] = useState<string | null>(null);
+  // The index the dragged module would land before; ids.length is after the last.
+  const [before, setBefore] = useState<number | null>(null);
+  const item = (target: EventTarget) =>
+    target instanceof Element ? target.closest<HTMLElement>("li[data-module]") : null;
+  const end = () => {
+    setDragging(null);
+    setBefore(null);
+  };
+  return (
+    <>
+      {draggable && ids.length > 1 ? (
+        <p className="hidden text-xs text-muted sm:block">
+          Drag a module to reorder it, or use Up and Down.
+        </p>
+      ) : null}
+      <ol
+        className="flex flex-col gap-2"
+        aria-label={label}
+        onDragStart={(e) => {
+          const li = item(e.target);
+          const id = li?.dataset.module;
+          if (!draggable || !id) return;
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", id);
+          setDragging(id);
+        }}
+        onDragOver={(e) => {
+          if (dragging === null) return;
+          const li = item(e.target);
+          const index = li ? ids.indexOf(li.dataset.module ?? "") : -1;
+          if (!li || index < 0) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          const box = li.getBoundingClientRect();
+          setBefore(e.clientY < box.top + box.height / 2 ? index : index + 1);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          if (dragging !== null && before !== null) onPlace(dragging, before);
+          end();
+        }}
+        onDragEnd={end}
+      >
+        {Children.map(children, (child, i) =>
+          isValidElement<{ className?: string; draggable?: boolean }>(child)
+            ? cloneElement(child, {
+                draggable,
+                className: cn(
+                  "relative",
+                  ids[i] === dragging && "opacity-50",
+                  // A line in the gap above, or below the last, where the module will land.
+                  before === i &&
+                    dragging !== null &&
+                    "before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded-full before:bg-action",
+                  before === ids.length &&
+                    i === ids.length - 1 &&
+                    dragging !== null &&
+                    "after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full after:bg-action",
+                ),
+              })
+            : child,
+        )}
+      </ol>
+    </>
   );
 }
 
