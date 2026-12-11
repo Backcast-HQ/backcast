@@ -28,12 +28,7 @@ import {
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
-import {
-  monthlyDefinition,
-  startDefinition,
-  START_BLANK,
-} from "../../../../../../../lib/report-start.ts";
+import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
 import {
   canDetachReports,
   canManageTemplates,
@@ -125,7 +120,6 @@ export const createReportAction = workspaceAction(
     _prev: NewReportState,
     form: FormData,
   ): Promise<NewReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, name: Name, start: z.string().max(80).default(START_BLANK) })
       .safeParse(Object.fromEntries(form));
@@ -231,7 +225,6 @@ const SaveForm = z.object({
 export const saveReportAction = workspaceAction(
   asError,
   async function saveReportAction(form: FormData): Promise<SaveReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = SaveForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -280,7 +273,6 @@ export const saveReportAction = workspaceAction(
 export const publishReportAction = workspaceAction(
   asError,
   async function publishReportAction(form: FormData): Promise<PublishReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, reportId: z.uuid(), loadedAt: z.iso.datetime() })
       .safeParse(Object.fromEntries(form));
@@ -318,67 +310,12 @@ export const publishReportAction = workspaceAction(
 );
 
 /**
- * "Save as a report" on the monthly report: a saved report from the Monthly report starter, set to
- * the month on screen, opened in the builder for the team to change.
- */
-export const saveMonthlyReportAction = workspaceAction(
-  asError,
-  async function saveMonthlyReportAction(form: FormData): Promise<{ error: string }> {
-    if (!reportBuilderEnabled()) notFound();
-    const parsed = z
-      .object({
-        ...ref,
-        // From 2000 on, the earliest a report can ask for.
-        month: z.string().regex(/^(2\d{3})-(0[1-9]|1[0-2])$/),
-        name: Name,
-      })
-      .safeParse(Object.fromEntries(form));
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      if (issue?.path[0] !== "name") notFound();
-      return { error: issue.message };
-    }
-    const { slug, brandId, month, name } = parsed.data;
-    const ctx = await requireWorkspace(slug);
-    const made = await inWorkspace(ctx, async (tx) => {
-      const brand = await getBrand(tx, brandId);
-      if (!brand) return null;
-      const fields = await listBrandFields(tx, brandId);
-      const definition = monthlyDefinition(
-        { brandType: brand.businessType, dimensions: fields.map((f) => f.key) },
-        month,
-      );
-      if (!definition) return null;
-      try {
-        return await createReport(tx, {
-          brandId,
-          name,
-          definition,
-          templateKey: "monthly",
-          userId: ctx.user.id,
-        });
-      } catch (e) {
-        if (e instanceof ReportInvalidError) return { problems: e.problems };
-        throw e;
-      }
-    });
-    if (!made) notFound();
-    if ("problems" in made) {
-      return { error: `This month can't be saved as a report: ${made.problems.join("; ")}.` };
-    }
-    revalidatePath(reportsPath(slug, brandId));
-    redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
-  },
-);
-
-/**
  * Makes a copy of one of the brand's reports, as it is in the builder (its template and lock come
  * with it), and opens the copy in the builder. Any member may, as with a new report.
  */
 export const duplicateReportAction = workspaceAction(
   asError,
   async function duplicateReportAction(form: FormData): Promise<{ error: string }> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, reportId: z.uuid(), name: Name })
       .safeParse(Object.fromEntries(form));
@@ -408,7 +345,6 @@ export const duplicateReportAction = workspaceAction(
 export const deleteReportAction = workspaceAction(
   asError,
   async function deleteReportAction(form: FormData): Promise<{ error: string }> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z.object({ ...ref, reportId: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, brandId, reportId } = parsed.data;
@@ -435,7 +371,6 @@ const draftOf = (report: StoredReport): DraftReportState => ({
 export const discardDraftAction = workspaceAction(
   asError,
   async function discardDraftAction(form: FormData): Promise<DraftReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = ChangeForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       return { error: "That discard wasn't understood. Reload the page and try again." };
@@ -468,7 +403,6 @@ export const discardDraftAction = workspaceAction(
 export const reportHistoryAction = workspaceAction(
   asError,
   async function reportHistoryAction(form: FormData): Promise<ReportHistoryState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z.object({ ...ref, reportId: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!parsed.success) return { error: "The history couldn't be loaded. Reload the page." };
     const { slug, brandId, reportId } = parsed.data;
@@ -496,7 +430,6 @@ export const reportHistoryAction = workspaceAction(
 export const restoreReportAction = workspaceAction(
   asError,
   async function restoreReportAction(form: FormData): Promise<DraftReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = ChangeForm.extend({ entryId: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       return { error: "That restore wasn't understood. Reload the page and try again." };
@@ -536,7 +469,6 @@ export const restoreReportAction = workspaceAction(
 export const useTemplateProposalAction = workspaceAction(
   asError,
   async function useTemplateProposalAction(form: FormData): Promise<DraftReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = ChangeForm.extend({
       entryId: z.uuid(),
       startingValues: z.enum(["mine", "template"]),
@@ -583,7 +515,6 @@ export type KeepMineState = { done: true } | { done?: false; error: string };
 export const keepMineAction = workspaceAction(
   asError,
   async function keepMineAction(form: FormData): Promise<KeepMineState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({
         ...ref,
@@ -622,7 +553,6 @@ const Purpose = z
 export const saveTemplateAction = workspaceAction(
   asError,
   async function saveTemplateAction(form: FormData): Promise<TemplateState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({
         ...ref,
@@ -665,7 +595,6 @@ export const saveTemplateAction = workspaceAction(
 export const updateTemplateAction = workspaceAction(
   asError,
   async function updateTemplateAction(form: FormData): Promise<TemplateState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, templateId: z.uuid(), name: Name, purpose: Purpose.default("") })
       .safeParse(Object.fromEntries(form));
@@ -692,7 +621,6 @@ export const updateTemplateAction = workspaceAction(
 export const deleteTemplateAction = workspaceAction(
   asError,
   async function deleteTemplateAction(form: FormData): Promise<TemplateState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z.object({ ...ref, templateId: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!parsed.success) return { error: "That wasn't understood. Reload the page and try again." };
     const { slug, brandId, templateId } = parsed.data;
@@ -717,7 +645,6 @@ export type DetachReportState =
 export const detachReportAction = workspaceAction(
   asError,
   async function detachReportAction(form: FormData): Promise<DetachReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, reportId: z.uuid(), loadedAt: z.iso.datetime() })
       .safeParse(Object.fromEntries(form));

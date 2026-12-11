@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
+import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
@@ -705,4 +706,37 @@ export async function removeFeedsFixture(project: "phone" | "desktop"): Promise<
       [a.id, b.id],
     ]);
   });
+}
+
+/**
+ * A brand-level share link as an earlier version made it (ADR 0020's `brand_report` or
+ * `brand_overview`), written straight to the table: the app no longer offers them, but links already
+ * sent keep opening until they're revoked. Returns its path, `/r/<token>`. Its sealed copy is a
+ * placeholder, since opening a link never reads it.
+ */
+export async function seedBrandLink(
+  kind: "brand_report" | "brand_overview",
+  controls: Record<string, unknown>,
+  label: string,
+): Promise<string> {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const linkId = [...randomBytes(16)].map((b) => alphabet[b % 36]).join("");
+  const secret = randomBytes(32).toString("base64url");
+  await inDemo((c) =>
+    c
+      .query(
+        "insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, controls, label, secret_hash, token_sealed) values ($1, $2, $3, $4, $3, $5, $6, $7, 'e2e-placeholder')",
+        [
+          DEMO_WORKSPACE_ID,
+          linkId,
+          DEMO_BRAND_ID,
+          kind,
+          JSON.stringify(controls),
+          label,
+          createHash("sha256").update(secret).digest("hex"),
+        ],
+      )
+      .then(() => undefined),
+  );
+  return `/r/${linkId}_${secret}`;
 }

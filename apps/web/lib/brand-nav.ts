@@ -9,17 +9,11 @@ export interface NavBrand {
   href: string;
 }
 
-/** The brand pages that are behind a flag, and whether each flag is on. */
-export interface BrandPageFlags {
-  /** BACKCAST_REPORT_BUILDER: saved reports. */
-  reports: boolean;
-}
-
-type BrandPage = Omit<NavItem, "href"> & { sub: string; flag?: keyof BrandPageFlags };
+type BrandPage = Omit<NavItem, "href"> & { sub: string };
 
 /**
- * A brand's pages, in sidebar order, in three runs: what the brand's results are (Overview, saved
- * reports, the monthly report, and the assistant to ask about them), the work being measured (efforts and the engagements they roll up
+ * A brand's pages, in sidebar order, in three runs: what the brand's results are (Overview, its
+ * saved reports, and the assistant to ask about them), the work being measured (efforts and the engagements they roll up
  * to), and how the brand is set up (what counts, how campaigns group, where data comes from, who
  * sees it, the brand itself). Ten items in one list are hard to scan; three short runs read by
  * shape, without a second tier of headings under the brand's name.
@@ -27,8 +21,7 @@ type BrandPage = Omit<NavItem, "href"> & { sub: string; flag?: keyof BrandPageFl
 const GROUPS: readonly (readonly BrandPage[])[] = [
   [
     { sub: "", label: "Overview", icon: "overview", exact: true },
-    { sub: "/reports", label: "Reports", icon: "report", flag: "reports" },
-    { sub: "/report", label: "Report", icon: "calendar" },
+    { sub: "/reports", label: "Reports", icon: "report" },
     { sub: "/assistant", label: "Assistant", icon: "spark" },
   ],
   [
@@ -44,13 +37,10 @@ const GROUPS: readonly (readonly BrandPage[])[] = [
   ],
 ];
 
-const shown = (flags: BrandPageFlags) => (page: BrandPage) =>
-  page.flag === undefined || flags[page.flag];
-
-/** One brand's pages as nav items, grouped, with the flag-gated ones only when their flag is on. */
-export function brandPages(brandHref: string, flags: BrandPageFlags): NavItem[][] {
+/** One brand's pages as nav items, grouped. */
+export function brandPages(brandHref: string): NavItem[][] {
   return GROUPS.map((group) =>
-    group.filter(shown(flags)).map(({ sub, flag: _, ...item }) => ({
+    group.map(({ sub, ...item }) => ({
       ...item,
       href: `${brandHref}${sub}`,
     })),
@@ -74,12 +64,11 @@ export function switchBrandHref(
   pathname: string,
   from: NavBrand | undefined,
   next: NavBrand,
-  flags: BrandPageFlags,
 ): string {
   if (!from) return next.href;
   const rest = trim(pathname).slice(from.href.length);
   const first = /^\/[^/]+/.exec(rest)?.[0] ?? "";
-  const keep = GROUPS.flat().some((page) => page.sub === first && shown(flags)(page));
+  const keep = GROUPS.flat().some((page) => page.sub === first);
   return keep ? `${next.href}${first}` : next.href;
 }
 

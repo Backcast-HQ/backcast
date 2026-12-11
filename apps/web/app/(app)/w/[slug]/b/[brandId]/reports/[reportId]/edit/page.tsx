@@ -17,7 +17,6 @@ import { PageHeader } from "../../../../../../../../../components/app-shell.tsx"
 import { DeleteReportButton } from "../../../../../../../../../components/reports/report-dialogs.tsx";
 import { ReportBuilder } from "../../../../../../../../../components/reports/report-builder.tsx";
 import { hostReportTemplates } from "../../../../../../../../../lib/plugins.ts";
-import { reportBuilderEnabled } from "../../../../../../../../../lib/report-builder.ts";
 import { dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
 import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
@@ -35,7 +34,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function EditReportPage({
   params,
 }: PageProps<"/w/[slug]/b/[brandId]/reports/[reportId]/edit">) {
-  if (!reportBuilderEnabled()) notFound();
   const { slug, brandId, reportId } = await params;
   if (!UUID.test(brandId) || !UUID.test(reportId)) notFound();
   const ctx = await requireWorkspace(slug);

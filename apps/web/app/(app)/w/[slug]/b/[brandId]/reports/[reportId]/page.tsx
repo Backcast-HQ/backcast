@@ -16,7 +16,6 @@ import { ModuleGrid } from "../../../../../../../../components/reports/report-mo
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { formatDays, todayIn } from "../../../../../../../../lib/overview.ts";
-import { reportBuilderEnabled } from "../../../../../../../../lib/report-builder.ts";
 import { filterChoices, runReportTab } from "../../../../../../../../lib/report-run.ts";
 import {
   comparedDays,
@@ -42,7 +41,6 @@ export default async function SavedReportPage({
   params,
   searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/reports/[reportId]">) {
-  if (!reportBuilderEnabled()) notFound();
   const { slug, brandId, reportId } = await params;
   if (!UUID.test(brandId) || !UUID.test(reportId)) notFound();
   const ctx = await requireWorkspace(slug);

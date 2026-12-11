@@ -343,6 +343,9 @@ it off, nothing changes: the brand menu's Report link and the fixed monthly page
 the new routes answer 404. The flag goes once the stack is complete and the monthly report is a
 starter.
 
+_The flag was removed on December 11, 2026 (#185): saved reports are always on, the brand menu's
+Report link is gone, and `/report` redirects to the brand's reports list._
+
 ## Consequences
 
 - A report reads through the catalog and the semantic layer, so its numbers match the Overview,
@@ -382,7 +385,7 @@ A maintainer accepted this ADR on December 9, 2026, with these answers to its op
    and an interactive flag, and a viewer, on a share link too, can change only the interactive
    ones. Modules can ignore a control or carry fixed filters of their own (Controls, above).
 
-The flag `BACKCAST_REPORT_BUILDER`, off by default, stands.
+The flag `BACKCAST_REPORT_BUILDER`, off by default, stands. _(Removed on December 11, 2026, #185.)_
 
 ## Amendment: draft and publish (2026-12-10)
 

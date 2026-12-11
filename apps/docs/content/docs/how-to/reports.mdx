@@ -1,47 +1,16 @@
 ---
-title: Monthly reports
-description: A brand's report for a month, with its results, how its targets did, and a chart, ready to print or save as a PDF.
+title: Reports
+description: A brand's saved reports, built from starters and templates, with charts, tables and targets, ready to share or print.
 ---
 
-Each brand has a **Report** page: its report for one complete month. It opens on last month.
+A brand's **Reports** page, in its menu, lists the reports saved for it. The brand's Overview is
+its one summary, a few high-level numbers; everything else you report on is a saved report. A
+report for one complete month, with its numbers against the month before and a year before, is
+the **Monthly report** starter (see [Build a report](#build-a-report)).
 
-## What's in a report
-
-- **Results**: the brand's headline metrics for the month, each against the month before and the
-  same month a year before, in words ("up 12%", "down 3.5%"). The metrics follow the brand's kind
-  of business, as on its Overview: sales for an online store, leads for lead generation.
-- **Targets**: every engagement that ran during the month, archived since or not, with the targets
-  it had by the month's end and how each did that month, judged on the value in force then: **Met** or **Missed** for a monthly target, and so far for a quarter or a whole run. See
-  [Set targets](./targets.mdx) for how they're judged.
-- **A chart** of the first metric by day.
-
-A report counts only finished days that have synced. If a source hasn't synced through the end of
-the month yet, the report says so at the top. Changes compare whole months only: while this month or
-the one it's set against hasn't synced through its end, the change shows "–", so a gap never reads
-as a fall.
-
-## Choose the month and the targets
-
-Pick a **Month** and select **Show**. Only finished months are offered, back a year.
-
-A report shows **shared** targets only, since it's meant for the people you report to. Tick
-**Include internal targets** for a version for your team: internal targets then show too, each
-marked **Internal**. Untick it again before you send a report outside your team.
-
-The month and that choice are in the page's link, so you can share or bookmark a report.
-
-## Print it or save it as a PDF
-
-Select **Print or save as PDF**, then choose a printer or **Save as PDF** in your browser's print
-dialog. The menu and buttons are left out of the printout, and it prints in the light theme
-even if you use the dark one.
+Links to the old **Report** page, `/b/<brand>/report`, open the brand's **Reports** page.
 
 ## Saved reports
-
-<Callout>
-  Saved reports are being built. A self-hosted instance turns them on with
-  `BACKCAST_REPORT_BUILDER=on`; until then **Reports** doesn't show in the brand's menu.
-</Callout>
 
 A brand's **Reports** page lists the reports saved for it, most recently saved first. A saved
 report has one or more tabs of modules:
@@ -89,17 +58,12 @@ comparison**, or when the tab's modules were compared with different days, it na
 A module with its own dates or comparison says so on its card.
 
 A filter you pick only ever reads this brand's data, and lists only values the report's fixed
-filters allow. Like the monthly report, a saved report shows shared targets only until you
-choose **Include internal targets**.
+filters allow. A saved report shows shared targets only until you choose **Include internal targets**.
 
 A module that can't be shown any more, for example because a later version stopped
 understanding one of its settings, says what's wrong, and the rest of the report still shows.
 
 ### Build a report
-
-To change the monthly report itself, open it and select **Save as a report**. That makes a saved
-report from the **Monthly report** starter, set to the month you were looking at, and opens it in
-the builder.
 
 On the **Reports** tab, select **New report**, give it a name, pick what it starts with, and select
 **Make report**. The builder opens on the new report. Any member of the workspace can make, change
@@ -112,9 +76,8 @@ and delete a brand's reports.
 - **Blank**: one empty tab.
 - One starter: **Monthly report**, **Summary**, **Site traffic**, **Paid media**, **Organic
   search**, **Email**, **Store sales** or **Leads**, listed with those that suit the brand first.
-  **Monthly report** is the report above as a saved report: the headline numbers against the
-  month before and against the same month a year before, targets, and the first number by day,
-  like the fixed report above.
+  **Monthly report** is the brand's headline numbers for last month against the month before and
+  against the same month a year before, its targets, and the first number by day.
 - Under **Your templates**: a page or a report someone in your workspace saved with **Save as a
   template**, with what it's for.
 - Under a library's name: templates a plugin your workspace runs adds, such as an agency's own
@@ -213,6 +176,12 @@ more than five fields leaves out the report's extra filters.
 
 Your templates are listed on the Reports page. Owners and admins can **Edit** a template's name and
 what it's for, or **Delete** it.
+
+### Print it or save it as a PDF
+
+On a report, select **Print or save as PDF**, then choose a printer or **Save as PDF** in your
+browser's print dialog. The menu and buttons are left out, and it prints in the light theme even
+if you use the dark one.
 
 ### Download a module as CSV
 

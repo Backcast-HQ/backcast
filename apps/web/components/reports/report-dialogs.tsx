@@ -6,81 +6,8 @@ import {
   createReportAction,
   deleteReportAction,
   duplicateReportAction,
-  saveMonthlyReportAction,
   type NewReportState,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
-
-/**
- * "Save as a report" on the monthly report: names it, then makes a saved report from the Monthly
- * report starter set to this month, and opens it in the builder.
- */
-export function SaveMonthlyButton({
-  slug,
-  brandId,
-  month,
-  name,
-}: {
-  slug: string;
-  brandId: string;
-  month: string;
-  name: string;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  return (
-    <Modal
-      title="Save as a report"
-      description="A saved report starts from this one, set to this month. You can change everything after."
-      locked={pending}
-      onClosed={() => setError(null)}
-      trigger={(open) => (
-        <Button variant="secondary" size="sm" onClick={open} className="print:hidden">
-          Save as a report
-        </Button>
-      )}
-    >
-      {(close) => (
-        <form
-          className="flex flex-col gap-4"
-          action={async (form) => {
-            setPending(true);
-            const answer = await saveMonthlyReportAction(form);
-            // Only a refusal comes back; a save moves on to the builder.
-            setPending(false);
-            setError(answer.error);
-          }}
-        >
-          {error ? (
-            <Alert tone="danger" role="alert" id="save-monthly-error">
-              {error}
-            </Alert>
-          ) : null}
-          <input type="hidden" name="slug" value={slug} />
-          <input type="hidden" name="brandId" value={brandId} />
-          <input type="hidden" name="month" value={month} />
-          <Field id="save-monthly-name" label="Name">
-            <Input
-              id="save-monthly-name"
-              name="name"
-              required
-              maxLength={120}
-              defaultValue={name}
-              autoComplete="off"
-              {...(error
-                ? { "aria-invalid": true as const, "aria-describedby": "save-monthly-error" }
-                : {})}
-            />
-          </Field>
-          <ModalButtons onCancel={close} busy={pending}>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save report"}
-            </Button>
-          </ModalButtons>
-        </form>
-      )}
-    </Modal>
-  );
-}
 
 /**
  * "Duplicate…" on a report: names the copy, then makes it from the report as it is in the builder
