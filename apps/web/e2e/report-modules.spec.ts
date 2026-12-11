@@ -28,6 +28,29 @@ const definition = {
         },
       ],
     },
+    {
+      id: "numbers",
+      name: "Numbers",
+      modules: [
+        {
+          id: "revenue-card",
+          type: "scorecard",
+          metrics: ["revenue"],
+          spark: true,
+          targets: true,
+          width: "third",
+        },
+        { id: "orders-card", type: "scorecard", metrics: ["orders"], width: "third" },
+        {
+          id: "roas-card",
+          type: "scorecard",
+          title: "Paid return",
+          subtitle: "All ad platforms",
+          metrics: ["roas"],
+          width: "third",
+        },
+      ],
+    },
   ],
 };
 
@@ -81,6 +104,21 @@ test("the editor picks a combo's lines, and refuses a third unit", async ({ page
   await form.getByRole("button", { name: "Cancel" }).click();
 });
 
+test("a scorecard is one number on its own tile, with its trend and days", async ({ page }) => {
+  await page.goto(`${REPORT}?tab=numbers`);
+  const revenue = page.getByRole("region", { name: "Revenue" });
+  await expect(revenue.getByText(/^\$[\d,.]+[KM]?$/).first()).toBeVisible();
+  await expect(revenue.getByText(/better|worse|no change/)).toBeVisible();
+  await expect(revenue.locator('svg[viewBox="0 0 100 24"]')).toBeAttached();
+  await expect(revenue.getByText("Nov 1 – 30, 2026 · vs Oct 1 – 31, 2026")).toBeVisible();
+  // No card around it: the tile is the module, so there's no second heading.
+  await expect(revenue.getByRole("heading")).toHaveCount(0);
+  // A title replaces the metric's name; the subtitle sits under the number.
+  const roas = page.getByRole("region", { name: "Paid return" });
+  await expect(roas.getByText("All ad platforms")).toBeVisible();
+  await expect(roas.locator('svg[viewBox="0 0 100 24"]')).toHaveCount(0);
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`the module types are accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
@@ -88,5 +126,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("img", { name: /^Spend and ROAS/ }).locator("svg")).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-combo-${theme}`);
+    await page.goto(`${REPORT}?tab=numbers`);
+    await expect(page.getByRole("region", { name: "Revenue" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-scorecard-${theme}`);
   });
 }
