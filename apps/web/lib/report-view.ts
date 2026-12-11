@@ -165,7 +165,7 @@ export interface Step {
   previous?: string | null | undefined;
   /** Of the step before, 0 up; null for the first step, or when it can't be worked out. */
   rate: number | null;
-  /** Of the widest step, 0 to 1, for the bar. */
+  /** Of the widest step in the same unit, 0 to 1, for the bar. */
   width: number;
 }
 
@@ -182,7 +182,12 @@ export function funnelSteps(
   const row = response.rows[0];
   const before = response.compare_rows?.[0];
   const values = metrics.map((key) => row?.values[key] ?? null);
-  const max = Math.max(0, ...values.map((v) => num(v) ?? 0));
+  // A bar is against the widest step in the same unit: dollars and clicks never share a scale.
+  const widest = new Map<string, number>();
+  metrics.forEach((key, i) => {
+    const unit = metricInfo(key).unit;
+    widest.set(unit, Math.max(widest.get(unit) ?? 0, num(values[i]) ?? 0));
+  });
   const counts = (key: string) => metricInfo(key).unit === "count" && canShare(key);
   return metrics.map((key, i) => {
     const amount = values[i] ?? null;
@@ -204,7 +209,7 @@ export function funnelSteps(
       amount,
       previous: response.compare_rows ? (before?.values[key] ?? null) : undefined,
       rate,
-      width: n !== null && n > 0 && max > 0 ? n / max : 0,
+      width: n !== null && n > 0 ? n / (widest.get(metricInfo(key).unit) ?? n) : 0,
     };
   });
 }

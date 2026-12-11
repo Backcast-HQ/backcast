@@ -198,6 +198,8 @@ describe("funnelSteps", () => {
       "sessions",
     ]);
     expect(steps.map((s) => s.rate)).toEqual([null, null, null, null]);
+    // Spend is its own scale; the counts share one.
+    expect(steps.map((s) => s.width)).toEqual([1, 0, 1, 0]);
     expect(steps.map((s) => s.previous)).toEqual([undefined, undefined, undefined, undefined]);
   });
 });
