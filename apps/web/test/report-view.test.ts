@@ -104,6 +104,12 @@ describe("labels", () => {
     expect(valueLabel("platform", "tiktok")).toBe("tiktok");
     expect(valueLabel("channel", null)).toBe("(not set)");
     expect(valueLabel("campaign_name", "meta-ads")).toBe("meta-ads");
+    expect(dimensionLabel("geo.country")).toBe("Country");
+    expect(dimensionLabel("geo.region")).toBe("State or region");
+    expect(valueLabel("geo.country", "US")).toBe("United States");
+    expect(valueLabel("geo.country", "CA")).toBe("Canada");
+    expect(valueLabel("geo.country", null)).toBe("(not set)");
+    expect(valueLabel("geo.region", "California")).toBe("California");
   });
 
   it("names a source's own breakdowns, and Search Console's devices", () => {

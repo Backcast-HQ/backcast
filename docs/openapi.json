@@ -134,7 +134,7 @@
             "enum": ["previous_period", "previous_year"]
           },
           "group_by": {
-            "description": "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
+            "description": "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, and only GA4 sessions and page views and Shopify orders and sales by a `geo.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
             "anyOf": [
               {
                 "type": "string",
@@ -145,7 +145,9 @@
                   "web.source",
                   "web.medium",
                   "search.query",
-                  "search.device"
+                  "search.device",
+                  "geo.country",
+                  "geo.region"
                 ]
               },
               { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
@@ -168,7 +170,9 @@
                           "web.source",
                           "web.medium",
                           "search.query",
-                          "search.device"
+                          "search.device",
+                          "geo.country",
+                          "geo.region"
                         ]
                       },
                       { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
@@ -204,7 +208,9 @@
                             "web.source",
                             "web.medium",
                             "search.query",
-                            "search.device"
+                            "search.device",
+                            "geo.country",
+                            "geo.region"
                           ]
                         },
                         { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
