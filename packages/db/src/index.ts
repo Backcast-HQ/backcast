@@ -319,6 +319,7 @@ export {
 export {
   dropExpiredPartition,
   expiredPartitions,
+  KEPT_WHOLE,
   retentionCutoffs,
   retentionDryRun,
   type ExpiredPartition,

@@ -28,6 +28,13 @@ export interface ExpiredPartition {
   cutoff: string;
 }
 
+/**
+ * Partitioned tables retention never drops, schema-qualified. A deal is one row on the day it was
+ * created, and it's won or lost months later: dropping its creation month would take wins out of
+ * months still kept, so CRM deals are kept whole (ADR 0025, amended).
+ */
+export const KEPT_WHOLE: readonly string[] = ["wh.crm_deals"];
+
 /** Each schema's first kept day, from the settings, at `now`. */
 export function retentionCutoffs(settings: RetentionSettings, now?: Date): RetentionCutoffs {
   return { raw: keptFrom(settings.rawMonths, now), wh: keptFrom(settings.whMonths, now) };
@@ -67,8 +74,9 @@ export async function expiredPartitions(
        and right(c.relname, 6) ~ '^[0-9]{4}(0[1-9]|1[0-2])$'
        and ((n.nspname = 'raw' and right(c.relname, 6) < $1)
          or (n.nspname in ('wh', 'agg') and right(c.relname, 6) < $2))
+       and n.nspname || '.' || p.relname <> all($3::text[])
      order by right(c.relname, 6), 2`,
-    [yyyymm(cutoffs.raw), yyyymm(cutoffs.wh)],
+    [yyyymm(cutoffs.raw), yyyymm(cutoffs.wh), KEPT_WHOLE],
   );
   return rows.map((r) => {
     const from = `${r.month.slice(0, 4)}-${r.month.slice(4)}-01`;

@@ -4,7 +4,13 @@ import {
   PermanentError,
   TransientError,
 } from "@backcast/connectors-sdk";
-import { postgresError, rawRecords, type Connection, type ScopedTx } from "@backcast/db";
+import {
+  KEPT_WHOLE,
+  postgresError,
+  rawRecords,
+  type Connection,
+  type ScopedTx,
+} from "@backcast/db";
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import type { z } from "zod";
@@ -77,6 +83,11 @@ export interface LoadWhGroupsOptions<Payload, Table extends WhGroupTable> {
    * cleared.
    */
   keepFrom?: string | null;
+  /**
+   * For a table kept whole: the first raw day read, so an older copy of a group past raw's limit
+   * is left for the daily job. Defaults to raw's floor; null reads every raw row.
+   */
+  rawFrom?: string | null;
 }
 
 // Groups per statement: keeps parameter lists well inside Postgres's limit.
@@ -107,13 +118,23 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
   }
   const groups = [...new Set(opts.groups)];
   if (groups.length === 0) return 0;
-  const keep = opts.keepFrom === undefined ? floorsNow().whGroups : opts.keepFrom;
+  const { schema, name } = getTableConfig(mapping.table);
+  const qualified = `${schema ?? "public"}.${name}`;
+  // A table kept whole (CRM deals) has no floor: every group lands, whatever its date.
+  const keptWhole = KEPT_WHOLE.includes(qualified);
+  const keep = keptWhole
+    ? null
+    : opts.keepFrom === undefined
+      ? floorsNow().whGroups
+      : opts.keepFrom;
+  // A kept-whole table's groups are one raw row each, dated by the group's last change (HubSpot's
+  // deals; any table added to KEPT_WHOLE must land its rows so too). A raw row past raw's floor is
+  // then an older copy the daily job hasn't dropped yet: only the newer one is read.
+  const rawFrom = keptWhole ? (opts.rawFrom === undefined ? floorsNow().raw : opts.rawFrom) : null;
   const kept = (rows: Table["$inferInsert"][]) =>
     keep === null
       ? rows
       : rows.filter((r) => ((r as Record<string, unknown>).reportDate as string) >= keep);
-  const { schema, name } = getTableConfig(mapping.table);
-  const qualified = `${schema ?? "public"}.${name}`;
   const groupColumn = mapping.group.name;
   const groupProperty = groupKey(mapping);
   const ctx: GroupMapContext = {
@@ -127,7 +148,7 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
   /** Reads and maps one batch of groups, checking every row the mapping returns. */
   const mapBatch = async (tx: ScopedTx, batch: string[]) => {
     const wanted = new Set(batch);
-    const raws = await readGroups(tx, opts, batch);
+    const raws = await readGroups(tx, opts, batch, rawFrom);
     const payloads: Payload[] = [];
     const rows = raws.flatMap((raw) => {
       const parsed = mapping.payload.safeParse(raw.payload);
@@ -169,7 +190,7 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
       payloads.push(parsed.data);
       return rows;
     });
-    return Object.assign(rows, { payloads });
+    return Object.assign(rows, { payloads, read: new Set(raws.map((r) => r.groupKey ?? "")) });
   };
   const reportDates = (rows: readonly Table["$inferInsert"][]) =>
     rows.map((r) => (r as Record<string, unknown>).reportDate as string);
@@ -219,16 +240,22 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
       );
       let loaded = 0;
       for (const batch of batches(groups)) {
-        await tx
-          .delete(mapping.table)
-          .where(
-            and(
-              eq(mapping.table.connectionId, opts.connectionId),
-              inArray(mapping.group, batch),
-              keep === null ? undefined : gte(mapping.table.reportDate, keep),
-            ),
-          );
         const mapped = await mapBatch(tx, batch);
+        // A table kept whole replaces only the groups raw holds from rawFrom on (a tombstone
+        // counts): one whose change raw didn't keep, being past its floor, keeps its wh row
+        // rather than lose it.
+        const replacing = keptWhole ? batch.filter((g) => mapped.read.has(g)) : batch;
+        if (replacing.length > 0) {
+          await tx
+            .delete(mapping.table)
+            .where(
+              and(
+                eq(mapping.table.connectionId, opts.connectionId),
+                inArray(mapping.group, replacing),
+                keep === null ? undefined : gte(mapping.table.reportDate, keep),
+              ),
+            );
+        }
         const values = kept(mapped);
         const outside = reportDates(values).find((d) => !covered(d));
         if (outside !== undefined) {
@@ -278,15 +305,17 @@ function readGroups(
   tx: ScopedTx,
   opts: { connectionId: string; stream: string },
   groups: string[],
+  rawFrom: string | null,
 ) {
   return tx
-    .select({ date: rawRecords.date, payload: rawRecords.payload })
+    .select({ date: rawRecords.date, groupKey: rawRecords.groupKey, payload: rawRecords.payload })
     .from(rawRecords)
     .where(
       and(
         eq(rawRecords.connectionId, opts.connectionId),
         eq(rawRecords.stream, opts.stream),
         inArray(rawRecords.groupKey, groups),
+        rawFrom === null ? undefined : gte(rawRecords.date, rawFrom),
       ),
     )
     .orderBy(asc(rawRecords.date), asc(rawRecords.rowKey));

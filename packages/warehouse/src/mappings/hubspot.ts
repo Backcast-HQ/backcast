@@ -21,10 +21,13 @@ export const contactsDaily = z.object({
 });
 
 const liveDeal = z.object({
+  /** The day of its last change: where raw keeps it. */
   date: z.iso.date(),
   dealId: z.string().regex(/^[0-9]{1,30}$/),
-  /** When it was created: the record's instant. */
+  /** When it last changed: the record's instant. */
   happenedAt: instant,
+  /** When it was created: the day it counts as created on. */
+  createdAt: instant,
   deleted: z.literal(false),
   closedAt: instant.nullable(),
   pipelineId: z.string().min(1).max(100),
@@ -87,8 +90,8 @@ export const hubspotDeals = defineWhGroupMapping({
             workspaceId: ctx.workspaceId,
             connectionId: ctx.connectionId,
             dealId: row.dealId,
-            createdAt: new Date(row.happenedAt),
-            reportDate: dayIn(row.happenedAt, ctx.reportTz),
+            createdAt: new Date(row.createdAt),
+            reportDate: dayIn(row.createdAt, ctx.reportTz),
             closedAt: row.closedAt === null ? null : new Date(row.closedAt),
             closedReportDate: row.closedAt === null ? null : dayIn(row.closedAt, ctx.reportTz),
             reportTz: ctx.reportTz,

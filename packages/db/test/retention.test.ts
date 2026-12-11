@@ -11,6 +11,7 @@ import {
   connections,
   dropExpiredPartition,
   expiredPartitions,
+  KEPT_WHOLE,
   rawRecords,
   retentionCutoffs,
   retentionDryRun,
@@ -60,8 +61,13 @@ describe.runIf(adminUrl)("data retention", () => {
     await admin.connect();
     system = new pg.Client({ connectionString: db.systemUrl });
     await system.connect();
-    // Thirty months back through next month, in raw and one wh table.
-    for (const table of ["raw.records", "wh.ad_campaign_daily"]) {
+    // Thirty months back through next month, in raw, one wh table, and the CRM tables.
+    for (const table of [
+      "raw.records",
+      "wh.ad_campaign_daily",
+      "wh.crm_contact_daily",
+      "wh.crm_deals",
+    ]) {
       await admin.query("select ensure_month_partitions($1::regclass, $2::date, $3::date)", [
         table,
         month(-30),
@@ -154,6 +160,19 @@ describe.runIf(adminUrl)("data retention", () => {
     expect(
       expired.some((p) => p.partition.includes("misnamed") || p.partition.includes("stray")),
     ).toBe(false);
+  });
+
+  it("never lists CRM deals, kept whole, though other CRM months go", async () => {
+    expect(KEPT_WHOLE).toEqual(["wh.crm_deals"]);
+    const expired = await expiredPartitions(
+      system,
+      retentionCutoffs({ rawMonths: 13, whMonths: 13 }),
+    );
+    expect(expired.some((p) => p.parent === "wh.crm_deals")).toBe(false);
+    expect(expired.filter((p) => p.parent === "wh.crm_contact_daily")).toHaveLength(18);
+    expect(await retentionDryRun(system, { rawMonths: 13, whMonths: 13 })).not.toContain(
+      "crm_deals",
+    );
   });
 
   it("the dry run lists them and drops nothing", async () => {

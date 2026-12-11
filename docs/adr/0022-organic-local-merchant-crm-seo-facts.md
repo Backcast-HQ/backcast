@@ -557,3 +557,7 @@ soon as this ADR is accepted, because both reviews take weeks.
    emails wait on that definitions question, which ADR 0026 (proposed in
    [#110](https://github.com/Backcast-HQ/backcast/pull/110)) takes up, and are tracked in
    [#104](https://github.com/Backcast-HQ/backcast/issues/104).
+6. **HubSpot deals and retention.** `wh.crm_deals` is kept whole under ADR 0025's retention
+   (amended there): a deal counts on its creation day and closes months later. A deal's raw row is
+   dated by its last change, with its creation instant beside it, so raw's limit never drops a deal
+   that's still changing.
