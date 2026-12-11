@@ -35,8 +35,9 @@ checkout to the release, so `docker/compose.yml` passes it on, and add it to `do
 - **Share links are on for every workspace**, and `BACKCAST_SHARE_LINKS` is ignored, so you can
   remove it from your `.env`. Any member can make a link. Owners and admins see, copy and revoke
   every link to a brand; members see only their own. See [Share links](../how-to/share-links.mdx).
-- **Whole-month ranges compare with whole calendar months:** October against September, not the 31 days before, and February against the whole of February a year earlier. Saved comparisons and API queries over
-  whole months show the new figures.
+- **Whole-month ranges compare with whole calendar months:** October against September, not the 31
+  days before, and February against the whole of February a year earlier. Saved comparisons and API
+  queries over whole months show the new figures.
 - **Sign-in limits are counted in Postgres**, so they hold across several `web` replicas. With one
   replica there's nothing to do. See
   [Run more than one web replica](./self-hosting.mdx#run-more-than-one-web-replica).
