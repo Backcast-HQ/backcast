@@ -1,15 +1,18 @@
-// Signing in with Google, Meta, Shopify, TikTok or LinkedIn to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn or Klaviyo to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
 // client, and pairs with a one-time nonce in a cookie, so it works once, in the browser that
-// started it. Scopes are read-only.
-import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+// started it. Scopes are read-only. Klaviyo also requires PKCE: its verifier is derived from the
+// state's nonce with the server's secret, so nothing more is stored and only this server can
+// finish the sign-in.
+import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { TOKEN_URL as KLAVIYO_TOKEN_URL } from "@backcast/connector-klaviyo";
 import { expiringToken } from "@backcast/connector-shopify";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
-export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok" | "linkedin";
+export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok" | "linkedin" | "klaviyo";
 
 export interface OAuthApp {
   clientId: string;
@@ -64,6 +67,11 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   // LinkedIn's ad scopes are read-only; r_basicprofile names the member, which keys the login.
   "linkedin-ads": { family: "linkedin", scopes: ["r_ads", "r_ads_reporting", "r_basicprofile"] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
+  // What the connector reads: the account, campaigns, flows, and the metric conversions count on.
+  klaviyo: {
+    family: "klaviyo",
+    scopes: ["accounts:read", "campaigns:read", "flows:read", "metrics:read"],
+  },
 };
 
 /** The operator's Google OAuth client, from the environment, or null when it isn't set. */
@@ -166,6 +174,19 @@ export function claimedNonce(token: string): string | null {
   }
 }
 
+/**
+ * The PKCE code verifier for a sign-in, from its state's nonce: 43 characters of base64url, which
+ * no one without the server's secret can work out from the state Klaviyo sees.
+ */
+export function pkceVerifier(nonce: string, secret: string): string {
+  return createHmac("sha256", stateKey(secret)).update(`pkce:${nonce}`).digest("base64url");
+}
+
+/** The S256 challenge for a verifier, sent with the authorization request. */
+export function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
 function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
@@ -182,6 +203,8 @@ export function authorizeUrl(
   redirectUri: string,
   state: string,
   shop?: string,
+  /** The PKCE challenge, which Klaviyo requires. */
+  codeChallenge?: string,
 ): URL {
   const params = {
     client_id: app.clientId,
@@ -225,6 +248,18 @@ export function authorizeUrl(
       ...params,
       response_type: "code",
       scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
+  if (app.family === "klaviyo") {
+    if (!codeChallenge) throw new Error(`${provider}: a PKCE challenge is needed`);
+    const url = new URL(KLAVIYO_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+      code_challenge_method: "S256",
+      code_challenge: codeChallenge,
     }).toString();
     return url;
   }
@@ -272,6 +307,60 @@ async function postForm(http: Http, url: string, body: Record<string, string>): 
   return res.json();
 }
 
+export const KLAVIYO_AUTHORIZE_URL = "https://www.klaviyo.com/oauth/authorize";
+
+/**
+ * Klaviyo's code exchange: the app's ID and secret in a Basic header, and the PKCE verifier. An
+ * install's access token lasts an hour and its refresh token until the app is uninstalled.
+ */
+async function klaviyoToken(
+  http: Http,
+  app: OAuthApp,
+  code: string,
+  redirectUri: string,
+  codeVerifier: string,
+  now: () => number,
+): Promise<Granted> {
+  const basic = Buffer.from(`${app.clientId}:${app.clientSecret}`).toString("base64");
+  const res = await http(
+    new Request(KLAVIYO_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basic}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        code_verifier: codeVerifier,
+        redirect_uri: redirectUri,
+      }).toString(),
+      signal: AbortSignal.timeout(30_000),
+    }),
+  );
+  if (!res.ok) {
+    throw new TokenExchangeError(`${new URL(KLAVIYO_TOKEN_URL).host} returned ${res.status}`);
+  }
+  const body = z
+    .object({
+      access_token: z.string().min(1),
+      refresh_token: z.string().min(1),
+      expires_in: z.number().positive(),
+    })
+    .safeParse(await res.json().catch(() => null));
+  if (!body.success) throw new TokenExchangeError("Klaviyo sent no refresh token");
+  return {
+    credentials: {
+      clientId: app.clientId,
+      clientSecret: app.clientSecret,
+      refreshToken: body.data.refresh_token,
+      accessToken: body.data.access_token,
+    },
+    expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+  };
+}
+
 export const LINKEDIN_AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
 export const LINKEDIN_TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
 
@@ -312,7 +401,8 @@ export interface Granted {
  * checks save the login. Google: a refresh token. Meta: a long-lived user token. Shopify: an
  * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
- * which the save trades for an access token as Google's is.
+ * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
+ * access tokens, with the app's ID and secret, which refreshing needs.
  */
 export async function exchangeCode(
   http: Http,
@@ -320,10 +410,14 @@ export async function exchangeCode(
   app: Pick<SignInApp, "clientId" | "clientSecret" | "family">,
   code: string,
   redirectUri: string,
-  extra: { shop?: string },
+  extra: { shop?: string; codeVerifier?: string },
   now: () => number = Date.now,
 ): Promise<Granted> {
   const app_ = { client_id: app.clientId, client_secret: app.clientSecret };
+  if (app.family === "klaviyo") {
+    if (!extra.codeVerifier) throw new TokenExchangeError("no PKCE verifier to finish with");
+    return klaviyoToken(http, app, code, redirectUri, extra.codeVerifier, now);
+  }
   if (app.family === "google") {
     const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
       await postForm(http, "https://oauth2.googleapis.com/token", {

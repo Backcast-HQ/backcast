@@ -9,6 +9,7 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   shopify: "Shopify",
   tiktok: "TikTok",
   linkedin: "LinkedIn",
+  klaviyo: "Klaviyo",
 };
 
 /** What a sign-in that came back says, in fixed words: never anything the platform sent. */

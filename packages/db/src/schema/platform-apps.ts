@@ -9,13 +9,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0022_platform_apps/up.sql, with 0025's Google clients and 0037's TikTok apps. The drift test fails if the two disagree.
+// Mirrors migrations/0022_platform_apps/up.sql, with 0025's Google clients, 0037's TikTok and LinkedIn apps, and 0054's Klaviyo apps. The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /**
  * What a workspace can add: a Google OAuth client, a Meta app, a Shopify app, a TikTok app, a
- * LinkedIn app, or a Google Ads developer token (which has no public id).
+ * LinkedIn app, a Klaviyo OAuth app, or a Google Ads developer token (which has no public id).
  */
 export const PLATFORM_APP_KINDS = [
   "google",
@@ -24,6 +24,7 @@ export const PLATFORM_APP_KINDS = [
   "tiktok",
   "linkedin",
   "google-ads",
+  "klaviyo",
 ] as const;
 export type PlatformAppKind = (typeof PLATFORM_APP_KINDS)[number];
 

@@ -17,6 +17,7 @@ import {
   klaviyoCredentials,
   klaviyoJson,
   klaviyoPages,
+  refreshKlaviyo,
   REVISION,
   type KlaviyoCredentials,
 } from "./api.ts";
@@ -30,7 +31,7 @@ import {
   type Measures,
 } from "./reports.ts";
 
-export { classifyKlaviyoError } from "./api.ts";
+export { classifyKlaviyoError, refreshKlaviyo, TOKEN_URL } from "./api.ts";
 export {
   addDecimal,
   channelOf,
@@ -313,6 +314,8 @@ export const connector = defineConnector<Config, KlaviyoCredentials>({
   },
   configSchema: config,
   credentialsSchema: klaviyoCredentials,
+  // A private API key never expires; an OAuth app's access token lasts an hour.
+  refresh: (ctx) => refreshKlaviyo(ctx),
   // The reporting endpoints allow one request a second, two a minute and 225 a day per account.
   rateLimit: { concurrency: 1, sharedBy: "account" },
 
@@ -323,7 +326,7 @@ export const connector = defineConnector<Config, KlaviyoCredentials>({
 
   describeAccount: (ctx) => theAccount(ctx),
 
-  // A key reaches exactly one account.
+  // A key, or an app's install, reaches exactly one account.
   listAccounts: async (ctx) => [await theAccount(ctx)],
 
   streams: [

@@ -140,6 +140,37 @@ const grantedSetup: ProviderSetup = {
     }),
   } as never,
 };
+// Klaviyo's shape: an app's install on one account, with tokens new at every sign-in.
+const install = define<
+  { accountId: string },
+  { clientId: string; clientSecret: string; refreshToken: string; accessToken: string }
+>({
+  id: "klaviyo",
+  name: "Klaviyo",
+  sdkVersion: 1,
+  api: { version: "v1", sunsetsOn: null, docsUrl: "https://example.com" },
+  configSchema: z.object({ accountId: z.string() }),
+  credentialsSchema: z.object({
+    clientId: z.string(),
+    clientSecret: z.string(),
+    refreshToken: z.string(),
+    accessToken: z.string(),
+  }),
+  rateLimit: { concurrency: 1 },
+  streams: [],
+  listAccounts: async (ctx) =>
+    list([
+      (ctx.credentials.accessToken.endsWith("other") ? ACCOUNTS[0] : ACCOUNTS[1]) as AccountInfo,
+    ]),
+  check: async () => ({ ok: true }),
+});
+const installSetup: ProviderSetup = {
+  ...keyedSetup,
+  id: "klaviyo",
+  name: "Klaviyo",
+  connector: install as never,
+};
+
 const oauthSetup: ProviderSetup = {
   id: "fake-oauth",
   name: "Fake OAuth",
@@ -278,6 +309,27 @@ describe.runIf(adminUrl)("connecting an account", () => {
       async (stored) => stored.credentials,
     );
     expect(credentials).toEqual({ apiKey: `${KEY}-granted`, clientId: "app-client-id" });
+  });
+
+  it("keys a Klaviyo sign-in by the app's install on the account, not its tokens", async () => {
+    const signIn = (clientId: string, token: string) =>
+      addLogin(deps, installSetup, {
+        clientId,
+        clientSecret: "fake-secret",
+        refreshToken: `refresh-${token}`,
+        accessToken: `access-${token}`,
+      });
+    const first = await signIn("app-1", "a");
+    // Signing in again through the same app to the same account updates that login.
+    expect(await signIn("app-1", "b")).toBe(first);
+    const credentials = await credentialStore(conn, vault, A).withLock(
+      first,
+      async (stored) => stored.credentials,
+    );
+    expect(credentials).toMatchObject({ refreshToken: "refresh-b", accessToken: "access-b" });
+    // Another app, or another account, is another login.
+    expect(await signIn("app-2", "c")).not.toBe(first);
+    expect(await signIn("app-1", "other")).not.toBe(first);
   });
 
   it("keys a Shopify sign-in by the app's grant on the shop, moving an older login onto it", async () => {

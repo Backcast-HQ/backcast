@@ -306,18 +306,33 @@ export async function addLogin(
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
   let label = setup.loginLabel?.(pasted) ?? `${setup.name} login`;
+  // A Klaviyo app's install on one account: its tokens are new at every sign-in, so the login is
+  // the app on the account, and signing in again updates it rather than adding another.
+  let appInstall: { clientId: string; account: string } | null = null;
   if (!setup.source) {
     const accounts = await listOrTypeLater(deps, setup, ctx, identity);
     if (accounts.length === 0 && !setup.typedId) {
       throw new ConnectError(`These credentials work, but reach no ${setup.name} accounts.`);
     }
     if (accounts.length === 1 && accounts[0]) label = accounts[0].name;
+    if (
+      setup.id === "klaviyo" &&
+      pasted.refreshToken !== undefined &&
+      accounts.length === 1 &&
+      accounts[0]
+    ) {
+      appInstall = { clientId: pasted.clientId ?? "", account: accounts[0].id };
+    }
   }
   return deps.write(async (tx) => {
     const identityKey =
       identity ??
       // What was pasted, not what a refresh returned, so the same paste always matches.
-      (await deps.vault.fingerprint(tx, stableJson(expiringShop ?? pastedApp ?? pasted), setup.id));
+      (await deps.vault.fingerprint(
+        tx,
+        stableJson(expiringShop ?? pastedApp ?? appInstall ?? pasted),
+        setup.id,
+      ));
     // Signing in again moves a login made before expiring tokens onto this one: its connections
     // keep it, now with a token that refreshes.
     if (expiringShop) await adoptShopifyLogin(tx, deps.vault, { ...expiringShop, identityKey });

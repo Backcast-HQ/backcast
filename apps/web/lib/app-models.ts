@@ -172,6 +172,13 @@ const MODELS: readonly ConnectorAppModels[] = [
     name: "Klaviyo",
     models: [
       {
+        kind: "agency-app",
+        app: "klaviyo",
+        title: "One Klaviyo app for every account",
+        guidance:
+          "Create an OAuth app in your agency's Klaviyo account and add it under Apps once. Each brand's account installs it when someone with access to that account signs in, so one app connects them all.",
+      },
+      {
         kind: "key",
         title: "A private API key per account",
         guidance:
