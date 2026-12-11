@@ -15,6 +15,7 @@ import {
   oklchToHex,
   simulate,
   themeCss,
+  tileColors,
   type ThemeTokens,
 } from "../src/index.ts";
 
@@ -208,6 +209,26 @@ describe("themeCss", () => {
     expect(css).toContain("}:root.dark{--canvas:#");
     expect(css).not.toContain("--target");
     expect(css).not.toContain("--danger");
+  });
+});
+
+describe("tileColors", () => {
+  it("gives a letter that reads on its tile, and a tile seen on the page, in both modes", () => {
+    for (const theme of [null, ...SEEDS.map(themeOf)]) {
+      const tile = tileColors(theme);
+      const light = theme?.light;
+      const dark = theme?.dark;
+      expect(contrast(tile.light.text, tile.light.background)).toBeGreaterThanOrEqual(
+        TEXT_CONTRAST,
+      );
+      expect(contrast(tile.dark.text, tile.dark.background)).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+      expect(contrast(tile.light.background, light?.surface ?? "#ffffff")).toBeGreaterThanOrEqual(
+        GRAPHIC_CONTRAST,
+      );
+      expect(contrast(tile.dark.background, dark?.sidebar ?? "#0a1412")).toBeGreaterThanOrEqual(
+        NAV_ON_SIDEBAR,
+      );
+    }
   });
 });
 

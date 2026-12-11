@@ -453,6 +453,29 @@ export function themeCss(theme: BrandTheme): string {
   return `:root:not(.dark){${block(theme.light)}}:root.dark{${block(theme.dark)}}`;
 }
 
+/** A tile's colors: its fill and the letter on it. */
+export interface Tile {
+  background: string;
+  text: string;
+}
+
+/**
+ * A brand's letter tile, for when it has no logo: the theme's button in light, its active menu
+ * item in dark (seen on the dark sidebar), each with its own text. Contour's for no theme.
+ */
+export function tileColors(theme: BrandTheme | null): { light: Tile; dark: Tile } {
+  if (!theme) {
+    return {
+      light: { background: DEFAULT_ACCENT, text: "#ffffff" },
+      dark: { background: DEFAULT_ACCENT, text: DARK.text },
+    };
+  }
+  return {
+    light: { background: theme.light.action, text: theme.light["action-text"] },
+    dark: { background: theme.dark["nav-active"], text: theme.dark["nav-active-text"] },
+  };
+}
+
 /** Why an accent may not work well, for a notice beside the color; never a reason to refuse it. */
 export interface AccentNotes {
   /** Its hue is close to the alpenglow that marks targets, so targets stand out less. */
