@@ -455,13 +455,17 @@ export const DASHBOARD_KEY = "dashboard";
 /**
  * The Dashboard's starter: what a brand's Overview shows until someone edits it. Its headline
  * numbers with their trend and target, the headline metric over time beside spend by platform,
- * then the top campaigns beside the running targets. Not in the picker: each brand has one
+ * then the top campaigns by spend, in what ad platforms report by campaign, beside the running
+ * targets. Not in the picker: each brand has one
  * Dashboard, made for it the first time anyone opens it.
  */
 export function dashboardDefinition(ctx: StarterContext): ReportDefinition {
   const t = ctx.brandType;
   const headline = sells(t) ? "revenue" : "leads";
-  const cost = sells(t) ? "roas" : "cost_per_lead";
+  // Only what ad platforms report campaign by campaign: store revenue isn't split by campaign.
+  const byCampaign = sells(t)
+    ? ["spend", "clicks", "ctr", "cost_per_click"]
+    : ["spend", "leads", "cost_per_lead"];
   return {
     version: DEFINITION_VERSION,
     controls: starterControls(),
@@ -498,7 +502,7 @@ export function dashboardDefinition(ctx: StarterContext): ReportDefinition {
             type: "table",
             title: "Top campaigns",
             rows: { breakdown: "campaign_name" },
-            metrics: ["spend", headline, cost],
+            metrics: byCampaign,
             sort: { by: "spend", direction: "desc" },
             limit: 10,
             width: "two_thirds",
