@@ -35,7 +35,8 @@ describe("app models", () => {
       const agency = c.models.findIndex((m) => m.kind === "agency-app");
       if (agency >= 0) expect(agency, c.provider).toBe(0);
     }
-    expect(appModels("klaviyo")?.models.map((m) => m.kind)).toEqual(["key"]);
+    expect(appModels("klaviyo")?.models.map((m) => m.kind)).toEqual(["agency-app", "key"]);
+    expect(appModels("hubspot")?.models.map((m) => m.kind)).toEqual(["key", "token"]);
   });
 
   it("say which connectors each kind of app serves", () => {
@@ -47,6 +48,7 @@ describe("app models", () => {
       "Google Sheets",
     ]);
     expect(connectorsUsing("shopify")).toEqual(["Shopify"]);
+    expect(connectorsUsing("klaviyo")).toEqual(["Klaviyo"]);
     for (const kind of KIND_ORDER) expect(connectorsUsing(kind).length, kind).toBeGreaterThan(0);
   });
 });

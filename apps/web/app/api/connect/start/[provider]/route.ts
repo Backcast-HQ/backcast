@@ -11,6 +11,8 @@ import {
   authorizeUrl,
   newNonce,
   OAUTH_PROVIDERS,
+  pkceChallenge,
+  pkceVerifier,
   SHOP_DOMAIN,
   signState,
   STATE_TTL_SECONDS,
@@ -85,7 +87,14 @@ export async function GET(
     stateSecret(),
   );
   const response = NextResponse.redirect(
-    authorizeUrl(provider, app, redirectUri(app.family), state, shop),
+    authorizeUrl(
+      provider,
+      app,
+      redirectUri(app.family),
+      state,
+      shop,
+      app.family === "klaviyo" ? pkceChallenge(pkceVerifier(nonce, stateSecret())) : undefined,
+    ),
   );
   response.cookies.set(oauthCookie(nonce), nonce, {
     httpOnly: true,

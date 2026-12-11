@@ -632,7 +632,7 @@ sentences and syncs are queued jobs.
 ## Apps
 
 `/w/<slug>/settings/apps`, the **Apps** tab of Settings, lists the workspace's own platform
-apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps, LinkedIn apps; two columns
+apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps, LinkedIn apps, Klaviyo apps; two columns
 from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
 admins add, edit and remove them in modal dialogs, each confirmed by a toast; members see the
 list. Editing renames an app or

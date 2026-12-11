@@ -13,6 +13,7 @@ import {
   claimedNonce,
   exchangeCode,
   OAUTH_PROVIDERS,
+  pkceVerifier,
   shopifyCallbackValid,
   verifyState,
   type OAuthFamily,
@@ -30,7 +31,7 @@ import { publicUrl, workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
-const FAMILIES = new Set<string>(["google", "meta", "shopify", "tiktok", "linkedin"]);
+const FAMILIES = new Set<string>(["google", "meta", "shopify", "tiktok", "linkedin", "klaviyo"]);
 
 export async function GET(
   request: NextRequest,
@@ -101,7 +102,10 @@ export async function GET(
       app,
       code,
       redirectUri(family as OAuthFamily),
-      state.shop ? { shop: state.shop } : {},
+      {
+        ...(state.shop ? { shop: state.shop } : {}),
+        ...(family === "klaviyo" ? { codeVerifier: pkceVerifier(state.nonce, stateSecret()) } : {}),
+      },
     );
     loginId = await addLogin(
       connectDeps(ctx),

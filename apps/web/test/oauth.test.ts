@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   authorizeUrl,
@@ -8,6 +8,8 @@ import {
   googleClient,
   nonceLedger,
   OAUTH_PROVIDERS,
+  pkceChallenge,
+  pkceVerifier,
   shopifyCallbackValid,
   signState,
   TokenExchangeError,
@@ -29,6 +31,8 @@ const ENV = {
   TIKTOK_APP_SECRET: "tiktok-secret-not-real",
   LINKEDIN_CLIENT_ID: "linkedin-client",
   LINKEDIN_CLIENT_SECRET: "linkedin-secret-not-real",
+  KLAVIYO_CLIENT_ID: "klaviyo-client",
+  KLAVIYO_CLIENT_SECRET: "klaviyo-secret-not-real",
 };
 const NOW = new Date("2026-12-07T12:00:00Z");
 const state = (over: Partial<OAuthState> = {}): OAuthState => ({
@@ -52,6 +56,7 @@ const appFor = (provider: string): SignInApp => {
     shopify: [ENV.BACKCAST_SHOPIFY_CLIENT_ID, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET],
     tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
     linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
+    klaviyo: [ENV.KLAVIYO_CLIENT_ID, ENV.KLAVIYO_CLIENT_SECRET],
   }[spec.family] as [string, string];
   return {
     clientId: creds[0],
@@ -122,6 +127,70 @@ describe("oauth apps", () => {
       response_type: "code",
       scope: "r_ads r_ads_reporting r_basicprofile",
     });
+  });
+
+  it("asks Klaviyo for its read-only reporting scopes, with a PKCE challenge", () => {
+    const verifier = pkceVerifier("n".repeat(32), SECRET);
+    const url = authorizeUrl(
+      "klaviyo",
+      appFor("klaviyo"),
+      "https://t.example/cb",
+      "st",
+      undefined,
+      pkceChallenge(verifier),
+    );
+    expect(url.origin + url.pathname).toBe("https://www.klaviyo.com/oauth/authorize");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.KLAVIYO_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "accounts:read campaigns:read flows:read metrics:read",
+      code_challenge_method: "S256",
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    });
+    // Without a challenge Klaviyo would refuse the sign-in: never send one.
+    expect(() => authorizeUrl("klaviyo", appFor("klaviyo"), "https://t.example/cb", "st")).toThrow(
+      /PKCE/,
+    );
+  });
+
+  it("finishes Klaviyo's sign-in with the verifier its start challenged", async () => {
+    // As the start and callback routes each derive it: from the state's nonce and the secret.
+    const nonce = newNonce();
+    const url = authorizeUrl(
+      "klaviyo",
+      appFor("klaviyo"),
+      "https://t.example/cb",
+      "st",
+      undefined,
+      pkceChallenge(pkceVerifier(nonce, SECRET)),
+    );
+    const sent: Request[] = [];
+    await exchangeCode(
+      async (r) => {
+        sent.push(r);
+        return Response.json({ access_token: "a", refresh_token: "r", expires_in: 3600 });
+      },
+      "klaviyo",
+      appFor("klaviyo"),
+      "c",
+      "https://t.example/cb",
+      { codeVerifier: pkceVerifier(nonce, SECRET) },
+    );
+    const verifier = new URLSearchParams((await sent[0]?.text()) ?? "").get("code_verifier") ?? "";
+    expect(createHash("sha256").update(verifier).digest("base64url")).toBe(
+      url.searchParams.get("code_challenge"),
+    );
+  });
+
+  it("derives each sign-in's PKCE verifier from its nonce and the server's secret", () => {
+    const verifier = pkceVerifier("n".repeat(32), SECRET);
+    // 43 to 128 characters of the unreserved set, as RFC 7636 asks.
+    expect(verifier).toMatch(/^[\w-]{43,128}$/);
+    expect(pkceVerifier("n".repeat(32), SECRET)).toBe(verifier);
+    expect(pkceVerifier("m".repeat(32), SECRET)).not.toBe(verifier);
+    expect(pkceVerifier("n".repeat(32), "another-secret-not-real")).not.toBe(verifier);
   });
 });
 
@@ -301,6 +370,65 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("LinkedIn sent no refresh token");
+  });
+
+  it("trades Klaviyo's code with the app's Basic header and the PKCE verifier", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "klaviyo-access-not-real",
+        refresh_token: "klaviyo-refresh-not-real",
+        expires_in: 3600,
+        token_type: "Bearer",
+      },
+    });
+    const app = appFor("klaviyo");
+    const granted = await exchangeCode(
+      http,
+      "klaviyo",
+      app,
+      "c-1",
+      "https://t.example/cb",
+      { codeVerifier: "v".repeat(43) },
+      () => NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.KLAVIYO_CLIENT_ID,
+        clientSecret: ENV.KLAVIYO_CLIENT_SECRET,
+        refreshToken: "klaviyo-refresh-not-real",
+        accessToken: "klaviyo-access-not-real",
+      },
+      expiresAt: "2026-12-07T13:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://a.klaviyo.com/oauth/token");
+    expect(sent[0]?.headers.get("authorization")).toBe(
+      `Basic ${Buffer.from(`${ENV.KLAVIYO_CLIENT_ID}:${ENV.KLAVIYO_CLIENT_SECRET}`).toString("base64")}`,
+    );
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      grant_type: "authorization_code",
+      code: "c-1",
+      code_verifier: "v".repeat(43),
+      redirect_uri: "https://t.example/cb",
+    });
+    // The secret never goes in the body.
+    expect(body.has("client_secret")).toBe(false);
+
+    const refused = replies({ status: 400, body: { error: "invalid_grant" } });
+    const error = await exchangeCode(refused.http, "klaviyo", app, "c", "https://t.example/cb", {
+      codeVerifier: "v".repeat(43),
+    }).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("a.klaviyo.com returned 400");
+    const noVerifier = await exchangeCode(
+      http,
+      "klaviyo",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(noVerifier).toBeInstanceOf(TokenExchangeError);
   });
 
   it("asks the shop for an expiring token, and says only the status when refused", async () => {

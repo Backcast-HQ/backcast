@@ -61,6 +61,15 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
     secretLabel: "Client secret",
     help: "From the app's Auth tab in the LinkedIn Developer Portal. The app needs the Advertising API product.",
   },
+  klaviyo: {
+    title: "Klaviyo",
+    description:
+      "OAuth apps each brand's Klaviyo account installs when someone signs in, so one app connects every account.",
+    noun: "Klaviyo app",
+    clientIdLabel: "Client ID",
+    secretLabel: "Client secret",
+    help: "At klaviyo.com/manage-apps, in your agency's own Klaviyo account: create an app with the accounts:read, campaigns:read, flows:read and metrics:read scopes, and copy its client ID and secret.",
+  },
   "google-ads": {
     title: "Google Ads",
     description: "Developer tokens, one for each manager account your logins reach brands through.",
@@ -80,6 +89,7 @@ export const KIND_ORDER: readonly PlatformAppKind[] = [
   "shopify",
   "tiktok",
   "linkedin",
+  "klaviyo",
 ];
 
 const text = (label: string, max: number) =>
@@ -92,7 +102,7 @@ const text = (label: string, max: number) =>
 export const NewAppForm = z
   .object({
     slug: z.string().min(1).max(200),
-    kind: z.enum(["google", "shopify", "meta", "tiktok", "linkedin"]),
+    kind: z.enum(["google", "shopify", "meta", "tiktok", "linkedin", "klaviyo"]),
     label: text("name", 100),
     clientId: z.string().trim().max(200).optional(),
     secret: text("secret", 2000),

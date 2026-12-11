@@ -1,6 +1,6 @@
 ---
 title: Add platform apps
-description: Let people connect Google, Meta, Shopify, TikTok and LinkedIn accounts by signing in, through developer apps your workspace owns.
+description: Let people connect Google, Meta, Shopify, TikTok, LinkedIn and Klaviyo accounts by signing in, through developer apps your workspace owns.
 ---
 
 People can always connect an account by pasting its credentials (see
@@ -18,8 +18,9 @@ brand.
 | Shopify                                                                        | A **Shopify app**                       | Shopify's Dev Dashboard   | **Client ID**, **Client secret** |
 | TikTok Ads                                                                     | A **TikTok app**                        | TikTok API for Business   | **App ID**, **Secret**           |
 | LinkedIn Ads                                                                   | A **LinkedIn app**                      | LinkedIn Developer Portal | **Client ID**, **Client secret** |
+| Klaviyo                                                                        | A **Klaviyo app**: an OAuth app         | Klaviyo's Manage apps     | **Client ID**, **Client secret** |
 
-[Klaviyo](../connectors/klaviyo.mdx), [HubSpot](../connectors/hubspot.mdx), [Choozle](../connectors/choozle.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
+[HubSpot](../connectors/hubspot.mdx), [Choozle](../connectors/choozle.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
 always paste a key or a link. One Google client serves
 all five Google connectors, as long as its Cloud project has each API turned on.
 
@@ -31,17 +32,17 @@ permissions, and how long the platform takes to approve it. This page covers the
 Most platforms can connect more than one way. The Apps page ends with **How each connector
 connects**, which lists every connector's ways in, the recommended one first:
 
-| Connector            | Recommended                                                        | Also works                                                                                                                                              |
-| -------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The five Google ones | Sign in through one Google client added under Apps                 | A pasted client ID, secret and refresh token                                                                                                            |
-| Meta Ads             | Sign in through one Meta app added under Apps                      | A pasted system user token, or a long-lived user token                                                                                                  |
-| TikTok Ads           | Sign in through one TikTok app added under Apps                    | A pasted access token, with the app's ID and secret                                                                                                     |
-| LinkedIn Ads         | Sign in through one LinkedIn app added under Apps                  | A pasted client ID, secret and refresh token                                                                                                            |
-| Shopify              | One app with Public distribution, after Shopify's App Store review | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
-| Klaviyo              | A read-only private API key per account                            |                                                                                                                                                         |
-| HubSpot              | A service key per portal                                           | A private app's token                                                                                                                                   |
-| Choozle              | One API profile, added to every brand's account                    |                                                                                                                                                         |
-| CSV file             | The file's link                                                    |                                                                                                                                                         |
+| Connector            | Recommended                                                                | Also works                                                                                                                                              |
+| -------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The five Google ones | Sign in through one Google client added under Apps                         | A pasted client ID, secret and refresh token                                                                                                            |
+| Meta Ads             | Sign in through one Meta app added under Apps                              | A pasted system user token, or a long-lived user token                                                                                                  |
+| TikTok Ads           | Sign in through one TikTok app added under Apps                            | A pasted access token, with the app's ID and secret                                                                                                     |
+| LinkedIn Ads         | Sign in through one LinkedIn app added under Apps                          | A pasted client ID, secret and refresh token                                                                                                            |
+| Shopify              | One app with Public distribution, after Shopify's App Store review         | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
+| Klaviyo              | Sign in through one Klaviyo app added under Apps; each account installs it | A read-only private API key per account                                                                                                                 |
+| HubSpot              | A service key per portal                                                   | A private app's token                                                                                                                                   |
+| Choozle              | One API profile, added to every brand's account                            |                                                                                                                                                         |
+| CSV file             | The file's link                                                            |                                                                                                                                                         |
 
 An app for every brand is made once and reaches each brand through whoever signs in, so it's the
 one to choose for an agency. Each platform card on the Apps page also says which connectors its
@@ -50,7 +51,7 @@ apps serve.
 ## Open the Apps page
 
 Open your workspace, then **Settings** in the workspace's menu and its **Apps** tab (`/w/<workspace>/settings/apps`). It has
-a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok** and **LinkedIn**.
+a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **LinkedIn** and **Klaviyo**.
 
 - **Owners and admins** add, edit and remove apps. Members see the list, and the page says
   "Only owners and admins can add or change apps."
@@ -64,6 +65,7 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok** and **Li
   | Shopify  | `https://<your-host>/api/connect/callback/shopify`  |
   | TikTok   | `https://<your-host>/api/connect/callback/tiktok`   |
   | LinkedIn | `https://<your-host>/api/connect/callback/linkedin` |
+  | Klaviyo  | `https://<your-host>/api/connect/callback/klaviyo`  |
 
   `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says. Copy
   the URL from the card rather than typing it: the platform must get it exactly, scheme and all.
@@ -71,7 +73,7 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok** and **Li
 ## Add an app
 
 1. On the platform's card, select **Add a Google client**, **Add a Meta app**, **Add a Shopify
-   app**, **Add a TikTok app** or **Add a LinkedIn app**.
+   app**, **Add a TikTok app**, **Add a LinkedIn app** or **Add a Klaviyo app**.
 2. Fill in the dialog:
    - **Name**: any name your team will recognize. Say which brands or manager account it's for,
      such as "Agency Google client" or "Brand A store app".
@@ -102,7 +104,7 @@ pick the right one.
 - **Edit** renames an app, or replaces its secret after you rotate it on the platform. Leave the
   secret blank to keep the stored one. To use a different client ID or app ID, add it as a new
   app.
-- **Remove** stops anyone signing in through the app. Google, Meta, TikTok and LinkedIn accounts already
+- **Remove** stops anyone signing in through the app. Google, Meta, TikTok, LinkedIn and Klaviyo accounts already
   connected through it keep syncing with the logins they have. Shopify stores signed in through it
   stop within the hour: their tokens expire hourly and refresh with the app's secret, which Backcast
   keeps only on the app.
@@ -114,7 +116,7 @@ Whoever runs a self-hosted Backcast can also set one Google client for the whole
 `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every workspace is
 then offered it for the Google connectors, after its own clients, and the **Google** card says
-"This server's own Google client is offered too, after these." Meta, Shopify, TikTok and LinkedIn apps
+"This server's own Google client is offered too, after these." Meta, Shopify, TikTok, LinkedIn and Klaviyo apps
 are only ever added per workspace.
 
 ## Shopify
@@ -156,6 +158,14 @@ TikTok's review.
 Developer Portal: creating the app on a LinkedIn Page, verifying the Page link, requesting the
 **Advertising API**, and allowing the redirect URL. Each login keeps its own copy of the app's
 secret, so if you reset it on LinkedIn, edit the app here and sign in again as the same member.
+
+## Klaviyo
+
+[Klaviyo](../connectors/klaviyo.mdx#set-up-one-klaviyo-app-for-every-account) has the steps in
+Klaviyo: creating the app in your agency's own account, its read-only scopes, and its redirect URL.
+One app serves every brand: each brand's Klaviyo account installs it when someone signs in. Each
+login keeps its own copy of the app's secret, so if you rotate it in Klaviyo, edit the app here and
+sign in again to each account.
 
 ## Google
 
