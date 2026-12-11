@@ -74,13 +74,7 @@ export function AddTabDialog({
               aria-describedby={`${id}-name-help`}
             />
           </Field>
-          <TemplateGallery
-            choices={cards}
-            builtIn="Start with"
-            pending={false}
-            chosen={null}
-            verb="Adding tab…"
-          />
+          <TemplateGallery choices={cards} builtIn="Start with" />
           <ModalButtons onCancel={close}>{null}</ModalButtons>
         </form>
       )}

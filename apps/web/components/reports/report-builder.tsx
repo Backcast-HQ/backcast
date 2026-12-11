@@ -1299,13 +1299,11 @@ function TabNameDialog({
   title,
   trigger,
   initial = "",
-  disabled = false,
   onDone,
 }: {
   title: string;
   trigger: string;
   initial?: string;
-  disabled?: boolean;
   onDone: (name: string) => void;
 }) {
   const id = useId();
@@ -1313,7 +1311,7 @@ function TabNameDialog({
     <Modal
       title={title}
       trigger={(open) => (
-        <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
+        <Button size="sm" variant="secondary" onClick={open}>
           {trigger}
         </Button>
       )}

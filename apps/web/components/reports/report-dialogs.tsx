@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import {
   createReportAction,
   deleteReportAction,
@@ -144,6 +144,12 @@ function NewReportForm({
   useEffect(() => {
     onSending(pending);
   }, [pending]);
+  // A refusal shows at the top, which may be screens above the card picked (now disabled, so
+  // focus is lost): bring it into view and focus it.
+  const refusal = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.error) refusal.current?.focus();
+  }, [state]);
   return (
     <form
       action={action}
@@ -152,7 +158,7 @@ function NewReportForm({
       aria-label="New report"
     >
       {state.error ? (
-        <Alert tone="danger" role="alert" id="new-report-error">
+        <Alert tone="danger" role="alert" id="new-report-error" ref={refusal} tabIndex={-1}>
           {state.error}
         </Alert>
       ) : null}
@@ -169,6 +175,10 @@ function NewReportForm({
           maxLength={120}
           autoComplete="off"
           defaultValue={state.name}
+          // Enter would send the first card, Blank: a card is always picked by hand.
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.preventDefault();
+          }}
           aria-describedby={
             state.error ? "new-report-name-help new-report-error" : "new-report-name-help"
           }

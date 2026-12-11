@@ -49,7 +49,6 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 export interface NewReportState {
   error?: string;
   name?: string;
-  start?: string;
 }
 
 /**
@@ -144,7 +143,6 @@ export const createReportAction = workspaceAction(
       return {
         error: issue.message,
         name: String(form.get("name") ?? ""),
-        start: String(form.get("start") ?? START_BLANK),
       };
     }
     const { slug, brandId, name, start } = parsed.data;
@@ -157,7 +155,7 @@ export const createReportAction = workspaceAction(
       const choice = await hostTemplateFor(ctx.workspace, brand, start);
       if (!choice) {
         revalidatePath(reportsPath(slug, brandId));
-        return { error: "That template isn't available right now.", name, start: START_BLANK };
+        return { error: "That template isn't available right now.", name };
       }
       // A report from a host's report template remembers it (and keeps to it when it's locked); a
       // page records nothing, as Add tab does.
@@ -217,7 +215,7 @@ export const createReportAction = workspaceAction(
     if (made === "gone") {
       // The picker still lists it: refresh the page so the next choice is from what's there.
       revalidatePath(reportsPath(slug, brandId));
-      return { error: "That template was deleted. Pick another.", name, start: START_BLANK };
+      return { error: "That template was deleted. Pick another.", name };
     }
     if (!made) notFound();
     revalidatePath(reportsPath(slug, brandId));

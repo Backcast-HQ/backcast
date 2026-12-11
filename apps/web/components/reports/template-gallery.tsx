@@ -112,18 +112,19 @@ export function TemplateThumbnail({ thumbnail }: { thumbnail: Thumbnail }) {
 export function TemplateGallery({
   choices,
   builtIn,
-  pending,
-  chosen,
-  verb,
+  pending = false,
+  chosen = null,
+  verb = "",
 }: {
   choices: readonly GalleryChoice[];
   /** The heading over the choices without a source. */
   builtIn: string;
-  pending: boolean;
+  /** A card was sent and its answer is on its way: every card waits. */
+  pending?: boolean;
   /** The card sent, while it's on its way. */
-  chosen: string | null;
-  /** What a card says while it's making its report or tab: "Making report…". */
-  verb: string;
+  chosen?: string | null;
+  /** What that card says meanwhile: "Making report…". */
+  verb?: string;
 }) {
   const sections = [
     { name: builtIn, list: choices.filter((c) => !c.source) },
@@ -177,35 +178,37 @@ function TemplateCard({
   const id = useId();
   const pages = c.thumbnail.pages;
   return (
-    <li className="flex">
-      <button
-        type="submit"
-        name="start"
-        value={c.key}
-        disabled={pending}
-        // Named by its name alone; what it is and shows is its description.
-        aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-help`}
-        className={cn(
-          "flex w-full flex-col gap-2 rounded-lg border border-border bg-surface p-2.5 text-left",
-          "hover:border-border-strong hover:bg-secondary-hover disabled:cursor-default",
-          "focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none",
-          sending && "border-focus",
-        )}
-      >
-        <TemplateThumbnail thumbnail={c.thumbnail} />
-        <span className="flex flex-col gap-0.5">
-          <span id={`${id}-name`} className="text-sm font-medium">
-            {sending ? verb : c.name}
-          </span>
-          <span id={`${id}-help`} className="flex flex-col gap-0.5 text-xs text-muted">
-            <span>{c.description}</span>
-            {pages > 1 ? <span>{pages} tabs</span> : null}
-            {c.metrics ? <span>Shows {c.metrics}.</span> : null}
-            {c.missing ? <span className="text-warning-text">{c.missing}</span> : null}
-          </span>
-        </span>
-      </button>
+    // The button is the card's name, and its ::after covers the whole card, so a click anywhere on
+    // it sends: the button's name is just the card's name, and the rest is its description.
+    <li
+      className={cn(
+        "relative flex flex-col gap-2 rounded-lg border border-border bg-surface p-2.5",
+        !pending && "hover:border-border-strong hover:bg-secondary-hover",
+        "has-[button:focus-visible]:border-focus has-[button:focus-visible]:shadow-[0_0_0_3px_var(--secondary-hover-border)]",
+        // Forced colors drop the shadow and repaint borders: an outline still shows focus there.
+        "has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-transparent",
+        sending && "border-focus",
+      )}
+    >
+      <TemplateThumbnail thumbnail={c.thumbnail} />
+      <div className="flex flex-col gap-0.5">
+        <button
+          type="submit"
+          name="start"
+          value={c.key}
+          disabled={pending}
+          aria-describedby={`${id}-help`}
+          className="text-left text-sm font-medium text-text after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none disabled:cursor-default"
+        >
+          {sending ? verb : c.name}
+        </button>
+        <p id={`${id}-help`} className="flex flex-col gap-0.5 text-xs text-muted">
+          <span>{c.description}</span>
+          {pages > 1 ? <span>{pages} tabs</span> : null}
+          {c.metrics ? <span>Shows {c.metrics}.</span> : null}
+          {c.missing ? <span className="text-warning-text">{c.missing}</span> : null}
+        </p>
+      </div>
     </li>
   );
 }
