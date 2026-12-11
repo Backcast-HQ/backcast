@@ -168,6 +168,8 @@ export function LineChart(props: LineChartProps) {
             yAxis: {
               type: "value",
               splitNumber: 4,
+              // A count's axis steps in whole numbers, never 0.5 of an order.
+              ...(unit === "count" ? { minInterval: 1 } : {}),
               splitLine: { lineStyle: { color: c.grid } },
               axisLabel: {
                 color: c.muted,

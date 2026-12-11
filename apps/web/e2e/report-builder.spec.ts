@@ -299,6 +299,56 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("counts show as whole numbers, and a module's total agrees with the key number", async ({
+  page,
+}, info) => {
+  const name = `${PREFIX} counts ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  const metrics = ["Clicks", "Orders"];
+  await addKeyNumbers(page, metrics, "Counts");
+  await page.getByRole("button", { name: "Add module" }).click();
+  await page
+    .getByRole("dialog", { name: "Add a module" })
+    .getByRole("button", { name: /^Table/ })
+    .click();
+  const form = page.getByRole("dialog", { name: "Add table" });
+  await form.getByLabel("Title", { exact: true }).fill("Weekly counts");
+  await form.getByLabel("A row for each").selectOption({ label: "Week" });
+  for (const m of metrics) {
+    await form.getByLabel("Metric to add").selectOption({ label: m });
+    await form.getByRole("button", { name: "Add", exact: true }).click();
+  }
+  await form.getByRole("button", { name: "Done" }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Published as version 1.")).toBeVisible();
+  await page.getByRole("link", { name: "View report" }).click();
+
+  const whole = /^\d{1,3}(,\d{3})*$/;
+  const table = page.getByRole("region", { name: "Weekly counts" });
+  await expect(table.locator("tfoot td").first()).toBeVisible();
+  // Every count in the table is whole: each week, and the total. A cell's value is its first
+  // text, before the change under it.
+  const values = await table
+    .locator("tbody td:not([colspan]), tfoot td")
+    .evaluateAll((cells) => cells.map((c) => (c.firstChild?.textContent ?? "").trim()));
+  expect(values.length).toBeGreaterThan(metrics.length);
+  for (const value of values) expect(value).toMatch(/^(\d{1,3}(,\d{3})*|–)$/);
+  const totals = (await table.locator("tfoot td").allTextContents()).map((t) => t.trim());
+  for (const [i, m] of metrics.entries()) {
+    // The key number, the span after its label in the tile.
+    const value = page
+      .locator("span", { hasText: new RegExp(`^${m}$`) })
+      .first()
+      .locator("xpath=following-sibling::span[1]");
+    const shown = ((await value.textContent()) ?? "").trim();
+    expect(shown).toMatch(whole);
+    // The same days through another module come to the same number.
+    expect(totals[i]).toBe(shown);
+  }
+});
+
 test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
   await newReport(page, name);
