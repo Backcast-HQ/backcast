@@ -11,7 +11,7 @@ export {
   type ValueUnit,
 } from "./format.ts";
 export { Icon, type IconName, type IconProps } from "./icons.tsx";
-export { LineChart, type LineChartProps } from "./line-chart.tsx";
+export { ChartLegend, LineChart, type LineChartProps } from "./line-chart.tsx";
 export { Modal, ModalButtons } from "./modal.tsx";
 export { ToastProvider, useToast } from "./toast.tsx";
 export { Logo, Mark, Wordmark, type LogoProps, type MarkProps } from "./logo.tsx";

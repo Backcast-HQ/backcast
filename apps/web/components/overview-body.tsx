@@ -1,5 +1,5 @@
 import { getMetric, type MetricDefinition } from "@backcast/semantic";
-import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
+import { Alert, Card, CardTitle, ChartLegend, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
 import {
   changeCaveat,
@@ -116,18 +116,10 @@ export function OverviewBody({
             <CardTitle>
               {chartMetric.label} by {granularity}
             </CardTitle>
-            <ul className="flex flex-wrap gap-3 text-xs text-text-2" aria-label="Legend">
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden="true" className="h-0.5 w-4 rounded bg-(--chart-line)" />
-                {shown ?? "This period"}
-              </li>
-              {series.compare_rows ? (
-                <li className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-0.5 w-4 rounded bg-muted" />
-                  {COMPARES[view.compare]}
-                </li>
-              ) : null}
-            </ul>
+            <ChartLegend
+              shown={shown ?? "This period"}
+              compared={series.compare_rows ? COMPARES[view.compare] : undefined}
+            />
           </div>
           <LineChart
             className="h-56 w-full sm:h-72"

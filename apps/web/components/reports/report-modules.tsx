@@ -4,6 +4,7 @@ import {
   Alert,
   Card,
   CardTitle,
+  ChartLegend,
   cn,
   formatChange,
   formatValue,
@@ -385,6 +386,19 @@ function Chart({
               {module.metrics.length > 1 ? (
                 <figcaption className="text-xs text-text-2">{m.label}</figcaption>
               ) : null}
+              <ChartLegend
+                kind={module.chart}
+                shown={formatDays(range.from, range.to, ctx.locale)}
+                compared={
+                  response.meta.compare_range
+                    ? formatDays(
+                        response.meta.compare_range.from,
+                        response.meta.compare_range.to,
+                        ctx.locale,
+                      )
+                    : undefined
+                }
+              />
               <LineChart
                 className="h-48 w-full sm:h-56"
                 kind={module.chart}

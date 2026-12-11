@@ -178,6 +178,43 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+for (const theme of ["light", "dark"] as const) {
+  test(`a chart over time draws the compared days dashed, with a legend, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} dashed ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await page.getByRole("button", { name: "Add module" }).click();
+    await page
+      .getByRole("dialog", { name: "Add a module" })
+      .getByRole("button", { name: /^Chart/ })
+      .click();
+    const chart = page.getByRole("dialog", { name: "Add chart" });
+    await chart.getByLabel("Chart", { exact: true }).selectOption({ label: "Line" });
+    await chart.getByLabel("Metric to add").selectOption({ label: "Spend" });
+    await chart.getByRole("button", { name: "Add", exact: true }).click();
+    await chart.getByRole("button", { name: "Done" }).click();
+    await expect(chart).toBeHidden();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+
+    // The legend names the module's days and the compared days, the same as its "vs" line.
+    const line = page.getByText(" · vs ").first();
+    await expect(line).toBeVisible();
+    const [days = "", vs = ""] = ((await line.textContent()) ?? "").split(" · vs ");
+    const legend = page.getByRole("list", { name: "Legend" });
+    await expect(legend.getByRole("listitem")).toHaveText([days, vs]);
+    // The compared line is the one drawn dashed.
+    const figure = page.getByRole("img", { name: /^Spend, / });
+    await expect(figure.locator("path[stroke-dasharray]")).toHaveCount(1);
+    await expectAccessible(page);
+    await screenshot(page, info, `report-chart-compared-${theme}`);
+  });
+}
+
 test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
   await newReport(page, name);
