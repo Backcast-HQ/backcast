@@ -65,6 +65,8 @@ export interface ViewContext {
   dimensions: ReadonlyMap<string, string>;
   /** Where a data module's numbers download as CSV, when the view offers it. */
   csvHref?: ((moduleId: string) => string) | undefined;
+  /** Module titles' heading level, 3 when they sit under a page's own heading. Default 2. */
+  titleLevel?: 3 | undefined;
 }
 
 // On 12 columns. Between 640 and 1024 px a quarter is half the row and a sixth a third, so
@@ -133,7 +135,11 @@ function ModuleCard({
   if (module.type === "text") {
     return (
       <section className="flex h-full flex-col gap-2 py-1" aria-label={module.title ?? "Text"}>
-        {module.title ? <h2 className="font-display text-lg font-bold">{module.title}</h2> : null}
+        {module.title ? (
+          <h2 className="font-display text-lg font-bold" aria-level={ctx.titleLevel}>
+            {module.title}
+          </h2>
+        ) : null}
         {module.subtitle ? <p className="-mt-1 text-sm text-muted">{module.subtitle}</p> : null}
         {paragraphs(module.body).map((p, i) => (
           <p key={i} className="text-sm whitespace-pre-line text-text-2">
@@ -148,7 +154,7 @@ function ModuleCard({
     <Card className="flex h-full flex-col gap-3 break-inside-avoid">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <CardTitle>{title}</CardTitle>
+          <CardTitle aria-level={ctx.titleLevel}>{title}</CardTitle>
           {module.subtitle ? <p className="text-sm text-muted">{module.subtitle}</p> : null}
         </div>
         {ctx.csvHref &&

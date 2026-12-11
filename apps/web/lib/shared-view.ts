@@ -16,7 +16,7 @@ import { loadOverview, type OverviewData } from "./overview-data.ts";
 import { todayIn, type CompareKey, type OverviewView, type RangeKey } from "./overview.ts";
 import { loadReport, type ReportData } from "./report-data.ts";
 import { lastCompleteMonth, recentMonths, type ReportView } from "./report.ts";
-import { filterChoices, runReportPages, type TabRun } from "./report-run.ts";
+import { asksAllPages, filterChoices, runReportPages, type TabRun } from "./report-run.ts";
 import { readerControls, readShareView, type SharedView } from "./share-views.ts";
 
 /** What a link may read. Built only from the link's own row. */
@@ -104,6 +104,7 @@ export async function loadSharedView(
         brandId: scope.brandId,
         definition,
         tabId: one(params.tab),
+        all: asksAllPages(one(params.pages)),
         values,
         today,
         now,

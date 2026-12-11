@@ -303,7 +303,7 @@ describe.runIf(adminUrl)("openShareLink", () => {
       const second = await openShareLink(deps(), token, NOW, { tab: "two" });
       expect(second?.data.kind === "saved_report" && second.data.pages[0].tab.id).toBe("two");
       // Or every page in order, to read or print the whole report, shared targets only still.
-      const every = await openShareLink(deps(), token, NOW, { tab: "all" });
+      const every = await openShareLink(deps(), token, NOW, { pages: "all" });
       const all = every?.data.kind === "saved_report" ? every.data : undefined;
       expect(all?.all).toBe(true);
       expect(all?.pages.map((p) => p.tab.id)).toEqual(["one", "two"]);
@@ -365,7 +365,7 @@ describe.runIf(adminUrl)("openShareLink", () => {
 
       // Asking for internal targets, or another report's page, changes nothing either.
       const every = await openShareLink(deps(), token, NOW, {
-        tab: "all",
+        pages: "all",
         internal: "1",
         report: "private",
       });

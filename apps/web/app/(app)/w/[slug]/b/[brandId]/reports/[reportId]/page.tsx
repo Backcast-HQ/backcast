@@ -14,7 +14,11 @@ import { SavedReportBody } from "../../../../../../../../components/reports/save
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { todayIn } from "../../../../../../../../lib/overview.ts";
-import { filterChoices, runReportPages } from "../../../../../../../../lib/report-run.ts";
+import {
+  asksAllPages,
+  filterChoices,
+  runReportPages,
+} from "../../../../../../../../lib/report-run.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { shownReport } from "../../../../../../../../lib/report-shown.ts";
 import { canManageAllShareLinks } from "../../../../../../../../lib/share-link-forms.ts";
@@ -63,6 +67,7 @@ export default async function SavedReportPage({
       brandId,
       definition,
       tabId: one(query.tab),
+      all: asksAllPages(one(query.pages)),
       values,
       today,
       now,

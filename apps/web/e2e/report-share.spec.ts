@@ -171,7 +171,7 @@ for (const theme of ["light", "dark"] as const) {
     const report = await publishedReport(page, `pages ${theme}`);
     await page.goto(report.url);
     await page.getByRole("link", { name: "All pages" }).click();
-    await expect(page).toHaveURL(/[?&]tab=all/);
+    await expect(page).toHaveURL(/[?&]pages=all/);
     await expect(page.getByRole("link", { name: "All pages" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -198,7 +198,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Done" }).click();
     const outside = await browser.newContext();
     const reader = await outside.newPage();
-    await reader.goto(`${link}?tab=all`);
+    await reader.goto(`${link}?pages=all`);
     await expect(reader.locator("section[aria-labelledby^='page-']")).toHaveCount(2);
     await expect(reader.getByText("Include internal targets")).toHaveCount(0);
     await outside.close();

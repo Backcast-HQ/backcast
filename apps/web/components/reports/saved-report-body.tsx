@@ -2,7 +2,7 @@ import { RANGE_LABELS, readControlValues, type ReadDefinition } from "@backcast/
 import { cn } from "@backcast/ui";
 import Link from "next/link";
 import { formatDays } from "../../lib/overview.ts";
-import { ALL_PAGES, type TabRun } from "../../lib/report-run.ts";
+import type { TabRun } from "../../lib/report-run.ts";
 import { comparedDays, dimensionLabel, valueLabel } from "../../lib/report-view.ts";
 import { COMPARE_LABELS, ReportControlsBar } from "./report-controls-bar.tsx";
 import { ModuleGrid } from "./report-modules.tsx";
@@ -10,9 +10,9 @@ import { ModuleGrid } from "./report-modules.tsx";
 /**
  * A saved report's body (ADR 0019), as the team's page and a share link both show it: the controls
  * (pickers for the interactive ones, a plain line for the fixed), the days covered, the pages, and
- * the open page's modules, or every page in order (`tab=all`, to read or print the whole report, each
+ * the open page's modules, or every page in order (`pages=all`, to read or print the whole report, each
  * page on a new sheet). Everything comes from the definition and the runs; the URL only carries the
- * page (`tab`) and the reader's picks (`c`).
+ * page (`tab`, or `pages`) and the reader's picks (`c`).
  */
 export function SavedReportBody({
   brand,
@@ -92,9 +92,10 @@ export function SavedReportBody({
   const dimensionNames = Object.fromEntries(
     definition.controls.flatMap((c) => (c.type === "filter" ? [[c.id, dims(c.dimension)]] : [])),
   );
-  const tabHref = (tabId: string) => {
+  const tabHref = (tabId: string | null) => {
     const p = new URLSearchParams();
-    p.set("tab", tabId);
+    if (tabId) p.set("tab", tabId);
+    else p.set("pages", "all");
     if (picks) p.set("c", picks);
     if (internal) p.set("internal", "1");
     return `?${p.toString()}`;
@@ -110,13 +111,14 @@ export function SavedReportBody({
         internal,
         dimensions,
         csvHref: csvHref ? (moduleId) => csvHref(moduleId, page.tab.id) : undefined,
+        titleLevel: all ? 3 : undefined,
       }}
     />
   );
-  const link = (key: string, name: string, active: boolean) => (
-    <li key={key}>
+  const link = (tabId: string | null, name: string, active: boolean) => (
+    <li key={tabId ?? ""}>
       <Link
-        href={tabHref(key)}
+        href={tabHref(tabId)}
         scroll={false}
         aria-current={active ? "page" : undefined}
         className={cn(
@@ -166,23 +168,26 @@ export function SavedReportBody({
         >
           <ul className="flex min-w-max gap-1 border-b border-border">
             {definition.tabs.map((t) => link(t.id, t.name, !all && t.id === run.tab.id))}
-            {link(ALL_PAGES, "All pages", all)}
+            {link(null, "All pages", all)}
           </ul>
         </nav>
       ) : null}
       {all ? (
-        pages.map((page, i) => (
-          <section
-            key={page.tab.id}
-            aria-labelledby={`page-${page.tab.id}`}
-            className={cn("flex flex-col gap-3", i > 0 && "break-before-page")}
-          >
-            <h2 id={`page-${page.tab.id}`} className="text-lg font-semibold">
-              {page.tab.name}
-            </h2>
-            {grid(page)}
-          </section>
-        ))
+        // A block in print, so each page's break applies in every browser (not a flex item).
+        <div className="flex flex-col gap-5 print:block">
+          {pages.map((page, i) => (
+            <section
+              key={page.tab.id}
+              aria-labelledby={`page-${page.tab.id}`}
+              className={cn("flex flex-col gap-3", i > 0 && "break-before-page")}
+            >
+              <h2 id={`page-${page.tab.id}`} className="text-lg font-semibold">
+                {page.tab.name}
+              </h2>
+              {grid(page)}
+            </section>
+          ))}
+        </div>
       ) : (
         <>
           <h2 className="sr-only">{run.tab.name}</h2>

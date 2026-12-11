@@ -231,34 +231,36 @@ describe.runIf(adminUrl)("runReportTab", () => {
       ],
       tabs: [
         { id: "a", name: "A", modules: [{ id: "g", type: "targets" }] },
-        { id: "b", name: "B", modules: [{ id: "x", type: "text", body: "Hi" }] },
+        { id: "all", name: "All", modules: [{ id: "x", type: "text", body: "Hi" }] },
       ],
     });
-    const pages = (tabId: string | undefined, definition = two) =>
+    const pages = (tabId: string | undefined, all: boolean, definition = two) =>
       inWs(A, (tx) =>
         runReportPages(tx, {
           brandId: brand,
           definition,
           tabId,
+          all,
           values: {},
           today: TODAY,
           now: NOW,
           reader: "shared",
         }),
       );
-    const all = await pages("all");
+    const all = await pages(undefined, true);
     expect(all.all).toBe(true);
-    expect(all.pages.map((p) => p.tab.id)).toEqual(["a", "b"]);
+    expect(all.pages.map((p) => p.tab.id)).toEqual(["a", "all"]);
     // Shared targets only on every page, as on one.
     const goals = all.pages[0].modules[0];
     expect(
       goals?.kind === "ready" &&
         goals.targets?.engagements.flatMap((e) => e.targets.map((t) => t.visibility)),
     ).toEqual(["shared"]);
-    const one = await pages("b");
-    expect([one.all, one.pages.map((p) => p.tab.id)]).toEqual([false, ["b"]]);
+    // A page whose id is "all" opens on its own: every page is a parameter of its own.
+    const one = await pages("all", false);
+    expect([one.all, one.pages.map((p) => p.tab.id)]).toEqual([false, ["all"]]);
     // A report of one page has nothing more to show.
-    const single = await pages("all", targetsDef);
+    const single = await pages(undefined, true, targetsDef);
     expect([single.all, single.pages.map((p) => p.tab.id)]).toEqual([false, ["t"]]);
   });
 });
