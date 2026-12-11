@@ -3,10 +3,16 @@
   "defaultOpen": true,
   "pages": [
     "index",
+    "google-client",
+    "google-ads",
+    "ga4",
+    "search-console",
+    "merchant-center",
+    "google-sheets",
+    "meta-ads",
     "tiktok-ads",
     "linkedin-ads",
     "choozle",
-    "merchant-center",
     "write-a-connector"
   ]
 }

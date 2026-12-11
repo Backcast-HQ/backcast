@@ -12,12 +12,12 @@ platform side step by step, and what to do when it stops syncing.
 | Connector                                       | Reads                                       | Status    | What you need to connect it                                   |
 | ----------------------------------------------- | ------------------------------------------- | --------- | ------------------------------------------------------------- |
 | Shopify                                         | Orders, sales, discounts and returns        | Available | A Shopify app, made in Shopify's Dev Dashboard                |
-| Meta Ads                                        | Paid social on Facebook and Instagram       | Available | A Meta app (sign-in), or a system user token (paste)          |
-| Google Ads                                      | Paid search, Shopping, video and more       | Available | A Google client with Google Ads API access                    |
-| Google Analytics 4                              | Sessions, channels, key events and revenue  | Available | A Google client                                               |
-| Google Search Console                           | Organic search clicks, impressions, queries | Available | A Google client                                               |
+| [Meta Ads](./meta-ads.mdx)                      | Paid social on Facebook and Instagram       | Available | A Meta app (sign-in), or a system user token (paste)          |
+| [Google Ads](./google-ads.mdx)                  | Paid search, Shopping, video and more       | Available | A Google client with Google Ads API access                    |
+| [Google Analytics 4](./ga4.mdx)                 | Sessions, channels, key events and revenue  | Available | A Google client                                               |
+| [Google Search Console](./search-console.mdx)   | Organic search clicks, impressions, queries | Available | A Google client                                               |
 | [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping            | Available | A Google client, registered with the Merchant API once        |
-| Google Sheets                                   | Numbers you keep in a sheet                 | Available | A Google client                                               |
+| [Google Sheets](./google-sheets.mdx)            | Numbers you keep in a sheet                 | Available | A Google client                                               |
 | [TikTok Ads](./tiktok-ads.mdx)                  | Paid social on TikTok                       | Available | A TikTok app, approved by TikTok                              |
 | [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                  | Available | A LinkedIn app with the Advertising API, approved by LinkedIn |
 | [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV         | Available | An API profile's email and secret key (paste). No app.        |
@@ -25,7 +25,8 @@ platform side step by step, and what to do when it stops syncing.
 | CSV file                                        | Anything you can export to a file           | Available | Nothing for a public link; a header for a file behind a login |
 
 A **Google client** is one OAuth client from a Google Cloud project. One client serves every Google
-connector, and every brand, once the project has each API turned on.
+connector, and every brand, once the project has each API turned on: see
+[Set up a Google client](./google-client.mdx).
 
 For the sources that may come next, see the [roadmap](../roadmap.mdx). To add a source
 yourself, see [Write a connector](./write-a-connector.mdx).

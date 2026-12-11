@@ -1,0 +1,144 @@
+---
+title: Set up a Google client
+description: The Google Cloud project and OAuth client that Google Ads, Google Analytics 4, Search Console, Merchant Center and Google Sheets sign in through.
+---
+
+Every Google connector signs in through a **Google client**: an OAuth client ID in a Google Cloud
+project you own. One client serves all five Google connectors and every brand, as long as its
+project has each API turned on. Set it up once, then add it to Backcast under **Apps**.
+
+Google Cloud console changes often. These steps match it at the time of writing; Google's own
+guide is [Manage OAuth clients](https://support.google.com/cloud/answer/15549257).
+
+## Before you start
+
+- **A Google account that can create a Cloud project**, such as your agency's Google Workspace
+  admin, or anyone your organisation lets create projects.
+- **A domain you own** with a homepage and a privacy policy, if people outside your own Google
+  Workspace organisation will sign in (see [Publish and verify](#4-publish-and-verify)).
+- **Owner or admin in the Backcast workspace**, to add the client under **Apps**.
+
+## 1. Create a project and turn on the APIs
+
+1. In [Google Cloud console](https://console.cloud.google.com/), create a project (from the
+   project picker, **New project**), such as "Backcast".
+2. Open **APIs & Services → Library** and enable the API for each connector you'll use:
+
+   | Connector                                       | Enable                                                           |
+   | ----------------------------------------------- | ---------------------------------------------------------------- |
+   | [Google Ads](./google-ads.mdx)                  | **Google Ads API**, then apply for access (see its page)         |
+   | [Google Analytics 4](./ga4.mdx)                 | **Google Analytics Data API** and **Google Analytics Admin API** |
+   | [Google Search Console](./search-console.mdx)   | **Google Search Console API**                                    |
+   | [Google Merchant Center](./merchant-center.mdx) | **Merchant API**, then register the project once (see its page)  |
+   | [Google Sheets](./google-sheets.mdx)            | **Google Sheets API**                                            |
+
+   Enabling an API you don't use does no harm. An API left off makes that connector fail with
+   "The platform refused the request."
+
+## 2. Set up the consent screen
+
+Google calls this the **Google Auth Platform** (it used to be the OAuth consent screen). Open it
+from the console's menu, or go to [its overview](https://console.cloud.google.com/auth/overview),
+and select **Get started** if the project has none yet.
+
+1. **Branding**: the app name people see when they sign in (such as "Backcast for our agency"), a
+   support email, and, for an External app, your homepage, privacy policy link and authorised
+   domain.
+2. **Audience**: choose who can sign in
+   ([Audience](https://support.google.com/cloud/answer/15549945)):
+   - **Internal**: only accounts in your own Google Workspace or Cloud organisation. No
+     verification needed. Choose this if everyone who connects accounts signs in with your
+     organisation's Google accounts.
+   - **External**: any Google account. Needed if people sign in with personal Gmail accounts, or a
+     brand's own Google accounts.
+3. **Data access**: add the scopes for the connectors you'll use. Backcast asks for exactly these,
+   all read-only except where Google offers no read-only scope:
+
+   | Connector              | Scope                                                   |
+   | ---------------------- | ------------------------------------------------------- |
+   | Every Google connector | `openid`                                                |
+   | Google Ads             | `https://www.googleapis.com/auth/adwords`               |
+   | Google Analytics 4     | `https://www.googleapis.com/auth/analytics.readonly`    |
+   | Google Search Console  | `https://www.googleapis.com/auth/webmasters.readonly`   |
+   | Google Merchant Center | `https://www.googleapis.com/auth/content`               |
+   | Google Sheets          | `https://www.googleapis.com/auth/spreadsheets.readonly` |
+
+   Google Ads and the Merchant API have no read-only scope, so Backcast asks for full access there,
+   and says so under the sign-in button. It never changes anything.
+
+## 3. Create the OAuth client
+
+1. In the Google Auth Platform, open **Clients** and select **Create client**.
+2. **Application type**: **Web application**.
+3. **Name**: anything, such as "Backcast".
+4. **Authorized redirect URIs**: add the URL the **Google** card on Backcast's Apps page shows,
+   exactly:
+
+   ```
+   https://<your-host>/api/connect/callback/google
+   ```
+
+   Leave **Authorized JavaScript origins** empty: Backcast signs in from its server.
+
+5. Select **Create**, then copy the **Client ID** and **Client secret**. Google shows the full
+   secret only now; if you lose it, add a new secret to the client.
+
+A redirect URI change can take a few minutes, sometimes hours, to reach Google's sign-in.
+
+## 4. Publish and verify
+
+How long logins last depends on the consent screen's publishing status
+([OAuth 2.0](https://developers.google.com/identity/protocols/oauth2)):
+
+- **Internal** apps need no publishing or verification. Logins last until revoked.
+- **External, Testing**: only the test users you list (up to 100) can sign in, and Google expires
+  their refresh tokens **after 7 days**, so every Google connection needs a login again each week.
+  Fine for trying Backcast out; not for real use.
+- **External, In production**: anyone can sign in, and logins last until revoked. Until Google
+  verifies the app, people see an "unverified app" warning, and at most 100 people can ever sign
+  in.
+
+The scopes Backcast uses are sensitive (some Google pages list `adwords` as restricted; the **Data
+access** page labels each one), so an External app in production needs Google's verification to
+remove the warning and the cap. Google asks for your homepage and privacy policy on a domain you've
+verified, why the app needs each scope, and a short video of the sign-in and how each scope is
+used. Google says this takes up to about 10 business days
+([Sensitive scope verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification)).
+
+## 5. Add the client in Backcast
+
+1. Open **Apps** in the workspace's menu.
+2. Under **Google**, select **Add a Google client**.
+3. **Name**: something your team will recognise, such as "Agency Google client".
+4. **Client ID** and **Client secret**: from step 3.
+5. Select **Add Google client**.
+
+When a workspace has more than one, **Add a connection** asks which **Google client** to sign in
+through. A self-hosted server can also set one for every workspace, with `BACKCAST_GOOGLE_CLIENT_ID`
+and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
+[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)): it's offered after the
+workspace's own.
+
+## Logins, and pasting instead
+
+Each Google sign-in saves one **login** for the Google account that signed in and the connector it
+signed in for, since each connector asks for its own scope. It reaches every account, property or
+sheet of that kind the Google account can see, for every brand. Signing in again as the same Google
+account updates that login rather than adding another. So an agency signs in once per Google
+connector with each Google account its brands sit under: a GA4 login doesn't appear under **Use a
+saved login** for Search Console.
+
+To paste instead of signing in, fill in the form under the sign-in button: **OAuth client ID**, **OAuth
+client secret** and **Refresh token**: a refresh token granted to that client with `openid` and the
+connector's scope, such as one from Google's
+[OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) using your own client.
+
+## Troubleshooting sign-in
+
+| What you see                                                         | Cause                                                                                                                                                          | What to do                                                                                           |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Google says `redirect_uri_mismatch`                                  | The redirect URI on the client doesn't match Backcast's exactly.                                                                                               | Copy it from the **Google** card again; check `https` and the host. Wait a few minutes after saving. |
+| Google says the app is blocked, or access is denied                  | An External app in Testing, and the person isn't a test user; or an Internal app and the account is outside your organisation.                                 | Add them as a test user, or publish the app.                                                         |
+| Every Google connection **Needs a login** about a week after sign-in | The app is External and still in Testing.                                                                                                                      | Publish it (**In production**), then sign in again.                                                  |
+| "The platform refused the request."                                  | The connector's API isn't enabled in the client's project.                                                                                                     | Enable it under **APIs & Services → Library**.                                                       |
+| **Needs a login** at any other time                                  | The person revoked access in their Google account, or the login is one of more than 100 the same Google account granted this client (Google drops the oldest). | Sign in again as the same Google account: every connection the login serves resumes.                 |

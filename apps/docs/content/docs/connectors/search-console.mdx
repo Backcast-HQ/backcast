@@ -1,0 +1,94 @@
+---
+title: Google Search Console
+description: Organic search clicks, impressions, position and top queries from Search Console, and how to set up the Google access Backcast reads through.
+---
+
+The Search Console connector reads how a site does in Google's organic search results, from the
+Search Console API's Search Analytics, per day. It only reads.
+
+## What it loads
+
+| Stream                   | What it holds                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `search_by_device_daily` | Per day and device (desktop, mobile, tablet): clicks, impressions and average position. The site's complete totals.            |
+| `search_by_query_daily`  | The same by search query: the top 500 queries each day, with the rest folded into one `(other)` row. Never a source of totals. |
+
+- **Metrics.** **Search clicks**, **Search impressions** and **Search click-through rate**. Search
+  clicks are kept apart from paid
+  **Clicks** and from Merchant Center's free listing clicks.
+- **Queries.** Search Console withholds rare queries to protect searchers' privacy (often half the
+  clicks), so the query stream adds up to less than the device stream. Site totals always come from
+  the device stream.
+- **History.** Search Console keeps 16 months, and a new connection loads all of it, newest first,
+  a few months per sync.
+- **How often.** About once an hour. Search Console finishes a day about three days after it ends,
+  then still revises it for a few more, so each sync reads the 5 days up to 3 days ago.
+- **Time zone.** Search Console's days are always Pacific time (`America/Los_Angeles`), whatever the
+  site. Backcast keeps them as Google reports them. There's no currency.
+
+## Before you start
+
+You need:
+
+- **A Google account that's an owner or user of the property**: a verified or delegated owner, or a
+  full or restricted user, under the property's **Settings → Users and permissions**. All of them
+  can read the Performance report.
+- **A Google client** whose Cloud project has the **Google Search Console API** enabled, added to the
+  workspace under **Apps**. See [Set up a Google client](./google-client.mdx).
+
+Search Console has two kinds of property, and Backcast reads either:
+
+- A **Domain** property, `sc-domain:example.com`, covers every subdomain and both `http` and
+  `https`. Prefer it when you have one.
+- A **URL-prefix** property, such as `https://www.example.com/`, covers only addresses under that
+  prefix.
+
+## Set up the Google client
+
+Follow [Set up a Google client](./google-client.mdx). For Search Console:
+
+1. In **APIs & Services → Library**, enable the **Google Search Console API**.
+2. On the consent screen's **Data access**, add
+   `https://www.googleapis.com/auth/webmasters.readonly` and `openid`.
+
+## Add the app in Backcast
+
+Add the Google client under **Apps → Google → Add a Google client**, as
+[Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Search
+   Console**.
+2. Choose one way in:
+   - **Use a saved login**: a login the workspace already made for this connector.
+   - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
+     read-only access to Search Console.
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+     with the `openid` and `webmasters.readonly` scopes. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every property the Google account can read. Tick the brand's
+   and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). A property that isn't listed can be typed with **Type an account ID**:
+   `sc-domain:example.com` for a domain property, or the URL prefix exactly as Search Console shows
+   it, such as `https://www.example.com/`.
+
+Don't connect a domain property and a URL-prefix property for the same site to one brand: their
+clicks would be counted twice.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Search Console                                                                                                         | What to do                                                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed).                                    | Sign in with Google again as the same account.                                |
+| **Failing**, "The login no longer has access to this account." | The Google account was removed from the property, or it's listed but unverified (Google's `siteUnverifiedUser`), which reads no data. | Add it again under **Settings → Users and permissions**, or verify ownership. |
+| "The platform refused the request."                            | The Google Search Console API isn't enabled in the client's project.                                                                  | Enable it.                                                                    |
+| The newest days are missing                                    | Search Console hasn't finished them: Backcast waits three days.                                                                       | Nothing: they arrive as Google finishes them.                                 |
+| The login lists no properties                                  | The Google account isn't a user of any property, or only an unverified one.                                                           | Add it in the property's settings, or type the property.                      |
+
+Search Console allows 1,200 queries a minute per site and per user; Backcast stays well under it.
+
+## Privacy
+
+Backcast stores daily clicks, impressions and position by device, and by query for the day's top
+queries. Search queries are what people typed, so they can occasionally contain a name; Search
+Console already withholds rare ones. The refresh token and client secret are stored encrypted with
+the workspace's key and only ever sent to Google.

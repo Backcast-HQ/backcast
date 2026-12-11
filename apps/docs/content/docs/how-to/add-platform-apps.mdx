@@ -119,12 +119,9 @@ workspace answers only for the stores connected in it.
 
 ## Meta
 
-1. Create an app in Meta for Developers with Facebook Login for Business and the Marketing API.
-2. Allow the redirect URL the Apps page shows, `https://<your-host>/api/connect/callback/meta`.
-3. Under **Meta**, select **Add a Meta app**, and paste its **App ID** and **App secret** from
-   the app's **App settings → Basic**.
-
-People who sign in grant `ads_read` only.
+[Meta Ads](../connectors/meta-ads.mdx#set-up-a-meta-app) has the steps in Meta for Developers: the
+use case to pick, where the redirect URL goes, and when Meta's App Review is needed. It also covers
+system user tokens, for pasting a login that doesn't expire.
 
 ## TikTok
 
@@ -145,21 +142,17 @@ secret, so if you reset it on LinkedIn, edit the app here and sign in again as t
 
 ## Google
 
-A Google client lets people sign in to Google to connect Google Ads, Google Analytics 4, Search
-Console, Merchant Center and Google Sheets. Add as many as you need: any client works with any
-brand.
+[Set up a Google client](../connectors/google-client.mdx) has the steps in Google Cloud console: the
+project, the APIs to turn on, the consent screen and its scopes, the OAuth client and its redirect
+URL, and when Google's verification is needed. Then each connector's page adds what it needs:
 
-1. In Google Cloud console, open **APIs & Services → Credentials** and create an **OAuth client ID**
-   of type **Web application**.
-2. Add the redirect URL the Apps page shows, `https://<your-host>/api/connect/callback/google`.
-3. Enable the APIs for what you'll connect: Google Ads API, Google Analytics Data and Admin APIs,
-   Google Search Console API, Merchant API, Google Sheets API.
-4. For Google Ads, apply for API access on the project's **Google Ads API** page in Cloud console.
-   Since September 9, 2026, access belongs to the Cloud project, not a developer token, so Backcast
-   no longer asks for one. For Merchant Center, register the project with the Merchant API once:
-   see [Google Merchant Center](../connectors/merchant-center.mdx#set-up-access).
-5. Under **Google**, select **Add a Google client**, name it, and paste its **Client ID** and
-   **Client secret**.
+- [Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access): the Cloud project's
+  Google Ads API access level.
+- [Google Analytics 4](../connectors/ga4.mdx#set-up-the-google-client): the Data and Admin APIs.
+- [Google Search Console](../connectors/search-console.mdx#set-up-the-google-client).
+- [Google Merchant Center](../connectors/merchant-center.mdx#set-up-access): registering the
+  project with the Merchant API once.
+- [Google Sheets](../connectors/google-sheets.mdx#set-up-the-google-client).
 
 An agency whose brands aren't all under one Google Ads manager account signs in with as many Google
 logins as it needs: each login reaches the accounts its Google account can see.
