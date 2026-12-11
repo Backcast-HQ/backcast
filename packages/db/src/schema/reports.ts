@@ -13,8 +13,8 @@ import {
 import { sql } from "drizzle-orm";
 import { brands, memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0035_reports/up.sql and 0044_report_versions (ADR 0019). The drift test fails
-// if the two disagree.
+// Mirrors migrations/0035_reports/up.sql, 0044_report_versions and 0046_report_templates (ADR
+// 0019). The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -99,5 +99,41 @@ export const reportVersions = pgTable(
       .on(t.workspaceId, t.reportId, t.version)
       .where(sql`version is not null`),
     index("report_versions_report").on(t.workspaceId, t.reportId, t.savedAt.desc()),
+  ],
+);
+
+/**
+ * A workspace's saved templates (ADR 0019, "Saved templates"): a page (`tab`, one tab) or a whole
+ * `report`. `definition` is a whole ReportDefinition, written only after that schema accepts it.
+ */
+export const reportTemplates = pgTable(
+  "report_templates",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    id: uuid("id").notNull().unique("report_templates_id_key"),
+    kind: text("kind").$type<"report" | "tab">().notNull(),
+    name: text("name").notNull(),
+    /** What it's for; empty when not given. */
+    purpose: text("purpose").notNull().default(""),
+    definition: jsonb("definition").$type<unknown>().notNull(),
+    createdBy: uuid("created_by"),
+    updatedBy: uuid("updated_by"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    updatedAt: instant("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.id] }),
+    // ON DELETE SET NULL (created_by) and (updated_by) in the migration.
+    foreignKey({
+      columns: [t.workspaceId, t.createdBy],
+      foreignColumns: [memberships.workspaceId, memberships.userId],
+    }),
+    foreignKey({
+      columns: [t.workspaceId, t.updatedBy],
+      foreignColumns: [memberships.workspaceId, memberships.userId],
+    }),
+    index("report_templates_name").on(t.workspaceId, t.kind, t.name),
   ],
 );

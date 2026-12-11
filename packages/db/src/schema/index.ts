@@ -19,7 +19,7 @@ import { shopifyRedactions } from "./shopify-redactions.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
 import { rawRecords } from "./raw.ts";
-import { reports, reportVersions } from "./reports.ts";
+import { reports, reportTemplates, reportVersions } from "./reports.ts";
 import {
   adCampaignDaily,
   adCampaigns,
@@ -117,5 +117,6 @@ export const allTables = {
   connectionAlerts,
   connectionAlertEmails,
   reports,
+  reportTemplates,
   reportVersions,
 };

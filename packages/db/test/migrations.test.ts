@@ -338,6 +338,34 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0046 keeps a workspace's templates behind RLS, and its down drops them", async () => {
+    const ws = "00000000-0000-4000-8000-000000000461";
+    const migration = loadMigrations().find((m) => m.id === "0046_report_templates");
+    if (!migration) throw new Error("0046_report_templates is missing");
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0046')", [ws]);
+    const add = (kind: string, name: string) =>
+      c.query(
+        `insert into report_templates (workspace_id, id, kind, name, definition)
+         values ($1, gen_random_uuid(), $2, $3, '{"version": 1}'::jsonb)`,
+        [ws, kind, name],
+      );
+    await add("tab", "Paid media");
+    await expect(add("page", "Not a kind")).rejects.toThrow(/check/);
+    await expect(add("tab", " Untrimmed")).rejects.toThrow(/check/);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'report_templates'::regclass order by 1",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.report_templates");
+    await c.query(migration.up);
+    await add("report", "Quarterly");
+    await c.query("delete from workspaces where id = $1", [ws]);
+    const { rows } = await c.query("select 1 from report_templates where workspace_id = $1", [ws]);
+    expect(rows).toEqual([]);
+  });
+
   it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {
     const ws = "00000000-0000-4000-8000-000000000037";
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0037')", [ws]);
