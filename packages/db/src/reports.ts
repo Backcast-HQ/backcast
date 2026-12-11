@@ -271,11 +271,7 @@ export async function duplicateReport(
   await addEntry(tx, { reportId: id, name, definition: source.definition, userId: input.userId });
   if (source.templateVersion !== null && source.lockedDefinition === null) {
     const [waiting] = await tx
-      .select({
-        name: reportVersions.name,
-        definition: reportVersions.definition,
-        version: reportVersions.proposedVersion,
-      })
+      .select({ definition: reportVersions.definition, version: reportVersions.proposedVersion })
       .from(reportVersions)
       .where(
         and(
@@ -288,7 +284,8 @@ export async function duplicateReport(
     if (waiting?.version != null) {
       await addEntry(tx, {
         reportId: id,
-        name: waiting.name,
+        // Under the copy's name, so its History reads as its own.
+        name,
         definition: waiting.definition,
         userId: null,
         templateVersion: waiting.version,

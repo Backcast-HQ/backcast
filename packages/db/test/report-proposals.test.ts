@@ -223,6 +223,9 @@ describe.runIf(adminUrl)("template proposals", () => {
     expect(copy.definition).toEqual(v1);
     const waiting = await inA((tx) => waitingTemplateProposal(tx, brandA, copy.id));
     expect(waiting).toMatchObject({ version: 2, definition: v2 });
+    // Its History names the copy on the waiting entry too.
+    const history = await inA((tx) => listReportHistory(tx, brandA, copy.id));
+    expect(history.map((e) => e.name)).toEqual(["Copy", "Copy"]);
     expect(
       await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: copy.id, version: 2 })),
     ).toBe(true);
