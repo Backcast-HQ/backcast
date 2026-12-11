@@ -26,7 +26,7 @@ import {
 } from "../../../../../lib/oauth-server.ts";
 import { readOnly } from "../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
-import { workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
+import { publicUrl, workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +42,7 @@ export async function GET(
   const nonce = claimed ? request.cookies.get(oauthCookie(claimed))?.value : undefined;
   // The cookie goes whatever happens next: a state works once.
   const done = (url: URL | string) => {
-    const response = NextResponse.redirect(new URL(url, request.url));
+    const response = NextResponse.redirect(publicUrl(url, request.url));
     if (claimed)
       response.cookies.set(oauthCookie(claimed), "", { path: OAUTH_COOKIE_PATH, maxAge: 0 });
     return response;
@@ -60,7 +60,7 @@ export async function GET(
   if (!useNonce(state.nonce, state.expires * 1000)) return done("/");
 
   const back = (outcome: string) => {
-    const url = new URL(
+    const url = publicUrl(
       workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new`),
       request.url,
     );

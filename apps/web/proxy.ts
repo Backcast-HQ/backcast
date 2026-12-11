@@ -7,6 +7,7 @@ import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
 import { Throttle } from "./lib/throttle.ts";
 import {
   classifyHost,
+  publicUrl,
   sessionCookiePrefix,
   workspaceDomain,
   workspaceOrigin,
@@ -77,7 +78,7 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (SHARED_PAGE.test(pathname)) return sharedPage(request);
   if (OPEN.test(pathname)) return NextResponse.next();
-  return signedIn(request, `${pathname}${search}`, null, request.url);
+  return signedIn(request, `${pathname}${search}`, null, publicUrl("/", request.url));
 }
 
 /**
