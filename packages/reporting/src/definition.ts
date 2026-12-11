@@ -283,7 +283,10 @@ export type TableModule = z.infer<typeof TableModule>;
 export type TargetsModule = z.infer<typeof TargetsModule>;
 export type TextModule = z.infer<typeof TextModule>;
 
-/** A combo's metrics drawn as lines: those it names, or its last metric, so spend then ROAS reads as spend's bars under ROAS's line. */
+/**
+ * A combo's metrics drawn as lines: those it names, or its last metric, so spend then ROAS reads
+ * as spend's bars under ROAS's line.
+ */
 export function comboLines(m: Pick<ChartModule, "metrics" | "lines">): string[] {
   return m.lines ?? m.metrics.slice(-1);
 }
