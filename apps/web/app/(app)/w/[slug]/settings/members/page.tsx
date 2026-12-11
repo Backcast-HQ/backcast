@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { InviteButton } from "../../../../../../components/invite-form.tsx";
 import { NewBadge, NewMarksProvider } from "../../../../../../components/new-marks.tsx";
+import { hidesPeople, visibleMembers } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail } from "../../../../../../lib/email.ts";
 import { RemoveForm, RoleForm } from "../../../../../../components/member-controls.tsx";
 import { formatKeyTime } from "../../../../../../lib/api-keys.ts";
@@ -18,14 +19,19 @@ export const metadata: Metadata = { title: "Members" };
 /**
  * The workspace's people. Owners and admins invite by email, in a dialog that shows the link to
  * send once; the new invitation is marked New under "Waiting to join". Owners change
- * roles; owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list.
+ * roles; owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list,
+ * but for a member of the demo workspace, who sees only themselves (lib/demo-privacy.ts).
  */
 export default async function MembersPage({ params }: PageProps<"/w/[slug]/settings/members">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
   const { members, invitations, role } = await inWorkspace(ctx, async (tx, role) => ({
-    members: await listMembers(tx),
+    members: visibleMembers(
+      await listMembers(tx),
+      ctx.user.id,
+      hidesPeople(ctx.workspace.id, role),
+    ),
     invitations: canInvite(role) ? await listInvitations(tx) : [],
     role,
   }));

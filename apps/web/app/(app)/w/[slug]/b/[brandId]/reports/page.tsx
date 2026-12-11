@@ -14,6 +14,7 @@ import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { LinkList, LinkListItem } from "../../../../../../../components/list.tsx";
 import { NewReportButton } from "../../../../../../../components/reports/report-dialogs.tsx";
 import { TemplateList } from "../../../../../../../components/reports/template-dialogs.tsx";
+import { hidesPeople, personName } from "../../../../../../../lib/demo-privacy.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { hostReportTemplates } from "../../../../../../../lib/plugins.ts";
 import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
@@ -50,10 +51,11 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
       providers: new Set(connections.filter((c) => c.inReports).map((c) => c.provider)),
       templates,
       canManage: canManageTemplates(role),
+      hide: hidesPeople(ctx.workspace.id, role),
     };
   });
   if (!data) notFound();
-  const { brand, reports, fields, providers, templates, canManage } = data;
+  const { brand, reports, fields, providers, templates, canManage, hide } = data;
   // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
   const host = await hostReportTemplates(ctx.workspace, brand);
   const choices = startChoices(
@@ -93,7 +95,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
               key={r.id}
               href={`${base}/reports/${r.id}`}
               name={r.name}
-              detail={`Saved ${saved.format(r.updatedAt)}${r.updatedBy ? ` by ${r.updatedBy}` : ""}`}
+              detail={`Saved ${saved.format(r.updatedAt)}${r.updatedBy ? ` by ${personName(r.updatedBy, hide)}` : ""}`}
             />
           ))}
         </LinkList>
@@ -121,7 +123,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
               kind: t.kind,
               name: t.name,
               purpose: t.purpose,
-              detail: `Saved ${saved.format(t.updatedAt)}${t.updatedBy ? ` by ${t.updatedBy}` : ""}`,
+              detail: `Saved ${saved.format(t.updatedAt)}${t.updatedBy ? ` by ${personName(t.updatedBy, hide)}` : ""}`,
             }))}
           />
         </section>

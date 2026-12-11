@@ -161,7 +161,10 @@ With `BACKCAST_DEMO=on` and the demo loaded, anyone signed in who isn't in it ye
 demo workspace" on the workspace list: in the empty state with no workspaces, and beside "Create a
 workspace" otherwise (the workspace card leads there). It adds them to it as a member and opens it;
 someone already in it keeps their role (`offersDemo` in `lib/demo.ts`, the `openDemo` action). Its
-data is invented, so anyone signed in may look. Screens: `docs/screenshots/workspaces-demo-offer-*`.
+data is invented, so anyone signed in may look. People aren't: a member of the demo (not its
+owners or admins) sees only their own row on Members, and "Demo member" where the reports list,
+a report's History or a conflict message would name who saved (`lib/demo-privacy.ts`). The API
+and MCP tools return no one's name or email. Screens: `docs/screenshots/workspaces-demo-offer-*`.
 
 **Creating a workspace.** Anyone signed in can create one at `/workspaces/new`, linked from the
 workspace list and its empty state. It takes a name and an address (the slug in `/w/<slug>`:
