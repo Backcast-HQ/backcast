@@ -5,7 +5,7 @@
 //
 // A spelling that belongs to someone else (a library's or a platform's own name for something, such
 // as GitHub's "cancelled" conclusion) is allowed on a line with the comment `us-english-ignore`, and
-// a word called as a function (GitHub Actions' `cancelled()`) is never matched.
+// GitHub Actions' `cancelled()` function is never matched.
 // Run: node scripts/us-english.mjs [files...]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -57,6 +57,7 @@ const ISE = [
   "legitimis",
   "liberalis",
   "localis",
+  "materialis",
   "maximis",
   "memoris",
   "minimis",
@@ -77,6 +78,7 @@ const ISE = [
   "randomis",
   "rationalis",
   "realis",
+  "recategoris",
   "recognis",
   "regularis",
   "reorganis",
@@ -99,6 +101,7 @@ const ISE = [
   "tokenis",
   "trivialis",
   "unauthoris",
+  "uncategoris",
   "unorganis",
   "unrecognis",
   "utilis",
@@ -106,8 +109,8 @@ const ISE = [
 ];
 // The ending after the stem: -ise, -ises, -ised, -iser(s), -ising, -isation(s), -yse, -ysed...
 const ISE_ENDINGS = "(?:e|es|ed|er|ers|ing|ation|ations|able)";
-// "emphasis" and "analysis" are nouns spelled the same in US English: only their verb forms count.
-const NOUN_SAFE = new Set(["emphasis", "analys"]);
+// "analyses" is also the plural of the noun, spelled the same in US English.
+const NOUN_SAFE = new Set(["analys"]);
 
 // Whole words, any case: the British spelling and its usual inflections.
 const WORDS = [
@@ -143,6 +146,8 @@ const WORDS = [
   "defence",
   "endeavour",
   "endeavours",
+  "enquiry",
+  "enquiries",
   "enrolment",
   "favour",
   "favours",
@@ -153,6 +158,7 @@ const WORDS = [
   "fibre",
   "flavour",
   "flavours",
+  "flavoured",
   "fulfil",
   "fulfils",
   "fulfilment",
@@ -215,6 +221,9 @@ const WORDS = [
 ];
 
 const pattern = new RegExp(`\\b(?:${WORDS.join("|")}|(?:${ISE.join("|")})${ISE_ENDINGS})\\b`, "gi");
+// GitHub Actions' own function, `cancelled()`, in a workflow's `if:`.
+const isCall = (word, line, index) =>
+  word === "cancelled" && line.slice(index + word.length).startsWith("()");
 const isNoun = (word) =>
   [...NOUN_SAFE].some((stem) => new RegExp(`^${stem}(?:is|es)$`, "i").test(word));
 
@@ -248,7 +257,7 @@ for (const file of files) {
   text.split("\n").forEach((line, i) => {
     if (line.includes("us-english-ignore")) return;
     for (const match of line.matchAll(pattern)) {
-      if (isNoun(match[0]) || line[match.index + match[0].length] === "(") continue;
+      if (isNoun(match[0]) || isCall(match[0], line, match.index)) continue;
       found++;
       console.log(`${file}:${i + 1}:${match.index + 1}: "${match[0]}" is British spelling`);
     }

@@ -35,7 +35,12 @@ describe("us-english", () => {
     expect(check("Organize your colors. The analysis gives emphasis to behavior.\n").ok).toBe(true);
   });
 
-  it("lets a line marked us-english-ignore, or a function call, through", () => {
+  it("catches the verb emphasise and a word before brackets", () => {
+    expect(check("It emphasises the colour(s).\n").output).toContain('"emphasises"');
+    expect(check("It emphasises the colour(s).\n").output).toContain('"colour"');
+  });
+
+  it("lets a line marked us-english-ignore, or GitHub's cancelled(), through", () => {
     const text = 'conclusion: "cancelled" // us-english-ignore\nif: !cancelled()\n';
     expect(check(text).ok).toBe(true);
   });

@@ -119,7 +119,7 @@ export default async function BrandSettingsPage({
           editable={editable}
           action={part("leads", true)}
           label="Add leads"
-          help="For a brand that also wins customers through form fills, calls or enquiries: leads and cost per lead join its Overview and reports."
+          help="For a brand that also wins customers through form fills, calls or inquiries: leads and cost per lead join its Overview and reports."
         />
       )}
       <Card className="flex max-w-xl flex-col gap-3 p-5 sm:p-6">

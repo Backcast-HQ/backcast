@@ -100,7 +100,7 @@ export function mdxText(text) {
     .join("");
 }
 
-// GitHub-flavoured Markdown turns a bare web or email address into a link on its own, and no
+// GitHub-flavored Markdown turns a bare web or email address into a link on its own, and no
 // escape stops it. Such a word is shown as code instead, which is never linked.
 const BARE_ADDRESS = /(\S*(?::\/\/|www\.|@)\S*)/i;
 

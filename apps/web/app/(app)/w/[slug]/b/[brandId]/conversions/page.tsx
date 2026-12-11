@@ -498,7 +498,7 @@ function ActionTable({
                   ) : null}
                   <span className="mt-1 flex flex-wrap gap-1.5">
                     {isUncategorised(line.category) ? (
-                      <Badge tone="warning">Uncategorised</Badge>
+                      <Badge tone="warning">Uncategorized</Badge>
                     ) : (
                       <Badge>{categoryLabel(line.category)}</Badge>
                     )}

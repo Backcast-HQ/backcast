@@ -91,7 +91,7 @@ filter, not a campaign grouping, so they are not a custom dimension.
 ## Consequences
 
 - An agency can report spend, CTR and CPC by its own channel or product buckets, and a fix to a
-  rule restates all history at once, because nothing is materialised.
+  rule restates all history at once, because nothing is materialized.
 - Fields read campaign attributes only. Splitting sessions, key events or email by a custom field
   needs those facts to carry a campaign or a source the rules can read; that is later work.
 - A query that groups by a field reads every campaign row of the range once more than an ungrouped
