@@ -1,8 +1,8 @@
 # 0031. Region and country
 
-- Status: Proposed
+- Status: Accepted (2026-12-11)
 - Amends: [0002](0002-warehouse.md) (a GA4 geography re-cut and location columns on the Shopify
-  facts) and [0009](0009-semantic-layer-and-query-api.md) (`country` and `region` dimensions).
+  facts) and [0009](0009-semantic-layer-and-query-api.md) (`geo.country` and `geo.region` dimensions).
 - Date: 2026-12-11
 - Issue: [#230](https://github.com/Backcast-HQ/backcast/issues/230)
 
@@ -48,18 +48,18 @@ time and amount, narrow toward a household in small places; no report here needs
 
 ## Decision
 
-Backcast gains two place dimensions, `country` and `region`, from GA4 and Shopify. Ad platforms
+Backcast gains two place dimensions, `geo.country` and `geo.region`, from GA4 and Shopify. Ad platforms
 are out of scope for now.
 
 ### Values
 
-- `country` is the ISO 3166-1 alpha-2 code ("US"). The UI shows the name in the reader's locale
+- `geo.country` is the ISO 3166-1 alpha-2 code ("US"). The UI shows the name in the reader's locale
   (`Intl.DisplayNames`), so no country name is stored.
-- `region` is the English name of the state, province or other first-level subdivision, as the
+- `geo.region` is the English name of the state, province or other first-level subdivision, as the
   source names it ("California", "Ontario"). GA4 gives no code, and Shopify's `province` uses the
   same English names for the countries agencies map, so names are the one value both sources share.
   A region always lands with its country, and a region filter or map is read together with a
-  `country` filter: two countries' regions can share a name.
+  `geo.country` filter: two countries' regions can share a name.
 - An unknown place (GA4's `(not set)`, an order with no address) is null, which results show as
   "(not set)" like any other dimension.
 - Nothing finer than a region is ever stored: no city, postal code or street, from either source.
@@ -91,15 +91,18 @@ are out of scope for now.
 
 ### Semantic layer
 
-- `country` and `region` join `platform`, `campaign_name` and custom dimensions as dimensions a
-  query can group and filter by (ADR 0009, 0014). They're catalog dimensions, defined once.
-- A custom dimension can no longer take either key. A brand that already has a custom dimension
-  named `country` or `region` keeps it, and for that brand the key keeps meaning its own dimension,
-  so no saved report changes meaning; the place dimension isn't offered to that brand under that key.
-- A binding can name its place columns. When a query groups or filters by a place, each input
-  reads its place binding: sessions and the other GA4 inputs read `wh.web_geo_daily` instead of
-  `wh.web_sessions_daily` (a re-cut used only when the query needs it, never summed with its
-  totals), and Shopify's inputs read their own tables' place columns.
+- `geo.country` and `geo.region` join `platform`, `campaign_name` and custom dimensions as
+  dimensions a query can group and filter by (ADR 0009, 0014). They're catalog dimensions, defined
+  once.
+- **Names.** The keys are dotted, after the family of facts they split, as ADR 0032 names its
+  breakdowns (`web.channel_group`, `search.query`). A custom dimension's key has no dot, so these
+  can never collide with one: a brand may well have a custom dimension called `region` (a
+  campaign's sales region, read from its name), and its saved reports keep meaning what they did.
+  The family names the kind of fact, not the vendor, so another source can fill `geo.` later.
+- Each binding declares its dimensions (ADR 0032). Shopify's bindings name their own tables'
+  place columns. GA4's bindings name `wh.web_geo_daily` as their re-cut for `geo.country` and
+  `geo.region`: they read it instead of `wh.web_sessions_daily` only when a query groups or filters
+  by a place, never both, as ADR 0002 requires of a re-cut.
 - An input with no place binding (ad spend, email, Search Console, and leads, which read GA4's key
   events by name) is left out of a place query with the existing `not_by_dimension` warning, as a
   campaign dimension does for GA4 today. A query can't mix a place with a campaign dimension: no
@@ -114,8 +117,8 @@ demo map is never empty.
 
 ### The map
 
-A report module, Map, colors US states by a metric split by `region` with `country` = US, and a
-world map by `country` if it's cheap to add. It uses ECharts with the shapes bundled, and has a
+A report module, Map, colors US states by a metric split by `geo.region` with `geo.country` = US,
+and a world map by `geo.country` if it's cheap to add. It uses ECharts with the shapes bundled, and has a
 table alternative for screen readers. It follows the report modules' existing patterns (ADR 0019).
 
 ## Consequences
