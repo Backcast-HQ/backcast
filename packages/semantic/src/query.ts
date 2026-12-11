@@ -19,6 +19,7 @@ import {
   BUILT_IN_DIMENSIONS,
   keptFrom,
   MAX_QUERY_DAYS,
+  MAX_QUERY_ROWS,
   retentionSettings,
   type ColumnDimension,
 } from "@backcast/core";
@@ -231,6 +232,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         bound.set(input, read);
         continue;
       }
+      // Named: the first dimension the input lacks on its own, or, when it has each but not
+      // together (Search Console's query and device), the first the query uses.
       const lacking = bindings.find((_, i) => read[i] === null);
       const dimension =
         dimensions.find((d) => lacking && bindingFor(lacking, [d]) === null) ?? dimensions[0] ?? "";
@@ -307,6 +310,18 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       }
     }
   }
+  const asked = query.periods
+    ? query.periods
+        .filter((p) => p.from <= to)
+        .map((p) => ({ from: p.from, to: p.to < to ? p.to : to }))
+    : periods(query.from, to, query.granularity);
+  // A breakdown with many values (Search Console keeps hundreds of queries a day) times many
+  // periods would answer millions of rows: refuse it before filling them in.
+  if (asked.length * groups.size > MAX_QUERY_ROWS) {
+    throw new QueryError(
+      `this would answer more than ${MAX_QUERY_ROWS} rows (${groups.size} groups): filter it, or ask for fewer periods`,
+    );
+  }
   // A day the source reported with no rows in a group (or none left by the filter) is 0 there,
   // not missing (ADR 0009).
   for (const [group, sums] of groups) {
@@ -359,11 +374,6 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     warnings.push({ code: "missing_fx_rate", currency, date });
   }
 
-  const asked = query.periods
-    ? query.periods
-        .filter((p) => p.from <= to)
-        .map((p) => ({ from: p.from, to: p.to < to ? p.to : to }))
-    : periods(query.from, to, query.granularity);
   const groupKeys = [...dailyByGroup.keys()].sort(compareGroups);
   const rows = asked.flatMap((period) =>
     groupKeys.map((group) => ({

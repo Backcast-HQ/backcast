@@ -18,7 +18,7 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { queryMetrics, runQuery, type MetricQuery } from "../src/index.ts";
 
@@ -30,6 +30,7 @@ const ga4 = randomUUID();
 const gsc = randomUUID();
 const google = randomUUID();
 const ga4B = randomUUID();
+const gscB = randomUUID();
 const run = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
 const tz = "America/New_York";
@@ -184,17 +185,26 @@ describe.runIf(adminUrl)("queries by a source's own dimensions", () => {
         reportingTimeZone: tz,
         reportingCurrency: "USD",
       });
-      await tx.insert(connections).values({
-        workspaceId: B,
-        id: ga4B,
-        brandId: brandB,
-        provider: "ga4",
-        externalAccountId: ga4B,
-        name: "ga4 account",
-      });
+      await tx.insert(connections).values(
+        [
+          [ga4B, "ga4"],
+          [gscB, "gsc"],
+        ].map(([id = "", provider = ""]) => ({
+          workspaceId: B,
+          id,
+          brandId: brandB,
+          provider,
+          externalAccountId: id,
+          name: `${provider} account`,
+        })),
+      );
       await tx
         .insert(webSessionsDaily)
         .values(session(B, ga4B, "2026-03-02", "Organic Search", "google", "organic", 7));
+      // The same query and device as workspace A's, so only RLS tells them apart.
+      const mine = { ...searchMeasures(9, 1), workspaceId: B, connectionId: gscB };
+      await tx.insert(searchQueryDaily).values({ ...mine, query: "shoes" });
+      await tx.insert(searchDeviceDaily).values({ ...mine, device: "MOBILE" });
     });
   }, 120_000);
 
@@ -335,6 +345,35 @@ describe.runIf(adminUrl)("queries by a source's own dimensions", () => {
     expect(mine.rows.map((r) => [r.dimensions?.["web.channel_group"], r.values.sessions])).toEqual([
       ["Organic Search", "7"],
     ]);
+    const queries = await query({ metrics: ["search_clicks"], groupBy: "search.query" }, B, brandB);
+    expect(
+      queries.rows.map((r) => [r.dimensions?.["search.query"], r.values.search_clicks]),
+    ).toEqual([["shoes", "1"]]);
+    const devices = await query(
+      {
+        metrics: ["search_impressions"],
+        filter: { dimension: "search.device", values: ["MOBILE"] },
+      },
+      B,
+      brandB,
+    );
+    expect(devices.rows.map((r) => r.values.search_impressions)).toEqual(["9"]);
+    // RLS itself: workspace B reads none of A's rows from the tables these dimensions read, even
+    // naming A's connections.
+    await c.tenant.withWorkspace(B, async (tx) => {
+      for (const table of [
+        webSessionsDaily,
+        webKeyEventDaily,
+        searchDeviceDaily,
+        searchQueryDaily,
+      ]) {
+        const rows = await tx
+          .select({ id: table.connectionId })
+          .from(table)
+          .where(inArray(table.connectionId, [ga4, gsc]));
+        expect(rows).toEqual([]);
+      }
+    });
     for (const by of [
       { groupBy: "web.channel_group" },
       { groupBy: "search.query" },

@@ -16,6 +16,11 @@ export const QUERY_COMPARES = ["previous_period", "previous_year"] as const;
 export const MAX_QUERY_METRICS = 50;
 /** The longest range one query reads, in days: three years and a leap day. */
 export const MAX_QUERY_DAYS = 1096;
+/**
+ * The most rows one answer holds, periods times groups: a breakdown with many values, such as
+ * Search Console's queries, by day over a long range is refused rather than answered.
+ */
+export const MAX_QUERY_ROWS = 100_000;
 /** The earliest day a query reads: the warehouse keeps nothing older. */
 export const EARLIEST_QUERY_DAY = "2000-01-01";
 
@@ -103,7 +108,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap.",
+        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. An answer of more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
     }),
     filter: z
       .union([

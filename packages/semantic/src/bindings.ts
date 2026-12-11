@@ -69,7 +69,8 @@ export interface Binding {
   /**
    * Re-cuts of the same measure by more dimensions (ADR 0002, 0032), such as Search Console's
    * query table. When the binding lacks a dimension a query groups or filters by, the first re-cut
-   * that has all of them is read instead, never with the totals.
+   * that has all of them is read instead, never with the totals. A re-cut is a whole binding: it
+   * carries its own `filter` and `rows`, the same rows' worth as its totals binding.
    */
   recuts?: readonly Binding[];
 }
@@ -473,7 +474,11 @@ function resolvePaired(
     if (!pair) return [];
     const rows = [b.rows, pair.rows, pair.filter].filter((r) => r !== undefined);
     const narrowed = and(...rows);
-    return [narrowed ? { ...b, rows: narrowed } : b];
+    if (!narrowed) return [b];
+    // The narrowing reads the binding's own table, so its re-cuts can't carry it: a narrowed part
+    // has none, and can't be split by what only they have.
+    const { recuts: _recuts, ...own } = b;
+    return [{ ...own, rows: narrowed }];
   });
   if (bindings.length === 0) return { unbound: `${input} has no rows that report ${on}` };
   return { bindings };
