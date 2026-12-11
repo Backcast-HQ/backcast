@@ -21,8 +21,12 @@ import { RESERVED_WORKSPACE_LABELS, sharedLabel, workspaceDomain } from "./works
 
 let services: HostServices | undefined;
 
-/** The plugins this build runs with, and in the browser checks a stand-in host (lib/e2e-plugins.ts). */
+/**
+ * The plugins this build runs with, and in the browser checks a stand-in host (lib/e2e-plugins.ts),
+ * unless an installed plugin already adds workspace links: two would conflict.
+ */
 function installed() {
+  if (plugins.some((plugin) => plugin.services?.workspaceLinks)) return plugins;
   return [...plugins, ...e2ePlugins()];
 }
 
