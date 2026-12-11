@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   askHostTemplates,
   definePlugin,
+  hostServiceOwners,
   PluginConflictError,
   resolveHostServices,
   startHostKeyring,
@@ -149,5 +150,18 @@ describe("askHostTemplates", () => {
     await expect(
       askHostTemplates(() => new Promise<HostTemplate[]>(() => {}), workspace, brand, 20),
     ).rejects.toThrow(/took longer than 20 ms/);
+  });
+});
+
+describe("hostServiceOwners", () => {
+  it("names the plugin that set each service, and none for a service nobody set", () => {
+    const owners = hostServiceOwners([
+      definePlugin({ name: "@example/keys", services: { masterKeyring: () => keyring } }),
+      definePlugin({
+        name: "@example/library",
+        services: { reportTemplates: () => [] },
+      }),
+    ]);
+    expect(owners).toEqual({ masterKeyring: "@example/keys", reportTemplates: "@example/library" });
   });
 });

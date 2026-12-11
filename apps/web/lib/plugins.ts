@@ -4,6 +4,7 @@
 import { lockActiveBrandCount, type MembershipRole, type ScopedTx } from "@backcast/db";
 import {
   askHostTemplates,
+  hostServiceOwners,
   resolveHostServices,
   type BrandAllowance,
   type HostLink,
@@ -23,6 +24,15 @@ let services: HostServices | undefined;
 export function hostServices(): HostServices {
   services ??= resolveHostServices(plugins);
   return services;
+}
+
+/**
+ * The name of the plugin that lists report templates: what a report made from one records as its
+ * template's source, so the lock and the plugin's own lookups find it. Null with no such plugin.
+ */
+export function reportTemplatesSource(): string | null {
+  hostServices();
+  return hostServiceOwners(plugins).reportTemplates ?? null;
 }
 
 /**

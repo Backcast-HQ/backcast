@@ -202,6 +202,23 @@ export class PluginConflictError extends Error {
 }
 
 /**
+ * Which plugin set each host service, by the plugin's name: what the core records where it must
+ * remember a service's owner (a report made from a host template keeps the plugin's name). Run
+ * resolveHostServices first; it refuses two owners for one service.
+ */
+export function hostServiceOwners(
+  plugins: readonly BackcastPlugin[],
+): Partial<Record<HostServiceName, string>> {
+  const owners: Partial<Record<HostServiceName, string>> = {};
+  for (const plugin of plugins) {
+    for (const [key, value] of Object.entries(plugin.services ?? {})) {
+      if (value !== undefined) owners[key as HostServiceName] ??= plugin.name;
+    }
+  }
+  return owners;
+}
+
+/**
  * The host services the plugins set, each from the one plugin that set it. Throws
  * PluginConflictError when two plugins set the same service, rather than picking one silently.
  */

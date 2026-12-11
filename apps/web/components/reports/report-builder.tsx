@@ -29,6 +29,7 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
+  detachReportAction,
   discardDraftAction,
   publishReportAction,
   reportHistoryAction,
@@ -91,6 +92,8 @@ export function ReportBuilder({
   engagements,
   starters = [],
   templates = [],
+  locked: firstLocked = false,
+  canDetach = false,
 }: {
   slug: string;
   brandId: string;
@@ -106,6 +109,13 @@ export function ReportBuilder({
   engagements: readonly Choice[];
   /** Each starter's tab for this brand, for Add tab. */
   starters?: readonly { key: string; name: string; tab: StarterTab }[];
+  /**
+   * Whether the report keeps to a locked host template: only its name and its controls' starting
+   * values can change (ADR 0019, "Amendment: host templates").
+   */
+  locked?: boolean;
+  /** Whether this person may detach it from its template (owners and admins). */
+  canDetach?: boolean;
   /** Saved pages beyond the starters (the workspace's own), for Add tab, each under its source. */
   templates?: readonly {
     key: string;
@@ -127,6 +137,7 @@ export function ReportBuilder({
   // again, rather than retrying every second.
   const failedAt = useRef<number | null>(null);
   const [published, setPublished] = useState(firstPublished);
+  const [locked, setLocked] = useState(firstLocked);
   const [dirty, setDirty] = useState(false);
   // Set when someone else changed the report: nothing saves from this page until it's reloaded.
   const [stopped, setStopped] = useState(false);
@@ -226,6 +237,26 @@ export function ReportBuilder({
           tone: "saved",
           text: `Published as version ${answer.version}. Readers see it now.`,
         });
+      } else if ("error" in answer) {
+        refused(answer);
+      }
+    });
+  };
+
+  // Detach: the report stops following its template, and everything can be edited again.
+  const detach = () => {
+    enqueue(async () => {
+      let answer: Awaited<ReturnType<typeof detachReportAction>>;
+      try {
+        answer = await detachReportAction(baseForm());
+      } catch {
+        setStatus({ tone: "error", text: "The report couldn't be detached. Try again." });
+        return;
+      }
+      if ("done" in answer && answer.done) {
+        loaded.current = answer.updatedAt;
+        setLocked(false);
+        setStatus({ tone: "saved", text: "Detached: this report no longer follows its template." });
       } else if ("error" in answer) {
         refused(answer);
       }
@@ -490,7 +521,48 @@ export function ReportBuilder({
         {dirty && !status ? <p className="text-muted">Unsaved changes.</p> : null}
       </div>
 
-      <ControlsCard definition={definition} dimensions={dimensions} edit={edit} />
+      {locked ? (
+        <div className="flex flex-col gap-2 rounded-md border border-border-strong bg-surface p-3 text-sm">
+          <p>
+            This report follows a locked template: you can change its name and the controls&apos;
+            starting values. Everything else comes from the template.
+          </p>
+          {canDetach ? (
+            <Modal
+              title="Detach from the template?"
+              description="The report keeps everything it has now, and you can change all of it. It won't get the template's new versions, and you can't attach it again: make a new report from the template instead."
+              trigger={(open) => (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="self-start"
+                  onClick={open}
+                  disabled={saving || stopped}
+                >
+                  Detach
+                </Button>
+              )}
+            >
+              {(close) => (
+                <ModalButtons onCancel={close}>
+                  <Button
+                    variant="danger"
+                    disabled={saving || stopped}
+                    onClick={() => {
+                      detach();
+                      close();
+                    }}
+                  >
+                    Detach
+                  </Button>
+                </ModalButtons>
+              )}
+            </Modal>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ControlsCard definition={definition} dimensions={dimensions} edit={edit} locked={locked} />
 
       <Card className="flex flex-col gap-3">
         <CardTitle>Tabs</CardTitle>
@@ -512,71 +584,73 @@ export function ReportBuilder({
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <TabNameDialog
-            title="Add a tab"
-            trigger="Add tab"
-            disabled={!canAddTab(definition)}
-            starters={[...starters, ...templates]}
-            onDone={(n, starterKey) => {
-              const starter = starters.find((st) => st.key === starterKey);
-              const template = templates.find((t) => t.key === starterKey);
-              const fitted = template ? addTemplateTab(definition, template.definition) : null;
-              const added = starter
-                ? addStarterTab(definition, { ...starter.tab, name: n })
-                : fitted
-                  ? {
-                      definition: renameTab(fitted.definition, fitted.id, n),
-                      id: fitted.id,
-                    }
-                  : addTab(definition, n);
-              edit(added.definition);
-              setTabId(added.id);
-            }}
-          />
-          {tab ? (
-            <>
-              <TabNameDialog
-                title="Rename the tab"
-                trigger="Rename"
-                initial={tab.name}
-                onDone={(n) => edit(renameTab(definition, tab.id, n))}
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                aria-label={`Move ${tab.name} earlier`}
-                disabled={definition.tabs[0]?.id === tab.id}
-                onClick={() => edit(moveTab(definition, tab.id, -1))}
-              >
-                ← Earlier
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                aria-label={`Move ${tab.name} later`}
-                disabled={definition.tabs.at(-1)?.id === tab.id}
-                onClick={() => edit(moveTab(definition, tab.id, 1))}
-              >
-                Later →
-              </Button>
-              <ConfirmDialog
-                title={`Remove the ${tab.name} tab?`}
-                description="Its modules go with it when you save."
-                trigger="Remove tab"
-                confirm="Remove tab"
-                disabled={definition.tabs.length <= 1}
-                onConfirm={() => {
-                  const next = removeTab(definition, tab.id);
-                  edit(next);
-                  setTabId(next.tabs[0]?.id ?? "");
-                  // The dialog hands focus back to its trigger, which may now be disabled.
-                  requestAnimationFrame(() => modulesHeading.current?.focus());
-                }}
-              />
-            </>
-          ) : null}
-        </div>
+        {locked ? null : (
+          <div className="flex flex-wrap gap-2">
+            <TabNameDialog
+              title="Add a tab"
+              trigger="Add tab"
+              disabled={!canAddTab(definition)}
+              starters={[...starters, ...templates]}
+              onDone={(n, starterKey) => {
+                const starter = starters.find((st) => st.key === starterKey);
+                const template = templates.find((t) => t.key === starterKey);
+                const fitted = template ? addTemplateTab(definition, template.definition) : null;
+                const added = starter
+                  ? addStarterTab(definition, { ...starter.tab, name: n })
+                  : fitted
+                    ? {
+                        definition: renameTab(fitted.definition, fitted.id, n),
+                        id: fitted.id,
+                      }
+                    : addTab(definition, n);
+                edit(added.definition);
+                setTabId(added.id);
+              }}
+            />
+            {tab ? (
+              <>
+                <TabNameDialog
+                  title="Rename the tab"
+                  trigger="Rename"
+                  initial={tab.name}
+                  onDone={(n) => edit(renameTab(definition, tab.id, n))}
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={`Move ${tab.name} earlier`}
+                  disabled={definition.tabs[0]?.id === tab.id}
+                  onClick={() => edit(moveTab(definition, tab.id, -1))}
+                >
+                  ← Earlier
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={`Move ${tab.name} later`}
+                  disabled={definition.tabs.at(-1)?.id === tab.id}
+                  onClick={() => edit(moveTab(definition, tab.id, 1))}
+                >
+                  Later →
+                </Button>
+                <ConfirmDialog
+                  title={`Remove the ${tab.name} tab?`}
+                  description="Its modules go with it when you save."
+                  trigger="Remove tab"
+                  confirm="Remove tab"
+                  disabled={definition.tabs.length <= 1}
+                  onConfirm={() => {
+                    const next = removeTab(definition, tab.id);
+                    edit(next);
+                    setTabId(next.tabs[0]?.id ?? "");
+                    // The dialog hands focus back to its trigger, which may now be disabled.
+                    requestAnimationFrame(() => modulesHeading.current?.focus());
+                  }}
+                />
+              </>
+            ) : null}
+          </div>
+        )}
       </Card>
 
       {tab ? (
@@ -590,24 +664,26 @@ export function ReportBuilder({
             >
               On {tab.name}
             </h2>
-            <AddModuleDialog
-              disabled={!canAddModule(definition, tab.id)}
-              taken={idsIn(definition)}
-              editor={(module, done, cancel) => (
-                <ModuleEditor
-                  module={module}
-                  controls={definition.controls}
-                  metrics={metrics}
-                  dimensions={dimensions}
-                  engagements={engagements}
-                  onCancel={cancel}
-                  onDone={(m) => {
-                    edit(putModule(definition, tab.id, m));
-                    done();
-                  }}
-                />
-              )}
-            />
+            {locked ? null : (
+              <AddModuleDialog
+                disabled={!canAddModule(definition, tab.id)}
+                taken={idsIn(definition)}
+                editor={(module, done, cancel) => (
+                  <ModuleEditor
+                    module={module}
+                    controls={definition.controls}
+                    metrics={metrics}
+                    dimensions={dimensions}
+                    engagements={engagements}
+                    onCancel={cancel}
+                    onDone={(m) => {
+                      edit(putModule(definition, tab.id, m));
+                      done();
+                    }}
+                  />
+                )}
+              />
+            )}
           </div>
           {tab.modules.length === 0 ? (
             <p className="rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2">
@@ -626,65 +702,67 @@ export function ReportBuilder({
                           {TYPE_LABELS[m.type]} · {WIDTH_WORDS[m.width ?? "full"]}
                         </span>
                       </div>
-                      <div className="flex flex-wrap gap-1">
-                        <Modal
-                          title={`Edit ${TYPE_LABELS[m.type].toLowerCase()}`}
-                          trigger={(open) => (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={open}
-                              aria-label={`Edit ${title}`}
-                            >
-                              Edit
-                            </Button>
-                          )}
-                        >
-                          {(close) => (
-                            <ModuleEditor
-                              module={m}
-                              controls={definition.controls}
-                              metrics={metrics}
-                              dimensions={dimensions}
-                              engagements={engagements}
-                              onCancel={close}
-                              onDone={(next) => {
-                                edit(putModule(definition, tab.id, next));
-                                close();
-                              }}
-                            />
-                          )}
-                        </Modal>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Move ${title} up`}
-                          disabled={i === 0}
-                          onClick={() => edit(moveModule(definition, tab.id, m.id, -1))}
-                        >
-                          Up
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Move ${title} down`}
-                          disabled={i === tab.modules.length - 1}
-                          onClick={() => edit(moveModule(definition, tab.id, m.id, 1))}
-                        >
-                          Down
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Remove ${title}`}
-                          onClick={() => {
-                            edit(removeModule(definition, tab.id, m.id));
-                            modulesHeading.current?.focus();
-                          }}
-                        >
-                          Remove
-                        </Button>
-                      </div>
+                      {locked ? null : (
+                        <div className="flex flex-wrap gap-1">
+                          <Modal
+                            title={`Edit ${TYPE_LABELS[m.type].toLowerCase()}`}
+                            trigger={(open) => (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={open}
+                                aria-label={`Edit ${title}`}
+                              >
+                                Edit
+                              </Button>
+                            )}
+                          >
+                            {(close) => (
+                              <ModuleEditor
+                                module={m}
+                                controls={definition.controls}
+                                metrics={metrics}
+                                dimensions={dimensions}
+                                engagements={engagements}
+                                onCancel={close}
+                                onDone={(next) => {
+                                  edit(putModule(definition, tab.id, next));
+                                  close();
+                                }}
+                              />
+                            )}
+                          </Modal>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Move ${title} up`}
+                            disabled={i === 0}
+                            onClick={() => edit(moveModule(definition, tab.id, m.id, -1))}
+                          >
+                            Up
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Move ${title} down`}
+                            disabled={i === tab.modules.length - 1}
+                            onClick={() => edit(moveModule(definition, tab.id, m.id, 1))}
+                          >
+                            Down
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Remove ${title}`}
+                            onClick={() => {
+                              edit(removeModule(definition, tab.id, m.id));
+                              modulesHeading.current?.focus();
+                            }}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      )}
                     </Card>
                   </li>
                 );
@@ -727,10 +805,13 @@ function ControlsCard({
   definition,
   dimensions,
   edit,
+  locked,
 }: {
   definition: ReportDefinition;
   dimensions: readonly Choice[];
   edit: (d: ReportDefinition) => void;
+  /** Only the starting values can change. */
+  locked: boolean;
 }) {
   const [adding, setAdding] = useState("");
   const range = definition.controls.find((c) => c.type === "date_range");
@@ -762,7 +843,7 @@ function ControlsCard({
               ))}
             </select>
           </Field>
-          <Interactive control={range} put={put} what="the dates" />
+          {locked ? null : <Interactive control={range} put={put} what="the dates" />}
         </div>
       ) : null}
       {compare ? (
@@ -781,7 +862,7 @@ function ControlsCard({
               ))}
             </select>
           </Field>
-          <Interactive control={compare} put={put} what="the comparison" />
+          {locked ? null : <Interactive control={compare} put={put} what="the comparison" />}
         </div>
       ) : null}
       {filters.length > 0 ? (
@@ -795,20 +876,22 @@ function ControlsCard({
                   Filter by {label.toLowerCase()}
                   <span className="text-muted"> · readers pick values</span>
                 </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Remove the ${label.toLowerCase()} filter`}
-                  onClick={() => edit(removeControl(definition, f.id))}
-                >
-                  Remove
-                </Button>
+                {locked ? null : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Remove the ${label.toLowerCase()} filter`}
+                    onClick={() => edit(removeControl(definition, f.id))}
+                  >
+                    Remove
+                  </Button>
+                )}
               </li>
             );
           })}
         </ul>
       ) : null}
-      {free.length > 0 && filters.length < 5 ? (
+      {!locked && free.length > 0 && filters.length < 5 ? (
         <div className="flex gap-2">
           <label htmlFor="control-add-filter" className="sr-only">
             Filter to add

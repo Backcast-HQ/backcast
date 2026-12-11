@@ -33,6 +33,8 @@ export interface TemplateChoice {
   /** The section it's listed under. */
   source: string;
   definition: ReportDefinition;
+  /** For a host's template: its id and version, and whether reports made from it keep to it. */
+  host?: { id: string; version: number; locked: boolean };
 }
 
 export const YOUR_TEMPLATES = "Your templates";
@@ -91,8 +93,7 @@ const text = (v: unknown, max: number): string | null =>
 /**
  * A host's templates as choices, each checked as a saved one is: its id, version, text, kind and
  * definition (a page has exactly one tab). A template that fails is dropped with its problems, and
- * so is a second with the same id. A locked one is dropped too until the core keeps reports to a
- * locked template; only a report may ever be locked.
+ * so is a second with the same id, and a locked page: only a report may be locked.
  */
 export function hostTemplateChoices(list: readonly unknown[]): {
   choices: TemplateChoice[];
@@ -137,7 +138,6 @@ export function hostTemplateChoices(list: readonly unknown[]): {
     if (!kind) problems.push('the kind is "report" or "tab"');
     if (typeof t.locked !== "boolean") problems.push("locked is true or false");
     else if (t.locked && kind === "tab") problems.push("only a report can be locked");
-    else if (t.locked) problems.push("locked templates aren't offered yet");
     const checked = checkDefinition(t.definition);
     if (!checked.ok) problems.push(...checked.problems);
     else if (kind === "tab" && checked.definition.tabs.length !== 1) {
@@ -152,13 +152,15 @@ export function hostTemplateChoices(list: readonly unknown[]): {
       key: `${HOST_PREFIX}${id}`,
       name,
       description:
-        purpose ||
-        (kind === "tab"
-          ? `A page from ${library}.`
-          : `A report from ${library}: ${checked.definition.tabs.map((x) => x.name).join(", ")}.`),
+        (purpose ||
+          (kind === "tab"
+            ? `A page from ${library}.`
+            : `A report from ${library}: ${checked.definition.tabs.map((x) => x.name).join(", ")}.`)) +
+        (t.locked ? ` Locked: reports made from it keep to it.` : ""),
       kind,
       source: library,
       definition: checked.definition,
+      host: { id, version: t.version as number, locked: t.locked === true },
     });
   }
   return { choices, dropped };

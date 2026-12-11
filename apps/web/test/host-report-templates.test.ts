@@ -71,7 +71,6 @@ describe("hostTemplateChoices", () => {
       { ...monthly, id: "broken", definition: { version: 1 } },
       { ...overview, id: "twotabs", definition: report },
       { ...overview, id: "lockedpage", locked: true },
-      { ...monthly, id: "lockedreport", locked: true },
       "not an object",
       monthly,
       { ...monthly, name: "Same id again" },
@@ -87,7 +86,6 @@ describe("hostTemplateChoices", () => {
       "broken",
       "twotabs",
       "lockedpage",
-      "lockedreport",
       "(no id)",
       "monthly",
     ]);
@@ -98,6 +96,20 @@ describe("hostTemplateChoices", () => {
       "a page has exactly one tab",
     );
     expect(dropped.at(-1)?.problems).toContain("another template has this id");
+  });
+
+  it("offers a locked report, saying so, with the id and version a report from it records", () => {
+    const { choices, dropped } = hostTemplateChoices([
+      { ...monthly, id: "kept", version: 3, locked: true },
+      monthly,
+    ]);
+    expect(dropped).toEqual([]);
+    expect(choices.map((c) => c.host)).toEqual([
+      { id: "kept", version: 3, locked: true },
+      { id: "monthly", version: monthly.version, locked: false },
+    ]);
+    expect(choices[0]?.description).toMatch(/Locked: reports made from it keep to it\.$/);
+    expect(choices[1]?.description).not.toMatch(/Locked/);
   });
 
   it("takes no purpose, an empty one or a blank one as none", () => {
