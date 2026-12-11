@@ -24,6 +24,11 @@ export interface ReleaseStore {
    * then. False when it was already claimed, or no check has run.
    */
   claimSecurityEmail(version: string): Promise<boolean>;
+  /**
+   * Gives a claim back when nothing went out, so the next check tries again: the emailed version
+   * goes back to `previous`, unless another claim has replaced it since.
+   */
+  releaseSecurityEmail(version: string, previous: string | null): Promise<void>;
   /** Every workspace owner's address, each once, however many workspaces they own. */
   ownerEmails(): Promise<string[]>;
 }
@@ -65,6 +70,12 @@ export function releaseStore(db: NodePgDatabase): ReleaseStore {
         )
         .returning({ id: releaseCheck.id });
       return rows.length > 0;
+    },
+    async releaseSecurityEmail(version, previous) {
+      await db
+        .update(releaseCheck)
+        .set({ securityEmailedVersion: previous })
+        .where(and(eq(releaseCheck.id, 1), eq(releaseCheck.securityEmailedVersion, version)));
     },
     async ownerEmails() {
       const rows = await db

@@ -52,6 +52,12 @@ describe.runIf(adminUrl)("release check", () => {
     });
     // A newer security release is emailed once too.
     expect(await system.releases.claimSecurityEmail("0.13.1")).toBe(true);
+    // Given back when nothing went out, it can be claimed again; a stale give-back changes nothing.
+    await system.releases.releaseSecurityEmail("0.13.1", "0.12.1");
+    expect((await system.releases.latest())?.securityEmailedVersion).toBe("0.12.1");
+    await system.releases.releaseSecurityEmail("0.13.1", null);
+    expect((await system.releases.latest())?.securityEmailedVersion).toBe("0.12.1");
+    expect(await system.releases.claimSecurityEmail("0.13.1")).toBe(true);
     const { rows } = await admin.query<{ n: number }>(
       "select count(*)::int as n from release_check",
     );

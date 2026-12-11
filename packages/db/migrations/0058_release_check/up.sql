@@ -1,7 +1,7 @@
 -- What the worker's daily update check last found (issue #192): the newest Backcast release on
 -- GitHub, and the newest whose notes mark it a security release. One row for the whole install,
--- since a release isn't any one workspace's. The app compares it with the version it runs to tell
--- owners and admins about a new release.
+-- since a release isn't any one workspace's. Compared with the version an install runs, it says
+-- whether a newer release, or a newer security release, is out.
 --
 -- Not tenant data: like rate_limits (0048), only backcast_system reaches it, through its system_all
 -- policy (ADR 0018). RLS is on and forced with no other policy, so any other role sees nothing even

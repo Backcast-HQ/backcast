@@ -34,7 +34,7 @@ newest version, and the newest one that fixes security issues, in the database.
   address, as with any request.
 - **Security releases:** a release whose notes are marked as fixing security issues counts as one.
   When one is newer than the version you run, every workspace owner gets one email about it, if
-  [email is set up](./self-hosting.mdx#send-email).
+  [email is set up](./self-hosting.mdx#send-email). The check reads the newest 100 releases.
 - **When it fails:** if GitHub can't be reached, the check tries again the next day. Nothing is
   shown and nothing else is affected.
 - **Turning it off:** set `BACKCAST_UPDATE_CHECK=off`, for an air-gapped install or if you'd rather watch

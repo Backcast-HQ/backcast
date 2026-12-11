@@ -17,7 +17,7 @@ const never = new AbortController().signal;
 const SECURE = `${SECURITY_MARKER}\n> [!CAUTION]\n> **Security release.**`;
 
 /** The release store in memory, as the database keeps it. */
-function memoryStore(owners: string[] = ["a@example.com", "b@example.com"]) {
+function memoryStore(owners: string[] | "fail" = ["a@example.com", "b@example.com"]) {
   let row: StoredReleaseCheck | null = null;
   return {
     get row() {
@@ -37,12 +37,24 @@ function memoryStore(owners: string[] = ["a@example.com", "b@example.com"]) {
         row = { ...row, securityEmailedVersion: version };
         return true;
       },
-      ownerEmails: async () => owners,
+      releaseSecurityEmail: async (version: string, previous: string | null) => {
+        if (row?.securityEmailedVersion === version) {
+          row = { ...row, securityEmailedVersion: previous };
+        }
+      },
+      ownerEmails: async () => {
+        if (owners === "fail") throw new Error("connection lost");
+        return owners;
+      },
     },
   };
 }
 
-function setup(respond: () => Response, over: Partial<UpdateCheckDeps> = {}, owners?: string[]) {
+function setup(
+  respond: () => Response,
+  over: Partial<UpdateCheckDeps> = {},
+  owners?: string[] | "fail",
+) {
   const store = memoryStore(owners);
   const requests: { url: string; init: RequestInit | undefined }[] = [];
   const sent: EmailMessage[] = [];
@@ -79,7 +91,7 @@ describe("checkForUpdates", () => {
     await checkForUpdates(deps, never);
     expect(requests).toHaveLength(1);
     const [{ url, init }] = requests as [{ url: string; init: RequestInit }];
-    expect(url).toBe("https://api.github.com/repos/Backcast-HQ/backcast/releases?per_page=30");
+    expect(url).toBe("https://api.github.com/repos/Backcast-HQ/backcast/releases?per_page=100");
     expect(init.method ?? "GET").toBe("GET");
     expect(init.body).toBeUndefined();
     const headers = new Headers(init.headers);
@@ -123,7 +135,7 @@ describe("checkForUpdates", () => {
   });
 
   it("refuses a response too large to be the release list", async () => {
-    const big = new Response("[" + " ".repeat(5 * 1024 * 1024) + "]");
+    const big = new Response("[" + " ".repeat(9 * 1024 * 1024) + "]");
     const { deps } = setup(() => big);
     await expect(checkForUpdates(deps, never)).resolves.toBeNull();
   });
@@ -176,6 +188,46 @@ describe("security release email", () => {
     expect(logs).toContain("security release email may not have arrived");
     await checkForUpdates(deps, never);
     expect(calls).toBe(2);
+  });
+
+  it("tries again the next day when nothing went out", async () => {
+    let fail = true;
+    const tried: string[] = [];
+    const { deps, store } = setup(releases({ tag: "v0.12.1", body: SECURE }), {
+      mail: async (m) => {
+        tried.push(m.to);
+        if (fail) throw Object.assign(new Error("refused"), { code: "EAUTH" });
+      },
+    });
+    await checkForUpdates(deps, never);
+    expect(tried).toEqual(["a@example.com", "b@example.com"]);
+    expect(store.row?.securityEmailedVersion).toBeNull();
+    fail = false;
+    await checkForUpdates(deps, never);
+    expect(tried).toHaveLength(4);
+    expect(store.row?.securityEmailedVersion).toBe("0.12.1");
+  });
+
+  it("keeps the claim when a failed send may still have arrived", async () => {
+    const { deps, store } = setup(releases({ tag: "v0.12.1", body: SECURE }), {
+      mail: async () => {
+        throw new Error("timed out after DATA");
+      },
+    });
+    await checkForUpdates(deps, never);
+    expect(store.row?.securityEmailedVersion).toBe("0.12.1");
+  });
+
+  it("gives the claim back when the owners can't be read", async () => {
+    const { deps, store, logs, sent } = setup(
+      releases({ tag: "v0.12.1", body: SECURE }),
+      {},
+      "fail",
+    );
+    await expect(checkForUpdates(deps, never)).resolves.not.toBeNull();
+    expect(sent).toEqual([]);
+    expect(store.row?.securityEmailedVersion).toBeNull();
+    expect(logs).toContain("security release email failed");
   });
 
   it("says what's fixed, the running version and how to upgrade, in plain text", () => {

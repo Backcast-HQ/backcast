@@ -1,13 +1,13 @@
 // The update check (issue #192): once a day the worker asks GitHub's public releases API for
-// Backcast's releases and keeps the newest, and the newest security release, for the app to show
-// owners and admins. The request carries nothing about the install: no version, no ID, no
+// Backcast's releases and keeps the newest, and the newest security release, in release_check,
+// where the web app can read them. The request carries nothing about the install: no version, no ID, no
 // workspace data, and a generic User-Agent. BACKCAST_UPDATE_CHECK=off turns it off.
 //
 // It fails quietly: GitHub down, rate limited or unreachable is logged once at info and tried
 // again the next day, never retried in a loop or reported as an error, and nobody is told.
 //
 // When a release newer than the one running fixes security issues, each workspace owner is
-// emailed about it once, if email is set up.
+// emailed about it once, if email is set up. Only the newest 100 releases are read.
 import { sentNothing, type EmailMessage } from "@backcast/core/email";
 import {
   compareVersions,
@@ -26,8 +26,8 @@ export const UPDATE_CHECK_CRON = "17 6 * * *";
 /** A check older than this when the worker starts runs again right away. */
 const STALE_MS = 24 * 3_600_000;
 const FETCH_TIMEOUT_MS = 30_000;
-/** Thirty releases with their notes are well under this. */
-const MAX_BYTES = 4 * 1024 * 1024;
+/** A hundred releases with their notes are well under this. */
+const MAX_BYTES = 8 * 1024 * 1024;
 
 type Log = {
   info: (msg: string, fields?: Record<string, unknown>) => void;
@@ -104,7 +104,7 @@ export async function checkForUpdates(
 
 /** The request: Backcast's public releases, with nothing about who asks. */
 async function download(fetchFn: typeof fetch, signal: AbortSignal): Promise<unknown> {
-  const response = await fetchFn(`${RELEASES_API_URL}?per_page=30`, {
+  const response = await fetchFn(`${RELEASES_API_URL}?per_page=100`, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]),
     headers: {
       "user-agent": "Backcast",
@@ -141,28 +141,46 @@ async function download(fetchFn: typeof fetch, signal: AbortSignal): Promise<unk
 /**
  * Emails every workspace owner once about the newest security release, when it's newer than the
  * running version and email is set up. The version is claimed before anything is sent, so two
- * checks never both send; a send that fails isn't retried, since the in-app notice still shows.
+ * checks never both send. When surely nothing went out (no owners could be read, or the SMTP
+ * server refused every send), the claim is given back and the next day's check tries again; one owner's failed send alone
+ * isn't retried, so the others don't get it twice.
  */
 async function emailSecurityRelease(deps: UpdateCheckDeps, found: ReleaseCheck): Promise<void> {
   const running = releaseVersion(deps.running);
   const security = releaseVersion(found.securityVersion);
   if (!running || !security || compareVersions(security, running) <= 0) return;
   if (!deps.canSend()) return;
+  const previous = (await deps.system.releases.latest())?.securityEmailedVersion ?? null;
   if (!(await deps.system.releases.claimSecurityEmail(security))) return;
-  const owners = await deps.system.releases.ownerEmails();
+  let owners: string[];
+  try {
+    owners = await deps.system.releases.ownerEmails();
+  } catch (error) {
+    await deps.system.releases.releaseSecurityEmail(security, previous);
+    throw error;
+  }
   let sent = 0;
+  // Sends that failed in a way the SMTP server may still have taken them.
+  let unsure = 0;
   for (const to of owners) {
     try {
       await deps.mail(securityReleaseEmail({ to, running, security, latest: found.latestVersion }));
       sent += 1;
     } catch (error) {
+      const nothing = sentNothing(error);
+      if (!nothing) unsure += 1;
       deps.log.warn(
-        sentNothing(error)
-          ? "security release email not sent"
-          : "security release email may not have arrived",
+        nothing ? "security release email not sent" : "security release email may not have arrived",
         { error: error instanceof Error ? error.name : "unknown" },
       );
     }
+  }
+  if (sent === 0 && unsure === 0 && owners.length > 0) {
+    await deps.system.releases.releaseSecurityEmail(security, previous);
+    deps.log.warn("security release email not sent to anyone; trying again tomorrow", {
+      version: security,
+    });
+    return;
   }
   deps.log.info("security release emailed to workspace owners", {
     version: security,
