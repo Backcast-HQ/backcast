@@ -142,7 +142,11 @@ function ModuleCard({
           <CardTitle>{title}</CardTitle>
           {module.subtitle ? <p className="text-sm text-muted">{module.subtitle}</p> : null}
         </div>
-        {ctx.csvHref && module.type !== "targets" && run.answers.main?.ok ? (
+        {ctx.csvHref &&
+        module.type !== "targets" &&
+        run.answers.main?.ok &&
+        // A pivot without its cells has no file.
+        (module.type !== "table" || !module.columns || run.answers.cells?.ok) ? (
           <a
             href={ctx.csvHref(module.id)}
             download
@@ -888,8 +892,8 @@ function Pivot({
     formatValue(v, { unit: m.unit, currency: ctx.currency, locale: ctx.locale }) ?? "–";
   const first =
     "breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "";
-  const num = "tabular py-2 pl-3 text-right font-mono whitespace-nowrap";
-  // Printed, nothing scrolls: the grid wraps to the page instead.
+  // Printed, nothing scrolls: cells may wrap and the type is smaller, so the grid fits the page.
+  const num = "tabular py-2 pl-3 text-right font-mono whitespace-nowrap print:whitespace-normal";
   const sticky = "sticky left-0 z-10 bg-surface pr-3 print:static";
   return (
     <div className="flex flex-col gap-2">
@@ -901,7 +905,7 @@ function Pivot({
         role="region"
         aria-label={title}
       >
-        <table className="w-full text-left text-[13px] sm:text-sm">
+        <table className="w-full text-left text-[13px] sm:text-sm print:text-[10px]">
           <thead className="text-xs text-muted">
             <tr>
               <th scope="col" className={cn("py-2 font-medium", sticky)}>
@@ -911,7 +915,7 @@ function Pivot({
                 <th
                   key={c.from}
                   scope="col"
-                  className="py-2 pl-3 text-right font-medium whitespace-nowrap"
+                  className="py-2 pl-3 text-right font-medium whitespace-nowrap print:whitespace-normal"
                 >
                   {c.label}
                 </th>
