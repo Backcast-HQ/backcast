@@ -190,11 +190,10 @@ Signing in asks Shopify for an expiring token
   again. If Shopify refuses the exchange, the store keeps syncing with its old token, and the
   exchange is tried again a day later.
 - **Reconnect when it can't.** Until April 1, 2027, if the app was removed, the connection is
-  paused, or Shopify refused the exchange, the brand's **Connections** page and **Health** show
+  paused, Shopify refused the exchange, or the sign-in is from before Backcast 0.5.0 (which didn't
+  record its app, so it can't be exchanged), the brand's **Connections** page and **Health** show
   owners and admins "**Reconnect** to keep this store syncing." The link signs in with Shopify again,
-  with the shop domain filled in, and keeps the same connection and its history. A sign-in made
-  before Backcast 0.5.0 didn't record its app, so it can't be exchanged: sign in with Shopify again
-  for that store.
+  with the shop domain filled in, and keeps the same connection and its history.
 
 ### Paste an app's client ID and secret
 
@@ -210,9 +209,9 @@ a token from an older custom app** under the paste form, and paste the **Admin A
 the app shows under **API credentials**.
 
 <Callout type="warn" title="Shopify refuses tokens that never expire from April 1, 2027">
-  That's for public apps. Reconnect every store Backcast asks you to before then, and any store
-  signed in before Backcast 0.5.0. Pasted tokens from custom apps aren't exchanged: custom apps
-  created before December 1, 2026 keep their tokens that never expire.
+  That's for public apps. Reconnect any store Backcast asks you to before then. Pasted tokens from
+  custom apps aren't exchanged: custom apps created before December 1, 2026 keep their tokens that
+  never expire.
 </Callout>
 
 ## Troubleshooting
