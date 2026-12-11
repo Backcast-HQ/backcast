@@ -40,9 +40,9 @@ store, loaded in the background in the first minute or two. To start without it,
 `-e BACKCAST_DEMO=off` to `docker run`.
 
 Backcast sends every redirect (to sign-in, and back from connecting an account) to
-`http://localhost:3000`. To open it at another address, such as another port or another machine on
-your network, add that address to `docker run`, such as
-`-e BACKCAST_BASE_URL=http://192.168.1.20:8080`.
+`http://localhost:3000`. To open it at another address, such as from another machine on your
+network, add that address to `docker run`, such as `-e BACKCAST_BASE_URL=http://192.168.1.20:3000`.
+For another port, change the published port too: `-p 8080:3000 -e BACKCAST_BASE_URL=http://localhost:8080`.
 
 Quick start images from 0.9.0 and earlier loaded the demo but never offered it. Pull the image
 again and recreate the container with the same volume; the demo already loaded stays.
