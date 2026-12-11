@@ -7,6 +7,8 @@ import type {
   MasterKeyring,
   MembershipRole,
   ProposalOutcome,
+  RateLimiter,
+  RateLimitSpec,
   TemplateReport,
   TemplateReportServices,
 } from "@backcast/db";
@@ -140,6 +142,17 @@ export interface HostServices {
     workspace: HostWorkspace,
     brand: HostTemplateBrand,
   ) => readonly HostTemplate[] | Promise<readonly HostTemplate[]>;
+  /**
+   * Where the sign-in limits count attempts (sign-in and sign-up per address, failed sign-ins per
+   * account, verification emails), in place of the core's table in Postgres. Called once per
+   * limit, on its first attempt, with the limit's scope, allowance and window; keep each scope's
+   * counts apart. Keys arrive already hashed with the install's secret. Every web process must
+   * share the counts, or each gets its own allowance. A thrown error or rejection refuses the
+   * sign-in or sign-up, and sends no verification email. The host's limiter is wholly responsible
+   * for enforcing these limits: the core doesn't count as well, so one that allows every attempt
+   * turns the sign-in limits off.
+   */
+  rateLimiter?: (spec: RateLimitSpec) => RateLimiter;
 }
 
 export type HostServiceName = keyof HostServices;

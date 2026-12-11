@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { Logger } from "@backcast/core";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
+import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
@@ -171,6 +172,8 @@ export interface SystemDatabase {
    * it again and refuses anything else.
    */
   dropExpiredPartition(partition: string, cutoff: string): ReturnType<typeof dropExpiredPartition>;
+  /** Attempt counts for the sign-in limits, shared by every web process (rate-limits.ts). */
+  rateLimits: RateLimitStore;
   close(): Promise<void>;
 }
 
@@ -184,9 +187,20 @@ const SWEEP_BATCH = 10_000;
 
 export function systemDatabase(
   url: string,
-  options: { max?: number; log?: Logger } = {},
+  options: { max?: number; log?: Logger; connectionTimeoutMillis?: number } = {},
 ): SystemDatabase {
-  const pool = guardedPool({ connectionString: url, max: options.max ?? 2 }, "system", options.log);
+  const pool = guardedPool(
+    {
+      connectionString: url,
+      max: options.max ?? 2,
+      // Unset, a query waits for a free connection for as long as it takes.
+      ...(options.connectionTimeoutMillis
+        ? { connectionTimeoutMillis: options.connectionTimeoutMillis }
+        : {}),
+    },
+    "system",
+    options.log,
+  );
   const db = drizzle(pool);
   return {
     async authenticateApiKey(token) {
@@ -542,6 +556,7 @@ export function systemDatabase(
     },
     expiredPartitions: (cutoffs) => expiredPartitions(pool, cutoffs),
     dropExpiredPartition: (partition, cutoff) => dropExpiredPartition(pool, partition, cutoff),
+    rateLimits: rateLimitStore(db),
     close: () => pool.end(),
   };
 }

@@ -18,6 +18,7 @@ import { shareLinks } from "./share-links.ts";
 import { shopifyRedactions } from "./shopify-redactions.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
+import { rateLimits } from "./rate-limits.ts";
 import { rawRecords } from "./raw.ts";
 import { reports, reportTemplates, reportVersions } from "./reports.ts";
 import {
@@ -57,6 +58,7 @@ export * from "./share-links.ts";
 export * from "./shopify-redactions.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
+export * from "./rate-limits.ts";
 export * from "./raw.ts";
 export * from "./reports.ts";
 export * from "./wh.ts";
@@ -109,6 +111,7 @@ export const allTables = {
   targets,
   targetVersions,
   queryLogs,
+  rateLimits,
   invitations,
   platformApps,
   shopifyRedactions,
