@@ -158,9 +158,13 @@ Without a logo, a brand's icon is a letter tile in its accent, light and dark ch
   header. A wider logo is shown scaled down by the browser; nothing is re-encoded.
 - **Where it lives**: in Postgres, in a new table `brand_logos` (`workspace_id`, `brand_id`,
   `content_type`, `bytes` as `bytea`, `sha256`, `width`, `height`, `created_at`), one row per brand,
-  under RLS like every table, deleted with its brand. This is the first file Backcast stores. In the
-  database it's covered by the backup service, by tenant isolation, and by workspace deletion,
-  with no new service, volume or credential for self-hosters. A logo is small and one per brand,
+  under RLS like every table (`workspace_isolation` plus `system_all` for the system role, ADR
+  0018). Its key references the brand `on delete cascade`, so deleting a brand, or its workspace,
+  deletes its logo; an archived brand's logo isn't served, since both routes read the brand
+  through `getBrand`, which skips archived brands. This is the first file Backcast stores. In the
+  database it's covered by the backup service and by tenant isolation, with no new service,
+  volume or credential for self-hosters. The backup and data retention docs say that logos are
+  in the database, in the backup, and not touched by warehouse retention. A logo is small and one per brand,
   so the size cost is a few megabytes for a large workspace. If Backcast later stores bigger files
   (report PDFs, uploads), an object-storage ADR can move logos with them.
 - **Serving**: `GET /w/[slug]/b/[brandId]/logo/[sha256]` for signed-in members, read under RLS; and
@@ -194,10 +198,11 @@ portal.
 
 1. This ADR.
 2. `packages/branding`: the derivation and its contrast tests. No UI.
-3. The accent: migration 0057 (`accent_color`, `logo_background`), the Theme card in the brand's
+3. The accent: migration 0057 (`brands.accent_color`, `brands.logo_background` and the
+   `brand_logos` table, so the stack needs one migration number), the Theme card in the brand's
    Settings, and `BrandTheme` on brand pages and shared pages.
-4. The logo: `brand_logos`, upload and removal, the two routes, and the logo in the menu, page
-   header, shared frame and brands list.
+4. The logo: upload and removal, the two routes, and the logo in the menu, page header, shared
+   frame and brands list.
 
 ## Consequences
 
@@ -212,8 +217,6 @@ portal.
 
 ## Open questions
 
-- **Storage**: logos as `bytea` in Postgres, as proposed, rather than a volume or object storage.
-  This is a new storage question, so it's EJ's to confirm.
 - **SVG**: refused for now. If agencies mostly hold SVG logos, a later change can accept SVG
   through a strict allow-list sanitizer, or rasterize it on upload.
 - **Neutrals**: re-tinting the neutrals with the accent's hue is what makes dark mode look like the
