@@ -199,3 +199,21 @@ export async function runReportTab(
   }
   return { tab, resolved, modules };
 }
+
+/** The `tab` value that asks for every page in order, to read or print the whole report. */
+export const ALL_PAGES = "all";
+
+/**
+ * The pages a view asks for: every tab in order when `tabId` is `ALL_PAGES` (and there's more than
+ * one), otherwise the one tab, or the first. One after another, as they share the transaction.
+ */
+export async function runReportPages(
+  tx: ScopedTx,
+  opts: Parameters<typeof runReportTab>[1],
+): Promise<{ all: boolean; pages: [TabRun, ...TabRun[]] }> {
+  const all = opts.tabId === ALL_PAGES && opts.definition.tabs.length > 1;
+  const [first, ...rest] = all ? opts.definition.tabs.map((t) => t.id) : [opts.tabId];
+  const pages: [TabRun, ...TabRun[]] = [await runReportTab(tx, { ...opts, tabId: first })];
+  for (const tabId of rest) pages.push(await runReportTab(tx, { ...opts, tabId }));
+  return { all, pages };
+}

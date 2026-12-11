@@ -2,7 +2,7 @@ import { RANGE_LABELS, readControlValues, type ReadDefinition } from "@backcast/
 import { cn } from "@backcast/ui";
 import Link from "next/link";
 import { formatDays } from "../../lib/overview.ts";
-import type { TabRun } from "../../lib/report-run.ts";
+import { ALL_PAGES, type TabRun } from "../../lib/report-run.ts";
 import { comparedDays, dimensionLabel, valueLabel } from "../../lib/report-view.ts";
 import { COMPARE_LABELS, ReportControlsBar } from "./report-controls-bar.tsx";
 import { ModuleGrid } from "./report-modules.tsx";
@@ -10,13 +10,15 @@ import { ModuleGrid } from "./report-modules.tsx";
 /**
  * A saved report's body (ADR 0019), as the team's page and a share link both show it: the controls
  * (pickers for the interactive ones, a plain line for the fixed), the days covered, the pages, and
- * the open page's modules. Everything comes from the definition and the run; the URL only carries
- * the page (`tab`) and the reader's picks (`c`).
+ * the open page's modules, or every page in order (`tab=all`, to read or print the whole report, each
+ * page on a new sheet). Everything comes from the definition and the runs; the URL only carries the
+ * page (`tab`) and the reader's picks (`c`).
  */
 export function SavedReportBody({
   brand,
   definition,
-  run,
+  pages,
+  all,
   choices,
   dimensions,
   locale,
@@ -27,7 +29,9 @@ export function SavedReportBody({
 }: {
   brand: { reportingCurrency: string; reportingTimeZone: string };
   definition: ReadDefinition;
-  run: TabRun;
+  /** The open page, or every page in order when `all`. All share the same controls. */
+  pages: readonly [TabRun, ...TabRun[]];
+  all: boolean;
   choices: Record<string, (string | null)[]>;
   /** Custom dimensions' names, by key. */
   dimensions: ReadonlyMap<string, string>;
@@ -38,8 +42,9 @@ export function SavedReportBody({
   internal: boolean;
   /** Where the team switches between shared and internal targets; none on a share link. */
   internalToggle?: string | undefined;
-  csvHref?: ((moduleId: string) => string) | undefined;
+  csvHref?: ((moduleId: string, tabId: string) => string) | undefined;
 }) {
+  const run = pages[0];
   const resolved = run.resolved;
   const dims = (key: string) => dimensionLabel(key, dimensions);
   const current = Object.fromEntries(
@@ -95,6 +100,36 @@ export function SavedReportBody({
     return `?${p.toString()}`;
   };
   const compared = comparedDays(run);
+  const grid = (page: TabRun) => (
+    <ModuleGrid
+      runs={page.modules}
+      ctx={{
+        currency: brand.reportingCurrency,
+        timeZone: brand.reportingTimeZone,
+        locale,
+        internal,
+        dimensions,
+        csvHref: csvHref ? (moduleId) => csvHref(moduleId, page.tab.id) : undefined,
+      }}
+    />
+  );
+  const link = (key: string, name: string, active: boolean) => (
+    <li key={key}>
+      <Link
+        href={tabHref(key)}
+        scroll={false}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "-mb-px flex h-11 items-center border-b-2 px-3 text-sm",
+          active
+            ? "border-action font-semibold text-text"
+            : "border-transparent text-text-2 hover:text-text",
+        )}
+      >
+        {name}
+      </Link>
+    </li>
+  );
 
   return (
     <>
@@ -130,41 +165,30 @@ export function SavedReportBody({
           className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 print:hidden"
         >
           <ul className="flex min-w-max gap-1 border-b border-border">
-            {definition.tabs.map((t) => {
-              const active = t.id === run.tab.id;
-              return (
-                <li key={t.id}>
-                  <Link
-                    href={tabHref(t.id)}
-                    scroll={false}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "-mb-px flex h-11 items-center border-b-2 px-3 text-sm",
-                      active
-                        ? "border-action font-semibold text-text"
-                        : "border-transparent text-text-2 hover:text-text",
-                    )}
-                  >
-                    {t.name}
-                  </Link>
-                </li>
-              );
-            })}
+            {definition.tabs.map((t) => link(t.id, t.name, !all && t.id === run.tab.id))}
+            {link(ALL_PAGES, "All pages", all)}
           </ul>
         </nav>
       ) : null}
-      <h2 className="sr-only">{run.tab.name}</h2>
-      <ModuleGrid
-        runs={run.modules}
-        ctx={{
-          currency: brand.reportingCurrency,
-          timeZone: brand.reportingTimeZone,
-          locale,
-          internal,
-          dimensions,
-          csvHref,
-        }}
-      />
+      {all ? (
+        pages.map((page, i) => (
+          <section
+            key={page.tab.id}
+            aria-labelledby={`page-${page.tab.id}`}
+            className={cn("flex flex-col gap-3", i > 0 && "break-before-page")}
+          >
+            <h2 id={`page-${page.tab.id}`} className="text-lg font-semibold">
+              {page.tab.name}
+            </h2>
+            {grid(page)}
+          </section>
+        ))
+      ) : (
+        <>
+          <h2 className="sr-only">{run.tab.name}</h2>
+          {grid(run)}
+        </>
+      )}
       <p className="text-xs text-muted">
         Prepared with Backcast. Days with no data show no value rather than zero.
       </p>

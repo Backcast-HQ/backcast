@@ -14,7 +14,7 @@ import { SavedReportBody } from "../../../../../../../../components/reports/save
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { todayIn } from "../../../../../../../../lib/overview.ts";
-import { filterChoices, runReportTab } from "../../../../../../../../lib/report-run.ts";
+import { filterChoices, runReportPages } from "../../../../../../../../lib/report-run.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { shownReport } from "../../../../../../../../lib/report-shown.ts";
 import { canManageAllShareLinks } from "../../../../../../../../lib/share-link-forms.ts";
@@ -59,7 +59,7 @@ export default async function SavedReportPage({
     const definition = read.definition;
     const today = todayIn(brand.reportingTimeZone, now);
     const values = readControlValues(definition.controls, one(query.c));
-    const run = await runReportTab(tx, {
+    const { all, pages } = await runReportPages(tx, {
       brandId,
       definition,
       tabId: one(query.tab),
@@ -68,7 +68,8 @@ export default async function SavedReportPage({
       now,
       reader: internal ? "internal" : "shared",
     });
-    const choices = await filterChoices(tx, { brandId, definition, resolved: run.resolved, now });
+    const resolved = pages[0].resolved;
+    const choices = await filterChoices(tx, { brandId, definition, resolved, now });
     return {
       brand,
       report,
@@ -76,7 +77,8 @@ export default async function SavedReportPage({
       links,
       role,
       definition,
-      run,
+      all,
+      pages,
       choices,
       problems: null,
     } as const;
@@ -166,7 +168,7 @@ export default async function SavedReportPage({
       </>
     );
   }
-  const { definition, run, choices } = data;
+  const { definition, all, pages, choices } = data;
   const otherReader = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
     const val = one(v);
@@ -181,15 +183,16 @@ export default async function SavedReportPage({
       <SavedReportBody
         brand={brand}
         definition={definition}
-        run={run}
+        pages={pages}
+        all={all}
         choices={choices}
         dimensions={names}
         locale={locale}
         picks={one(query.c)}
         internal={internal}
         internalToggle={`?${otherReader.toString()}`}
-        csvHref={(moduleId) => {
-          const q = new URLSearchParams({ module: moduleId, tab: run.tab.id });
+        csvHref={(moduleId, tabId) => {
+          const q = new URLSearchParams({ module: moduleId, tab: tabId });
           const c = one(query.c);
           if (c) q.set("c", c);
           if (internal) q.set("internal", "1");
