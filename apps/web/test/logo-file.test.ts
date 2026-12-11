@@ -58,8 +58,9 @@ function webpLossless(width: number, height: number): Buffer {
 }
 
 function webpExtended(width: number, height: number, { animated = false } = {}): Buffer {
-  const body = Buffer.alloc(20);
+  const body = Buffer.alloc(18);
   body.write("VP8X", 0, "latin1");
+  body.writeUInt32LE(10, 4);
   body[8] = animated ? 0x02 : 0;
   body.writeUIntLE(width - 1, 12, 3);
   body.writeUIntLE(height - 1, 15, 3);
@@ -102,6 +103,12 @@ describe("checkLogo", () => {
       error: "The logo can't be animated.",
     });
     expect(checkLogo(webpExtended(200, 200, { animated: true })).ok).toBe(false);
+    // Frames without the flag are still frames.
+    const anmf = Buffer.alloc(16);
+    anmf.write("ANMF", 0, "latin1");
+    anmf.writeUInt32LE(8, 4);
+    const framed = webpExtended(200, 200);
+    expect(checkLogo(Buffer.concat([framed, anmf])).ok).toBe(false);
   });
 
   it("refuses a logo too small, too large in pixels, or over 512 KB", () => {

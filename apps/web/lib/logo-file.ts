@@ -101,11 +101,19 @@ function webp(b: Buffer): Sniffed | null {
   }
   if (chunk === "VP8X") {
     const flags = b[20] ?? 0;
+    // An animation chunk makes it animated, whatever the flag says.
+    let framed = false;
+    for (let at = 12; at + 8 <= b.length;) {
+      const type = ascii(b, at, 4);
+      if (type === "ANIM" || type === "ANMF") framed = true;
+      const size = b.readUInt32LE(at + 4);
+      at += 8 + size + (size % 2);
+    }
     return {
       contentType: "image/webp",
       width: b.readUIntLE(24, 3) + 1,
       height: b.readUIntLE(27, 3) + 1,
-      animated: (flags & 0x02) !== 0,
+      animated: framed || (flags & 0x02) !== 0,
     };
   }
   return null;

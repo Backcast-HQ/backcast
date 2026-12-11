@@ -4,7 +4,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import {
-  brandLogos,
   brands,
   memberships,
   workspaces,
@@ -43,9 +42,11 @@ const BRAND_SUMMARY = {
   businessType: brands.businessType,
   accentColor: brands.accentColor,
   logoBackground: brands.logoBackground,
+  // Written out in full: Drizzle drops table names from a one-table select's columns, which would
+  // leave the inner query comparing brand_logos with itself. The outer table is always "brands".
   logo: sql<
     string | null
-  >`(select ${brandLogos.sha256} from ${brandLogos} where ${brandLogos.workspaceId} = ${brands.workspaceId} and ${brandLogos.brandId} = ${brands.id})`,
+  >`(select bl.sha256 from brand_logos bl where bl.workspace_id = "brands"."workspace_id" and bl.brand_id = "brands"."id")`,
 };
 
 /** Thrown when someone opens a workspace they don't belong to. Treat it as not found. */

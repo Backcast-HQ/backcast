@@ -121,10 +121,12 @@ export const saveBrandLogo = workspaceAction(
     }
     const outcome = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "forbidden" as const;
-      const brand = await updateBrand(tx, brandId, { logoBackground: background.logoBackground });
+      const brand = await getBrand(tx, brandId);
       if (!brand) return "missing" as const;
+      // Without a file there must be a logo already, or nothing is saved, the background included.
+      if (!logo && !brand.logo) return "no-file" as const;
+      await updateBrand(tx, brandId, { logoBackground: background.logoBackground });
       if (logo) await setBrandLogo(tx, ctx.workspace.id, brandId, logo);
-      else if (!brand.logo) return "no-file" as const;
       return "saved" as const;
     });
     if (outcome === "forbidden") {

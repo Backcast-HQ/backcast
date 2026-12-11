@@ -143,6 +143,15 @@ test("an SVG, or a file that isn't an image, is refused", async ({ page }) => {
   await upload(page, "logo.png", svg, "image/png");
   await expect(page.locator("#logo-error")).toContainText("SVG isn't accepted");
   await expect(page.getByText("No logo yet")).toBeVisible();
+
+  // Over 512 KB is refused before it's sent: a body that big never reaches the server's check.
+  await page.getByLabel("Logo file").setInputFiles({
+    name: "big.png",
+    mimeType: "image/png",
+    buffer: Buffer.concat([png(64, 64, [0, 0, 0]), Buffer.alloc(1_500_000)]),
+  });
+  await expect(page.locator("#logo-error")).toContainText("over 512 KB");
+  await expect(page.getByRole("button", { name: "Save logo" })).toBeDisabled();
 });
 
 for (const theme of ["light", "dark"] as const) {

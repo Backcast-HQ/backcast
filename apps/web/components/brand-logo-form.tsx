@@ -36,7 +36,12 @@ export function BrandLogoForm({
   }, [removed]);
   const [back, setBack] = useState(background ?? "");
   const backHex = back.trim() === "" ? "#ffffff" : parseHex(back);
-  const error = state.error ?? removed.error;
+  // Over the limit is refused here, before the upload: a body over 1 MB never reaches the action.
+  const [tooBig, setTooBig] = useState(false);
+  const error = tooBig
+    ? "The logo is over 512 KB. Export a smaller PNG."
+    : (state.error ?? removed.error);
+  const fileError = tooBig || state.field === "file";
 
   return (
     <div className="flex flex-col gap-4">
@@ -60,10 +65,9 @@ export function BrandLogoForm({
             name="file"
             type="file"
             accept="image/png,image/jpeg,image/webp"
-            aria-describedby={
-              state.field === "file" ? "logo-file-help logo-error" : "logo-file-help"
-            }
-            aria-invalid={state.field === "file" || undefined}
+            onChange={(e) => setTooBig((e.target.files?.[0]?.size ?? 0) > 512 * 1024)}
+            aria-describedby={fileError ? "logo-file-help logo-error" : "logo-file-help"}
+            aria-invalid={fileError || undefined}
             className="text-sm file:mr-3 file:h-10 file:rounded-md file:border file:border-border-strong file:bg-surface file:px-3 file:text-sm file:text-text"
           />
           <span id="logo-file-help" className="text-xs text-muted">
@@ -108,7 +112,7 @@ export function BrandLogoForm({
         </div>
         <Button
           type="submit"
-          disabled={pending || !backHex}
+          disabled={pending || !backHex || tooBig}
           className="w-full sm:w-auto sm:self-start"
         >
           {pending ? "Saving…" : "Save logo"}

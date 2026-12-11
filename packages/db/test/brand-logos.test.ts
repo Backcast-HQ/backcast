@@ -12,6 +12,7 @@ import {
   listBrands,
   removeBrandLogo,
   setBrandLogo,
+  updateBrand,
   workspaces,
   type BrandLogo,
   type Connection,
@@ -78,6 +79,11 @@ describe.runIf(adminUrl)("brand logos", () => {
     await conn.tenant.withWorkspace(A, (tx) => setBrandLogo(tx, A, brandA, second));
     const listed = await conn.tenant.withWorkspace(A, (tx) => listBrands(tx));
     expect(listed.find((b) => b.id === brandA)?.logo).toBe(second.sha256);
+    // An update's returned summary carries it too.
+    const updated = await conn.tenant.withWorkspace(A, (tx) =>
+      updateBrand(tx, brandA, { logoBackground: "#16302a" }),
+    );
+    expect(updated?.logo).toBe(second.sha256);
 
     expect(await conn.tenant.withWorkspace(A, (tx) => removeBrandLogo(tx, brandA))).toBe(true);
     expect(await conn.tenant.withWorkspace(A, (tx) => removeBrandLogo(tx, brandA))).toBe(false);
