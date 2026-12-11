@@ -187,6 +187,10 @@ none is 0.
   purchase actions, which needs a migration), Google contributes no ad leads, and the docs say
   so. `ad_leads` is not `leads` (the brand's chosen GA4 key events, ADR 0013): a lead from an ad is
   in both, so the two are never summed.
+- **Overlap.** Each platform credits itself, so a row that adds up more than one platform's
+  `ad_conversions`, `ad_conversion_value` or `ad_leads` warns `attribution_overlap`, as attributed
+  orders do (ADR 0009). LinkedIn's Lead Gen Form leads are fills on LinkedIn itself, which no other
+  platform can claim, so they overlap with nothing.
 - **Meta's actions** read the conversion re-cut by action id, and only Meta's connections. They're
   totals read from a re-cut, which ADR 0002 otherwise keeps for a dimension only the re-cut has:
   as for conversions (ADR 0009), the action rows are the only place Meta reports these counts, and
