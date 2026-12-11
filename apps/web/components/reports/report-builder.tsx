@@ -66,6 +66,7 @@ import {
   putModule,
   removeControl,
   removeModule,
+  resizeModule,
   removeTab,
   renameTab,
   suggestedModule,
@@ -836,6 +837,7 @@ export function ReportBuilder({
                   onSelect={select}
                   onMove={(id, by) => edit(moveModule(definition, tab.id, id, by))}
                   onPlace={(id, before) => edit(placeModule(definition, tab.id, id, before))}
+                  onResize={(id, size) => edit(resizeModule(definition, tab.id, id, size))}
                   onDuplicate={(id) => {
                     const copy = duplicateModule(definition, tab.id, id);
                     if (!copy) return;
