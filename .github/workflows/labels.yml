@@ -20,7 +20,9 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: labels-${{ github.event.workflow_run.head_sha }}
+  # One run at a time per pull request branch: the labeler sets the whole label list, so an older
+  # run overlapping a newer one could drop a label the other just added.
+  group: labels-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
