@@ -17,12 +17,16 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
   "app/(auth)/actions.ts": ["signIn", "signUp", "signOut", "signInWith"],
   // Joining a workspace by invitation. Being read only doesn't stop people joining it.
   "app/(auth)/invite/[token]/actions.ts": ["acceptInvite"],
+  // Ending a session as a member (ADR 0030): the browser's own session, in no workspace.
+  "app/(auth)/operate-as/actions.ts": ["endOperateAsAction"],
 };
 
 /** API routes that make no change a member asks for in a workspace. Path: why. */
 const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/api/auth/[...all]/route.ts": "Better Auth: accounts and sessions, not a workspace",
   "app/api/health/route.ts": "reads nothing",
+  "app/(auth)/operate-as/[token]/start/route.ts":
+    "opens a session as a member (ADR 0030): a browser's session, in no workspace",
   "app/api/shopify/webhooks/[workspaceId]/[appId]/route.ts":
     "Shopify's privacy requests: honored whatever the workspace's state",
   "app/v1/openapi.json/route.ts": "the API's description",

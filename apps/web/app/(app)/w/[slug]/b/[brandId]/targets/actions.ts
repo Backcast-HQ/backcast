@@ -38,6 +38,7 @@ export const addTarget = workspaceAction(
     });
     return result.error ? { ...result, values } : result;
   },
+  { operateAs: "write" },
 );
 
 /** Changes a target's value from a day on; the earlier value stays in its history. */
@@ -60,6 +61,7 @@ export const changeTargetValue = workspaceAction(
     });
     return result.error ? { ...result, values } : result;
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -86,6 +88,7 @@ export const shareTarget = workspaceAction(
       return visibility === "shared" ? "It's shared now." : "It's internal now.";
     });
   },
+  { operateAs: "write" },
 );
 
 /** Deletes a target and its history. */

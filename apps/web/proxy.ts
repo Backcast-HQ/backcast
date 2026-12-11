@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { signInUrl } from "./lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "./lib/client-address.ts";
+import { OPERATE_AS_PATH, operateAsCookieName } from "./lib/operate-as-cookie.ts";
 import { PATH_HEADER } from "./lib/path-header.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
 import { Throttle } from "./lib/throttle.ts";
@@ -78,6 +79,9 @@ function sharedPage(request: NextRequest) {
  * <slug>.<domain>/<path> onto /w/<slug>/<path>, and sends each request to the host that serves it.
  */
 export function proxy(request: NextRequest) {
+  // A session's link and the page after it ends (ADR 0030) answer on whichever host they're
+  // opened on, signed in or not: the link's own checks say whether it's the right one.
+  if (OPERATE_AS_PATH.test(request.nextUrl.pathname)) return operateAsPage();
   const config = workspaceDomain();
   if (config) {
     const host = classifyHost(config, request.headers.get("host"));
@@ -102,7 +106,10 @@ function signedIn(
   rewrite: URL | null,
   signInHost: string | URL,
 ) {
-  if (!getSessionCookie(request, { cookiePrefix: sessionCookiePrefix() })) {
+  const signedInCookie =
+    getSessionCookie(request, { cookiePrefix: sessionCookiePrefix() }) ||
+    request.cookies.has(operateAsCookieName());
+  if (!signedInCookie) {
     return NextResponse.redirect(new URL(signInUrl(asked), signInHost));
   }
   const forwarded = new Headers(request.headers);
@@ -148,6 +155,15 @@ function toWorkspaceHost(request: NextRequest, config: WorkspaceDomain) {
   const [, slug = "", rest = "/"] = match;
   if (!SLUG_PATTERN.test(slug)) return notFound();
   return NextResponse.redirect(`${workspaceOrigin(config, slug)}${rest}${search}`, 308);
+}
+
+/** A session's link page: never cached, never indexed, never naming itself to the next site. */
+function operateAsPage() {
+  const res = NextResponse.next();
+  res.headers.set("cache-control", "private, no-store");
+  res.headers.set("referrer-policy", "no-referrer");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  return res;
 }
 
 /** A plain 404 that says nothing about which workspaces exist. */

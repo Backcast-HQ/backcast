@@ -104,6 +104,7 @@ export const saveField = workspaceAction(
       return null;
     });
   },
+  { operateAs: "write" },
 );
 
 /** Adds a field; refused when the brand already has one with that key. */
@@ -125,6 +126,7 @@ export const addField = workspaceAction(
       return null;
     });
   },
+  { operateAs: "write" },
 );
 
 /** Turns a field on or off for the brand. */
@@ -143,6 +145,7 @@ export const setFieldEnabled = workspaceAction(
         : "That field is gone. Reload the page.",
     );
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -189,6 +192,7 @@ export const shareField = workspaceAction(
       return null;
     });
   },
+  { operateAs: "write" },
 );
 
 export interface CopyFieldsResult extends FieldActionResult {
@@ -225,6 +229,7 @@ export const copyFields = workspaceAction(
     });
     return result.error ? result : counts;
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -257,4 +262,5 @@ export const saveLeadEvents = workspaceAction(
     revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
     return { done: "Leads saved. They now count these events." };
   },
+  { operateAs: "write" },
 );

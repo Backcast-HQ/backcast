@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getAuth } from "./auth.ts";
 import { signInUrl } from "./auth-messages.ts";
+import { currentOperateAs } from "./operate-as.ts";
 import { PATH_HEADER } from "./path-header.ts";
 import { sharedUrl } from "./workspace-hosts.ts";
 
@@ -18,11 +19,16 @@ export interface SignedInUser {
   own: boolean;
 }
 
-/** The signed-in user, or null. Read once per request. */
+/**
+ * The signed-in user, or null. Read once per request. In an operate-as session (ADR 0030) it's the
+ * member the session is for, whatever else the browser is signed in as.
+ */
 export const currentUser = cache(async (): Promise<SignedInUser | null> => {
   // Headers first: reading them marks the page as per-request, so `next build` never prerenders it
   // (and never needs the auth secrets).
   const requestHeaders = await headers();
+  const operating = await currentOperateAs();
+  if (operating) return { ...operating.user };
   const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, email, name } = session.user;

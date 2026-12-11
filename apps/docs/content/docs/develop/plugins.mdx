@@ -81,6 +81,7 @@ and name both plugins.
 | `workspaceAccess` | Nothing: may make a workspace read only                | web, worker     |
 | `reportTemplates` | Nothing: adds report templates to the pickers          | web (reports)   |
 | `rateLimiter`     | The sign-in limits' counts in Postgres                 | web (sign-in)   |
+| `onOperateAs`     | Nothing: hears when a session as a member starts, ends | web, worker     |
 
 ### masterKeyring
 
@@ -377,6 +378,84 @@ definePlugin({
   },
 });
 ```
+
+### onOperateAs
+
+Told when a session as a member starts and when it ends (see [Operate as](#operate-as)), so you can
+show the workspace's owners an activity entry. It gets one object:
+
+| Field         | What it is                                       |
+| ------------- | ------------------------------------------------ |
+| `sessionId`   | The session, as `sessions.operateAs` returned it |
+| `workspaceId` | The workspace                                    |
+| `userId`      | The member viewed as                             |
+| `staff`       | `{ name, email }`, as your plugin gave them      |
+| `reason`      | Why, as your plugin gave it                      |
+| `write`       | Whether changes were allowed                     |
+| `startedAt`   | When it started                                  |
+| `expiresAt`   | When it ends at the latest                       |
+| `endedAt`     | `null` at the start; when it ended, at the end   |
+
+At the start it's asked after the core records the session and before `operateAs` returns the
+link. If it throws, rejects or takes more than 10 seconds, the core ends the session and
+`operateAs` rejects: a session never runs without you having heard of it. At the end it's told
+once: when the session is ended (End session, signing out, `endOperateAs`), or within about a
+minute of it expiring or its link going unused (the worker's sweep). A failure then is logged and
+not retried; the core keeps its own record either way.
+
+## Operate as
+
+A plugin can ask the core for a session as one of a workspace's members, so your support staff (or,
+on a self-hosted install, an admin helping a colleague) see exactly what that member sees. Nothing
+in the core starts one: without a plugin that calls it, the feature doesn't exist. Your plugin
+gets `core.sessions` in its `start`:
+
+```ts
+definePlugin({
+  name: "@example/support",
+  services: {
+    onOperateAs: (event) => activity.record(event),
+  },
+  start: (core) => {
+    support.onRequest(async ({ workspaceId, userId, agent, ticket }) => {
+      const { url, expiresAt } = await core.sessions.operateAs({
+        workspaceId,
+        userId,
+        staff: { name: agent.name, email: agent.email },
+        reason: `Ticket ${ticket}`,
+      });
+      return { url, expiresAt };
+    });
+  },
+});
+```
+
+`sessions.operateAs({ workspaceId, userId, staff, reason, write = false, ttlMinutes = 30 })`
+returns `{ sessionId, url, linkExpiresAt, expiresAt }`:
+
+- `url` is a one-use sign-in link on the workspace's host (its own subdomain with workspace
+  subdomains, the install's address without). It works once, within two minutes. Treat it as a
+  password: hand it only to the staff member and never log it. Opening it shows a Start session
+  button, so a link preview can't spend it.
+- The session lasts `ttlMinutes` (1 to 30) from the call and is never renewed. It's its own cookie
+  on that host, not a sign-in: the member's own sessions keep working, and their password is never
+  read or set.
+- It refuses a `userId` who isn't a member of `workspaceId`, and checks its input (`staff.name` and
+  `reason` non-empty, `staff.email` an address), rejecting with a message you can show.
+- `operateAs` runs in the web app's process; in the worker it rejects.
+
+While it lasts, every page shows a banner that can't be closed: "You're viewing as _member_
+(_staff name_). End session". The session sees only that workspace, as the member's role allows.
+
+**Read only** unless `write: true`: every change is refused the way a read-only workspace refuses
+it, in server actions and API routes. The assistant, which saves the member's conversation, is off
+too. **Never allowed**, even with `write`: members and roles, API keys, connection credentials
+(logins, workspace apps, the AI provider), share links, billing, deleting anything, and the
+member's own settings. The query API and MCP take only API keys, so a session can't reach them.
+
+`sessions.endOperateAs(sessionId)` ends a session your plugin started, opened or not, and resolves
+to `true`, or `false` if it had already ended. The core keeps a record of every session (staff,
+reason, mode, start, end) for as long as the workspace exists.
 
 ## Session check for a host's pages
 

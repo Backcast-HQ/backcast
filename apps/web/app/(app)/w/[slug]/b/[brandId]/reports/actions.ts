@@ -221,6 +221,7 @@ export const createReportAction = workspaceAction(
     revalidatePath(reportsPath(slug, brandId));
     redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
   },
+  { operateAs: "write" },
 );
 
 const SaveForm = z.object({
@@ -277,6 +278,7 @@ export const saveReportAction = workspaceAction(
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -320,6 +322,7 @@ export const publishReportAction = workspaceAction(
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -352,6 +355,7 @@ export const duplicateReportAction = workspaceAction(
     revalidatePath(reportsPath(slug, brandId));
     redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
   },
+  { operateAs: "write" },
 );
 
 /** Deletes one of the brand's reports and goes back to the list. Any member may. */
@@ -439,6 +443,7 @@ export const reportHistoryAction = workspaceAction(
       follows,
     };
   },
+  { operateAs: "read" },
 );
 
 /**
@@ -477,6 +482,7 @@ export const restoreReportAction = workspaceAction(
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -525,6 +531,7 @@ export const useTemplateProposalAction = workspaceAction(
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 export type KeepMineState = { done: true } | { done?: false; error: string };
@@ -554,6 +561,7 @@ export const keepMineAction = workspaceAction(
     revalidatePath(`${reportsPath(slug, brandId)}/${reportId}/edit`);
     return { done: true };
   },
+  { operateAs: "write" },
 );
 
 export type TemplateState =
@@ -607,6 +615,7 @@ export const saveTemplateAction = workspaceAction(
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 /** Renames a saved template and changes what it's for. Owners and admins only. */
@@ -633,6 +642,7 @@ export const updateTemplateAction = workspaceAction(
     revalidatePath(reportsPath(slug, brandId));
     return { done: true, name: done.name };
   },
+  { operateAs: "write" },
 );
 
 /** Deletes a saved template. Reports made from it keep their copies. Owners and admins only. */
@@ -691,4 +701,5 @@ export const detachReportAction = workspaceAction(
       throw e;
     }
   },
+  { operateAs: "write" },
 );
