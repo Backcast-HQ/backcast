@@ -91,6 +91,58 @@ test("sends the old Assistant page's address to the launcher, open", async ({ pa
   });
 });
 
+test("keeps a late answer to a replaced chat out of the new one", async ({ page }, info) => {
+  await withAiSettingsLock(async () => {
+    await clearDemoAiSettings();
+    await setUpChatModel(page);
+    await page.goto(BRAND);
+    await launcher(page).click();
+    const chat = panel(page);
+    const form = chat.getByRole("form", { name: "Ask the assistant" });
+    const answer = chat.getByRole("article", { name: "Answer, written by AI" });
+    // A first question opens a conversation, with its title and Delete.
+    const question = `Late answer (${info.project.name}, ${Date.now()})`;
+    await form.getByRole("textbox").fill(question);
+    await form.getByRole("button", { name: "Ask" }).click();
+    await expect(answer).toHaveCount(1);
+    await expect(chat.getByRole("heading", { name: question })).toBeVisible();
+
+    // The follow-up is held until New has been chosen.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let answered = () => {};
+    const done = new Promise<void>((resolve) => (answered = resolve));
+    await page.route("**/api/assistant", async (route) => {
+      await held;
+      const response = await route.fetch();
+      await route.fulfill({ response });
+      answered();
+    });
+    await form.getByRole("textbox").fill("And the week before?");
+    await form.getByRole("button", { name: "Ask" }).click();
+    await expect(chat.getByRole("status")).toContainText("Working on it");
+    await chat.getByRole("button", { name: "New" }).click();
+    release();
+    await done;
+    await page.unroute("**/api/assistant");
+
+    // The new chat stays new: the late answer names no conversation here, so there's no title,
+    // no Delete pointing at the hidden one, and no answer.
+    await expect(answer).toHaveCount(0);
+    await expect(chat.getByRole("heading", { name: question })).toHaveCount(0);
+    await expect(chat.getByRole("button", { name: "Delete" })).toHaveCount(0);
+    // The answer was still saved, in its own conversation, which isn't the one open.
+    await chat.getByRole("button", { name: "Conversations" }).click();
+    const item = chat
+      .getByRole("navigation", { name: "Your conversations" })
+      .getByRole("button", { name: question });
+    await expect(item).toBeVisible();
+    await expect(item).not.toHaveAttribute("aria-current", "true");
+    await item.click();
+    await expect(answer).toHaveCount(2);
+  });
+});
+
 for (const theme of ["light", "dark"] satisfies Theme[]) {
   test(`answers with the page's period, marks a number it couldn't check, and deletes the conversation, in ${theme} mode`, async ({
     page,

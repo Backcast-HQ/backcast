@@ -281,6 +281,6 @@ tool="page">` element, which page that is and the complete days it shows: the Ov
   person and the workspace), after the brand check, as a member.
 
 Every other guarantee above stands unchanged: numbers checked against re-run queries and flagged
-in place, answers labelled as drafts written by AI with the model's name, conversations private to
+in place, answers labeled as drafts written by AI with the model's name, conversations private to
 the person, and the same rate, tool-call, output and monthly token limits, all enforced by the same
 `/api/assistant` route.
