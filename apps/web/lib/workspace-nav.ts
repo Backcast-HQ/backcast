@@ -1,4 +1,5 @@
-import type { HostLink } from "@backcast/plugin-api";
+import type { HostLink, HostLinkIcon } from "@backcast/plugin-api";
+import type { IconName } from "@backcast/ui";
 import type { NavItem } from "./nav.ts";
 import { workspacePath } from "./workspace-hosts.ts";
 
@@ -26,11 +27,25 @@ export function workspaceNav(slug: string, hostLinks: readonly HostLink[] = []):
     ...hostLinks.map((link): NavItem => ({
       href: link.href,
       label: link.label,
-      icon: "settings",
+      icon: link.icon ? HOST_ICONS[link.icon] : "settings",
       host: true,
     })),
   ];
 }
+
+/** The menu's icon for each icon a host's link can ask for (packages/plugin-api: HOST_LINK_ICONS). */
+const HOST_ICONS: Record<HostLinkIcon, IconName> = {
+  account: "person",
+  billing: "card",
+  plan: "layers",
+  help: "help",
+  support: "lifebuoy",
+  docs: "book",
+  settings: "settings",
+  chart: "trend",
+  mail: "mail",
+  external: "external",
+};
 
 /** The workspace's settings pages, in the order of the Settings page's tabs. */
 export function settingsNav(slug: string): NavItem[] {
