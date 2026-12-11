@@ -96,11 +96,11 @@ test("a member builds a report, saves it and sees it", async ({ page }, info) =>
   await newReport(page, name);
   await addKeyNumbers(page, ["Spend", "Clicks"], "Headline");
 
-  // A chart by platform: one metric, as bars.
+  // A chart by platform: one metric, as bars, which could take up to four.
   const chart = await addModule(page, "chart");
   await chart.getByLabel("Shows").selectOption({ label: "By platform" });
   await setMetrics(chart, ["Spend"]);
-  await expect(chart.getByLabel("Metric to add")).toBeDisabled();
+  await expect(chart.getByLabel("Metric to add")).toBeEnabled();
 
   // It's drawn on the canvas, on the brand's data, as the report will draw it.
   // The canvas's own cards, not the lists drawn inside them (a breakdown's bars are a list too).
