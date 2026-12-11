@@ -2,8 +2,9 @@
 // workspaces apart, but `withWorkspace` trusts the id it's given; these helpers are how the app
 // checks the person is a member before it reads a workspace's data.
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import {
+  brandLogos,
   brands,
   memberships,
   workspaces,
@@ -29,6 +30,8 @@ export interface BrandSummary {
   accentColor: string | null;
   /** The color behind its logo, or null for white. */
   logoBackground: string | null;
+  /** Its logo's SHA-256, which the logo's URL carries, or null when it has none. */
+  logo: string | null;
 }
 
 /** The columns a BrandSummary reads. */
@@ -40,6 +43,9 @@ const BRAND_SUMMARY = {
   businessType: brands.businessType,
   accentColor: brands.accentColor,
   logoBackground: brands.logoBackground,
+  logo: sql<
+    string | null
+  >`(select ${brandLogos.sha256} from ${brandLogos} where ${brandLogos.workspaceId} = ${brands.workspaceId} and ${brandLogos.brandId} = ${brands.id})`,
 };
 
 /** Thrown when someone opens a workspace they don't belong to. Treat it as not found. */

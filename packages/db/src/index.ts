@@ -65,6 +65,7 @@ export {
   type NewBrand,
   type NewWorkspace,
 } from "./members.ts";
+export { getBrandLogo, removeBrandLogo, setBrandLogo, type BrandLogo } from "./brand-logos.ts";
 export {
   getPurchaseActions,
   MAX_PURCHASE_ACTIONS,

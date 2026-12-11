@@ -7,6 +7,9 @@ export interface NavBrand {
   name: string;
   /** Its Overview: `/w/<slug>/b/<id>`, or `/b/<id>` on a workspace's own host. */
   href: string;
+  /** Its logo's URL (ADR 0029), and the color behind it; none shows its initials. */
+  logo?: string | null;
+  logoBackground?: string | null;
 }
 
 type BrandPage = Omit<NavItem, "href"> & { sub: string };
