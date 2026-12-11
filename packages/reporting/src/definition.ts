@@ -266,11 +266,30 @@ export const TextModule = z
     path: ["body"],
   });
 
-export const MODULE_TYPES = ["kpis", "chart", "table", "targets", "text"] as const;
+/**
+ * One number on its own card: a metric with its change, and optionally its trend and target. A
+ * row of them, each its own width, lays out a block of headline numbers beside a chart.
+ */
+export const ScorecardModule = z
+  .object({
+    ...data,
+    type: z.literal("scorecard"),
+    metrics: metricList(1, 1),
+    targets: z.boolean().optional(),
+    spark: z.boolean().optional(),
+  })
+  .strict()
+  .refine(directionsShown, directionsMessage);
+
+export const MODULE_TYPES = ["kpis", "scorecard", "chart", "table", "targets", "text"] as const;
 export type ModuleType = (typeof MODULE_TYPES)[number];
+
+/** The module types that read metrics through the semantic layer. */
+export const DATA_MODULE_TYPES = ["kpis", "scorecard", "chart", "table"] as const;
 
 export const Module = z.discriminatedUnion("type", [
   KpisModule,
+  ScorecardModule,
   ChartModule,
   TableModule,
   TargetsModule,
@@ -278,6 +297,7 @@ export const Module = z.discriminatedUnion("type", [
 ]);
 export type Module = z.infer<typeof Module>;
 export type KpisModule = z.infer<typeof KpisModule>;
+export type ScorecardModule = z.infer<typeof ScorecardModule>;
 export type ChartModule = z.infer<typeof ChartModule>;
 export type TableModule = z.infer<typeof TableModule>;
 export type TargetsModule = z.infer<typeof TargetsModule>;
@@ -290,11 +310,12 @@ export type TextModule = z.infer<typeof TextModule>;
 export function comboLines(m: Pick<ChartModule, "metrics" | "lines">): string[] {
   return m.lines ?? m.metrics.slice(-1);
 }
-/** A module that reads metrics through the semantic layer. */
-export type DataModule = KpisModule | ChartModule | TableModule;
 
-export function isDataModule(m: Module): m is DataModule {
-  return m.type === "kpis" || m.type === "chart" || m.type === "table";
+/** A module that reads metrics through the semantic layer. */
+export type DataModule = KpisModule | ScorecardModule | ChartModule | TableModule;
+
+export function isDataModule(m: Pick<Module, "type">): m is DataModule {
+  return (DATA_MODULE_TYPES as readonly string[]).includes(m.type);
 }
 
 const tabShape = <M extends z.ZodType>(module: M) =>
@@ -370,7 +391,7 @@ function checkModuleControls(
         compare?: unknown;
         filters?: unknown;
       };
-      if (m.type !== "kpis" && m.type !== "chart" && m.type !== "table") return;
+      if (!(DATA_MODULE_TYPES as readonly unknown[]).includes(m.type)) return;
       const at = (...rest: (string | number)[]) => ["tabs", t, "modules", i, ...rest];
       const ignored = new Set(
         Array.isArray(m.ignore_controls)

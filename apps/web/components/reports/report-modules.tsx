@@ -3,6 +3,7 @@ import {
   MAX_PIVOT_DAYS,
   type ChartModule,
   type KpisModule,
+  type ScorecardModule,
   type Module,
   type TableModule,
 } from "@backcast/reporting";
@@ -116,6 +117,7 @@ export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: Vie
 
 const DEFAULT_TITLES: Record<Module["type"], string> = {
   kpis: "Key numbers",
+  scorecard: "Scorecard",
   chart: "Chart",
   table: "Table",
   targets: "Targets",
@@ -144,6 +146,21 @@ function ModuleCard({
     );
   }
   const title = module.title ?? autoTitle(module, ctx);
+  const answer = run.answers.main;
+  // A scorecard is its own frame: one tile, no card around it. With a problem to say, it's a card.
+  if (module.type === "scorecard" && run.compiled.notes.length === 0 && answer?.ok) {
+    return (
+      <Scorecard
+        module={module}
+        response={answer.response}
+        spark={run.answers.spark}
+        ctx={ctx}
+        title={title}
+        range={run.compiled.range}
+        compared={run.compiled.compare !== "none"}
+      />
+    );
+  }
   return (
     <Card className="flex h-full flex-col gap-3 break-inside-avoid">
       <div className="flex items-start justify-between gap-2">
@@ -180,6 +197,7 @@ export function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewCo
     return `By ${dimensionLabel(module.rows.breakdown, ctx.dimensions).toLowerCase()}`;
   }
   if (module.type === "table" && "period" in module.rows) return `By ${module.rows.period}`;
+  if (module.type === "scorecard") return metricInfo(module.metrics[0] ?? "").label;
   return DEFAULT_TITLES[module.type];
 }
 
@@ -234,7 +252,7 @@ function ModuleBody({
           : null}
       </p>
       <Notices response={response} ctx={ctx} to={compiled.range.to} />
-      {module.type === "kpis" ? (
+      {module.type === "kpis" || module.type === "scorecard" ? (
         <Kpis module={module} response={response} spark={answers.spark} ctx={ctx} />
       ) : module.type === "chart" ? (
         <Chart module={module} response={response} ctx={ctx} title={title} range={compiled.range} />
@@ -304,13 +322,118 @@ const PERIOD_WORDS: Record<QueryTarget["period"], string> = {
   whole: "in all",
 };
 
+/** A metric's trend line under its number: the trend request's rows, gaps breaking the line. */
+function Spark({ path }: { path: string }) {
+  return (
+    <svg viewBox="0 0 100 24" className="h-6 w-full" aria-hidden="true" preserveAspectRatio="none">
+      <path
+        d={path}
+        fill="none"
+        stroke="var(--chart-line)"
+        strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+/** The target in force for a metric, in words. */
+function TargetLine({
+  target,
+  metric,
+  ctx,
+}: {
+  target: NonNullable<ReturnType<typeof targetFor>>;
+  metric: MetricInfo;
+  ctx: ViewContext;
+}) {
+  return (
+    <span className="text-xs text-text-2">
+      Target{" "}
+      <span className="tabular font-mono">
+        {formatValue(target.value, {
+          unit: metric.unit,
+          currency: ctx.currency,
+          locale: ctx.locale,
+        })}
+      </span>{" "}
+      {PERIOD_WORDS[target.target.period]}
+      {target.target.visibility === "internal" ? " (internal)" : ""}
+    </span>
+  );
+}
+
+/**
+ * One number as its own tile, no card around it: its name (the title, when set), the number in
+ * mono, its change in words, then the days it covers, its trend line and its target. A tall row
+ * stretches the tile.
+ */
+function Scorecard({
+  module,
+  response,
+  spark,
+  ctx,
+  title,
+  range,
+  compared,
+}: {
+  module: ScorecardModule;
+  response: QueryResponse;
+  spark: Answer | undefined;
+  ctx: ViewContext;
+  title: string;
+  range: { from: string; to: string };
+  compared: boolean;
+}) {
+  const key = module.metrics[0] ?? "";
+  const m = metricInfo(key, module.directions);
+  const removed = removedOf(response);
+  const main = response.rows[0];
+  const before = response.compare_rows?.[0];
+  const target = module.targets ? targetFor(response.targets, key) : null;
+  const path = spark?.ok ? sparkPaths(spark.response.rows.map((r) => r.values[key] ?? null)) : null;
+  const unbound = response.meta.warnings.some(
+    (w) => w.code === "unbound_metric" && w.metric === key,
+  );
+  return (
+    <section aria-label={title} className="flex h-full min-w-0 flex-col break-inside-avoid">
+      <KpiTile
+        label={title}
+        unit={m.unit}
+        direction={m.direction}
+        value={main?.values[key] ?? null}
+        previous={before ? (before.values[key] ?? null) : undefined}
+        unavailable={unbound}
+        removed={main ? removedFor(removed, main.to) : undefined}
+        previousRemoved={before ? comparedRemovedFor(removed, before.to) : undefined}
+        noChange={changeCaveat(removed, main, before)}
+        currency={ctx.currency}
+        locale={ctx.locale}
+        selected={false}
+        fitToTile
+        className="h-full"
+      >
+        {module.subtitle ? <span className="text-xs text-muted">{module.subtitle}</span> : null}
+        {path ? <Spark path={path} /> : null}
+        {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
+        <span className="mt-auto text-xs text-muted">
+          {formatDays(range.from, range.to, ctx.locale)}
+          {compared && response.meta.compare_range
+            ? ` · vs ${formatDays(response.meta.compare_range.from, response.meta.compare_range.to, ctx.locale)}`
+            : null}
+        </span>
+      </KpiTile>
+    </section>
+  );
+}
+
 function Kpis({
   module,
   response,
   spark,
   ctx,
 }: {
-  module: KpisModule;
+  module: KpisModule | ScorecardModule;
   response: QueryResponse;
   spark: Answer | undefined;
   ctx: ViewContext;
@@ -350,36 +473,8 @@ function Kpis({
               selected={false}
               fitToTile
             />
-            {path ? (
-              <svg
-                viewBox="0 0 100 24"
-                className="h-6 w-full"
-                aria-hidden="true"
-                preserveAspectRatio="none"
-              >
-                <path
-                  d={path}
-                  fill="none"
-                  stroke="var(--chart-line)"
-                  strokeWidth="1.5"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
-            ) : null}
-            {target ? (
-              <span className="text-xs text-text-2">
-                Target{" "}
-                <span className="tabular font-mono">
-                  {formatValue(target.value, {
-                    unit: m.unit,
-                    currency: ctx.currency,
-                    locale: ctx.locale,
-                  })}
-                </span>{" "}
-                {PERIOD_WORDS[target.target.period]}
-                {target.target.visibility === "internal" ? " (internal)" : ""}
-              </span>
-            ) : null}
+            {path ? <Spark path={path} /> : null}
+            {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
           </div>
         );
       })}

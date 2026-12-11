@@ -99,6 +99,29 @@ describe("compileModule", () => {
     ]);
   });
 
+  it("a scorecard reads its total, compared, with targets and its trend as key numbers do", () => {
+    const { queries } = compile({
+      id: "s",
+      type: "scorecard",
+      metrics: ["revenue"],
+      targets: true,
+      spark: true,
+    });
+    expect(queries).toEqual([
+      {
+        role: "main",
+        request: {
+          ...span,
+          metrics: ["revenue"],
+          granularity: "total",
+          compare: "previous_period",
+          targets: true,
+        },
+      },
+      { role: "spark", request: { ...span, metrics: ["revenue"], granularity: "day" } },
+    ]);
+  });
+
   it("a funnel is one total of its steps, whatever its granularity", () => {
     const { queries } = compile({
       id: "f",

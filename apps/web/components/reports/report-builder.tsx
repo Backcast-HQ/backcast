@@ -992,6 +992,8 @@ export function moduleTitle(
   switch (m.type) {
     case "kpis":
       return m.metrics.map(metric).join(", ") || "Key numbers";
+    case "scorecard":
+      return m.metrics.map(metric).join(", ") || "Scorecard";
     case "chart":
       return m.metrics.length === 0
         ? "Chart"

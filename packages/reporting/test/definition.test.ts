@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkDefinition,
   comboLines,
+  isDataModule,
   MAX_SUBTITLE,
   MAX_TABS,
   metricsOf,
@@ -134,6 +135,24 @@ describe("checkDefinition", () => {
     ).toBe(false);
     expect(comboLines({ metrics: ["spend", "roas"] })).toEqual(["roas"]);
     expect(comboLines({ metrics: ["spend", "roas"], lines: ["spend"] })).toEqual(["spend"]);
+  });
+
+  it("shows one metric on a scorecard, as a data module", () => {
+    const card = { id: "s", type: "scorecard" };
+    expect(Module.safeParse({ ...card, metrics: ["revenue"], spark: true }).success).toBe(true);
+    expect(Module.safeParse({ ...card, metrics: ["revenue", "orders"] }).success).toBe(false);
+    expect(Module.safeParse({ ...card, metrics: [] }).success).toBe(false);
+    expect(Module.safeParse({ ...card, metrics: ["revenue"], chart: "line" }).success).toBe(false);
+    expect(isDataModule({ type: "scorecard" })).toBe(true);
+    expect(isDataModule({ type: "text" })).toBe(false);
+    // Its controls are checked as any data module's.
+    const report = {
+      ...valid,
+      tabs: [
+        { id: "t", name: "T", modules: [{ ...card, metrics: ["revenue"], range: "last_7_days" }] },
+      ],
+    };
+    expect(checkDefinition(report).ok).toBe(false);
   });
 
   it("pivots a table by a breakdown into columns by period, for one metric", () => {

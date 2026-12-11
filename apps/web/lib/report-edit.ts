@@ -51,6 +51,7 @@ export function mintId(word: string, taken: ReadonlySet<string>): string {
 export function blankModule(type: ModuleType, id: string): Module {
   switch (type) {
     case "kpis":
+    case "scorecard":
       return { id, type, metrics: [], spark: true, targets: true };
     case "chart":
       return { id, type, chart: "line", metrics: [] };

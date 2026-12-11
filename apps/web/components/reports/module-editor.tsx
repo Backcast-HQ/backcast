@@ -5,6 +5,7 @@ import {
   OVER_TIME_KINDS,
   COMPARES,
   GRANULARITIES,
+  isDataModule,
   HEIGHTS,
   MAX_SUBTITLE,
   Module,
@@ -38,6 +39,7 @@ export interface Choice {
 
 export const TYPE_LABELS: Record<ModuleType, string> = {
   kpis: "Key numbers",
+  scorecard: "Scorecard",
   chart: "Chart",
   table: "Table",
   targets: "Targets",
@@ -45,6 +47,7 @@ export const TYPE_LABELS: Record<ModuleType, string> = {
 };
 export const TYPE_HELP: Record<ModuleType, string> = {
   kpis: "Up to 8 numbers, each with its change and target.",
+  scorecard: "One number on its own tile, with its change, trend and target.",
   chart: "Up to 4 metrics over time, or one metric by platform, campaign or a field.",
   table: "Metrics by platform, campaign, a field, or by day, week or month.",
   targets: "The targets of the engagements that ran in the dates shown.",
@@ -83,7 +86,12 @@ export const COMPARE_WORDS: Record<Compare, string> = {
   previous_year: "The same dates a year before",
   none: "No comparison",
 };
-const MAX_METRICS: Record<"kpis" | "chart" | "table", number> = { kpis: 8, chart: 4, table: 12 };
+const MAX_METRICS: Record<"kpis" | "scorecard" | "chart" | "table", number> = {
+  kpis: 8,
+  scorecard: 1,
+  chart: 4,
+  table: 12,
+};
 
 type Draft = Record<string, unknown> & { id: string; type: ModuleType };
 
@@ -123,7 +131,7 @@ export function ModuleEditor({
   const [problems, setProblems] = useState<string[]>([]);
   const set = (patch: Record<string, unknown>) => setDraft((d) => ({ ...d, ...patch }));
   const id = useId();
-  const data = draft.type === "kpis" || draft.type === "chart" || draft.type === "table";
+  const data = isDataModule(draft);
   return (
     <form
       className="flex flex-col gap-4"
@@ -275,9 +283,11 @@ export function ModuleEditor({
           })}
         </fieldset>
       ) : null}
-      {draft.type === "kpis" ? (
+      {draft.type === "kpis" || draft.type === "scorecard" ? (
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-[13px] font-medium">Under each number</legend>
+          <legend className="mb-1.5 text-[13px] font-medium">
+            {draft.type === "scorecard" ? "Under the number" : "Under each number"}
+          </legend>
           <Check
             id={`${id}-spark`}
             label="A trend line"
