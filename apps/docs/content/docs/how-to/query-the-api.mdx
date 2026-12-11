@@ -104,7 +104,7 @@ billing address when there's none), and is never finer than a state or province.
 `geo.region` by a `geo.country` too: two countries can have regions of the same name. An unknown
 place is `null`. Sessions split by place and by `web.channel_group` together (paid sessions by
 state, say), but not by source or medium. Shopify orders loaded before Backcast read places have
-none, so they count as `null` until the store's orders are synced again (see
+none, so they count as `null` until the store's next full reload (see
 [Shopify](../connectors/shopify.mdx)).
 
 Any metric whose source lacks a dimension the request groups or filters by comes back `null` with
