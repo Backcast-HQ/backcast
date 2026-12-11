@@ -15,9 +15,10 @@ import { actions, changesetBody, securityParagraphs } from "./upgrade-notes.mjs"
 
 const CHANGESET = /^\.changeset\/[^/]+\.md$/;
 const MIGRATION_SQL = /^packages\/db\/migrations\/[^/]+\/[^/]+\.sql$/;
-// A reference to one of the warehouse schemas: `wh.ad_campaign_daily`, `schema wh`, `"agg".x`.
+// A reference to one of the warehouse schemas: `wh.ad_campaign_daily`, `schema wh`, `"agg".x`, or
+// the name as a string, as in `n.nspname in ('raw', 'wh', 'agg')` or a `format('%I.%I', ...)`.
 const WAREHOUSE_SCHEMA =
-  /(?:^|[^\w."])"?(?:raw|wh|agg)"?\.["\w]|\bschema\s+(?:if\s+not\s+exists\s+)?"?(?:raw|wh|agg)\b/i;
+  /(?:^|[^\w."])"?(?:raw|wh|agg)"?\.["\w]|\bschema\s+(?:if\s+not\s+exists\s+)?"?(?:raw|wh|agg)\b|'(?:raw|wh|agg)'/i;
 
 /**
  * The text of a file after the change, as far as its diff shows it: the added and unchanged lines
@@ -31,17 +32,17 @@ export function afterText(patch) {
     .join("\n");
 }
 
-/** The lines a diff adds or removes, without their +/- marks. */
+/** The lines a diff adds or removes, without their +/- marks or SQL `--` comments. */
 function changedLines(patch) {
   return patch
     .split("\n")
     .filter((line) => /^[+-]/.test(line))
-    .map((line) => line.slice(1));
+    .map((line) => line.slice(1).replace(/--.*$/, ""));
 }
 
 /**
  * The labels a PR's files call for. `files` are the entries of GitHub's "list pull request files"
- * API: `filename`, `status`, and `patch`, which GitHub leaves out for a large or binary file.
+ * API: `filename`, `status`, `changes`, and `patch`, which GitHub leaves out for a large or binary file.
  */
 export function contentLabels(files) {
   const labels = new Set();
@@ -52,12 +53,13 @@ export function contentLabels(files) {
       if (actions(securityParagraphs(body)).length > 0) labels.add("security");
     }
     if (MIGRATION_SQL.test(file.filename)) {
-      // A migration too large for GitHub to show its diff gets a closer look anyway.
-      if (
-        file.patch === undefined ||
-        changedLines(file.patch).some((l) => WAREHOUSE_SCHEMA.test(l))
-      )
-        labels.add("contract");
+      // A migration too large for GitHub to show its diff gets a closer look anyway. A rename
+      // that changes nothing has no diff either, and nothing to look at.
+      const touches =
+        file.patch === undefined
+          ? file.changes !== 0
+          : changedLines(file.patch).some((l) => WAREHOUSE_SCHEMA.test(l));
+      if (touches) labels.add("contract");
     }
   }
   return [...labels].sort();

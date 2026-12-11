@@ -15,7 +15,9 @@ contract:
           - packages/db/src/schema/agg.ts
           - packages/db/migrations/*_raw/**
           - packages/db/migrations/*_raw_*/**
+          - packages/db/migrations/*_wh/**
           - packages/db/migrations/*_wh_*/**
+          - packages/db/migrations/*_agg/**
           - packages/db/migrations/*_agg_*/**
           - packages/semantic/src/catalog.ts
   - changed-files:

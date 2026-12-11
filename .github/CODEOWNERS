@@ -1,8 +1,9 @@
 # Default owner for everything.
 * @eju1
 
-# Sensitive paths. Changes here get a close review: tenancy and data isolation, auth, and the
-# license boundary between core and PRO.
+# Sensitive paths. Changes here get a close review: tenancy and data isolation, auth, the
+# license boundary between core and PRO, and the CI, release and labeling scripts, some of which
+# run with write tokens.
 **/migrations/        @eju1
 **/rls/               @eju1
 **/*.rls.sql          @eju1
@@ -13,6 +14,11 @@ packages/license/     @eju1
 packages/plugin-api/  @eju1
 LICENSE               @eju1
 **/LICENSE            @eju1
+scripts/ci-gate.mjs        @eju1
+scripts/pr-labels.mjs      @eju1
+scripts/release.mjs        @eju1
+scripts/release-plan.mjs   @eju1
+scripts/upgrade-notes.mjs  @eju1
 
 # Shared contracts. Feature PRs don't change these (see AGENTS.md); the `contract` label marks a
 # PR that does (.github/labeler.yml).

@@ -115,9 +115,44 @@ describe("contentLabels", () => {
     expect(contentLabels(files)).toEqual([]);
   });
 
+  it("labels contract when a migration names a warehouse schema as a string", () => {
+    for (const line of [
+      "where n.nspname in ('public', 'raw', 'wh', 'agg')",
+      "if schema_name not in ('raw','wh','agg') then",
+    ]) {
+      const file = {
+        filename: "packages/db/migrations/0060_a/up.sql",
+        status: "added",
+        patch: added(line),
+      };
+      expect(contentLabels([file])).toEqual(["contract"]);
+    }
+  });
+
+  it("doesn't count a warehouse table named only in a SQL comment", () => {
+    const patch = added(
+      "create table public.x (\n  action_id text -- wh.ad_conversion_actions.action_id\n);",
+    );
+    const file = { filename: "packages/db/migrations/0060_a/up.sql", status: "added", patch };
+    expect(contentLabels([file])).toEqual([]);
+  });
+
   it("labels contract for a migration whose diff GitHub left out", () => {
-    const file = { filename: "packages/db/migrations/0060_big/up.sql", status: "added" };
+    const file = {
+      filename: "packages/db/migrations/0060_big/up.sql",
+      status: "added",
+      changes: 9000,
+    };
     expect(contentLabels([file])).toEqual(["contract"]);
+  });
+
+  it("doesn't label a migration that's only renamed", () => {
+    const file = {
+      filename: "packages/db/migrations/0061_a/up.sql",
+      status: "renamed",
+      changes: 0,
+    };
+    expect(contentLabels([file])).toEqual([]);
   });
 
   it("returns each label once, sorted", () => {
