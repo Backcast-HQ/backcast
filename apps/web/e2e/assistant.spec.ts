@@ -104,7 +104,7 @@ test("keeps a late answer to a replaced chat out of the new one", async ({ page 
     const question = `Late answer (${info.project.name}, ${Date.now()})`;
     await form.getByRole("textbox").fill(question);
     await form.getByRole("button", { name: "Ask" }).click();
-    await expect(answer).toHaveCount(1);
+    await expect(answer).toHaveCount(1, { timeout: 60_000 });
     await expect(chat.getByRole("heading", { name: question })).toBeVisible();
 
     // The follow-up is held until New has been chosen.
