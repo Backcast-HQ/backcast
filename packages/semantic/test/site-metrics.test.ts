@@ -351,6 +351,7 @@ describe.runIf(adminUrl)("site, search and email metrics", () => {
       for (const table of [
         webSessionsDaily,
         searchQueryDaily,
+        searchDeviceDaily,
         emailCampaignDaily,
         emailFlowDaily,
       ]) {
