@@ -449,6 +449,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(list.getByRole("listitem")).toHaveCount(3);
     await expect(card("Orders")).toBeVisible();
     await expect(page.getByText("Draft saved.")).toBeVisible();
+    // Every module drawn, so nothing moves under the pointer mid-drag.
+    await expect(list.getByText("Drawing it on the brand's data…")).toHaveCount(0);
+    await expect(page.getByText("· updating…")).toHaveCount(0);
     await expectAccessible(page);
     await screenshot(page, info, `report-drag-${theme}`);
     const order = () =>
@@ -463,6 +466,8 @@ for (const theme of ["light", "dark"] as const) {
       await expect.poll(order).toEqual([ids[0], ids[2], ids[1]]);
       return;
     }
+    // Tall enough that all three are in view: a drag that has to scroll can be dropped short.
+    await page.setViewportSize({ width: 1280, height: 1800 });
     // Orders, dropped on the top half of Spend, a full-width module, goes first.
     await card("Orders").dragTo(card("Spend"), { targetPosition: { x: 80, y: 6 } });
     await expect.poll(order).toEqual([ids[2], ids[0], ids[1]]);

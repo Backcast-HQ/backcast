@@ -106,6 +106,16 @@ test("the editor picks a combo's lines, and refuses a third unit", async ({ page
   ).toBeVisible();
 });
 
+test("the panel edits a scorecard: one metric, its trend and target", async ({ page }) => {
+  await page.goto(`${REPORT}/edit`);
+  await page.getByRole("group", { name: "Tabs" }).getByRole("button", { name: "Numbers" }).click();
+  await page.getByRole("button", { name: "Edit Revenue" }).click();
+  const form = page.getByRole("form", { name: "Scorecard settings" });
+  await expect(form.getByRole("group", { name: "Under the number" })).toBeVisible();
+  await expect(form.getByText("1 of up to 1")).toBeVisible();
+  await expect(form.getByLabel("A trend line")).toBeChecked();
+});
+
 test("a scorecard is one number on its own tile, with its trend and days", async ({ page }) => {
   await page.goto(`${REPORT}?tab=numbers`);
   const revenue = page.getByRole("region", { name: "Revenue" });
