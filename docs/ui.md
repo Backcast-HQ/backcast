@@ -53,7 +53,8 @@ The menu has three parts, the same in the sidebar and the phone panel:
    isn't lit on a brand's pages, where the brand's own section is.
 2. **Brand**: the switcher (`components/brand-switcher.tsx`). A button shows the brand open, or
    **Choose a brand** on the workspace's own pages; it opens a search box (an ARIA combobox) over a
-   listbox of the workspace's brands and an **All brands** link. Type to narrow (any part of the
+   listbox of the workspace's brands, and nothing else: the workspace's Brands link above is the
+   whole list, so the panel doesn't repeat it. Type to narrow (any part of the
    name, any case or accent), arrow keys to move, Enter to open, Escape to close (it closes the
    list, not the phone menu). The brands are `listBrands` under RLS, read in the workspace's layout,
    so it lists only brands the person can open. Choosing one keeps the page: from a brand's Efforts

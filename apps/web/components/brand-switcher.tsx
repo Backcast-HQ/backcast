@@ -1,7 +1,6 @@
 "use client";
 
 import { cn, Icon } from "@backcast/ui";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { matchesBrand, type NavBrand } from "../lib/brand-nav.ts";
@@ -9,21 +8,18 @@ import { InitialsTile } from "./list.tsx";
 
 /**
  * The menu's brand switcher: a button showing the brand open (or "Choose a brand"), which opens a
- * search box over the workspace's brands (an ARIA combobox and its listbox) and a link to them
- * all. Type to narrow, arrows to move, Enter to open, Escape to close. Choosing a brand calls
+ * search box over the workspace's brands (an ARIA combobox and its listbox). The workspace's menu
+ * has Brands for the whole list, so the panel doesn't repeat it. Type to narrow, arrows to move, Enter to open, Escape to close. Choosing a brand calls
  * `hrefFor` for where to go, so the menu can keep you on the same page.
  */
 export function BrandSwitcher({
   brands,
   current,
   hrefFor,
-  allHref,
 }: {
   brands: readonly NavBrand[];
   current: NavBrand | undefined;
   hrefFor: (brand: NavBrand) => string;
-  /** The workspace's brand list. */
-  allHref: string;
 }) {
   const router = useRouter();
   const id = useId();
@@ -135,9 +131,8 @@ export function BrandSwitcher({
       {open ? (
         <div
           id={`${id}-panel`}
-          // A press anywhere in the panel but the search box keeps focus there. Safari and Firefox
-          // on macOS don't focus a clicked link, so without this the box's blur would close the
-          // panel before a click on All brands lands.
+          // A press anywhere in the panel but the search box keeps focus there, so the box's blur
+          // doesn't close the panel before a click inside it lands.
           onMouseDown={(e) => {
             if (e.target !== input.current) e.preventDefault();
           }}
@@ -201,14 +196,6 @@ export function BrandSwitcher({
               {brands.length === 0 ? "No brands yet." : "No brand matches."}
             </p>
           ) : null}
-          <Link
-            href={allHref}
-            onClick={() => setOpen(false)}
-            className="flex min-h-11 items-center gap-2 rounded-sm border-t border-border px-2.5 pt-1 text-sm text-text-2 hover:bg-ghost-hover lg:min-h-9"
-          >
-            All brands
-            <Icon name="chevronRight" size={16} className="ml-auto text-muted" />
-          </Link>
         </div>
       ) : null}
     </div>

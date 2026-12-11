@@ -147,10 +147,17 @@ test("a click switches too; a page the other brand has no copy of goes to its li
   await menu.getByRole("option", { name: "Cedar Goods" }).click();
   await expect(page).toHaveURL(new RegExp(`${brand("Cedar Goods")}/fields$`));
 
-  // All brands is the workspace's list.
+  // The panel holds the search and the brands only: the workspace's Brands link is the list.
   menu = await appMenu(page);
   await openSwitcher(menu);
-  await menu.getByRole("link", { name: "All brands" }).click();
+  await expect(menu.getByRole("link", { name: "All brands" })).toHaveCount(0);
+  await expect(
+    menu.getByRole("group", { name: "Brand", exact: true }).getByRole("link"),
+  ).toHaveCount(0);
+  await menu
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Brands" })
+    .click();
   await heading(page, "Brands");
 });
 
