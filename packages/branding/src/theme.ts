@@ -18,7 +18,10 @@ import {
  * the ones a theme starts from are copied here.
  */
 
-/** The tokens a theme sets. Target and status colors are never among them. */
+/**
+ * The tokens a theme sets. Target and status colors are never among them, nor `--brand`, the color
+ * of Backcast's own wordmark: the product's logo stays its own (ADR 0029).
+ */
 export const THEME_TOKENS = [
   "canvas",
   "sidebar",
@@ -30,7 +33,6 @@ export const THEME_TOKENS = [
   "text-2",
   "muted",
   "disabled",
-  "brand",
   "action",
   "action-hover",
   "action-text",
@@ -278,7 +280,6 @@ function derive(seedHex: string): BrandTheme {
     "text-2": nudge(neutralOf(LIGHT.text2), lPages, TEXT_CONTRAST, "darker"),
     muted: nudge(neutralOf(LIGHT.muted), lPages, TEXT_CONTRAST, "darker"),
     disabled: neutralOf(LIGHT.disabled),
-    brand: lAction,
     action: lAction,
     "action-hover": hoverOf(lAction, lHoverStep, lActionText),
     "action-text": lActionText,
@@ -312,7 +313,6 @@ function derive(seedHex: string): BrandTheme {
     "text-2": nudge(neutralOf(DARK.text2), dPages, TEXT_CONTRAST, "lighter"),
     muted: nudge(neutralOf(DARK.muted), dPages, TEXT_CONTRAST, "lighter"),
     disabled: neutralOf(DARK.disabled),
-    brand: dText,
     action: dAction,
     "action-hover": hoverOf(dAction, dHoverStep, dCanvas),
     "action-text": dCanvas,
