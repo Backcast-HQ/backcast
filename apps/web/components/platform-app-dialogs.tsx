@@ -279,11 +279,9 @@ export function RemoveAppButton({
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="appId" value={app.id} />
           <p id={descId} className="text-sm text-text-2">
-            Accounts already connected through it keep syncing, but nobody can sign in through it
-            again.
             {app.kind === "shopify"
-              ? " Its privacy webhooks address stops working, so remove it only once no store in this workspace uses it."
-              : ""}
+              ? "Stores signed in through it stop syncing within the hour, as their tokens refresh with its secret, and its privacy webhooks address stops working. Remove it only once no store in this workspace uses it."
+              : "Accounts already connected through it keep syncing, but nobody can sign in through it again."}
           </p>
           <ModalButtons onCancel={close}>
             <Button type="submit" variant="danger" aria-describedby={descId}>

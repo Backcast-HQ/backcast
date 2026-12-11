@@ -8,7 +8,7 @@ product results people see on Google Shopping, Search, Images and YouTube withou
 Shopify stores already have a Merchant Center account through Shopify's **Google & YouTube**
 channel.
 
-## What it reads
+## What it loads
 
 Each day, by marketing method and customer country:
 
@@ -29,41 +29,83 @@ metric reads them: they're the same clicks Google Ads already reports, and count
 would double them. Free listing clicks are also kept apart from paid **Clicks** and from Search
 Console's **Search clicks**: they're a different channel, so they never add into either.
 
-Google gives conversions for free listings only. Days are in the Merchant Center account's time
-zone, and each sync re-reads the last 60 days, because a conversion lands on its click's date,
-sometimes weeks later. The first sync loads a year of history.
+Google gives conversions for free listings only.
+
+- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **How often.** About once an hour. Each sync reads the last 60 days again, because a conversion
+  lands on its click's date, sometimes weeks later.
+- **Time zone and currency.** Days are in the Merchant Center account's time zone. Conversion value
+  is converted to the brand's currency when Backcast reports.
+
+## Before you start
+
+You need:
+
+- **A Google account with access to the Merchant Center account**: **Performance and insights**
+  access, or admin, under Merchant Center's **Settings → People and access**.
+- **A Google client** whose Cloud project has the **Merchant API** enabled and is registered with it
+  once (below), added to the workspace under **Apps**. See
+  [Set up a Google client](./google-client.mdx). The same client serves the other Google
+  connectors.
 
 ## Set up access
 
-Merchant Center connects through a Google client (an OAuth client), like Google Ads and GA4. On
-Backcast Cloud this is done for you. A self-hosted install needs three things in its Google Cloud
-project, once:
+Follow [Set up a Google client](./google-client.mdx), with the `content` scope on the consent
+screen. Then, in the same Cloud project, once:
 
 1. **Enable the Merchant API** in **APIs & Services → Library**.
-2. **Publish the OAuth consent screen.** The Merchant API's `content` scope is sensitive, and Google
-   expires refresh tokens from apps left in **Testing** after 7 days. An unverified app works for
-   up to 100 users behind Google's warning screen; verification removes the limit.
-3. **Register the project with the Merchant API, once.** Until it's registered, Google refuses
-   every call with a message naming the project, and Backcast says the project isn't registered
-   rather than asking you to sign in again. An admin of any one Merchant Center account (your
-   agency's own is fine) calls `developerRegistration:registerGcp` for that account, signed in
-   through the same project, as
+2. **Publish the OAuth consent screen.** The `content` scope is sensitive, and Google expires
+   refresh tokens from External apps left in **Testing** after 7 days. An unverified app works for
+   up to 100 users behind Google's warning screen; verification removes the limit (see
+   [Publish and verify](./google-client.mdx#4-publish-and-verify)).
+3. **Register the project with the Merchant API.** Until it's registered, Google refuses every call
+   with a message naming the project, and Backcast says the project isn't registered rather than
+   asking you to sign in again. An admin of any one Merchant Center account (your agency's own is
+   fine) calls `developerRegistration:registerGcp` for that account, signed in through the same
+   project, as
    [Google's guide](https://developers.google.com/merchant/api/guides/quickstart#register_as_a_developer)
    describes. Calls work about five minutes later. Google registers a project with one account at
    a time, and says one registration serves every account its users manage; if a brand's account
    still says the project isn't registered, tell us in an issue.
 
-Then add the client under **Settings → Apps → Google** (see
-[Add platform apps](../how-to/add-platform-apps.mdx#google-clients)).
-
 The Merchant API has no read-only permission, so signing in asks for full access to Merchant
 Center. Backcast never changes anything there.
 
-## Connect an account
+## Add the app in Backcast
 
-1. In the brand's **Connections** tab, select **Add a connection**, then **Google Merchant Center**.
-2. Sign in with Google (or paste a client and refresh token), as a user with **Performance and
-   insights** access to the account, or admin.
-3. Pick the accounts to connect. An advanced account lists its sub-accounts instead of itself. If
-   an account isn't listed, type its Merchant Center ID, the number beside the account name at
-   the top of Merchant Center.
+Add the Google client under **Apps → Google → Add a Google client**, as
+[Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
+serves every brand.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Merchant
+   Center**.
+2. Choose one way in:
+   - **Use a saved login**: a login the workspace already made for this connector.
+   - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
+     access as a user with **Performance and insights** access to the account, or admin.
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+     with the `openid` and `content` scopes. Then **Check and continue**.
+3. **Pick accounts.** An advanced account lists its sub-accounts instead of itself. Tick the
+   brand's and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). If an account isn't listed, type its Merchant Center ID with
+   **Type an account ID**: the number beside the account name at the top of Merchant Center.
+
+Each account becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                                                                                             | Usual cause                                                                                        | What to do                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| "This Google client's Cloud project isn't registered with the Merchant API yet." when connecting, or "The platform refused the request." | The project isn't registered with the Merchant API.                                                | Register it once, as above, then try again five minutes later. |
+| **Needs a login**                                                                                                                        | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed). | Sign in with Google again as the same account.                 |
+| **Failing**, "The login no longer has access to this account."                                                                           | The Google account was removed from the Merchant Center account.                                   | Add it again under **Settings → People and access**.           |
+| "The platform refused the request."                                                                                                      | The Merchant API isn't enabled in the client's project.                                            | Enable it.                                                     |
+| The login lists no accounts                                                                                                              | The Google account has no Merchant Center access.                                                  | Add the user in Merchant Center, or type the account ID.       |
+
+## Privacy
+
+Backcast stores daily performance by marketing method and customer country, and per product with
+the product's title, brand, categories, product types and custom labels. It reads no orders,
+customers or shipping details. The refresh token and client secret are stored encrypted with the
+workspace's key and only ever sent to Google.

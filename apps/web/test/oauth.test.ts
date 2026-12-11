@@ -27,6 +27,8 @@ const ENV = {
   BACKCAST_SHOPIFY_CLIENT_SECRET: "shopify-secret-not-real",
   TIKTOK_APP_ID: "7000000000000000009",
   TIKTOK_APP_SECRET: "tiktok-secret-not-real",
+  LINKEDIN_CLIENT_ID: "linkedin-client",
+  LINKEDIN_CLIENT_SECRET: "linkedin-secret-not-real",
 };
 const NOW = new Date("2026-12-07T12:00:00Z");
 const state = (over: Partial<OAuthState> = {}): OAuthState => ({
@@ -49,6 +51,7 @@ const appFor = (provider: string): SignInApp => {
     meta: [ENV.BACKCAST_META_APP_ID, ENV.BACKCAST_META_APP_SECRET],
     shopify: [ENV.BACKCAST_SHOPIFY_CLIENT_ID, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET],
     tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
+    linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
   }[spec.family] as [string, string];
   return {
     clientId: creds[0],
@@ -106,6 +109,18 @@ describe("oauth apps", () => {
       app_id: ENV.TIKTOK_APP_ID,
       state: "st",
       redirect_uri: "https://t.example/cb",
+    });
+  });
+
+  it("asks LinkedIn for its read-only ad scopes and the member's profile", () => {
+    const url = authorizeUrl("linkedin-ads", appFor("linkedin-ads"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://www.linkedin.com/oauth/v2/authorization");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.LINKEDIN_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "r_ads r_ads_reporting r_basicprofile",
     });
   });
 });
@@ -186,9 +201,12 @@ describe("trading the code", () => {
     const app = appFor("google-ads");
     const creds = await exchangeCode(http, "google-ads", app, "code-1", "https://t.example/cb", {});
     expect(creds).toEqual({
-      clientId: ENV.BACKCAST_GOOGLE_CLIENT_ID,
-      clientSecret: ENV.BACKCAST_GOOGLE_CLIENT_SECRET,
-      refreshToken: "r-not-real",
+      credentials: {
+        clientId: ENV.BACKCAST_GOOGLE_CLIENT_ID,
+        clientSecret: ENV.BACKCAST_GOOGLE_CLIENT_SECRET,
+        refreshToken: "r-not-real",
+      },
+      expiresAt: null,
     });
     // The secret goes in the POST body, never the URL.
     expect(sent[0]?.url).toBe("https://oauth2.googleapis.com/token");
@@ -208,7 +226,7 @@ describe("trading the code", () => {
       "https://t.example/cb",
       {},
     );
-    expect(creds).toEqual({
+    expect(creds.credentials).toEqual({
       accessToken: "long-not-real",
       appSecret: ENV.BACKCAST_META_APP_SECRET,
     });
@@ -221,7 +239,8 @@ describe("trading the code", () => {
       body: { code: 0, message: "OK", data: { access_token: "tiktok-token-not-real" } },
     });
     const app = appFor("tiktok-ads");
-    expect(await exchangeCode(http, "tiktok-ads", app, "c-1", "https://t.example/cb", {})).toEqual({
+    const granted = await exchangeCode(http, "tiktok-ads", app, "c-1", "https://t.example/cb", {});
+    expect(granted.credentials).toEqual({
       accessToken: "tiktok-token-not-real",
       appId: ENV.TIKTOK_APP_ID,
       appSecret: ENV.TIKTOK_APP_SECRET,
@@ -246,16 +265,99 @@ describe("trading the code", () => {
     expect(error.message).toBe("TikTok sent no access token");
   });
 
-  it("asks the shop for its token, and says only the status when refused", async () => {
-    const { http } = replies({
-      body: { access_token: "shop-token-not-real", scope: "read_orders" },
+  it("trades LinkedIn's code for a refresh token, and refuses a grant without one", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "linkedin-access-not-real",
+        expires_in: 5_184_000,
+        refresh_token: "linkedin-refresh-not-real",
+        refresh_token_expires_in: 31_536_000,
+      },
+    });
+    const app = appFor("linkedin-ads");
+    expect(
+      await exchangeCode(http, "linkedin-ads", app, "c-1", "https://t.example/cb", {}),
+    ).toEqual({
+      credentials: {
+        clientId: ENV.LINKEDIN_CLIENT_ID,
+        clientSecret: ENV.LINKEDIN_CLIENT_SECRET,
+        refreshToken: "linkedin-refresh-not-real",
+      },
+      expiresAt: null,
+    });
+    expect(sent[0]?.url).toBe("https://www.linkedin.com/oauth/v2/accessToken");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(body.get("grant_type")).toBe("authorization_code");
+    expect(body.get("code")).toBe("c-1");
+    // An app LinkedIn doesn't allow refresh gets a 60-day token only: not a login worth saving.
+    const short = replies({ body: { access_token: "a", expires_in: 5_184_000 } });
+    const error = await exchangeCode(
+      short.http,
+      "linkedin-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("LinkedIn sent no refresh token");
+  });
+
+  it("asks the shop for an expiring token, and says only the status when refused", async () => {
+    // Shopify's documented answer to an exchange with expiring=1, tokens replaced.
+    const { http, sent } = replies({
+      body: {
+        access_token: "shop-token-not-real",
+        expires_in: 3600,
+        refresh_token: "shop-refresh-not-real",
+        refresh_token_expires_in: 7776000,
+        scope: "read_orders,read_all_orders",
+      },
     });
     const app = appFor("shopify");
+    const now = () => Date.parse("2026-12-10T12:00:00Z");
     expect(
-      await exchangeCode(http, "shopify", app, "c", "https://t.example/cb", {
+      await exchangeCode(
+        http,
+        "shopify",
+        app,
+        "c",
+        "https://t.example/cb",
+        { shop: "example.myshopify.com" },
+        now,
+      ),
+    ).toEqual({
+      credentials: {
         shop: "example.myshopify.com",
-      }),
-    ).toEqual({ shop: "example.myshopify.com", accessToken: "shop-token-not-real" });
+        accessToken: "shop-token-not-real",
+        refreshToken: "shop-refresh-not-real",
+        refreshTokenExpiresAt: "2027-03-10T12:00:00.000Z",
+      },
+      expiresAt: "2026-12-10T13:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://example.myshopify.com/admin/oauth/access_token");
+    expect(Object.fromEntries(new URLSearchParams(await sent[0]?.text()))).toEqual({
+      client_id: ENV.BACKCAST_SHOPIFY_CLIENT_ID,
+      client_secret: ENV.BACKCAST_SHOPIFY_CLIENT_SECRET,
+      code: "c",
+      expiring: "1",
+    });
+    // A token that never expires isn't what was asked for: the app is set up wrong.
+    const forever = replies({
+      body: { access_token: "shop-token-not-real", scope: "read_orders" },
+    });
+    const notExpiring = await exchangeCode(
+      forever.http,
+      "shopify",
+      app,
+      "c",
+      "https://t.example/cb",
+      {
+        shop: "example.myshopify.com",
+      },
+    ).catch((e) => e);
+    expect(notExpiring).toBeInstanceOf(TokenExchangeError);
+    expect(notExpiring.message).not.toContain("shop-token");
     const refused = replies({ status: 400, body: { error: "invalid_grant", secret: "x" } });
     const error = await exchangeCode(
       refused.http,

@@ -23,7 +23,7 @@ import {
   makeShareLink,
   revokeLink,
 } from "../lib/share-links.ts";
-import { canManageAllShareLinks, shareLinksEnabled } from "../lib/share-link-forms.ts";
+import { canManageAllShareLinks } from "../lib/share-link-forms.ts";
 
 const W = randomUUID();
 const other = randomUUID();
@@ -35,11 +35,8 @@ const admin = randomUUID();
 const outsider = randomUUID();
 const NOW = new Date("2026-12-15T17:00:00Z");
 
-describe("shareLinksEnabled and canManageAllShareLinks", () => {
-  it("are off unless the flag is exactly on, and only owners and admins manage every link", () => {
-    expect(shareLinksEnabled({})).toBe(false);
-    expect(shareLinksEnabled({ BACKCAST_SHARE_LINKS: "true" })).toBe(false);
-    expect(shareLinksEnabled({ BACKCAST_SHARE_LINKS: "on" })).toBe(true);
+describe("canManageAllShareLinks", () => {
+  it("lets only owners and admins manage every link", () => {
     expect(canManageAllShareLinks("owner")).toBe(true);
     expect(canManageAllShareLinks("admin")).toBe(true);
     expect(canManageAllShareLinks("member")).toBe(false);

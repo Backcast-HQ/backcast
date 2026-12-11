@@ -1,6 +1,6 @@
-import { getBrand, getReport, listBrandFields } from "@backcast/db";
+import { getBrand, listBrandFields } from "@backcast/db";
 import { RANGE_LABELS, readControlValues, readDefinition } from "@backcast/reporting";
-import { Alert, cn } from "@backcast/ui";
+import { Alert, Badge, Button, cn } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -19,6 +19,7 @@ import { reportBuilderEnabled } from "../../../../../../../../lib/report-builder
 import { filterChoices, runReportTab } from "../../../../../../../../lib/report-run.ts";
 import { dimensionLabel, valueLabel } from "../../../../../../../../lib/report-view.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
+import { shownReport } from "../../../../../../../../lib/report-shown.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Report" };
@@ -47,7 +48,8 @@ export default async function SavedReportPage({
   const data = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    const report = await getReport(tx, brandId, reportId);
+    // The published version, or the draft of a report never published, labelled as one.
+    const report = await shownReport(tx, brandId, reportId);
     if (!report) return null;
     const read = readDefinition(report.definition);
     const fields = await listBrandFields(tx, brandId);
@@ -79,7 +81,17 @@ export default async function SavedReportPage({
         </Link>
       }
       title={report.name}
-      actions={<PrintButton />}
+      actions={
+        <>
+          <Badge className="print:hidden">
+            {report.version === null ? "Draft, not published" : `Version ${report.version}`}
+          </Badge>
+          <Button size="sm" variant="secondary" asChild className="print:hidden">
+            <Link href={`${base}/reports/${report.id}/edit`}>Edit</Link>
+          </Button>
+          <PrintButton />
+        </>
+      }
     />
   );
   if (data.problems) {
@@ -218,6 +230,13 @@ export default async function SavedReportPage({
           locale,
           internal,
           dimensions: names,
+          csvHref: (moduleId) => {
+            const q = new URLSearchParams({ module: moduleId, tab: run.tab.id });
+            const c = one(query.c);
+            if (c) q.set("c", c);
+            if (internal) q.set("internal", "1");
+            return `${base}/reports/${report.id}/csv?${q.toString()}`;
+          },
         }}
       />
       <p className="text-xs text-muted">

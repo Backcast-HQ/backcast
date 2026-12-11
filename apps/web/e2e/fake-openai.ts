@@ -1,0 +1,129 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+// A stand-in for an OpenAI-compatible model server (Ollama, LM Studio, vLLM), started by a spec on
+// a free port on this machine, so the app's AI settings can be tested end to end with no real
+// provider. The app reaches it as a local model, which BACKCAST_AI_PRIVATE_URLS allows by default.
+//
+// It answers POST /v1/chat/completions by the model's name:
+// - `e2e-tools`: calls the tool it was offered (the connection test's `report`).
+// - `e2e-text`: answers in words, calling no tool.
+// - `e2e-chat`: the assistant's chat. First reads the brand with `list_brands`; once a tool result
+//   is in the conversation, answers in words with a number no tool returned, which the check flags.
+// - anything else: 404, as a server that doesn't have the model.
+// A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
+// spec can check the key never reaches the page.
+
+export interface FakeOpenAI {
+  baseUrl: string;
+  /** The Authorization header of every request, in order. */
+  authorizations: string[];
+  close: () => Promise<void>;
+}
+
+interface ChatRequest {
+  model?: string;
+  tools?: { function?: { name?: string } }[];
+  messages?: { role?: string }[];
+}
+
+/** The `e2e-chat` model's answer, with a number no tool returned. */
+export const CHAT_ANSWER = "The brand is read. It had 4242 orders last month, by my reckoning.";
+
+const json = (status: number, body: unknown) => ({ status, body: JSON.stringify(body) });
+
+function answer(req: ChatRequest, authorization: string): { status: number; body: string } {
+  if (authorization.includes("bad")) {
+    return json(401, {
+      error: { message: `Incorrect API key provided: ${authorization.replace(/^Bearer /, "")}` },
+    });
+  }
+  const base = { id: "chatcmpl-e2e", object: "chat.completion", created: 0, model: req.model };
+  const usage = { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 };
+  if (req.model === "e2e-tools") {
+    const name = req.tools?.[0]?.function?.name ?? "report";
+    return json(200, {
+      ...base,
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: "call_e2e",
+                type: "function",
+                function: { name, arguments: '{"ok":true}' },
+              },
+            ],
+          },
+          finish_reason: "tool_calls",
+        },
+      ],
+      usage,
+    });
+  }
+  if (req.model === "e2e-chat") {
+    const read = req.messages?.some((m) => m.role === "tool") ?? false;
+    const message = read
+      ? { role: "assistant", content: CHAT_ANSWER }
+      : {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "call_brand",
+              type: "function",
+              function: { name: "list_brands", arguments: "{}" },
+            },
+          ],
+        };
+    return json(200, {
+      ...base,
+      choices: [{ index: 0, message, finish_reason: read ? "stop" : "tool_calls" }],
+      usage,
+    });
+  }
+  if (req.model === "e2e-text") {
+    return json(200, {
+      ...base,
+      choices: [
+        { index: 0, message: { role: "assistant", content: "Hello." }, finish_reason: "stop" },
+      ],
+      usage,
+    });
+  }
+  return json(404, { error: { message: `model "${req.model}" not found` } });
+}
+
+export async function startFakeOpenAI(): Promise<FakeOpenAI> {
+  const authorizations: string[] = [];
+  const server: Server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (chunk: Buffer) => (raw += chunk.toString()));
+    req.on("end", () => {
+      const authorization = req.headers.authorization ?? "";
+      authorizations.push(authorization);
+      if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
+        res.writeHead(404).end();
+        return;
+      }
+      let body: ChatRequest = {};
+      try {
+        body = JSON.parse(raw) as ChatRequest;
+      } catch {
+        // Answered as a model it doesn't have.
+      }
+      const { status, body: out } = answer(body, authorization);
+      res.writeHead(status, { "content-type": "application/json" }).end(out);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    baseUrl: `http://127.0.0.1:${port}/v1`,
+    authorizations,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}

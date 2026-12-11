@@ -1,6 +1,15 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } from "./cleanup.ts";
-import { lastMailTo, expectAccessible, openMenu, screenshot, toast, useTheme } from "./support.ts";
+import {
+  clickUntilShown,
+  expectAccessible,
+  followMenuLink,
+  lastMailTo,
+  openMenu,
+  screenshot,
+  toast,
+  useTheme,
+} from "./support.ts";
 
 // Runs after the other specs (its own projects), since it gives the e2e user more workspaces than
 // the demo; the setup step removes them again on the next run.
@@ -64,7 +73,7 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(tiles(page)).not.toContainText("Revenue");
 
   // Its settings have leads, and don't assume a store: that's one button away.
-  await page.getByRole("link", { name: "Settings" }).click();
+  await followMenuLink(page, "Settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Leads" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Online sales" })).toHaveCount(0);
@@ -197,7 +206,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByLabel("Brand name").fill("Harbour Tea");
     await page.getByRole("button", { name: "Add brand" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
-    await page.getByRole("link", { name: "Settings" }).click();
+    await followMenuLink(page, "Settings");
     await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `brand-settings-${theme}`);
@@ -263,8 +272,8 @@ test("fields copy from one brand to another, and one becomes the workspace's", a
 
   // The first brand gets a field of its own.
   await page.goto(`/w/${slug}/b/${first}/fields`);
-  await page.getByRole("button", { name: "New field" }).click();
   const dialog = page.getByRole("dialog", { name: "New field" });
+  await clickUntilShown(page.getByRole("button", { name: "New field" }), dialog);
   await dialog.getByLabel("Name").fill("Channel");
   await dialog.getByLabel("Rule 1, condition 1: value").fill("search");
   await dialog.getByLabel("Then the value is: text").fill("Search");
@@ -273,8 +282,9 @@ test("fields copy from one brand to another, and one becomes the workspace's", a
 
   // The second copies it.
   await page.goto(`/w/${slug}/b/${second}/fields`);
-  await page.getByRole("button", { name: "Copy from a brand" }).click();
   const copy = page.getByRole("dialog", { name: "Copy fields from a brand" });
+  const copyFrom = page.getByRole("button", { name: "Copy from a brand" });
+  await clickUntilShown(copyFrom, copy);
   await expect(copy.getByLabel("Brand", { exact: true })).toHaveValue(first);
   await screenshot(page, info, "fields-copy");
   await copy.getByRole("button", { name: "Copy fields" }).click();
@@ -282,7 +292,7 @@ test("fields copy from one brand to another, and one becomes the workspace's", a
   await expect(copy).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Channel" })).toBeVisible();
   // Copying again keeps what's there unless asked to replace it.
-  await page.getByRole("button", { name: "Copy from a brand" }).click();
+  await clickUntilShown(copyFrom, copy);
   await copy.getByRole("button", { name: "Copy fields" }).click();
   await expect(toast(page)).toHaveText("Copied 0 fields. Kept 1 field this brand already had.");
 
@@ -290,13 +300,20 @@ test("fields copy from one brand to another, and one becomes the workspace's", a
   // overrides it, with a way back to the workspace's.
   await page.goto(`/w/${slug}/b/${first}/fields`);
   const mine = page.getByRole("region", { name: "Channel" });
-  await mine.getByRole("button", { name: "Use for every brand" }).click();
+  // The first click asks to confirm, with the same button name, so it waits for "Not now".
+  await clickUntilShown(
+    mine.getByRole("button", { name: "Use for every brand" }),
+    mine.getByRole("button", { name: "Not now" }),
+  );
   await mine.getByRole("button", { name: "Use for every brand" }).click();
   await expect(mine.getByText("Workspace field")).toBeVisible();
   await page.goto(`/w/${slug}/b/${second}/fields`);
   const theirs = page.getByRole("region", { name: "Channel" });
   await expect(theirs.getByText("Changed for this brand")).toBeVisible();
-  await theirs.getByRole("button", { name: "Reset to the workspace's" }).click();
+  await clickUntilShown(
+    theirs.getByRole("button", { name: "Reset to the workspace's" }),
+    theirs.getByRole("button", { name: "Keep it" }),
+  );
   await theirs.getByRole("button", { name: "Reset", exact: true }).click();
   await expect(theirs.getByText("Workspace field")).toBeVisible();
 });

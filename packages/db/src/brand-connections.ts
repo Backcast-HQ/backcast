@@ -197,6 +197,92 @@ export async function setConnectionSwitches(
   return rows.length > 0;
 }
 
+/** One of the brand's connections with its config, for a page that changes a setting in it. */
+export interface ConnectionSettings {
+  id: string;
+  provider: string;
+  name: string;
+  externalAccountId: string;
+  config: Record<string, unknown>;
+  /** Linked logins that still work, in the order a sync tries them. */
+  loginIds: string[];
+}
+
+/** The brand's connection, with its config and working logins; null when missing or removed. */
+export async function getConnectionSettings(
+  tx: ScopedTx,
+  brandId: string,
+  connectionId: string,
+): Promise<ConnectionSettings | null> {
+  const [row] = await tx
+    .select({
+      id: connections.id,
+      provider: connections.provider,
+      name: connections.name,
+      externalAccountId: connections.externalAccountId,
+      config: connections.config,
+    })
+    .from(connections)
+    .where(
+      and(
+        eq(connections.brandId, brandId),
+        eq(connections.id, connectionId),
+        isNull(connections.removedAt),
+      ),
+    );
+  if (!row) return null;
+  const linked = await tx
+    .select({ loginId: connectionLogins.loginId })
+    .from(connectionLogins)
+    .innerJoin(
+      logins,
+      and(
+        eq(logins.workspaceId, connectionLogins.workspaceId),
+        eq(logins.id, connectionLogins.loginId),
+      ),
+    )
+    .where(and(eq(connectionLogins.connectionId, connectionId), eq(logins.status, "ok")))
+    .orderBy(asc(connectionLogins.priority));
+  return { ...row, loginIds: linked.map((l) => l.loginId) };
+}
+
+/**
+ * Changes some of a brand's connection's config, merged over what it holds. When anything changed,
+ * the next run reads every stream's history again, as if new: rows synced under the old setting
+ * don't match the new one. Returns whether the connection was found; a removed one isn't. The
+ * caller checks the person may change it, and that the result suits the connector.
+ */
+export async function setConnectionConfig(
+  tx: ScopedTx,
+  brandId: string,
+  connectionId: string,
+  changes: Record<string, unknown>,
+): Promise<boolean> {
+  const [before] = await tx
+    .select({ config: connections.config })
+    .from(connections)
+    .where(
+      and(
+        eq(connections.brandId, brandId),
+        eq(connections.id, connectionId),
+        isNull(connections.removedAt),
+      ),
+    )
+    .for("update");
+  if (!before) return false;
+  const config = { ...before.config, ...changes };
+  if (JSON.stringify(config) === JSON.stringify(before.config)) return true;
+  await tx
+    .update(connections)
+    .set({ config, updatedAt: new Date() })
+    .where(eq(connections.id, connectionId));
+  await tx
+    .update(syncState)
+    .set({ cursor: null, backfilledFrom: null, lastFullAt: null, updatedAt: new Date() })
+    .where(eq(syncState.connectionId, connectionId));
+  return true;
+}
+
 export interface NewConnection {
   brandId: string;
   provider: string;
@@ -213,6 +299,11 @@ export interface NewConnection {
    * under the old config don't match the new one.
    */
   resyncOnConfigChange?: boolean;
+  /**
+   * Config keys an existing connection keeps when `config` doesn't set them: settings a person
+   * chose on it, such as a Klaviyo conversion metric. Everything else in `config` is replaced.
+   */
+  keepConfig?: readonly string[];
 }
 
 /**
@@ -276,7 +367,19 @@ export async function saveConnection(
         connections.provider,
         connections.externalAccountId,
       ],
-      set: { ...fields, updatedAt: new Date() },
+      // The config is replaced, except for the keys named to keep: settings a person chose on the
+      // connection (a Klaviyo conversion metric) that connecting the account again doesn't set.
+      set: {
+        ...fields,
+        config:
+          c.keepConfig && c.keepConfig.length > 0
+            ? sql`coalesce((select jsonb_object_agg(k.key, k.value) from jsonb_each(${connections.config}) k where k.key in (${sql.join(
+                c.keepConfig.map((key) => sql`${key}`),
+                sql`, `,
+              )})), '{}'::jsonb) || ${JSON.stringify(c.config)}::jsonb`
+            : fields.config,
+        updatedAt: new Date(),
+      },
       // A removed connection is never brought back: its purge would go on deleting its data.
       setWhere: isNull(connections.removedAt),
     })

@@ -1,11 +1,13 @@
 // The platforms a person can connect from the app, and what each one asks for. The fields match
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
+import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
+import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
@@ -50,7 +52,7 @@ const SETUPS: readonly ProviderSetup[] = [
     name: "Shopify",
     connector: as(shopify),
     pasteHelp:
-      "In the store's admin, create a custom app with the read_orders and read_all_orders scopes, install it, and copy its Admin API access token.",
+      "In the Shopify Dev Dashboard of the store's own organization, create an app with the read_orders and read_all_orders scopes, release a version, install it on the store, and copy its client ID and secret from Settings. Backcast gets a new token from them every day.",
     fields: [
       {
         name: "shop",
@@ -59,8 +61,19 @@ const SETUPS: readonly ProviderSetup[] = [
         help: "Such as example.myshopify.com",
         normalize: shopDomain,
       },
-      { name: "accessToken", label: "Admin API access token", secret: true },
+      { name: "clientId", label: "Client ID", secret: false, choice: "main" },
+      { name: "clientSecret", label: "Client secret", secret: true, choice: "main" },
+      {
+        name: "accessToken",
+        label: "Admin API access token",
+        secret: true,
+        choice: "older",
+        help: "From an app created in the store's admin before 2026, which shows it under API credentials.",
+      },
     ],
+    // A client ID and secret hold no token yet: Shopify's client credentials grant makes one.
+    refreshFirst: (pasted) => pasted.clientSecret !== undefined,
+    olderChoice: "I have a token from an older custom app",
     configFor: (a) => ({ shop: a.id }),
     emptyHelp:
       "A Shopify token belongs to one store. If the store isn't listed, the app may have been uninstalled: sign in or paste a new token.",
@@ -126,6 +139,32 @@ const SETUPS: readonly ProviderSetup[] = [
     typedId: {
       label: "Advertiser ID",
       help: "The ad account's ID, a long number, from the account menu at the top of TikTok Ads Manager.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "linkedin-ads",
+    name: "LinkedIn Ads",
+    connector: as(linkedinAds),
+    pasteHelp:
+      "Use your LinkedIn developer app's client ID and secret, and a refresh token granted to it with the r_ads, r_ads_reporting and r_basicprofile scopes.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From the Developer Portal's OAuth token tool, or a sign-in through the app.",
+      },
+    ],
+    refreshFirst: true,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "LinkedIn lists the ad accounts the signed-in member has a role on in Campaign Manager. In the account's settings under Manage access, give them a role (Viewer is enough), or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The number shown beside the account's name in Campaign Manager.",
       normalize: (v) => v.replace(/\s/g, ""),
     },
   },
@@ -227,6 +266,27 @@ const SETUPS: readonly ProviderSetup[] = [
     emptyHelp: "A file is connected by pasting its link, not picked from a list.",
   },
   {
+    id: "choozle",
+    name: "Choozle",
+    connector: as(choozle),
+    pasteHelp:
+      "Use a Choozle API profile: its email, and the secret key Choozle support sends for it. An organization or advertiser admin creates the profile in Choozle.",
+    fields: [
+      { name: "email", label: "API profile email", secret: false },
+      {
+        name: "apiKey",
+        label: "Secret key",
+        secret: true,
+        help: "Never sent to Choozle: each sync signs a request with it instead.",
+      },
+    ],
+    // The API profile's email names the login: one profile often reaches many accounts.
+    loginLabel: (pasted) => `Choozle (${(pasted.email ?? "").trim()})`,
+    configFor: (a) => ({ accountId: a.id }),
+    emptyHelp:
+      "Choozle lists the accounts the API profile was created for. Ask an organization or advertiser admin to add the profile to the account, then try again.",
+  },
+  {
     id: "klaviyo",
     name: "Klaviyo",
     connector: as(klaviyo),
@@ -234,6 +294,8 @@ const SETUPS: readonly ProviderSetup[] = [
       "In Klaviyo, create a private API key with read-only access, and paste it here. It starts with pk_.",
     fields: [{ name: "apiKey", label: "Private API key", secret: true }],
     configFor: (a) => ({ accountId: a.id }),
+    // Chosen under Conversion metric, and kept when a new key connects the account again.
+    keepConfig: ["conversionMetricId"],
     emptyHelp:
       "A Klaviyo key belongs to one account. If none is listed, the key may have been deleted in Klaviyo: paste a new one.",
   },

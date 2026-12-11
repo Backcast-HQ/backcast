@@ -19,7 +19,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   comparePeriods,
   GRANULARITIES,
@@ -42,9 +42,78 @@ describe("comparePeriods", () => {
       { from: "2026-02-20", to: "2026-02-26" },
       { from: "2026-02-27", to: "2026-03-01" },
     ]);
-    // A whole month compares with as many days just before, as ADR 0009 says.
-    expect(comparePeriods([{ from: "2026-03-01", to: "2026-03-31" }], "previous_period")).toEqual([
-      { from: "2026-01-29", to: "2026-02-28" },
+    // A range that isn't whole months still moves back by its days.
+    expect(comparePeriods([{ from: "2026-03-05", to: "2026-03-31" }], "previous_period")).toEqual([
+      { from: "2026-02-06", to: "2026-03-04" },
+    ]);
+  });
+
+  it("compares whole calendar months with the months just before", () => {
+    const one = (from: string, to: string) => comparePeriods([{ from, to }], "previous_period")[0];
+    // 31 days against 28, 30 against 31, 31 against 30.
+    expect(one("2026-03-01", "2026-03-31")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(one("2026-04-01", "2026-04-30")).toEqual({ from: "2026-03-01", to: "2026-03-31" });
+    expect(one("2026-10-01", "2026-10-31")).toEqual({ from: "2026-09-01", to: "2026-09-30" });
+    // A leap February, and across a year.
+    expect(one("2028-03-01", "2028-03-31")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+    expect(one("2027-01-01", "2027-01-31")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    // A quarter against the quarter before.
+    expect(one("2026-01-01", "2026-03-31")).toEqual({ from: "2025-10-01", to: "2025-12-31" });
+  });
+
+  it("moves month rows to whole months, and day rows to the same day", () => {
+    expect(
+      comparePeriods(
+        [
+          { from: "2026-01-01", to: "2026-01-31" },
+          { from: "2026-02-01", to: "2026-02-28" },
+          { from: "2026-03-01", to: "2026-03-31" },
+        ],
+        "previous_period",
+      ),
+    ).toEqual([
+      { from: "2025-10-01", to: "2025-10-31" },
+      { from: "2025-11-01", to: "2025-11-30" },
+      { from: "2025-12-01", to: "2025-12-31" },
+    ]);
+    // March's days against February's: the same day, and February's last for the 29th to 31st.
+    const march = Array.from({ length: 31 }, (_, i) => {
+      const day = `2026-03-${String(i + 1).padStart(2, "0")}`;
+      return { from: day, to: day };
+    });
+    const shifted = comparePeriods(march, "previous_period");
+    expect(shifted[0]).toEqual({ from: "2026-02-01", to: "2026-02-01" });
+    expect(shifted[27]).toEqual({ from: "2026-02-28", to: "2026-02-28" });
+    expect(shifted[30]).toEqual({ from: "2026-02-28", to: "2026-02-28" });
+  });
+
+  it("covers the compared months whole at every granularity", () => {
+    const days = (month: string, n: number) =>
+      Array.from({ length: n }, (_, i) => {
+        const day = `${month}-${String(i + 1).padStart(2, "0")}`;
+        return { from: day, to: day };
+      });
+    // April by day: the last row takes March 30 and 31, so March 31 isn't left out.
+    const april = comparePeriods(days("2026-04", 30), "previous_period");
+    expect(april[0]).toEqual({ from: "2026-03-01", to: "2026-03-01" });
+    expect(april.at(-1)).toEqual({ from: "2026-03-30", to: "2026-03-31" });
+    // February by day against January: the 28th takes January 28 to 31.
+    const february = comparePeriods(days("2026-02", 28), "previous_period");
+    expect(february.at(-1)).toEqual({ from: "2026-01-28", to: "2026-01-31" });
+    // A leap February a year later: the 28th takes the 28th and 29th of 2024.
+    const leap = comparePeriods(days("2025-02", 28), "previous_year");
+    expect(leap.at(-1)).toEqual({ from: "2024-02-28", to: "2024-02-29" });
+    // Weeks over April end on March 31 too, as month and total rows do.
+    const weeks = comparePeriods(
+      [
+        { from: "2026-04-01", to: "2026-04-05" },
+        { from: "2026-04-27", to: "2026-04-30" },
+      ],
+      "previous_period",
+    );
+    expect(weeks.at(-1)).toEqual({ from: "2026-03-27", to: "2026-03-31" });
+    expect(comparePeriods([{ from: "2026-04-01", to: "2026-04-30" }], "previous_period")).toEqual([
+      { from: "2026-03-01", to: "2026-03-31" },
     ]);
   });
 
@@ -54,6 +123,16 @@ describe("comparePeriods", () => {
     ]);
     expect(comparePeriods([{ from: "2028-02-01", to: "2028-02-29" }], "previous_year")).toEqual([
       { from: "2027-02-01", to: "2027-02-28" },
+    ]); // Whole months: the same calendar months, so a February is all of the other February.
+    expect(comparePeriods([{ from: "2029-02-01", to: "2029-02-28" }], "previous_year")).toEqual([
+      { from: "2028-02-01", to: "2028-02-29" },
+    ]);
+    expect(comparePeriods([{ from: "2026-10-01", to: "2026-10-31" }], "previous_year")).toEqual([
+      { from: "2025-10-01", to: "2025-10-31" },
+    ]);
+    // Not whole months: the same dates, February 29 as the 28th.
+    expect(comparePeriods([{ from: "2028-02-10", to: "2028-02-29" }], "previous_year")).toEqual([
+      { from: "2027-02-10", to: "2027-02-28" },
     ]);
   });
 
@@ -229,7 +308,8 @@ describe.runIf(adminUrl)("runQuery", () => {
 
   it("compares with the previous period or year, and says which days", async () => {
     const prev = QueryResponse.parse(await query({ compare: "previous_period" }));
-    expect(prev.meta.compare_range).toEqual({ from: "2026-01-29", to: "2026-02-28" });
+    // March is whole months, so it compares with all of February (ADR 0009, amended).
+    expect(prev.meta.compare_range).toEqual({ from: "2026-02-01", to: "2026-02-28" });
     expect(prev.compare_rows?.[0]?.values.spend).toBe("50");
     const year = QueryResponse.parse(await query({ compare: "previous_year" }));
     expect(year.compare_rows?.[0]?.values.spend).toBe("25");
@@ -303,6 +383,22 @@ describe.runIf(adminUrl)("runQuery", () => {
     const none = await query({ from: "2026-04-10", to: "2026-04-30", compare: "previous_year" });
     expect(none.compare_rows).toEqual([]);
     expect(none.meta.compare_range).toBeUndefined();
+  });
+
+  it("says, in snake_case, when data retention removed a compared period's days", async () => {
+    // 13 months on April 10, 2026 keeps April 2025 on, so March 2025 is gone.
+    vi.stubEnv("BACKCAST_WH_RETENTION_MONTHS", "13");
+    try {
+      const year = QueryResponse.parse(await query({ compare: "previous_year" }));
+      expect(year.meta.warnings).toEqual([]);
+      expect(year.meta.compare_warnings).toContainEqual({
+        code: "data_retention",
+        months: 13,
+        removed_before: "2025-04-01",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("reaches the query and its comparison", async () => {

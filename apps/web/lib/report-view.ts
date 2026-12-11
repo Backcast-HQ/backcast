@@ -90,8 +90,13 @@ export interface TableLine {
   /** The row's label: a dimension value or a period's days. */
   label: string;
   key: string;
+  /** The row's days. */
+  from: string;
+  to: string;
   values: Record<string, string | null>;
   previous?: Record<string, string | null> | undefined;
+  /** The compared row's days, when there's one. */
+  previousDays?: { from: string; to: string } | undefined;
 }
 
 /**
@@ -110,8 +115,11 @@ export function tableLines(
     return {
       label: byBreakdown ? valueLabel(byBreakdown, value) : periodLabel(row),
       key: byBreakdown ? `v:${value ?? ""}:${i}` : row.from,
+      from: row.from,
+      to: row.to,
       values: row.values,
       previous: compare?.[i]?.values,
+      previousDays: compare?.[i] ? { from: compare[i].from, to: compare[i].to } : undefined,
     };
   });
   const sort =

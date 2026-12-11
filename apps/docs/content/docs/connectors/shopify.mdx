@@ -1,0 +1,248 @@
+---
+title: Shopify
+description: Orders, gross and net sales, discounts and returns from a Shopify store, and how to set up the Shopify app in the Dev Dashboard that stores connect through.
+---
+
+The Shopify connector reads a store's orders and every sale on them from Shopify's Admin GraphQL
+API (version 2026-10), the way Shopify's own sales reports count them. It's the brand's ground
+truth for sales. It only reads: it never changes an order, a product or a setting.
+
+## What it loads
+
+| Stream   | What it holds                                                                                                                                                                                      |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sales`  | Every sale on every order, timed exactly: each product line, shipping line and fee, with its quantity, amount, discount and tax. An edit or a return is a sale of its own, on the day it happened. |
+| `orders` | One row per order: when it was placed, whether it was cancelled, where it came from (online store, POS and so on), and whether it was a test order.                                                |
+
+- **Metrics.** **Gross sales** (Shopify's own: before discounts and returns), **Discounts**,
+  **Returns**, and net sales as **Revenue**, with **Orders** and **Average order value**. Gross
+  sales, discounts and returns always add up to net sales exactly. Amounts are before tax;
+  shipping, fees, duties, gift cards and tips count in none of them.
+- **Days.** Every sale and order is placed on the brand's reporting day exactly, from its own
+  timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
+- **Currency.** The store's currency. Backcast converts to the brand's currency at each day's rate.
+- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **How often.** About once an hour. Every sync reads again each order updated in the last 60 days,
+  so a return or cancellation weeks after the order is counted on its own day.
+
+## Before you start
+
+You need:
+
+- **A Shopify app**, made in Shopify's [Dev Dashboard](https://dev.shopify.com), added to the
+  workspace under **Apps**. One app can serve one store or many, depending on how it's distributed
+  (below).
+- **To make the app**: the store's owner, an organisation admin, or a staff member with Shopify's
+  **App developer** role. The old **Develop apps** permission in the store admin no longer gives
+  access ([Shopify's custom apps help](https://help.shopify.com/en/manual/apps/app-types/custom-apps)).
+- **To connect a store**: someone who can install apps on it.
+
+Shopify stopped letting anyone create custom apps in the store admin on January 1, 2026: every new
+app is made in the Dev Dashboard
+([Shopify's changelog](https://shopify.dev/changelog/posts/legacy-custom-apps-can-t-be-created-after-january-1-2026)).
+
+### Which kind of app
+
+| You are                                  | Make                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------ |
+| A brand connecting its own store         | An app in the store's own organisation. No review.                             |
+| An agency connecting a few client stores | An app per store, each with **Custom distribution** for that store. No review. |
+| An agency or host connecting many stores | One app with **Public distribution**. Needs Shopify's App Store review.        |
+
+A custom-distribution app installs on one store, or on the stores of one Shopify Plus organisation
+([Distribution](https://shopify.dev/docs/apps/launch/distribution)).
+
+## Set up the Shopify app
+
+The Dev Dashboard changes often. These steps match it at the time of writing; Shopify's own guide
+is [Create apps using the Dev Dashboard](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard).
+
+### 1. Create the app
+
+1. Open the Dev Dashboard: in the store's admin, select the store's name, then **View Dev
+   Dashboard**, or go to [dev.shopify.com](https://dev.shopify.com).
+2. In **Apps**, select **Create app**, then **Start from Dev Dashboard**. Name it, such as
+   "Backcast", and select **Create**.
+
+### 2. Configure a version
+
+On the app's **Versions** page, fill in a new version and select **Release**:
+
+| Field                          | Value                                                                                                             |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **App URL**                    | `https://<your-host>`, Backcast's address                                                                         |
+| **Allowed redirection URL(s)** | `https://<your-host>/api/connect/callback/shopify`, exactly as the **Shopify** card on Backcast's Apps page shows |
+| **Webhooks API version**       | `2026-10`                                                                                                         |
+| **Scopes**                     | `read_orders,read_all_orders`                                                                                     |
+
+Backcast asks for nothing else. `read_orders` alone reaches only the last 60 days of orders;
+`read_all_orders` reaches the rest. An app in a Partner organisation must request
+`read_all_orders` first: under the app's **Settings → Access requests**, find **Read all orders**
+and select **Request access**. Shopify says approval can take a few business days
+([Access scopes](https://shopify.dev/docs/api/usage/access-scopes)). An app in the store's own
+organisation needs no approval.
+
+### 3. Turn on protected customer data access
+
+Shopify counts every order as protected customer data, even though Backcast reads no customer's
+details. An app created on or after December 10, 2026 must turn this on, or Shopify refuses every
+order query ([Shopify's changelog](https://shopify.dev/changelog/posts/new-custom-apps-must-enable-access-to-protected-customer-data)):
+
+1. In the app's **Settings → Access requests**, find **Protected customer data access** and select
+   **Manage**.
+2. Select the customer data, the first level only: Backcast needs no names, emails, phones or
+   addresses.
+3. Select **Request access**.
+
+A custom app gets it at once. A public app's request is reviewed with the app
+([Protected customer data](https://shopify.dev/docs/apps/launch/protected-customer-data)).
+
+### 4. Point the privacy webhooks at Backcast
+
+Every Shopify app must answer three privacy webhooks: customer data request, customer data erasure
+and shop data erasure. Backcast answers all three at one address, shown on the app's row on
+Backcast's Apps page once you've added it (see [Add the app in Backcast](#add-the-app-in-backcast)) as **Privacy webhooks URL**:
+
+```
+https://<your-host>/api/shopify/webhooks/<workspace-id>/<app-id>
+```
+
+Shopify sets these in the app's configuration file, not in the dashboard. In the app's
+`shopify.app.toml`, subscribe that address to the three compliance topics and deploy with the
+Shopify CLI (`shopify app deploy`), as
+[App configuration](https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration) describes:
+
+```toml
+[[webhooks.subscriptions]]
+uri = "https://<your-host>/api/shopify/webhooks/<workspace-id>/<app-id>"
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+```
+
+Add each Shopify app to one workspace only: Shopify calls one address per app.
+
+### 5. Distribute it, and allow Backcast's IP address
+
+- **An app in the store's own organisation** installs from the app's **Installs** card: select
+  **Install app** and pick the store.
+- **Custom distribution**: on the app's **Distribution** card, select **Select distribution
+  method**, then **Custom distribution**. Enter the store's `myshopify.com` domain and select
+  **Generate link**. The choice can't be changed later.
+- **Public distribution**: Shopify reviews the app before it's listed
+  ([App Store review](https://shopify.dev/docs/apps/launch/app-store-review/review-process)).
+
+A custom app installed on a store outside the organisation that owns it needs an **IP allowlist**:
+for new installs since November 20, 2026, and for every install from January 1, 2027
+([IP allowlists](https://shopify.dev/docs/apps/build/dev-dashboard/ip-allowlist)). Add the public IP
+address Backcast's server connects to Shopify from. On a server you host, that's your host's
+outbound address: find it in your provider's network settings, or ask your provider. If it can
+change, give the server a fixed outbound address first. An app made in the store's own
+organisation needs no allowlist.
+
+### 6. Copy the client ID and secret
+
+Under the app's **Settings**, copy its **Client ID** and **Client secret**.
+
+## Add the app in Backcast
+
+1. Open **Apps** in the workspace's menu. Owners and admins can add apps.
+2. Under **Shopify**, select **Add a Shopify app**.
+3. **Name**: something your team will recognise, such as the store or brand it's for.
+4. **Client ID** and **Client secret**: from the app's **Settings**.
+5. Select **Add Shopify app**.
+6. Copy the app's **Privacy webhooks URL** from its row into the app's configuration (step 4 above).
+
+See [Add platform apps](../how-to/add-platform-apps.mdx) for one app for every brand versus one per
+brand.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Shopify**.
+2. Choose one way in:
+   - **Use a saved login**: a login the workspace already has for this store.
+   - **Sign in with Shopify**: pick the **App** if there's more than one, enter the store's
+     **Shop domain** (such as `example.myshopify.com`), and approve the app's access on Shopify.
+     Backcast keeps the store's token and refreshes it itself (see [Tokens](#tokens)).
+   - Or paste credentials into the form's fields, for a store in the app's own organisation: the
+     store's **Shop domain**, and the app's **Client ID** and **Client secret** from its
+     **Settings**. Then select **Check and continue**. Backcast gets a token from them, and a new
+     one every day, since each lasts 24 hours. See [Paste an app's client ID and
+     secret](#paste-an-apps-client-id-and-secret).
+3. **Pick accounts.** A store's login reaches one store, so Backcast lists just that one. It's ticked for you: select **Connect 1 account**.
+
+Before it saves the connection, Backcast checks that the token was granted both `read_orders` and
+`read_all_orders`. The first sync starts within a few minutes.
+
+### Tokens
+
+Signing in asks Shopify for an expiring token
+([Shopify's access tokens](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens)):
+
+- **The access token lasts an hour.** Backcast refreshes it itself before each sync, with a refresh
+  token that lasts 90 days and changes on every refresh. A store that hasn't synced for 90 days (its
+  connections paused, say) shows **Needs a login**: sign in with Shopify again.
+- **The refresh uses the app's secret**, as stored under **Apps**. If you rotate the secret in the
+  Dev Dashboard, edit the app under **Apps** and paste the new one: the stores keep syncing.
+  Removing the app from **Apps** stops its stores within the hour, since their tokens can't be
+  refreshed any more.
+- **An older sign-in moves over by itself.** A store signed in before Backcast used expiring tokens
+  has a token that never expires. Its next sync exchanges it for an expiring one through the same
+  app, as long as that app is still under **Apps** and the connection isn't paused: nobody signs in
+  again. If Shopify refuses the exchange, the store keeps syncing with its old token, and the
+  exchange is tried again a day later.
+- **Reconnect when it can't.** Until April 1, 2027, if the app was removed, the connection is
+  paused, Shopify refused the exchange, or the sign-in is from before Backcast 0.5.0 (which didn't
+  record its app, so it can't be exchanged), the brand's **Connections** page and **Health** show
+  owners and admins "**Reconnect** to keep this store syncing." The link signs in with Shopify again,
+  with the shop domain filled in, and keeps the same connection and its history.
+
+### Paste an app's client ID and secret
+
+Pasting uses Shopify's client credentials grant
+([Shopify's guide](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)).
+It works only when the app and the store are in the same Shopify organisation in the Dev Dashboard,
+and the app is installed on the store: a brand connecting its own store with its own app. For any
+other store, Shopify answers `shop_not_permitted`, and Backcast asks you to sign in with Shopify
+instead.
+
+A store with an app created in its admin before 2026 can still use that app's token. Open **I have
+a token from an older custom app** under the paste form, and paste the **Admin API access token**
+the app shows under **API credentials**.
+
+<Callout type="warn" title="Shopify refuses tokens that never expire from April 1, 2027">
+  That's for public apps. Reconnect any store Backcast asks you to before then. Pasted tokens from
+  custom apps aren't exchanged: custom apps created before December 1, 2026 keep their tokens that
+  never expire.
+</Callout>
+
+## Troubleshooting
+
+| What you see                                                                      | Usual cause on Shopify                                                                                                                                                                                                                                                                                                                                                                     | What to do                                                                                                                                 |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Shopify said: The Shopify token needs the read_all_orders scope" when connecting | The app's version doesn't include `read_all_orders`, or its request isn't approved yet.                                                                                                                                                                                                                                                                                                    | Add the scope to the app's version and release it, have the store approve the update, then sign in again.                                  |
+| Pasting a client ID and secret says to sign in with Shopify instead               | The app isn't in the store's own organisation, or isn't installed on the store (Shopify's `shop_not_permitted`).                                                                                                                                                                                                                                                                           | Sign in with Shopify, or install the app on the store from its **Installs** card.                                                          |
+| **Needs a login**                                                                 | The app was uninstalled, its refresh token was refused or ran out (90 days without a sync), or the app was removed from **Apps**. A backfill reading past 60 days without `read_all_orders` reads the same way. Shopify also refuses every call, which reads the same way, when the app lacks protected customer data access or a custom app's IP allowlist leaves out Backcast's address. | Sign in with Shopify again for the store. If that doesn't hold, check protected customer data access and the IP allowlist (steps 3 and 5). |
+| "The platform refused the request."                                               | Shopify answered with an error no retry fixes, such as a closed store.                                                                                                                                                                                                                                                                                                                     | Check the store in Shopify.                                                                                                                |
+| "The platform didn't answer after several tries."                                 | Shopify throttled the app on a busy store, or was down.                                                                                                                                                                                                                                                                                                                                    | Nothing: Backcast waits out Shopify's throttle and retries. A big first load can take several hours.                                       |
+| Sign-in shows Shopify's error page                                                | The redirect URL in the app's version doesn't match Backcast's exactly, or the app isn't installable on that store (a custom app for another store).                                                                                                                                                                                                                                       | Copy the redirect URL from the **Shopify** card again; check the app's distribution.                                                       |
+| "Enter the shop's myshopify.com domain to sign in."                               | The shop domain was missing, or isn't the `myshopify.com` one.                                                                                                                                                                                                                                                                                                                             | Type the store's `myshopify.com` domain, not its own domain name.                                                                          |
+
+Shopify budgets each app's API calls per store, by query cost. Backcast reads one store's data a
+request at a time and waits when Shopify asks it to.
+
+## Privacy
+
+Backcast never loads a Shopify customer's details: no names, emails, addresses, phone numbers or
+customer IDs. Each sale keeps its order ID, amounts, product line type and time; each order its
+ID, times, source and test flag. The token is stored encrypted with the workspace's key and only
+ever sent to the store.
+
+Backcast answers Shopify's three privacy webhooks:
+
+- **Customer data request** and **customer data erasure**: Backcast holds no customer data, so
+  there's nothing to return or erase.
+- **Shop data erasure**: Shopify sends it 48 hours after a store uninstalls the app. Backcast then
+  deletes that store's logins granted to the app once Shopify confirms they're revoked, and the
+  connections only they serve, with every row loaded from the store.
+
+[Self-hosting](../get-started/self-hosting.mdx#shopifys-privacy-webhooks) has the details: how each
+webhook is checked, and what's kept for a person to review.

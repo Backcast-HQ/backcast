@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { APP_ROLE, ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
+import { dropDatabase } from "@backcast/db/testing";
 import {
   createAuth,
   DISABLED_PATHS,
@@ -58,10 +59,7 @@ describe.runIf(adminUrl)("auth", () => {
   afterAll(async () => {
     await created?.close();
     await admin?.end();
-    const root = new pg.Client({ connectionString: adminUrl });
-    await root.connect();
-    await root.query(`drop database if exists ${name} with (force)`);
-    await root.end();
+    await dropDatabase(name);
   });
 
   const signUp = (email: string, password = PASSWORD, invitationToken?: string) =>

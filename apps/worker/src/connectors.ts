@@ -1,11 +1,13 @@
 // Connectors the worker runs, by provider id. Every stream of each has a warehouse mapping.
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
+import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
+import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
@@ -30,6 +32,8 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(googleAds),
     register(metaAds),
     register(tiktokAds),
+    register(linkedinAds),
+    register(choozle),
     register(ga4),
     register(gsc),
     register(hubspot),

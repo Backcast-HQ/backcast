@@ -49,6 +49,12 @@ export interface RateMetric extends BaseMetric {
   denominator: string;
   /** Applied after dividing: 100 for percentages, 1000 for CPM, otherwise 1. */
   multiplier: number;
+  /**
+   * Paired rows (ADR 0023): both parts read only the rows that report this input, so a source
+   * that doesn't report it adds nothing to the other part. Cost per video view counts only the
+   * spend of rows with video views, not Meta's spend over LinkedIn's views.
+   */
+  pairedOn?: string;
 }
 
 export type MetricDefinition = InputMetric | RateMetric;
@@ -76,7 +82,12 @@ const rate = (
   label: string,
   numerator: string,
   denominator: string,
-  opts: { unit?: MetricUnit; direction?: MetricDirection; multiplier?: number } = {},
+  opts: {
+    unit?: MetricUnit;
+    direction?: MetricDirection;
+    multiplier?: number;
+    pairedOn?: string;
+  } = {},
 ): RateMetric => {
   const unit = opts.unit ?? "percent";
   return {
@@ -88,6 +99,7 @@ const rate = (
     numerator,
     denominator,
     multiplier: opts.multiplier ?? (unit === "percent" ? 100 : 1),
+    ...(opts.pairedOn ? { pairedOn: opts.pairedOn } : {}),
   };
 };
 
@@ -138,6 +150,13 @@ export const METRICS: readonly MetricDefinition[] = [
   input("won_revenue", "Won revenue", { unit: "currency" }),
   // Won deals that have an amount, so deals with none don't pull the average down.
   input("won_deals_with_amount", "Won deals with an amount"),
+  // Engagement on ads (ADR 0023), apart from organic `social_engagements` (ADR 0022) so the two never sum.
+  input("paid_engagements", "Paid engagements"),
+  input("video_views", "Video views"),
+  input("likes", "Likes"),
+  input("comments", "Comments"),
+  input("shares", "Shares"),
+  input("follows", "Follows"),
 
   // Rates: derived from the inputs above, never stored, never averaged.
   rate("ctr", "Click-through rate", "clicks", "impressions"),
@@ -179,6 +198,19 @@ export const METRICS: readonly MetricDefinition[] = [
   rate("average_deal_size", "Average deal size", "won_revenue", "won_deals_with_amount", {
     unit: "currency",
   }),
+  rate("cost_per_video_view", "Cost per video view", "spend", "video_views", {
+    unit: "currency",
+    direction: "down",
+    pairedOn: "video_views",
+  }),
+  rate("cost_per_paid_engagement", "Cost per paid engagement", "spend", "paid_engagements", {
+    unit: "currency",
+    direction: "down",
+    pairedOn: "paid_engagements",
+  }),
+  rate("paid_engagement_rate", "Paid engagement rate", "paid_engagements", "impressions", {
+    pairedOn: "paid_engagements",
+  }),
 ];
 
 const BY_KEY = new Map(METRICS.map((m) => [m.key, m]));
@@ -219,9 +251,30 @@ export function isRate(metric: MetricDefinition): metric is RateMetric {
   return metric.aggregation === "ratio";
 }
 
+/** Joins an input to the one whose rows it's read on: `spend~video_views`. */
+export const PAIRED = "~";
+
+/**
+ * The key a rate's part is read under: the input itself, or, for a paired rate, the input read
+ * only on the rows that report the pairing input.
+ */
+export function partKey(metric: RateMetric, part: "numerator" | "denominator"): string {
+  const input = metric[part];
+  return metric.pairedOn && metric.pairedOn !== input
+    ? `${input}${PAIRED}${metric.pairedOn}`
+    : input;
+}
+
+/** The catalog input a part key reads: `spend~video_views` reads `spend`. */
+export function baseInput(key: string): string {
+  return key.split(PAIRED)[0] ?? key;
+}
+
 /** The inputs a metric is built from: itself for an input, numerator and denominator for a rate. */
 export function inputsOf(metric: MetricDefinition): string[] {
-  return isRate(metric) ? [metric.numerator, metric.denominator] : [metric.key];
+  return isRate(metric)
+    ? [partKey(metric, "numerator"), partKey(metric, "denominator")]
+    : [metric.key];
 }
 
 /**
@@ -230,7 +283,9 @@ export function inputsOf(metric: MetricDefinition): string[] {
  */
 export function isRevenueMetric(key: string): boolean {
   const metric = getMetric(key);
-  return metric ? inputsOf(metric).some((k) => k === "revenue" || k === "orders") : false;
+  return metric
+    ? inputsOf(metric).some((k) => ["revenue", "orders"].includes(baseInput(k)))
+    : false;
 }
 
 export const REVENUE_SCOPES = ["whole_store", "attributed"] as const;

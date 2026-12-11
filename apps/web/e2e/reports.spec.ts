@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
 
 // A saved report on the demo brand, written straight to the table: the builder comes later. Specs
 // only read it, so the phone and desktop runs share it. Its id and name are the spec's own.
@@ -83,9 +83,9 @@ test.beforeAll(async () => {
   });
 });
 
-test("the Reports tab lists the brand's reports and opens one", async ({ page }) => {
+test("Reports in the brand's menu lists its reports and opens one", async ({ page }) => {
   await page.goto(`/w/demo/b/${DEMO_BRAND_ID}`);
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await followMenuLink(page, "Reports");
   await expect(page).toHaveURL(new RegExp(`${REPORTS}$`));
   await page.getByRole("link", { name: new RegExp(NAME) }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(NAME);
@@ -138,6 +138,27 @@ test("tabs open in place and keep the view", async ({ page }) => {
   const table = page.getByRole("region", { name: "By platform" });
   await expect(table.getByRole("row", { name: /^Total/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
+});
+
+test("a module's numbers download as CSV, for the view on screen", async ({ page }) => {
+  await page.goto(`${REPORT}?tab=paid`);
+  const link = page.getByRole("link", { name: "Download By platform as CSV" });
+  const href = await link.getAttribute("href");
+  expect(href).toContain("module=platforms");
+  const res = await page.request.get(href ?? "");
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toContain("text/csv");
+  expect(res.headers()["content-disposition"]).toContain("e2e-report-view-by-platform.csv");
+  const text = await res.text();
+  expect(text.startsWith("\uFEFF")).toBe(true);
+  const lines = text.slice(1).trim().split("\r\n");
+  expect(lines[0]).toBe(
+    "Platform,Spend,Clicks,Click-through rate,Spend (compared),Clicks (compared),Click-through rate (compared)",
+  );
+  expect(lines.some((l) => l.startsWith("Google Ads,"))).toBe(true);
+  expect(lines.at(-1)).toMatch(/^Total,/);
+  // Targets have no numbers to download.
+  await expect(page.getByRole("link", { name: /Download Targets/ })).toHaveCount(0);
 });
 
 for (const theme of ["light", "dark"] as const) {

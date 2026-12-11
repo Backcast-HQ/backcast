@@ -26,6 +26,19 @@ describe("warningNotices", () => {
     ]);
   });
 
+  it("says which days data retention removed", () => {
+    expect(
+      warningNotices(
+        [{ code: "data_retention", months: 13, removed_before: "2025-12-01" }],
+        label,
+        "UTC",
+        "en-US",
+      ),
+    ).toEqual([
+      "Days before Dec 1, 2025 were removed by the data retention setting (13 months), so any period here that reaches back past it, compared ones included, counts only the days kept.",
+    ]);
+  });
+
   it("explains missing exchange rates and other time zones", () => {
     expect(
       warningNotices(

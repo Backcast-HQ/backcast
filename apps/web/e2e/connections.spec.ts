@@ -9,7 +9,7 @@ import {
   resetFixtureConnections,
   SYNC_FIXTURE,
 } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
 
 // The demo brand's connections: the six accounts the demo loaded, with streams synced but no login
 // (the demo never calls a platform), so each says "Loaded" and never that it needs one, plus two
@@ -27,9 +27,9 @@ test.afterAll(async () => {
   await resetFixtureConnections();
 });
 
-test("the Overview links to the brand's connections", async ({ page }) => {
+test("the brand's menu opens its connections", async ({ page }) => {
   await page.goto(OVERVIEW);
-  await page.getByRole("link", { name: "Connections" }).click();
+  await followMenuLink(page, "Connections");
   await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
 });

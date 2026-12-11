@@ -41,6 +41,8 @@ describe("catalog integrity", () => {
         "cost_per_click",
         "cost_per_lead",
         "cost_per_order",
+        "cost_per_paid_engagement",
+        "cost_per_video_view",
         "cpm",
         "deals_lost",
         "unsubscribe_rate",
@@ -64,6 +66,11 @@ describe("catalog integrity", () => {
   it("lists a rate's inputs", () => {
     const roas = getMetric("roas");
     expect(roas && inputsOf(roas)).toEqual(["revenue", "spend"]);
+    // A paired rate reads its other part only on the rows that report the pairing input.
+    const cpv = getMetric("cost_per_video_view");
+    expect(cpv && inputsOf(cpv)).toEqual(["spend~video_views", "video_views"]);
+    const rate = getMetric("paid_engagement_rate");
+    expect(rate && inputsOf(rate)).toEqual(["paid_engagements", "impressions~paid_engagements"]);
   });
 });
 
@@ -93,6 +100,12 @@ const twoDays = [
     deals_closed: "4",
     won_revenue: "1000",
     won_deals_with_amount: "1",
+    // A paired rate's parts: spend and impressions only on rows that report the count.
+    video_views: "200",
+    "spend~video_views": "40.00",
+    paid_engagements: "10",
+    "spend~paid_engagements": "50.00",
+    "impressions~paid_engagements": "500",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -118,6 +131,11 @@ const twoDays = [
     deals_closed: "4",
     won_revenue: "500",
     won_deals_with_amount: "2",
+    video_views: "600",
+    "spend~video_views": "120.00",
+    paid_engagements: "30",
+    "spend~paid_engagements": "150.00",
+    "impressions~paid_engagements": "1500",
   }),
 ];
 
@@ -140,6 +158,10 @@ describe("derived rates are a ratio of sums", () => {
     ["engagement_rate", "15"], // 300 / 2000 * 100
     ["deal_win_rate", "37.5"], // 3 / 8 * 100
     ["average_deal_size", "500"], // 1500 / 3
+    // Paired: spend and impressions of the rows reporting the count, not all of them.
+    ["cost_per_video_view", "0.2"], // 160 / 800
+    ["cost_per_paid_engagement", "5"], // 200 / 40
+    ["paid_engagement_rate", "2"], // 40 / 2000 * 100
   ];
 
   it("covers every rate in the catalog", () => {

@@ -1,0 +1,92 @@
+---
+title: Google Sheets
+description: Numbers you keep by hand in a Google Sheet, read daily into custom metrics, and how to set up the Google access Backcast reads through.
+---
+
+The Google Sheets connector reads one tab of a spreadsheet into Backcast: offline spend, event
+leads, numbers from a tool Backcast has no connector for. You say which column holds the date and
+what each other column is, and each number column becomes a custom metric. It only reads: it never
+writes to the sheet.
+
+## What it loads
+
+| Stream        | What it holds                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------- |
+| `table_daily` | One row per sheet row with a readable date: its text columns as breakdowns, its number columns as values. |
+
+- **Metrics.** Each number column becomes a **custom metric**, named `custom.` and its header, such
+  as `custom.offline_leads`. The [query API](../how-to/query-the-api.mdx) reads them; dashboards
+  can't show them yet. See [Manage connections](../how-to/connections.mdx#connect-a-google-sheet)
+  for how headers become keys and how sheets with the same header add up.
+- **History.** Rows dated within the last year are loaded. Older rows are left out.
+- **How often.** About once an hour. Every sync reads the sheet again and replaces the last 90 days,
+  because people correct sheets long after the fact.
+- **Time zone.** A sheet's days are the brand's reporting days, whatever zone the spreadsheet is
+  set to. A sheet has no currency: check that sheets sharing a header count in the same currency or
+  unit.
+
+## Before you start
+
+You need:
+
+- **A Google account that can open the spreadsheet**: its owner, or anyone it's shared with, even
+  view-only.
+- **A Google client** whose Cloud project has the **Google Sheets API** enabled, added to the
+  workspace under **Apps**. See [Set up a Google client](./google-client.mdx).
+- **A sheet laid out as a table**: row 1 names the columns, one column holds dates, and at least one
+  holds numbers. One row per day, or many rows per day (one per campaign, say), both work.
+
+## Set up the Google client
+
+Follow [Set up a Google client](./google-client.mdx). For Sheets:
+
+1. In **APIs & Services → Library**, enable the **Google Sheets API**.
+2. On the consent screen's **Data access**, add
+   `https://www.googleapis.com/auth/spreadsheets.readonly` and `openid`.
+
+Google counts `spreadsheets.readonly` as sensitive: an External app needs Google's verification
+before people outside your organisation can sign in without a warning. See
+[Publish and verify](./google-client.mdx#4-publish-and-verify).
+
+## Add the app in Backcast
+
+Add the Google client under **Apps → Google → Add a Google client**, as
+[Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Sheets**.
+2. Choose one way in:
+   - **Use a saved login**: a login the workspace already made for this connector.
+   - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
+     read-only access to your spreadsheets.
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+     with the `openid` and `spreadsheets.readonly` scopes. Then **Check and continue**.
+3. **Paste the sheet's link**, as it is in the browser's address bar, and choose **Read columns**.
+   A "published to the web" link won't work.
+4. **Pick the tab**, if the spreadsheet has more than one. Each tab is its own connection.
+5. **Say what each column holds**: **Date column**, **Text**, **Number** or **Skip**. Backcast
+   shows a few values from each and suggests a mapping.
+6. Select **Connect sheet**.
+
+[Manage connections](../how-to/connections.mdx#connect-a-google-sheet) has each step in full: the
+date formats Backcast reads, what happens to blank cells and totals rows, and what it checks before
+saving.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause                                                                                               | What to do                                                                                |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed).        | Sign in with Google again as the same account.                                            |
+| **Failing**, "The login no longer has access to this account." | The sheet was unshared from the Google account, or deleted.                                               | Share it with the account again.                                                          |
+| "The platform refused the request."                            | The Google Sheets API isn't enabled; the tab was renamed or deleted; or a mapped column's header changed. | Enable the API. For a renamed tab or header, connect the sheet again and map its columns. |
+| Some rows don't show up                                        | Their date can't be read (a totals row, a typo), or they're more than a year old.                         | Fix the date cell. Backcast says how many rows it left out when you map the columns.      |
+| A number reads as blank                                        | The cell isn't a number. Currency signs, thousands separators and percent signs are fine.                 | Fix the cell; the next sync reads it again.                                               |
+
+Google allows 60 reads a minute per user; Backcast reads one sheet at a time.
+
+## Privacy
+
+Backcast stores only the columns you map, by date, and the spreadsheet's title. Columns you mark
+**Skip** are read on each sync but never stored, so skip any column that holds personal data. The refresh token and client secret are stored encrypted with the workspace's key
+and only ever sent to Google.

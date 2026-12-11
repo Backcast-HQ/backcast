@@ -74,6 +74,16 @@ export const adCampaignDaily = whSchema.table(
     /** Google's metrics.conversions; null where the platform has no single field (Meta). */
     conversions: money("conversions"),
     conversionsValue: money("conversions_value"),
+    /**
+     * Engagement on the ads (ADR 0023): null where the platform doesn't report the count, never
+     * zero. `engagements` is the platform's own total (LinkedIn's), never one Backcast adds up.
+     */
+    videoViews: count("video_views"),
+    likes: count("likes"),
+    comments: count("comments"),
+    shares: count("shares"),
+    follows: count("follows"),
+    engagements: count("engagements"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [

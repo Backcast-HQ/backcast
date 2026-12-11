@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
+import { dropDatabase } from "@backcast/db/testing";
 import { createAuth, SIGN_UP_NOT_ALLOWED } from "../src/index.ts";
 
 const adminUrl = process.env.DATABASE_URL;
@@ -73,10 +74,7 @@ describe.runIf(adminUrl)("email verification", () => {
     vi.restoreAllMocks();
     await created?.close();
     await admin?.end();
-    const root = new pg.Client({ connectionString: adminUrl });
-    await root.connect();
-    await root.query(`drop database if exists ${name} with (force)`);
-    await root.end();
+    await dropDatabase(name);
   });
 
   const signUp = (email: string, callbackURL?: string) =>

@@ -1,0 +1,50 @@
+// The AI assistant's provider layer (ADR 0024): which providers a workspace can pick, the model
+// for its settings, a guarded fetch for provider calls, safe error messages, and the connection
+// test; and the assistant's turn, its prompt, the compute tool and the number check.
+export {
+  addressPolicy,
+  aiFetch,
+  isMetadataAddress,
+  privateUrlsAllowed,
+  RefusedUrlError,
+  refuseBaseUrl,
+  resetPools,
+  type FetchFunction,
+} from "./egress.ts";
+export { describeProviderError, type ProviderFailure } from "./errors.ts";
+export {
+  LOCAL_PRESETS,
+  PROVIDER_COPY,
+  PROVIDERS,
+  type Provider,
+  type ProviderCopy,
+} from "./catalog.ts";
+export { languageModel, type ModelSettings } from "./providers.ts";
+export { testConnection, TEST_TIMEOUT_MS, type ConnectionTest } from "./test-connection.ts";
+export {
+  checkNumbers,
+  findNumbers,
+  type CheckInput,
+  type CheckResult,
+  type StatedNumber,
+} from "./check.ts";
+export {
+  compute,
+  COMPUTE_OPS,
+  ComputeInput,
+  type ComputeOp,
+  type ComputeOutcome,
+} from "./compute.ts";
+export { previousDay, PROMPT_VERSION, systemPrompt, type PromptBrand } from "./prompt.ts";
+export {
+  runTurn,
+  TURN_LIMITS,
+  type DataTool,
+  type ToolAnswer,
+  type TurnCall,
+  type TurnCheck,
+  type TurnLimits,
+  type TurnRequest,
+  type TurnResult,
+} from "./turn.ts";
+export type { LanguageModel } from "ai";

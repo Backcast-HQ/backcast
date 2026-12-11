@@ -5,7 +5,8 @@ description: Move a self-hosted Backcast from one version to a later one, check 
 
 Backcast upgrades in place: you run the new image, its `migrate` step brings the database up to
 date, and the web app and worker start on the new version. This page covers what to do before,
-during and after, for each way of running Backcast.
+during and after, for each way of running Backcast. To remove Backcast instead, see
+[Uninstalling](./uninstalling.mdx).
 
 ## Versioning policy
 
@@ -243,6 +244,8 @@ may one day need a **required stop**, an upgrade to it before going further, for
 long data change finish. Its upgrade notes would name it, so check before you skip past one.
 
 ## Checking the upgrade
+
+Check the version at the bottom of the sidebar, or at /api/health.
 
 - **Health and version.** `https://<your domain>/api/health` answers
   `{"ok":true,"version":"0.10.0"}` with the version running. Versions before 0.10.0 answer

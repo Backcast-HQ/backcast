@@ -69,6 +69,30 @@ export async function makeMemberBrand(
   return done ? { slug, brandId } : null;
 }
 
+/**
+ * Like makeMemberWorkspace, with these brands in it, and an archived one the e2e user can't open
+ * any more. Null when there's no system database URL to write with.
+ */
+export async function makeMemberBrands(
+  name: string,
+  brands: readonly string[],
+  archived: string,
+): Promise<{ slug: string; ids: Record<string, string> } | null> {
+  const slug = await makeMemberWorkspace(name);
+  if (!slug) return null;
+  const ids = Object.fromEntries([...brands, archived].map((b) => [b, randomUUID()]));
+  const done = await asSystem(async (client) => {
+    for (const [brand, id] of Object.entries(ids)) {
+      await client.query(
+        `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency, archived_at)
+         select id, $2, $3, 'UTC', 'USD', $4 from workspaces where slug = $1`,
+        [slug, id, brand, brand === archived ? new Date() : null],
+      );
+    }
+  });
+  return done ? { slug, ids } : null;
+}
+
 // New for each run: the app counts verification emails per address for an hour, so a run that
 // reused an address against the same app would find its emails used up.
 const VERIFY_RUN = randomBytes(4).toString("hex");

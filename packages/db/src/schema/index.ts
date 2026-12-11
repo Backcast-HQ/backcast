@@ -1,3 +1,4 @@
+import { aiConversations, aiMessages, aiSettings, aiUsage } from "./ai.ts";
 import { apiKeys } from "./api-keys.ts";
 import { accounts, sessions, verifications } from "./auth.ts";
 import {
@@ -18,7 +19,7 @@ import { shopifyRedactions } from "./shopify-redactions.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
 import { rawRecords } from "./raw.ts";
-import { reports } from "./reports.ts";
+import { reports, reportTemplates, reportVersions } from "./reports.ts";
 import {
   adCampaignDaily,
   adCampaigns,
@@ -45,6 +46,7 @@ import {
 } from "./wh.ts";
 import { brands, memberships, users, workspaces } from "./tenancy.ts";
 
+export * from "./ai.ts";
 export * from "./auth.ts";
 export * from "./api-keys.ts";
 export * from "./connections.ts";
@@ -65,6 +67,10 @@ export * from "./tenancy.ts";
 
 /** Every Drizzle table the migrations create, for the drift test. */
 export const allTables = {
+  aiSettings,
+  aiConversations,
+  aiMessages,
+  aiUsage,
   workspaces,
   users,
   memberships,
@@ -117,4 +123,6 @@ export const allTables = {
   connectionAlerts,
   connectionAlertEmails,
   reports,
+  reportTemplates,
+  reportVersions,
 };

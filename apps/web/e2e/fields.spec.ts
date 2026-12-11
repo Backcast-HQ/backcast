@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { appMenu, clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 
@@ -20,9 +20,8 @@ test.beforeEach(async ({ request }, info) => {
 
 async function openNewField(page: Page) {
   await page.goto(FIELDS);
-  await page.getByRole("button", { name: "New field" }).click();
   const dialog = page.getByRole("dialog", { name: "New field" });
-  await expect(dialog).toBeVisible();
+  await clickUntilShown(page.getByRole("button", { name: "New field" }), dialog);
   return dialog;
 }
 
@@ -89,11 +88,16 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     await page.goto(FIELDS);
     await expect(page.getByRole("heading", { level: 1, name: "Fields" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Fields" })).toHaveAttribute(
+    const menu = await appMenu(page);
+    await expect(menu.getByRole("link", { name: "Fields", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
+    // On a phone the menu is still open, so the check covers it too.
     await expectAccessible(page);
+    // The page itself in the screenshot, without the phone menu over it.
+    if (await page.getByRole("dialog", { name: "Menu" }).isVisible())
+      await page.keyboard.press("Escape");
     await screenshot(page, info, `fields-${theme}`);
   });
 }

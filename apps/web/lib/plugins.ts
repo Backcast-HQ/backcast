@@ -3,15 +3,19 @@
 // place the web app reads `@backcast/plugins`.
 import { lockActiveBrandCount, type MembershipRole, type ScopedTx } from "@backcast/db";
 import {
+  askHostTemplates,
+  hostServiceOwners,
   resolveHostServices,
   type BrandAllowance,
   type HostLink,
   type HostServices,
+  type HostTemplateBrand,
   type HostWorkspace,
   type SlugVerdict,
 } from "@backcast/plugin-api";
 import { plugins } from "@backcast/plugins";
 import { safeLink, safeLinks } from "./host-links.ts";
+import { hostTemplateChoices, type TemplateChoice } from "./report-templates.ts";
 import { RESERVED_WORKSPACE_LABELS, sharedLabel, workspaceDomain } from "./workspace-hosts.ts";
 
 let services: HostServices | undefined;
@@ -20,6 +24,15 @@ let services: HostServices | undefined;
 export function hostServices(): HostServices {
   services ??= resolveHostServices(plugins);
   return services;
+}
+
+/**
+ * The name of the plugin that lists report templates: what a report made from one records as its
+ * template's source, so the lock and the plugin's own lookups find it. Null with no such plugin.
+ */
+export function reportTemplatesSource(): string | null {
+  hostServices();
+  return hostServiceOwners(plugins).reportTemplates ?? null;
 }
 
 /**
@@ -82,4 +95,45 @@ export async function workspaceLinks(
     console.error("The host's workspaceLinks service failed:", error);
     return [];
   }
+}
+
+/**
+ * The report templates a host offers for the brand, checked: none without a reportTemplates
+ * service. It fails open: a host that throws or doesn't answer within REPORT_TEMPLATES_TIMEOUT_MS
+ * is logged and offers none, and a template that fails the checks is logged and left out, so the
+ * pickers always work.
+ */
+export async function hostReportTemplates(
+  workspace: HostWorkspace,
+  brand: HostTemplateBrand,
+): Promise<TemplateChoice[]> {
+  const service = hostServices().reportTemplates;
+  if (!service) return [];
+  try {
+    const list = await askHostTemplates(
+      service,
+      { id: workspace.id, slug: workspace.slug },
+      { id: brand.id, businessType: brand.businessType },
+    );
+    const { choices, dropped } = hostTemplateChoices(list);
+    for (const t of dropped) {
+      console.error(`The host's report template "${t.id}" was left out: ${t.problems.join("; ")}`);
+    }
+    return choices;
+  } catch (error) {
+    console.error("The host's reportTemplates service failed:", error);
+    return [];
+  }
+}
+
+/**
+ * The host template a `host:` key names, asked for again so what's copied is the host's current
+ * version, never what a page listed earlier. Null when the host no longer offers it, or fails.
+ */
+export async function hostTemplateFor(
+  workspace: HostWorkspace,
+  brand: HostTemplateBrand,
+  key: string,
+): Promise<TemplateChoice | null> {
+  return (await hostReportTemplates(workspace, brand)).find((t) => t.key === key) ?? null;
 }

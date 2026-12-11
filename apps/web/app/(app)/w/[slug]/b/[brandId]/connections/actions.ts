@@ -64,6 +64,8 @@ export const setSwitch = workspaceAction(
 );
 
 export interface SyncNowState {
+  /** True once a sync is queued, or one already was: the message is news, not an error. */
+  queued?: boolean;
   message?: string;
 }
 
@@ -97,6 +99,7 @@ export const syncNow = workspaceAction(
         connectionId,
       });
       return {
+        queued: true,
         message: id ? "Sync queued. It starts when a worker is free." : "A sync is already queued.",
       };
     } catch (error) {

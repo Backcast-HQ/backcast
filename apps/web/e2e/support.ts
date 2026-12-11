@@ -74,14 +74,21 @@ export async function useTheme(page: Page, theme: Theme): Promise<void> {
  */
 export async function openShareDialog(page: Page): Promise<Locator> {
   const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
-  await expect(async () => {
-    // Once it's open the button is behind the modal, so a late-opening dialog isn't clicked again.
-    if (!(await dialog.isVisible())) {
-      await page.getByRole("button", { name: "Share", exact: true }).click({ timeout: 2_000 });
-    }
-    await expect(dialog).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 30_000 });
+  await clickUntilShown(page.getByRole("button", { name: "Share", exact: true }), dialog);
   return dialog;
+}
+
+/**
+ * Clicks `button` until `shown` is visible, such as the dialog or confirmation it opens. A click
+ * that lands before the page has hydrated does nothing (likely right after a `goto` on `next dev`).
+ * Once `shown` is visible it never clicks again, so a late-opening dialog, or a confirmation whose
+ * button has the same name, isn't clicked twice.
+ */
+export async function clickUntilShown(button: Locator, shown: Locator): Promise<void> {
+  await expect(async () => {
+    if (!(await shown.isVisible())) await button.click({ timeout: 2_000 });
+    await expect(shown).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /**
@@ -97,6 +104,20 @@ export async function openMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
+/**
+ * The menu, where a brand's pages and the brand switcher are: the sidebar on a desktop, or on a
+ * phone the menu panel, opened.
+ */
+export async function appMenu(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 1280) >= 1024) return page.getByRole("complementary");
+  return openMenu(page);
+}
+
+/** Follows a link in the menu (`appMenu`), such as one of the open brand's pages. */
+export async function followMenuLink(page: Page, name: string): Promise<void> {
+  await (await appMenu(page)).getByRole("link", { name, exact: true }).click();
+}
+
 /** The toast that says something was done (`useToast`). */
 export function toast(page: Page): Locator {
   return page.getByTestId("toast");
@@ -107,20 +128,22 @@ export async function expectAccessible(page: Page): Promise<void> {
   // Next streams the title in after the content, so right after a server action re-renders the
   // page it can be missing for a moment, even while axe runs. Retry the whole check briefly: a
   // violation that stays, a missing title included, still fails.
-  // toPass reports only its timeout, so the last attempt's findings are kept to say what failed.
-  let last = "no attempt finished";
-  try {
-    await expect(async () => {
-      await expect(page).toHaveTitle(/\S/, { timeout: 1_000 });
+  // One axe pass over a long page can take ten seconds or more on a busy runner, so the window
+  // only limits when a new attempt may start: an attempt that has started always finishes and
+  // counts, rather than being cut off with nothing to report (as `toPass` would do).
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    let last = "the page has no title";
+    if (/\S/.test(await page.title())) {
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
       const summary = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
-      last = summary.length > 0 ? summary.join("\n") : "no violations";
-      expect(summary).toEqual([]);
-    }).toPass({ timeout: 10_000 });
-  } catch (error) {
-    throw new Error(`Not accessible. Last check:\n${last}`, { cause: error });
+      if (summary.length === 0) return;
+      last = summary.join("\n");
+    }
+    if (Date.now() >= deadline) throw new Error(`Not accessible. Last check:\n${last}`);
+    await page.waitForTimeout(250);
   }
 }
 
@@ -144,11 +167,11 @@ export const APPS_PAGE = "/w/demo/settings/apps";
 
 /**
  * Adds a platform app through the Apps page, as an owner or admin, and returns its card. `noun` is
- * what the page calls it: "Google client", "Shopify app" or "Meta app".
+ * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app" or "LinkedIn app".
  */
 export async function addPlatformApp(
   page: Page,
-  noun: "Google client" | "Shopify app" | "Meta app" | "TikTok app",
+  noun: "Google client" | "Shopify app" | "Meta app" | "TikTok app" | "LinkedIn app",
   app: { label: string; clientId: string; secret: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);

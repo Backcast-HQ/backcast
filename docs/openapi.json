@@ -129,7 +129,7 @@
             "enum": ["net", "gross"]
           },
           "compare": {
-            "description": "Also answer for the period before (as many days) or the same days a year earlier.",
+            "description": "Also answer for the period before or the same dates a year earlier. A range of whole calendar months compares with as many whole months before, or the same months a year earlier; any other range with as many days before, or the same days a year earlier.",
             "type": "string",
             "enum": ["previous_period", "previous_year"]
           },
@@ -467,6 +467,19 @@
               }
             },
             "required": ["code", "connection_id", "stream", "complete_through"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "data_retention" },
+              "months": { "type": "integer", "minimum": 13, "maximum": 9007199254740991 },
+              "removed_before": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              }
+            },
+            "required": ["code", "months", "removed_before"]
           },
           {
             "type": "object",

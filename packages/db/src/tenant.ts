@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import type { Logger } from "@backcast/core";
+import { guardedPool } from "./pool.ts";
 
 export type Database = NodePgDatabase;
 /** A transaction that has the workspace (or user) setting applied. Only exists inside a callback. */
@@ -29,6 +31,27 @@ export class TenantDatabase {
     assertUuid(workspaceId, "workspaceId");
     return this.#db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.workspace_id', ${workspaceId}, true)`);
+      return fn(tx);
+    });
+  }
+
+  /**
+   * Scoped to a workspace and to one person in it, for rows private to that person (the
+   * assistant's conversations, ADR 0024): their policies check both settings. With app.user_id
+   * set, the person's own memberships in other workspaces are visible too (own_memberships), so
+   * read only the private tables here, never memberships.
+   */
+  async withWorkspaceUser<T>(
+    workspaceId: string,
+    userId: string,
+    fn: (tx: ScopedTx) => Promise<T>,
+  ): Promise<T> {
+    assertUuid(workspaceId, "workspaceId");
+    assertUuid(userId, "userId");
+    return this.#db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select set_config('app.workspace_id', ${workspaceId}, true), set_config('app.user_id', ${userId}, true)`,
+      );
       return fn(tx);
     });
   }
@@ -65,8 +88,11 @@ export interface Connection {
 }
 
 /** Connect as the app role (`backcast_app`: no BYPASSRLS, owns no tables). */
-export function connect(connectionString: string, options: { max?: number } = {}): Connection {
-  const pool = new pg.Pool({ connectionString, max: options.max ?? 10 });
+export function connect(
+  connectionString: string,
+  options: { max?: number; log?: Logger } = {},
+): Connection {
+  const pool = guardedPool({ connectionString, max: options.max ?? 10 }, "app", options.log);
   return { tenant: new TenantDatabase(drizzle(pool)), close: () => pool.end() };
 }
 

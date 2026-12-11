@@ -5,10 +5,11 @@ import {
   TransientError,
 } from "@backcast/connectors-sdk";
 import { postgresError, rawRecords, type Connection, type ScopedTx } from "@backcast/db";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { classifyLoadError, OUT_OF_RANGE } from "./errors.ts";
+import { floorsNow } from "./retention.ts";
 import { upsertDimension, type MapContext, type WhDimension } from "./wh.ts";
 
 /**
@@ -68,6 +69,14 @@ export interface LoadWhGroupsOptions<Payload, Table extends WhGroupTable> {
    * overwrite newer ones.
    */
   namesAreLatest?: boolean;
+  /**
+   * The first day wh keeps (ADR 0025): only rows dated from it are deleted and inserted, so an old
+   * order that changes today lands its new lines while its lines past the limit stay gone. Null
+   * keeps everything. Defaults to the later of the wh and
+   * raw limits' first days, two days clear of raw's (loadFloors), so no month raw can't refill is
+   * cleared.
+   */
+  keepFrom?: string | null;
 }
 
 // Groups per statement: keeps parameter lists well inside Postgres's limit.
@@ -98,6 +107,11 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
   }
   const groups = [...new Set(opts.groups)];
   if (groups.length === 0) return 0;
+  const keep = opts.keepFrom === undefined ? floorsNow().whGroups : opts.keepFrom;
+  const kept = (rows: Table["$inferInsert"][]) =>
+    keep === null
+      ? rows
+      : rows.filter((r) => ((r as Record<string, unknown>).reportDate as string) >= keep);
   const { schema, name } = getTableConfig(mapping.table);
   const qualified = `${schema ?? "public"}.${name}`;
   const groupColumn = mapping.group.name;
@@ -166,7 +180,7 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
   let to: string | undefined;
   await opts.db.tenant.withWorkspace(opts.workspaceId, async (tx) => {
     for (const batch of batches(groups)) {
-      for (const d of reportDates(await mapBatch(tx, batch))) {
+      for (const d of reportDates(kept(await mapBatch(tx, batch)))) {
         if (from === undefined || d < from) from = d;
         if (to === undefined || d > to) to = d;
       }
@@ -208,9 +222,13 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
         await tx
           .delete(mapping.table)
           .where(
-            and(eq(mapping.table.connectionId, opts.connectionId), inArray(mapping.group, batch)),
+            and(
+              eq(mapping.table.connectionId, opts.connectionId),
+              inArray(mapping.group, batch),
+              keep === null ? undefined : gte(mapping.table.reportDate, keep),
+            ),
           );
-        const values = await mapBatch(tx, batch);
+        const values = kept(await mapBatch(tx, batch));
         const outside = reportDates(values).find((d) => !covered(d));
         if (outside !== undefined) {
           // Raw changed between the passes (a sync landed a newer line): try again.

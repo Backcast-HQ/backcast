@@ -1,4 +1,4 @@
-import { getBrand, listLogins, type SavedLogin } from "@backcast/db";
+import { getBrand, listLogins, SHOP_DOMAIN, type SavedLogin } from "@backcast/db";
 import { Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -47,7 +47,7 @@ export default async function NewConnectionPage({
 }: PageProps<"/w/[slug]/b/[brandId]/connections/new">) {
   const { slug, brandId } = await params;
   if (!UUID.test(brandId)) notFound();
-  const { provider, oauth } = await searchParams;
+  const { provider, oauth, shop } = await searchParams;
   const setup = typeof provider === "string" ? providerSetup(provider) : undefined;
   if (provider !== undefined && !setup) notFound();
   const ctx = await requireWorkspace(slug);
@@ -112,6 +112,7 @@ export default async function NewConnectionPage({
                 slug={ctx.workspace.slug}
                 brandId={brand.id}
                 outcome={typeof oauth === "string" ? oauth : undefined}
+                shop={typeof shop === "string" && SHOP_DOMAIN.test(shop) ? shop : undefined}
               />
             ) : family ? (
               <p className="border-b border-sunken pb-4 text-sm text-text-2">
@@ -132,6 +133,7 @@ export default async function NewConnectionPage({
               brandId={brand.id}
               provider={setup.id}
               fields={setup.fields.map(({ normalize: _server, ...field }) => field)}
+              olderChoice={setup.olderChoice}
             />
           </Card>
         </div>

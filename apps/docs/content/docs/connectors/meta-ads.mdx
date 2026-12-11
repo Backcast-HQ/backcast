@@ -1,0 +1,183 @@
+---
+title: Meta Ads
+description: Campaign spend, delivery and conversions from Meta's Marketing API, and how to set up the Meta app or system user Backcast reads through.
+---
+
+The Meta Ads connector reads each ad account's campaigns on Facebook, Instagram, Messenger and the
+Audience Network from Meta's Marketing API (Graph API v26.0), per day. It only reads: it never
+changes a campaign, a budget or an ad.
+
+## What it loads
+
+| Stream                    | What it holds                                                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `campaign_insights_daily` | Each campaign's impressions, clicks and spend per day, with its name and objective.                               |
+| `campaign_actions_daily`  | Each campaign's conversions per day, by action type (purchases, adds to cart, leads and so on), with their value. |
+
+- **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
+  rates built on them (click-through rate, cost per click, cost per thousand impressions) beside
+  Google Ads and TikTok. Ratios are never stored: Backcast works them out from the counts.
+- **Conversions.** Meta counts conversions under each ad set's own attribution setting, as Ads
+  Manager does. Which action types count as the brand's purchases is your choice, on the brand's
+  **Conversions**: see [Check conversions](../how-to/conversions.mdx#metas-other-types).
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
+  ready to assign to an engagement.
+- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **How often.** About once an hour. Meta keeps crediting conversions to past days for up to 28
+  days, so the last 28 days are read again once a day, and the last 3 on every other sync.
+- **Time zone and currency.** The ad account's own, as set in Meta. Backcast converts to the
+  brand's reporting time zone and currency when it reports.
+
+Reach and frequency aren't read: they count people, and can't be added up across days.
+
+## Before you start
+
+You need:
+
+- **A Meta account with access to the ad accounts.** Whoever signs in must be able to see each ad
+  account's performance, through the business portfolio that owns it or directly.
+- **For signing in: a Meta app**, added to the workspace under **Apps**. One app can serve every
+  brand. Making one needs a [Meta developer account](https://developers.facebook.com/docs/development/register).
+- **Or, for pasting: a system user token**, made by an admin of the business portfolio that owns
+  the ad accounts. That also needs a Meta app, but nobody signs in through it.
+
+Which to choose:
+
+| You want                                                                                   | Use                                                                                          |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Your team to sign in with their own Facebook accounts                                      | [A Meta app](#set-up-a-meta-app), and **Sign in with Meta**                                  |
+| A login that never expires, not tied to a person                                           | [A system user token](#or-use-a-system-user-token), pasted                                   |
+| To read ad accounts your app's business doesn't own, for people without a role on your app | A Meta app with Advanced Access to `ads_read`, after [App Review](#app-review-and-app-modes) |
+
+A user's sign-in lasts about 60 days (see [Troubleshooting](#troubleshooting)). A system user token
+can be set never to expire, which suits syncing that runs unattended.
+
+## Set up a Meta app
+
+Meta's developer site changes often. These steps match it at the time of writing; Meta's own guide
+is [Create an app](https://developers.facebook.com/docs/development/create-an-app).
+
+1. Sign in to [Meta for Developers](https://developers.facebook.com/apps/creation/) and create an
+   app.
+   - **App details**: an app name (such as "Backcast for our agency") and a contact email.
+   - **Use cases**: choose **Measure ad performance data with Marketing API**. It includes the
+     `ads_read` permission, which is all Backcast asks for. (Meta lists its
+     [Marketing API use cases](https://developers.facebook.com/documentation/development/create-an-app/marketing-api-use-cases).)
+   - **Business**: connect the business portfolio that owns your ad accounts. An unverified
+     portfolio works to start.
+   - Review the requirements, and select **Go to dashboard**.
+2. **Allow Backcast's redirect URL.** Facebook Login for Business comes with the use case. In its
+   settings, add this to **Valid OAuth Redirect URIs**, exactly as the **Meta** card on Backcast's
+   Apps page shows it:
+
+   ```
+   https://<your-host>/api/connect/callback/meta
+   ```
+
+   Meta requires an exact match (Strict Mode) and `https`. Backcast signs in with the `ads_read`
+   permission only, and needs no Facebook Login for Business configuration ID.
+
+3. **Copy the app's ID and secret.** Open **App settings → Basic** and copy the **App ID**, then
+   select **Show** beside **App secret** and copy it.
+4. If you turned on **Require App Secret** (under **App settings → Advanced**, in **Security**),
+   nothing else is needed: Backcast sends the `appsecret_proof` Meta then requires on every call.
+
+### App review and app modes
+
+How far an app reaches depends on Meta's access levels
+([Access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels)):
+
+- **Standard Access** to `ads_read` comes with the app, with no review. It works only for people
+  with a role on the app (add them under **App roles**) and for ad accounts your own business
+  manages. That's enough for an agency or in-house team whose people all have a role on the app.
+- **Advanced Access** lets anyone sign in. Request it under **App Review**. It needs Meta's
+  [Business Verification](https://www.facebook.com/business/help/2058515294227817) and a screen
+  recording of someone signing in and viewing spend, impressions and clicks in Backcast. Meta says
+  review usually takes under a week
+  ([App Review](https://developers.facebook.com/docs/app-review/introduction)). After approval,
+  switch the app to **Live** mode.
+- **Development mode** is fine while only people with a role on the app sign in
+  ([App modes](https://developers.facebook.com/docs/development/build-and-test/app-modes)). It
+  reads real, production data either way.
+
+Meta's Marketing API also has its own access tier, which sets how many calls the app may make. New
+apps start on **Limited Access**; Meta raises an app to **Full Access** once it has a record of
+successful calls. Limited Access is enough for a few ad accounts. See
+[Rate limiting](https://developers.facebook.com/docs/marketing-api/overview/rate-limiting).
+
+### Or use a system user token
+
+A system user is a login that belongs to the business portfolio, not to a person, and its token can
+be set never to expire. An admin of the business portfolio makes it, in Meta's Business Settings
+(see Meta's [System users](https://developers.facebook.com/docs/marketing-api/system-users/overview)):
+
+1. In **Business Settings**, open **Users → System users** and select **Add**. Give it a name and
+   the **Employee** role (not Admin).
+2. **Assign assets**: add each ad account Backcast should read. Access to view performance is
+   enough.
+3. Select **Generate new token**, choose your Meta app, set the token never to expire, tick
+   `ads_read`, and generate it. Meta shows the token once: copy it.
+
+The app must be connected to the same business portfolio. With Standard Access, Meta allows one
+system user and one admin system user per portfolio.
+
+## Add the app in Backcast
+
+Skip this if you'll only paste a system user token.
+
+1. Open **Apps** in the workspace's menu. Owners and admins can add apps.
+2. Under **Meta**, select **Add a Meta app**.
+3. **Name**: something your team will recognise, such as "Agency Meta app".
+4. **App ID** and **App secret**: from the app's **App settings → Basic**.
+5. Select **Add Meta app**.
+
+One Meta app serves every brand. Add another only for a brand that wants access to go through its
+own app; **Add a connection** then asks which **App** to sign in through. See
+[Add platform apps](../how-to/add-platform-apps.mdx).
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Meta Ads**.
+2. Choose one way in:
+   - **Use a saved login**: a Meta login the workspace already has, from another brand.
+   - **Sign in with Meta**: approve `ads_read` for the Facebook account you sign in as. Backcast
+     swaps Meta's short-lived token for a long-lived one and stores it.
+   - Or paste credentials into the form's fields: the **Access token** (a system user token, or a long-lived user token
+     with `ads_read`). Fill in **App secret** only if your app requires `appsecret_proof`. Then
+     select **Check and continue**.
+3. **Pick accounts.** Backcast lists every ad account the token's user or system user is assigned
+   to, by name and `act_` ID. Tick the ones that belong to this brand and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). An
+   ad account that isn't listed can be typed with **Type an account ID**: `act_1234567890`, or
+   just its digits, from Ads Manager's account menu.
+
+Each ad account becomes its own connection, and its first sync starts within a few minutes: the
+last 28 days first, then a year of history, a few months per sync.
+
+## Troubleshooting
+
+| What you see                                                             | Usual cause on Meta                                                                                                                                        | What to do                                                                                                                                                        |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                                        | The user token expired (about 60 days after sign-in), the user changed their password or removed the app, or `ads_read` was taken away (Meta's error 190). | Sign in with Meta again as the same person: every connection that login serves resumes. For a login that doesn't expire, use a system user token.                 |
+| **Failing**, "The login no longer has access to this account."           | The user or system user was removed from the ad account, or the account was moved to another business.                                                     | Assign them to the ad account again in Business Settings, or connect it through another login.                                                                    |
+| "The platform refused the request."                                      | The app itself lacks `ads_read` (Meta's error 10), or the ad account was closed.                                                                           | Check the app's use case includes `ads_read`, and that the app isn't restricted.                                                                                  |
+| **Waiting for quota**                                                    | The ad account's or the app's call limit ran out for a while.                                                                                              | Nothing: syncing resumes when Meta's window resets. Backcast stops at 85% of Meta's limit, so it doesn't get the app blocked.                                     |
+| **Waiting for quota**                                                    | The signed-in user's own call limit ran out (Meta's error 17), and none of the connection's other logins could read the account instead.                   | Nothing: syncing resumes when Meta's window resets (an hour if Meta doesn't say). If it keeps happening, connect the account through a system user token as well. |
+| The login lists no ad accounts                                           | The user or system user isn't assigned to any ad account.                                                                                                  | Assign them in Business Settings (viewing performance is enough), or type the ad account ID.                                                                      |
+| "Meta Ads refused these credentials." when pasting                       | The token is wrong, expired, or lacks `ads_read`.                                                                                                          | Generate a new token with `ads_read`.                                                                                                                             |
+| "These credentials work, but Meta Ads won't let them read that account." | The token can't see that ad account.                                                                                                                       | Assign the user or system user to the ad account first.                                                                                                           |
+| Only people with a role on the app can sign in                           | The app has Standard Access, or is in Development mode.                                                                                                    | Add them under **App roles**, or get Advanced Access and switch to Live mode.                                                                                     |
+
+A connection that **Needs a login** syncs nothing until someone signs in again. Backcast emails the
+workspace's owners and admins when that happens (see
+[Manage connections](../how-to/connections.mdx#when-a-connection-goes-down)).
+
+## Privacy
+
+Backcast stores, per campaign and day, the campaign's ID, name and objective, and its counts,
+spend and conversions by action type. It reads no people, audiences, ad creative or comments. The
+access token, and the app secret when you paste one, are stored encrypted with the workspace's key
+and only ever sent to Meta.
+
+Removing a connection or login in Backcast doesn't revoke it at Meta. To cut off access there too,
+remove the app from the Facebook account's settings, or revoke the system user's token in Business
+Settings.

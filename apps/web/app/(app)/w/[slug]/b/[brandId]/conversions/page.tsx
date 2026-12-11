@@ -31,6 +31,8 @@ import {
   share,
 } from "../../../../../../../lib/conversions.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
+import type { QueryWarning } from "@backcast/core";
+import { emptyLabel, removedByRetention, removedFor } from "../../../../../../../lib/retention.ts";
 import { warningNotices } from "../../../../../../../lib/notices.ts";
 import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
 import {
@@ -65,9 +67,9 @@ const SELECT =
   "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 /**
- * What a brand's ad platform conversions are made of, for one complete month: every Google Ads and
- * Meta conversion action, its category, count, share and value, and whether Google's actions add
- * up to its own total. Owners and admins tick which actions count as purchases (ADR 0016); the page
+ * What a brand's ad platform conversions are made of, for one complete month: every Google Ads,
+ * Meta, TikTok and LinkedIn conversion action, its category, count, share and value, and whether
+ * Google's actions add up to its own total. Owners and admins tick which actions count as purchases (ADR 0016); the page
  * says what that choice adds up to, and where it would count the same purchases twice. Action and
  * account names are platform data, rendered as text only.
  */
@@ -120,11 +122,24 @@ export default async function ConversionsPage({
   const shown = breakdown.completeThrough < span.to ? breakdown.completeThrough : span.to;
   const window =
     shown >= span.from ? formatDays(span.from, shown, locale) : monthLabel(month, locale);
-  // Missing exchange rates, worded as everywhere else; syncing behind is the alert above.
+  // A month the data retention setting removed says so, not "No data" (ADR 0025).
+  const removed = removedByRetention(breakdown.warnings);
+  const empty = emptyLabel(removed, span.to);
+  // Said instead of "no conversions" when the month is gone.
+  const gone = removedFor(removed, span.to);
+  // Missing exchange rates and removed days, worded as everywhere else; syncing behind is the
+  // alert above.
   const notices = warningNotices(
-    breakdown.warnings.flatMap((w) => (w.code === "missing_fx_rate" ? [w] : [])),
+    breakdown.warnings.flatMap<QueryWarning>((w) =>
+      w.code === "missing_fx_rate"
+        ? [w]
+        : w.code === "data_retention"
+          ? [{ code: w.code, months: w.months, removed_before: w.removedBefore }]
+          : [],
+    ),
     (k) => k,
     breakdown.timeZone,
+    locale,
   );
 
   return (
@@ -184,8 +199,8 @@ export default async function ConversionsPage({
             </Button>
           }
         >
-          Connect the brand&apos;s Google Ads, Meta or TikTok account, and each conversion action it
-          records shows here.
+          Connect the brand&apos;s Google Ads, Meta, TikTok or LinkedIn account, and each conversion
+          action it records shows here.
         </EmptyState>
       ) : (
         <>
@@ -206,7 +221,7 @@ export default async function ConversionsPage({
                   <div>
                     <dt className="text-muted">Attributed orders</dt>
                     <dd className="tabular font-mono text-lg">
-                      {values.orders != null ? formatCount(values.orders, locale) : "No data"}
+                      {values.orders != null ? formatCount(values.orders, locale) : empty}
                     </dd>
                   </div>
                   <div>
@@ -218,14 +233,14 @@ export default async function ConversionsPage({
                             currency: breakdown.currency,
                             locale,
                           })
-                        : null) ?? "No data"}
+                        : null) ?? empty}
                     </dd>
                   </div>
                 </dl>
                 <p className="text-xs text-muted">
                   {chosen.length} {chosen.length === 1 ? "action" : "actions"} chosen
                   {offPage > 0
-                    ? `, ${offPage} of them not listed below (no conversions in ${window}, or on an account out of reports)`
+                    ? `, ${offPage} of them not listed below (${gone ? gone.toLowerCase() : `no conversions in ${window}`}, or on an account out of reports)`
                     : ""}
                   .
                   {overlap
@@ -256,6 +271,7 @@ export default async function ConversionsPage({
               key={source.connectionId}
               source={source}
               window={window}
+              gone={gone}
               currency={breakdown.currency}
               locale={locale}
               picked={picked}
@@ -283,6 +299,7 @@ export default async function ConversionsPage({
 function SourceCard({
   source,
   window,
+  gone,
   currency,
   locale,
   picked,
@@ -290,6 +307,8 @@ function SourceCard({
 }: {
   source: ConversionSource;
   window: string;
+  /** Why the month has no conversions, when data retention removed it. */
+  gone: string | undefined;
   currency: string;
   locale: string | undefined;
   picked: ReadonlySet<string>;
@@ -306,6 +325,10 @@ function SourceCard({
       "Meta's standard events, each counted once across the pixel, app and offline, in its own attribution setting.",
     "tiktok-ads":
       "TikTok's website purchases, from its pixel, and the event each ad group optimizes for, in TikTok's attribution setting.",
+    "linkedin-ads":
+      "LinkedIn's Insight Tag conversions, every kind summed, and Lead Gen Form leads, in each conversion's own attribution window.",
+    choozle:
+      "Each Choozle conversion pixel, split into post-click and post-view, as Choozle attributes them. Most of Choozle's are post-view.",
   };
   const others = OVERLAPPING[source.provider] ?? {
     title: `Other types ${providerName(source.provider)} reports`,
@@ -328,7 +351,7 @@ function SourceCard({
       </div>
       {counted.length === 0 ? (
         <p className="rounded-lg border border-border p-4 text-sm text-muted">
-          No conversions recorded in {window}.
+          {gone ? `${gone}.` : `No conversions recorded in ${window}.`}
         </p>
       ) : (
         <>

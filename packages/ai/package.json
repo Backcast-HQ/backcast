@@ -1,0 +1,32 @@
+{
+  "name": "@backcast/ai",
+  "version": "0.9.0",
+  "private": true,
+  "description": "The AI assistant's provider layer, prompt, number checker and data marking (ADR 0024)",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./catalog": "./src/catalog.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "eval": "tsx evals/run.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.119",
+    "@ai-sdk/google": "^4.0.137",
+    "@ai-sdk/openai": "^4.0.133",
+    "@ai-sdk/openai-compatible": "^3.0.103",
+    "@backcast/connector-csv": "workspace:*",
+    "@backcast/core": "workspace:*",
+    "ai": "^7.1.4",
+    "decimal.js": "^10.6.0",
+    "ipaddr.js": "^2.5.0",
+    "undici": "^7.30.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

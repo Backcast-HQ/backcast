@@ -33,6 +33,8 @@ const PATHS = {
   chevronsUpDown: "M8 9l4-4 4 4M8 15l4 4 4-4",
   chevronRight: "M9 6l6 6-6 6",
   signOut: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+  spark:
+    "M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6zM18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
   bell: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
 } as const;
 

@@ -1,0 +1,90 @@
+---
+title: Google Analytics 4
+description: Sessions, channels, page views, key events and revenue from a GA4 property, and how to set up the Google access Backcast reads through.
+---
+
+The Google Analytics 4 connector reads a GA4 property's traffic from Google's Analytics Data API,
+per day and channel. It reads the property's own reports; it never changes the property's settings
+or tagging. Universal Analytics properties are gone and can't be read.
+
+## What it loads
+
+| Stream                      | What it holds                                                                                                                                |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions_by_channel_daily` | Per day, by default channel group, source and medium: sessions, engaged sessions, page views, key events, total revenue and engagement time. |
+| `key_events_daily`          | The same key events, by channel group and event name. Never added to the totals.                                                             |
+
+- **Metrics.** **Sessions**, **Page views** and **Organic sessions**, and **Leads** once you pick
+  which key events count as leads in the brand's settings.
+- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **How often.** About once an hour. GA4 keeps processing a day for a few days after it ends, so
+  every sync reads the last 7 days again.
+- **Time zone and currency.** The property's own, as set in GA4's property details. Backcast
+  converts to the brand's reporting time zone and currency when it reports.
+
+GA4 sometimes samples a big report, or withholds small rows to protect privacy (thresholding).
+Backcast reads a sampled range again one day at a time, which usually avoids it; anything still
+sampled or thresholded is loaded as GA4 sent it.
+
+## Before you start
+
+You need:
+
+- **A Google account with at least the Viewer role** on the GA4 property, or on its account. A
+  role with **No Revenue Metrics** reads revenue as zero.
+- **A Google client** whose Cloud project has the **Google Analytics Data API** and the **Google
+  Analytics Admin API** enabled, added to the workspace under **Apps**. See
+  [Set up a Google client](./google-client.mdx). The same client serves the other Google
+  connectors.
+
+## Set up the Google client
+
+Follow [Set up a Google client](./google-client.mdx). For GA4:
+
+1. In **APIs & Services → Library**, enable both the **Google Analytics Data API** (reports) and
+   the **Google Analytics Admin API** (the list of properties). Without the Admin API, Backcast
+   can't list properties, though you can still type a property ID.
+2. On the consent screen's **Data access**, add `https://www.googleapis.com/auth/analytics.readonly`
+   and `openid`.
+
+GA4 needs no further approval from Google beyond the consent screen.
+
+## Add the app in Backcast
+
+Add the Google client under **Apps → Google → Add a Google client**, as
+[Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
+serves every brand.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Analytics
+   4**.
+2. Choose one way in:
+   - **Use a saved login**: a login the workspace already made for this connector.
+   - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
+     read-only access to Google Analytics.
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+     with the `openid` and `analytics.readonly` scopes. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every GA4 property the Google account can view, by name and
+   property ID. Tick the brand's properties and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). A property that isn't listed
+   can be typed with **Type an account ID**: its property ID, such as `123456789`, from **Admin →
+   Property details** in GA4.
+
+Each property becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on GA4                                                                                                                         | What to do                                                                                                        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed), or the login lacks the Analytics scope. | Sign in with Google again as the same account.                                                                    |
+| **Failing**, "The login no longer has access to this account." | The Google account lost its role on the property, or the property was deleted.                                                             | Give it the Viewer role again in GA4's **Admin → Property access management**.                                    |
+| "The platform refused the request."                            | The Analytics Data API isn't enabled in the client's project, or the property's time zone changed in GA4.                                  | Enable the API. After a time zone change, connect the property to the brand again: Backcast records the new zone. |
+| **Waiting for quota**                                          | The property's hourly or daily GA4 quota ran out. Other tools reading the same property share it.                                          | Nothing: syncing resumes after the reset.                                                                         |
+| The login lists no properties                                  | The Google Analytics Admin API is off in the client's project, or the Google account has no GA4 roles.                                     | Enable the Admin API, or type the property ID.                                                                    |
+
+## Privacy
+
+Backcast stores daily totals by channel group, source, medium and key event name. GA4 reports no
+individual visitors, and Backcast reads no user or client IDs, pages or events beyond key event
+names. The refresh token and the client's secret are stored encrypted with the workspace's key and
+only ever sent to Google.

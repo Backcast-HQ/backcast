@@ -1,0 +1,165 @@
+---
+title: Uninstalling
+description: Remove a self-hosted Backcast, its data and its secrets, and revoke what it was given access to.
+---
+
+Uninstalling deletes your Backcast data for good. If you're moving Backcast to another server
+rather than leaving, don't uninstall: [back up and restore](../how-to/back-up-and-restore.mdx)
+onto the new one, with the same `BACKCAST_MASTER_KEY`, and remove the old one afterwards.
+
+## Take a final backup
+
+If you might want the data again, take a backup first and copy it off the server, since everything
+on it is about to go. In Compose:
+
+```sh
+docker compose -f docker/compose.yml exec -T postgres \
+  pg_dump -U backcast_owner --format=custom backcast > backcast-final.dump
+```
+
+For the all-in-one image, copy its volume as in
+[Upgrade the all-in-one image](./upgrading.mdx#upgrade-the-all-in-one-image). For managed Postgres,
+take a snapshot with your service or a `pg_dump` as the admin user. A backup is only usable with the master key it was made with, so keep the two together
+somewhere safe, or delete both.
+
+## Docker Compose
+
+Run these from the repository checkout you set Backcast up from.
+
+### Stop and remove the containers
+
+```sh
+docker compose -f docker/compose.yml down
+```
+
+This removes the containers and their network, and keeps your data: starting it again with
+`up -d` picks up where it left off.
+
+### Delete the data
+
+<Callout type="error" title="This is permanent">
+  `down -v` deletes every volume the Compose file defines, and there's no undo. That includes the
+  `backups` volume: the nightly dumps on this server go with the database. Copy any backup you want
+  to keep off the server first.
+</Callout>
+
+```sh
+docker compose -f docker/compose.yml down -v
+```
+
+It deletes these volumes, named after the Compose project, `backcast`:
+
+| Volume                  | What it holds                                          |
+| ----------------------- | ------------------------------------------------------ |
+| `backcast_postgres`     | The database: every workspace, connection and its data |
+| `backcast_backups`      | The nightly `pg_dump` files                            |
+| `backcast_caddy_data`   | Caddy's TLS certificates and their private keys        |
+| `backcast_caddy_config` | Caddy's saved configuration                            |
+
+Check nothing is left with `docker volume ls --filter name=backcast_`.
+
+### Remove the images
+
+```sh
+docker image ls ghcr.io/backcast-hq/backcast
+docker image rm ghcr.io/backcast-hq/backcast:0.10.0   # each tag listed
+docker image rm postgres:16 caddy:2                    # unless something else uses them
+```
+
+If you built the image from your checkout instead, remove the tag `BACKCAST_IMAGE` named.
+
+### Remove the secrets and the checkout
+
+`docker/.env` holds the database passwords, `BACKCAST_AUTH_SECRET` and `BACKCAST_MASTER_KEY`, and
+any SMTP, Google, Microsoft or Sentry settings you added. Delete it, and any copy of the master key
+you kept elsewhere, unless you kept a backup you mean to restore. Then delete the checkout.
+
+## The all-in-one image
+
+The [quick start](./quick-start.mdx) keeps everything, database, generated passwords and master
+key included, in one volume.
+
+<Callout type="error" title="This is permanent">
+  Removing the `backcast` volume deletes the data and the only copy of the generated master key.
+</Callout>
+
+```sh
+docker rm -f backcast
+docker volume rm backcast
+docker image rm ghcr.io/backcast-hq/backcast:quickstart   # or the -quickstart tag you ran
+```
+
+## External or managed Postgres
+
+With the database outside Compose (see [Use managed Postgres](./self-hosting.mdx#use-managed-postgres)),
+stop and remove the containers as above. Then, as the admin user that ran migrations, connected to
+a different database such as `postgres`, delete the database:
+
+```sql
+grant backcast_app, backcast_system to current_user;
+drop database backcast with (force);
+```
+
+The first line lets an admin user that isn't a superuser act for the two roles (it created them,
+so it may), and `with (force)` then disconnects anything still connected. Next, drop the roles,
+which belong to the whole server, not one database.
+
+<Callout type="warn" title="Only if no other Backcast database uses them">
+  Every Backcast database on the server shares `backcast_app` and `backcast_system`. Drop them only
+  when the last one is gone.
+</Callout>
+
+Usually the roles own nothing outside the database you dropped, and this is all you need:
+
+```sql
+drop role backcast_app;
+drop role backcast_system;
+```
+
+If `drop role` says objects depend on the role and names a database, connect to that database,
+hand over or drop what the roles own or were granted there, then run the two `drop role`
+statements again:
+
+```sql
+reassign owned by backcast_app, backcast_system to current_user;
+drop owned by backcast_app, backcast_system;
+```
+
+Delete the service's own snapshots of the database too, if you don't mean to keep them.
+
+## Outside Backcast
+
+Backcast held access to your accounts on other platforms. Removing it doesn't revoke that access,
+so do it on each platform:
+
+- **Shopify.** Uninstall your Backcast app from each store (in the store's admin, under
+  **Apps**), and delete the app in your Shopify Partner or developer dashboard. For a connection
+  made by pasting a custom app's token, uninstall that custom app. 48 hours after an uninstall,
+  Shopify sends the app its shop data erasure request; with Backcast gone there's nothing left to
+  erase.
+- **Google** (Google Ads, GA4, Search Console, Merchant Center and Sheets). Each Google account
+  that signed in can remove Backcast's access at
+  [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Delete the OAuth
+  clients you created for Backcast in Google Cloud (the server's `BACKCAST_GOOGLE_CLIENT_ID` and
+  those added under **Apps**, including any whose refresh token you pasted). Deleting a client
+  stops every refresh token issued through it.
+- **Meta.** Remove the app under **Business integrations** in each account that signed in, or
+  whose long-lived user token you pasted. Revoke any system user tokens you pasted in Business
+  Manager, and delete the Meta app if it was made for Backcast.
+- **TikTok.** Delete the TikTok for Business developer app you made for Backcast (added under
+  **Apps**, or whose app ID and access token you pasted), or revoke its access to your
+  advertiser accounts there if the app is used for anything else.
+- **Klaviyo.** Delete the private API keys you pasted, under **Settings > API keys**.
+- **CSV links.** Revoke any token you gave Backcast in a link's Authorization header.
+- **Microsoft sign-in.** Delete the Entra app registration, or its client secret.
+- **Email.** Delete the SMTP credentials in your email service.
+- **Sentry.** Delete or rotate the DSN's project key if it was only for Backcast.
+- **API keys and MCP clients.** Keys made in Backcast stop working with it, but remove them from
+  wherever they were saved: dashboards, scripts and AI assistants' MCP settings.
+- **DNS and certificates.** Delete the DNS record for `BACKCAST_DOMAIN`, and the wildcard record
+  and certificate for `BACKCAST_WORKSPACE_DOMAIN` if you used workspace subdomains. Caddy's own
+  certificates went with `backcast_caddy_data`, and expire within 90 days anyway; revoke them with
+  your certificate authority only if their keys may have leaked.
+
+This lists the platforms Backcast connects to today. If your install connected others, revoke
+those the same way.

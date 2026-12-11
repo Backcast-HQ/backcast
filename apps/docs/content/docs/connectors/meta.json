@@ -1,5 +1,22 @@
 {
   "title": "Connectors",
   "defaultOpen": true,
-  "pages": ["index", "tiktok-ads", "hubspot", "merchant-center", "roadmap", "write-a-connector"]
+  "pages": [
+    "index",
+    "shopify",
+    "google-client",
+    "google-ads",
+    "ga4",
+    "search-console",
+    "merchant-center",
+    "google-sheets",
+    "meta-ads",
+    "tiktok-ads",
+    "linkedin-ads",
+    "choozle",
+    "klaviyo",
+    "hubspot",
+    "csv",
+    "write-a-connector"
+  ]
 }

@@ -1,0 +1,119 @@
+import { getBrand, getReport, listBrandFields, listReportTemplates } from "@backcast/db";
+import { canDetachReports } from "../../../../../../../../../lib/report-template-roles.ts";
+import { listEngagements } from "@backcast/goals";
+import { checkDefinition } from "@backcast/reporting";
+import { customMetricSources, METRICS } from "@backcast/semantic";
+import { Alert } from "@backcast/ui";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
+import { DeleteReportButton } from "../../../../../../../../../components/reports/report-dialogs.tsx";
+import { ReportBuilder } from "../../../../../../../../../components/reports/report-builder.tsx";
+import { hostReportTemplates } from "../../../../../../../../../lib/plugins.ts";
+import { reportBuilderEnabled } from "../../../../../../../../../lib/report-builder.ts";
+import { dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
+import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
+import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
+import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
+
+export const metadata: Metadata = { title: "Edit report" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The report builder (ADR 0019) for one saved report. The metrics on offer are the catalog's and
+ * the brand's custom ones; the dimensions are platform, campaign and the brand's fields.
+ */
+export default async function EditReportPage({
+  params,
+}: PageProps<"/w/[slug]/b/[brandId]/reports/[reportId]/edit">) {
+  if (!reportBuilderEnabled()) notFound();
+  const { slug, brandId, reportId } = await params;
+  if (!UUID.test(brandId) || !UUID.test(reportId)) notFound();
+  const ctx = await requireWorkspace(slug);
+  const data = await inWorkspace(ctx, async (tx, role) => {
+    const brand = await getBrand(tx, brandId);
+    if (!brand) return null;
+    const report = await getReport(tx, brandId, reportId);
+    if (!report) return null;
+    const [fields, custom, engagements, templates] = await Promise.all([
+      listBrandFields(tx, brandId),
+      customMetricSources(tx, brandId),
+      listEngagements(tx, brandId),
+      listReportTemplates(tx),
+    ]);
+    return { brand, report, fields, custom, engagements, templates, role };
+  });
+  if (!data) notFound();
+  const { brand, report, fields, custom, engagements, templates, role } = data;
+  // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
+  const host = await hostReportTemplates(ctx.workspace, brand);
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
+  const viewHref = `${base}/reports/${report.id}`;
+  const checked = checkDefinition(report.definition);
+  const names = new Map(fields.map((f) => [f.key, f.label] as const));
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={
+          <Link href={`${base}/reports`} className="underline-offset-2 hover:underline">
+            {brand.name} · Reports
+          </Link>
+        }
+        title={`Edit ${report.name}`}
+        actions={
+          <DeleteReportButton
+            slug={ctx.workspace.slug}
+            brandId={brand.id}
+            reportId={report.id}
+            name={report.name}
+          />
+        }
+      />
+      {checked.ok ? (
+        <ReportBuilder
+          slug={ctx.workspace.slug}
+          brandId={brand.id}
+          reportId={report.id}
+          initialName={report.name}
+          initial={checked.definition}
+          publishedVersion={report.publishedVersion}
+          locked={report.template?.locked ?? false}
+          linked={report.template !== null}
+          canDetach={report.template !== null && canDetachReports(role)}
+          loadedAt={report.updatedAt.toISOString()}
+          viewHref={viewHref}
+          metrics={[
+            ...METRICS.map((m) => ({ key: m.key, label: m.label, custom: false })),
+            ...custom.map((c) => ({
+              key: c.metric,
+              label: c.connections[0]?.header ?? c.metric,
+              custom: true,
+            })),
+          ]}
+          dimensions={[
+            { key: "platform", label: dimensionLabel("platform") },
+            { key: "campaign_name", label: dimensionLabel("campaign_name") },
+            ...fields.map((f) => ({ key: f.key, label: dimensionLabel(f.key, names) })),
+          ]}
+          engagements={engagements.map((e) => ({ key: e.id, label: e.name }))}
+          starters={starterTabs({
+            brandType: brand.businessType,
+            dimensions: fields.map((f) => f.key),
+          })}
+          templates={templateChoices(templates, host)
+            .filter((t) => t.kind === "tab")
+            .map(({ key, name, source, definition }) => ({ key, name, source, definition }))}
+        />
+      ) : (
+        <Alert tone="danger">
+          This report has settings this version of the builder can&apos;t edit:{" "}
+          {checked.problems.join(" ")}
+        </Alert>
+      )}
+    </>
+  );
+}

@@ -87,7 +87,7 @@ export const QueryRequest = z
     }),
     compare: z.enum(QUERY_COMPARES).optional().meta({
       description:
-        "Also answer for the period before (as many days) or the same days a year earlier.",
+        "Also answer for the period before or the same dates a year earlier. A range of whole calendar months compares with as many whole months before, or the same months a year earlier; any other range with as many days before, or the same days a year earlier.",
     }),
     group_by: DimensionKey.optional().meta({
       description:
@@ -189,6 +189,15 @@ export const QueryWarning = z.discriminatedUnion("code", [
     complete_through: Day,
   }),
   /**
+   * The install keeps report data for `months` months (ADR 0025): days before `removed_before`
+   * were removed by that data retention setting, so they have no rows.
+   */
+  z.object({
+    code: z.literal("data_retention"),
+    months: z.int().min(13),
+    removed_before: Day,
+  }),
+  /**
    * A custom metric's values add up rows from more than one connection (ADR 0015). Custom metrics
    * have no unit yet, so the sheets' currencies or units may differ.
    */
@@ -246,7 +255,7 @@ export const QueryResponse = z.object({
   targets: z.array(QueryTarget).optional(),
   /**
    * Present when the request set `compare`: `compare_rows[i]` is the comparison for `rows[i]`,
-   * over as many days.
+   * over as many whole months when the range is whole calendar months, otherwise as many days.
    */
   compare_rows: z.array(QueryRow).optional(),
   meta: z.object({

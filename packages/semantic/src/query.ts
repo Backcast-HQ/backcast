@@ -15,7 +15,7 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
-import { BUILT_IN_DIMENSIONS, MAX_QUERY_DAYS } from "@backcast/core";
+import { BUILT_IN_DIMENSIONS, keptFrom, MAX_QUERY_DAYS, retentionSettings } from "@backcast/core";
 import Decimal from "decimal.js";
 import { and, between, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -53,6 +53,8 @@ export interface MetricQuery {
   revenueBasis?: RevenueBasis;
   /** The current time, for tests. Default: now. */
   now?: Date;
+  /** How many months report data is kept (ADR 0025), for tests. Default: the install's setting. */
+  whRetentionMonths?: number | null;
   /**
    * The rows to answer, in order, inside `from`..`to`, instead of splitting by `granularity`. A
    * comparison uses this to answer the main query's own periods, shifted, so its rows line up.
@@ -94,6 +96,11 @@ export type QueryWarning =
   | { code: "time_zone_mismatch"; connectionId: string; timeZone: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
   | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
+  /**
+   * The range starts before the first day the install's data retention setting keeps (ADR 0025):
+   * days before `removedBefore` were removed, not missing.
+   */
+  | { code: "data_retention"; months: number; removedBefore: string }
   /**
    * A custom metric adds up rows from more than one connection (ADR 0015). A sheet doesn't say
    * what its numbers are in, so two sheets' currencies or units may differ.
@@ -172,6 +179,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       : [];
 
   const warnings: QueryWarning[] = [];
+  const removed = retentionWarning(query.from, query.whRetentionMonths, query.now);
+  if (removed) warnings.push(removed);
   const inputs = new Set(query.metrics.flatMap((key) => inputsOf(metricOf(key))));
   const unbound = new Set<string>();
   const bound = new Map<string, readonly Binding[]>();
@@ -808,6 +817,21 @@ export async function fxTable(
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The data_retention warning for a range starting at `from`, when the install's report data limit
+ * (or `months`, given) removed days before it (ADR 0025). Null otherwise.
+ */
+export function retentionWarning(
+  from: string,
+  months?: number | null,
+  now: Date = new Date(),
+): Extract<QueryWarning, { code: "data_retention" }> | null {
+  const kept = months === undefined ? retentionSettings().whMonths : months;
+  const removedBefore = keptFrom(kept, now);
+  if (kept === null || removedBefore === null || from >= removedBefore) return null;
+  return { code: "data_retention", months: kept, removedBefore };
+}
 
 /** The calendar day it is now in a time zone. */
 export function dayIn(timeZone: string, now: Date): string {

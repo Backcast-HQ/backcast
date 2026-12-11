@@ -16,15 +16,24 @@ export interface NavItem {
    * never the current page.
    */
   host?: boolean;
+  /**
+   * Never active on pages under this path. The Brands item isn't lit on a brand's pages, where
+   * the brand's own section in the menu lights the page.
+   */
+  notUnder?: string;
 }
 
 /** Whether a nav item is the current page: its path, or (unless exact) a page under it. */
 export function isActive(
   pathname: string,
-  item: Pick<NavItem, "href" | "exact" | "root">,
+  item: Pick<NavItem, "href" | "exact" | "root" | "notUnder">,
 ): boolean {
   const path = trimSlash(pathname);
   const href = trimSlash(item.href);
+  if (item.notUnder !== undefined) {
+    const under = trimSlash(item.notUnder);
+    if (path === under || path.startsWith(`${under}/`)) return false;
+  }
   if (path === href) return true;
   if (item.exact) return false;
   // Every page is under "/", so the root is active exactly, unless it's marked as a root item.

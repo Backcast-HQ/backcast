@@ -30,15 +30,33 @@ export async function freshDatabase(
   await admin.end();
   const url = new URL(adminUrl ?? "");
   url.pathname = `/${name}`;
-  return {
-    url: url.toString(),
-    drop: async () => {
-      const c = new pg.Client({ connectionString: adminUrl });
-      await c.connect();
-      await c.query(`drop database if exists ${name} with (force)`);
-      await c.end();
-    },
-  };
+  return { url: url.toString(), drop: () => dropDatabase(name) };
+}
+
+/**
+ * Drops a test database, once its own sessions have ended. `pool.end()` resolves when it has asked
+ * its connections to close, not when Postgres has ended them, and a forced drop terminates any
+ * still ending: the client then gets 57P01 with no listener left, an uncaught error that fails the
+ * run. So this waits (up to five seconds) for them to go, and forces only what's left after that.
+ */
+export async function dropDatabase(name: string): Promise<void> {
+  const { default: pg } = await import("pg");
+  const c = new pg.Client({ connectionString: adminUrl });
+  await c.connect();
+  try {
+    for (const until = Date.now() + 5_000; Date.now() < until;) {
+      const { rows } = await c.query<{ n: number }>(
+        `select count(*)::int as n from pg_stat_activity
+          where datname = $1 and backend_type = 'client backend'`,
+        [name],
+      );
+      if (rows[0]?.n === 0) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await c.query(`drop database if exists ${name} with (force)`);
+  } finally {
+    await c.end();
+  }
 }
 
 // Roles are cluster-wide, so every test file must give backcast_app the same password: files run in

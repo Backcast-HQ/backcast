@@ -3,7 +3,7 @@ title: Monthly reports
 description: A brand's report for a month, with its results, how its targets did, and a chart, ready to print or save as a PDF.
 ---
 
-Each brand has a **Report** tab: its report for one complete month. It opens on last month.
+Each brand has a **Report** page: its report for one complete month. It opens on last month.
 
 ## What's in a report
 
@@ -33,17 +33,17 @@ The month and that choice are in the page's link, so you can share or bookmark a
 ## Print it or save it as a PDF
 
 Select **Print or save as PDF**, then choose a printer or **Save as PDF** in your browser's print
-dialog. The menu, tabs and buttons are left out of the printout, and it prints in the light theme
+dialog. The menu and buttons are left out of the printout, and it prints in the light theme
 even if you use the dark one.
 
 ## Saved reports
 
 <Callout>
   Saved reports are being built. A self-hosted instance turns them on with
-  `BACKCAST_REPORT_BUILDER=on`; until then the **Reports** tab doesn't show.
+  `BACKCAST_REPORT_BUILDER=on`; until then **Reports** doesn't show in the brand's menu.
 </Callout>
 
-A brand's **Reports** tab lists the reports saved for it, most recently saved first. A saved
+A brand's **Reports** page lists the reports saved for it, most recently saved first. A saved
 report has one or more tabs of modules:
 
 - **Key numbers**: up to eight metrics, each with its change against the comparison, an optional
@@ -73,3 +73,105 @@ choose **Include internal targets**.
 
 A module that can't be shown any more, for example because a later version stopped
 understanding one of its settings, says what's wrong, and the rest of the report still shows.
+
+### Build a report
+
+To change the monthly report itself, open it and select **Save as a report**. That makes a saved
+report from the **Monthly report** starter, set to the month you were looking at, and opens it in
+the builder.
+
+On the **Reports** tab, select **New report**, give it a name, pick what it starts with, and select
+**Make report**. The builder opens on the new report. Any member of the workspace can make, change
+and delete a brand's reports.
+
+**Start with** offers:
+
+- **All starters**: a tab for each starter that suits the brand's type, set to last month compared
+  with the month before. This is the default.
+- **Blank**: one empty tab.
+- One starter: **Monthly report**, **Summary**, **Site traffic**, **Paid media**, **Organic
+  search**, **Email**, **Store sales** or **Leads**, listed with those that suit the brand first.
+  **Monthly report** is the report above as a saved report: the headline numbers against the
+  month before and against the same month a year before, targets, and the first number by day,
+  like the fixed report above.
+- Under **Your templates**: a page or a report someone in your workspace saved with **Save as a
+  template**, with what it's for.
+- Under a library's name: templates a plugin your workspace runs adds, such as an agency's own
+  library. One marked **Locked** makes a report that keeps to it (see below).
+
+Starters are written for the brand's type (set in its settings): an online store's Summary leads
+with revenue and orders, a lead generation brand's with leads and cost per lead, and a brand that's
+both shows both. Paid media adds spend by channel when the brand has a field called `channel`. A
+starter the brand has no connection for yet says which it needs; you can still pick it, and its
+numbers show no data until one is added. A report made from a starter is yours to change: later
+releases that change a starter don't change reports already made from it.
+
+- **Report name**: shown at the top of the report and in the list.
+- **Controls**: the dates the report starts on and what it compares with, and for each, whether
+  readers can change it. Clear **Readers can change it** to fix it at the value you picked. Add a
+  filter by platform, campaign or one of your fields with **Add a filter by…**; readers pick its
+  values, and it starts at every value.
+- **Tabs**: **Add tab**, **Rename**, move a tab earlier or later, or remove it with its modules. A
+  report keeps at least one tab. **Add tab** can start the tab blank, from a starter, or from a page
+  under **Your templates**; leave its name empty to use the starter's or the template's.
+- **Modules**: **Add module** asks which kind, then its settings. Pick metrics from the catalog or
+  your custom metrics from sheets and CSV files, in the order they should show. Each module can
+  be full width, half or a third of a wide screen; on a phone every module is full width. Under
+  **The report's controls**, a module can keep its own dates or comparison, or ignore a filter.
+  **Up** and **Down** reorder modules; **Remove** takes one off.
+
+Your changes save to the report's draft as you go, about a second after each edit, and **Save**
+saves them at once. A report that can't be saved yet, such as one with no name or a module with
+no metric, waits until you fix it, and **Save** lists what's missing. Readers don't see the draft
+until it's published: **Publish** makes the saved draft the next version, numbered 1, 2, 3 and so
+on, and that's what the report's page shows from then on, with its version number. A report that
+has never been published shows its draft to your team only, marked **Draft, not published**.
+
+- **Discard draft** puts the draft back to the published version, as readers see it.
+- **History** lists the report's saves and publishes, newest first, with who made them and when.
+  Saves one person makes within a few minutes of each other are kept as one entry, and only the
+  latest 200 saves are kept; every publish is kept for good. **Restore** copies an entry into the
+  draft; publish it to show readers.
+
+Before a discard or a restore, changes not saved yet are saved, so the draft they replace stays
+in History and you can go back to it. Changes that can't be saved as they are, such as a module
+with no metric, can't be kept: the dialog warns you first.
+
+If someone else saved the report after you opened it, your changes aren't saved over theirs:
+saving stops, and your changes stay on the page so you can copy anything you need before you
+select **Reload the report**. **Delete…** removes the report for everyone.
+
+### A report from a locked template
+
+A report made from a locked template says so above its controls. You can change its name and the
+starting dates and comparison readers see; tabs, modules, filters and whether readers can change
+the controls come from the template. **Discard draft** keeps your starting values. Owners and
+admins can **Detach** it: the report keeps everything it has, every part of it can be changed, and
+it no longer follows the template. Detaching can't be undone; to follow the template again, make a
+new report from it.
+
+A report made from a template that isn't locked is yours to change. Owners and admins can **Detach**
+it too, so it stops getting the template's new versions.
+
+### Save a template
+
+**Save as a template** in the builder keeps this page, or the whole report, for anyone in your
+workspace to start from. Give it a name and say what it's for: both show under **Your templates**
+when someone makes a report or adds a tab, for any brand in the workspace. Making something from a
+template copies it, so changing or deleting the template later never changes a report.
+
+A page added to a report uses that report's date range and comparison, except in modules that keep
+their own fixed dates or comparison. A filter on the page joins the report's filter on the same
+field; if the report has none, the page's modules show every value. A module that would filter by
+more than five fields leaves out the report's extra filters.
+
+Your templates are listed on the Reports page. Owners and admins can **Edit** a template's name and
+what it's for, or **Delete** it.
+
+### Download a module as CSV
+
+Key numbers, charts and tables have a **CSV** link. The file holds the numbers the module shows,
+for the tab, dates, comparison and filters on screen: a row per platform, campaign, value or
+period, a column per metric, and the compared values when there's a comparison. Numbers are exact
+decimals, with no currency symbols. Text that a spreadsheet would read as a formula, such as a
+campaign name starting with `=`, is written with a leading apostrophe so it stays text.

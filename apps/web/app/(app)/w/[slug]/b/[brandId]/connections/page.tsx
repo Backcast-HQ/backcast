@@ -1,4 +1,4 @@
-import { getBrand, listBrandConnections } from "@backcast/db";
+import { getBrand, listBrandConnections, shopifyConnectionsToReconnect } from "@backcast/db";
 import { customMetricSources } from "@backcast/semantic";
 import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -11,6 +11,7 @@ import { ConnectionsDown } from "../../../../../../../components/connections-dow
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../../../components/list.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
+import { ShopifyReconnect } from "../../../../../../../components/shopify-reconnect.tsx";
 import { SyncErrorNote } from "../../../../../../../components/sync-error.tsx";
 import { BackfillButton } from "../../../../../../../components/backfill-button.tsx";
 import { SyncNow } from "../../../../../../../components/sync-now.tsx";
@@ -22,6 +23,8 @@ import {
   lastError,
   loginNote,
   providerName,
+  shopifyReconnectHref,
+  shopifyReconnectOpen,
   streamName,
   streamState,
   syncBlocked,
@@ -32,6 +35,7 @@ import { listOf } from "../../../../../../../lib/notices.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
+import { getVault } from "../../../../../../../lib/db.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
@@ -56,15 +60,22 @@ export default async function ConnectionsPage({
     if (!brand) return null;
     const connections = await listBrandConnections(tx, brandId);
     const custom = connections.some((c) => CUSTOM_DATA_PROVIDERS.has(c.provider));
+    // Only owners and admins can reconnect, so only they are told to, and only their pages
+    // open credentials to look.
+    const reconnect =
+      canManageConnections(role) && shopifyReconnectOpen(appNow())
+        ? await shopifyConnectionsToReconnect(tx, getVault(), { brandId })
+        : [];
     return {
       brand,
       role,
       connections,
+      reconnect: new Set(reconnect),
       feeds: feedsByConnection(custom ? await customMetricSources(tx, brandId) : []),
     };
   });
   if (!data) notFound();
-  const { brand, connections, feeds } = data;
+  const { brand, connections, feeds, reconnect } = data;
   const editable = canManageConnections(data.role);
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const zone = brand.reportingTimeZone;
@@ -122,7 +133,27 @@ export default async function ConnectionsPage({
                     <Badge tone={state.tone}>{state.label}</Badge>
                   </div>
                   {error ? <SyncErrorNote error={error} timeZone={zone} locale={locale} /> : null}
+                  {error?.code === "platform_refused" && c.provider === "klaviyo" && editable ? (
+                    // Klaviyo refuses to report without a conversion metric, and an account with
+                    // no Placed Order has none until one is chosen.
+                    <p className="text-sm text-text-2">
+                      If this account has no Placed Order metric,{" "}
+                      <Link
+                        href={`${base}/connections/${c.id}/conversion-metric`}
+                        className="text-action underline underline-offset-2"
+                      >
+                        choose its conversion metric
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
                   {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
+                  {reconnect.has(c.id) ? (
+                    <ShopifyReconnect
+                      href={shopifyReconnectHref(base, c.externalAccountId)}
+                      name={c.name}
+                    />
+                  ) : null}
                   {CUSTOM_DATA_PROVIDERS.has(c.provider) ? (
                     <section
                       aria-labelledby={`${id}-name ${id}-feeds`}
@@ -216,7 +247,19 @@ export default async function ConnectionsPage({
                     </div>
                   ) : null}
                   {editable ? (
-                    <div className="border-t border-sunken pt-3">
+                    <div className="flex flex-wrap items-start gap-2 border-t border-sunken pt-3">
+                      {c.provider === "klaviyo" ? (
+                        <Button asChild variant="secondary" size="sm">
+                          {/* A label, not hidden text: the button is a flex box, which would part
+                              the name's words with a space. Starts with the visible words. */}
+                          <Link
+                            href={`${base}/connections/${c.id}/conversion-metric`}
+                            aria-label={`Conversion metric: ${c.name}`}
+                          >
+                            Conversion metric
+                          </Link>
+                        </Button>
+                      ) : null}
                       <RemoveConnection {...target} name={c.name} />
                     </div>
                   ) : null}

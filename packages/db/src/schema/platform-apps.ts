@@ -14,12 +14,17 @@ import { memberships, workspaces } from "./tenancy.ts";
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /**
- * What a workspace can add: a Google OAuth client, a Meta app, a Shopify app, a TikTok app, or a
- * Google Ads developer token (which has no public id). Migration 0037 already lets the table hold
- * `linkedin`; it joins this list with the LinkedIn connector, and until then the app writes none
- * and the Apps page, which shows one card per listed kind, shows none.
+ * What a workspace can add: a Google OAuth client, a Meta app, a Shopify app, a TikTok app, a
+ * LinkedIn app, or a Google Ads developer token (which has no public id).
  */
-export const PLATFORM_APP_KINDS = ["google", "meta", "shopify", "tiktok", "google-ads"] as const;
+export const PLATFORM_APP_KINDS = [
+  "google",
+  "meta",
+  "shopify",
+  "tiktok",
+  "linkedin",
+  "google-ads",
+] as const;
 export type PlatformAppKind = (typeof PLATFORM_APP_KINDS)[number];
 
 /** A workspace's own platform apps. The secret is sealed; only the server ever opens it. */

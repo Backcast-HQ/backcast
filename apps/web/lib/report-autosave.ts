@@ -1,0 +1,53 @@
+/**
+ * The report builder's autosave and history, in words and rules the builder and its tests share
+ * (ADR 0019, draft and publish).
+ */
+
+/** How long the builder waits after the last edit before it saves the draft. */
+export const AUTOSAVE_MS = 1000;
+
+/**
+ * Whether the builder should save the draft by itself now. Never while a save is on its way, after
+ * a conflict or a deleted report (the person's edits stay on the page instead), or when the report
+ * couldn't be saved as it is: an empty name or a definition with problems waits for the person,
+ * and Save says why. After a failed save (`failed`: nothing edited since), it waits for the next
+ * edit or Save rather than trying again every second.
+ */
+export function autosaveDue(state: {
+  dirty: boolean;
+  saving: boolean;
+  stopped: boolean;
+  name: string;
+  valid: boolean;
+  failed: boolean;
+}): boolean {
+  return (
+    state.dirty &&
+    !state.saving &&
+    !state.stopped &&
+    !state.failed &&
+    state.valid &&
+    state.name.trim().length > 0
+  );
+}
+
+/** What a history entry was, in words: "Version 3 published", "Restored", or "Draft saved". */
+export function historyLabel(entry: { version: number | null; restoredFrom: string | null }) {
+  if (entry.version !== null) return `Version ${entry.version} published`;
+  if (entry.restoredFrom !== null) return "Restored an earlier version";
+  return "Draft saved";
+}
+
+/** When and by whom, as one line: "Dec 10, 2026, 1:05 PM by Sam". */
+export function historyWhen(
+  entry: { savedAt: string; savedBy: string | null },
+  locale?: string,
+  timeZone?: string,
+): string {
+  const when = new Intl.DateTimeFormat(locale ?? "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    ...(timeZone ? { timeZone } : {}),
+  }).format(new Date(entry.savedAt));
+  return entry.savedBy ? `${when} by ${entry.savedBy}` : when;
+}

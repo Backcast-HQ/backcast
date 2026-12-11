@@ -1,0 +1,106 @@
+---
+title: Set up the AI assistant
+description: Pick a provider and model with your own key, or a model you run yourself.
+---
+
+The assistant answers questions about a brand's numbers with your workspace's own model and key.
+Backcast doesn't provide a model: your provider bills you for what the assistant uses.
+
+## Set it up
+
+Open your workspace, then **AI** in the menu (`/w/<workspace>/settings/ai`). Owners and admins set
+it up and change it; members see whether it's set up.
+
+1. Select **Set up**.
+2. Pick a **Provider**:
+   - **Anthropic**, **OpenAI** or **Google Gemini**, with an API key from the provider's console.
+   - **OpenAI-compatible** for any endpoint that speaks OpenAI's chat API, including a model you
+     run yourself. **Ollama** and **LM Studio** fill in their default base URLs
+     (`http://localhost:11434/v1` and `http://localhost:1234/v1`). A key is optional.
+3. Enter the **Model**: the provider's id for it, such as the name you pulled in Ollama. The
+   assistant answers by calling Backcast's read tools, so pick a model that can call tools.
+4. Optionally, a **Base URL** for a gateway or proxy in front of a named provider, and a
+   **Monthly token limit**: once the workspace has used that many tokens in a month (UTC), the
+   assistant stops until the next.
+5. Select **Test connection**. Backcast sends one short request that asks the model to call a
+   tool, and says whether it answered and whether it called the tool. Nothing is saved.
+6. Select **Save**.
+
+**Remove** turns the assistant off and deletes the saved key.
+
+## Ask a question
+
+Open a brand, then **Assistant**. Type a question about the brand's numbers and select **Ask**, or
+press Enter (Shift+Enter adds a line). While it works, the chat lists what it's reading, such as
+"Querying metrics". The answer arrives once its numbers are checked.
+
+- An answer is labelled **Written by AI** with the model's name, and is a draft for you to read.
+- A number that couldn't be checked against the data is marked, and the line under the answer says
+  how many. Check a marked number before you pass it on.
+- **Tool calls** under an answer shows which of Backcast's read tools it ran, with what input.
+- Your conversations about the brand are listed beside the chat; only you see them. **New
+  conversation** starts another, and **Delete** deletes the open one for good.
+
+## How the key is kept
+
+- The key is encrypted with the workspace's key, like connector credentials, and only opened on
+  the server to call the provider.
+- It's never shown again, not even its last characters, and never written to the log.
+- A saved key belongs to its provider and base URL. Leave the key blank when you change only the
+  model or the limit; change the provider or the base URL and you need to enter the key again.
+  So nobody can point a saved key at a server they control and read it there.
+- When the provider refuses a request, Backcast shows its own message (such as "The provider
+  refused the key") and never the provider's text, which can repeat the key.
+
+## What the model is sent
+
+The assistant sends the provider aggregated metrics and the names of the brand's engagements,
+efforts, campaigns, custom dimensions and connections, with the questions people ask. It never
+sends credentials or Shopify customer data. Pick a provider whose terms fit that.
+
+## How answers are checked
+
+The assistant answers from the same read tools as the [MCP server](./connect-mcp-clients.mdx),
+as the person asking, on the brand they're looking at. It can't change anything.
+
+- Every number in an answer must come from a tool result in that answer, or from the assistant's
+  own exact arithmetic tool, which it uses for changes, percent changes, ratios and sums.
+- When the answer is done, Backcast runs its queries again and checks each number against the
+  fresh results, rounded or cut at the precision written. A number written with a minus needs a
+  negative result; one without may be a fall ("down 5%"). A number it can't trace, such as one
+  the model worked out in its head, is flagged, and the answer says how many couldn't be checked.
+  If the data changed while it answered, the answer is marked out of date.
+- Dates, periods, numbers you typed yourself, small counts ("the top 3 campaigns"), ids and names
+  in quotes aren't checked.
+- Text in the data, such as campaign names, goes to the model marked as data. The model is told
+  never to follow it.
+
+Answers are drafts for you to read; check a flagged number before you pass it on.
+
+## What's saved
+
+- Each person's conversations are saved for them alone: other members, owners included, can't
+  see them. A conversation keeps the questions, the answers, which tools ran with what input and
+  the check's flags, never the tool results. Deleting a conversation deletes it for good, and
+  leaving a workspace deletes your conversations there.
+- Each question adds a usage row when it's asked: who asked, on which brand, and the model. When
+  the answer ends, the row gets the tokens the provider reported, which tools ran and how the
+  check went, including for an answer that failed part way. Never the text. The monthly token
+  limit counts these rows from the first of the month (UTC).
+- One person can ask 30 questions in 10 minutes. An answer can call tools at most 8 times.
+
+## Models on your own network
+
+A base URL may point at your own network, so a model you run on the same machine or network works.
+With Docker Compose, `localhost` is the web container itself: use `http://host.docker.internal:11434/v1`
+for Ollama on the host (on Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the
+`web` service), or the address of the machine that runs it.
+
+Cloud metadata addresses (`169.254.0.0/16` and `fd00:ec2::254`) are always refused, on the address
+as written, on the address the name resolves to, and on every redirect.
+
+<Callout type="warn" title="Hosted deployments: set BACKCAST_AI_PRIVATE_URLS=off">
+  With private addresses allowed, an owner or admin can use **Test connection** to see whether an
+  address on the server's network answers. Set `BACKCAST_AI_PRIVATE_URLS=off` on the web app of a
+  deployment that serves outside teams. Then base URLs reach public addresses only.
+</Callout>

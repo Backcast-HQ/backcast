@@ -7,15 +7,19 @@ import {
 } from "@backcast/connectors-sdk";
 import { testContext } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
-import { graphql } from "../src/client.ts";
+import { credentialsSchema, EXCHANGE_OFFLINE_TOKEN, graphql, refreshToken } from "../src/client.ts";
 import {
   connector,
+  expiringToken,
+  ShopifyClientCredentialsError,
+  ShopifyGrantGoneError,
   orderRowOf,
   type OrderRow,
   ordersSearch,
   type SaleRow,
   shopifyHttpError,
 } from "../src/index.ts";
+import oauth from "./fixtures/oauth.json";
 import recordings from "./fixtures/recordings.json";
 import { type BodyRecording, replay } from "./replay.ts";
 
@@ -291,7 +295,13 @@ describe("logins and accounts", () => {
       accessToken: "demo-access-token-new",
       refreshToken: "demo-refresh-token-new",
     });
-    expect(JSON.parse(server.requests[0]?.body ?? "{}")).toMatchObject({
+    // Form-encoded, as Shopify's token endpoint documents it.
+    expect(server.requests[0]?.headers.get("content-type")).toBe(
+      "application/x-www-form-urlencoded",
+    );
+    expect(Object.fromEntries(new URLSearchParams(server.requests[0]?.body))).toEqual({
+      client_id: "demo-client-id",
+      client_secret: "demo-client-secret",
       grant_type: "refresh_token",
       refresh_token: "demo-refresh-token",
     });
@@ -308,6 +318,253 @@ describe("logins and accounts", () => {
       signal: new AbortController().signal,
     }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ReauthRequiredError);
+  });
+});
+
+describe("expiring offline tokens", () => {
+  const tokens = oauth as BodyRecording[];
+  const NOW = Date.parse("2026-12-10T12:00:00Z");
+  const app = { clientId: "demo-client-id", clientSecret: "demo-client-secret" };
+  const refresh = (creds: Record<string, string>, http = replay(tokens).http) =>
+    refreshToken(
+      {
+        credentials: credentialsSchema.parse({ shop, accessToken: "demo-access-1", ...creds }),
+        http,
+        signal: new AbortController().signal,
+      },
+      () => NOW,
+    );
+
+  it("reads Shopify's answer into tokens and expiry instants", () => {
+    expect(
+      expiringToken(
+        {
+          access_token: "a",
+          expires_in: 3600,
+          refresh_token: "r",
+          refresh_token_expires_in: 7776000,
+          scope: "read_orders",
+        },
+        NOW,
+      ),
+    ).toEqual({
+      accessToken: "a",
+      refreshToken: "r",
+      expiresAt: "2026-12-10T13:00:00.000Z",
+      refreshTokenExpiresAt: "2027-03-10T12:00:00.000Z",
+    });
+    // A non-expiring answer has no refresh token: not an expiring token.
+    expect(expiringToken({ access_token: "a", scope: "read_orders" }, NOW)).toBeNull();
+  });
+
+  it("rotates the refresh token on every refresh, each time from the newest", async () => {
+    const server = replay(tokens);
+    const first = await refresh({ refreshToken: "demo-refresh-1", ...app }, server.http);
+    expect(first).toEqual({
+      credentials: {
+        shop,
+        accessToken: "demo-access-2",
+        refreshToken: "demo-refresh-2",
+        refreshTokenExpiresAt: "2027-03-10T12:00:00.000Z",
+        ...app,
+      },
+      expiresAt: "2026-12-10T13:00:00.000Z",
+    });
+    const second = await refreshToken(
+      { credentials: first.credentials, http: server.http, signal: new AbortController().signal },
+      () => NOW,
+    );
+    expect(second.credentials.refreshToken).toBe("demo-refresh-3");
+    expect(second.credentials.refreshTokenExpiresAt).toBe("2027-03-10T11:00:00.000Z");
+    expect(server.requests.map((r) => new URLSearchParams(r.body).get("refresh_token"))).toEqual([
+      "demo-refresh-1",
+      "demo-refresh-2",
+    ]);
+  });
+
+  it("says the grant is gone when Shopify refuses the refresh token", async () => {
+    const error = await refresh({ refreshToken: "demo-refresh-revoked", ...app }).catch((e) => e);
+    expect(error).toBeInstanceOf(ShopifyGrantGoneError);
+    expect(error).toBeInstanceOf(ReauthRequiredError);
+    expect(error.message).not.toContain("demo-");
+  });
+
+  it("asks for a sign-in, without asking Shopify, once the refresh token is 90 days old", async () => {
+    const server = replay(tokens);
+    const error = await refresh(
+      {
+        refreshToken: "demo-refresh-1",
+        refreshTokenExpiresAt: "2026-12-10T11:59:59Z",
+        ...app,
+      },
+      server.http,
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(ShopifyGrantGoneError);
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it("asks for a sign-in, but doesn't call the grant gone, for other refusals", async () => {
+    const wrongApp = await refresh({ refreshToken: "demo-refresh-wrong-app", ...app }).catch(
+      (e) => e,
+    );
+    expect(wrongApp).toBeInstanceOf(ReauthRequiredError);
+    expect(wrongApp).not.toBeInstanceOf(ShopifyGrantGoneError);
+    // No secret: the workspace's app was removed. Nothing is sent.
+    const server = replay(tokens);
+    const noSecret = await refresh(
+      { refreshToken: "demo-refresh-1", clientId: app.clientId },
+      server.http,
+    ).catch((e) => e);
+    expect(noSecret).toBeInstanceOf(ReauthRequiredError);
+    expect(noSecret).not.toBeInstanceOf(ShopifyGrantGoneError);
+    expect(server.requests).toHaveLength(0);
+  });
+
+  /** As the credential store opens a non-expiring sign-in: parsed credentials, plus its mark. */
+  const marked = (accessToken: string) => ({
+    ...credentialsSchema.parse({ shop, accessToken, ...app }),
+    [EXCHANGE_OFFLINE_TOKEN]: true,
+  });
+
+  it("exchanges a non-expiring sign-in token for an expiring pair", async () => {
+    const server = replay(tokens);
+    const credentials = marked("demo-offline-token");
+    const result = await refreshToken(
+      { credentials, http: server.http, signal: new AbortController().signal },
+      () => NOW,
+    );
+    expect(result).toEqual({
+      credentials: {
+        shop,
+        accessToken: "demo-access-exchanged",
+        refreshToken: "demo-refresh-exchanged",
+        refreshTokenExpiresAt: "2027-03-10T12:00:00.000Z",
+        ...app,
+      },
+      expiresAt: "2026-12-10T13:00:00.000Z",
+    });
+    expect(result.credentials).not.toHaveProperty(EXCHANGE_OFFLINE_TOKEN);
+    // Colons in the grant URNs are percent-encoded; the decoded form is what Shopify documents.
+    expect(Object.fromEntries(new URLSearchParams(server.requests[0]?.body))).toEqual({
+      client_id: app.clientId,
+      client_secret: app.clientSecret,
+      grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+      subject_token: "demo-offline-token",
+      subject_token_type: "urn:shopify:params:oauth:token-type:offline-access-token",
+      requested_token_type: "urn:shopify:params:oauth:token-type:offline-access-token",
+      expiring: "1",
+    });
+  });
+
+  it("keeps a working token Shopify won't exchange, and retries an outage or a lost answer", async () => {
+    // A refusal isn't a dead token: it's kept, with when it was refused, and stays in use.
+    const refused = await refreshToken(
+      {
+        credentials: marked("demo-offline-refused"),
+        http: replay(tokens).http,
+        signal: new AbortController().signal,
+      },
+      () => NOW,
+    );
+    expect(refused).toEqual({
+      credentials: {
+        shop,
+        accessToken: "demo-offline-refused",
+        clientId: app.clientId,
+        offlineExchangeRefusedAt: new Date(NOW).toISOString(),
+        clientSecret: app.clientSecret,
+      },
+      expiresAt: null,
+    });
+    expect(credentialsSchema.safeParse(refused.credentials).success).toBe(true);
+    const outage = await refreshToken(
+      {
+        credentials: marked("demo-offline-outage"),
+        http: replay(tokens).http,
+        signal: new AbortController().signal,
+      },
+      () => NOW,
+    ).catch((e: unknown) => e);
+    expect(outage).toBeInstanceOf(TransientError);
+    const garbled = await refreshToken(
+      {
+        credentials: marked("demo-offline-garbled"),
+        http: replay(tokens).http,
+        signal: new AbortController().signal,
+      },
+      () => NOW,
+    ).catch((e: unknown) => e);
+    expect(garbled).toBeInstanceOf(TransientError);
+  });
+
+  it("keeps a pasted app on the client credentials grant once it already has an access token", async () => {
+    const server = replay(tokens);
+    const result = await refresh(
+      { clientId: "demo-org-app", clientSecret: "demo-org-secret" },
+      server.http,
+    );
+    expect(result.credentials).toMatchObject({ accessToken: "demo-cc-access" });
+    expect(result.credentials.refreshToken).toBeUndefined();
+    expect(Object.fromEntries(new URLSearchParams(server.requests[0]?.body))).toEqual({
+      client_id: "demo-org-app",
+      client_secret: "demo-org-secret",
+      grant_type: "client_credentials",
+    });
+  });
+
+  it("gets a 24-hour token from a pasted app's client ID and secret", async () => {
+    const server = replay(tokens);
+    // As the core hands over a paste: unparsed, with no access token yet.
+    const pasted = await connector.refresh?.({
+      loginId: "new",
+      credentials: {
+        shop,
+        accessToken: "",
+        clientId: "demo-org-app",
+        clientSecret: "demo-org-secret",
+      },
+      http: server.http,
+      log: () => {},
+      signal: new AbortController().signal,
+    });
+    expect(pasted?.credentials).toEqual({
+      shop,
+      accessToken: "demo-cc-access",
+      clientId: "demo-org-app",
+      clientSecret: "demo-org-secret",
+    });
+    const lasts = Date.parse(pasted?.expiresAt ?? "") - Date.now();
+    expect(lasts).toBeGreaterThan(86_000_000);
+    expect(lasts).toBeLessThanOrEqual(86_399_000);
+    expect(Object.fromEntries(new URLSearchParams(server.requests.at(-1)?.body))).toEqual({
+      client_id: "demo-org-app",
+      client_secret: "demo-org-secret",
+      grant_type: "client_credentials",
+    });
+  });
+
+  it("names Shopify's same-organization rule when it won't grant client credentials", async () => {
+    const error = await refreshToken(
+      {
+        credentials: credentialsSchema.parse({
+          shop,
+          accessToken: "x",
+          clientId: "demo-other-org-app",
+          clientSecret: "demo-org-secret",
+        }),
+        http: replay(tokens).http,
+        signal: new AbortController().signal,
+      },
+      () => NOW,
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(ShopifyClientCredentialsError);
+    expect(error).not.toBeInstanceOf(ShopifyGrantGoneError);
+    expect(error.message).not.toContain("demo-org-secret");
+  });
+
+  it("tries again after an outage, which spends no refresh token", async () => {
+    const error = await refresh({ refreshToken: "demo-refresh-outage", ...app }).catch((e) => e);
+    expect(error).toBeInstanceOf(TransientError);
   });
 });
 

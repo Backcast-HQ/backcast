@@ -7,7 +7,6 @@ import { getVault } from "../../../../../../../lib/db.ts";
 import {
   NewShareLinkForm,
   ShareLinkRef,
-  shareLinksEnabled,
   type ShareLinkField,
 } from "../../../../../../../lib/share-link-forms.ts";
 import { copyLink, makeShareLink, revokeLink } from "../../../../../../../lib/share-links.ts";
@@ -56,7 +55,6 @@ export const createShareLinkAction = workspaceAction(
     _prev: NewShareLinkState,
     form: FormData,
   ): Promise<NewShareLinkState> {
-    if (!shareLinksEnabled()) notFound();
     const parsed = NewShareLinkForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -98,7 +96,6 @@ export type CopyShareLinkResult = { url: string } | { error: string };
 export const copyShareLinkAction = workspaceAction(
   asError,
   async function copyShareLinkAction(form: FormData): Promise<CopyShareLinkResult> {
-    if (!shareLinksEnabled()) notFound();
     const parsed = ShareLinkRef.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, linkId } = parsed.data;
@@ -135,7 +132,6 @@ export const revokeShareLinkAction = workspaceAction(
     _prev: RevokeShareLinkState,
     form: FormData,
   ): Promise<RevokeShareLinkState> {
-    if (!shareLinksEnabled()) notFound();
     const parsed = ShareLinkRef.safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, brandId, linkId } = parsed.data;

@@ -1,15 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
 
 // The demo year ends 2026-11-30 and the app's today is 2026-12-15, so the default is November.
 const REPORT = `/w/demo/b/${DEMO_BRAND_ID}/report`;
 
-test("the Report tab opens last month's report, its numbers against the months before", async ({
+test("Report in the brand's menu opens last month's report, against the months before", async ({
   page,
 }) => {
   await page.goto(`/w/demo/b/${DEMO_BRAND_ID}`);
-  await page.getByRole("link", { name: "Report", exact: true }).click();
+  await followMenuLink(page, "Report");
   await expect(page).toHaveURL(new RegExp(`${REPORT}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Report: November 2026");
   const results = page.getByRole("table");
@@ -50,7 +50,8 @@ test("prints without the app around it", async ({ page }, info) => {
   await page.goto(REPORT);
   await expect(page.getByRole("img", { name: /by day/ }).locator("svg")).toBeVisible();
   await page.emulateMedia({ media: "print" });
-  await expect(page.getByRole("navigation", { name: "Brand" })).toBeHidden();
+  await expect(page.getByRole("complementary")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeHidden();
   await screenshot(page, info, "report-print");
 });

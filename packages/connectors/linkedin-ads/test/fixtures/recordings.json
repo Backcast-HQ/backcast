@@ -1,0 +1,2168 @@
+[
+  {
+    "url": "https://api.linkedin.com/rest/adAccountUsers?q=authenticatedUser",
+    "body": {
+      "elements": [
+        {
+          "account": "urn:li:sponsoredAccount:512345678",
+          "role": "VIEWER",
+          "user": "urn:li:person:demoMember1"
+        },
+        {
+          "account": "urn:li:sponsoredAccount:512345679",
+          "role": "ACCOUNT_MANAGER",
+          "user": "urn:li:person:demoMember1"
+        }
+      ]
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678",
+    "body": {
+      "id": 512345678,
+      "name": "Demo Ad Account",
+      "currency": "USD",
+      "status": "ACTIVE",
+      "type": "BUSINESS"
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaignGroups?q=search&search=(status:(values:List(ACTIVE,PAUSED,ARCHIVED,CANCELED,DRAFT,PENDING_DELETION,REMOVED)))&pageSize=500",
+    "body": {
+      "elements": [
+        {
+          "id": 700000001,
+          "name": "Demo Group A"
+        },
+        {
+          "id": 700000002,
+          "name": "Demo Group B"
+        }
+      ],
+      "metadata": {}
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaigns?q=search&search=(status:(values:List(ACTIVE,PAUSED,ARCHIVED,COMPLETED,CANCELED,DRAFT,PENDING_DELETION,REMOVED)))&pageSize=500",
+    "body": {
+      "elements": [
+        {
+          "id": 600000001,
+          "name": "Demo Campaign 1",
+          "campaignGroup": "urn:li:sponsoredCampaignGroup:700000001",
+          "objectiveType": "WEBSITE_CONVERSION"
+        },
+        {
+          "id": 600000002,
+          "name": "Demo Campaign 2",
+          "campaignGroup": "urn:li:sponsoredCampaignGroup:700000001",
+          "objectiveType": "LEAD_GENERATION"
+        }
+      ],
+      "metadata": {
+        "nextPageToken": "demo-page-2"
+      }
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/adCampaigns?q=search&search=(status:(values:List(ACTIVE,PAUSED,ARCHIVED,COMPLETED,CANCELED,DRAFT,PENDING_DELETION,REMOVED)))&pageSize=500&pageToken=demo-page-2",
+    "body": {
+      "elements": [
+        {
+          "id": 600000003,
+          "name": "Demo Campaign 3",
+          "campaignGroup": "urn:li:sponsoredCampaignGroup:700000002",
+          "objectiveType": "BRAND_AWARENESS"
+        }
+      ],
+      "metadata": {}
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAccounts/512345679",
+    "body": {
+      "id": 512345679,
+      "name": "Demo Ad Account (EU)",
+      "currency": "EUR",
+      "status": "CANCELED",
+      "type": "BUSINESS"
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:10),end:(year:2026,month:11,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:10),end:(year:2026,month:11,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:10),end:(year:2026,month:12,day:7))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 20
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 20
+            }
+          },
+          "costInLocalCurrency": "71.00317",
+          "impressions": 1751,
+          "clicks": 41,
+          "landingPageClicks": 35,
+          "likes": 0,
+          "comments": 2,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 70
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 20
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 20
+            }
+          },
+          "costInLocalCurrency": "72.00",
+          "impressions": 1762,
+          "clicks": 42,
+          "landingPageClicks": 35,
+          "likes": 0,
+          "comments": 2,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 60,
+          "totalEngagements": 70
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            }
+          },
+          "costInLocalCurrency": "74.50317",
+          "impressions": 1788,
+          "clicks": 42,
+          "landingPageClicks": 36,
+          "likes": 1,
+          "comments": 0,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 72
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            }
+          },
+          "costInLocalCurrency": "75.50",
+          "impressions": 1799,
+          "clicks": 43,
+          "landingPageClicks": 36,
+          "likes": 1,
+          "comments": 0,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 61,
+          "totalEngagements": 72
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            }
+          },
+          "costInLocalCurrency": "77.50",
+          "impressions": 1821,
+          "clicks": 45,
+          "landingPageClicks": 36,
+          "likes": 1,
+          "comments": 0,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 61,
+          "totalEngagements": 72
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 22
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 22
+            }
+          },
+          "costInLocalCurrency": "78.00317",
+          "impressions": 1825,
+          "clicks": 43,
+          "landingPageClicks": 37,
+          "likes": 2,
+          "comments": 1,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 74
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 22
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 22
+            }
+          },
+          "costInLocalCurrency": "79.00",
+          "impressions": 1836,
+          "clicks": 44,
+          "landingPageClicks": 37,
+          "likes": 2,
+          "comments": 1,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 62,
+          "totalEngagements": 74
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            }
+          },
+          "costInLocalCurrency": "81.50317",
+          "impressions": 1862,
+          "clicks": 44,
+          "landingPageClicks": 38,
+          "likes": 3,
+          "comments": 2,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 76
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            }
+          },
+          "costInLocalCurrency": "82.50",
+          "impressions": 1873,
+          "clicks": 45,
+          "landingPageClicks": 38,
+          "likes": 3,
+          "comments": 2,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 63,
+          "totalEngagements": 76
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            }
+          },
+          "costInLocalCurrency": "84.50",
+          "impressions": 1895,
+          "clicks": 47,
+          "landingPageClicks": 38,
+          "likes": 3,
+          "comments": 2,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 63,
+          "totalEngagements": 76
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 24
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 24
+            }
+          },
+          "costInLocalCurrency": "85.00317",
+          "impressions": 1899,
+          "clicks": 45,
+          "landingPageClicks": 39,
+          "likes": 4,
+          "comments": 0,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 78
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 24
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 24
+            }
+          },
+          "costInLocalCurrency": "86.00",
+          "impressions": 1910,
+          "clicks": 46,
+          "landingPageClicks": 39,
+          "likes": 4,
+          "comments": 0,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 64,
+          "totalEngagements": 78
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            }
+          },
+          "costInLocalCurrency": "88.50317",
+          "impressions": 1936,
+          "clicks": 46,
+          "landingPageClicks": 40,
+          "likes": 0,
+          "comments": 1,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 80
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            }
+          },
+          "costInLocalCurrency": "89.50",
+          "impressions": 1947,
+          "clicks": 47,
+          "landingPageClicks": 40,
+          "likes": 0,
+          "comments": 1,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 65,
+          "totalEngagements": 80
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            }
+          },
+          "costInLocalCurrency": "91.50",
+          "impressions": 1969,
+          "clicks": 49,
+          "landingPageClicks": 40,
+          "likes": 0,
+          "comments": 1,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 65,
+          "totalEngagements": 80
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 26
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 26
+            }
+          },
+          "costInLocalCurrency": "92.00317",
+          "impressions": 1973,
+          "clicks": 47,
+          "landingPageClicks": 41,
+          "likes": 1,
+          "comments": 2,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 82
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 26
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 26
+            }
+          },
+          "costInLocalCurrency": "93.00",
+          "impressions": 1984,
+          "clicks": 48,
+          "landingPageClicks": 41,
+          "likes": 1,
+          "comments": 2,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 66,
+          "totalEngagements": 82
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            }
+          },
+          "costInLocalCurrency": "95.50317",
+          "impressions": 2010,
+          "clicks": 48,
+          "landingPageClicks": 42,
+          "likes": 2,
+          "comments": 0,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 84
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            }
+          },
+          "costInLocalCurrency": "96.50",
+          "impressions": 2021,
+          "clicks": 49,
+          "landingPageClicks": 42,
+          "likes": 2,
+          "comments": 0,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 67,
+          "totalEngagements": 84
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            }
+          },
+          "costInLocalCurrency": "98.50",
+          "impressions": 2043,
+          "clicks": 51,
+          "landingPageClicks": 42,
+          "likes": 2,
+          "comments": 0,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 67,
+          "totalEngagements": 84
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 28
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 28
+            }
+          },
+          "costInLocalCurrency": "99.00317",
+          "impressions": 2047,
+          "clicks": 49,
+          "landingPageClicks": 43,
+          "likes": 3,
+          "comments": 1,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 86
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 28
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 28
+            }
+          },
+          "costInLocalCurrency": "100.00",
+          "impressions": 2058,
+          "clicks": 50,
+          "landingPageClicks": 43,
+          "likes": 3,
+          "comments": 1,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 68,
+          "totalEngagements": 86
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            }
+          },
+          "costInLocalCurrency": "102.50317",
+          "impressions": 2084,
+          "clicks": 50,
+          "landingPageClicks": 44,
+          "likes": 4,
+          "comments": 2,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 88
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            }
+          },
+          "costInLocalCurrency": "103.50",
+          "impressions": 2095,
+          "clicks": 51,
+          "landingPageClicks": 44,
+          "likes": 4,
+          "comments": 2,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 69,
+          "totalEngagements": 88
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            }
+          },
+          "costInLocalCurrency": "105.50",
+          "impressions": 2117,
+          "clicks": 53,
+          "landingPageClicks": 44,
+          "likes": 4,
+          "comments": 2,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 69,
+          "totalEngagements": 88
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 30
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 30
+            }
+          },
+          "costInLocalCurrency": "106.00317",
+          "impressions": 2121,
+          "clicks": 51,
+          "landingPageClicks": 45,
+          "likes": 0,
+          "comments": 0,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 90
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 30
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 30
+            }
+          },
+          "costInLocalCurrency": "107.00",
+          "impressions": 2132,
+          "clicks": 52,
+          "landingPageClicks": 45,
+          "likes": 0,
+          "comments": 0,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 70,
+          "totalEngagements": 90
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            }
+          },
+          "costInLocalCurrency": "4.50317",
+          "impressions": 1048,
+          "clicks": 22,
+          "landingPageClicks": 16,
+          "likes": 1,
+          "comments": 1,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 32
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            }
+          },
+          "costInLocalCurrency": "5.50",
+          "impressions": 1059,
+          "clicks": 23,
+          "landingPageClicks": 16,
+          "likes": 1,
+          "comments": 1,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 41,
+          "totalEngagements": 32
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            }
+          },
+          "costInLocalCurrency": "7.50",
+          "impressions": 1081,
+          "clicks": 25,
+          "landingPageClicks": 16,
+          "likes": 1,
+          "comments": 1,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 41,
+          "totalEngagements": 32
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            }
+          },
+          "costInLocalCurrency": "8.00317",
+          "impressions": 1085,
+          "clicks": 23,
+          "landingPageClicks": 17,
+          "likes": 2,
+          "comments": 2,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 34
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            }
+          },
+          "costInLocalCurrency": "9.00",
+          "impressions": 1096,
+          "clicks": 24,
+          "landingPageClicks": 17,
+          "likes": 2,
+          "comments": 2,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 42,
+          "totalEngagements": 34
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            }
+          },
+          "costInLocalCurrency": "11.50317",
+          "impressions": 1122,
+          "clicks": 24,
+          "landingPageClicks": 18,
+          "likes": 3,
+          "comments": 0,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 36
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            }
+          },
+          "costInLocalCurrency": "12.50",
+          "impressions": 1133,
+          "clicks": 25,
+          "landingPageClicks": 18,
+          "likes": 3,
+          "comments": 0,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 43,
+          "totalEngagements": 36
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            }
+          },
+          "costInLocalCurrency": "14.50",
+          "impressions": 1155,
+          "clicks": 27,
+          "landingPageClicks": 18,
+          "likes": 3,
+          "comments": 0,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 43,
+          "totalEngagements": 36
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            }
+          },
+          "costInLocalCurrency": "15.00317",
+          "impressions": 1159,
+          "clicks": 25,
+          "landingPageClicks": 19,
+          "likes": 4,
+          "comments": 1,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 38
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            }
+          },
+          "costInLocalCurrency": "16.00",
+          "impressions": 1170,
+          "clicks": 26,
+          "landingPageClicks": 19,
+          "likes": 4,
+          "comments": 1,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 44,
+          "totalEngagements": 38
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "costInLocalCurrency": "18.50317",
+          "impressions": 1196,
+          "clicks": 26,
+          "landingPageClicks": 20,
+          "likes": 0,
+          "comments": 2,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 40
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "costInLocalCurrency": "19.50",
+          "impressions": 1207,
+          "clicks": 27,
+          "landingPageClicks": 20,
+          "likes": 0,
+          "comments": 2,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 45,
+          "totalEngagements": 40
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "costInLocalCurrency": "21.50",
+          "impressions": 1229,
+          "clicks": 29,
+          "landingPageClicks": 20,
+          "likes": 0,
+          "comments": 2,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 45,
+          "totalEngagements": 40
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            }
+          },
+          "costInLocalCurrency": "22.00317",
+          "impressions": 1233,
+          "clicks": 27,
+          "landingPageClicks": 21,
+          "likes": 1,
+          "comments": 0,
+          "shares": 0,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 42
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            }
+          },
+          "costInLocalCurrency": "23.00",
+          "impressions": 1244,
+          "clicks": 28,
+          "landingPageClicks": 21,
+          "likes": 1,
+          "comments": 0,
+          "shares": 0,
+          "follows": 1,
+          "videoViews": 46,
+          "totalEngagements": 42
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            }
+          },
+          "costInLocalCurrency": "25.50317",
+          "impressions": 1270,
+          "clicks": 28,
+          "landingPageClicks": 22,
+          "likes": 2,
+          "comments": 1,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 0,
+          "totalEngagements": 44
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            }
+          },
+          "costInLocalCurrency": "26.50",
+          "impressions": 1281,
+          "clicks": 29,
+          "landingPageClicks": 22,
+          "likes": 2,
+          "comments": 1,
+          "shares": 1,
+          "follows": 1,
+          "videoViews": 47,
+          "totalEngagements": 44
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            }
+          },
+          "costInLocalCurrency": "28.50",
+          "impressions": 1303,
+          "clicks": 31,
+          "landingPageClicks": 22,
+          "likes": 2,
+          "comments": 1,
+          "shares": 1,
+          "follows": 0,
+          "videoViews": 47,
+          "totalEngagements": 44
+        }
+      ]
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:10),end:(year:2026,month:12,day:7))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 20
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 20
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0.00",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 20
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 20
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 2
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            }
+          },
+          "externalWebsiteConversions": 1,
+          "conversionValueInLocalCurrency": "49.95",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 21
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 22
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 22
+            }
+          },
+          "externalWebsiteConversions": 2,
+          "conversionValueInLocalCurrency": "99.90",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 22
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 22
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 1
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            }
+          },
+          "externalWebsiteConversions": 3,
+          "conversionValueInLocalCurrency": "149.85",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 2
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 23
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 24
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 24
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0.00",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 24
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 24
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            }
+          },
+          "externalWebsiteConversions": 1,
+          "conversionValueInLocalCurrency": "49.95",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 1
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 25
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 26
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 26
+            }
+          },
+          "externalWebsiteConversions": 2,
+          "conversionValueInLocalCurrency": "99.90",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 26
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 26
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 2
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            }
+          },
+          "externalWebsiteConversions": 3,
+          "conversionValueInLocalCurrency": "149.85",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 27
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 28
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 28
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0.00",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 28
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 28
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 1
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            }
+          },
+          "externalWebsiteConversions": 1,
+          "conversionValueInLocalCurrency": "49.95",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 2
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 29
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 30
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 30
+            }
+          },
+          "externalWebsiteConversions": 2,
+          "conversionValueInLocalCurrency": "99.90",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 11,
+              "day": 30
+            },
+            "end": {
+              "year": 2026,
+              "month": 11,
+              "day": 30
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            }
+          },
+          "externalWebsiteConversions": 1,
+          "conversionValueInLocalCurrency": "49.95",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 1
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 1
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            }
+          },
+          "externalWebsiteConversions": 2,
+          "conversionValueInLocalCurrency": "99.90",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 2
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 2
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            }
+          },
+          "externalWebsiteConversions": 3,
+          "conversionValueInLocalCurrency": "149.85",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 3
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0.00",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 4
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 1
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "externalWebsiteConversions": 1,
+          "conversionValueInLocalCurrency": "49.95",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 2
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            }
+          },
+          "externalWebsiteConversions": 2,
+          "conversionValueInLocalCurrency": "99.90",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            }
+          },
+          "externalWebsiteConversions": 3,
+          "conversionValueInLocalCurrency": "149.85",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 1
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000004"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 7
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "conversionValueInLocalCurrency": "0",
+          "oneClickLeads": 0
+        }
+      ]
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:11),end:(year:2026,month:7,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:11),end:(year:2026,month:7,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:11),end:(year:2026,month:8,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:11),end:(year:2026,month:8,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:10),end:(year:2026,month:9,day:8))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:10),end:(year:2026,month:9,day:8))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:9),end:(year:2026,month:10,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:9),end:(year:2026,month:10,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/v2/me",
+    "body": {
+      "id": "demoMember1",
+      "localizedFirstName": "Demo",
+      "localizedLastName": "Member"
+    }
+  }
+]

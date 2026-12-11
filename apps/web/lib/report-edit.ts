@@ -1,0 +1,216 @@
+// The report builder's edits (ADR 0019), as pure functions over a definition, so the browser's
+// builder and the tests share them. Each returns a new definition and leaves the one passed alone.
+// Nothing here checks a whole definition: `checkDefinition` does that before a save, here and on
+// the server.
+import {
+  DEFINITION_VERSION,
+  MAX_MODULES_PER_TAB,
+  MAX_TABS,
+  type Control,
+  type Module,
+  type ModuleType,
+  type ReportDefinition,
+} from "@backcast/reporting";
+
+/** A new report: the last 30 days against the period before, both changeable, and one empty tab. */
+export function newDefinition(): ReportDefinition {
+  return {
+    version: DEFINITION_VERSION,
+    controls: [
+      { id: "dates", type: "date_range", interactive: true, default: "last_30_days" },
+      { id: "compare", type: "compare", interactive: true, default: "previous_period" },
+    ],
+    tabs: [{ id: "overview", name: "Overview", modules: [] }],
+  };
+}
+
+/** Every id the definition uses, tabs, modules and controls alike. */
+export function idsIn(d: ReportDefinition): Set<string> {
+  return new Set([
+    ...d.controls.map((c) => c.id),
+    ...d.tabs.flatMap((t) => [t.id, ...t.modules.map((m) => m.id)]),
+  ]);
+}
+
+/** An id from a word, lowercase and hyphenated, numbered past any already taken. */
+export function mintId(word: string, taken: ReadonlySet<string>): string {
+  const stem =
+    word
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 30) || "item";
+  if (!taken.has(stem)) return stem;
+  for (let n = 2; ; n++) {
+    const id = `${stem}-${n}`;
+    if (!taken.has(id)) return id;
+  }
+}
+
+/** A module of the type with the settings it needs, for the editor to fill in. */
+export function blankModule(type: ModuleType, id: string): Module {
+  switch (type) {
+    case "kpis":
+      return { id, type, metrics: [], spark: true, targets: true };
+    case "chart":
+      return { id, type, chart: "line", metrics: [] };
+    case "table":
+      return { id, type, rows: { breakdown: "platform" }, metrics: [], totals: true };
+    case "targets":
+      return { id, type };
+    case "text":
+      return { id, type, body: "" };
+  }
+}
+
+export const canAddTab = (d: ReportDefinition) => d.tabs.length < MAX_TABS;
+export const canAddModule = (d: ReportDefinition, tabId: string) =>
+  (d.tabs.find((t) => t.id === tabId)?.modules.length ?? MAX_MODULES_PER_TAB) < MAX_MODULES_PER_TAB;
+
+/** Adds a tab at the end. */
+export function addTab(
+  d: ReportDefinition,
+  name: string,
+): { definition: ReportDefinition; id: string } {
+  const id = mintId(name, idsIn(d));
+  return { definition: { ...d, tabs: [...d.tabs, { id, name, modules: [] }] }, id };
+}
+
+/**
+ * Adds a starter's tab at the end. Its ids are kept where they're free and minted afresh where the
+ * report already uses them, so the same starter can be added twice.
+ */
+export function addStarterTab(
+  d: ReportDefinition,
+  tab: { id: string; name: string; modules: readonly Module[] },
+): { definition: ReportDefinition; id: string } {
+  const taken = idsIn(d);
+  const fresh = (id: string) => {
+    const next = mintId(id, taken);
+    taken.add(next);
+    return next;
+  };
+  const id = fresh(tab.id);
+  const modules = tab.modules.map((m) => ({ ...m, id: fresh(m.id) }));
+  return { definition: { ...d, tabs: [...d.tabs, { id, name: tab.name, modules }] }, id };
+}
+
+export function renameTab(d: ReportDefinition, tabId: string, name: string): ReportDefinition {
+  return { ...d, tabs: d.tabs.map((t) => (t.id === tabId ? { ...t, name } : t)) };
+}
+
+/** Removes a tab and its modules. A report keeps at least one tab. */
+export function removeTab(d: ReportDefinition, tabId: string): ReportDefinition {
+  if (d.tabs.length <= 1) return d;
+  return { ...d, tabs: d.tabs.filter((t) => t.id !== tabId) };
+}
+
+/** Swaps an item with its neighbour, by -1 (earlier) or 1 (later). Unchanged at either end. */
+function move<T>(list: readonly T[], index: number, by: -1 | 1): T[] {
+  const to = index + by;
+  if (index < 0 || to < 0 || to >= list.length) return [...list];
+  const next = [...list];
+  [next[index], next[to]] = [next[to] as T, next[index] as T];
+  return next;
+}
+
+export function moveTab(d: ReportDefinition, tabId: string, by: -1 | 1): ReportDefinition {
+  return {
+    ...d,
+    tabs: move(
+      d.tabs,
+      d.tabs.findIndex((t) => t.id === tabId),
+      by,
+    ),
+  };
+}
+
+const onTab = (
+  d: ReportDefinition,
+  tabId: string,
+  change: (modules: Module[]) => Module[],
+): ReportDefinition => ({
+  ...d,
+  tabs: d.tabs.map((t) => (t.id === tabId ? { ...t, modules: change(t.modules) } : t)),
+});
+
+/** Adds a module at the end of the tab, or puts it in place of the module with its id. */
+export function putModule(d: ReportDefinition, tabId: string, module: Module): ReportDefinition {
+  return onTab(d, tabId, (modules) =>
+    modules.some((m) => m.id === module.id)
+      ? modules.map((m) => (m.id === module.id ? module : m))
+      : [...modules, module],
+  );
+}
+
+export function moveModule(
+  d: ReportDefinition,
+  tabId: string,
+  moduleId: string,
+  by: -1 | 1,
+): ReportDefinition {
+  return onTab(d, tabId, (modules) =>
+    move(
+      modules,
+      modules.findIndex((m) => m.id === moduleId),
+      by,
+    ),
+  );
+}
+
+export function removeModule(
+  d: ReportDefinition,
+  tabId: string,
+  moduleId: string,
+): ReportDefinition {
+  return onTab(d, tabId, (modules) => modules.filter((m) => m.id !== moduleId));
+}
+
+/** Puts a control in place of the one with its id, or adds it at the end. */
+export function putControl(d: ReportDefinition, control: Control): ReportDefinition {
+  return {
+    ...d,
+    controls: d.controls.some((c) => c.id === control.id)
+      ? d.controls.map((c) => (c.id === control.id ? control : c))
+      : [...d.controls, control],
+  };
+}
+
+/** Adds a filter control on a dimension, every value kept, changeable by viewers. */
+export function addFilterControl(
+  d: ReportDefinition,
+  dimension: string,
+  label?: string,
+): ReportDefinition {
+  const id = mintId(dimension, idsIn(d));
+  return putControl(d, {
+    id,
+    type: "filter",
+    dimension,
+    interactive: true,
+    default: [],
+    ...(label ? { label } : {}),
+  });
+}
+
+/**
+ * Removes a filter control, and every module's mention of it, so no module ignores a control the
+ * report no longer has. The date range and the comparison stay: a report has one of each.
+ */
+export function removeControl(d: ReportDefinition, controlId: string): ReportDefinition {
+  const control = d.controls.find((c) => c.id === controlId);
+  if (!control || control.type !== "filter") return d;
+  return {
+    ...d,
+    controls: d.controls.filter((c) => c.id !== controlId),
+    tabs: d.tabs.map((t) => ({
+      ...t,
+      modules: t.modules.map((m) => {
+        if (!("ignore_controls" in m) || !m.ignore_controls) return m;
+        const rest = m.ignore_controls.filter((id) => id !== controlId);
+        const { ignore_controls: _gone, ...without } = m;
+        return (rest.length > 0 ? { ...without, ignore_controls: rest } : without) as Module;
+      }),
+    })),
+  };
+}

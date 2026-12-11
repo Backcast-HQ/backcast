@@ -4,6 +4,7 @@
 // it. Running a request again is safe: each step only erases what's still there.
 import {
   createShopRedactQueue,
+  credentialStore,
   eraseShopifyLogins,
   finishShopRedaction,
   jobs,
@@ -16,7 +17,12 @@ import {
   type SystemDatabase,
   type Vault,
 } from "@backcast/db";
-import { connector as shopify } from "@backcast/connector-shopify";
+import {
+  connector as shopify,
+  ShopifyClientCredentialsError,
+  ShopifyGrantGoneError,
+} from "@backcast/connector-shopify";
+import { freshCredentials } from "@backcast/connectors-sdk";
 import type { PgBoss } from "pg-boss";
 
 type Log = {
@@ -25,7 +31,10 @@ type Log = {
   error: (msg: string, fields?: Record<string, unknown>) => void;
 };
 
-export type Grant = (credentials: unknown) => Promise<"revoked" | "live" | "unknown">;
+export type Grant = (
+  credentials: unknown,
+  loginId: string,
+) => Promise<"revoked" | "live" | "unknown">;
 
 export interface ShopRedactDeps {
   db: Connection;
@@ -35,22 +44,44 @@ export interface ShopRedactDeps {
   log: Log;
   /** Asks Shopify whether a login's token still works; shopifyGrant unless a test replaces it. */
   grant?: Grant;
+  /** Calls to Shopify; fetch unless a test replays them. */
+  http?: (request: Request) => Promise<Response>;
   now?: () => Date;
 }
 
 /**
  * Whether a Shopify login's token still works, asked of the shop itself. "revoked" only when the
- * shop answers 401, which is what an uninstall leaves behind; "live" when it answers with the
- * shop; "unknown" for anything else (403, 404, a frozen or closed store, an outage, no network),
- * left for a person. An expiring token is never refreshed here, since that would spend the store's
- * refresh token: it's "unknown" unless its access token still answers.
+ * shop answers 401 to a token that hasn't expired, which is what an uninstall leaves behind, or
+ * refuses an expiring token's refresh token (an uninstall revokes it too); "live" when it answers
+ * with the shop; "unknown" for anything else (403, 404, a frozen or closed store, an outage, no
+ * network, an expiring token with no `fresh` to refresh it), left for a person. An expiring token
+ * is refreshed only through `fresh`, which holds the login's lock and saves the rotated refresh
+ * token before it's used, so asking never strands a store that's still installed.
  */
 export async function shopifyGrant(
   credentials: unknown,
   http: (request: Request) => Promise<Response> = (r) => fetch(r),
+  fresh?: () => Promise<unknown>,
 ): Promise<"revoked" | "live" | "unknown"> {
-  const parsed = shopify.credentialsSchema.safeParse(credentials);
+  let parsed = shopify.credentialsSchema.safeParse(credentials);
   if (!parsed.success || !shopify.listAccounts) return "unknown";
+  // An expiring offline token, or a pasted app's 24-hour client-credentials token: either may have
+  // lapsed, so a 401 proves nothing until it's fresh.
+  const pasted = parsed.data.refreshToken === undefined;
+  const expiring = !pasted || parsed.data.clientSecret !== undefined;
+  if (expiring) {
+    if (!fresh) return "unknown";
+    try {
+      parsed = shopify.credentialsSchema.safeParse(await fresh());
+    } catch (error) {
+      // Only Shopify's own refusal proves the grant is gone: no app secret to refresh with, or an
+      // outage, says nothing about the store. A pasted app's client credentials are only asked
+      // about when it's the very app the store uninstalled, so a refused grant means just that.
+      if (error instanceof ShopifyGrantGoneError) return "revoked";
+      return pasted && error instanceof ShopifyClientCredentialsError ? "revoked" : "unknown";
+    }
+    if (!parsed.success) return "unknown";
+  }
   // Only the shop's own answer counts: kept to tell a plain 401 from every other refusal.
   let status: number | undefined;
   const watched = async (request: Request) => {
@@ -68,8 +99,8 @@ export async function shopifyGrant(
     });
     return "live";
   } catch {
-    // An expiring access token that has lapsed also answers 401, so it can't prove a revocation.
-    if (status === 401 && parsed.data.refreshToken === undefined) return "revoked";
+    // A token that never expires, or an expiring one just checked fresh: a 401 is a revocation.
+    if (status === 401) return "revoked";
     return "unknown";
   }
 }
@@ -107,11 +138,23 @@ export async function carryOutShopRedaction(
   }
   if (request.doneAt) return "done";
   const { shop, clientId, uninstalledBy } = request;
-  const ask = deps.grant ?? ((credentials: unknown) => shopifyGrant(credentials));
+  const store = credentialStore(db, vault, ids.workspaceId);
+  const http = deps.http ?? ((r: Request) => fetch(r));
+  const ask: Grant =
+    deps.grant ??
+    ((credentials, loginId) =>
+      shopifyGrant(credentials, http, () =>
+        freshCredentials(
+          shopify,
+          store,
+          { loginId, http, log: () => {}, signal: AbortSignal.timeout(15_000) },
+          { now: (deps.now?.() ?? new Date()).toISOString() },
+        ),
+      ));
   // Counted so a Shopify outage is tried again rather than left for a person.
   let unanswered = 0;
-  const grant: Grant = async (credentials) => {
-    const answer = await ask(credentials);
+  const grant: Grant = async (credentials, loginId) => {
+    const answer = await ask(credentials, loginId);
     if (answer === "unknown") unanswered += 1;
     return answer;
   };

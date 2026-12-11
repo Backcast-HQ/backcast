@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# A PR's newer push cancels its older run. On main every commit runs to the end, so each
+# merged commit, and each release tag, shows its own result instead of a cancelled run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -76,7 +78,6 @@ jobs:
       BACKCAST_AUTH_SECRET: e2e-only-auth-secret-not-a-real-one-0123456789
       BACKCAST_BASE_URL: http://localhost:3417
       BACKCAST_DEMO: "on"
-      BACKCAST_SHARE_LINKS: "on"
       # Fake platform apps, so the sign-in buttons and start routes render. Nothing calls a platform.
       BACKCAST_GOOGLE_CLIENT_ID: e2e-only-google-client
       BACKCAST_GOOGLE_CLIENT_SECRET: e2e-only-google-secret
@@ -315,8 +316,15 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The Roadmap workflow's PR only regenerates docs from issues and needs no changeset. It's
+      # known by its branch in this repository and a bot author, never by its title, which anyone
+      # can copy.
       - name: Changeset
-        if: "!startsWith(github.event.pull_request.title, 'chore: version packages')"
+        if: >-
+          !startsWith(github.event.pull_request.title, 'chore: version packages') &&
+          !(github.event.pull_request.head.ref == 'bot/roadmap' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.type == 'Bot')
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: pnpm changeset status --since="origin/$BASE_REF"

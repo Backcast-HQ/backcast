@@ -1,6 +1,7 @@
 // How the Connections page words a connection's state. Pure, so it's tested without a database.
 import {
   connectionDown,
+  SHOP_DOMAIN,
   type BrandConnection,
   type ConnectionDownReason,
   type MembershipRole,
@@ -37,6 +38,8 @@ const PROVIDERS: Record<string, string> = {
   "google-ads": "Google Ads",
   "meta-ads": "Meta Ads",
   "tiktok-ads": "TikTok Ads",
+  "linkedin-ads": "LinkedIn Ads",
+  choozle: "Choozle",
   ga4: "Google Analytics 4",
   gsc: "Google Search Console",
   klaviyo: "Klaviyo",
@@ -214,9 +217,15 @@ export const HEALTH_FILTERS = {
 } as const;
 export type HealthFilter = keyof typeof HEALTH_FILTERS;
 
+/** A search parameter's value; a repeated one counts by its first. */
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 /** The Health page's filter from its `show` parameter; anything else shows all. */
 export function healthFilter(value: string | string[] | undefined): HealthFilter {
-  return value === "failing" || value === "login" ? value : "all";
+  const raw = firstParam(value);
+  return raw === "failing" || raw === "login" ? raw : "all";
 }
 
 /** Whether a connection belongs under a Health filter. */
@@ -225,6 +234,59 @@ export function inHealthFilter(
   filter: HealthFilter,
 ): boolean {
   return filter === "all" || connectionKind(c) === filter;
+}
+
+/** How many connections one Health page shows. A long list stays a page, not one endless render. */
+export const HEALTH_PAGE_SIZE = 25;
+
+/** The Health page's `page` parameter. Missing or unusable values start at the first page. */
+export function healthPage(value: string | string[] | undefined): number {
+  // Number("") is 0, so an empty value starts at the first page too.
+  const n = Number(firstParam(value));
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/**
+ * A link to one Health page under `path` (the workspace's `/health`). It keeps the filter, and
+ * leaves out `show=all` and `page=1`, so the first page of All is the bare path.
+ */
+export function healthHref(path: string, show: HealthFilter, page: number): string {
+  const params = new URLSearchParams();
+  if (show !== "all") params.set("show", show);
+  if (page > 1) params.set("page", String(page));
+  const q = params.toString();
+  return q ? `${path}?${q}` : path;
+}
+
+/** One page of a list, clamped so a page past the end still shows the last page. */
+export function pageSlice<T>(
+  items: readonly T[],
+  page: number,
+  size: number = HEALTH_PAGE_SIZE,
+): { page: number; pages: number; start: number; items: readonly T[] } {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const current = Math.min(Math.max(page, 1), pages);
+  const start = (current - 1) * size;
+  return { page: current, pages, start, items: items.slice(start, start + size) };
+}
+
+/**
+ * Shopify refuses non-expiring tokens from public apps at the start of this UTC day. The reconnect
+ * note shows until then; after it, a refused sync already says the login needs signing in again.
+ */
+export const SHOPIFY_RECONNECT_UNTIL = Date.UTC(2027, 3, 1);
+
+/** Whether the reconnect note is still due. */
+export function shopifyReconnectOpen(now: Date): boolean {
+  return now.getTime() < SHOPIFY_RECONNECT_UNTIL;
+}
+
+/** The sign-in page for this store, with the shop filled in when the account id is its domain. */
+export function shopifyReconnectHref(base: string, externalAccountId: string): string {
+  const shop = SHOP_DOMAIN.test(externalAccountId)
+    ? `&shop=${encodeURIComponent(externalAccountId)}`
+    : "";
+  return `${base}/connections/new?provider=shopify${shop}`;
 }
 
 /** Connection alert emails go to owners and admins, the people who can fix a connection. */

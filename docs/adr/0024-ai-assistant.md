@@ -186,7 +186,7 @@ answer; it's added, additively, when a host asks for it.
 ### Behind a flag until the chat ships
 
 The settings, the assistant's server side and the chat panel ship in separate pull requests behind
-`BACKCAST_AI=on`. The flag goes when the chat panel lands.
+`BACKCAST_AI=on`. The flag goes when the chat panel lands. (Done: the chat panel removed it.)
 
 ### The Cloud seam
 

@@ -35,6 +35,7 @@ import {
   recordLinkOk,
   syncState,
   type Connection,
+  type LinkedLogin,
   type SyncError,
   type Vault,
 } from "@backcast/db";
@@ -85,6 +86,65 @@ function failsTheLogin(error: unknown): boolean {
     error instanceof AccessDeniedError ||
     (error instanceof QuotaExhaustedError && error.scope === "login")
   );
+}
+
+/**
+ * Why a stream failed when no login was left to serve it, from what each login tried this run
+ * failed with, and the linked logins the run didn't try (`untried`: dead, or their link backing
+ * off after `lastError`). Every login refused by the platform for this account, now or when its
+ * link last failed: the account's access is what needs fixing, not a sign-in (`access_denied`).
+ * A login only waiting out its own quota says nothing either way. Anything else, a login needing
+ * reauth above all, or nothing refused at all: `no_login`.
+ */
+export function noLoginLeftCode(
+  errors: readonly unknown[],
+  untried: readonly Pick<LinkedLogin, "status" | "lastError">[] = [],
+): SyncError {
+  const waiting = (e: unknown) => e instanceof QuotaExhaustedError && e.scope === "login";
+  const failed = errors.filter((e) => !waiting(e));
+  const skipped = untried.filter((l) => l.status !== "ok" || l.lastError !== "QuotaExhaustedError");
+  const refused =
+    failed.every((e) => e instanceof AccessDeniedError) &&
+    skipped.every((l) => l.status === "ok" && l.lastError === "AccessDeniedError");
+  return refused && failed.length + skipped.length > 0 ? "access_denied" : "no_login";
+}
+
+/** When a spent login quota refills: the platform's word, or an hour when it doesn't say. */
+function loginQuotaRefill(error: QuotaExhaustedError, now: string): Date {
+  return error.resetsAt !== undefined && !Number.isNaN(Date.parse(error.resetsAt))
+    ? new Date(error.resetsAt)
+    : new Date(Date.parse(now) + LOGIN_QUOTA_WAIT_MS);
+}
+
+/**
+ * When no login was left to serve a connection, whether its streams only wait: a login tried this
+ * run spent its own quota (Meta's error 17), or one skipped is still waiting out its own, and no
+ * linked login needs signing in again. Then the earliest instant one of those quotas refills, when
+ * a login can serve it again; otherwise null, and the streams fail with `noLoginLeftCode`.
+ */
+export function loginQuotaWait(
+  errors: readonly unknown[],
+  now: string,
+  untried: readonly Pick<LinkedLogin, "status" | "lastError" | "notBefore">[] = [],
+): string | null {
+  const signIn =
+    errors.some((e) => e instanceof ReauthRequiredError || e instanceof MissingCredentialsError) ||
+    untried.some((l) => l.status !== "ok");
+  if (signIn) return null;
+  const refills: number[] = [];
+  for (const e of errors) {
+    if (e instanceof QuotaExhaustedError && e.scope === "login") {
+      refills.push(loginQuotaRefill(e, now).getTime());
+    }
+  }
+  // A login skipped because it's still waiting out its quota from an earlier run counts too: it
+  // may refill before any spent this run.
+  for (const l of untried) {
+    if (l.lastError === "QuotaExhaustedError" && l.notBefore !== null) {
+      refills.push(Date.parse(l.notBefore));
+    }
+  }
+  return refills.length === 0 ? null : new Date(Math.min(...refills)).toISOString();
 }
 
 /**
@@ -168,6 +228,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   );
   if (links.length === 0) return { skipped: "the connection has no login" };
   if (usable.length === 0) return { skipped: "no login can serve the connection now" };
+  // The linked logins this run won't try: what they last failed with still says what to fix.
+  const untried = links.filter((l) => !usable.includes(l));
 
   const stateRows = await db.tenant.withWorkspace(workspaceId, (tx) =>
     tx
@@ -252,7 +314,11 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   };
 
   // Records a failure where it belongs: on the login when it's dead, on the link otherwise.
+  // What each login that couldn't serve the connection failed with this run, so the stream's
+  // code says what to fix when none is left (`noLoginLeftCode`).
+  const loginErrors: unknown[] = [];
   const loginFailed = async (loginId: string, error: unknown) => {
+    loginErrors.push(error);
     log.warn("login can't serve the connection", { loginId, error: describe(error) });
     if (error instanceof ReauthRequiredError || error instanceof MissingCredentialsError) {
       await inWorkspace((tx) => markLoginReauth(tx, workspaceId, loginId));
@@ -260,9 +326,9 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     }
     const quota = error instanceof QuotaExhaustedError;
     const notBefore = (failures: number) =>
-      quota && error.resetsAt !== undefined && !Number.isNaN(Date.parse(error.resetsAt))
-        ? new Date(error.resetsAt)
-        : new Date(Date.parse(now()) + (quota ? LOGIN_QUOTA_WAIT_MS : linkBackoffMs(failures)));
+      quota
+        ? loginQuotaRefill(error, now())
+        : new Date(Date.parse(now()) + linkBackoffMs(failures));
     // The base class's name, never the message or a connector's own subclass name.
     const errorClass =
       error instanceof AccessDeniedError
@@ -310,7 +376,20 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   const noLoginLeft = () =>
     `no login could serve the connection${lastLoginError === undefined ? "" : `: ${describe(lastLoginError)}`}`;
 
-  if (!(await nextLogin())) return failAll("no_login", noLoginLeft());
+  if (!(await nextLogin())) {
+    // Every login is waiting out its own quota: the streams wait with them, rather than fail.
+    const wait = loginQuotaWait(loginErrors, now(), untried);
+    if (wait === null) return failAll(noLoginLeftCode(loginErrors, untried), noLoginLeft());
+    for (const s of connector.streams) {
+      const state = nextState(states.get(s.name) ?? null, {
+        ok: false,
+        status: "quota_exhausted",
+        notBefore: wait,
+      });
+      await record(s.name, state, { rows: 0, whRows: 0, waitingUntil: wait });
+    }
+    return { runId, streams };
+  }
   const servedBy = new Set<string>();
   let loginsLeft = true;
 
@@ -343,7 +422,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         nextState(previous, { ok: false, status: "failing" }),
         { rows: 0, whRows: 0, error: noLoginLeft() },
         undefined,
-        "no_login",
+        noLoginLeftCode(loginErrors, untried),
       );
       continue;
     }
@@ -438,6 +517,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       }
       ({ result, loginError } = await attempt());
     }
+    // Every login is waiting out its own quota: this stream and the rest wait with them.
+    const loginWait = loginsLeft ? null : loginQuotaWait(loginErrors, now(), untried);
     if (result.error === undefined && !servedBy.has(ctx.loginId)) {
       servedBy.add(ctx.loginId);
       const loginId = ctx.loginId;
@@ -446,8 +527,14 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       );
     }
     // Reauth and a login's quota live on the login and its link, never the stream (ADR 0010):
-    // with no login left, the stream is failing, and the other streams don't wait on a quota.
-    if (loginError !== undefined || result.state.status === "reauth_required") {
+    // with no login left, the stream is failing, unless every login is only waiting out its own
+    // quota, when it waits for the first to refill.
+    if (loginError !== undefined && loginWait !== null) {
+      result = {
+        ...result,
+        state: nextState(previous, { ok: false, status: "quota_exhausted", notBefore: loginWait }),
+      };
+    } else if (loginError !== undefined || result.state.status === "reauth_required") {
       result = { ...result, state: nextState(previous, { ok: false, status: "failing" }) };
     }
     if (result.state.status === "quota_exhausted") quotaUntil = result.state.notBefore;
@@ -463,7 +550,9 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       result.error === undefined
         ? held
         : loginError !== undefined
-          ? noLoginLeft()
+          ? loginWait !== null
+            ? undefined
+            : noLoginLeft()
           : describe(result.error);
     let code: SyncError | null | undefined =
       result.error === undefined
@@ -471,7 +560,9 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
           ? null
           : "held"
         : loginError !== undefined
-          ? "no_login"
+          ? loginWait !== null
+            ? undefined
+            : noLoginLeftCode(loginErrors, untried)
           : refused
             ? "bad_data"
             : syncErrorCode(result.error);

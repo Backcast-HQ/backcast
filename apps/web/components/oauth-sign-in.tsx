@@ -11,6 +11,7 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   meta: "Meta",
   shopify: "Shopify",
   tiktok: "TikTok",
+  linkedin: "LinkedIn",
 };
 
 /** What a sign-in that came back says, in fixed words: never anything the platform sent. */
@@ -36,6 +37,7 @@ export function OAuthSignIn({
   brandId,
   outcome,
   choices,
+  shop,
 }: {
   choices: SignInOptions;
   provider: string;
@@ -43,6 +45,8 @@ export function OAuthSignIn({
   slug: string;
   brandId: string;
   outcome: string | undefined;
+  /** A shop domain already known, so reconnecting doesn't ask for it again. */
+  shop?: string | undefined;
 }) {
   const message = outcome ? OAUTH_OUTCOMES[outcome] : undefined;
   return (
@@ -75,6 +79,7 @@ export function OAuthSignIn({
             id="oauth-shop"
             name="shop"
             required
+            defaultValue={shop}
             autoComplete="off"
             spellCheck={false}
             aria-describedby="oauth-shop-help"

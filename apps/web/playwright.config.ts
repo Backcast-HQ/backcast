@@ -25,6 +25,8 @@ const verifying = process.env.E2E_EMAIL_VERIFICATION === "on";
 const signedOut = { storageState: { cookies: [], origins: [] } };
 const FAKE_META = new URL("./e2e/fake-meta.mjs", import.meta.url).href;
 const FAKE_TIKTOK = new URL("./e2e/fake-tiktok.mjs", import.meta.url).href;
+const FAKE_LINKEDIN = new URL("./e2e/fake-linkedin.mjs", import.meta.url).href;
+const FAKE_CHOOZLE = new URL("./e2e/fake-choozle.mjs", import.meta.url).href;
 const FAKE_MERCHANT = new URL("./e2e/fake-merchant.mjs", import.meta.url).href;
 const FAKE_HUBSPOT = new URL("./e2e/fake-hubspot.mjs", import.meta.url).href;
 
@@ -106,17 +108,28 @@ export default defineConfig({
               // Google's token, userinfo and Sheets endpoints answered by lib/e2e-google.ts, so the
               // sheet spec runs the wizard to the end. Ignored outside `next dev`.
               BACKCAST_E2E_FAKE_GOOGLE: "on",
-              // Share links' screens and page, behind their flag until it's removed (ADR 0020).
-              BACKCAST_SHARE_LINKS: "on",
               // Saved reports (ADR 0019) are behind a flag, off by default; the specs cover them.
               BACKCAST_REPORT_BUILDER: "on",
+              // Report data kept 25 months (ADR 0025): the demo year is inside it, and the retention
+              // spec opens a month before it.
+              BACKCAST_WH_RETENTION_MONTHS: "25",
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
-              // Stand-ins for Meta's Graph API, TikTok's Business API, Google's Merchant API and
-              // HubSpot's API that answer only their own fake tokens, so the connect specs can list
-              // and pick accounts. A running app needs the same flags.
-              NODE_OPTIONS: `--import ${FAKE_META} --import ${FAKE_TIKTOK} --import ${FAKE_MERCHANT} --import ${FAKE_HUBSPOT}`,
+              // Stand-ins for Meta's Graph API, TikTok's Business API, LinkedIn's Marketing API,
+              // Choozle's Reporting API, Google's Merchant API and HubSpot's API that answer only
+              // their own fake logins, so the connect specs can list and pick accounts. A running
+              // app needs the same flags.
+              NODE_OPTIONS: [
+                FAKE_META,
+                FAKE_TIKTOK,
+                FAKE_LINKEDIN,
+                FAKE_CHOOZLE,
+                FAKE_MERCHANT,
+                FAKE_HUBSPOT,
+              ]
+                .map((f) => `--import ${f}`)
+                .join(" "),
               ...(verifying ? { BACKCAST_EMAIL_VERIFICATION: "on" } : {}),
             },
           },

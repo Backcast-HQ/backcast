@@ -1,14 +1,15 @@
-// Signing in with Google, Meta, Shopify or TikTok to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok or LinkedIn to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
 // client, and pairs with a one-time nonce in a cookie, so it works once, in the browser that
 // started it. Scopes are read-only.
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { expiringToken } from "@backcast/connector-shopify";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
-export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok";
+export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok" | "linkedin";
 
 export interface OAuthApp {
   clientId: string;
@@ -60,6 +61,8 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   // TikTok fixes an app's permissions when the app is made, and its sign-in takes no scopes: the
   // app should have only Ad Account Management (read) and Reporting.
   "tiktok-ads": { family: "tiktok", scopes: [] },
+  // LinkedIn's ad scopes are read-only; r_basicprofile names the member, which keys the login.
+  "linkedin-ads": { family: "linkedin", scopes: ["r_ads", "r_ads_reporting", "r_basicprofile"] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
 };
 
@@ -216,6 +219,15 @@ export function authorizeUrl(
     }).toString();
     return url;
   }
+  if (app.family === "linkedin") {
+    const url = new URL(LINKEDIN_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
   if (!shop || !SHOP_DOMAIN.test(shop)) throw new Error(`${provider}: a shop domain is needed`);
   const url = new URL(`https://${shop}/admin/oauth/authorize`);
   url.search = new URLSearchParams({ ...params, scope: app.scopes.join(",") }).toString();
@@ -260,6 +272,9 @@ async function postForm(http: Http, url: string, body: Record<string, string>): 
   return res.json();
 }
 
+export const LINKEDIN_AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
+export const LINKEDIN_TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
+
 export const TIKTOK_TOKEN_URL =
   "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/";
 
@@ -286,11 +301,18 @@ async function tiktokToken(http: Http, app: OAuthApp, code: string): Promise<str
   return body.data.data.access_token;
 }
 
+/** Credentials a sign-in granted, and when their access token expires (null: it doesn't). */
+export interface Granted {
+  credentials: Record<string, string>;
+  expiresAt: string | null;
+}
+
 /**
  * Trades the authorization code for credentials in the shape the paste form takes, so the same
  * checks save the login. Google: a refresh token. Meta: a long-lived user token. Shopify: an
- * offline access token for the shop. TikTok: an access token, with the app's id and secret, which
- * listing its advertisers needs.
+ * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
+ * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
+ * which the save trades for an access token as Google's is.
  */
 export async function exchangeCode(
   http: Http,
@@ -299,7 +321,8 @@ export async function exchangeCode(
   code: string,
   redirectUri: string,
   extra: { shop?: string },
-): Promise<Record<string, string>> {
+  now: () => number = Date.now,
+): Promise<Granted> {
   const app_ = { client_id: app.clientId, client_secret: app.clientSecret };
   if (app.family === "google") {
     const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
@@ -312,9 +335,12 @@ export async function exchangeCode(
     );
     if (!body.success) throw new TokenExchangeError("Google sent no refresh token");
     return {
-      clientId: app.clientId,
-      clientSecret: app.clientSecret,
-      refreshToken: body.data.refresh_token,
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+      },
+      expiresAt: null,
     };
   }
   if (app.family === "meta") {
@@ -332,20 +358,82 @@ export async function exchangeCode(
       }),
     );
     if (!long.success) throw new TokenExchangeError("Meta sent no long-lived token");
-    return { accessToken: long.data.access_token, appSecret: app.clientSecret };
+    return {
+      credentials: { accessToken: long.data.access_token, appSecret: app.clientSecret },
+      expiresAt: null,
+    };
   }
   if (app.family === "tiktok") {
     return {
-      accessToken: await tiktokToken(http, app, code),
-      appId: app.clientId,
-      appSecret: app.clientSecret,
+      credentials: {
+        accessToken: await tiktokToken(http, app, code),
+        appId: app.clientId,
+        appSecret: app.clientSecret,
+      },
+      expiresAt: null,
+    };
+  }
+  if (app.family === "linkedin") {
+    // LinkedIn sends a refresh token only to apps it allows programmatic refresh, which the
+    // Advertising API product brings; without one the login would die in 60 days.
+    const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
+      await postForm(http, LINKEDIN_TOKEN_URL, {
+        ...app_,
+        code,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }),
+    );
+    if (!body.success) throw new TokenExchangeError("LinkedIn sent no refresh token");
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+      },
+      expiresAt: null,
     };
   }
   const shop = extra.shop;
   if (!shop || !SHOP_DOMAIN.test(shop)) throw new TokenExchangeError("no shop to finish with");
-  const body = z
-    .object({ access_token: z.string().min(1) })
-    .safeParse(await postForm(http, `https://${shop}/admin/oauth/access_token`, { ...app_, code }));
-  if (!body.success) throw new TokenExchangeError("Shopify sent no access token");
-  return { shop, accessToken: body.data.access_token };
+  const { expiresAt, refreshTokenExpiresAt, ...tokens } = await exchangeShopifyCode(
+    http,
+    app,
+    code,
+    shop,
+    now,
+  );
+  return {
+    credentials: { shop, ...tokens, ...(refreshTokenExpiresAt ? { refreshTokenExpiresAt } : {}) },
+    expiresAt,
+  };
+}
+
+/**
+ * Shopify's half of the exchange, with the expiry it needs kept. An expiring offline token, which
+ * every app created since 2026-12-01 must use (and public apps since 2026-04-01): `expiring=1`
+ * asks for an access token that lasts an hour and a refresh token that lasts 90 days.
+ */
+export async function exchangeShopifyCode(
+  http: Http,
+  app: Pick<OAuthApp, "clientId" | "clientSecret">,
+  code: string,
+  shop: string,
+  now: () => number = Date.now,
+): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string | undefined;
+  expiresAt: string;
+}> {
+  if (!SHOP_DOMAIN.test(shop)) throw new TokenExchangeError("no shop to finish with");
+  const answer = await postForm(http, `https://${shop}/admin/oauth/access_token`, {
+    client_id: app.clientId,
+    client_secret: app.clientSecret,
+    code,
+    expiring: "1",
+  });
+  const granted = expiringToken(answer, now());
+  if (!granted) throw new TokenExchangeError("Shopify sent no expiring access token");
+  return granted;
 }

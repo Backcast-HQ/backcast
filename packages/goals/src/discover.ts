@@ -45,6 +45,9 @@ const PAID: Readonly<Record<string, EffortChannel>> = {
   "google-ads": "paid_search",
   "meta-ads": "paid_social",
   "tiktok-ads": "paid_social",
+  "linkedin-ads": "paid_social",
+  // Programmatic display, video and CTV. No channel names it yet; this line moves it to one.
+  choozle: "other",
 };
 
 /** Klaviyo's send channels, as the warehouse stores them; one we don't know yet is "other". */

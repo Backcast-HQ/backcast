@@ -9,6 +9,7 @@ import {
   type SystemDatabase,
 } from "@backcast/db";
 import { QueryError, runQuery } from "@backcast/semantic";
+import type { ToolReader } from "./mcp/tools.ts";
 
 export interface QueryApiDeps {
   db: Connection;
@@ -152,6 +153,11 @@ export function readerOf(key: ApiKeyIdentity): "internal" | "shared" {
   return key.brandId === null ? key.targetVisibility : "shared";
 }
 
+/** What a key reads, as the read tools take it (ADR 0021). */
+export function keyReader(key: ApiKeyIdentity): ToolReader {
+  return { workspaceId: key.workspaceId, brandId: key.brandId, targets: readerOf(key) };
+}
+
 export type QueryOutcome = { ok: true; result: QueryResponse } | { ok: false; error: ApiError };
 
 const apiError = (code: ApiError["error"]["code"], message: string): ApiError => ({
@@ -163,9 +169,21 @@ const apiError = (code: ApiError["error"]["code"], message: string): ApiError =>
  * path `/v1/query` and the MCP server's query_metrics share, so they can't disagree. Never throws:
  * an unexpected error is reported and answered `internal`.
  */
-export async function queryForKey(
+export function queryForKey(
   deps: Pick<QueryApiDeps, "db" | "now" | "report">,
   key: ApiKeyIdentity,
+  q: QueryRequest,
+): Promise<{ outcome: QueryOutcome; logged: Logged }> {
+  return queryAs(deps, keyReader(key), q);
+}
+
+/**
+ * A parsed query, answered for any reader: an API key's (queryForKey) or a person's in the
+ * assistant (ADR 0024). The scope check and the semantic layer's answer, never the log.
+ */
+export async function queryAs(
+  deps: Pick<QueryApiDeps, "db" | "now" | "report">,
+  reader: ToolReader,
   q: QueryRequest,
 ): Promise<{ outcome: QueryOutcome; logged: Logged }> {
   const logged: Logged = {
@@ -180,16 +198,16 @@ export async function queryForKey(
     logged: { ...logged, errorCode: code },
   });
   // Ids compare case-blind: the schema accepts either case, Postgres returns lowercase.
-  if (key.brandId !== null && key.brandId.toLowerCase() !== q.brand_id.toLowerCase()) {
+  if (reader.brandId !== null && reader.brandId.toLowerCase() !== q.brand_id.toLowerCase()) {
     return failure("forbidden", "This key can only query its own brand.");
   }
 
   try {
     const now = deps.now?.();
-    const result: QueryResponse = await deps.db.tenant.withWorkspace(key.workspaceId, (tx) =>
-      // The key decides which targets the answer may carry: never more than it was made for, and
-      // never internal ones for a key scoped to one brand, whatever its row says.
-      runQuery(tx, q, { ...(now ? { now } : {}), reader: readerOf(key) }),
+    const result: QueryResponse = await deps.db.tenant.withWorkspace(reader.workspaceId, (tx) =>
+      // The reader decides which targets the answer may carry: for a key, never more than it was
+      // made for, and never internal ones for a key scoped to one brand, whatever its row says.
+      runQuery(tx, q, { ...(now ? { now } : {}), reader: reader.targets }),
     );
     return { outcome: { ok: true, result }, logged: { ...logged, rowCount: result.rows.length } };
   } catch (error) {
