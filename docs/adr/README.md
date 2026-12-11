@@ -30,5 +30,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0023](0023-paid-ad-engagement.md)                      | Paid ad engagement on the ad facts                                | Accepted |
 | [0024](0024-ai-assistant.md)                            | The AI assistant                                                  | Accepted |
 | [0025](0025-data-retention.md)                          | Optional warehouse data retention                                 | Accepted |
+| [0027](0027-http-request-connector.md)                  | An HTTP request connector a team configures itself                | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
