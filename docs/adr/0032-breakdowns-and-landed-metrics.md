@@ -221,7 +221,7 @@ each a platform's own headline total, a deliberate exception that matches what t
 and what Signal reports: `key_events` (every key event, GA4's own total, as Signal's
 `conversions__GA4`), Google's part of `ad_conversions` (the account's primary actions, as Google
 Ads counts its Conversions column) and `email_conversions` (each account's one conversion metric,
-which can differ between accounts, or change in one). Their labels and docs say so. A brand that
+which can differ between accounts, or change in one). Their docs say so. A brand that
 needs one type reads `leads` (chosen key events, ADR 0013) or attributed `orders` (chosen purchase
 actions, ADR 0016).
 
