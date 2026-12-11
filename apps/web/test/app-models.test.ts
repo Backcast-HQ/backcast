@@ -35,7 +35,7 @@ describe("app models", () => {
       const agency = c.models.findIndex((m) => m.kind === "agency-app");
       if (agency >= 0) expect(agency, c.provider).toBe(0);
     }
-    expect(appModels("hubspot")?.models[0]?.kind).toBe("key");
+    expect(appModels("klaviyo")?.models.map((m) => m.kind)).toEqual(["key"]);
   });
 
   it("say which connectors each kind of app serves", () => {

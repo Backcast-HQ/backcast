@@ -146,7 +146,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await expect(meta.nth(1)).not.toContainText("Recommended");
     // A single way in isn't called recommended.
     await expect(
-      ways.getByRole("list", { name: "Ways to connect HubSpot" }).getByText("Recommended"),
+      ways.getByRole("list", { name: "Ways to connect Klaviyo" }).getByText("Recommended"),
     ).toHaveCount(0);
     await expectAccessible(page);
     await ways.scrollIntoViewIfNeeded();

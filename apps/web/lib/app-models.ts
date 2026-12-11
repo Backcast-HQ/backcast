@@ -1,7 +1,7 @@
 // How each connector gets access, in one place: the ways in it supports, the recommended one
-// first, and a sentence of guidance for each. The Apps page and the docs read this, so what one
-// says about a platform the other says too. No database or connector code here, so the browser can
-// share it.
+// first, and a sentence of guidance for each. The Apps page reads this; the table in the docs'
+// how-to/add-platform-apps.mdx mirrors it, so change both together. No database or connector code
+// here, so the browser can share it.
 import type { PlatformAppKind } from "@backcast/db";
 
 /**
@@ -86,13 +86,13 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "meta",
         title: "One Meta app for every brand",
         guidance:
-          "Add your Meta app under Apps once, then sign in as a person your business portfolio assigns each brand's ad accounts to.",
+          "Add your Meta app under Apps once, then sign in as a person your business portfolio assigns each brand's ad accounts to, or who has access to them directly.",
       },
       {
         kind: "token",
         title: "A pasted system user token",
         guidance:
-          "Paste a system user token with ads_read from your business portfolio. It doesn't expire and isn't tied to a person.",
+          "Paste a system user token with ads_read from your business portfolio, set never to expire. It isn't tied to a person. A long-lived user token works too.",
       },
     ],
   },
@@ -143,14 +143,21 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "shopify",
         title: "One public Shopify app for every store",
         guidance:
-          "Add a public app from your Partner organization under Apps once; each store installs it when someone signs in with the store's domain.",
+          "Make an app with Public distribution in your Dev Dashboard and add it under Apps once; each store installs it when someone signs in with the store's domain. It needs Shopify's App Store review, so it's worth it for many stores.",
       },
       {
         kind: "brand-app",
         app: "shopify",
-        title: "A custom app in each store's organization",
+        title: "A custom distribution app per store",
         guidance:
-          "Made in the Dev Dashboard of the store's own organization, it serves only that store. Add it under Apps to sign in, or paste its client ID and secret.",
+          "For a few stores: in your own Dev Dashboard, make an app with Custom distribution for each store, with no review, add each under Apps, and sign in through it.",
+      },
+      {
+        kind: "brand-app",
+        app: "shopify",
+        title: "An app in the store's own organization",
+        guidance:
+          "For a brand connecting its own store: an app made in the Dev Dashboard of the store's own organization. Paste its client ID and secret, or add it under Apps and sign in.",
       },
       {
         kind: "token",
@@ -180,7 +187,12 @@ const MODELS: readonly ConnectorAppModels[] = [
         kind: "key",
         title: "A service key per portal",
         guidance:
-          "Make a service key with read access to contacts and deals in each brand's portal and paste it. A private app's token works too.",
+          "Make a service key with the crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read scopes in each brand's portal and paste it.",
+      },
+      {
+        kind: "token",
+        title: "A private app's token",
+        guidance: "A private app's access token in the portal, with the same scopes, works too.",
       },
     ],
   },
