@@ -469,6 +469,8 @@ export interface BrandChoices {
   leadEvents?: readonly string[];
   /** The ad platform conversion actions that count as its purchases, each by its connection. */
   purchaseActions?: readonly { connectionId: string; actionId: string }[];
+  /** The Google Ads conversion actions that count as its ad leads, each by its connection. */
+  leadActions?: readonly { connectionId: string; actionId: string }[];
 }
 
 /**
@@ -499,6 +501,33 @@ function purchaseBindings(
       )})`,
     },
     { ...adDay, measure: sql`0`, connectionIds },
+  ];
+}
+
+/**
+ * Google Ads' ad leads are the brand's chosen lead actions (ADR 0032), from the conversion re-cut,
+ * each action of each account once, as chosen purchases are read. The same accounts' campaign
+ * totals, counted as 0, mark the days they reported.
+ */
+function googleLeads(actions: readonly { connectionId: string; actionId: string }[]): Binding[] {
+  const a = adConversionActionDaily;
+  const connectionIds = [...new Set(actions.map((p) => p.connectionId))];
+  const providers = ["google-ads"];
+  return [
+    {
+      table: a,
+      connectionId: a.connectionId,
+      date: a.date,
+      campaignId: a.campaignId,
+      measure: sql`${a.conversions}`,
+      connectionIds,
+      providers,
+      filter: sql`(${a.connectionId}, ${a.actionId}) in (${sql.join(
+        actions.map((p) => sql`(${p.connectionId}::uuid, ${p.actionId})`),
+        sql`, `,
+      )})`,
+    },
+    { ...adDay, measure: sql`0`, connectionIds, providers },
   ];
 }
 
@@ -550,6 +579,9 @@ export function resolveInput(
   if (isCustomMetricKey(input)) return { bindings: [customBinding(input)] };
   if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
     return { bindings: leadBindings(brand.leadEvents) };
+  }
+  if (input === "ad_leads" && brand.leadActions && brand.leadActions.length > 0) {
+    return { bindings: [...(BINDINGS.ad_leads ?? []), ...googleLeads(brand.leadActions)] };
   }
   if (
     (input === "orders" || input === "revenue") &&

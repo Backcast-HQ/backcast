@@ -9,6 +9,7 @@ import {
   brands,
   connections,
   fxRates,
+  getLeadActions,
   getPurchaseActions,
   listBrandFields,
   syncState,
@@ -191,12 +192,17 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const removed = retentionWarning(query.from, query.whRetentionMonths, query.now);
   if (removed) warnings.push(removed);
   const inputs = new Set(query.metrics.flatMap((key) => inputsOf(metricOf(key))));
+  // Google's ad leads are the brand's chosen actions (ADR 0032), on connections in reports.
+  const leadActions = [...inputs].some((i) => baseInput(i) === "ad_leads")
+    ? (await getLeadActions(tx, query.brandId)).filter((p) => ids.includes(p.connectionId))
+    : [];
   const unbound = new Set<string>();
   const bound = new Map<string, readonly Binding[]>();
   for (const input of inputs) {
     const resolved = resolveInput(input, scope, query.revenueBasis ?? "net", {
       leadEvents: brand.leadEvents,
       purchaseActions,
+      leadActions,
     });
     if ("unbound" in resolved) {
       unbound.add(input);
@@ -441,7 +447,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
 const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["ad_conversions", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
   ["ad_conversion_value", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
-  ["ad_leads", new Set(["meta-ads"])],
+  ["ad_leads", new Set(["google-ads", "meta-ads"])],
 ]);
 
 /** The single group of an ungrouped query. */
