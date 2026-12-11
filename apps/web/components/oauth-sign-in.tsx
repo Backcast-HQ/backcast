@@ -1,10 +1,7 @@
-import { Alert, Button, Field, Input } from "@backcast/ui";
+import { Alert, Button, Field, Input, Select } from "@backcast/ui";
 import type { OAuthFamily } from "../lib/oauth.ts";
 import type { SignInChoice, SignInOptions } from "../lib/sign-in-apps.ts";
 import { signInNote } from "../lib/oauth-copy.ts";
-
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none";
 
 const FAMILY_NAMES: Record<OAuthFamily, string> = {
   google: "Google",
@@ -111,13 +108,13 @@ function Picker({
   if (choices.length > 1) {
     return (
       <Field id={id} label={label} help={help}>
-        <select id={id} name={name} className={SELECT} aria-describedby={`${id}-help`}>
+        <Select id={id} name={name} aria-describedby={`${id}-help`}>
           {choices.map((c) => (
             <option key={c.appId ?? "server"} value={c.appId ?? ""}>
               {c.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
     );
   }

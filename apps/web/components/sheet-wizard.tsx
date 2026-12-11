@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, cn, Field, Icon, Input } from "@backcast/ui";
+import { Alert, Button, cn, Field, Icon, Input, Select } from "@backcast/ui";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import {
   connectSheetAction,
@@ -17,9 +17,6 @@ import {
   type PreviewColumn,
   type SourceRead,
 } from "../lib/table-mapping.ts";
-
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none";
 
 interface Target {
   slug: string;
@@ -97,11 +94,10 @@ export function SheetWizard(target: Target) {
         </Field>
         {read && read.tabs.length > 1 ? (
           <Field id="sheet-tab" label="Tab" help="Each tab is its own connection.">
-            <select
+            <Select
               id="sheet-tab"
               name="tab"
               defaultValue={read.tab ?? undefined}
-              className={SELECT}
               aria-describedby="sheet-tab-help"
             >
               {read.tabs.map((t) => (
@@ -109,7 +105,7 @@ export function SheetWizard(target: Target) {
                   {t}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         ) : null}
         <Button
@@ -232,7 +228,7 @@ function SheetMapping({
         label="Date column"
         help="Every row is placed on the day in this column. Rows without one are left out."
       >
-        <select
+        <Select
           id="date-column"
           name="dateColumn"
           required
@@ -251,7 +247,6 @@ function SheetMapping({
               return { dateColumn: header, roles };
             });
           }}
-          className={SELECT}
           aria-describedby={dateNote ? "date-column-note" : "date-column-help"}
           aria-invalid={dateNote?.blocking ? true : undefined}
         >
@@ -261,7 +256,7 @@ function SheetMapping({
               {c.header}
             </option>
           ))}
-        </select>
+        </Select>
         {dateColumn ? <Samples column={dateColumn} asDates /> : null}
         {dateNote ? (
           <ColumnNote

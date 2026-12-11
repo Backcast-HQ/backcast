@@ -5,7 +5,7 @@ import {
   type ConversionActionLine,
   type ConversionSource,
 } from "@backcast/semantic";
-import { Alert, Badge, Button, Card, CardTitle, formatValue } from "@backcast/ui";
+import { Alert, Badge, Button, Card, CardTitle, formatValue, Select } from "@backcast/ui";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
@@ -63,8 +63,6 @@ const OVERLAPPING: Readonly<Record<string, { title: string; label: string; why: 
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 /**
  * What a brand's ad platform conversions are made of, for one complete month: every Google Ads,
@@ -155,13 +153,13 @@ export default async function ConversionsPage({
       <form method="get" className="flex flex-wrap items-end gap-2.5">
         <label className="flex min-w-0 flex-col gap-1 text-xs text-text-2 sm:w-48">
           Month
-          <select name="month" defaultValue={month} className={SELECT}>
+          <Select name="month" defaultValue={month}>
             {recentMonths(today).map((m) => (
               <option key={m} value={m}>
                 {monthLabel(m, locale)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <Button type="submit" variant="secondary" className="h-10">
           Show

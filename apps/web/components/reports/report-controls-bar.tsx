@@ -9,7 +9,7 @@ import {
   type ControlValue,
   type ReportRange,
 } from "@backcast/reporting";
-import { Button, Icon } from "@backcast/ui";
+import { Button, Icon, Select } from "@backcast/ui";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -89,8 +89,7 @@ export function ReportControlsBar(props: ControlsBarProps) {
                   className="flex min-w-0 flex-col gap-1 text-xs text-text-2 sm:w-52"
                 >
                   {label ?? "Compare with"}
-                  <select
-                    className={SELECT}
+                  <Select
                     value={(values[c.id] ?? c.default) as Compare}
                     onChange={(e) => set(c.id, e.target.value as Compare)}
                   >
@@ -99,7 +98,7 @@ export function ReportControlsBar(props: ControlsBarProps) {
                         {COMPARE_LABELS[k]}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               );
             }
@@ -148,8 +147,7 @@ function RangeControl({
     <div className="flex flex-wrap items-end gap-2.5">
       <label className="flex min-w-0 flex-col gap-1 text-xs text-text-2 sm:w-48">
         {label}
-        <select
-          className={SELECT}
+        <Select
           value={custom ? "custom" : value}
           onChange={(e) => {
             const v = e.target.value;
@@ -166,7 +164,7 @@ function RangeControl({
             </option>
           ))}
           <option value="custom">Custom days</option>
-        </select>
+        </Select>
       </label>
       {custom ? (
         <>

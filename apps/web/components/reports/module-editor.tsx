@@ -20,11 +20,8 @@ import {
   type RangePreset,
   type Width,
 } from "@backcast/reporting";
-import { Alert, Button, Field, Input, ModalButtons } from "@backcast/ui";
+import { Alert, Button, Field, Input, ModalButtons, Select } from "@backcast/ui";
 import { useId, useState } from "react";
-
-export const SELECT =
-  "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
 
 export interface MetricOption {
   key: string;
@@ -184,9 +181,8 @@ export function ModuleEditor({
         label="Width on a wide screen"
         help="On a phone, it's full width; on a tablet, a quarter is half and a sixth a third."
       >
-        <select
+        <Select
           id={`${id}-width`}
-          className={SELECT}
           value={(draft.width as Width | undefined) ?? "full"}
           onChange={(e) => set({ width: e.target.value === "full" ? undefined : e.target.value })}
           aria-describedby={`${id}-width-help`}
@@ -196,16 +192,15 @@ export function ModuleEditor({
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field
         id={`${id}-height`}
         label="Height on a wide screen"
         help="Rows it spans, so shorter modules can sit beside it. On a phone, it's as tall as it needs."
       >
-        <select
+        <Select
           id={`${id}-height`}
-          className={SELECT}
           value={String((draft.height as Height | undefined) ?? 1)}
           onChange={(e) => {
             const height = Number(e.target.value);
@@ -218,7 +213,7 @@ export function ModuleEditor({
               {HEIGHT_LABELS[h]}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
 
       {draft.type === "chart" ? (
@@ -261,9 +256,8 @@ export function ModuleEditor({
       ) : null}
       {draft.type === "targets" ? (
         <Field id={`${id}-engagement`} label="Engagement">
-          <select
+          <Select
             id={`${id}-engagement`}
-            className={SELECT}
             value={(draft.engagement as string | undefined) ?? ""}
             onChange={(e) => set({ engagement: e.target.value || undefined })}
           >
@@ -273,7 +267,7 @@ export function ModuleEditor({
                 {e.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       ) : null}
       {draft.type === "text" ? (
@@ -347,9 +341,8 @@ function ChartSettings({
   return (
     <>
       <Field id={`${id}-by`} label="Shows">
-        <select
+        <Select
           id={`${id}-by`}
-          className={SELECT}
           value={breakdown ?? ""}
           onChange={(e) => {
             const by = e.target.value || undefined;
@@ -377,7 +370,7 @@ function ChartSettings({
               By {d.label.toLowerCase()}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {breakdown ? (
         <Field
@@ -385,9 +378,8 @@ function ChartSettings({
           label="Draw as"
           help="A donut shows each value's share of the whole. A rate, or a measure that can't be added up, shows as bars."
         >
-          <select
+          <Select
             id={`${id}-draw`}
-            className={SELECT}
             value={draft.chart === "donut" ? "donut" : "bar"}
             onChange={(e) => {
               const donut = e.target.value === "donut";
@@ -401,7 +393,7 @@ function ChartSettings({
           >
             <option value="bar">Bars</option>
             <option value="donut">Donut (shares)</option>
-          </select>
+          </Select>
         </Field>
       ) : null}
       {breakdown ? (
@@ -439,9 +431,8 @@ function ChartSettings({
                 : undefined
             }
           >
-            <select
+            <Select
               id={`${id}-kind`}
-              className={SELECT}
               value={draft.chart as ChartKind}
               onChange={(e) =>
                 set({
@@ -456,13 +447,12 @@ function ChartSettings({
                   {CHART_LABELS[k]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {draft.chart === "funnel" ? null : (
             <Field id={`${id}-granularity`} label="Points">
-              <select
+              <Select
                 id={`${id}-granularity`}
-                className={SELECT}
                 value={(draft.granularity as ModuleGranularity | undefined) ?? "auto"}
                 onChange={(e) =>
                   set({ granularity: e.target.value === "auto" ? undefined : e.target.value })
@@ -473,7 +463,7 @@ function ChartSettings({
                     {GRANULARITY_LABELS[g]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           )}
         </>
@@ -498,9 +488,8 @@ function TableSettings({
   return (
     <>
       <Field id={`${id}-rows`} label="A row for each">
-        <select
+        <Select
           id={`${id}-rows`}
-          className={SELECT}
           value={value}
           onChange={(e) => {
             const [kind, key] = e.target.value.split(":") as [string, string];
@@ -522,7 +511,7 @@ function TableSettings({
               {p.charAt(0).toUpperCase() + p.slice(1)}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {"breakdown" in rows ? (
         <Field
@@ -530,9 +519,8 @@ function TableSettings({
           label="Columns"
           help="A column per period turns it into a pivot: one metric, a column for each period and the row's total. By day, up to 92 days; pick weeks or months for longer."
         >
-          <select
+          <Select
             id={`${id}-columns`}
-            className={SELECT}
             value={(draft.columns as { period: string } | undefined)?.period ?? ""}
             onChange={(e) => {
               const period = e.target.value;
@@ -559,7 +547,7 @@ function TableSettings({
                 A column per {p}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       ) : null}
       <Field id={`${id}-limit`} label="Rows shown" help="Leave it empty for every row, up to 500.">
@@ -621,9 +609,8 @@ function ControlSettings({
       <div className="flex flex-col gap-4 pt-3">
         {range ? (
           <Field id={`${id}-range`} label="Dates">
-            <select
+            <Select
               id={`${id}-range`}
-              className={SELECT}
               value={
                 ignored.has(range.id) && draft.range !== undefined
                   ? typeof draft.range === "string"
@@ -646,7 +633,7 @@ function ControlSettings({
                   Always {RANGE_LABELS[p].toLowerCase()}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         ) : null}
         {compare && draft.type === "table" && draft.columns ? (
@@ -655,9 +642,8 @@ function ControlSettings({
           </p>
         ) : compare ? (
           <Field id={`${id}-compare`} label="Compared with">
-            <select
+            <Select
               id={`${id}-compare`}
-              className={SELECT}
               value={ignored.has(compare.id) ? ((draft.compare as Compare | undefined) ?? "") : ""}
               onChange={(e) => {
                 const own = e.target.value as Compare | "";
@@ -670,7 +656,7 @@ function ControlSettings({
                   Always {COMPARE_WORDS[c].toLowerCase()}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         ) : null}
         {filters.length > 0 ? (
@@ -800,9 +786,9 @@ export function MetricPicker({
         <label htmlFor={`${id}-add`} className="sr-only">
           Metric to add
         </label>
-        <select
+        <Select
           id={`${id}-add`}
-          className={SELECT}
+          className="flex-1"
           value={adding}
           disabled={full}
           onChange={(e) => setAdding(e.target.value)}
@@ -828,7 +814,7 @@ export function MetricPicker({
                 ))}
             </optgroup>
           ) : null}
-        </select>
+        </Select>
         <Button
           variant="secondary"
           disabled={full || adding === ""}

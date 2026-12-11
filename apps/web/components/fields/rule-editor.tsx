@@ -16,7 +16,7 @@ import {
   type FieldRule,
   type FieldTest,
 } from "@backcast/core/fields";
-import { Button, cn, Icon, Input } from "@backcast/ui";
+import { Button, cn, Icon, Input, Select } from "@backcast/ui";
 import { useId } from "react";
 import {
   CAMPAIGN_FIELD_LABELS,
@@ -250,9 +250,9 @@ function MatchPicker({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <select
+      <Select
         aria-label={label}
-        className={cn(selectClass, "w-24")}
+        className="w-24"
         value={match}
         onChange={(e) => onChange(e.target.value as FieldMatch)}
       >
@@ -261,7 +261,7 @@ function MatchPicker({
             {MATCH_WORDS[m].label}
           </option>
         ))}
-      </select>
+      </Select>
       <span>of these are true</span>
     </div>
   );
@@ -401,9 +401,9 @@ function ConditionRow({
       className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start"
     >
       <Joiner word={joiner} />
-      <select
+      <Select
         aria-label={`${label}: field`}
-        className={cn(selectClass, "sm:w-44")}
+        className="sm:w-44"
         value={condition.field}
         onChange={(e) => onChange(conditionFor(e.target.value, condition.op, condition))}
       >
@@ -412,10 +412,10 @@ function ConditionRow({
             {f.label}
           </option>
         ))}
-      </select>
-      <select
+      </Select>
+      <Select
         aria-label={`${label}: test`}
-        className={cn(selectClass, "sm:w-52")}
+        className="sm:w-52"
         value={condition.op}
         onChange={(e) =>
           onChange(conditionFor(condition.field, e.target.value as FieldOperator, condition))
@@ -426,7 +426,7 @@ function ConditionRow({
             {OPERATOR_LABELS[op]}
           </option>
         ))}
-      </select>
+      </Select>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {"value" in condition ? (
           <>
@@ -540,9 +540,9 @@ function OutputEditor({
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 text-[13px] font-medium">{legend}</legend>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
-        <select
+        <Select
           aria-label={`${legend}: kind`}
-          className={cn(selectClass, "sm:w-44")}
+          className="sm:w-44"
           value={kind}
           onChange={(e) =>
             onChange(
@@ -557,7 +557,7 @@ function OutputEditor({
           {allowNone ? <option value="none">No value</option> : null}
           <option value="value">This text</option>
           <option value="part">Part of a field</option>
-        </select>
+        </Select>
         {output && "value" in output ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <Input
@@ -584,9 +584,9 @@ function OutputEditor({
               onChange={(e) => onChange({ ...output, part: Number(e.target.value) })}
             />
             <span>of</span>
-            <select
+            <Select
               aria-label={`${legend}: field`}
-              className={cn(selectClass, "w-44")}
+              className="w-44"
               value={output.field}
               onChange={(e) => onChange({ ...output, field: e.target.value })}
             >
@@ -595,7 +595,7 @@ function OutputEditor({
                   {f.label}
                 </option>
               ))}
-            </select>
+            </Select>
             <span>split on</span>
             <Input
               aria-label={`${legend}: split on`}

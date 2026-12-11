@@ -3,6 +3,7 @@ export { Button, buttonVariants, type ButtonProps } from "./button.tsx";
 export { Card, CardTitle } from "./card.tsx";
 export { cn } from "./cn.ts";
 export { Alert, Field, Input, type AlertTone } from "./field.tsx";
+export { Select } from "./select.tsx";
 export {
   formatChange,
   formatValue,

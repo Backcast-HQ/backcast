@@ -29,6 +29,12 @@ those names, never raw hex, so dark mode follows.
   screen for six seconds (longer while the pointer is on it) in a polite live region. Forms in a
   `<details>` use `useDone` (`lib/use-done.ts`): on success it shows the toast, closes the
   disclosure and puts focus back on its summary. Errors stay in the form, as a danger `Alert`.
+- Every select is `Select` from `@backcast/ui`: still a native `<select>` (phones keep their own
+  picker, forms post it as ever), with the browser's arrow off and the kit's chevron drawn 12 px
+  from the right edge, room left for it (`pr-9`), and `Input`'s focus ring, red border under
+  `aria-invalid` and a sunken, muted look when disabled. `className` sizes the box,
+  `selectClassName` styles the control. Don't write a bare `<select>` in `apps/web`.
+  `e2e/select.spec.ts` checks the chevron's place: `docs/screenshots/select-*`.
 - Charts read `--chart-line`, `--chart-area`, `--chart-grid` and `--viz-1` to `--viz-6`.
 
 ## Theme

@@ -1,5 +1,5 @@
 import { EFFORT_CHANNELS } from "@backcast/db";
-import { Button } from "@backcast/ui";
+import { Button, Select } from "@backcast/ui";
 import type { ReactNode } from "react";
 import { CHANNEL_LABELS, scopeValue, type EffortScope, type EffortView } from "../lib/goals.ts";
 
@@ -48,12 +48,7 @@ export function EffortFilters({
     <form method="get" className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap">
       {assignTo ? <input type="hidden" name="assign" value={assignTo} /> : null}
       <Filter id="filter-engagement" label="Engagement" wide>
-        <select
-          id="filter-engagement"
-          name="engagement"
-          defaultValue={scopeValue(scope)}
-          className={CONTROL}
-        >
+        <Select id="filter-engagement" name="engagement" defaultValue={scopeValue(scope)}>
           <option value="unassigned">Not in an engagement</option>
           <option value="all">Any engagement or none</option>
           {engagements.map((e) => (
@@ -61,28 +56,23 @@ export function EffortFilters({
               {e.status === "archived" ? `${e.name} (archived)` : e.name}
             </option>
           ))}
-        </select>
+        </Select>
       </Filter>
       <Filter id="filter-channel" label="Channel">
-        <select
-          id="filter-channel"
-          name="channel"
-          defaultValue={view.channel ?? ""}
-          className={CONTROL}
-        >
+        <Select id="filter-channel" name="channel" defaultValue={view.channel ?? ""}>
           <option value="">Any channel</option>
           {EFFORT_CHANNELS.map((c) => (
             <option key={c} value={c}>
               {CHANNEL_LABELS[c]}
             </option>
           ))}
-        </select>
+        </Select>
       </Filter>
       <Filter id="filter-status" label="Status">
-        <select id="filter-status" name="status" defaultValue={view.status} className={CONTROL}>
+        <Select id="filter-status" name="status" defaultValue={view.status}>
           <option value="active">Active</option>
           <option value="archived">Archived</option>
-        </select>
+        </Select>
       </Filter>
       <Filter id="filter-from" label="Running from">
         <input
