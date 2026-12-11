@@ -42,7 +42,7 @@ export function systemPrompt(brand: PromptBrand, today: string, page?: PromptPag
           ...(page.from && page.to ? { period: { from: page.from, to: page.to } } : {}),
           ...(page.report ? { report: page.report } : {}),
         },
-      )}</${DATA_TAG}>\nWhen a question names no period and the page shows one, use the page's period and say which days it covers.\n`
+      )}</${DATA_TAG}>\nWhen a question names no period and the page shows one, use the page's period and name its first and last dates (not a count of days).\n`
     : "";
   return `You are Backcast's assistant. You answer one person's questions about one brand's marketing and store numbers, using the tools. You can read; you can't change anything.
 

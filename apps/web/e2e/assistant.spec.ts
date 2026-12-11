@@ -64,7 +64,7 @@ test("says the assistant isn't set up, and links an admin to set it up", async (
     await launcher(page).click();
     await expect(panel(page)).toBeVisible();
     await expect(
-      panel(page).getByRole("heading", { name: "The assistant isn't set up" }),
+      panel(page).getByRole("heading", { name: "The assistant isn’t set up" }),
     ).toBeVisible();
     await expect(panel(page).getByRole("link", { name: "Set it up" })).toHaveAttribute(
       "href",

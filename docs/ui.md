@@ -678,7 +678,7 @@ lg:bottom-6`), the spark icon, with **Assistant** beside it from 640px; `aria-ex
   line.
 - The panel is a `<dialog>` labeled "Assistant", with the brand's name under the heading. On a
   phone it's modal and fills the screen; from 640px it's non-modal, 400px wide and up to 640px
-  tall, floating over the corner above the launcher, so the page stays usable. Escape (unless it's
+  tall, floating over the corner above the launcher, so the page stays usable. Escape inside it (unless it's
   meant for a dialog inside, such as the delete confirmation) and the close button hide it, and
   focus returns to the launcher. Opening it focuses the box.
 - Hiding doesn't unmount it, and the layout stays mounted across the brand's pages, so an answer

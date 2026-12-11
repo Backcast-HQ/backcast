@@ -52,6 +52,7 @@ export function AssistantLauncher({
   const [shown, setShown] = useState<Opened | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const [chatKey, setChatKey] = useState("new-0");
+  const [openError, setOpenError] = useState(false);
 
   const load = useCallback(
     async (c: string | null): Promise<Opened | null> => {
@@ -90,6 +91,7 @@ export function AssistantLauncher({
   function startNew() {
     setShown(null);
     setCurrent(null);
+    setOpenError(false);
     setChatKey(`new-${Date.now()}`);
     setView("chat");
     focusBox();
@@ -97,7 +99,13 @@ export function AssistantLauncher({
 
   async function openConversation(id: string) {
     const opened = await load(id);
-    if (!opened) return;
+    // Gone (deleted, or not this brand's), or it didn't load: say so over a new chat.
+    if (!opened) {
+      startNew();
+      setOpenError(true);
+      return;
+    }
+    setOpenError(false);
     setShown(opened);
     setCurrent(opened.id);
     setChatKey(opened.id);
@@ -106,7 +114,8 @@ export function AssistantLauncher({
   }
 
   // An old link to the Assistant page lands here with ?assistant=: open, then drop it from the
-  // address so a reload doesn't open it again.
+  // address so a reload doesn't open it again. Read once, on a full load: the app's own links
+  // never navigate to it, and the layout stays mounted across the brand's pages.
   useEffect(() => {
     const url = new URL(window.location.href);
     const asked = url.searchParams.get("assistant");
@@ -173,7 +182,11 @@ export function AssistantLauncher({
                 variant="ghost"
                 size="sm"
                 aria-pressed={view === "list"}
-                onClick={() => setView(view === "list" ? "chat" : "list")}
+                onClick={() => {
+                  // The list as it is now: an answer may have started a conversation since.
+                  if (view === "chat") void load(null);
+                  setView(view === "list" ? "chat" : "list");
+                }}
               >
                 Conversations
               </Button>
@@ -245,6 +258,13 @@ export function AssistantLauncher({
               hidden={view !== "chat"}
               className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden"
             >
+              {openError ? (
+                <div className="px-4 pt-3">
+                  <Alert tone="danger">
+                    That conversation didn&rsquo;t open. It may have been deleted.
+                  </Alert>
+                </div>
+              ) : null}
               {current && title ? (
                 <div className="flex items-center justify-between gap-2 border-b border-border py-1 pr-2 pl-4">
                   <h3 className="min-w-0 truncate text-sm font-semibold">{title}</h3>

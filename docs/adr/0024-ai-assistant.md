@@ -270,7 +270,7 @@ tool="page">` element, which page that is and the complete days it shows: the Ov
   the monthly report's month, the efforts' active range; on a saved report, its name. The name is
   looked up as the person, under RLS, on the brand the assistant is on; a report of another brand
   leaves the page out. The prompt says to use the page's period when a question names none and to
-  say which days it used. `PROMPT_VERSION` is `2026-12-2`. The page's context is data like the
+  name its first and last dates rather than a count of days, which the checker would flag. `PROMPT_VERSION` is `2026-12-2`. The page's context is data like the
   brand's: it adds no tool, no access and no instruction.
 - **No menu item; the old address redirects.** The brand's menu loses **Assistant**.
   `/b/<brand>/assistant` redirects to the brand's Overview with `?assistant=new` (or

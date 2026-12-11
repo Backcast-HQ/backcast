@@ -43,6 +43,15 @@ export function AssistantChat({
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
   }, [messages.length, asking]);
+  // Whether this chat is still the one shown: one replaced (New, another conversation) before its
+  // answer arrived lets the answer land in its own conversation, server side, and tells nobody.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   async function send(question: string) {
     setError(null);
@@ -88,7 +97,7 @@ export function AssistantChat({
           else {
             setMessages((m) => [...m, event.message]);
             setCurrent(event.conversationId);
-            onAnswered?.(event.conversationId);
+            if (shown.current) onAnswered?.(event.conversationId);
           }
         }
       }
