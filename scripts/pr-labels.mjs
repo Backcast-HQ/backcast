@@ -6,7 +6,7 @@
 //   contract  a migration in the PR changes the raw, wh or agg schema, whatever it's named.
 //
 //   node scripts/pr-labels.mjs
-//     In .github/workflows/labels.yml, on pull_request_target. Reads the PR's changed files and
+//     In .github/workflows/labels.yml, after each push to a PR (workflow_run). Reads the PR's changed files and
 //     their diffs from the GitHub API, never from a checkout, so the PR's code is never run: what
 //     the files say is only matched against fixed patterns. Needs GITHUB_TOKEN,
 //     GITHUB_REPOSITORY and PR_NUMBER. Adds labels, never removes them.
