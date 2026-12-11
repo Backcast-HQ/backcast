@@ -115,7 +115,20 @@ const Name = z
 
 const reportsPath = (slug: string, brandId: string) => workspacePath(slug, `/b/${brandId}/reports`);
 
-/** Makes an empty report for the brand and opens it in the builder. Any member may. */
+/**
+ * A new report's name: what was typed, or with nothing typed, the name of what it starts with.
+ */
+const OptionalName = z
+  .string()
+  .trim()
+  .max(MAX_REPORT_NAME, `Keep the name to ${MAX_REPORT_NAME} characters.`)
+  .default("");
+const named = (typed: string, fallback: string) => typed || fallback.slice(0, MAX_REPORT_NAME);
+
+/**
+ * Makes a report for the brand from what was picked (blank, starters or a template) and opens it
+ * in the builder. Any member may.
+ */
 export const createReportAction = workspaceAction(
   asError,
   async function createReportAction(
@@ -123,7 +136,7 @@ export const createReportAction = workspaceAction(
     form: FormData,
   ): Promise<NewReportState> {
     const parsed = z
-      .object({ ...ref, name: Name, start: z.string().max(80).default(START_BLANK) })
+      .object({ ...ref, name: OptionalName, start: z.string().max(80).default(START_BLANK) })
       .safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -155,7 +168,7 @@ export const createReportAction = workspaceAction(
         (await getBrand(tx, brandId))
           ? createReport(tx, {
               brandId,
-              name,
+              name: named(name, choice.name),
               definition: choice.definition,
               templateKey: null,
               template,
@@ -180,7 +193,7 @@ export const createReportAction = workspaceAction(
         if (!choice) return "gone" as const;
         return createReport(tx, {
           brandId,
-          name,
+          name: named(name, choice.name),
           definition: choice.definition,
           templateKey: null,
           userId: ctx.user.id,
@@ -195,7 +208,7 @@ export const createReportAction = workspaceAction(
       if (!chosen) return null;
       return createReport(tx, {
         brandId,
-        name,
+        name: named(name, chosen.name),
         definition: chosen.definition,
         templateKey: chosen.templateKey,
         userId: ctx.user.id,
