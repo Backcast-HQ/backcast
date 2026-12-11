@@ -879,27 +879,28 @@ function Pivot({
   if (!cells?.ok) {
     return <p className="text-sm text-text-2">The columns couldn't be worked out. Try again.</p>;
   }
-  const grid = pivotGrid(
-    module,
-    main,
-    cells.response,
-    (r) => periodLabel(r, ctx.locale),
-    totals?.ok && columnTotals?.ok
-      ? { whole: totals.response, columns: columnTotals.response }
-      : undefined,
-  );
+  const grid = pivotGrid(module, main, cells.response, (r) => periodLabel(r, ctx.locale), {
+    whole: totals?.ok ? totals.response : undefined,
+    columns: columnTotals?.ok ? columnTotals.response : undefined,
+  });
   const m = metricInfo(module.metrics[0] ?? "", module.directions);
   const cell = (v: string | null) =>
     formatValue(v, { unit: m.unit, currency: ctx.currency, locale: ctx.locale }) ?? "–";
   const first =
     "breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "";
   const num = "tabular py-2 pl-3 text-right font-mono whitespace-nowrap";
-  const sticky = "sticky left-0 z-10 bg-surface pr-3";
+  // Printed, nothing scrolls: the grid wraps to the page instead.
+  const sticky = "sticky left-0 z-10 bg-surface pr-3 print:static";
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-text-2">{m.label}</p>
       {/* Focusable so it can scroll sideways from the keyboard on a phone. */}
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
+      <div
+        className="overflow-x-auto print:overflow-visible"
+        tabIndex={0}
+        role="region"
+        aria-label={title}
+      >
         <table className="w-full text-left text-[13px] sm:text-sm">
           <thead className="text-xs text-muted">
             <tr>

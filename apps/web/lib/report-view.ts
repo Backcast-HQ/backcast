@@ -295,7 +295,7 @@ export function pivotGrid(
   main: QueryResponse,
   cells: QueryResponse,
   periodLabel: (row: { from: string; to: string }) => string,
-  totals?: { whole: QueryResponse; columns: QueryResponse } | undefined,
+  totals?: { whole?: QueryResponse | undefined; columns?: QueryResponse | undefined } | undefined,
 ): PivotGrid {
   const dimension = "breakdown" in module.rows ? module.rows.breakdown : "";
   const metric = module.metrics[0] ?? "";
@@ -322,17 +322,19 @@ export function pivotGrid(
     cells: columns.map((c) => cellOf.get(id(line.value ?? null, c.from)) ?? null),
     total: line.values[metric] ?? null,
   }));
-  const byPeriod = new Map(totals?.columns.rows.map((r) => [r.from, r.values[metric] ?? null]));
+  // Either half of the totals row shows if its request answered; the other is no data.
+  const byPeriod = new Map(totals?.columns?.rows.map((r) => [r.from, r.values[metric] ?? null]));
   return {
     columns,
     rows,
     more,
-    totals: totals
-      ? {
-          cells: columns.map((c) => byPeriod.get(c.from) ?? null),
-          total: totals.whole.rows[0]?.values[metric] ?? null,
-        }
-      : undefined,
+    totals:
+      totals && (totals.whole || totals.columns)
+        ? {
+            cells: columns.map((c) => byPeriod.get(c.from) ?? null),
+            total: totals.whole?.rows[0]?.values[metric] ?? null,
+          }
+        : undefined,
   };
 }
 

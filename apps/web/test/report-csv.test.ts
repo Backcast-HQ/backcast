@@ -14,7 +14,8 @@ const labels = {
 };
 const BOM = "﻿";
 /** The file's lines, without its byte order mark. */
-const linesOf = (csv: string) => {
+const linesOf = (file: string | null) => {
+  const csv = file ?? "";
   expect(csv.startsWith(BOM)).toBe(true);
   return csv.slice(BOM.length).split("\r\n");
 };
@@ -218,6 +219,22 @@ describe("moduleCsv", () => {
       "Total,20,60,80",
       "",
     ]);
+    // Without its cells, a pivot has no file rather than a different one.
+    const pivot = {
+      id: "p",
+      type: "table" as const,
+      rows: { breakdown: "platform" },
+      columns: { period: "month" as const },
+      metrics: ["spend"],
+    };
+    expect(moduleCsv(pivot, main, labels)).toBeNull();
+    // With only the whole's total answered, the totals row still has it.
+    const partial = moduleCsv({ ...pivot, totals: true }, main, {
+      ...labels,
+      cells,
+      totals: { rows: [row({}, { spend: "80" })], meta },
+    });
+    expect(linesOf(partial).at(-2)).toBe("Total,,,80");
   });
 
   it("writes rows over time with their days", () => {

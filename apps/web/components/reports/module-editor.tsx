@@ -649,7 +649,11 @@ function ControlSettings({
             </select>
           </Field>
         ) : null}
-        {compare ? (
+        {compare && draft.type === "table" && draft.columns ? (
+          <p className="text-xs text-text-2">
+            A table with a column per period isn&apos;t compared with another period.
+          </p>
+        ) : compare ? (
           <Field id={`${id}-compare`} label="Compared with">
             <select
               id={`${id}-compare`}

@@ -74,8 +74,10 @@ export function moduleCsv(
     metricLabel: (key: string) => string;
     dimensionLabel: (key: string) => string;
   },
-): string {
-  if (module.type === "table" && module.columns && opts.cells) {
+): string | null {
+  if (module.type === "table" && module.columns) {
+    // Never a different file: without its cells a pivot has no CSV.
+    if (!opts.cells) return null;
     return pivotCsv(module, main, opts.cells, opts);
   }
   const breakdown =
@@ -135,7 +137,7 @@ function pivotCsv(
     main,
     cells,
     (r) => (r.from === r.to ? r.from : `${r.from} to ${r.to}`),
-    opts.totals && opts.columnTotals
+    opts.totals || opts.columnTotals
       ? { whole: opts.totals, columns: opts.columnTotals }
       : undefined,
   );
