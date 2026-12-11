@@ -74,11 +74,15 @@ const card = (page: Page, name: string) =>
     .locator("> li")
     .filter({ has: page.getByRole("heading", { name, exact: true }) });
 
-test("the workspace's menu links to its API keys", async ({ page }, info) => {
+test("the workspace's Settings links to its API keys", async ({ page }, info) => {
   await page.goto("/w/demo");
   const nav =
     info.project.name === "phone" ? await openMenu(page) : page.getByRole("complementary");
-  await nav.getByRole("link", { name: "API keys" }).click();
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "API keys", exact: true })
+    .click();
   await expect(page).toHaveURL(new RegExp(`${PAGE}$`));
   await expect(page.getByRole("heading", { level: 1, name: "API keys" })).toBeVisible();
 });

@@ -48,9 +48,10 @@ modal panel; from 1024 px the same menu is a sidebar.
 
 The menu has three parts, the same in the sidebar and the phone panel:
 
-1. **The workspace.** Its tile (`components/workspace-switcher.tsx`) and its pages: Brands, Health,
-   Members, Apps, API keys, Notifications, then any host links (`lib/workspace-nav.ts`). Brands
-   isn't lit on a brand's pages, where the brand's own section is.
+1. **The workspace.** Its tile (`components/workspace-switcher.tsx`) and its pages: Brands, Health
+   and Settings, then any host links (`lib/workspace-nav.ts`). Brands isn't lit on a brand's
+   pages, where the brand's own section is. Settings is lit on every settings page (see
+   [Settings](#settings)).
 2. **Brand**: the switcher (`components/brand-switcher.tsx`). A button shows the brand open, or
    **Choose a brand** on the workspace's own pages; it opens a search box (an ARIA combobox) over a
    listbox of the workspace's brands, with no link to the whole list: the workspace's Brands link
@@ -585,7 +586,7 @@ sentences and syncs are queued jobs.
 
 ## Apps
 
-`/w/<slug>/settings/apps`, under "Apps" in the workspace's menu, lists the workspace's own platform
+`/w/<slug>/settings/apps`, the **Apps** tab of Settings, lists the workspace's own platform
 apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps, LinkedIn apps; two columns
 from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
 admins add, edit and remove them in modal dialogs, each confirmed by a toast; members see the
@@ -631,7 +632,7 @@ admins.
 
 ## AI
 
-`/w/<slug>/settings/ai`, under "AI" in the workspace's menu (ADR 0024). One card, **Provider**, with a badge (Set up, Not set up)
+`/w/<slug>/settings/ai`, the **AI** tab of Settings (ADR 0024). One card, **Provider**, with a badge (Set up, Not set up)
 and, once set up, a definition list: provider and model for everyone; base URL, whether a key is
 saved ("Saved, encrypted"), the monthly token limit and when it last changed for owners and admins
 only. Members read "Only owners and admins can set up or change AI."
@@ -654,7 +655,7 @@ only. Members read "Only owners and admins can set up or change AI."
 
 ## API keys
 
-`/w/<slug>/settings/api-keys`, under "API keys" in the workspace's menu, lists the workspace's query
+`/w/<slug>/settings/api-keys`, the **API keys** tab of Settings, lists the workspace's query
 API keys: name, what it can read ("All brands" or the brand's name), which targets it sees
 ("Shared only" or "Internal too"), when it was made, last used and revoked. Owners and
 admins make and revoke keys; members see the list read-only. The server actions check the role on
@@ -715,13 +716,23 @@ test-only passwords and secrets set in the workflow, on Playwright's bundled Chr
 `playwright-results` artifact; open a trace with `pnpm --filter @backcast/web exec playwright
 show-trace <file>`.
 
+## Settings
+
+**Settings** in the workspace's menu holds the workspace's own pages, as tabs in this order:
+Members, Apps, API keys, AI and Notifications (`settingsNav` in `lib/workspace-nav.ts`, drawn by
+`components/settings-tabs.tsx` from `settings/layout.tsx`). The tabs are links, styled as a
+report's tabs, with `aria-current="page"` on the page open; on a phone the row scrolls sideways on
+its own rather than wrap, so the page never does. `/w/<slug>/settings` opens Members. Each page
+keeps its address from when it had its own menu item, and its own checks on who may see and
+change what. `e2e/settings.spec.ts` covers it: `docs/screenshots/settings-*`.
+
 ## Members
 
-`/w/<slug>/settings/members`, in the workspace menu. Owners and admins select **Invite someone** beside the People heading, which opens a dialog for the email and role (member or admin; owners are made by changing a role). The same dialog then shows the link once, with **Copy link** and **Done**, locked as the API key dialog is; Done puts focus on the invitation under **Waiting to join**, marked **New**. Members are listed owners first, each with **Change role** (owners only) and **Remove…** or **Leave…** (owners anyone, admins members, anyone themselves; never the only owner). Open invitations are under **Waiting to join** with **Revoke**.
+`/w/<slug>/settings/members`, the **Members** tab of Settings. Owners and admins select **Invite someone** beside the People heading, which opens a dialog for the email and role (member or admin; owners are made by changing a role). The same dialog then shows the link once, with **Copy link** and **Done**, locked as the API key dialog is; Done puts focus on the invitation under **Waiting to join**, marked **New**. Members are listed owners first, each with **Change role** (owners only) and **Remove…** or **Leave…** (owners anyone, admins members, anyone themselves; never the only owner). Open invitations are under **Waiting to join** with **Revoke**.
 
 ## Notifications
 
-`/w/<slug>/settings/notifications`, in the workspace menu: the signed-in person's own **Email me about connections** switch for this workspace (`memberships.connection_alerts`, migration 0030), a plain form button with `role="switch"` like the connection switches. The `setAlerts` action changes only the caller's own membership. Members are told alerts go to owners and admins and get no switch. Without email set up, the card says alerts go to the server log. Screens: `docs/screenshots/notifications-*`.
+`/w/<slug>/settings/notifications`, the **Notifications** tab of Settings: the signed-in person's own **Email me about connections** switch for this workspace (`memberships.connection_alerts`, migration 0030), a plain form button with `role="switch"` like the connection switches. The `setAlerts` action changes only the caller's own membership. Members are told alerts go to owners and admins and get no switch. Without email set up, the card says alerts go to the server log. Screens: `docs/screenshots/notifications-*`.
 
 ## Connection alerts
 

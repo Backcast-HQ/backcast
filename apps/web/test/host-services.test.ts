@@ -191,11 +191,7 @@ describe("workspaceLinks", () => {
     expect(workspaceNav("acme", links).map((i) => i.label)).toEqual([
       "Brands",
       "Health",
-      "Members",
-      "Apps",
-      "API keys",
-      "AI",
-      "Notifications",
+      "Settings",
     ]);
   });
 
@@ -283,6 +279,6 @@ describe("workspaceLinks", () => {
     const { activeHref } = await import("../lib/nav.ts");
     const { workspaceNav } = await import("../lib/workspace-nav.ts");
     const nav = workspaceNav("acme", [{ label: "Help", href: "/w/acme/settings/help" }]);
-    expect(activeHref("/w/acme/settings/help", nav)).toBe("/w/acme");
+    expect(activeHref("/w/acme/settings/help", nav)).toBe("/w/acme/settings/members");
   });
 });

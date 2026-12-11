@@ -129,9 +129,17 @@ export async function appMenu(page: Page): Promise<Locator> {
   return openMenu(page);
 }
 
-/** Follows a link in the menu (`appMenu`), such as one of the open brand's pages. */
+/**
+ * Follows a link to one of the open brand's pages in the menu (`appMenu`). The workspace's own
+ * pages are in the menu's Main navigation, which has a Settings too, so it's left out.
+ */
 export async function followMenuLink(page: Page, name: string): Promise<void> {
-  await (await appMenu(page)).getByRole("link", { name, exact: true }).click();
+  await (
+    await appMenu(page)
+  )
+    .locator('nav:not([aria-label="Main"])')
+    .getByRole("link", { name, exact: true })
+    .click();
 }
 
 /** The toast that says something was done (`useToast`). */

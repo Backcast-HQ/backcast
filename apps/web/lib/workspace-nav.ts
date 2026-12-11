@@ -3,8 +3,9 @@ import type { NavItem } from "./nav.ts";
 import { workspacePath } from "./workspace-hosts.ts";
 
 /**
- * The workspace's menu: its brands, health and settings pages, then any links a host adds for this
- * member (already checked as safe: lib/host-links.ts).
+ * The workspace's menu: its brands, health and settings, then any links a host adds for this
+ * member (already checked as safe: lib/host-links.ts). Settings is one item; its pages are tabs on
+ * the Settings page (`settingsNav`).
  */
 export function workspaceNav(slug: string, hostLinks: readonly HostLink[] = []): NavItem[] {
   return [
@@ -16,11 +17,12 @@ export function workspaceNav(slug: string, hostLinks: readonly HostLink[] = []):
       notUnder: workspacePath(slug, "/b"),
     },
     { href: workspacePath(slug, `/health`), label: "Health", icon: "sync" },
-    { href: workspacePath(slug, `/settings/members`), label: "Members", icon: "members" },
-    { href: workspacePath(slug, `/settings/apps`), label: "Apps", icon: "connect" },
-    { href: workspacePath(slug, `/settings/api-keys`), label: "API keys", icon: "code" },
-    { href: workspacePath(slug, `/settings/ai`), label: "AI", icon: "spark" },
-    { href: workspacePath(slug, `/settings/notifications`), label: "Notifications", icon: "bell" },
+    {
+      href: settingsHome(slug),
+      label: "Settings",
+      icon: "settings",
+      section: workspacePath(slug, "/settings"),
+    },
     ...hostLinks.map((link): NavItem => ({
       href: link.href,
       label: link.label,
@@ -28,4 +30,20 @@ export function workspaceNav(slug: string, hostLinks: readonly HostLink[] = []):
       host: true,
     })),
   ];
+}
+
+/** The workspace's settings pages, in the order of the Settings page's tabs. */
+export function settingsNav(slug: string): NavItem[] {
+  return [
+    { href: workspacePath(slug, `/settings/members`), label: "Members", icon: "members" },
+    { href: workspacePath(slug, `/settings/apps`), label: "Apps", icon: "connect" },
+    { href: workspacePath(slug, `/settings/api-keys`), label: "API keys", icon: "code" },
+    { href: workspacePath(slug, `/settings/ai`), label: "AI", icon: "spark" },
+    { href: workspacePath(slug, `/settings/notifications`), label: "Notifications", icon: "bell" },
+  ];
+}
+
+/** Where Settings opens: its first tab. */
+export function settingsHome(slug: string): string {
+  return workspacePath(slug, "/settings/members");
 }

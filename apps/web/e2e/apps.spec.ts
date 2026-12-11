@@ -25,11 +25,15 @@ test.afterAll(async ({}, info) => {
 
 const label = (project: string, what: string) => `${fixtureAppPrefix("apps", project)} ${what}`;
 
-test("the workspace's menu links to its apps", async ({ page }, info) => {
+test("the workspace's Settings links to its apps", async ({ page }, info) => {
   await page.goto("/w/demo");
   const nav =
     info.project.name === "phone" ? await openMenu(page) : page.getByRole("complementary");
-  await nav.getByRole("link", { name: "Apps" }).click();
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Apps", exact: true })
+    .click();
   await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
 });
