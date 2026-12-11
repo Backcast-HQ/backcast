@@ -16,3 +16,7 @@ CI runs it on every pull request.
 A change that asks self-hosters to do something when they upgrade says so in a paragraph starting
 `Upgrade:` (or `Upgrade: none`). The Version Packages PR adds those to the docs' upgrade notes and
 the release's notes: see "Upgrade notes" in CONTRIBUTING.md.
+
+A change that fixes a security issue says so in a paragraph starting `Security:`. The release that
+carries it opens its notes with a security marker, which self-hosted installs check for: see
+"Security releases" in CONTRIBUTING.md.

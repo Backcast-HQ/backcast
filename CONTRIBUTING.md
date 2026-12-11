@@ -130,6 +130,34 @@ needed.
 - **On release**, the same paragraphs head the GitHub release's notes, whichever package's
   changelog they're in.
 
+### Security releases
+
+When your change fixes a security issue, mark it in your changeset with its own paragraph
+starting `Security:`, which says in a line what's fixed:
+
+```md
+---
+"@backcast/web": patch
+---
+
+Share links check their expiry on every request.
+
+Security: fixes a share link that kept working after it expired.
+```
+
+A changeset is public as soon as its pull request is, so keep the line to what a self-hoster needs
+to know, never how to exploit it, and report anything not yet fixed privately first (see
+[SECURITY.md](SECURITY.md)). Like an `Upgrade:` paragraph, it must name a package.
+
+Any `Security:` paragraph makes the release that carries it a security release:
+
+- its GitHub release notes open with the line `<!-- backcast:security-release -->` and a
+  "Security release" callout listing the fixes;
+- its section in the upgrade notes says so, above what it asks.
+
+The check looks only for that exact line, on a line of its own, in the release's notes. To mark a
+release that's already published, edit its notes on GitHub and add the line at the top.
+
 ### The upgrade test
 
 `.github/workflows/upgrade.yml` runs on pull requests that touch `packages/db/migrations/`,

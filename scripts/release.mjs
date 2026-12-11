@@ -21,7 +21,12 @@ import {
   taggedVersions,
   versionHistory,
 } from "./release-plan.mjs";
-import { releaseUpgradeSection, repositoryActions } from "./upgrade-notes.mjs";
+import {
+  releaseSecuritySection,
+  releaseUpgradeSection,
+  repositoryActions,
+  repositorySecurityNotes,
+} from "./upgrade-notes.mjs";
 
 const dryRun = process.argv.includes("--dry-run");
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8" }).trim();
@@ -78,10 +83,12 @@ const changelog = existsSync("apps/web/CHANGELOG.md")
   : "";
 
 function notesFor(version) {
-  // Upgrade paragraphs from every package's CHANGELOG go first: a changeset that names only
+  // A security release says so first, with the marker the update check looks for. Then upgrade
+  // paragraphs from every package's CHANGELOG go first: a changeset that names only
   // @backcast/db never reaches the web app's CHANGELOG, which the rest of the notes come from.
+  const security = releaseSecuritySection(repositorySecurityNotes(version));
   const upgrade = releaseUpgradeSection(repositoryActions(version));
-  return [upgrade, releaseNotes(changelog, version)].filter(Boolean).join("\n\n");
+  return [security, upgrade, releaseNotes(changelog, version)].filter(Boolean).join("\n\n");
 }
 const heading = ({ tag, commit, latest }) =>
   `Release ${tag} at ${commit}${latest ? " (latest)" : ""}`;

@@ -12,6 +12,11 @@
 //     grants, a new environment variable) and none of its changesets has an Upgrade paragraph.
 //
 // release.mjs puts the same paragraphs at the top of the GitHub release. See CONTRIBUTING.md.
+//
+// A changeset whose text has a paragraph starting "Security:" marks the release that carries it as
+// a security release. release.mjs then opens that release's notes with SECURITY_MARKER and a
+// callout, and the upgrade notes page says so under the version. The worker's daily update check
+// reads that marker from GitHub's releases API to tell self-hosters prominently.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,8 +24,15 @@ import { pathToFileURL } from "node:url";
 
 export const NOTES_PAGE = "apps/docs/content/docs/get-started/upgrade-notes.mdx";
 export const NOTES_URL = "https://docs.backcasthq.com/get-started/upgrade-notes";
+export const UPGRADING_URL = "https://docs.backcasthq.com/get-started/upgrading";
+/**
+ * Opens the notes of a release that fixes security issues. The update check looks for this exact
+ * line, so it must not change; a maintainer can also add it to a published release by hand.
+ */
+export const SECURITY_MARKER = "<!-- backcast:security-release -->";
 
 const UPGRADE = /^Upgrade:\s*/;
+const SECURITY = /^Security:\s*/;
 const NONE = /^none\.?$/i;
 const CHANGELOG_ENTRY = /^[-*] [0-9a-f]{7,40}: /;
 
@@ -29,6 +41,18 @@ const CHANGELOG_ENTRY = /^[-*] [0-9a-f]{7,40}: /;
  * with their lines joined. `none` is included, so callers can tell "checked" from "not said".
  */
 export function upgradeParagraphs(text) {
+  return labeledParagraphs(text, UPGRADE);
+}
+
+/**
+ * The Security paragraphs in a changeset or a CHANGELOG section, without the "Security:" label,
+ * read the same way as Upgrade paragraphs. `none` is included; `versionSecurityNotes` drops it.
+ */
+export function securityParagraphs(text) {
+  return labeledParagraphs(text, SECURITY);
+}
+
+function labeledParagraphs(text, label) {
   const out = [];
   let current = null;
   for (const raw of text.split("\n")) {
@@ -44,7 +68,7 @@ export function upgradeParagraphs(text) {
     }
     // A changeset that starts with its Upgrade line lands in a CHANGELOG as "- <commit>: Upgrade:".
     const text = line.replace(CHANGELOG_ENTRY, "");
-    if (UPGRADE.test(text)) current = text.replace(UPGRADE, "");
+    if (label.test(text)) current = text.replace(label, "");
   }
   if (current !== null) out.push(current);
   return out.map((p) => p.trim()).filter(Boolean);
@@ -66,6 +90,32 @@ export function versionActions(changelogs, version) {
   return actions(changelogs.flatMap((c) => upgradeParagraphs(changelogSection(c, version))));
 }
 
+/**
+ * What a version's sections across the given CHANGELOGs say it fixes for security: `none` left
+ * out, duplicates once. Any entry makes the version a security release.
+ */
+export function versionSecurityNotes(changelogs, version) {
+  return actions(changelogs.flatMap((c) => securityParagraphs(changelogSection(c, version))));
+}
+
+/** The security callout that opens a GitHub release's notes, or "" for an ordinary release. */
+export function releaseSecuritySection(securityNotes) {
+  if (securityNotes.length === 0) return "";
+  return [
+    SECURITY_MARKER,
+    "> [!CAUTION]",
+    "> **Security release.** This version fixes security issues. Upgrade as soon as you can:",
+    `> ${UPGRADING_URL}`,
+    ">",
+    ...securityNotes.map((n) => `> - ${n}`),
+  ].join("\n");
+}
+
+/** Whether a GitHub release's notes mark it a security release: a line that's the marker. */
+export function isSecurityRelease(notes) {
+  return notes.split("\n").some((line) => line.trim() === SECURITY_MARKER);
+}
+
 /** The upgrade part of a GitHub release's notes, or "" when nothing is asked. */
 export function releaseUpgradeSection(versionActionList) {
   if (versionActionList.length === 0) return "";
@@ -82,13 +132,23 @@ export function releaseUpgradeSection(versionActionList) {
  * The Upgrade notes page with a section for `version` added above the newest one. A page that
  * already has the section is returned unchanged, so a maintainer's own wording is kept.
  */
-export function addVersionSection(page, version, versionActionList) {
+export function addVersionSection(page, version, versionActionList, securityNotes = []) {
   const heading = `## ${version}`;
   if (page.split("\n").some((line) => line.trim() === heading)) return page;
-  const body =
+  const actionBody =
     versionActionList.length === 0
       ? "**No action needed.**"
       : ["**Action needed:**", "", ...versionActionList.map((a) => `- ${a}`)].join("\n");
+  const body =
+    securityNotes.length === 0
+      ? actionBody
+      : [
+          "**Security release.** This version fixes security issues; upgrade as soon as you can.",
+          "",
+          ...securityNotes.map((n) => `- ${n}`),
+          "",
+          actionBody,
+        ].join("\n");
   const section = `${heading}\n\n${body}\n\n`;
   const at = page.search(/^## /m);
   if (at === -1) return `${page.trimEnd()}\n\n${section.trimEnd()}\n`;
@@ -170,10 +230,20 @@ export function repositoryActions(version) {
   return versionActions(changelogs(), version);
 }
 
+/** Every security note in the given version's CHANGELOG sections, across the repository. */
+export function repositorySecurityNotes(version) {
+  return versionSecurityNotes(changelogs(), version);
+}
+
 function write() {
   const { version } = JSON.parse(readFileSync("apps/web/package.json", "utf8"));
   const page = readFileSync(NOTES_PAGE, "utf8");
-  const next = addVersionSection(page, version, repositoryActions(version));
+  const next = addVersionSection(
+    page,
+    version,
+    repositoryActions(version),
+    repositorySecurityNotes(version),
+  );
   if (next === page) {
     console.log(`${NOTES_PAGE} already has ${version}.`);
     return;
@@ -210,17 +280,20 @@ function check(base, head) {
   const changesets = files
     .filter((f) => /^\.changeset\/.+\.md$/.test(f.path) && !f.path.endsWith("README.md"))
     .filter((f) => f.content !== null);
-  // A changeset that names no package goes into no CHANGELOG, so its actions would be lost.
-  const lost = changesets.filter(
-    (f) =>
+  // A changeset that names no package goes into no CHANGELOG, so its actions, or its security
+  // flag, would be lost.
+  const lost = changesets.filter((f) => {
+    const body = changesetBody(f.content);
+    return (
       changesetPackages(f.content) === 0 &&
-      actions(upgradeParagraphs(changesetBody(f.content))).length > 0,
-  );
+      (actions(upgradeParagraphs(body)).length > 0 || actions(securityParagraphs(body)).length > 0)
+    );
+  });
   for (const f of lost) {
     console.log(
       `::warning title=Upgrade notes,file=${f.path}::This changeset names no package, so its ` +
-        "Upgrade paragraph reaches no CHANGELOG and no upgrade notes. Name the package it " +
-        'changes, or "@backcast/web" for a change to docker/.',
+        "Upgrade or Security paragraph reaches no CHANGELOG, no upgrade notes and no release " +
+        'notes. Name the package it changes, or "@backcast/web" for a change to docker/.',
     );
   }
   if (reasons.length === 0) {
