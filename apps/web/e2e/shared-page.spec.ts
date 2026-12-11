@@ -1,14 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, seedBrandLink } from "./fixtures.ts";
-import { E2E_NOW, expectAccessible, openShareDialog, screenshot, useTheme } from "./support.ts";
+import { DEMO_WORKSPACE_ID, inDemo, seedBrandLink } from "./fixtures.ts";
+import { E2E_NOW, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // A share link's page (ADR 0020), as the person it was sent to sees it: signed out, read-only,
-// shared targets only, and the same "doesn't work" page for a revoked or expired link. Overview
-// links are made through the team's Share dialog; monthly report links, which the app no longer
-// makes, are written as an earlier version made them, since those already sent keep working. All
-// are labeled per project, and revoked when the project's done.
-const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
+// shared targets only, and the same "doesn't work" page for a revoked or expired link. These are
+// the brand links (monthly report and Overview) the app no longer makes, written as an earlier
+// version made them, since those already sent keep working; saved reports' links are in
+// report-share.spec.ts. All are labeled per project, and revoked when the project's done.
 // Not "E2E <project> ": that prefix is the Sharing spec's, which revokes its own links when it's done.
 const prefix = (project: string) => `E2E reader ${project} `;
 
@@ -25,15 +24,10 @@ test.afterAll(async ({}, info) => {
   );
 });
 
-/** Makes a link from the page at `from` as the signed-in team member, and returns its path. */
-async function makeLink(page: Page, from: string): Promise<string> {
+/** An Overview link as an earlier version made it, with these controls. */
+function overviewLink(controls: Record<string, unknown>): Promise<string> {
   const label = `${prefix(test.info().project.name)}${randomBytes(3).toString("hex")}`;
-  await page.goto(from);
-  const dialog = await openShareDialog(page);
-  await dialog.getByLabel("Label (optional)").fill(label);
-  await dialog.getByRole("button", { name: "Make link" }).click();
-  const url = (await page.getByTestId("new-share-link").textContent()) ?? "";
-  return new URL(url).pathname;
+  return seedBrandLink("brand_overview", controls, label);
 }
 
 /** A monthly report link as an earlier version made it, for `month` ("latest" or `YYYY-MM`). */
@@ -85,10 +79,9 @@ test("an older report link opens signed out, read-only, with the month the reade
 });
 
 test("an Overview link keeps its metric and lets the reader change the dates", async ({
-  page,
   browser,
 }) => {
-  const path = await makeLink(page, `${BRAND}?range=last-28&compare=previous_period`);
+  const path = await overviewLink({ range: "last-28", compare: "previous_period", metric: null });
   const r = await reader(browser);
   await r.goto(path);
   await expect(r.getByRole("heading", { level: 1 })).toHaveText(/Fernhill/);

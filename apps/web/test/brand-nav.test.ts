@@ -13,7 +13,7 @@ describe("brandPages", () => {
     expect(labels()).toEqual([
       ["Overview", "Reports", "Assistant"],
       ["Efforts", "Engagements"],
-      ["Conversions", "Fields", "Connections", "Sharing", "Settings"],
+      ["Conversions", "Fields", "Connections", "Settings"],
     ]);
     expect(brandPages(A.href)[0]?.[0]).toMatchObject({ href: "/w/demo/b/a", exact: true });
     expect(brandPages(A.href)[1]?.[0]?.href).toBe("/w/demo/b/a/efforts");

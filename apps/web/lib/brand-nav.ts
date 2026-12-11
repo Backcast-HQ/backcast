@@ -32,7 +32,6 @@ const GROUPS: readonly (readonly BrandPage[])[] = [
     { sub: "/conversions", label: "Conversions", icon: "check" },
     { sub: "/fields", label: "Fields", icon: "filter" },
     { sub: "/connections", label: "Connections", icon: "warehouse" },
-    { sub: "/sharing", label: "Sharing", icon: "share" },
     { sub: "/settings", label: "Settings", icon: "settings" },
   ],
 ];

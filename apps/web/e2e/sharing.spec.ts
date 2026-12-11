@@ -1,28 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
-import {
-  clickUntilShown,
-  expectAccessible,
-  followMenuLink,
-  openShareDialog,
-  screenshot,
-  useTheme,
-} from "./support.ts";
+import { expect, test } from "@playwright/test";
+import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, seedBrandLink } from "./fixtures.ts";
+import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// Share links (ADR 0020), the team's side: making a link from the Overview, seeing
-// it on the Sharing tab, copying it again and revoking it. Every link here has a label of its
-// own, so runs never collide.
+// Brand links, the team's side (ADR 0020): links are made from a saved report's page now
+// (report-share.spec.ts), so a brand's Overview has no Share and its Sharing tab is gone. Links
+// made to the monthly report or the Overview before keep working until revoked, from Older brand
+// links on the Reports page. Each project's links carry its name, and are revoked when it's done.
 const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
-
-test.use({ permissions: ["clipboard-read", "clipboard-write"] });
-
-// Each project's links carry its name, so the phone and desktop runs, in parallel, never touch
-// each other's. They stop when the project's done, so none is left working in the shared database:
-// the app's role can't delete them, and revoked, they sort after every live one.
 const prefix = (project: string) => `E2E ${project} `;
 
-// Playwright reads fixtures from a destructured first argument, so it must be there, even empty.
 // eslint-disable-next-line no-empty-pattern
 test.afterAll(async ({}, info) => {
   await inDemo((c) =>
@@ -38,54 +25,31 @@ test.afterAll(async ({}, info) => {
 const label = (what: string) =>
   `${prefix(test.info().project.name)}${what} ${randomBytes(3).toString("hex")}`;
 
-async function makeLink(page: Page, name: string): Promise<string> {
-  const dialog = await openShareDialog(page);
-  await dialog.getByLabel("Label (optional)").fill(name);
-  await dialog.getByRole("button", { name: "Make link" }).click();
-  const made = page.getByRole("dialog", { name: "Your link is ready" });
-  const url = (await made.getByTestId("new-share-link").textContent()) ?? "";
-  expect(url).toMatch(/\/r\/[a-z0-9]{16}_[A-Za-z0-9_-]{43}$/);
-  return url;
-}
-
-test("a link is made, copied, and listed on the Sharing tab", async ({ page }, info) => {
-  const name = label("made");
-  await page.goto(`${BRAND}?range=last-28&compare=previous_period`);
-  const url = await makeLink(page, name);
-  const made = page.getByRole("dialog", { name: "Your link is ready" });
-  await expectAccessible(page);
-  await screenshot(page, info, "share-link-made", { fullPage: false });
-  await made.getByRole("button", { name: "Copy link" }).click();
-  await expect(made.getByRole("status")).toHaveText("Copied to the clipboard.");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
-  await made.getByRole("button", { name: "Done" }).click();
-  await expect(made).toBeHidden();
-
-  await followMenuLink(page, "Sharing");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sharing");
-  const card = page.getByRole("listitem").filter({ hasText: name });
-  await expect(card).toContainText("Live");
-  await expect(card).toContainText("Overview · Last 28 days");
-  await expect(card).toContainText("No end date");
-  await expect(card).toContainText("Not yet");
+test("the Overview has no Share, and the old Sharing tab goes to Reports", async ({ page }) => {
+  await page.goto(BRAND);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sharing" })).toHaveCount(0);
+  await page.goto(`${BRAND}/sharing`);
+  await expect(page).toHaveURL(new RegExp(`${BRAND}/reports$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reports");
 });
 
-test("a live link can be copied again, then revoked", async ({ page }) => {
-  const name = label("copy");
-  await page.goto(BRAND);
-  const url = await makeLink(page, name);
-  await page.getByRole("button", { name: "Done" }).click();
-  await page.goto(`${BRAND}/sharing`);
-  const card = page.getByRole("listitem").filter({ hasText: name });
-  await expect(card).toContainText("Overview ·");
-
-  // The page was just loaded, so the first click can land before it has hydrated and do nothing.
-  // Copying again is harmless, so it clicks until the copy says it's done.
-  await clickUntilShown(
-    card.getByRole("button", { name: `Copy link: ${name}` }),
-    card.getByRole("status").filter({ hasText: "Copied to the clipboard." }),
+test("an older brand link is listed on Reports, and revoking it stops it", async ({
+  page,
+  browser,
+}) => {
+  const name = label("older");
+  const path = await seedBrandLink(
+    "brand_overview",
+    { range: "last-28", compare: "previous_year", metric: null },
+    name,
   );
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  await page.goto(`${BRAND}/reports`);
+  const section = page.getByRole("region", { name: "Older brand links" });
+  const card = section.getByRole("listitem").filter({ hasText: name });
+  await expect(card).toContainText("Live");
+  await expect(card).toContainText("Overview · Last 28 days, vs same days last year");
 
   await card.getByText("Revoke…").click();
   await card.getByRole("button", { name: "Revoke link" }).click();
@@ -93,37 +57,24 @@ test("a live link can be copied again, then revoked", async ({ page }) => {
     `Revoked “${name}”. It no longer works.`,
   );
   await expect(card.getByRole("heading", { name })).toBeFocused();
-  await expect(card).toContainText("Revoked");
-  await expect(card.getByRole("button", { name: `Copy link: ${name}` })).toHaveCount(0);
-});
 
-test("a link to the Overview keeps the dates on screen", async ({ page }) => {
-  const name = label("overview");
-  await page.goto(`${BRAND}?range=last-28&compare=previous_year`);
-  const dialog = await openShareDialog(page);
-  await expect(dialog).toContainText("Last 28 days, compared with same days last year");
-  await dialog.getByLabel("Label (optional)").fill(name);
-  await dialog.getByLabel("Works through (optional)").fill("2027-01-31");
-  await dialog.getByRole("button", { name: "Make link" }).click();
-  await page.getByRole("button", { name: "Done" }).click();
-  await page.goto(`${BRAND}/sharing`);
-  const card = page.getByRole("listitem").filter({ hasText: name });
-  await expect(card).toContainText("Overview · Last 28 days, vs same days last year");
-  await expect(card).toContainText("Jan 31, 2027");
+  const outside = await browser.newContext();
+  const reader = await outside.newPage();
+  await reader.goto(path);
+  await expect(reader.getByRole("heading", { level: 1 })).not.toHaveText(/Fernhill/);
+  await outside.close();
+  await expect(card).toContainText("Revoked");
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`the share dialog and the Sharing tab are accessible in ${theme} mode`, async ({
-    page,
-  }, info) => {
+  test(`older brand links are accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
-    await page.goto(BRAND);
-    await openShareDialog(page);
+    await seedBrandLink("brand_report", { month: "latest" }, label(`board ${theme}`));
+    await page.goto(`${BRAND}/reports`);
+    const section = page.getByRole("region", { name: "Older brand links" });
+    await expect(section).toBeVisible();
+    await section.scrollIntoViewIfNeeded();
     await expectAccessible(page);
-    await screenshot(page, info, `share-dialog-${theme}`, { fullPage: false });
-    await page.goto(`${BRAND}/sharing`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sharing");
-    await expectAccessible(page);
-    await screenshot(page, info, `sharing-${theme}`, { fullPage: false });
+    await screenshot(page, info, `older-brand-links-${theme}`, { fullPage: false });
   });
 }

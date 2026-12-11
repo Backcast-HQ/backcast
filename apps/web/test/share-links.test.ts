@@ -4,8 +4,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   brands,
   connect,
+  createReport,
   envMasterKeyring,
   memberships,
+  publishReport,
   users,
   Vault,
   workspaces,
@@ -34,6 +36,11 @@ const member = randomUUID();
 const admin = randomUUID();
 const outsider = randomUUID();
 const NOW = new Date("2026-12-15T17:00:00Z");
+const DEFINITION = {
+  version: 1,
+  controls: [{ id: "dates", type: "date_range", default: "last_month", interactive: true }],
+  tabs: [{ id: "one", name: "One", modules: [{ id: "t", type: "text", body: "Hi" }] }],
+};
 
 describe("canManageAllShareLinks", () => {
   it("lets only owners and admins manage every link", () => {
@@ -77,10 +84,11 @@ describe.runIf(adminUrl)("share links for the team", () => {
   );
   const inW = <T>(fn: (tx: ScopedTx) => Promise<T>) => c.tenant.withWorkspace(W, fn);
   const as = (userId: string, role: MembershipRole) => ({ workspaceId: W, userId, role });
-  const report = (month = "latest") => ({
+  const ids = { published: "", draft: "" };
+  const report = (reportId = ids.published) => ({
     brandId: brand,
-    kind: "brand_report" as const,
-    month,
+    kind: "saved_report" as const,
+    reportId,
     label: "",
     through: "",
   });
@@ -122,6 +130,18 @@ describe.runIf(adminUrl)("share links for the team", () => {
         }
       });
     }
+    await inW(async (tx) => {
+      const made = { brandId: brand, userId: owner, definition: DEFINITION };
+      const published = await createReport(tx, { ...made, name: "Monthly" });
+      await publishReport(tx, {
+        brandId: brand,
+        id: published.id,
+        loadedAt: published.updatedAt,
+        userId: owner,
+      });
+      ids.published = published.id;
+      ids.draft = (await createReport(tx, { ...made, name: "Draft" })).id;
+    });
   }, 120_000);
 
   afterAll(async () => {
@@ -139,7 +159,7 @@ describe.runIf(adminUrl)("share links for the team", () => {
     expect(row?.madeBy).toBe("share-member@example.com");
   });
 
-  it("refuses a day that has passed and a month that hasn't finished", async () => {
+  it("refuses a day that has passed, and a report never published", async () => {
     // Today in Denver is December 15.
     expect(
       await inW((tx) =>
@@ -147,11 +167,8 @@ describe.runIf(adminUrl)("share links for the team", () => {
       ),
     ).toEqual({ ok: false, field: "through", error: "That day has already passed." });
     expect(
-      await inW((tx) => makeShareLink(tx, vault, as(owner, "owner"), report("2026-12"), NOW)),
-    ).toEqual({ ok: false, field: "month", error: "That month hasn't finished yet." });
-    expect(
-      (await inW((tx) => makeShareLink(tx, vault, as(owner, "owner"), report("2026-11"), NOW))).ok,
-    ).toBe(true);
+      await inW((tx) => makeShareLink(tx, vault, as(owner, "owner"), report(ids.draft), NOW)),
+    ).toEqual({ ok: false, error: "Publish this report first: a link shows what's published." });
   });
 
   it("shows, copies and revokes a member's own links only, and every link for an owner", async () => {

@@ -2,7 +2,6 @@
 // accept. No database here, so the browser's form can share the constants.
 import type { MembershipRole } from "@backcast/db";
 import { z } from "zod";
-import { COMPARES, OVERVIEW_METRICS, RANGES, type OverviewMetric } from "./overview.ts";
 
 /**
  * Who sees, copies and revokes which links (ADR 0020): any member makes links; owners and admins
@@ -15,7 +14,6 @@ export function canManageAllShareLinks(role: MembershipRole): boolean {
 /** The longest label, as the table allows (migration 0036). */
 export const SHARE_LABEL_MAX = 80;
 
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const common = {
@@ -30,37 +28,18 @@ const common = {
   through: z.union([z.literal(""), z.string().regex(DAY, "Pick a day.")]).default(""),
 };
 
-const keys = <T extends object>(o: T) => Object.keys(o) as [Extract<keyof T, string>];
-
-export const NewShareLinkForm = z.discriminatedUnion("kind", [
-  z.object({
-    ...common,
-    kind: z.literal("brand_report"),
-    month: z.union([z.literal("latest"), z.string().regex(MONTH)], "Pick which month it shows."),
-  }),
-  z.object({
-    ...common,
-    kind: z.literal("brand_overview"),
-    range: z.enum(keys(RANGES)),
-    compare: z.enum(keys(COMPARES)),
-    metric: z
-      .union([z.literal(""), z.enum(OVERVIEW_METRICS as [OverviewMetric, ...OverviewMetric[]])])
-      .default(""),
-  }),
-  z.object({
-    ...common,
-    kind: z.literal("saved_report"),
-    reportId: z.uuid(),
-  }),
-]);
-type NewShareLinkFields = z.infer<typeof NewShareLinkForm>;
-/** The form without its slug, each kind kept apart. */
-export type NewShareLinkInput = NewShareLinkFields extends infer T
-  ? T extends unknown
-    ? Omit<T, "slug">
-    : never
-  : never;
-export type ShareLinkField = "label" | "through" | "month";
+/**
+ * A new link: only to a saved report (ADR 0020). Brand links (the monthly report and the Overview)
+ * made before keep working until revoked, but no new ones are made.
+ */
+export const NewShareLinkForm = z.object({
+  ...common,
+  kind: z.literal("saved_report"),
+  reportId: z.uuid(),
+});
+/** The form without its slug. */
+export type NewShareLinkInput = Omit<z.infer<typeof NewShareLinkForm>, "slug">;
+export type ShareLinkField = "label" | "through";
 
 export const ShareLinkRef = z.object({
   slug: z.string().min(1).max(200),

@@ -176,7 +176,6 @@ test("the brand's menu lists its pages, Reports and no Report", async ({ page })
     "Conversions",
     "Fields",
     "Connections",
-    "Sharing",
     "Settings",
   ]);
   await expect(links.first()).toHaveAttribute("aria-current", "page");

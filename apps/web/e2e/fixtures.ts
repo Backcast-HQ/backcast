@@ -725,7 +725,8 @@ export async function seedBrandLink(
   await inDemo((c) =>
     c
       .query(
-        "insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, controls, label, secret_hash, token_sealed) values ($1, $2, $3, $4, $3, $5, $6, $7, 'e2e-placeholder')",
+        // Made by the e2e user, a member of the demo workspace, so it's theirs to see and revoke.
+        "insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, controls, label, secret_hash, token_sealed, created_by) values ($1, $2, $3, $4, $3, $5, $6, $7, 'e2e-placeholder', (select id from users where email = $8))",
         [
           DEMO_WORKSPACE_ID,
           linkId,
@@ -734,6 +735,7 @@ export async function seedBrandLink(
           JSON.stringify(controls),
           label,
           createHash("sha256").update(secret).digest("hex"),
+          "e2e-owner@example.com",
         ],
       )
       .then(() => undefined),

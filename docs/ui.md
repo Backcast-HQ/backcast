@@ -68,8 +68,8 @@ The menu has three parts, the same in the sidebar and the phone panel:
    to the other's Efforts, from one engagement or saved report to the other brand's list, and
    otherwise to its Overview (`switchBrandHref` in `lib/brand-nav.ts`).
 3. **The brand open**, headed with its name, on its pages only: Overview, Reports,
-   Assistant; Efforts, Engagements; Conversions, Fields, Connections, Sharing,
-   Settings. Ten links in one run are hard to scan, so they're three, split by a rule: the
+   Assistant; Efforts, Engagements; Conversions, Fields, Connections,
+   Settings. Nine links in one run are hard to scan, so they're three, split by a rule: the
    brand's results, the work being measured, and how it's set up. No second tier of headings: the
    brand's name is the section's.
 
@@ -203,27 +203,28 @@ saved reports, where it's the Monthly report starter. Its body (`components/repo
 
 ## Sharing
 
-`/w/<slug>/b/<brand id>/sharing`: a brand's read-only share links (ADR 0020), from
-`loadShareLinks` in `lib/share-links.ts`. Owners and admins see every link; a member sees
-their own. One card per link, live ones first: the label, a state badge (Live, Expired, Revoked),
-what it shows, who made it and when, its last day in the brand's time zone, and how often
+Share links (ADR 0020) are made from a saved report's page: **Share** in its header
+(`components/share-link-dialog.tsx`) says what the link shows (the report as last published, every
+page), or, for a report with no published version, asks to publish it first and offers no form. A
+label and an optional last day (min today) follow. After **Make link** the dialog locks (only
+**Done** closes it) and shows the address with **Copy link**, and **Share links** in its text closes
+it and moves focus to the list's heading. Creating is a write, so a read-only workspace refuses it;
+copying and revoking aren't, so they still work there.
+
+The report's page lists its own links under **Share links**, from `loadShareLinks` in
+`lib/share-links.ts`: owners and admins see every link, a member their own. One card per link
+(`components/share-link-card.tsx`), live ones first: the label, a state badge (Live, Expired,
+Revoked), what it shows, who made it and when, its last day in the brand's time zone, and how often
 it's been opened. A live link has **Copy link** (`components/share-link-copy.tsx`), which fetches
 the address from its sealed copy only when pressed, never with the page, and shows it to select by
-hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button.
+hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button. Shared,
+the report renders through `components/reports/saved-report-body.tsx`, the same body as the team's
+page, without the internal targets switch or CSV downloads.
 
-A saved report's page lists its own links under **Share links**, the same cards
-(`components/share-link-card.tsx`), and its header has **Share**: the dialog says what the link
-shows (the report as last published, every page), or, for a report with no published version,
-asks to publish it first and offers no form. Shared, the report renders through
-`components/reports/saved-report-body.tsx`, the same body as the team's page, without the internal
-targets switch or CSV downloads.
-
-**Share** (`components/share-link-dialog.tsx`) also sits beside the Overview's controls. Its dialog
-makes a link to the view on screen: the dates, comparison and metric shown. Monthly report links
-made before the Report page went still open, and can't be made any more. A label and an
-optional last day (min today) follow. After **Make link** the dialog locks (only **Done** closes
-it) and shows the address with **Copy link**. Creating is a write, so a read-only workspace refuses
-it; copying and revoking aren't, so they still work there.
+Brand links (the monthly report and the Overview) can't be made any more: the Overview has no
+Share, the form takes only saved reports, and the brand's Sharing tab is gone
+(`/w/<slug>/b/<brand id>/sharing` redirects to Reports). Those made before are listed, live ones first, under
+**Older brand links** on the Reports page, the same cards, until revoked.
 
 ## Shared page
 
