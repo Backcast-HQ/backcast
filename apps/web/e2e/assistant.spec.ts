@@ -159,7 +159,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       await clearDemoAiSettings();
       await useTheme(page, theme);
       await setUpChatModel(page);
-      const c = encodeURIComponent(JSON.stringify({ range: "last_7_days" }));
+      const c = encodeURIComponent(JSON.stringify({ dates: "last_7_days" }));
       await page.goto(`${BRAND}?c=${c}`);
       await launcher(page).click();
       const chat = panel(page);
