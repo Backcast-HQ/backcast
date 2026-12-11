@@ -17,12 +17,15 @@ import { describeChange } from "../../lib/report.ts";
 import type { Answer, ModuleRun } from "../../lib/report-run.ts";
 import {
   breakdownBars,
+  canShare,
   dimensionLabel,
+  donutSlices,
   metricInfo,
   paragraphs,
   sparkPaths,
   tableLines,
   type MetricInfo,
+  type Slice,
 } from "../../lib/report-view.ts";
 import { warningNotices } from "../../lib/notices.ts";
 import {
@@ -377,6 +380,23 @@ function Chart({
   if (module.breakdown) {
     const key = module.metrics[0] ?? "";
     const m = metricInfo(key, module.directions);
+    if (module.chart === "donut") {
+      const shares = canShare(key);
+      if (shares) {
+        const { slices, left } = donutSlices(response, module.breakdown, key, module.limit);
+        return (
+          <Donut
+            slices={slices}
+            left={left}
+            metric={m}
+            ctx={ctx}
+            title={title}
+            empty={removedFor(removedOf(response), range.to)}
+            noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
+          />
+        );
+      }
+    }
     const { bars, more } = breakdownBars(response, module.breakdown, key, module.limit);
     return (
       <Bars
@@ -390,6 +410,8 @@ function Chart({
       />
     );
   }
+  // A donut is only by a breakdown; the schema refuses one over time.
+  const kind = module.chart === "donut" ? "bar" : module.chart;
   const labels = response.rows.map((r) => periodLabel(r, ctx.locale));
   // The line stops where the data does, so the legend names the days drawn, as its compared days
   // are those days shifted.
@@ -416,7 +438,7 @@ function Chart({
                 <figcaption className="text-xs text-text-2">{m.label}</figcaption>
               ) : null}
               <ChartLegend
-                kind={module.chart}
+                kind={kind}
                 shown={formatDays(range.from, drawnTo, ctx.locale)}
                 compared={
                   response.meta.compare_range
@@ -434,7 +456,7 @@ function Chart({
                   "h-48 w-full sm:h-56",
                   tall && "sm:h-auto sm:min-h-56 sm:flex-1 sm:[contain:size]",
                 )}
-                kind={module.chart}
+                kind={kind}
                 label={`${m.label}, ${title}.`}
                 name={m.label}
                 labels={labels}
@@ -513,6 +535,119 @@ function DataTable({ caption, head, rows }: { caption: string; head: string[]; r
         </table>
       </div>
     </details>
+  );
+}
+
+// A donut's slices in one hue, darkest first; "Other" is muted. The legend names every slice, so
+// the shades only need to tell neighbours apart.
+const SLICE_OPACITY = [1, 0.62, 0.4, 0.28, 0.2, 0.14];
+
+/** Shares of a whole by a breakdown: a server-drawn ring, and a legend with each value and share. */
+function Donut({
+  slices,
+  left,
+  metric,
+  ctx,
+  title,
+  empty,
+  noChange,
+}: {
+  slices: Slice[];
+  left: number;
+  metric: MetricInfo;
+  ctx: ViewContext;
+  title: string;
+  empty: string | undefined;
+  /** Said once instead of each value's change when either period is partly removed. */
+  noChange: string | undefined;
+}) {
+  if (slices.length === 0) {
+    return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
+  }
+  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  const percent = (share: number) =>
+    new Intl.NumberFormat(ctx.locale, {
+      style: "percent",
+      maximumFractionDigits: share < 0.1 ? 1 : 0,
+    }).format(share);
+  const r = 40;
+  const round = 2 * Math.PI * r;
+  // A hairline gap between slices, unless one slice is the whole ring.
+  const gap = slices.length > 1 ? 0.8 : 0;
+  let start = 0;
+  const color = (s: Slice, i: number) =>
+    s.other
+      ? { stroke: "var(--muted)", opacity: 0.5 }
+      : { stroke: "var(--chart-line)", opacity: SLICE_OPACITY[i] ?? 0.14 };
+  return (
+    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+      <svg
+        viewBox="0 0 100 100"
+        className="size-36 shrink-0 -rotate-90 [print-color-adjust:exact]"
+        role="img"
+        aria-label={`${title}: ${slices.map((s) => `${s.label} ${percent(s.share)}`).join(", ")}.`}
+      >
+        {slices.map((s, i) => {
+          const length = Math.max(0, s.share * round - gap);
+          const offset = -start;
+          start += s.share * round;
+          const { stroke, opacity } = color(s, i);
+          return (
+            <circle
+              key={s.label}
+              cx="50"
+              cy="50"
+              r={r}
+              fill="none"
+              stroke={stroke}
+              strokeOpacity={opacity}
+              strokeWidth="16"
+              strokeDasharray={`${length.toFixed(2)} ${(round - length).toFixed(2)}`}
+              strokeDashoffset={offset.toFixed(2)}
+            />
+          );
+        })}
+      </svg>
+      <div className="flex w-full min-w-0 flex-col gap-2 sm:max-w-md">
+        <ul className="flex flex-col gap-1.5" aria-label={`${title}, shares`}>
+          {slices.map((s, i) => {
+            const { stroke, opacity } = color(s, i);
+            return (
+              <li key={s.label} className="flex items-baseline gap-2 text-sm">
+                <span
+                  className="size-2.5 shrink-0 translate-y-px rounded-sm [print-color-adjust:exact]"
+                  style={{ background: stroke, opacity }}
+                  aria-hidden="true"
+                />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{s.label}</span>
+                  {s.previous !== undefined && noChange === undefined ? (
+                    <span className="text-xs text-text-2">
+                      {changeWords(s.amount, s.previous, metric, ctx.locale)}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="tabular shrink-0 font-mono text-text-2">
+                  {formatValue(s.amount, opts)}
+                </span>
+                <span className="tabular w-12 shrink-0 text-right font-mono font-medium">
+                  {percent(s.share)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {noChange !== undefined && slices.some((s) => s.previous !== undefined) ? (
+          <p className="text-xs text-muted">{noChange}</p>
+        ) : null}
+        {left > 0 ? (
+          <p className="text-xs text-muted">
+            {left === 1 ? "1 value" : `${left} values`} at zero or below, or with no data, not
+            shown.
+          </p>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

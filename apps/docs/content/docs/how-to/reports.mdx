@@ -51,7 +51,11 @@ report has one or more tabs of modules:
 - **Charts**: metrics over time as a line, area or bar chart, one chart per metric so different
   units never share an axis, with the compared period drawn behind as a dashed line and a
   legend naming both periods' days; or one metric by
-  platform, campaign or one of your fields, as bars, largest first. Every chart has its numbers
+  platform, campaign or one of your fields, as bars, largest first, or as a donut of each value's
+  share of the whole (**Draw as**). A donut has up to six slices, the smallest summed as Other past
+  that, and a legend with each value, its change and its share; it's for a metric that adds up, like spend or
+  orders, so a rate (CTR, ROAS) still draws as bars. Values at zero or below, or with no data, have
+  no slice, and a line under the legend counts them. Every chart has its numbers
   under **Show as a table**.
 - **Tables**: rows by platform, campaign, a field or period, a column per metric with its change,
   and a totals row worked out from the whole, so a rate's total is the rate of the totals.

@@ -47,8 +47,13 @@ export type Height = (typeof HEIGHTS)[number];
 export const DIRECTIONS = ["up", "down", "neutral"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
-export const CHART_KINDS = ["line", "bar", "area"] as const;
+/** How a chart draws: over time as a line, bars or an area; by a breakdown as bars or a donut. */
+export const CHART_KINDS = ["line", "bar", "area", "donut"] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
+/** The kinds a chart over time can be. */
+export const OVER_TIME_KINDS = ["line", "bar", "area"] as const;
+/** The most slices a donut draws before the rest are one "Other" slice. */
+export const MAX_DONUT_SLICES = 6;
 
 export const GRANULARITIES = ["auto", "day", "week", "month"] as const;
 export type ModuleGranularity = (typeof GRANULARITIES)[number];
@@ -153,8 +158,12 @@ export const ChartModule = z
     message: "a chart by a breakdown shows one metric",
     path: ["metrics"],
   })
-  .refine((m) => !m.breakdown || m.chart === "bar", {
-    message: "a chart by a breakdown is a bar chart",
+  .refine((m) => !m.breakdown || m.chart === "bar" || m.chart === "donut", {
+    message: "a chart by a breakdown is bars or a donut",
+    path: ["chart"],
+  })
+  .refine((m) => m.chart !== "donut" || m.breakdown !== undefined, {
+    message: "a donut shows shares by a breakdown",
     path: ["chart"],
   })
   .refine((m) => m.limit === undefined || m.breakdown !== undefined, {

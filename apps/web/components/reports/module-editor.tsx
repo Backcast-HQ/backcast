@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  CHART_KINDS,
+  OVER_TIME_KINDS,
   COMPARES,
   GRANULARITIES,
   HEIGHTS,
@@ -64,7 +64,12 @@ const HEIGHT_LABELS: Record<Height, string> = {
   3: "Three rows",
   4: "Four rows",
 };
-const CHART_LABELS: Record<ChartKind, string> = { line: "Line", area: "Area", bar: "Bars" };
+const CHART_LABELS: Record<ChartKind, string> = {
+  line: "Line",
+  area: "Area",
+  bar: "Bars",
+  donut: "Donut (shares)",
+};
 const GRANULARITY_LABELS: Record<ModuleGranularity, string> = {
   auto: "Fits the dates",
   day: "By day",
@@ -356,7 +361,11 @@ function ChartSettings({
                     metrics: metrics.slice(0, 1),
                     ...forMetrics(draft, metrics.slice(0, 1)),
                   }
-                : { breakdown: undefined, limit: undefined },
+                : {
+                    breakdown: undefined,
+                    limit: undefined,
+                    ...(draft.chart === "donut" ? { chart: "line" } : {}),
+                  },
             );
           }}
         >
@@ -369,15 +378,41 @@ function ChartSettings({
         </select>
       </Field>
       {breakdown ? (
-        <Field id={`${id}-limit`} label="Show" help="The largest values, up to 50.">
+        <Field
+          id={`${id}-draw`}
+          label="Draw as"
+          help="A donut shows each value's share of the whole. A rate, or a measure that can't be added up, shows as bars."
+        >
+          <select
+            id={`${id}-draw`}
+            className={SELECT}
+            value={draft.chart === "donut" ? "donut" : "bar"}
+            onChange={(e) => set({ chart: e.target.value })}
+            aria-describedby={`${id}-draw-help`}
+          >
+            <option value="bar">Bars</option>
+            <option value="donut">Donut (shares)</option>
+          </select>
+        </Field>
+      ) : null}
+      {breakdown ? (
+        <Field
+          id={`${id}-limit`}
+          label={draft.chart === "donut" ? "Slices" : "Show"}
+          help={
+            draft.chart === "donut"
+              ? "Up to 6, the default; past that the smallest are one Other slice."
+              : "The largest values, up to 50."
+          }
+        >
           <Input
             id={`${id}-limit`}
             type="number"
             min={1}
-            max={50}
+            max={draft.chart === "donut" ? 6 : 50}
             inputMode="numeric"
             value={typeof draft.limit === "number" ? draft.limit : ""}
-            placeholder="10"
+            placeholder={draft.chart === "donut" ? "6" : "10"}
             onChange={(e) =>
               set({ limit: e.target.value === "" ? undefined : Number(e.target.value) })
             }
@@ -393,7 +428,7 @@ function ChartSettings({
               value={draft.chart as ChartKind}
               onChange={(e) => set({ chart: e.target.value })}
             >
-              {CHART_KINDS.map((k) => (
+              {OVER_TIME_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {CHART_LABELS[k]}
                 </option>
