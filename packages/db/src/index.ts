@@ -277,6 +277,7 @@ export {
   restoreReportVersion,
   saveReport,
   settleTemplateProposal,
+  useTemplateProposal,
   type NewReport,
   type ProposalOutcome,
   type PublishedReport,

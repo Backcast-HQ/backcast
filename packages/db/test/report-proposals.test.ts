@@ -3,6 +3,7 @@
 // templates. An unlocked report keeps its draft until its people choose; a locked one follows.
 import { randomUUID } from "node:crypto";
 import type { ReportDefinition } from "@backcast/reporting";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   brands,
@@ -18,10 +19,11 @@ import {
   publishReport,
   ReportConflictError,
   ReportInvalidError,
-  restoreReportVersion,
   saveReport,
+  reportVersions,
   settleTemplateProposal,
   users,
+  useTemplateProposal,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -287,20 +289,27 @@ describe.runIf(adminUrl)("template proposals", () => {
     const history = await inA((tx) => listReportHistory(tx, brandA, made.id));
     const two = history.find((e) => e.proposedVersion === 2);
     if (!two) throw new Error("no proposal");
-    // The proposal keeps the report's own starting values (from v1), not the template's.
+    // The proposal is kept as the template gave it, so Review shows every change.
+    const [entry] = await inA((tx) =>
+      tx
+        .select({ definition: reportVersions.definition })
+        .from(reportVersions)
+        .where(eq(reportVersions.id, two.id)),
+    );
+    expect(entry?.definition).toEqual(mineRange(v2));
+    // Use it keeps the report's own starting values (v1's), and settles that proposal only.
     const used = await inA((tx) =>
-      restoreReportVersion(tx, {
+      useTemplateProposal(tx, {
         brandId: brandA,
         id: made.id,
         loadedAt: made.updatedAt,
         userId: userA,
         entryId: two.id,
+        startingValues: "mine",
       }),
     );
     expect(used?.definition).toEqual(v2);
-    expect(
-      await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: made.id, version: 2 })),
-    ).toBe(true);
+    expect(used?.template?.version).toBe(2);
     // v3 is still newer than what the report follows, so it still prompts.
     const after = await inA((tx) => getReport(tx, brandA, made.id));
     const latest = Math.max(
@@ -310,6 +319,27 @@ describe.runIf(adminUrl)("template proposals", () => {
     );
     expect(after?.template?.version).toBe(2);
     expect(latest).toBe(3);
+  });
+
+  it("lets Use it take the template's starting values too, and refuses anything but a waiting proposal", async () => {
+    const made = await make("adopt", false);
+    expect(await propose(made.id, "adopt", 2, mineRange(v2))).toBe("proposed");
+    const history = await inA((tx) => listReportHistory(tx, brandA, made.id));
+    const proposal = history.find((e) => e.proposedVersion === 2);
+    const draft = history.find((e) => e.proposedVersion === null);
+    if (!proposal || !draft) throw new Error("no entries");
+    const base = { brandId: brandA, id: made.id, loadedAt: made.updatedAt, userId: userA };
+    expect(
+      await inA((tx) =>
+        useTemplateProposal(tx, { ...base, entryId: draft.id, startingValues: "template" }),
+      ),
+    ).toBeNull();
+    const used = await inA((tx) =>
+      useTemplateProposal(tx, { ...base, entryId: proposal.id, startingValues: "template" }),
+    );
+    expect(used?.definition).toEqual(mineRange(v2));
+    const latest = await inA((tx) => listReportHistory(tx, brandA, made.id));
+    expect(latest[0]).toMatchObject({ restoredFrom: proposal.id, proposedVersion: null });
   });
 
   it("takes two proposals of the same version at once as one proposed and one skipped", async () => {

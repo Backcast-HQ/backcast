@@ -733,16 +733,13 @@ export async function proposeReportDraft(
     .where(eq(reportVersions.reportId, input.reportId));
   if (input.version <= Math.max(row.templateVersion, latest?.version ?? 0)) return "skipped";
   const definition = check(input.definition);
-  // Either way the report keeps its own starting values for controls that stayed the same, so
-  // Use it on an unlocked report doesn't reset its dates, comparison and filters.
-  const current = checkDefinition(row.definition);
-  const draft = current.ok ? keepDefaults(definition, current.definition) : definition;
-
   if (!locked) {
+    // Kept as the template gave it, so Review shows every change, starting values too. Use it
+    // keeps the report's own starting values unless the member picks the template's.
     await addEntry(tx, {
       reportId: input.reportId,
       name: row.name,
-      definition: draft,
+      definition,
       userId: null,
       templateVersion: input.version,
       proposed: true,
@@ -750,8 +747,11 @@ export async function proposeReportDraft(
     return "proposed";
   }
 
-  // The draft it replaces is already the draft chain's latest entry, so nothing is lost. A report
-  // never published stays unpublished: its people make the first publish.
+  // The draft it replaces is already the draft chain's latest entry, so nothing is lost. It keeps
+  // the report's own starting values for controls that stayed the same. A report never published
+  // stays unpublished: its people make the first publish.
+  const current = checkDefinition(row.definition);
+  const draft = current.ok ? keepDefaults(definition, current.definition) : definition;
   const publish = input.publish === true && row.publishedVersion !== null;
   const [updated] = await tx
     .update(reports)
@@ -782,6 +782,50 @@ export async function proposeReportDraft(
     version: updated.publishedVersion,
   });
   return "published";
+}
+
+/**
+ * Use it: takes a template's waiting proposal into an unlocked report's draft, as a restore by the
+ * member who chose it, and settles it (settleTemplateProposal). The draft keeps the report's own
+ * starting values for controls that stayed the same, unless `startingValues` is "template". Null
+ * when there's no such report or waiting proposal; ReportConflictError and ReportInvalidError as
+ * for any restore.
+ */
+export async function useTemplateProposal(
+  tx: ScopedTx,
+  change: ReportChange & { entryId: string; startingValues: "mine" | "template" },
+): Promise<StoredReport | null> {
+  if (!UUID.test(change.entryId)) return null;
+  const [entry] = await tx
+    .select({
+      name: reportVersions.name,
+      definition: reportVersions.definition,
+      proposed: reportVersions.proposedVersion,
+    })
+    .from(reportVersions)
+    .where(and(eq(reportVersions.reportId, change.id), eq(reportVersions.id, change.entryId)));
+  if (!entry || entry.proposed === null) return null;
+  const report = await getReport(tx, change.brandId, change.id);
+  if (!report?.template || report.template.locked) return null;
+  const proposal = check(entry.definition);
+  const own = checkDefinition(report.definition);
+  const definition =
+    change.startingValues === "mine" && own.ok ? keepDefaults(proposal, own.definition) : proposal;
+  const claimed = await claim(tx, change, { name: report.name, definition });
+  if (!claimed) return null;
+  await addEntry(tx, {
+    reportId: change.id,
+    name: report.name,
+    definition,
+    userId: change.userId,
+    restoredFrom: change.entryId,
+  });
+  await settleTemplateProposal(tx, {
+    brandId: change.brandId,
+    id: change.id,
+    version: entry.proposed,
+  });
+  return getReport(tx, change.brandId, change.id);
 }
 
 /**
