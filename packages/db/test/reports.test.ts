@@ -9,6 +9,9 @@ import {
   connect,
   createReport,
   deleteReport,
+  duplicateReport,
+  ensureDashboard,
+  getPublishedReport,
   getReport,
   listReports,
   memberships,
@@ -294,5 +297,49 @@ describe.runIf(adminUrl)("reports", () => {
     );
     await inB((tx) => tx.execute(sql`delete from brands where id = ${brandB}`));
     expect(await inB((tx) => getReport(tx, brandB, made.id))).toBeNull();
+  });
+
+  it("makes a brand one Dashboard, published, first on the list, and never deleted alone", async () => {
+    await inA((tx) =>
+      createReport(tx, { brandId: brandA2, name: "Older", definition, userId: userA }),
+    );
+    // Two at once make one.
+    const [one, two] = await Promise.all([
+      inA((tx) =>
+        ensureDashboard(tx, { brandId: brandA2, name: "Dashboard", definition, userId: userA }),
+      ),
+      inA((tx) =>
+        ensureDashboard(tx, { brandId: brandA2, name: "Dashboard", definition, userId: userA2 }),
+      ),
+    ]);
+    expect(two.id).toBe(one.id);
+    expect(one).toMatchObject({ dashboard: true, templateKey: "dashboard", publishedVersion: 1 });
+    expect(await inA((tx) => getPublishedReport(tx, brandA2, one.id))).toMatchObject({
+      version: 1,
+      name: "Dashboard",
+    });
+    // Asked again, it's the same one, as it is now.
+    const again = await inA((tx) =>
+      ensureDashboard(tx, { brandId: brandA2, name: "Other", definition, userId: userA }),
+    );
+    expect([again.id, again.name]).toEqual([one.id, "Dashboard"]);
+    const listed = await inA((tx) => listReports(tx, brandA2));
+    expect(listed[0]).toMatchObject({ id: one.id, dashboard: true });
+    expect(listed.slice(1).every((r) => !r.dashboard)).toBe(true);
+    expect(await inA((tx) => deleteReport(tx, brandA2, one.id))).toBe(false);
+    expect(await inA((tx) => getReport(tx, brandA2, one.id))).not.toBeNull();
+    // A copy is an ordinary report.
+    const copy = await inA((tx) =>
+      duplicateReport(tx, { brandId: brandA2, id: one.id, name: "Copy", userId: userA }),
+    );
+    expect(copy?.dashboard).toBe(false);
+    expect(await inA((tx) => deleteReport(tx, brandA2, copy?.id ?? ""))).toBe(true);
+    // Another workspace can't see it or make one for a brand it doesn't have.
+    expect(await inB((tx) => listReports(tx, brandA2))).toEqual([]);
+    await expect(
+      inB((tx) =>
+        ensureDashboard(tx, { brandId: brandA2, name: "Dashboard", definition, userId: userB }),
+      ),
+    ).rejects.toThrow();
   });
 });

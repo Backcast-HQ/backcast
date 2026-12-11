@@ -448,3 +448,64 @@ export function starterMetrics(starter: Starter, ctx: StarterContext): string[] 
   const keys = starter.tab(ctx).modules.flatMap((m) => ("metrics" in m ? m.metrics : []));
   return [...new Set(keys)];
 }
+
+/** The template key of a brand's Dashboard report: a core starter, never a host template's. */
+export const DASHBOARD_KEY = "dashboard";
+
+/**
+ * The Dashboard's starter: what a brand's Overview shows until someone edits it. Its headline
+ * numbers with their trend and target, the headline metric over time beside spend by platform,
+ * then the top campaigns beside the running targets. Not in the picker: each brand has one
+ * Dashboard, made for it the first time anyone opens it.
+ */
+export function dashboardDefinition(ctx: StarterContext): ReportDefinition {
+  const t = ctx.brandType;
+  const headline = sells(t) ? "revenue" : "leads";
+  const cost = sells(t) ? "roas" : "cost_per_lead";
+  return {
+    version: DEFINITION_VERSION,
+    controls: starterControls(),
+    tabs: [
+      {
+        id: "dashboard",
+        name: "Dashboard",
+        modules: [
+          {
+            id: "dashboard-numbers",
+            type: "kpis",
+            metrics: headlineMetrics(t),
+            spark: true,
+            targets: true,
+          },
+          {
+            id: "dashboard-trend",
+            type: "chart",
+            chart: "line",
+            metrics: [headline],
+            width: "two_thirds",
+          },
+          {
+            id: "dashboard-spend",
+            type: "chart",
+            chart: "donut",
+            title: "Spend by platform",
+            breakdown: "platform",
+            metrics: ["spend"],
+            width: "third",
+          },
+          {
+            id: "dashboard-campaigns",
+            type: "table",
+            title: "Top campaigns",
+            rows: { breakdown: "campaign_name" },
+            metrics: ["spend", headline, cost],
+            sort: { by: "spend", direction: "desc" },
+            limit: 10,
+            width: "two_thirds",
+          },
+          { id: "dashboard-targets", type: "targets", width: "third" },
+        ],
+      },
+    ],
+  };
+}
