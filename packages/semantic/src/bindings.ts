@@ -16,15 +16,17 @@ import {
   webKeyEventDaily,
   webSessionsDaily,
 } from "@backcast/db";
-import { sql, type SQL } from "drizzle-orm";
+import { and, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import {
+  baseInput,
   CUSTOM_METRIC_PREFIX,
   getMetric,
   inputsOf,
   isCustomMetricKey,
   METRICS,
   isRate,
+  PAIRED,
   type RevenueBasis,
   type RevenueScope,
 } from "./catalog.ts";
@@ -141,11 +143,31 @@ const netSales: Binding = {
   filter: sql`${shopifySales.lineType} in ('product', 'adjustment')`,
 };
 
+/**
+ * An ad engagement count (ADR 0023). Null where the platform doesn't report it, so only rows that
+ * carry it are read: a day of Meta rows alone is no data, not zero.
+ */
+const engagement = (
+  column: "videoViews" | "likes" | "comments" | "shares" | "follows" | "engagements",
+): Binding[] => [
+  {
+    ...adDay,
+    measure: sql`${adCampaignDaily[column]}`,
+    rows: sql`${adCampaignDaily[column]} is not null`,
+  },
+];
+
 /** Inputs whose meaning doesn't depend on a revenue scope. */
 const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   impressions: [{ ...adDay, measure: sql`${adCampaignDaily.impressions}` }],
   clicks: [{ ...adDay, measure: sql`${adCampaignDaily.clicks}` }],
   spend: [{ ...adDay, currency: adCampaignDaily.currency, measure: sql`${adCampaignDaily.spend}` }],
+  paid_engagements: engagement("engagements"),
+  video_views: engagement("videoViews"),
+  likes: engagement("likes"),
+  comments: engagement("comments"),
+  shares: engagement("shares"),
+  follows: engagement("follows"),
   sessions: [{ ...web, measure: sql`${webSessionsDaily.sessions}` }],
   page_views: [{ ...web, measure: sql`${webSessionsDaily.screenPageViews}` }],
   organic_sessions: [
@@ -307,6 +329,7 @@ export function resolveInput(
   basis: RevenueBasis = "net",
   brand: BrandChoices = {},
 ): Resolved {
+  if (input.includes(PAIRED)) return resolvePaired(input, scope, basis, brand);
   if (isCustomMetricKey(input)) return { bindings: [customBinding(input)] };
   if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
     return { bindings: leadBindings(brand.leadEvents) };
@@ -339,6 +362,33 @@ export function resolveInput(
   throw new Error(`Input ${input} is neither bound nor listed as unbound`);
 }
 
+/**
+ * An input read only on the rows that report another (a paired rate's part, ADR 0023): the
+ * input's own bindings, each narrowed to the rows its table's binding of the other reads. A binding
+ * on a table the other isn't bound to reads nothing.
+ */
+function resolvePaired(
+  key: string,
+  scope: RevenueScope,
+  basis: RevenueBasis,
+  brand: BrandChoices,
+): Resolved {
+  const [input = "", on = ""] = key.split(PAIRED);
+  const own = resolveInput(input, scope, basis, brand);
+  const other = resolveInput(on, scope, basis, brand);
+  if ("unbound" in own) return own;
+  if ("unbound" in other) return other;
+  const bindings = own.bindings.flatMap((b) => {
+    const pair = other.bindings.find((o) => o.table === b.table);
+    if (!pair) return [];
+    const rows = [b.rows, pair.rows, pair.filter].filter((r) => r !== undefined);
+    const narrowed = and(...rows);
+    return [narrowed ? { ...b, rows: narrowed } : b];
+  });
+  if (bindings.length === 0) return { unbound: `${input} has no rows that report ${on}` };
+  return { bindings };
+}
+
 /** Every input any catalog metric is built from. */
 export function catalogInputs(): string[] {
   const inputs = new Set<string>();
@@ -346,5 +396,5 @@ export function catalogInputs(): string[] {
     if (!isRate(metric)) inputs.add(metric.key);
     for (const key of inputsOf(metric)) inputs.add(key);
   }
-  return [...inputs].filter((key) => getMetric(key) !== undefined);
+  return [...inputs].filter((key) => getMetric(baseInput(key)) !== undefined);
 }

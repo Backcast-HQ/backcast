@@ -27,7 +27,6 @@ const report = (over = {}) => ({
   clicks: 143,
   spend: "87.425",
   currency: "USD",
-  // Kept in raw, not loaded: wh has no column for them yet.
   videoPlays: 900,
   likes: 12,
   ...over,
@@ -51,8 +50,30 @@ describe("tiktok mappings", () => {
       spend: "87.425",
       conversions: null,
       conversionsValue: null,
+      // Engagement counts (ADR 0023); one the row doesn't carry is null, never zero.
+      videoViews: 900,
+      likes: 12,
+      comments: null,
+      shares: null,
+      follows: null,
+      engagements: null,
       runId: "run",
     });
+  });
+
+  it("loads a row landed before the engagement counts with them null", () => {
+    const {
+      videoViews: _v,
+      videoPlays: _p,
+      likes: _l,
+      engagements: _e,
+      ...older
+    } = report() as Record<string, unknown>;
+    const [row] = mappings.tiktokCampaignReport.map(
+      mappings.tiktokCampaignReportDaily.parse(older),
+      ctx,
+    );
+    expect(row).toMatchObject({ videoViews: null, likes: null, engagements: null });
   });
 
   it("refuses rows that drift from the TikTok shape", () => {

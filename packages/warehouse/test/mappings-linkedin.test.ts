@@ -27,7 +27,6 @@ const report = (over = {}) => ({
   clicks: 143,
   spend: "87.425",
   currency: "USD",
-  // Kept in raw, not loaded: wh has no column for them yet (ADR 0023).
   videoViews: 900,
   likes: 12,
   engagements: 180,
@@ -52,8 +51,30 @@ describe("linkedin mappings", () => {
       spend: "87.425",
       conversions: null,
       conversionsValue: null,
+      // Engagement counts (ADR 0023); one the row doesn't carry is null, never zero.
+      videoViews: 900,
+      likes: 12,
+      comments: null,
+      shares: null,
+      follows: null,
+      engagements: 180,
       runId: "run",
     });
+  });
+
+  it("loads a row landed before the engagement counts with them null", () => {
+    const {
+      videoViews: _v,
+      videoPlays: _p,
+      likes: _l,
+      engagements: _e,
+      ...older
+    } = report() as Record<string, unknown>;
+    const [row] = mappings.linkedinCampaignReport.map(
+      mappings.linkedinCampaignReportDaily.parse(older),
+      ctx,
+    );
+    expect(row).toMatchObject({ videoViews: null, likes: null, engagements: null });
   });
 
   it("refuses rows that drift from the LinkedIn shape", () => {
