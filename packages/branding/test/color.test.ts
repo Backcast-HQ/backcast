@@ -55,6 +55,12 @@ describe("color math", () => {
     expect(simulate("#808080", "protanopia")).toBe("#808080");
   });
 
+  it("throws on anything but six-digit hex, rather than guess", () => {
+    expect(() => contrast("#abc", "#ffffff")).toThrow(/six-digit hex/);
+    expect(() => deltaE("red", "#ffffff")).toThrow(/six-digit hex/);
+    expect(() => simulate("#12345", "protanopia")).toThrow(/six-digit hex/);
+  });
+
   it("writes channels for rgb()", () => {
     expect(rgbChannels("#16302a")).toBe("22 48 42");
     expect(withAlpha("#2f6b5a", 0.1)).toBe("rgb(47 107 90 / 0.1)");

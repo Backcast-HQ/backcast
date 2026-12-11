@@ -20,7 +20,9 @@ export function parseHex(value: string): string | null {
   return HEX.test(v) ? v.toLowerCase() : null;
 }
 
+/** Every helper here takes six-digit hex and throws on anything else, rather than guess. */
 function hexToRgb(hex: string): Rgb {
+  if (!HEX.test(hex)) throw new Error(`not a six-digit hex color: ${hex}`);
   const n = parseInt(hex.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }

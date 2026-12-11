@@ -1,5 +1,6 @@
 import {
   contrast,
+  deltaE,
   hexToOklab,
   hexToOklch,
   hueDistance,
@@ -118,6 +119,14 @@ const DARK = {
   tipText: "#0d1a17",
 } as const;
 
+/** A hover this far from its button in OKLab can be seen. */
+const MIN_HOVER = 0.02;
+/** The active menu item against the dark sidebar: about what Contour's own has (1.9). */
+export const NAV_ON_SIDEBAR = 1.5;
+/** Hex, "r g b", or rgb(r g b / a): the only values a theme's tokens take. */
+const SAFE_VALUE =
+  /^(#[0-9a-f]{6}|\d{1,3} \d{1,3} \d{1,3}|rgb\(\d{1,3} \d{1,3} \d{1,3} \/ 0?\.\d+\))$/;
+
 /** Chart series stay this many degrees of hue from the target's alpenglow. */
 const SERIES_TARGET_GAP = 25;
 /** Highest chroma an accent-derived token gets, so dark mode stays calm. */
@@ -156,6 +165,18 @@ function shift(hex: string, dl: number): string {
   return oklchToHex({ ...o, l: o.l + dl });
 }
 
+/**
+ * A button's hover: the action moved by Contour's own hover step, or the other way when that can't
+ * be seen (a black button can't get darker), keeping its text readable.
+ */
+function hoverOf(action: string, step: number, text: string): string {
+  for (const dl of [step, -step]) {
+    const hover = shift(action, dl);
+    if (deltaE(hover, action) >= MIN_HOVER && contrast(hover, text) >= TEXT_CONTRAST) return hover;
+  }
+  return action;
+}
+
 /** Of white and the given ink, the one that reads better on the background. */
 function textOn(background: string, ink: string, paper = "#ffffff"): string {
   return contrast(background, paper) >= contrast(background, ink) ? paper : ink;
@@ -165,14 +186,19 @@ function textOn(background: string, ink: string, paper = "#ffffff"): string {
  * Derive a brand's theme from its accent: six-digit hex, any case. Null for anything else, which
  * means Contour's own tokens apply.
  *
- * Choosing the chart series takes some tens of milliseconds, so themes are kept per accent, a
- * few hundred at most, in the process.
+ * Choosing the chart series takes a few milliseconds, so themes are kept per accent, the most
+ * recently used few hundred, in the process.
  */
 export function brandTheme(accent: string): BrandTheme | null {
   const seedHex = parseHex(accent);
   if (!seedHex) return null;
   const kept = derived.get(seedHex);
-  if (kept) return kept;
+  if (kept) {
+    // Most recently used last, so the oldest unused theme is the one to go.
+    derived.delete(seedHex);
+    derived.set(seedHex, kept);
+    return kept;
+  }
   const theme = derive(seedHex);
   const oldest = derived.keys().next();
   if (derived.size >= KEEP && !oldest.done) derived.delete(oldest.value);
@@ -218,7 +244,15 @@ function derive(seedHex: string): BrandTheme {
   const dText = nudge(neutralOf(DARK.text), dPages, TEXT_CONTRAST, "lighter");
   const dAction = nudge(accentOf(DARK.action), [...dPages, dCanvas], TEXT_CONTRAST, "lighter");
   const dHoverStep = hexToOklch(DARK.actionHover).l - hexToOklch(DARK.action).l;
-  const dNav = nudge(lAction, [dText], TEXT_CONTRAST, "darker");
+  const dSidebar = neutralOf(DARK.sidebar);
+  // The active menu item is the light button's color, dark enough for light text, and still
+  // visible on the dark sidebar (a black brand's would vanish).
+  const dNav = nudge(
+    nudge(lAction, [dText], TEXT_CONTRAST, "darker"),
+    [dSidebar],
+    NAV_ON_SIDEBAR,
+    "lighter",
+  );
   const dChart = nudge(accentOf(DARK.action), [dSurface, dCanvas], GRAPHIC_CONTRAST, "lighter");
 
   const [lSeries, dSeries] = chartSeries(lChart, dChart, [lSurface, lCanvas], [dSurface, dCanvas]);
@@ -236,7 +270,7 @@ function derive(seedHex: string): BrandTheme {
     disabled: neutralOf(LIGHT.disabled),
     brand: lAction,
     action: lAction,
-    "action-hover": shift(lAction, lHoverStep),
+    "action-hover": hoverOf(lAction, lHoverStep, lActionText),
     "action-text": lActionText,
     "ghost-hover": neutralOf(LIGHT.ghostHover),
     "secondary-hover": accentOf(LIGHT.secondaryHover),
@@ -259,7 +293,7 @@ function derive(seedHex: string): BrandTheme {
   };
   const dark: ThemeTokens = {
     canvas: dCanvas,
-    sidebar: neutralOf(DARK.sidebar),
+    sidebar: dSidebar,
     surface: dSurface,
     sunken: dSunken,
     border: neutralOf(DARK.border),
@@ -270,7 +304,7 @@ function derive(seedHex: string): BrandTheme {
     disabled: neutralOf(DARK.disabled),
     brand: dText,
     action: dAction,
-    "action-hover": shift(dAction, dHoverStep),
+    "action-hover": hoverOf(dAction, dHoverStep, dCanvas),
     "action-text": dCanvas,
     "ghost-hover": neutralOf(DARK.ghostHover),
     "secondary-hover": neutralOf(DARK.ghostHover),
@@ -409,8 +443,13 @@ function chartSeries(
 
 /** The theme as CSS: custom properties that outrank Contour's `:root` and `.dark`. */
 export function themeCss(theme: BrandTheme): string {
-  const block = (tokens: ThemeTokens) =>
-    THEME_TOKENS.map((name) => `--${name}:${tokens[name]};`).join("");
+  const block = (tokens: Readonly<ThemeTokens>) =>
+    THEME_TOKENS.map((name) => {
+      const value = tokens[name];
+      // Only the shapes the derivation writes reach a style element, whoever built the theme.
+      if (!SAFE_VALUE.test(value)) throw new Error(`--${name} is not a color: ${value}`);
+      return `--${name}:${value};`;
+    }).join("");
   return `:root:not(.dark){${block(theme.light)}}:root.dark{${block(theme.dark)}}`;
 }
 
