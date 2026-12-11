@@ -170,3 +170,14 @@ export function sharedUrl(path: string, env: Env = process.env): string {
   const config = workspaceDomain(env);
   return config ? new URL(path, config.shared).toString() : path;
 }
+
+/**
+ * An absolute URL on the install's public address (BACKCAST_BASE_URL) for a redirect or link the
+ * server makes. Never the request's own URL: the standalone server builds that from the address it
+ * binds (HOSTNAME=0.0.0.0 in the Docker image), so a browser sent there lands on
+ * http://0.0.0.0:3000, signed out. `fallback` is used only when BACKCAST_BASE_URL is unset.
+ * An absolute `path` (a workspace's own host) is kept as it is.
+ */
+export function publicUrl(path: string | URL, fallback: string | URL, env: Env = process.env): URL {
+  return new URL(path, env.BACKCAST_BASE_URL || fallback);
+}

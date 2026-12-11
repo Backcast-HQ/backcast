@@ -79,6 +79,12 @@ describe("without workspace subdomains", () => {
     expect(location(proxy(request(`${BASE}/v1`)))).toBe(`${BASE}/sign-in?next=%2Fv1`);
   });
 
+  it("sends sign-in to the public address, not the one the server binds (#185)", () => {
+    vi.stubEnv("BACKCAST_BASE_URL", BASE);
+    const res = proxy(request("http://0.0.0.0:3000/w/acme/b/1/connections/new/x"));
+    expect(location(res)).toBe(`${BASE}/sign-in?next=%2Fw%2Facme%2Fb%2F1%2Fconnections%2Fnew%2Fx`);
+  });
+
   it("lets a session through on the same path, saying what was asked for", () => {
     const res = proxy(request(`${BASE}/w/acme/b/1`, { session: true }));
     expect(passed(res)).toBe(true);
