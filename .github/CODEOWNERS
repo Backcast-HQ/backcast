@@ -1,8 +1,8 @@
 # Default owner for everything.
 * @eju1
 
-# Sensitive paths. Changes here get a close review: tenancy and data isolation, auth,
-# the license boundary between core and PRO, and the CI and release pipeline.
+# Sensitive paths. Changes here get a close review: tenancy and data isolation, auth, and the
+# license boundary between core and PRO.
 **/migrations/        @eju1
 **/rls/               @eju1
 **/*.rls.sql          @eju1
@@ -13,11 +13,17 @@ packages/license/     @eju1
 packages/plugin-api/  @eju1
 LICENSE               @eju1
 **/LICENSE            @eju1
-.github/workflows/    @eju1
-.github/scripts/      @eju1
-.github/CODEOWNERS    @eju1
 
-# Shared contracts. Feature PRs don't change these (see CLAUDE.md).
-packages/connectors-sdk/  @eju1
-packages/warehouse/       @eju1
-packages/semantic/        @eju1
+# Shared contracts. Feature PRs don't change these (see AGENTS.md); the `contract` label marks a
+# PR that does (.github/labeler.yml).
+packages/connectors-sdk/       @eju1
+packages/warehouse/            @eju1
+packages/semantic/             @eju1
+packages/db/src/schema/raw.ts  @eju1
+packages/db/src/schema/wh.ts   @eju1
+
+# Infra: the rules every change follows, and the CI, release and labeling setup (`infra` label).
+AGENTS.md        @eju1
+CLAUDE.md        @eju1
+CONTRIBUTING.md  @eju1
+.github/         @eju1
