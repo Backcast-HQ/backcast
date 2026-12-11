@@ -468,5 +468,13 @@ describe("pickChoices", () => {
     ];
     expect(pickChoices(rows, ["spend", "search_clicks"], "search.query")).toEqual(["b", "d", "a"]);
     expect(pickChoices(rows, ["spend", "search_clicks"], "search.query", 2)).toEqual(["b", "d"]);
+    // A row without the sorting metric but with another goes last.
+    const mixed = [row("e", "3", null), ...rows];
+    expect(pickChoices(mixed, ["search_clicks", "spend"], "search.query")).toEqual([
+      "b",
+      "d",
+      "a",
+      "e",
+    ]);
   });
 });
