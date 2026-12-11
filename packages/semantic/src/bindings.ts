@@ -73,6 +73,11 @@ export interface Binding {
    * carries its own `filter` and `rows`, the same rows' worth as its totals binding.
    */
   recuts?: readonly Binding[];
+  /**
+   * Only the connections of these providers (ADR 0032), resolved when the query runs. A paired
+   * part whose other input's bindings all name providers reads only theirs.
+   */
+  providers?: readonly string[];
 }
 
 /** The built-in dimensions a fact column holds. */
@@ -236,6 +241,50 @@ const engagement = (
   },
 ];
 
+/**
+ * Rows of the conversion re-cut (ADR 0032), on the named platforms only: the actions Backcast
+ * classifies the same way on each, or one action by its id. Their campaign totals, counted as 0,
+ * mark the days each account reported, so a day with none of the action is 0, not no data.
+ */
+function actions(
+  providers: readonly string[],
+  pick: SQL,
+  measure: "conversions" | "conversionsValue" = "conversions",
+): Binding[] {
+  const a = adConversionActionDaily;
+  return [
+    {
+      table: a,
+      connectionId: a.connectionId,
+      date: a.date,
+      campaignId: a.campaignId,
+      ...(measure === "conversionsValue" ? { currency: a.currency } : {}),
+      measure: sql`${a[measure]}`,
+      filter: pick,
+      providers,
+    },
+    { ...adDay, measure: sql`0`, providers },
+  ];
+}
+const CATEGORY = (category: string) => sql`${adConversionActionDaily.actionCategory} = ${category}`;
+const ACTION = (id: string) => sql`${adConversionActionDaily.actionId} = ${id}`;
+/**
+ * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), plus Meta's and
+ * TikTok's purchases, the actions Backcast classifies as PURCHASE (Meta's deduplicated
+ * `omni_purchase`, TikTok's `complete_payment`). Google's re-cut rows are never read: they're its
+ * all-conversions, which would count its conversions again.
+ */
+const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] => [
+  {
+    ...adDay,
+    ...(measure === "conversionsValue" ? { currency: adCampaignDaily.currency } : {}),
+    measure: sql`${adCampaignDaily[measure]}`,
+    rows: sql`${adCampaignDaily.conversions} is not null`,
+    providers: ["google-ads"],
+  },
+  ...actions(["meta-ads", "tiktok-ads"], CATEGORY("PURCHASE"), measure),
+];
+
 /** Inputs whose meaning doesn't depend on a revenue scope. */
 const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   impressions: [{ ...adDay, measure: sql`${adCampaignDaily.impressions}` }],
@@ -268,6 +317,14 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   opens: email("opens"),
   email_clicks: email("clicks"),
   unsubscribes: email("unsubscribes"),
+  ad_conversions: adConversions("conversions"),
+  ad_conversion_value: adConversions("conversionsValue"),
+  // Lead form actions on the platforms whose actions Backcast classifies: Meta's `lead` and
+  // LinkedIn's Lead Gen Form leads. Google's lead actions are the brand's to choose (ADR 0032).
+  ad_leads: actions(["meta-ads", "linkedin-ads"], CATEGORY("SUBMIT_LEAD_FORM")),
+  link_clicks: actions(["meta-ads"], ACTION("link_click")),
+  post_engagements: actions(["meta-ads"], ACTION("post_engagement")),
+  appointments: actions(["meta-ads"], ACTION("schedule_total")),
   email_recipients: email("recipients"),
   email_bounces: email("bounced"),
   email_conversions: email("conversions"),
@@ -490,6 +547,18 @@ function resolvePaired(
   const other = resolveInput(on, scope, basis, brand);
   if ("unbound" in own) return own;
   if ("unbound" in other) return other;
+  // Paired by platform (ADR 0032): the other input names the platforms it reads, on whichever
+  // tables, so this part reads only those platforms' connections.
+  const named = other.bindings.map((o) => o.providers);
+  if (named.every((p) => p !== undefined)) {
+    const union = [...new Set(named.flat())];
+    return {
+      bindings: own.bindings.map((b) => ({
+        ...b,
+        providers: b.providers ? b.providers.filter((p) => union.includes(p)) : union,
+      })),
+    };
+  }
   const bindings = own.bindings.flatMap((b) => {
     const pair = other.bindings.find((o) => o.table === b.table);
     if (!pair) return [];

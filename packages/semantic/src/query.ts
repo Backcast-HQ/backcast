@@ -30,6 +30,7 @@ import { aggregate, type DailyValues } from "./aggregate.ts";
 import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import {
+  baseInput,
   inputsOf,
   isCustomMetricKey,
   metricDefinition,
@@ -221,6 +222,20 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       }
     }
   }
+  // So do the platforms' own conversions and leads (ADR 0032): each platform credits itself.
+  const inReports = new Set(reporting.values());
+  for (const metric of query.metrics) {
+    const claiming = new Set<string>();
+    for (const input of inputsOf(metricOf(metric))) {
+      if (!SELF_CREDITED.has(baseInput(input))) continue;
+      for (const b of bound.get(input) ?? []) {
+        for (const p of b.providers ?? []) if (inReports.has(p)) claiming.add(p);
+      }
+    }
+    if (claiming.size > 1) {
+      warnings.push({ code: "attribution_overlap", metric, providers: [...claiming].sort() });
+    }
+  }
 
   // A dimension splits or filters only inputs whose every binding has it, or a re-cut that does:
   // a campaign or custom one needs a campaign (ADR 0014), a `web.` or `search.` one its column
@@ -283,12 +298,15 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const reported = new Map<string, Map<string, Set<string>>>();
   const currencies = new Set<string>();
   const sources = new Map<string, Set<string>>(); // custom input -> connections with rows
+  const members = new Map<string, Set<string>>(); // group -> connections with rows placed in it
   for (const [input, bindings] of bound) {
     const seenDays = new Map<string, Set<string>>();
     reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
-      const rows = await readBinding(tx, binding, ids, query.from, to, perCampaign, columns);
+      const only = binding.providers;
+      const readable = only ? ids.filter((id) => only.includes(reporting.get(id) ?? "")) : ids;
+      const rows = await readBinding(tx, binding, readable, query.from, to, perCampaign, columns);
       for (const row of rows) {
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
@@ -302,6 +320,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
           const placed = split.place(row.connection_id, row.campaign_id ?? "", row.dims);
           if (!placed.kept) continue;
           if (split.groupBy) group = groupKey(placed.group);
+        }
+        if (group !== ALL) {
+          members.set(group, (members.get(group) ?? new Set<string>()).add(row.connection_id));
         }
         const days = groupOf(group).get(input) ?? new Map<string, Map<string, Decimal>>();
         const byCurrency = days.get(row.day) ?? new Map<string, Decimal>();
@@ -329,11 +350,16 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   }
   // A day the source reported with no rows in a group (or none left by the filter) is 0 there,
   // not missing (ADR 0009).
+  // A group with rows takes 0s only from the connections whose rows it holds: a LinkedIn campaign
+  // has no ad conversions on a day Google reported some, since LinkedIn reports none (ADR 0032).
+  // A group with none in range (one a comparison asks for) takes them from every connection.
   for (const [group, sums] of groups) {
+    const held = members.get(group);
     for (const [input, days] of sums) {
       for (const [connectionId, seen] of reported.get(input) ?? []) {
         const own = split?.source(connectionId).group;
         if (own !== undefined && groupKey(own) !== group) continue;
+        if (held && !held.has(connectionId)) continue;
         for (const day of seen) if (!days.has(day)) days.set(day, new Map());
       }
     }
@@ -394,6 +420,13 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   );
   return { ...empty, rows, periods: asked, warnings };
 }
+
+/** Inputs each ad platform credits itself with, so two platforms may claim one conversion. */
+const SELF_CREDITED: ReadonlySet<string> = new Set([
+  "ad_conversions",
+  "ad_conversion_value",
+  "ad_leads",
+]);
 
 /** The single group of an ungrouped query. */
 const ALL = "all";

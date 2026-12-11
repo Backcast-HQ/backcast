@@ -64,6 +64,29 @@ ad, and **post-view**, after someone saw it without clicking. They're listed as 
 passed back. Choozle doesn't say what each pixel counts, so none is a purchase until you tick it.
 Most of Choozle's conversions are post-view.
 
+## Ad conversions and leads, with no choice to make
+
+Some metrics read each platform's own numbers, with nothing to pick first. They're the platforms'
+headline figures, so they can differ from the purchases you choose below:
+
+- **Ad conversions** and **Ad conversion value**: Google Ads' **Conversions** column (its primary
+  actions, of any type), plus Meta's and TikTok's purchases (Meta's purchases across web, app and
+  offline, TikTok's website purchases). Google's other actions are never added, so nothing counts
+  twice. **Cost per ad conversion**, **Ad conversion rate** and **Ad conversion ROAS** use only the
+  spend and clicks of those three platforms, never LinkedIn's or Choozle's.
+- **Ad leads**: Meta's **Leads** and LinkedIn's Lead Gen Form leads. **Cost per ad lead** uses
+  only those platforms' spend. Google Ads' lead form actions aren't counted yet: Google lists
+  secondary actions beside primary ones, so the brand will choose which count, as it does for
+  purchases. **Ad leads** is not **Leads**, the GA4 key events chosen in the brand's settings: a
+  lead from an ad is in both.
+- **Link clicks**, **Post engagements** and **Appointments scheduled**: Meta's own counts. Post
+  engagements (reactions, comments, shares, clicks and video plays) aren't **Paid engagements**,
+  and appointments are kept apart from leads, since for one brand a booking is the lead and for
+  another it isn't.
+
+Each platform credits itself, so a sale that two platforms claim counts twice in a total across
+platforms: the answer says so, and splitting by platform shows each one's own count.
+
 ## Choose which actions are purchases
 
 Attributed orders and revenue, and the ROAS and cost per order built on them, count only the
