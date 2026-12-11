@@ -38,13 +38,11 @@ async function publishedReport(page: Page, what: string): Promise<{ name: string
   await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByRole("radio", { name: "Monthly report" }).check();
-  await dialog.getByRole("button", { name: "Make report" }).click();
+  await dialog.getByRole("button", { name: "Monthly report", exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
   await page.getByRole("button", { name: "Add tab" }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
-  await tab.getByLabel("Start with").selectOption({ label: "Paid media starter" });
-  await tab.getByRole("button", { name: "Done" }).click();
+  await tab.getByRole("button", { name: "Paid media", exact: true }).click();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("Published as version 1.")).toBeVisible();
   const url = page.url().replace(/\/edit$/, "");
@@ -109,7 +107,7 @@ test("a report never published asks to be published before it's shared", async (
   await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Make report" }).click();
+  await dialog.getByRole("button", { name: "Blank", exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
   await page.goto(page.url().replace(/\/edit$/, ""));
   const share = await shareDialog(page);

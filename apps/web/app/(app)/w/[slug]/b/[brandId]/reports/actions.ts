@@ -49,7 +49,6 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 export interface NewReportState {
   error?: string;
   name?: string;
-  start?: string;
 }
 
 /**
@@ -115,7 +114,20 @@ const Name = z
 
 const reportsPath = (slug: string, brandId: string) => workspacePath(slug, `/b/${brandId}/reports`);
 
-/** Makes an empty report for the brand and opens it in the builder. Any member may. */
+/**
+ * A new report's name: what was typed, or with nothing typed, the name of what it starts with.
+ */
+const OptionalName = z
+  .string()
+  .trim()
+  .max(MAX_REPORT_NAME, `Keep the name to ${MAX_REPORT_NAME} characters.`)
+  .default("");
+const named = (typed: string, fallback: string) => typed || fallback.slice(0, MAX_REPORT_NAME);
+
+/**
+ * Makes a report for the brand from what was picked (blank, starters or a template) and opens it
+ * in the builder. Any member may.
+ */
 export const createReportAction = workspaceAction(
   asError,
   async function createReportAction(
@@ -123,7 +135,7 @@ export const createReportAction = workspaceAction(
     form: FormData,
   ): Promise<NewReportState> {
     const parsed = z
-      .object({ ...ref, name: Name, start: z.string().max(80).default(START_BLANK) })
+      .object({ ...ref, name: OptionalName, start: z.string().max(80).default(START_BLANK) })
       .safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -131,7 +143,6 @@ export const createReportAction = workspaceAction(
       return {
         error: issue.message,
         name: String(form.get("name") ?? ""),
-        start: String(form.get("start") ?? START_BLANK),
       };
     }
     const { slug, brandId, name, start } = parsed.data;
@@ -144,7 +155,7 @@ export const createReportAction = workspaceAction(
       const choice = await hostTemplateFor(ctx.workspace, brand, start);
       if (!choice) {
         revalidatePath(reportsPath(slug, brandId));
-        return { error: "That template isn't available right now.", name, start: START_BLANK };
+        return { error: "That template isn't available right now.", name };
       }
       // A report from a host's report template remembers it (and keeps to it when it's locked); a
       // page records nothing, as Add tab does.
@@ -155,7 +166,7 @@ export const createReportAction = workspaceAction(
         (await getBrand(tx, brandId))
           ? createReport(tx, {
               brandId,
-              name,
+              name: named(name, choice.name),
               definition: choice.definition,
               templateKey: null,
               template,
@@ -180,7 +191,7 @@ export const createReportAction = workspaceAction(
         if (!choice) return "gone" as const;
         return createReport(tx, {
           brandId,
-          name,
+          name: named(name, choice.name),
           definition: choice.definition,
           templateKey: null,
           userId: ctx.user.id,
@@ -195,7 +206,7 @@ export const createReportAction = workspaceAction(
       if (!chosen) return null;
       return createReport(tx, {
         brandId,
-        name,
+        name: named(name, chosen.name),
         definition: chosen.definition,
         templateKey: chosen.templateKey,
         userId: ctx.user.id,
@@ -204,7 +215,7 @@ export const createReportAction = workspaceAction(
     if (made === "gone") {
       // The picker still lists it: refresh the page so the next choice is from what's there.
       revalidatePath(reportsPath(slug, brandId));
-      return { error: "That template was deleted. Pick another.", name, start: START_BLANK };
+      return { error: "That template was deleted. Pick another.", name };
     }
     if (!made) notFound();
     revalidatePath(reportsPath(slug, brandId));
