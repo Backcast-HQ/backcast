@@ -29,6 +29,7 @@ import {
   canShare,
   comboParts,
   dimensionLabel,
+  dimensionPhrase,
   isBuiltInDimension,
   donutSlices,
   funnelSteps,
@@ -197,11 +198,11 @@ function ModuleCard({
 
 export function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewContext): string {
   if (module.type === "chart" && module.breakdown) {
-    return `${metricInfo(module.metrics[0] ?? "").label} by ${dimensionLabel(module.breakdown, ctx.dimensions).toLowerCase()}`;
+    return `${metricInfo(module.metrics[0] ?? "").label} by ${dimensionPhrase(module.breakdown, ctx.dimensions)}`;
   }
   if (module.type === "chart") return module.metrics.map((m) => metricInfo(m).label).join(", ");
   if (module.type === "table" && "breakdown" in module.rows) {
-    return `By ${dimensionLabel(module.rows.breakdown, ctx.dimensions).toLowerCase()}`;
+    return `By ${dimensionPhrase(module.rows.breakdown, ctx.dimensions)}`;
   }
   if (module.type === "table" && "period" in module.rows) return `By ${module.rows.period}`;
   if (module.type === "scorecard") return metricInfo(module.metrics[0] ?? "").label;
@@ -238,7 +239,7 @@ function ModuleBody({
     return (
       <p className="text-sm text-text-2">
         {note.code === "filter_excludes_all"
-          ? `Its own ${dimensionLabel(note.dimension, ctx.dimensions).toLowerCase()} filter and the report's have no value in common, so there's nothing to show.`
+          ? `Its own ${dimensionPhrase(note.dimension, ctx.dimensions)} filter and the report's have no value in common, so there's nothing to show.`
           : note.code === "too_many_columns"
             ? `A column per day would be ${note.days} columns, more than the ${MAX_PIVOT_DAYS} a table shows. Pick weeks or months in its settings for days this long.`
             : "It filters by more dimensions than one query can, so there's nothing to show."}
@@ -291,7 +292,7 @@ function ModuleBody({
 function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewContext; to: string }) {
   const label = (key: string) =>
     isBuiltInDimension(key) || ctx.dimensions.has(key)
-      ? dimensionLabel(key, ctx.dimensions).toLowerCase()
+      ? dimensionPhrase(key, ctx.dimensions)
       : metricInfo(key).label;
   // Days data retention removed from the compared period say so too (ADR 0025).
   const compared = (response.meta.compare_warnings ?? []).filter(

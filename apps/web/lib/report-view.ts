@@ -75,6 +75,18 @@ const DEVICES: Readonly<Record<string, string>> = {
   TABLET: "Tablet",
 };
 
+/**
+ * A dimension's name inside a sentence ("Sessions by GA4 channel"): lowercased, except a leading
+ * acronym such as GA4.
+ */
+export function dimensionPhrase(key: string, names?: ReadonlyMap<string, string>): string {
+  const label = dimensionLabel(key, names);
+  const [first = ""] = label.split(" ");
+  return first.length > 1 && first === first.toUpperCase() && /[A-Z]/.test(first)
+    ? `${first}${label.slice(first.length).toLowerCase()}`
+    : label.toLowerCase();
+}
+
 /** A dimension's value for people: a platform or device by name, and null as "(not set)". */
 export function valueLabel(dimension: string, value: string | null): string {
   if (value === null) return "(not set)";
