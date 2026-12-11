@@ -9,6 +9,7 @@ import {
   THEME_TOKENS,
   accentNotes,
   brandTheme,
+  deriveTheme,
   contrast,
   deltaE,
   hexToOklch,
@@ -53,7 +54,7 @@ const SEEDS = [
 ];
 
 function themeOf(seed: string) {
-  const theme = brandTheme(seed);
+  const theme = deriveTheme(seed);
   if (!theme) throw new Error(`no theme from ${seed}`);
   return theme;
 }
@@ -112,11 +113,17 @@ function failures(t: Readonly<ThemeTokens>): string[] {
 }
 
 describe("brandTheme", () => {
+  it("is no theme at all for Spruce, however it's written", () => {
+    expect(brandTheme("#1f4a3f")).toBeNull();
+    expect(brandTheme(" #1F4A3F")).toBeNull();
+    expect(brandTheme("#1f4a40")).not.toBeNull();
+  });
+
   it("refuses anything but six-digit hex", () => {
     for (const bad of ["", "red", "#fff", "#12345g", "1f4a3f", "#1f4a3f;}", "#1f4a3f00"]) {
       expect(brandTheme(bad)).toBeNull();
     }
-    expect(brandTheme(" #1F4A3F ")?.accent).toBe("#1f4a3f");
+    expect(brandTheme(" #5E2F6E ")?.accent).toBe("#5e2f6e");
   });
 
   it("sets every theme token, in both modes, to a color and nothing else", () => {
@@ -225,9 +232,13 @@ describe("tileColors", () => {
       expect(contrast(tile.light.background, light?.surface ?? "#ffffff")).toBeGreaterThanOrEqual(
         GRAPHIC_CONTRAST,
       );
-      expect(contrast(tile.dark.background, dark?.sidebar ?? "#0a1412")).toBeGreaterThanOrEqual(
-        NAV_ON_SIDEBAR,
-      );
+      // On its own sidebar, and on Contour's dark pages, where the brands list shows it.
+      for (const page of [dark?.sidebar ?? "#0a1412", "#142622", "#0d1a17", "#0a1412"]) {
+        expect(contrast(tile.dark.background, page)).toBeGreaterThanOrEqual(NAV_ON_SIDEBAR);
+      }
+      for (const page of ["#ffffff", "#f4f6f3"]) {
+        expect(contrast(tile.light.background, page)).toBeGreaterThanOrEqual(GRAPHIC_CONTRAST);
+      }
     }
   });
 });

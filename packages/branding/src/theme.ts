@@ -183,13 +183,23 @@ function textOn(background: string, ink: string, paper = "#ffffff"): string {
 }
 
 /**
- * Derive a brand's theme from its accent: six-digit hex, any case. Null for anything else, which
- * means Contour's own tokens apply.
+ * A brand's theme from its accent: six-digit hex, any case. Null for Spruce, Contour's own, however
+ * it was stored, and for anything that isn't hex: Contour's tokens apply, exactly.
+ */
+export function brandTheme(accent: string): BrandTheme | null {
+  const seedHex = parseHex(accent);
+  if (!seedHex || seedHex === DEFAULT_ACCENT) return null;
+  return deriveTheme(seedHex);
+}
+
+/**
+ * What the derivation makes of any accent, Spruce included: for a preview of a choice, and for
+ * checking the derivation against Contour. Pages use `brandTheme`. Null for anything not hex.
  *
  * Choosing the chart series takes a few milliseconds, so themes are kept per accent, the most
  * recently used few hundred, in the process.
  */
-export function brandTheme(accent: string): BrandTheme | null {
+export function deriveTheme(accent: string): BrandTheme | null {
   const seedHex = parseHex(accent);
   if (!seedHex) return null;
   const kept = derived.get(seedHex);
@@ -470,9 +480,17 @@ export function tileColors(theme: BrandTheme | null): { light: Tile; dark: Tile 
       dark: { background: DEFAULT_ACCENT, text: DARK.text },
     };
   }
+  // A tile also sits on Contour's own pages (the brands list): lifted until it shows there too,
+  // with whichever of its light text and Contour's ink reads better on it.
+  const background = nudge(
+    theme.dark["nav-active"],
+    [theme.dark.sidebar, DARK.surface, DARK.canvas, DARK.sidebar],
+    NAV_ON_SIDEBAR,
+    "lighter",
+  );
   return {
     light: { background: theme.light.action, text: theme.light["action-text"] },
-    dark: { background: theme.dark["nav-active"], text: theme.dark["nav-active-text"] },
+    dark: { background, text: textOn(background, DARK.canvas, theme.dark["nav-active-text"]) },
   };
 }
 
