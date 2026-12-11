@@ -100,6 +100,17 @@ service, `lib/workspace-nav.ts`). They're plain links, never the current page, a
 http(s) URLs get through (`lib/host-links.ts`). A host's refusal on a form (`brandAllowance`) shows
 in the form's danger `Alert`, with the host's link after the reason.
 
+Owners and admins see a newer Backcast release above every page of a workspace
+(`components/update-banner.tsx`, from `lib/update-notice.ts`): the worker's daily check keeps what
+GitHub said in `release_check`, read with the system role, and it's compared with
+`BACKCAST_VERSION`. An ordinary release is an `info` `Alert`, "Backcast 0.13.0 is available. You're
+on 0.12.0.", with the release notes and upgrade guide, and **Dismiss** hides it until the next
+version. When any release newer than the running one fixes security issues it's a `warning`
+`Alert` whose only button is **Remind me tomorrow**. Both choices are cookies, read on the server so
+a hidden notice never flashes. Members never see it; with `BACKCAST_UPDATE_CHECK=off`, a dev build,
+or no check yet, nobody does. The browser checks pin the running version with
+`BACKCAST_E2E_VERSION` (outside production only): `docs/screenshots/update-notice-*`.
+
 A workspace a host has made read only (`workspaceAccess`) shows the host's message as a `warning`
 `Alert` above every page (`components/read-only-banner.tsx`), with its link after the message.
 Every server action that changes a workspace is wrapped in `workspaceAction`

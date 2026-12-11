@@ -182,7 +182,7 @@ export async function screenshot(
   const dir = process.env.SCREENSHOT_DIR;
   if (!dir) return;
   // Named by width: the create projects are phone and desktop too, and setup runs at desktop.
-  const project = info.project.name.replace(/^create-/, "");
+  const project = info.project.name.replace(/^(create|updates)-/, "");
   const width = project === "setup" ? "desktop" : project;
   await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage });
 }
