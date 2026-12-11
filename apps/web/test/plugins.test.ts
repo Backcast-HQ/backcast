@@ -11,12 +11,16 @@ const authConfigs: Record<string, unknown>[] = [];
 
 vi.mock("@backcast/plugins", () => ({ plugins: registered }));
 vi.mock("@backcast/db", () => ({
-  connect: vi.fn(),
+  connect: vi.fn(() => ({ tenant: {} })),
   systemDatabase: vi.fn(),
   envMasterKeyring: () => ({ currentId: "env:test" }),
   Vault: function Vault(keyring: unknown) {
     vaults.push(keyring);
   },
+  templateReportServices: (_tenant: unknown, source: string) => ({
+    listFromTemplate: async () => [],
+    proposeDraft: async () => `bound to ${source}`,
+  }),
 }));
 vi.mock("@backcast/auth", () => ({
   createAuth: (config: Record<string, unknown>) => {
@@ -100,6 +104,22 @@ describe("with a plugin", () => {
     getAuth();
     expect(authConfigs[0]?.allowSignUp).toBe(allowSignUp);
     expect(authConfigs[0]?.allowSocialSignUp).toBe(allowSocialSignUp);
+  });
+
+  it("starts a plugin with core services bound to its own name", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("DATABASE_URL", "postgres://app@localhost/test");
+    const answered = new Promise<unknown>((resolve) => {
+      registered.push(
+        definePlugin({
+          name: "@example/library",
+          start: async (core) => resolve(await core.reports.proposeDraft("w", {} as never)),
+        }),
+      );
+    });
+    const { register } = await import("../instrumentation.ts");
+    await register();
+    expect(await answered).toBe("bound to @example/library");
   });
 
   it("refuses to start when two plugins set the same host service", async () => {

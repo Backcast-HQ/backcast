@@ -7,6 +7,8 @@ import {
   PluginConflictError,
   resolveHostServices,
   startHostKeyring,
+  startPlugins,
+  type CoreServices,
   type HostServices,
   type HostTemplate,
 } from "../src/index.ts";
@@ -163,5 +165,51 @@ describe("hostServiceOwners", () => {
       }),
     ]);
     expect(owners).toEqual({ masterKeyring: "@example/keys", reportTemplates: "@example/library" });
+  });
+});
+
+describe("startPlugins", () => {
+  const coreFor = (name: string): CoreServices => ({
+    reports: {
+      listFromTemplate: async () => [],
+      proposeDraft: async () => (name === "@example/a" ? "skipped" : "detached"),
+    },
+  });
+
+  it("starts each plugin with its own services, and reports one that fails without stopping the rest", async () => {
+    const got: string[] = [];
+    const failed: string[] = [];
+    const settled = new Promise<void>((resolve) => {
+      startPlugins(
+        [
+          definePlugin({
+            name: "@example/a",
+            start: async (core) => {
+              got.push(`a:${await core.reports.proposeDraft("w", {} as never)}`);
+            },
+          }),
+          definePlugin({ name: "@example/none" }),
+          definePlugin({
+            name: "@example/throws",
+            start: () => {
+              throw new Error("boom");
+            },
+          }),
+          definePlugin({
+            name: "@example/b",
+            start: async (core) => {
+              got.push(`b:${await core.reports.proposeDraft("w", {} as never)}`);
+              resolve();
+            },
+          }),
+        ],
+        (plugin) => coreFor(plugin.name),
+        (plugin, error) => failed.push(`${plugin.name}: ${(error as Error).message}`),
+      );
+    });
+    await settled;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(got.sort()).toEqual(["a:skipped", "b:detached"]);
+    expect(failed).toEqual(["@example/throws: boom"]);
   });
 });

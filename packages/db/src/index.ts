@@ -277,6 +277,7 @@ export {
   restoreReportVersion,
   saveReport,
   settleTemplateProposal,
+  templateReportServices,
   useTemplateProposal,
   type NewReport,
   type ProposalOutcome,
@@ -289,6 +290,7 @@ export {
   type ReportTemplateLink,
   type StoredReport,
   type TemplateReport,
+  type TemplateReportServices,
 } from "./reports.ts";
 export {
   createReportTemplate,
