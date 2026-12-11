@@ -2,8 +2,8 @@
 // is unit tested: labels for metrics and dimension values, rows sorted and cut for tables and bar
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
 import type { QueryResponse, QueryRow } from "@backcast/core";
-import type { Direction, TableModule } from "@backcast/reporting";
-import { getMetric, type MetricDirection } from "@backcast/semantic";
+import type { Compare, DayRange, Direction, TableModule } from "@backcast/reporting";
+import { comparePeriods, getMetric, type MetricDirection } from "@backcast/semantic";
 import type { ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
 
@@ -177,4 +177,15 @@ export function sparkPaths(values: readonly (string | null)[]): string | null {
     open = true;
   });
   return path.trim();
+}
+
+/**
+ * The days the report's comparison covers for its whole range, shifted as the query API shifts
+ * them (`comparePeriods`), for the line under the controls. None when the report compares with
+ * nothing.
+ */
+export function comparedDays(days: DayRange, compare: Compare): DayRange | null {
+  if (compare === "none") return null;
+  const [shifted] = comparePeriods([days], compare);
+  return shifted ?? null;
 }

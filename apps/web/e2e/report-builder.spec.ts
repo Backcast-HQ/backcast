@@ -90,6 +90,15 @@ test("a member builds a report, saves it and sees it", async ({ page }, info) =>
   await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
   await expect(page.getByRole("group", { name: "Platform" })).toBeVisible();
+
+  // The line under the controls names the days and what they're compared with, the same days
+  // as the modules that follow the report, until the reader picks no comparison.
+  const { days } = await expectComparedLine(page);
+  await page.getByLabel("Compare with").selectOption({ label: "No comparison" });
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText(" · vs ")).toHaveCount(0);
+  await expect(page.getByText(`${days} · USD`, { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("compared with")).toHaveCount(0);
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -137,6 +146,35 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByText("Every paid platform", { exact: true })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-subtitle-${theme}`);
+  });
+}
+
+/** The report line's comparison matches a module's own "· vs" line, and both are there. */
+async function expectComparedLine(page: Page) {
+  const line = page.getByText(" · vs ").first();
+  await expect(line).toBeVisible();
+  const card = (await line.textContent()) ?? "";
+  const [days = "", vs = ""] = card.split(" · vs ");
+  expect(days).not.toBe("");
+  await expect(page.getByText(`${days} compared with ${vs}`)).toBeVisible();
+  return { days, vs };
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a published report says what its days are compared with, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} compared ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await addKeyNumbers(page, ["Spend", "Clicks"], "Headline");
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+    await expectComparedLine(page);
+    await expectAccessible(page);
+    await screenshot(page, info, `report-compared-${theme}`);
   });
 }
 

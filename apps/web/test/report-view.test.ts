@@ -2,6 +2,7 @@ import type { QueryResponse } from "@backcast/core";
 import { describe, expect, it } from "vitest";
 import {
   breakdownBars,
+  comparedDays,
   dimensionLabel,
   metricInfo,
   paragraphs,
@@ -181,5 +182,20 @@ describe("text and trend lines", () => {
     expect(sparkPaths(["1", null, "3", "2"])).toBe("M0.00 22.00 M66.67 2.00 L100.00 12.00");
     expect(sparkPaths(["1"])).toBeNull();
     expect(sparkPaths(["5", "5"])).toBe("M0.00 22.00 L100.00 22.00");
+  });
+});
+
+describe("comparedDays", () => {
+  it("shifts the report's days as the query API does, or gives none", () => {
+    const nov = { from: "2026-11-01", to: "2026-11-30" };
+    expect(comparedDays(nov, "previous_period")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
+    expect(comparedDays(nov, "previous_year")).toEqual({ from: "2025-11-01", to: "2025-11-30" });
+    const days = { from: "2026-11-10", to: "2026-12-09" };
+    expect(comparedDays(days, "previous_period")).toEqual({ from: "2026-10-11", to: "2026-11-09" });
+    expect(comparedDays({ from: "2028-02-29", to: "2028-03-05" }, "previous_year")).toEqual({
+      from: "2027-02-28",
+      to: "2027-03-05",
+    });
+    expect(comparedDays(nov, "none")).toBeNull();
   });
 });
