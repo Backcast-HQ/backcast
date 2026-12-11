@@ -1579,10 +1579,17 @@ function AddModuleDialog({
   taken: ReadonlySet<string>;
   editor: (module: Module, done: () => void, cancel: () => void) => React.ReactNode;
 }) {
-  const [type, setType] = useState<ModuleType | null>(null);
+  // "heading" is a preset, not a type: a text module with only a heading and a subtitle.
+  const [type, setType] = useState<ModuleType | "heading" | null>(null);
   return (
     <Modal
-      title={type ? `Add ${TYPE_LABELS[type].toLowerCase()}` : "Add a module"}
+      title={
+        type === "heading"
+          ? "Add section heading"
+          : type
+            ? `Add ${TYPE_LABELS[type].toLowerCase()}`
+            : "Add a module"
+      }
       onClosed={() => setType(null)}
       trigger={(open) => (
         <Button size="sm" onClick={open} disabled={disabled}>
@@ -1592,7 +1599,11 @@ function AddModuleDialog({
     >
       {(close) =>
         type ? (
-          editor(blankModule(type, mintId(type, taken)), close, close)
+          type === "heading" ? (
+            editor(blankModule("text", mintId("heading", taken)), close, close)
+          ) : (
+            editor(blankModule(type, mintId(type, taken)), close, close)
+          )
         ) : (
           <div className="flex flex-col gap-2">
             <ul className="flex flex-col gap-2" aria-label="Module types">
@@ -1608,6 +1619,18 @@ function AddModuleDialog({
                   </button>
                 </li>
               ))}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setType("heading")}
+                  className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover"
+                >
+                  <span className="text-sm font-semibold">Section heading</span>
+                  <span className="text-xs text-text-2">
+                    A heading and a line under it, to start a section such as Paid search.
+                  </span>
+                </button>
+              </li>
             </ul>
             <ModalButtons onCancel={close}>{null}</ModalButtons>
           </div>
