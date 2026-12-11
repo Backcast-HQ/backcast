@@ -242,14 +242,18 @@ export function ChartLegend({
   const bar = kind === "bar";
   return (
     <ul
-      className={`flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-2 ${className ?? ""}`}
+      className={["flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-2", className]
+        .filter(Boolean)
+        .join(" ")}
       aria-label="Legend"
     >
       <li className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
           className={
-            bar ? "size-2.5 rounded-sm bg-(--chart-line)" : "h-0.5 w-4 rounded bg-(--chart-line)"
+            bar
+              ? "size-2.5 rounded-sm bg-(--chart-line) [print-color-adjust:exact]"
+              : "h-0.5 w-4 rounded bg-(--chart-line) [print-color-adjust:exact]"
           }
         />
         {shown}
@@ -260,7 +264,7 @@ export function ChartLegend({
             aria-hidden="true"
             className={
               bar
-                ? "size-2.5 rounded-sm bg-muted opacity-50"
+                ? "size-2.5 rounded-sm bg-muted opacity-50 [print-color-adjust:exact]"
                 : "w-4 border-t-2 border-dashed border-muted"
             }
           />

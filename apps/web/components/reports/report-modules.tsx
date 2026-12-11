@@ -374,6 +374,10 @@ function Chart({
     );
   }
   const labels = response.rows.map((r) => periodLabel(r, ctx.locale));
+  // The line stops where the data does, so the legend names the days drawn, as its compared days
+  // are those days shifted.
+  const complete = response.meta.complete_through;
+  const drawnTo = complete < range.to && complete >= range.from ? complete : range.to;
   const compareLabels = response.compare_rows?.map((r) => periodLabel(r, ctx.locale));
   // One chart per metric: metrics in different units never share an axis.
   return (
@@ -388,7 +392,7 @@ function Chart({
               ) : null}
               <ChartLegend
                 kind={module.chart}
-                shown={formatDays(range.from, range.to, ctx.locale)}
+                shown={formatDays(range.from, drawnTo, ctx.locale)}
                 compared={
                   response.meta.compare_range
                     ? formatDays(

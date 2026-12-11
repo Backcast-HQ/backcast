@@ -118,7 +118,7 @@ export function OverviewBody({
             </CardTitle>
             <ChartLegend
               shown={shown ?? "This period"}
-              compared={series.compare_rows ? COMPARES[view.compare] : undefined}
+              compared={series.compare_rows?.length ? COMPARES[view.compare] : undefined}
             />
           </div>
           <LineChart
