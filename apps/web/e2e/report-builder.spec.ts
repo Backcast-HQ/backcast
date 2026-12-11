@@ -968,7 +968,9 @@ for (const theme of ["light", "dark"] as const) {
     expect(Math.abs(shares.reduce((a, b) => a + b, 0) - 100)).toBeLessThanOrEqual(1);
     expect(shares).toEqual([...shares].sort((a, b) => b - a));
 
-    await expect(page.getByRole("img", { name: /^Click-through rate by platform: / })).toHaveCount(0);
+    await expect(page.getByRole("img", { name: /^Click-through rate by platform: / })).toHaveCount(
+      0,
+    );
     await expect(page.getByRole("list", { name: "Click-through rate by platform" })).toBeVisible();
     await expectAccessible(page);
     await ring.scrollIntoViewIfNeeded();
