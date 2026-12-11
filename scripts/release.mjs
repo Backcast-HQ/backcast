@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { WAIT_LIMIT_MS, describeCi, waitForCi } from "./ci-gate.mjs";
+import { WAIT_LIMIT_MS, gateReleases } from "./ci-gate.mjs";
 import {
   VERSION_FILE,
   planReleases,
@@ -77,40 +77,35 @@ const changelog = existsSync("apps/web/CHANGELOG.md")
   ? readFileSync("apps/web/CHANGELOG.md", "utf8")
   : "";
 
-// One wait for all versions together, so the job's timeout-minutes holds however many there are.
-const deadline = Date.now() + WAIT_LIMIT_MS;
-const held = [];
-for (const { tag, version, commit, latest } of plan) {
-  // Each version is gated on its own commit. Releasing a newer one while an older one is held
-  // is safe: `latest` is worked out over every version, held ones too, so it never goes back.
-  let ci;
-  try {
-    ci = await waitForCi({
-      sha: commit,
-      listRuns,
-      now: Date.now,
-      sleep,
-      deadline,
-      wait: !dryRun,
-      log: console.log,
-    });
-    console.log(describeCi(tag, commit, ci, { dryRun }));
-  } catch (error) {
-    // A dry run still shows the plan when CI can't be read, such as outside GitHub.
-    if (!dryRun) throw error;
-    console.log(`Couldn't read CI for ${commit}, so can't say whether ${tag} would be released.`);
-    ci = { state: "unknown" };
-  }
-  if (ci.state !== "passed") {
-    held.push(tag);
-    if (!dryRun) continue;
-  }
+function notesFor(version) {
   // Upgrade paragraphs from every package's CHANGELOG go first: a changeset that names only
   // @backcast/db never reaches the web app's CHANGELOG, which the rest of the notes come from.
   const upgrade = releaseUpgradeSection(repositoryActions(version));
-  const notes = [upgrade, releaseNotes(changelog, version)].filter(Boolean).join("\n\n");
-  console.log(`Release ${tag} at ${commit}${latest ? " (latest)" : ""}\n\n${notes}\n`);
-  if (dryRun) continue;
+  return [upgrade, releaseNotes(changelog, version)].filter(Boolean).join("\n\n");
+}
+const heading = ({ tag, commit, latest }) =>
+  `Release ${tag} at ${commit}${latest ? " (latest)" : ""}`;
+
+// A dry run shows every planned release, then what CI says about each.
+if (dryRun) {
+  for (const entry of plan) console.log(`${heading(entry)}\n\n${notesFor(entry.version)}\n`);
+}
+
+const held = await gateReleases({
+  plan,
+  listRuns,
+  now: Date.now,
+  sleep,
+  // One wait for all versions together, so the job's timeout-minutes holds however many there are.
+  deadline: Date.now() + WAIT_LIMIT_MS,
+  wait: !dryRun,
+  log: console.log,
+  release: dryRun ? () => {} : create,
+});
+
+function create({ tag, version, commit, latest }) {
+  const notes = notesFor(version);
+  console.log(`${heading({ tag, commit, latest })}\n\n${notes}\n`);
   run("gh", [
     "release",
     "create",

@@ -1,10 +1,11 @@
 // Decides whether a commit may be released: only when CI passed on it. Used by release.mjs, which
 // passes in the GitHub API call and the clock, so the decision can be tested without either.
 //
-// A commit's CI is the newest run of the workflow named "CI" for that sha, on a push to main.
-// GitHub reports a run's latest attempt, so a re-run that went green counts as passed.
+// A commit's CI is the newest run of the CI workflow (.github/workflows/ci.yml, named "CI") for
+// that sha, on a push to main. Matched by file, not name, which `run-name:` could change. GitHub
+// reports a run's latest attempt, so a re-run that went green counts as passed.
 
-export const CI_WORKFLOW = "CI";
+export const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
 export const CI_BRANCH = "main";
 /** How often to look again while CI is running. */
 export const POLL_INTERVAL_MS = 30_000;
@@ -21,7 +22,7 @@ export function ciRunFor(runs, sha) {
     runs
       .filter(
         (r) =>
-          r.name === CI_WORKFLOW &&
+          r.path === CI_WORKFLOW_PATH &&
           r.event === "push" &&
           r.head_branch === CI_BRANCH &&
           r.head_sha === sha,
@@ -108,4 +109,63 @@ export function describeCi(tag, sha, { state, run }, { dryRun = false } = {}) {
         `${tag}. Only a commit CI passed on is released.`
       );
   }
+}
+
+/**
+ * Gates every planned release (oldest first, from planReleases) on its commit's CI and calls
+ * `release(entry)` for each that passed. Resolves to the tags held back.
+ *
+ * It looks at them all once first, so a release whose CI already settled is made or held at
+ * once, not after waiting on another. Then it waits, up to the one shared `deadline`, for those
+ * whose CI is still running, and for a missing run only on the newest version: the push that
+ * just set it may not have its CI run yet, while an older commit's missing run won't appear.
+ * Releasing a newer version while an older one is held is safe: `latest` is worked out over
+ * every version, held ones too, so it never goes back. With `wait: false` (a dry run) it only
+ * looks, and a CI it can't read counts as held.
+ */
+export async function gateReleases({
+  plan,
+  listRuns,
+  release,
+  now,
+  sleep,
+  deadline,
+  wait = true,
+  log = () => {},
+  ...options
+}) {
+  const held = [];
+  const later = [];
+  const look = { ...options, listRuns, now, sleep, deadline };
+  const settle = async (entry, ci) => {
+    log(describeCi(entry.tag, entry.commit, ci, { dryRun: !wait }));
+    if (ci.state === "passed") await release(entry);
+    else held.push(entry.tag);
+  };
+  const newest = plan.at(-1);
+  for (const entry of plan) {
+    let ci;
+    try {
+      ci = await waitForCi({ ...look, sha: entry.commit, wait: false });
+    } catch (error) {
+      if (wait) {
+        later.push(entry);
+      } else {
+        log(
+          `Couldn't read CI for ${entry.commit} (${error.message}): can't say about ${entry.tag}.`,
+        );
+        held.push(entry.tag);
+      }
+      continue;
+    }
+    if (wait && (ci.state === "pending" || (ci.state === "missing" && entry === newest))) {
+      later.push(entry);
+    } else {
+      await settle(entry, ci);
+    }
+  }
+  for (const entry of later) {
+    await settle(entry, await waitForCi({ ...look, sha: entry.commit, log }));
+  }
+  return held;
 }

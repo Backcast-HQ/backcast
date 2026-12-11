@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ciRunFor, ciState, describeCi, waitForCi } from "./ci-gate.mjs";
+import { ciRunFor, ciState, describeCi, gateReleases, waitForCi } from "./ci-gate.mjs";
 
 const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
 
 type Run = {
   id: number;
-  name: string;
+  path: string;
   event: string;
   head_branch: string;
   head_sha: string;
@@ -20,7 +20,7 @@ function ciRun(overrides: Partial<Run> = {}): Run {
   const id = overrides.id ?? 100;
   return {
     id,
-    name: "CI",
+    path: ".github/workflows/ci.yml",
     event: "push",
     head_branch: "main",
     head_sha: SHA,
@@ -62,9 +62,9 @@ function harness(responses: Array<Run[] | Error>, { deadlineMs = 50 * 60_000 } =
 }
 
 describe("ciRunFor", () => {
-  it("takes only the CI workflow's push run on main for that commit", () => {
+  it("takes only the CI workflow file's push run on main for that commit", () => {
     const runs = [
-      ciRun({ id: 1, name: "Release" }),
+      ciRun({ id: 1, path: ".github/workflows/release.yml" }),
       ciRun({ id: 2, event: "pull_request" }),
       ciRun({ id: 3, head_branch: "feature" }),
       ciRun({ id: 4, head_sha: OTHER }),
@@ -209,5 +209,125 @@ describe("describeCi", () => {
     expect(
       describeCi("v1.2.0", SHA, { state: "missing", run: null, timedOut: false }, { dryRun: true }),
     ).toContain("would not release");
+  });
+});
+
+describe("gateReleases", () => {
+  const sha = (n: number) => String(n).repeat(40);
+  const plan = [1, 2, 3].map((n) => ({
+    tag: `v0.${n}.0`,
+    version: `0.${n}.0`,
+    commit: sha(n),
+    latest: n === 3,
+  }));
+
+  /**
+   * Each commit's CI over time: a list of runs (or null for none, or an Error for a failed API
+   * call), the last one repeating. Returns what was released, in order, and the clock.
+   */
+  function world(ci: Record<string, Array<Partial<Run> | null | Error>>) {
+    let clock = 0;
+    const seen: Record<string, number> = {};
+    const released: string[] = [];
+    return {
+      released,
+      get clock() {
+        return clock;
+      },
+      options: {
+        plan,
+        now: () => clock,
+        sleep: async (ms: number) => {
+          clock += ms;
+        },
+        deadline: 50 * 60_000,
+        release: async ({ tag }: { tag: string }) => {
+          released.push(tag);
+        },
+        listRuns: async (commit: string) => {
+          const script = ci[commit] ?? [null];
+          const i = Math.min(seen[commit] ?? 0, script.length - 1);
+          seen[commit] = (seen[commit] ?? 0) + 1;
+          const next = script[i];
+          if (next instanceof Error) throw next;
+          return next ? [ciRun({ head_sha: commit, ...next })] : [];
+        },
+      },
+    };
+  }
+  const running = { status: "in_progress", conclusion: null };
+
+  it("releases every version whose CI passed", async () => {
+    const w = world({ [sha(1)]: [{}], [sha(2)]: [{}], [sha(3)]: [{}] });
+    expect(await gateReleases(w.options)).toEqual([]);
+    expect(w.released).toEqual(["v0.1.0", "v0.2.0", "v0.3.0"]);
+    expect(w.clock).toBe(0);
+  });
+
+  it("holds a failed or cancelled version and still releases the others", async () => {
+    const w = world({
+      [sha(1)]: [{ conclusion: "failure" }],
+      [sha(2)]: [{ conclusion: "cancelled" }],
+      [sha(3)]: [{}],
+    });
+    expect(await gateReleases(w.options)).toEqual(["v0.1.0", "v0.2.0"]);
+    expect(w.released).toEqual(["v0.3.0"]);
+  });
+
+  it("releases what passed before waiting on an older version's running CI", async () => {
+    const w = world({
+      [sha(1)]: [running, running, {}],
+      [sha(2)]: [{}],
+      [sha(3)]: [{}],
+    });
+    const released: Array<[string, number]> = [];
+    const options = {
+      ...w.options,
+      release: async ({ tag }: { tag: string }) => {
+        released.push([tag, w.clock]);
+      },
+    };
+    expect(await gateReleases(options)).toEqual([]);
+    expect(released).toEqual([
+      ["v0.2.0", 0],
+      ["v0.3.0", 0],
+      ["v0.1.0", 30_000],
+    ]);
+  });
+
+  it("holds a version whose CI is still running at the deadline", async () => {
+    const w = world({ [sha(1)]: [{}], [sha(2)]: [{}], [sha(3)]: [running] });
+    expect(await gateReleases(w.options)).toEqual(["v0.3.0"]);
+    expect(w.released).toEqual(["v0.1.0", "v0.2.0"]);
+    expect(w.clock).toBe(50 * 60_000);
+  });
+
+  it("waits for a missing run only on the newest version", async () => {
+    const w = world({ [sha(1)]: [null], [sha(2)]: [{}], [sha(3)]: [null, running, {}] });
+    expect(await gateReleases(w.options)).toEqual(["v0.1.0"]);
+    expect(w.released).toEqual(["v0.2.0", "v0.3.0"]);
+  });
+
+  it("holds the newest version when its run never appears", async () => {
+    const w = world({ [sha(1)]: [{}], [sha(2)]: [{}], [sha(3)]: [null] });
+    expect(await gateReleases({ ...w.options, missingGraceMs: 90_000 })).toEqual(["v0.3.0"]);
+    expect(w.clock).toBe(90_000);
+  });
+
+  it("tries again after a failed API call", async () => {
+    const w = world({ [sha(1)]: [new Error("502"), {}], [sha(2)]: [{}], [sha(3)]: [{}] });
+    expect(await gateReleases(w.options)).toEqual([]);
+    expect(w.released).toEqual(["v0.2.0", "v0.3.0", "v0.1.0"]);
+  });
+
+  it("only looks in a dry run, and holds what it can't read", async () => {
+    const w = world({ [sha(1)]: [new Error("no GitHub")], [sha(2)]: [running], [sha(3)]: [{}] });
+    const log: string[] = [];
+    const held = await gateReleases({ ...w.options, wait: false, log: (l: string) => log.push(l) });
+    expect(held).toEqual(["v0.1.0", "v0.2.0"]);
+    expect(w.released).toEqual(["v0.3.0"]);
+    expect(w.clock).toBe(0);
+    expect(log.join("\n")).toContain(`Couldn't read CI for ${sha(1)}`);
+    expect(log.join("\n")).toContain("would wait");
   });
 });

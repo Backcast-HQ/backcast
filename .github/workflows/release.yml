@@ -32,14 +32,6 @@ on:
 permissions:
   contents: read
 
-# One release run at a time, never cancelled mid-way, so two runs never tag at once. GitHub still
-# keeps only one *pending* run per group: a newer push or CI result cancels a run that's waiting,
-# which is how v0.6.0 was skipped. Every run plans from main's tip and tags whatever is missing, so
-# whichever run goes next makes what a cancelled one would have.
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
   release:
     # From workflow_run, only a CI run on a push to main in this repository that passed; a fork's
@@ -49,6 +41,15 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
+    # One release job at a time, never cancelled mid-way, so two runs never tag at once. GitHub
+    # still keeps only one *pending* job per group: a newer one cancels one that's waiting, which
+    # is how v0.6.0 was skipped. Every run plans from main's tip and tags whatever is missing, so
+    # whichever goes next makes what a cancelled one would have. Set on the job, not the workflow,
+    # so a run the `if` above skips (CI failed, a fork's PR) never joins the group and can't
+    # cancel a pending run that would have released.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # Up to 50 minutes waiting for CI, plus setup and tagging.
     timeout-minutes: 60
