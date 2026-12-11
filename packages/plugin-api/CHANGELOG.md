@@ -1,5 +1,16 @@
 # @backcast/plugin-api
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [b325694]
+- Updated dependencies [98bb177]
+- Updated dependencies [7c4c407]
+- Updated dependencies [282735f]
+  - @backcast/db@0.12.0
+  - @backcast/auth@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@backcast/worker",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "description": "Background jobs: connector syncs, rollups and scheduled work",
   "license": "AGPL-3.0-only",
