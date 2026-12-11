@@ -213,7 +213,8 @@ none is 0.
 | `email_conversion_value` | Email conversion value | sum(`conversion_value`)                    | currency, up    |
 
 - Klaviyo counts conversions of one metric per account, the one it names (`conversion_metric_id`,
-  usually Placed Order), so each account's conversions are one type.
+  usually Placed Order), so each account's conversions are one type. `email_conversion_value`
+  never adds into `revenue`: Klaviyo credits itself, as an ad platform does.
 
 **Conversions by type.** AGENTS.md and ADR 0009 filter conversions by type. Three new inputs are
 each a platform's own headline total, a deliberate exception that matches what the platform shows
@@ -222,15 +223,15 @@ and what Signal reports: `key_events` (every key event, GA4's own total, as Sign
 Ads counts its Conversions column) and `email_conversions` (each account's one conversion metric,
 which can differ between accounts, or change in one). Their labels and docs say so. A brand that
 needs one type reads `leads` (chosen key events, ADR 0013) or attributed `orders` (chosen purchase
-actions, ADR 0016). `email_conversion_value`
-never adds into `revenue`: Klaviyo credits itself, as an ad platform does.
+actions, ADR 0016).
 
 ### The API
 
 Every change is additive to `/v1`: new `group_by` and filter values, new metric keys and one
-internal one. A request that worked before answers the same. A metric whose input can't split gets one `not_by_dimension` warning per input, naming the first
-of the query's dimensions that input lacks. The `not_by_dimension` warning keeps
-its shape; its description now covers every dimension, not only campaign ones.
+internal one. A request that worked before answers the same. A metric gets one `not_by_dimension`
+warning for each of its inputs that can't split, naming the first of the query's dimensions that
+input lacks. The warning keeps its shape; its description now covers every dimension, not only
+campaign ones.
 
 ## Consequences
 
