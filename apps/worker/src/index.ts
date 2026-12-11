@@ -120,8 +120,11 @@ try {
 log.info("job runner started");
 
 // Jobs reach tenant data through this pool, always inside withWorkspace.
-const db = connect(url, { max: 10 });
-const system: SystemDatabase | undefined = systemUrl ? systemDatabase(systemUrl) : undefined;
+// Pools and locks log through the worker's logger, so a dropped connection says it's the worker's.
+const db = connect(url, { max: 10, log });
+const system: SystemDatabase | undefined = systemUrl
+  ? systemDatabase(systemUrl, { log })
+  : undefined;
 // With retention on, warehouse writes (syncs, the demo load) hold the retention lock shared, each
 // on a connection of its own, so the daily job never drops a month one is writing (ADR 0025).
 const writeLock = retentionOn(retention)
@@ -129,12 +132,13 @@ const writeLock = retentionOn(retention)
       shared: true,
       connections: PER_WORKER + 1,
       timeoutMs: SYNC_RETENTION_WAIT_MS,
+      log,
     })
   : undefined;
 const writing = <T>(fn: () => Promise<T>): Promise<T> => (writeLock ? writeLock.run(fn) : fn());
 const retentionLock =
   systemUrl && retentionOn(retention)
-    ? advisoryLock(systemUrl, RETENTION_LOCK_KEY, { timeoutMs: RETENTION_LOCK_WAIT_MS })
+    ? advisoryLock(systemUrl, RETENTION_LOCK_KEY, { timeoutMs: RETENTION_LOCK_WAIT_MS, log })
     : undefined;
 try {
   if (system && retentionLock) {
