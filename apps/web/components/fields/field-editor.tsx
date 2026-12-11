@@ -74,6 +74,7 @@ export function FieldEditor({
   const titleId = `field-editor-${field?.key ?? "new"}`;
   // A problem with a list as a whole (too many rules, or conditions in one) has no control of
   // its own to sit under, so the footer says it.
+  // A group's own list has a problem shown in the group, so only a rule's list reaches here.
   const listProblem = [...problems].find(([path]) => /^rules(\.\d+\.when)?$/.test(path));
   const listText = listProblem
     ? listProblem[0] === "rules"

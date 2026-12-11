@@ -6,6 +6,8 @@
 - Amends: [0009](0009-semantic-layer-and-query-api.md): the query API can group or filter
   campaign-level metrics by one custom dimension.
 - Date: 2026-12-09
+- Amended below (2026-12-11): a rule matches when all or any of its conditions do, and can hold
+  groups of conditions.
 
 ## Context
 
@@ -31,7 +33,7 @@ shape is a Zod schema in `packages/core`; the database helpers refuse anything i
 **Rules.** A field is an ordered list of rules; the first that matches wins, and the fallback
 answers when none does (no fallback: the value is empty, shown as "(not set)").
 
-- A rule's conditions are ANDed. Each tests one field with one of eleven operators: is, is not,
+- A rule's conditions are ANDed (amended below: or ORed, with groups). Each tests one field with one of eleven operators: is, is not,
   is one of, is none of, contains, starts with, ends with, is empty, is set, has at least N parts
   (split on a delimiter), and matches pattern (advanced). Text comparisons ignore case. "Is not"
   and "is none of" match an empty field.
@@ -111,3 +113,28 @@ A maintainer accepted this ADR on December 9, 2026.
 
 - "Is" and "is one of" ignore case, like every other text comparison here, to match the
   plain-language reading. The earlier tool's were exact. That is decided and stays as built.
+
+## Amendment: any, all, and groups of conditions (2026-12-11)
+
+- Status: Proposed
+
+### Context
+
+A rule's conditions were always ANDed, as in the earlier in-house tool, so "Meta Ads or TikTok
+Ads" took two rules with the same answer, and "Google Ads, and brand or search in the name" took
+two rules that each repeated the platform test. Issue #185 asked for OR.
+
+### Decision
+
+- A rule takes an optional `match`: `"all"` (the default, and what a rule saved without one
+  means) or `"any"`. The editor writes `match` only for `"any"`, so stored rules don't change.
+- A rule's `when` list may hold a group, `{ "op": "all" | "any", "when": [conditions] }`, beside
+  its conditions. A group combines its own conditions its own way, holds one to ten of them, and
+  never holds another group. Two levels cover "A and (B or C)" and "A or (B and C)", which is what
+  campaign taxonomies need, and keep the editor readable on a phone. `op` names the group's
+  combination so the schema stays one discriminated union on `op`, and a problem inside a group
+  keeps a path the editor can put under the control.
+- An empty `when` holds for every campaign, with `match` either way.
+- The same evaluator still runs in the semantic layer and the browser, so the preview, reports
+  and the API agree. Nothing is stored differently: `rules` stays jsonb, checked by the Zod schema
+  in `packages/core`, so no migration.

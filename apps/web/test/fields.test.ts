@@ -75,6 +75,42 @@ describe("the Fields page's helpers", () => {
     expect(problems.get("rules.0.when.0.pattern")).toMatch(/missing closing \)/);
   });
 
+  it("finds problems inside a group by their path, and cleans a group's lists", () => {
+    const draft = cleanDraft({
+      label: "Channel",
+      rules: [
+        {
+          match: "any" as const,
+          when: [
+            {
+              op: "any" as const,
+              when: [
+                { field: "campaign_name", op: "matches" as const, pattern: "(br" },
+                { field: "campaign_name", op: "is_one_of" as const, values: [" a ", ""] },
+              ],
+            },
+            { op: "all" as const, when: [] },
+          ],
+          then: { value: "x" },
+        },
+      ],
+      fallback: null,
+    });
+    const group = draft.rules[0]?.when[0];
+    expect(group && "when" in group ? group.when[1] : null).toEqual({
+      field: "campaign_name",
+      op: "is_one_of",
+      values: ["a"],
+    });
+    const problems = draftProblems("channel", draft, new Map());
+    expect([...problems.keys()].sort()).toEqual([
+      "rules.0.when.0.when.0.pattern",
+      "rules.0.when.1.when",
+    ]);
+    expect(problems.get("rules.0.when.0.when.0.pattern")).toMatch(/missing closing \)/);
+    expect(preview("channel", draft, new Map(), [campaign("BR", "1")]).error).toMatch(/pattern/);
+  });
+
   it("puts a part that isn't a whole number on the part number, where it was typed", () => {
     const problems = draftProblems(
       "channel",

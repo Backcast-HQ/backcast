@@ -116,6 +116,38 @@ describe.runIf(adminUrl)("custom dimensions", () => {
     ).toMatch(/pattern/);
   });
 
+  it("keeps a rule's any and its groups as saved, and refuses an empty group", async () => {
+    const tier: FieldDefinition = {
+      label: "Tier",
+      rules: [
+        {
+          match: "any",
+          when: [
+            { field: "platform", op: "is", value: "meta-ads" },
+            {
+              op: "all",
+              when: [
+                { field: "campaign_name", op: "contains", value: "brand" },
+                { field: "campaign_name", op: "contains", value: "search" },
+              ],
+            },
+          ],
+          then: { value: "Top" },
+        },
+      ],
+      fallback: null,
+    };
+    const id = await inA((tx) => createField(tx, A, brandA1, { key: "tier", ...tier }));
+    const saved = await inA((tx) => listBrandFields(tx, brandA1));
+    expect(saved.find((f) => f.key === "tier")?.rules).toEqual(tier.rules);
+    const empty = {
+      ...tier,
+      rules: [{ when: [{ op: "any", when: [] }], then: { value: "x" } }],
+    } as unknown as FieldDefinition;
+    expect(await refused(inA((tx) => updateField(tx, id, empty)))).toMatch(/add a condition/);
+    await inA((tx) => deleteField(tx, id));
+  });
+
   it("refuses a reference to a missing field and a cycle, and writes nothing", async () => {
     const before = await inA((tx) => listBrandFields(tx, brandA1));
     expect(
