@@ -14,7 +14,7 @@ import { and, desc, eq, isNull, lt, max, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { reports, reportVersions } from "./schema/reports.ts";
 import { users } from "./schema/tenancy.ts";
-import type { ScopedTx } from "./tenant.ts";
+import type { ScopedTx, TenantDatabase } from "./tenant.ts";
 
 export const MAX_REPORT_NAME = 120;
 const TEMPLATE_KEY = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -863,4 +863,43 @@ export async function settleTemplateProposal(
     )
     .returning({ id: reports.id });
   return done.length > 0;
+}
+
+/** A plugin's way to the reports made from its templates: the shape of plugin-api's CoreServices. */
+export interface TemplateReportServices {
+  listFromTemplate(workspaceId: string, templateId: string): Promise<readonly TemplateReport[]>;
+  proposeDraft(
+    workspaceId: string,
+    proposal: Omit<ReportProposal, "source">,
+  ): Promise<ProposalOutcome>;
+}
+
+/**
+ * The reports service a plugin's `start` gets (ADR 0019, "Amendment: host templates", seam 3).
+ * `source` is the plugin's name, bound in here, so a plugin only reaches the reports made from its
+ * own templates. Each call is one transaction as the app role with the workspace set and no
+ * member: RLS keeps it to that workspace, as it does every other read and write.
+ */
+export function templateReportServices(
+  tenant: TenantDatabase,
+  source: string,
+): TemplateReportServices {
+  return {
+    listFromTemplate: (workspaceId, templateId) =>
+      tenant.withWorkspace(workspaceId, (tx) =>
+        listReportsFromTemplate(tx, { source, templateId: String(templateId) }),
+      ),
+    proposeDraft: (workspaceId, proposal) =>
+      tenant.withWorkspace(workspaceId, (tx) =>
+        proposeReportDraft(tx, {
+          // Only the fields the core reads, and never a source the plugin passes.
+          reportId: String(proposal.reportId),
+          templateId: String(proposal.templateId),
+          version: proposal.version,
+          definition: proposal.definition,
+          ...(proposal.publish === true ? { publish: true } : {}),
+          source,
+        }),
+      ),
+  };
 }

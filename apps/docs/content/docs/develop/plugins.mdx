@@ -266,6 +266,52 @@ definePlugin({
 });
 ```
 
+### Rolling out a new version
+
+A plugin's `start(core)` is called once when the web app starts and once when each worker starts,
+so it runs in every process: coordinate a rollout yourself (a queue or a lock) if only one should
+send it. It isn't awaited, and a throw or a rejection is logged without stopping the app.
+`core.reports` reaches only the reports made from your plugin's templates, in the one workspace
+each call names, through the same row-level security as every other read and write.
+
+- `listFromTemplate(workspaceId, templateId)` lists the reports made from a template: `id`,
+  `brandId`, `templateVersion` (the version each follows), `locked` and `publishedVersion`.
+- `proposeDraft(workspaceId, { reportId, templateId, version, definition, publish? })` offers a
+  new version to one of them, and answers:
+
+| Answer        | When                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `"proposed"`  | It's waiting: for the report's people to review it (unlocked), or as a locked report's draft |
+| `"published"` | A locked report, with `publish: true`, that readers already see: they see this version now   |
+| `"skipped"`   | The version isn't newer than the report's or its last proposal's: safe to retry a run        |
+| `"detached"`  | The report isn't from that template, was detached, or isn't there                            |
+
+A definition that fails the report builder's checks is refused with an error, and so is
+`publish: true` on an unlocked report: its people decide what readers see. A report that was
+never published stays unpublished. On an unlocked report the proposal waits beside the draft,
+and nothing changes until the team uses the new version or keeps theirs. A locked report's draft
+becomes the new version at once, keeping its name and the starting values its team picked for
+controls that stayed the same.
+
+```ts
+definePlugin({
+  name: "@example/agency-library",
+  start(core) {
+    library.onPublish(async ({ workspaceId, template }) => {
+      for (const report of await core.reports.listFromTemplate(workspaceId, template.id)) {
+        await core.reports.proposeDraft(workspaceId, {
+          reportId: report.id,
+          templateId: template.id,
+          version: template.version,
+          definition: template.definition,
+          publish: report.locked,
+        });
+      }
+    });
+  },
+});
+```
+
 ## Session check for a host's pages
 
 A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).

@@ -34,6 +34,20 @@ export async function register(): Promise<void> {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   }
+  // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a
+  // time. A plugin's failure is logged; the app carries on.
+  const { plugins } = await import("@backcast/plugins");
+  const { startPlugins } = await import("@backcast/plugin-api");
+  const { templateReportServices } = await import("@backcast/db");
+  const { getDb } = await import("./lib/db.ts");
+  startPlugins(
+    plugins,
+    (plugin) => ({ reports: templateReportServices(getDb().tenant, plugin.name) }),
+    (plugin, error) => {
+      Sentry?.captureException(error);
+      console.error(`The plugin ${plugin.name} failed to start:`, error);
+    },
+  );
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {

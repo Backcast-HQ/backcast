@@ -20,12 +20,18 @@ import {
   queueBackfill,
   RETENTION_LOCK_KEY,
   systemDatabase,
+  templateReportServices,
   Vault,
   type SystemDatabase,
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
 import { canSendEmail, sendEmail } from "@backcast/core/email";
-import { resolveHostServices, startHostKeyring, type HostServices } from "@backcast/plugin-api";
+import {
+  resolveHostServices,
+  startHostKeyring,
+  startPlugins,
+  type HostServices,
+} from "@backcast/plugin-api";
 import { plugins } from "@backcast/plugins";
 import { connectors } from "./connectors.ts";
 import { startConnectionPurges } from "./connection-purge.ts";
@@ -122,6 +128,12 @@ log.info("job runner started");
 // Jobs reach tenant data through this pool, always inside withWorkspace.
 // Pools and locks log through the worker's logger, so a dropped connection says it's the worker's.
 const db = connect(url, { max: 10, log });
+// Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
+startPlugins(
+  plugins,
+  (plugin) => ({ reports: templateReportServices(db.tenant, plugin.name) }),
+  (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
+);
 const system: SystemDatabase | undefined = systemUrl
   ? systemDatabase(systemUrl, { log })
   : undefined;

@@ -22,6 +22,7 @@ import {
   saveReport,
   reportVersions,
   settleTemplateProposal,
+  templateReportServices,
   users,
   useTemplateProposal,
   workspaces,
@@ -437,5 +438,52 @@ describe.runIf(adminUrl)("template proposals", () => {
       await inA((tx) => settleTemplateProposal(tx, { brandId: brandB, id: theirs.id, version: 2 })),
     ).toBe(false);
     expect((await inB((tx) => getReport(tx, brandB, theirs.id)))?.template?.version).toBe(1);
+  });
+
+  it("binds a plugin's services to its own name: one workspace per call, its own templates only", async () => {
+    const ours = await make("bound", false);
+    const theirs = await make("bound", false, B);
+    const plugin = templateReportServices(conn.tenant, SOURCE);
+    const other = templateReportServices(conn.tenant, "@example/another");
+    expect((await plugin.listFromTemplate(A, "bound")).map((r) => r.id)).toEqual([ours.id]);
+    expect((await plugin.listFromTemplate(B, "bound")).map((r) => r.id)).toEqual([theirs.id]);
+    // Another plugin with a template of the same id reaches none of them.
+    expect(await other.listFromTemplate(A, "bound")).toEqual([]);
+    expect(
+      await other.proposeDraft(A, {
+        reportId: ours.id,
+        templateId: "bound",
+        version: 2,
+        definition: v2,
+      }),
+    ).toBe("detached");
+    // A source the plugin passes is ignored: the bound name wins.
+    expect(
+      await other.proposeDraft(A, {
+        reportId: ours.id,
+        templateId: "bound",
+        version: 2,
+        definition: v2,
+        source: SOURCE,
+      } as never),
+    ).toBe("detached");
+    // A report in another workspace than the one named is out of reach.
+    expect(
+      await plugin.proposeDraft(A, {
+        reportId: theirs.id,
+        templateId: "bound",
+        version: 2,
+        definition: v2,
+      }),
+    ).toBe("detached");
+    expect(
+      await plugin.proposeDraft(A, {
+        reportId: ours.id,
+        templateId: "bound",
+        version: 2,
+        definition: v2,
+      }),
+    ).toBe("proposed");
+    await expect(plugin.listFromTemplate("not-a-uuid", "bound")).rejects.toThrow();
   });
 });

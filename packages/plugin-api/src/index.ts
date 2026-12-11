@@ -2,7 +2,16 @@
 // reads it, and nothing in the core imports a concrete plugin. The list comes from
 // `@backcast/plugins`, which is empty in the core and which a host replaces with its own package.
 import type { AuthConfig } from "@backcast/auth";
-import type { BusinessType, MasterKeyring, MembershipRole } from "@backcast/db";
+import type {
+  BusinessType,
+  MasterKeyring,
+  MembershipRole,
+  ProposalOutcome,
+  TemplateReport,
+  TemplateReportServices,
+} from "@backcast/db";
+
+export type { ProposalOutcome, TemplateReport };
 
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
 export type SlugVerdict = { ok: true } | { ok: false; reason: string };
@@ -135,10 +144,35 @@ export interface HostServices {
 
 export type HostServiceName = keyof HostServices;
 
+/**
+ * What the core offers a plugin when it starts (ADR 0019, "Amendment: host templates", seam 3).
+ * Everything in it is bound to that plugin: it reaches only what the plugin made.
+ */
+export interface CoreServices {
+  /**
+   * The reports made from the plugin's report templates (`reportTemplates`), in one workspace at a
+   * time. `listFromTemplate` lists them; `proposeDraft` offers a template's new version to one.
+   * A proposal answers "detached" for a report that isn't from that template (or was detached),
+   * "skipped" for a version no newer than the report's (so a run can be retried), "proposed" or
+   * "published". `publish: true` is for a locked report only, and never makes a first publish.
+   * A definition that fails the report builder's checks is refused with an error.
+   */
+  reports: TemplateReportServices;
+}
+
 export interface BackcastPlugin {
-  /** A unique name, shown in errors: a package name works well. */
+  /**
+   * A unique name, shown in errors: a package name works well. Reports made from the plugin's
+   * templates record it, so don't change it once they exist.
+   */
   name: string;
   services?: HostServices;
+  /**
+   * Called once when the web app or the worker starts, with the core's services for this plugin.
+   * It isn't awaited: start any long-running work (a rollout queue, a schedule) from here. A throw
+   * or a rejection is logged, and the core carries on without it.
+   */
+  start?: (core: CoreServices) => void | Promise<void>;
 }
 
 /** Declares a plugin. It returns its argument; the point is the type check. */
@@ -248,4 +282,22 @@ export function resolveHostServices(plugins: readonly BackcastPlugin[]): HostSer
     }
   }
   return resolved as HostServices;
+}
+
+/**
+ * Calls each plugin's `start` with its own CoreServices (`core(plugin)`), without waiting for it.
+ * A plugin that throws or rejects is reported to `onError`, and the others still start.
+ */
+export function startPlugins(
+  plugins: readonly BackcastPlugin[],
+  core: (plugin: BackcastPlugin) => CoreServices,
+  onError: (plugin: BackcastPlugin, error: unknown) => void,
+): void {
+  for (const plugin of plugins) {
+    const start = plugin.start;
+    if (!start) continue;
+    void Promise.resolve()
+      .then(() => start(core(plugin)))
+      .catch((error: unknown) => onError(plugin, error));
+  }
 }
