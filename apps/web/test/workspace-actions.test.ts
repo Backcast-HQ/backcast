@@ -32,6 +32,9 @@ const NOT_WORKSPACE_WRITES: Record<string, string> = {
     "asking writes only the person's own conversation and usage row, which read-only workspaces keep (ADR 0024)",
   "app/(app)/w/[slug]/b/[brandId]/reports/[reportId]/csv/route.ts":
     "a saved report module's numbers as CSV: reads only, which read-only workspaces keep",
+  "app/(app)/w/[slug]/b/[brandId]/logo/[sha256]/route.ts":
+    "a brand's logo for its team: reads only, which read-only workspaces keep",
+  "app/r/[token]/logo/route.ts": "a brand's logo for a share link's page: reads only",
 };
 
 /** Build output, installed packages and test results: not the app's source. */

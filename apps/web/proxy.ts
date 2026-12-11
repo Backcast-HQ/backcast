@@ -33,6 +33,14 @@ const SHARED_PAGE = /^\/r(?:\/|$)/;
 const perAddress = new Throttle({ limit: 60, windowMs: 60_000 });
 const perLink = new Throttle({ limit: 60, windowMs: 60_000 });
 const unknownAddress = new Throttle({ limit: 6000, windowMs: 60_000 });
+// The brand's logo comes with every view of the page (ADR 0029), so it has an allowance of its own,
+// as large: a reader's views aren't halved, and guessing tokens through it is held to the same rate.
+const logoThrottles = {
+  perAddress: new Throttle({ limit: 60, windowMs: 60_000 }),
+  perLink: new Throttle({ limit: 60, windowMs: 60_000 }),
+  unknownAddress: new Throttle({ limit: 6000, windowMs: 60_000 }),
+};
+const pageThrottles = { perAddress, perLink, unknownAddress };
 
 /**
  * A share link's page: rate limited, never cached, never indexed, and never naming itself to the
@@ -42,9 +50,12 @@ function sharedPage(request: NextRequest) {
   const address = clientAddress(request.headers.get("x-forwarded-for"), trustedProxyHops());
   // The link's id, never its secret: the first segment's first 16 characters.
   const link = request.nextUrl.pathname.slice(3, 19);
+  const throttles = /^\/r\/[^/]+\/logo$/.test(request.nextUrl.pathname)
+    ? logoThrottles
+    : pageThrottles;
   const wait = address
-    ? perAddress.hit(address)
-    : Math.max(unknownAddress.hit("all"), perLink.hit(link));
+    ? throttles.perAddress.hit(address)
+    : Math.max(throttles.unknownAddress.hit("all"), throttles.perLink.hit(link));
   const res =
     wait > 0
       ? new NextResponse("Too many requests. Try again in a minute.", {

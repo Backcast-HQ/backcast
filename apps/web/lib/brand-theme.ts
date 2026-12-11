@@ -36,3 +36,22 @@ export function parseThemeChoice(choice: string, custom: string): ThemeChoice {
   }
   return { ok: true, accentColor: hex === DEFAULT_ACCENT ? null : hex };
 }
+
+export type LogoBackgroundChoice =
+  { ok: true; logoBackground: string | null } | { ok: false; error: string };
+
+/** The color behind a brand's logo: six-digit hex, or empty (or white) for white, stored as null. */
+export function parseLogoBackground(raw: string): LogoBackgroundChoice {
+  if (raw.trim() === "") return { ok: true, logoBackground: null };
+  const hex = parseHex(raw);
+  if (!hex) return { ok: false, error: "Enter the background as six-digit hex, like #16302a." };
+  return { ok: true, logoBackground: hex === "#ffffff" ? null : hex };
+}
+
+/**
+ * Where a brand's logo is served for its team: under the brand's own path (`/w/<slug>/b/<id>`, or
+ * `/b/<id>` on a workspace's own host), with its hash, so a new logo is a new URL (ADR 0029).
+ */
+export function logoUrl(brandHref: string, sha256: string | null): string | null {
+  return sha256 ? `${brandHref}/logo/${sha256}` : null;
+}

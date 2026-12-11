@@ -134,6 +134,7 @@ describe.runIf(adminUrl)("members", () => {
       businessType: "online_store",
       accentColor: null,
       logoBackground: null,
+      logo: null,
     });
     // B's brand id, asked for inside A: RLS hides it.
     expect(await withMember(conn.tenant, owner, A, (tx) => getBrand(tx, brandB))).toBeNull();

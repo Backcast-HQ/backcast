@@ -60,6 +60,16 @@ workspace's own pages don't. Keep it a plain `<style>` with no `href` or `preced
 hoist that and keep it after the brand's pages unmount. A theme never touches the target, status
 or `--brand` (Backcast's wordmark) tokens. Screens: `docs/screenshots/brand-theme-*`.
 
+A brand's logo is in `brand_logos` (migration 0057), set in the Settings' **Logo** card
+(`components/brand-logo-form.tsx`, `saveBrandLogo` and `removeLogo`). `lib/logo-file.ts` checks the
+upload by its bytes: PNG, JPEG or WebP, not animated, at most 512 KB, 32 to 4096 pixels a side;
+SVG is refused. `BrandSummary.logo` is the logo's SHA-256, and `logoUrl` makes the team's URL from
+it, `<brand>/logo/<sha256>`, served immutable; a share link's page loads `/r/<token>/logo`, which
+checks the token and is never stored. Both send `nosniff`, a sandboxing CSP and
+`Cross-Origin-Resource-Policy: same-origin` (`lib/logo-response.ts`). `BrandTile` shows the logo, or
+the initials without one, in the brand switcher and the Brands list; `SharedFrame` shows it in its
+header. Screens: `docs/screenshots/brand-logo-*`.
+
 ## Layout
 
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a

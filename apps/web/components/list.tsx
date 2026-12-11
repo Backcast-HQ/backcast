@@ -32,15 +32,18 @@ export function LinkListItem({
   href,
   name,
   detail,
+  tile,
 }: {
   /** Without one, the row is plain text: the page it would open doesn't exist yet. */
   href?: string;
   name: string;
   detail: ReactNode;
+  /** The row's icon; its initials without one. */
+  tile?: ReactNode;
 }) {
   const body = (
     <>
-      <InitialsTile name={name} />
+      {tile ?? <InitialsTile name={name} />}
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="truncate text-sm font-medium">{name}</span>
         <span className="truncate text-xs text-muted">{detail}</span>
