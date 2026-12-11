@@ -119,9 +119,15 @@ test("a scorecard is one number on its own tile, with its trend and days", async
   await expect(roas.locator('svg[viewBox="0 0 100 24"]')).toHaveCount(0);
 });
 
-test("a section heading is a text module with a heading and a line under it", async ({
-  page,
-}, info) => {
+test("a section heading is a text module with a heading and a subtitle", async ({ page }, info) => {
+  // The builder saves a draft as it goes; this test never does, so other runs read the report
+  // as written. Its saves (posts to the edit page) are stopped and counted.
+  let saves = 0;
+  await page.route(`**${REPORT}/edit**`, (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    saves += 1;
+    return route.abort();
+  });
   await page.goto(`${REPORT}/edit`);
   await page.getByRole("button", { name: "Add module" }).click();
   await page
@@ -135,8 +141,11 @@ test("a section heading is a text module with a heading and a line under it", as
   await screenshot(page, info, "report-heading-editor", { fullPage: false });
   await form.getByRole("button", { name: "Done" }).click();
   await expect(form).toBeHidden();
-  // The builder lists it as text, its heading as its name. The report isn't saved.
+  // The builder lists it as text, its heading as its name.
   await expect(page.getByRole("button", { name: "Edit Paid search" })).toBeVisible();
+  // Its autosave was tried and stopped, so the stored report is unchanged.
+  await expect.poll(() => saves).toBeGreaterThan(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 for (const theme of ["light", "dark"] as const) {

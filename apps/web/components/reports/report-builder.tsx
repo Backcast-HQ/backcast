@@ -1627,7 +1627,7 @@ function AddModuleDialog({
                 >
                   <span className="text-sm font-semibold">Section heading</span>
                   <span className="text-xs text-text-2">
-                    A heading and a line under it, to start a section such as Paid search.
+                    A heading with an optional subtitle, to start a section such as Paid search.
                   </span>
                 </button>
               </li>
