@@ -353,12 +353,18 @@ describe.runIf(adminUrl)("template proposals", () => {
 
   it("never reaches another workspace's report", async () => {
     const theirs = await make("theirs", true, B);
+    const ours = await make("theirs", true);
+    // The same template in both workspaces: each lists only its own.
     expect(
-      await inB((tx) => listReportsFromTemplate(tx, { source: SOURCE, templateId: "listed" })),
-    ).toEqual(expect.not.arrayContaining([expect.objectContaining({ brandId: brandA })]));
+      (
+        await inB((tx) => listReportsFromTemplate(tx, { source: SOURCE, templateId: "theirs" }))
+      ).map((r) => r.id),
+    ).toEqual([theirs.id]);
     expect(
-      await inA((tx) => listReportsFromTemplate(tx, { source: SOURCE, templateId: "theirs" })),
-    ).toEqual([]);
+      (
+        await inA((tx) => listReportsFromTemplate(tx, { source: SOURCE, templateId: "theirs" }))
+      ).map((r) => r.id),
+    ).toEqual([ours.id]);
     expect(await propose(theirs.id, "theirs", 2, v2)).toBe("detached");
     expect(
       await inA((tx) => settleTemplateProposal(tx, { brandId: brandB, id: theirs.id, version: 2 })),
