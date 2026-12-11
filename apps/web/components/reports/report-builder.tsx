@@ -38,6 +38,8 @@ import {
   type HistoryEntryView,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import { AUTOSAVE_MS, autosaveDue, historyLabel, historyWhen } from "../../lib/report-autosave.ts";
+import { addTemplateTab } from "../../lib/report-templates.ts";
+import { SaveTemplateButton } from "./template-dialogs.tsx";
 import {
   addFilterControl,
   addStarterTab,
@@ -88,6 +90,7 @@ export function ReportBuilder({
   dimensions,
   engagements,
   starters = [],
+  templates = [],
 }: {
   slug: string;
   brandId: string;
@@ -103,6 +106,13 @@ export function ReportBuilder({
   engagements: readonly Choice[];
   /** Each starter's tab for this brand, for Add tab. */
   starters?: readonly { key: string; name: string; tab: StarterTab }[];
+  /** Saved pages beyond the starters (the workspace's own), for Add tab, each under its source. */
+  templates?: readonly {
+    key: string;
+    name: string;
+    source: string;
+    definition: ReportDefinition;
+  }[];
 }) {
   const [name, setName] = useState(initialName);
   const [definition, setDefinition] = useState(initial);
@@ -400,6 +410,16 @@ export function ReportBuilder({
               })
             }
           />
+          {tab ? (
+            <SaveTemplateButton
+              slug={slug}
+              brandId={brandId}
+              definition={definition}
+              tabId={tab.id}
+              tabName={tab.name}
+              disabled={!checkDefinition(definition).ok}
+            />
+          ) : null}
           {published !== null ? (
             <Modal
               title="Discard the draft?"
@@ -497,12 +517,19 @@ export function ReportBuilder({
             title="Add a tab"
             trigger="Add tab"
             disabled={!canAddTab(definition)}
-            starters={starters}
+            starters={[...starters, ...templates]}
             onDone={(n, starterKey) => {
               const starter = starters.find((st) => st.key === starterKey);
+              const template = templates.find((t) => t.key === starterKey);
+              const fitted = template ? addTemplateTab(definition, template.definition) : null;
               const added = starter
                 ? addStarterTab(definition, { ...starter.tab, name: n })
-                : addTab(definition, n);
+                : fitted
+                  ? {
+                      definition: renameTab(fitted.definition, fitted.id, n),
+                      id: fitted.id,
+                    }
+                  : addTab(definition, n);
               edit(added.definition);
               setTabId(added.id);
             }}
@@ -853,8 +880,11 @@ function TabNameDialog({
   trigger: string;
   initial?: string;
   disabled?: boolean;
-  /** Offered as what the tab starts with; absent, the dialog only names it. */
-  starters?: readonly { key: string; name: string }[];
+  /**
+   * Offered as what the tab starts with: built-in starters, then templates under their source.
+   * Absent, the dialog only names it.
+   */
+  starters?: readonly { key: string; name: string; source?: string }[];
   onDone: (name: string, starterKey?: string) => void;
 }) {
   const id = useId();
@@ -895,18 +925,33 @@ function TabNameDialog({
                 onChange={(e) => setPicked(e.target.value)}
               >
                 <option value="">Blank</option>
-                {starters.map((st) => (
-                  <option key={st.key} value={st.key}>
-                    {st.name} starter
-                  </option>
-                ))}
+                {starters
+                  .filter((st) => !st.source)
+                  .map((st) => (
+                    <option key={st.key} value={st.key}>
+                      {st.name} starter
+                    </option>
+                  ))}
+                {[...new Set(starters.flatMap((st) => (st.source ? [st.source] : [])))].map(
+                  (source) => (
+                    <optgroup key={source} label={source}>
+                      {starters
+                        .filter((st) => st.source === source)
+                        .map((st) => (
+                          <option key={st.key} value={st.key}>
+                            {st.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ),
+                )}
               </select>
             </Field>
           ) : null}
           <Field
             id={`${id}-name`}
             label="Tab name"
-            help={offer && picked !== "" ? "Leave it empty to use the starter's name." : undefined}
+            help={offer && picked !== "" ? "Leave it empty to use its name." : undefined}
           >
             <Input
               id={`${id}-name`}

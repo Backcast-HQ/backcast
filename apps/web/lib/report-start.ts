@@ -13,6 +13,7 @@ import { metricDefinition } from "@backcast/semantic";
 import { providerName } from "./connections.ts";
 import { monthSpan } from "./report.ts";
 import { newDefinition } from "./report-edit.ts";
+import type { TemplateChoice } from "./report-templates.ts";
 
 export const START_BLANK = "blank";
 export const START_ALL = "all";
@@ -26,6 +27,8 @@ export interface StartChoice {
   metrics?: string | undefined;
   /** For a starter no connection of the brand can fill: which kinds would. */
   missing?: string | undefined;
+  /** For a template beyond the built-in starters: the section it's listed under. */
+  source?: string | undefined;
 }
 
 /** What a starter needs that the brand's connections in reports don't give, in words. */
@@ -37,8 +40,15 @@ function missingFor(needs: readonly string[], has: ReadonlySet<string>): string 
   return `Needs ${needs.map(providerName).join(" or ")}, which this brand doesn't have yet.`;
 }
 
-/** The picker's choices for a brand, most useful first: all that suit it, then each starter. */
-export function startChoices(ctx: StarterContext, providers: ReadonlySet<string>): StartChoice[] {
+/**
+ * The picker's choices for a brand, most useful first: all that suit it, then each starter, then
+ * the templates beyond the starters (the workspace's own), each under its source.
+ */
+export function startChoices(
+  ctx: StarterContext,
+  providers: ReadonlySet<string>,
+  templates: readonly TemplateChoice[] = [],
+): StartChoice[] {
   const suited = defaultStarters(ctx);
   return [
     { key: START_BLANK, name: "Blank", description: "One empty tab, to build from scratch." },
@@ -55,6 +65,12 @@ export function startChoices(ctx: StarterContext, providers: ReadonlySet<string>
         .map((key) => metricDefinition(key)?.label ?? key)
         .join(", "),
       missing: missingFor(s.providers, providers),
+    })),
+    ...templates.map((t) => ({
+      key: t.key,
+      name: t.name,
+      description: t.description,
+      source: t.source,
     })),
   ];
 }

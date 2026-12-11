@@ -1,4 +1,4 @@
-import { getBrand, getReport, listBrandFields } from "@backcast/db";
+import { getBrand, getReport, listBrandFields, listReportTemplates } from "@backcast/db";
 import { listEngagements } from "@backcast/goals";
 import { checkDefinition } from "@backcast/reporting";
 import { customMetricSources, METRICS } from "@backcast/semantic";
@@ -12,6 +12,7 @@ import { ReportBuilder } from "../../../../../../../../../components/reports/rep
 import { reportBuilderEnabled } from "../../../../../../../../../lib/report-builder.ts";
 import { dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
+import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
@@ -35,15 +36,16 @@ export default async function EditReportPage({
     if (!brand) return null;
     const report = await getReport(tx, brandId, reportId);
     if (!report) return null;
-    const [fields, custom, engagements] = await Promise.all([
+    const [fields, custom, engagements, templates] = await Promise.all([
       listBrandFields(tx, brandId),
       customMetricSources(tx, brandId),
       listEngagements(tx, brandId),
+      listReportTemplates(tx),
     ]);
-    return { brand, report, fields, custom, engagements };
+    return { brand, report, fields, custom, engagements, templates };
   });
   if (!data) notFound();
-  const { brand, report, fields, custom, engagements } = data;
+  const { brand, report, fields, custom, engagements, templates } = data;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const viewHref = `${base}/reports/${report.id}`;
   const checked = checkDefinition(report.definition);
@@ -95,6 +97,9 @@ export default async function EditReportPage({
             brandType: brand.businessType,
             dimensions: fields.map((f) => f.key),
           })}
+          templates={templateChoices(templates)
+            .filter((t) => t.kind === "tab")
+            .map(({ key, name, source, definition }) => ({ key, name, source, definition }))}
         />
       ) : (
         <Alert tone="danger">

@@ -1,4 +1,10 @@
-import { getBrand, listBrandConnections, listBrandFields, listReports } from "@backcast/db";
+import {
+  getBrand,
+  listBrandConnections,
+  listBrandFields,
+  listReports,
+  listReportTemplates,
+} from "@backcast/db";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -7,9 +13,12 @@ import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { LinkList, LinkListItem } from "../../../../../../../components/list.tsx";
 import { NewReportButton } from "../../../../../../../components/reports/report-dialogs.tsx";
+import { TemplateList } from "../../../../../../../components/reports/template-dialogs.tsx";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
 import { START_ALL, startChoices } from "../../../../../../../lib/report-start.ts";
+import { canManageTemplates } from "../../../../../../../lib/report-template-roles.ts";
+import { templateChoices } from "../../../../../../../lib/report-templates.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
@@ -24,22 +33,24 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  const data = await inWorkspace(ctx, async (tx) => {
+  const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    const [reports, fields, connections] = await Promise.all([
+    const [reports, fields, connections, templates] = await Promise.all([
       listReports(tx, brandId),
       listBrandFields(tx, brandId),
       listBrandConnections(tx, brandId),
+      listReportTemplates(tx),
     ]);
     const choices = startChoices(
       { brandType: brand.businessType, dimensions: fields.map((f) => f.key) },
       new Set(connections.filter((c) => c.inReports).map((c) => c.provider)),
+      templateChoices(templates),
     );
-    return { brand, reports, choices };
+    return { brand, reports, choices, templates, canManage: canManageTemplates(role) };
   });
   if (!data) notFound();
-  const { brand, reports, choices } = data;
+  const { brand, reports, choices, templates, canManage } = data;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const saved = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
@@ -81,6 +92,30 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
           Make one with New report, or use the monthly report on the Report tab.
         </EmptyState>
       )}
+      {templates.length > 0 ? (
+        <section aria-labelledby="your-templates" className="flex flex-col gap-3">
+          <h2 id="your-templates" className="text-base font-semibold">
+            Your templates
+          </h2>
+          <p className="max-w-prose text-sm text-text-2">
+            Pages and reports saved in this workspace with Save as a template, offered under Start
+            with when anyone here makes a report or a tab.
+            {canManage ? "" : " Owners and admins can edit and delete them."}
+          </p>
+          <TemplateList
+            slug={ctx.workspace.slug}
+            brandId={brand.id}
+            canManage={canManage}
+            templates={templates.map((t) => ({
+              id: t.id,
+              kind: t.kind,
+              name: t.name,
+              purpose: t.purpose,
+              detail: `Saved ${saved.format(t.updatedAt)}${t.updatedBy ? ` by ${t.updatedBy}` : ""}`,
+            }))}
+          />
+        </section>
+      ) : null}
     </>
   );
 }

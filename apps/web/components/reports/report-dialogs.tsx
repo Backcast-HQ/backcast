@@ -90,6 +90,8 @@ export interface StartOption {
   metrics?: string | undefined;
   /** Why the brand can't fill it yet, when it can't. */
   missing?: string | undefined;
+  /** For a template beyond the built-in starters: the section it's listed under. */
+  source?: string | undefined;
 }
 
 /**
@@ -177,32 +179,21 @@ function NewReportForm({
       </Field>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-[13px] font-medium">Start with</legend>
-        {choices.map((c) => {
-          const id = `new-report-start-${c.key}`;
-          return (
-            <div key={c.key} className="flex items-start gap-2.5">
-              <input
-                type="radio"
-                id={id}
-                name="start"
-                value={c.key}
-                defaultChecked={(state.start ?? initial) === c.key}
-                aria-describedby={`${id}-help`}
-                className="mt-0.5 size-4 shrink-0 accent-action"
-              />
-              <div className="flex flex-col gap-0.5">
-                <label htmlFor={id} className="text-sm font-medium">
-                  {c.name}
-                </label>
-                <span id={`${id}-help`} className="text-xs text-muted">
-                  {c.description}
-                  {c.metrics ? <span className="block">Shows {c.metrics}.</span> : null}
-                  {c.missing ? <span className="block text-warning-text">{c.missing}</span> : null}
-                </span>
-              </div>
-            </div>
-          );
-        })}
+        {choices
+          .filter((c) => !c.source)
+          .map((c) => (
+            <StartRadio key={c.key} choice={c} checked={(state.start ?? initial) === c.key} />
+          ))}
+        {[...new Set(choices.flatMap((c) => (c.source ? [c.source] : [])))].map((source) => (
+          <fieldset key={source} className="mt-2 flex flex-col gap-2">
+            <legend className="mb-1.5 text-[13px] font-medium">{source}</legend>
+            {choices
+              .filter((c) => c.source === source)
+              .map((c) => (
+                <StartRadio key={c.key} choice={c} checked={(state.start ?? initial) === c.key} />
+              ))}
+          </fieldset>
+        ))}
       </fieldset>
       <ModalButtons onCancel={onCancel} busy={pending}>
         <Button type="submit" disabled={pending}>
@@ -210,6 +201,34 @@ function NewReportForm({
         </Button>
       </ModalButtons>
     </form>
+  );
+}
+
+/** One "Start with" radio: its name, what it is, the metrics it shows, and what it still needs. */
+function StartRadio({ choice: c, checked }: { choice: StartOption; checked: boolean }) {
+  const id = `new-report-start-${c.key.replace(/[^a-z0-9-]/gi, "-")}`;
+  return (
+    <div className="flex items-start gap-2.5">
+      <input
+        type="radio"
+        id={id}
+        name="start"
+        value={c.key}
+        defaultChecked={checked}
+        aria-describedby={`${id}-help`}
+        className="mt-0.5 size-4 shrink-0 accent-action"
+      />
+      <div className="flex flex-col gap-0.5">
+        <label htmlFor={id} className="text-sm font-medium">
+          {c.name}
+        </label>
+        <span id={`${id}-help`} className="text-xs text-muted">
+          {c.description}
+          {c.metrics ? <span className="block">Shows {c.metrics}.</span> : null}
+          {c.missing ? <span className="block text-warning-text">{c.missing}</span> : null}
+        </span>
+      </div>
+    </div>
   );
 }
 

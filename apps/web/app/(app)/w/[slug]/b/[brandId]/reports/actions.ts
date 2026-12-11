@@ -2,6 +2,11 @@
 
 import {
   createReport,
+  createReportTemplate,
+  deleteReportTemplate,
+  getReportTemplate,
+  MAX_TEMPLATE_PURPOSE,
+  updateReportTemplate,
   listBrandFields,
   deleteReport,
   discardDraft,
@@ -24,6 +29,8 @@ import {
   startDefinition,
   START_BLANK,
 } from "../../../../../../../lib/report-start.ts";
+import { canManageTemplates } from "../../../../../../../lib/report-template-roles.ts";
+import { savedTemplateId, templateChoices } from "../../../../../../../lib/report-templates.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -113,6 +120,22 @@ export const createReportAction = workspaceAction(
     const made = await inWorkspace(ctx, async (tx) => {
       const brand = await getBrand(tx, brandId);
       if (!brand) return null;
+      const templateId = savedTemplateId(start);
+      if (templateId !== null) {
+        // A saved template's definition is copied; template_key names only built-in starters.
+        const template = z.uuid().safeParse(templateId).success
+          ? await getReportTemplate(tx, templateId)
+          : null;
+        const choice = template ? templateChoices([template])[0] : undefined;
+        if (!choice) return "gone" as const;
+        return createReport(tx, {
+          brandId,
+          name,
+          definition: choice.definition,
+          templateKey: null,
+          userId: ctx.user.id,
+        });
+      }
       // A starter is written for the brand's type and the fields it has (ADR 0019).
       const fields = await listBrandFields(tx, brandId);
       const chosen = startDefinition(start, {
@@ -128,6 +151,9 @@ export const createReportAction = workspaceAction(
         userId: ctx.user.id,
       });
     });
+    if (made === "gone") {
+      return { error: "That template was deleted. Pick another.", name, start: START_BLANK };
+    }
     if (!made) notFound();
     revalidatePath(reportsPath(slug, brandId));
     redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
@@ -397,5 +423,105 @@ export const restoreReportAction = workspaceAction(
       if (e instanceof ReportConflictError) return conflicted(e);
       throw e;
     }
+  },
+);
+
+export type TemplateState =
+  { done: true; name: string } | { done?: false; error: string; problems?: string[] };
+
+const Purpose = z
+  .string()
+  .trim()
+  .max(MAX_TEMPLATE_PURPOSE, `Keep what it's for to ${MAX_TEMPLATE_PURPOSE} characters.`);
+
+/**
+ * Save as a template: a page of the report or the whole of it, kept in this workspace for anyone in
+ * it to start from (ADR 0019, "Saved templates"). Any member may.
+ */
+export const saveTemplateAction = workspaceAction(
+  asError,
+  async function saveTemplateAction(form: FormData): Promise<TemplateState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z
+      .object({
+        ...ref,
+        kind: z.enum(["report", "tab"]),
+        name: Name,
+        purpose: Purpose.default(""),
+        definition: z.string().max(1_000_000),
+      })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      if (issue?.path[0] === "name" || issue?.path[0] === "purpose")
+        return { error: issue.message };
+      return { error: "That save wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, kind, name, purpose } = parsed.data;
+    let definition: unknown;
+    try {
+      definition = JSON.parse(parsed.data.definition);
+    } catch {
+      return { error: "That save wasn't understood. Reload the page and try again." };
+    }
+    const ctx = await requireWorkspace(slug);
+    try {
+      const made = await inWorkspace(ctx, (tx) =>
+        createReportTemplate(tx, { kind, name, purpose, definition, userId: ctx.user.id }),
+      );
+      revalidatePath(reportsPath(slug, brandId));
+      return { done: true, name: made.name };
+    } catch (e) {
+      if (e instanceof ReportInvalidError) {
+        return { error: "The template can't be saved yet.", problems: e.problems };
+      }
+      throw e;
+    }
+  },
+);
+
+/** Renames a saved template and changes what it's for. Owners and admins only. */
+export const updateTemplateAction = workspaceAction(
+  asError,
+  async function updateTemplateAction(form: FormData): Promise<TemplateState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z
+      .object({ ...ref, templateId: z.uuid(), name: Name, purpose: Purpose.default("") })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      if (issue?.path[0] === "name" || issue?.path[0] === "purpose")
+        return { error: issue.message };
+      return { error: "That change wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, templateId, name, purpose } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const done = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageTemplates(role)) return "forbidden" as const;
+      return updateReportTemplate(tx, { id: templateId, name, purpose, userId: ctx.user.id });
+    });
+    if (done === "forbidden") return { error: "Only owners and admins can change templates." };
+    if (!done) return { error: "That template was deleted." };
+    revalidatePath(reportsPath(slug, brandId));
+    return { done: true, name: done.name };
+  },
+);
+
+/** Deletes a saved template. Reports made from it keep their copies. Owners and admins only. */
+export const deleteTemplateAction = workspaceAction(
+  asError,
+  async function deleteTemplateAction(form: FormData): Promise<TemplateState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z.object({ ...ref, templateId: z.uuid() }).safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { error: "That wasn't understood. Reload the page and try again." };
+    const { slug, brandId, templateId } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const done = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageTemplates(role)) return "forbidden" as const;
+      return deleteReportTemplate(tx, templateId);
+    });
+    if (done === "forbidden") return { error: "Only owners and admins can delete templates." };
+    revalidatePath(reportsPath(slug, brandId));
+    return { done: true, name: "" };
   },
 );
