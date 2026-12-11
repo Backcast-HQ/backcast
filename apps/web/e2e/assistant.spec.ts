@@ -57,12 +57,15 @@ test("is a launcher on the brand's pages, not a page in its menu", async ({ page
   });
 });
 
-test("says the assistant isn't set up, and links an admin to set it up", async ({ page }) => {
+test("says the assistant isn't set up, and links an admin to set it up", async ({ page }, info) => {
   await withAiSettingsLock(async () => {
     await clearDemoAiSettings();
     await page.goto(BRAND);
     await launcher(page).click();
     await expect(panel(page)).toBeVisible();
+    // Full screen and modal on a phone; a floating panel beside the page from 640px.
+    const modal = await panel(page).evaluate((d) => d.matches(":modal"));
+    expect(modal).toBe(info.project.name === "phone");
     await expect(
       panel(page).getByRole("heading", { name: "The assistant isn’t set up" }),
     ).toBeVisible();

@@ -290,6 +290,7 @@ export function AssistantLauncher({
                 messages={shown?.messages ?? []}
                 onAnswered={(id) => {
                   setCurrent(id);
+                  setOpenError(false);
                   void load(null);
                 }}
               />
