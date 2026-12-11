@@ -531,6 +531,7 @@ function Chart({
           ctx={ctx}
           title={title}
           empty={removedFor(removedOf(response), range.to)}
+          noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
         />
       );
     }
@@ -806,6 +807,7 @@ function BreakdownBars({
   ctx,
   title,
   empty,
+  noChange,
 }: {
   module: ChartModule;
   breakdown: string;
@@ -813,14 +815,17 @@ function BreakdownBars({
   ctx: ViewContext;
   title: string;
   empty: string | undefined;
+  /** Why there's no change to show, when data retention removed the compared days. */
+  noChange: string | undefined;
 }) {
   const { parts, left, stacked } = barParts(module);
-  const { rows, more } = breakdownRows(
-    response,
-    breakdown,
-    parts.map((p) => p.key),
-    module.limit ?? 10,
-  );
+  // Every metric's rows, so the table shows the ones not drawn; the chart draws `parts`.
+  const { rows, more } = breakdownRows(response, breakdown, module.metrics, module.limit);
+  const compared = response.compare_rows !== undefined && noChange === undefined;
+  const change = (k: string, r: (typeof rows)[number]) =>
+    compared && r.previous && relativeChange(r.values[k] ?? null, r.previous[k] ?? null) !== null
+      ? describeChange(r.values[k], r.previous[k], ctx.locale)
+      : null;
   if (rows.length === 0) {
     return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
   }
@@ -856,6 +861,7 @@ function BreakdownBars({
         series={parts.map((p) => ({
           name: p.label,
           values: rows.map((r) => r.values[p.key] ?? null),
+          changes: rows.map((r) => change(p.key, r)),
         }))}
         unit={unit}
         stacked={stacked}
@@ -863,7 +869,7 @@ function BreakdownBars({
         currency={ctx.currency}
         locale={ctx.locale}
       />
-      {module.stacked && !stacked ? (
+      {module.stacked && !stacked && parts.length > 1 ? (
         <p className="text-xs text-text-2">
           Side by side, not stacked: a rate or a measure that doesn&apos;t add up can&apos;t be
           stacked.
@@ -876,12 +882,19 @@ function BreakdownBars({
         </p>
       ) : null}
       {more > 0 ? <p className="text-xs text-muted">{more} more not shown.</p> : null}
+      {noChange !== undefined && response.compare_rows !== undefined ? (
+        <p className="text-xs text-muted">{noChange}</p>
+      ) : null}
       <DataTable
         caption={`${title}, as a table`}
         head={[by, ...module.metrics.map((k) => metricInfo(k).label)]}
-        rows={breakdownRows(response, breakdown, module.metrics, module.limit ?? 10).rows.map(
-          (r) => [r.label, ...module.metrics.map((k) => fmt(k, r.values[k]) ?? "No data")],
-        )}
+        rows={rows.map((r) => [
+          r.label,
+          ...module.metrics.map((k) => {
+            const words = change(k, r);
+            return `${fmt(k, r.values[k]) ?? "No data"}${words ? `, ${words}` : ""}`;
+          }),
+        ])}
       />
     </div>
   );

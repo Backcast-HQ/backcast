@@ -8,6 +8,8 @@ export interface BarSeries {
   name: string;
   /** One per category, in the categories' order: exact decimal strings, null for no data. */
   values: readonly (string | null)[];
+  /** One per category: the change against the compared days, in words, for the tooltip. */
+  changes?: readonly (string | null)[] | undefined;
 }
 
 export interface BreakdownBarChartProps {
@@ -72,7 +74,11 @@ export function BreakdownBarChart(props: BreakdownBarChartProps) {
         const at = order[points[0]?.dataIndex ?? 0] ?? 0;
         return tooltipLines([
           { text: categories[at] ?? "" },
-          ...series.map((s) => ({ text: `${s.name}: ${fmt(s.values[at]) ?? "No data"}` })),
+          ...series.map((s) => {
+            const change = s.changes?.[at];
+            const value = fmt(s.values[at]) ?? "No data";
+            return { text: `${s.name}: ${value}${change ? `, ${change}` : ""}` };
+          }),
         ]);
       };
       return {
@@ -162,7 +168,10 @@ export function PieChart({
             label: {
               show: true,
               position: "inside",
-              color: c.surface,
+              // The theme's text on a halo of the surface reads on any slice color.
+              color: c.text,
+              textBorderColor: c.surface,
+              textBorderWidth: 3,
               fontSize: 11,
               fontWeight: 600,
               formatter: (p: { dataIndex: number }) => {

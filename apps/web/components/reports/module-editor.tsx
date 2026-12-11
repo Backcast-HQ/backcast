@@ -48,7 +48,7 @@ export const TYPE_LABELS: Record<ModuleType, string> = {
 export const TYPE_HELP: Record<ModuleType, string> = {
   kpis: "Up to 8 numbers, each with its change and target.",
   scorecard: "One number on its own tile, with its change, trend and target.",
-  chart: "Up to 4 metrics over time, or one metric by platform, campaign or a field.",
+  chart: "Up to 4 metrics over time or by platform, campaign or a field, as bars or shares.",
   table: "Metrics by platform, campaign, a field, or by day, week or month.",
   targets: "The targets of the engagements that ran in the dates shown.",
   text: "A heading and paragraphs you write.",
@@ -481,8 +481,10 @@ function ChartSettings({
                     breakdown: by,
                     chart: draft.chart === "donut" || draft.chart === "pie" ? draft.chart : "bar",
                     granularity: undefined,
-                    metrics: metrics.slice(0, 1),
-                    ...forMetrics(draft, metrics.slice(0, 1)),
+                    // Bars keep up to four metrics; a donut or pie keeps one.
+                    ...(draft.chart === "donut" || draft.chart === "pie"
+                      ? { metrics: metrics.slice(0, 1), ...forMetrics(draft, metrics.slice(0, 1)) }
+                      : forMetrics(draft, metrics)),
                     lines: undefined,
                   }
                 : {
@@ -558,7 +560,7 @@ function ChartSettings({
             max={shares ? MAX_DONUT_SLICES : 50}
             inputMode="numeric"
             value={typeof draft.limit === "number" ? draft.limit : ""}
-            placeholder={shares ? "6" : "10"}
+            placeholder={shares ? "6" : "All"}
             onChange={(e) =>
               set({ limit: e.target.value === "" ? undefined : Number(e.target.value) })
             }

@@ -30,9 +30,7 @@ function shownRows(module: DataModule, main: QueryResponse): CsvRow[] {
     // A donut's or pie's file holds every value, exact: its Other slice is a sum drawn for
     // display only. Bars hold the values drawn, every metric, in the chart's order.
     const shares = module.chart === "donut" || module.chart === "pie";
-    const limit = shares
-      ? undefined
-      : (module.limit ?? (module.metrics.length > 1 || module.vertical ? 10 : undefined));
+    const limit = shares ? undefined : module.limit;
     return breakdownRows(main, module.breakdown, module.metrics, limit).rows.map((row) => ({
       label: [row.label],
       values: row.values,
