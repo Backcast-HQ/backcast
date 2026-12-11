@@ -103,7 +103,7 @@ export default async function EditReportPage({
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}
           metrics={[
-            ...METRICS.map((m) => ({ key: m.key, label: m.label, custom: false })),
+            ...METRICS.map((m) => ({ key: m.key, label: m.label, custom: false, unit: m.unit })),
             ...custom.map((c) => ({
               key: c.metric,
               label: c.connections[0]?.header ?? c.metric,
