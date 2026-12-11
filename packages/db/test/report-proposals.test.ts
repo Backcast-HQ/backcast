@@ -340,6 +340,43 @@ describe.runIf(adminUrl)("template proposals", () => {
     expect(used?.definition).toEqual(mineRange(v2));
     const latest = await inA((tx) => listReportHistory(tx, brandA, made.id));
     expect(latest[0]).toMatchObject({ restoredFrom: proposal.id, proposedVersion: null });
+    if (!used) throw new Error("not used");
+    // Once used, the same proposal can't be used again: the report already follows it.
+    expect(
+      await inA((tx) =>
+        useTemplateProposal(tx, {
+          ...base,
+          loadedAt: used.updatedAt,
+          entryId: proposal.id,
+          startingValues: "mine",
+        }),
+      ),
+    ).toBeNull();
+    // A newer one, used from a stale page, conflicts.
+    expect(await propose(made.id, "adopt", 3, v3)).toBe("proposed");
+    const three = (await inA((tx) => listReportHistory(tx, brandA, made.id))).find(
+      (e) => e.proposedVersion === 3,
+    );
+    if (!three) throw new Error("no proposal");
+    expect(
+      await outcome(
+        inA((tx) =>
+          useTemplateProposal(tx, { ...base, entryId: three.id, startingValues: "mine" }),
+        ),
+      ),
+    ).toBeInstanceOf(ReportConflictError);
+    // Detached, nothing waiting can be used.
+    await inA((tx) => detachReport(tx, { ...base, loadedAt: used.updatedAt }));
+    expect(
+      await inA((tx) =>
+        useTemplateProposal(tx, {
+          ...base,
+          loadedAt: used.updatedAt,
+          entryId: three.id,
+          startingValues: "mine",
+        }),
+      ),
+    ).toBeNull();
   });
 
   it("takes two proposals of the same version at once as one proposed and one skipped", async () => {

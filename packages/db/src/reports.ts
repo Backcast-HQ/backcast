@@ -807,6 +807,8 @@ export async function useTemplateProposal(
   if (!entry || entry.proposed === null) return null;
   const report = await getReport(tx, change.brandId, change.id);
   if (!report?.template || report.template.locked) return null;
+  // Already used or passed over: a newer one may be waiting, and that's the one to review.
+  if (entry.proposed <= report.template.version) return null;
   const proposal = check(entry.definition);
   const own = checkDefinition(report.definition);
   const definition =
