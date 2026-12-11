@@ -52,20 +52,25 @@ export interface ViewContext {
   csvHref?: ((moduleId: string) => string) | undefined;
 }
 
+// On 12 columns. Between 640 and 1024 px a quarter is half the row and a sixth a third, so
+// nothing is narrower than a third there; from 1024 px every width is its own.
 const WIDTH: Record<NonNullable<Module["width"]>, string> = {
-  full: "sm:col-span-6",
-  half: "sm:col-span-3",
-  third: "sm:col-span-2",
+  full: "sm:col-span-12",
+  two_thirds: "sm:col-span-8",
+  half: "sm:col-span-6",
+  third: "sm:col-span-4",
+  quarter: "sm:col-span-6 lg:col-span-3",
+  sixth: "sm:col-span-4 lg:col-span-2",
 };
 
 /** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
 export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: ViewContext }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-6 sm:gap-4">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:gap-4">
       {runs.map((run) => {
         if (run.kind === "broken") {
           return (
-            <Card key={run.id} className="flex flex-col gap-2 sm:col-span-6">
+            <Card key={run.id} className="flex flex-col gap-2 sm:col-span-12">
               <CardTitle>This module can&apos;t be shown</CardTitle>
               <ul className="list-disc pl-5 text-sm text-text-2">
                 {run.problems.map((p) => (
@@ -285,13 +290,16 @@ function Kpis({
   );
   const trend = spark?.ok ? spark.response.rows : null;
   return (
-    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+    // Tiles by the card's width, not the screen's: at least 9rem (a whole narrow card when it's
+    // less) and at least a quarter of the row, so a sixth-wide card holds one, a phone two, and a
+    // full-width card four, as before.
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(max(min(100%,9rem),calc(25%-0.5rem)),1fr))] gap-2.5">
       {module.metrics.map((key) => {
         const m = metricInfo(key, module.directions);
         const target = module.targets ? targetFor(response.targets, key) : null;
         const path = trend ? sparkPaths(trend.map((r) => r.values[key] ?? null)) : null;
         return (
-          <div key={key} className="flex flex-col gap-1">
+          <div key={key} className="flex min-w-0 flex-col gap-1">
             <KpiTile
               label={m.label}
               unit={m.unit}
@@ -305,6 +313,7 @@ function Kpis({
               currency={ctx.currency}
               locale={ctx.locale}
               selected={false}
+              fitToTile
             />
             {path ? (
               <svg

@@ -215,6 +215,56 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+for (const theme of ["light", "dark"] as const) {
+  test(`modules sit side by side on a 12-column grid, in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} grid ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    const widths = [
+      ["Spend", "A quarter"],
+      ["Clicks", "A quarter"],
+      ["Orders", "A sixth"],
+      ["Revenue", "A sixth"],
+      ["Impressions", "A sixth"],
+    ] as const;
+    for (const [metric, width] of widths) {
+      await addKeyNumbers(page, [metric], metric);
+      await page.getByRole("button", { name: `Edit ${metric}` }).click();
+      const form = page.getByRole("dialog", { name: "Edit key numbers" });
+      await form.getByLabel("Width on a wide screen").selectOption({ label: width });
+      await form.getByRole("button", { name: "Done" }).click();
+      await expect(form).toBeHidden();
+    }
+    // A full-width module's two numbers share a row, on a 375 px phone too.
+    await addKeyNumbers(page, ["Sessions", "Page views"], "Pair");
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+
+    await expect(page.getByText("Page views", { exact: true })).toBeVisible();
+    const sessions = await page.getByText("Sessions", { exact: true }).boundingBox();
+    const views = await page.getByText("Page views", { exact: true }).boundingBox();
+    expect(Math.round(sessions?.y ?? -1)).toBe(Math.round(views?.y ?? -2));
+
+    const tops = [];
+    for (const [metric] of widths) {
+      const card = page.getByRole("heading", { name: metric, exact: true });
+      await expect(card).toBeVisible();
+      tops.push(Math.round((await card.boundingBox())?.y ?? -1));
+    }
+    if (info.project.name === "desktop") {
+      // Two quarters and three sixths make one row of twelve.
+      expect(new Set(tops).size).toBe(1);
+    } else {
+      // On a phone, one module to a row.
+      expect(new Set(tops).size).toBe(widths.length);
+    }
+    await expectAccessible(page);
+    await screenshot(page, info, `report-grid-${theme}`);
+  });
+}
+
 test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
   await newReport(page, name);

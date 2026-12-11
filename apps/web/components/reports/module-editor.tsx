@@ -50,8 +50,11 @@ export const TYPE_HELP: Record<ModuleType, string> = {
 };
 const WIDTH_LABELS: Record<Width, string> = {
   full: "Full width",
+  two_thirds: "Two thirds",
   half: "Half",
   third: "A third",
+  quarter: "A quarter",
+  sixth: "A sixth",
 };
 const CHART_LABELS: Record<ChartKind, string> = { line: "Line", area: "Area", bar: "Bars" };
 const GRANULARITY_LABELS: Record<ModuleGranularity, string> = {
@@ -161,7 +164,11 @@ export function ModuleEditor({
           aria-describedby={`${id}-subtitle-help`}
         />
       </Field>
-      <Field id={`${id}-width`} label="Width on a wide screen" help="On a phone, it's full width.">
+      <Field
+        id={`${id}-width`}
+        label="Width on a wide screen"
+        help="On a phone, it's full width; on a tablet, a quarter is half and a sixth a third."
+      >
         <select
           id={`${id}-width`}
           className={SELECT}

@@ -23,6 +23,11 @@ export interface KpiTileProps {
   /** Opens this metric in the chart. */
   href?: string | undefined;
   selected: boolean;
+  /**
+   * Size the number to the tile rather than the screen, for tiles in a card that can be narrow
+   * (a report module a sixth of the row). Default: by the screen, as on the Overview.
+   */
+  fitToTile?: boolean | undefined;
 }
 
 const TONE_CLASS = {
@@ -48,7 +53,14 @@ export function KpiTile(props: KpiTileProps) {
   const body = (
     <>
       <span className="text-[13px] leading-snug text-text-2">{props.label}</span>
-      <span className="tabular font-mono text-[22px] leading-tight font-medium sm:text-[28px]">
+      <span
+        className={cn(
+          "tabular font-mono leading-tight font-medium",
+          props.fitToTile
+            ? "text-lg @[8.5rem]:text-[22px] @[11rem]:text-[28px]"
+            : "text-[22px] sm:text-[28px]",
+        )}
+      >
         {value ?? <span className="text-muted">–</span>}
       </span>
       <span className="flex items-center gap-1 text-xs">
@@ -81,7 +93,8 @@ export function KpiTile(props: KpiTileProps) {
     </>
   );
   const className = cn(
-    "flex min-h-[116px] flex-col gap-1.5 rounded-lg border bg-surface p-3.5 sm:p-4",
+    "flex min-h-[116px] min-w-0 flex-col gap-1.5 rounded-lg border bg-surface p-3.5 sm:p-4",
+    props.fitToTile && "@container",
     props.selected ? "border-action ring-1 ring-action" : "border-border",
   );
   return props.href ? (

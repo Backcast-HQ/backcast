@@ -36,7 +36,8 @@ export const TabId = ModuleId;
 
 const Title = z.string().trim().min(1, "can't be empty").max(MAX_TITLE);
 
-export const WIDTHS = ["full", "half", "third"] as const;
+/** Of the row on a wide screen, on a 12-column grid: full 12, two thirds 8, half 6, third 4, quarter 3, sixth 2. */
+export const WIDTHS = ["full", "two_thirds", "half", "third", "quarter", "sixth"] as const;
 export type Width = (typeof WIDTHS)[number];
 
 export const DIRECTIONS = ["up", "down", "neutral"] as const;
