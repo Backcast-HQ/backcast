@@ -10,6 +10,42 @@ Read the notes for every version between the one you run and the one you're movi
 A new setting that's off unless you set it needs no action. To use one in Compose, update your
 checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
 
+## 0.11.0
+
+**No action needed.** Run the upgrade as usual.
+
+- **Migrations 0038, 0040, 0043, 0044, 0046, 0047 and 0048** apply on start:
+  - 0038 adds paid ad engagement, and fills it for TikTok and LinkedIn history already synced,
+    from data Backcast already holds, with no new reads from the platforms.
+  - 0040 stores AI assistant conversations and usage.
+  - 0043 adds a function that only the system role may run, which drops old warehouse months.
+  - 0044 publishes every existing saved report as its version 1. 0046 and 0047 add report
+    templates.
+  - 0048 adds shared sign-in limits.
+
+  None of them changes a role.
+
+- **Share links are on for every workspace**, and `BACKCAST_SHARE_LINKS` is ignored, so you can
+  remove it from your `.env`. Any member can make a link. Owners and admins see, copy and revoke
+  every link to a brand; members see only their own. See [Share links](../how-to/share-links.mdx).
+- **The AI assistant is no longer a preview.** Each brand has an **Assistant** tab, and owners and
+  admins set up a provider under **Workspace > AI**. `BACKCAST_AI` is ignored. Nothing reaches a
+  model until a workspace adds its own key. See [Set up the AI assistant](../how-to/set-up-ai.mdx).
+- **Sign-in limits are counted in Postgres**, so they hold across several `web` replicas. With one
+  replica there's nothing to do. See
+  [Run more than one web replica](./self-hosting.mdx#run-more-than-one-web-replica).
+- **Optional warehouse retention:** set `BACKCAST_RAW_RETENTION_MONTHS` and
+  `BACKCAST_WH_RETENTION_MONTHS` to 13 or more, and the worker drops older months once a day.
+  Leave them unset and Backcast keeps everything, as before.
+- **Shopify stores move to expiring tokens on their next sync**, if their app is still under
+  **Apps**. Shopify refuses non-expiring tokens from 1 April 2027, so reconnect any store Backcast
+  asks you to before then. See [Shopify](../connectors/shopify.mdx).
+- **New connectors need no server settings.** LinkedIn Ads connects through LinkedIn apps added
+  under **Apps**, and Choozle through an API profile's email and secret key, pasted on the connect
+  page.
+- **Still a preview, off by default:** `BACKCAST_REPORT_BUILDER=on` shows saved reports and the
+  builder. The web app reads it, but `docker/compose.yml` doesn't pass it on yet.
+
 ## 0.10.0
 
 **No action needed.** Run the upgrade as usual.
