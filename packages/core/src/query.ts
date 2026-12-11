@@ -26,12 +26,24 @@ const spanDays = (from: string, to: string) =>
 const Id = z.guid();
 
 /**
- * Breakdowns every brand has (ADR 0019): `platform` is the connection's provider, `campaign_name`
- * the platform's campaign, by name. Both are campaign field names, which a custom dimension's key
- * can never be, so the two never collide.
+ * Breakdowns every brand has (ADR 0019, 0032): `platform` is the connection's provider,
+ * `campaign_name` the platform's campaign, by name. Both are campaign field names, which a custom
+ * dimension's key can never be. The rest are columns of one family of facts, named after it with a
+ * dot (`web.` for site analytics, `search.` for organic search), which a custom key never has: GA4's
+ * session channel group, source and medium, and Search Console's query and device.
  */
-export const BUILT_IN_DIMENSIONS = ["platform", "campaign_name"] as const;
+export const BUILT_IN_DIMENSIONS = [
+  "platform",
+  "campaign_name",
+  "web.channel_group",
+  "web.source",
+  "web.medium",
+  "search.query",
+  "search.device",
+] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
+/** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
+export type ColumnDimension = Exclude<BuiltInDimension, "platform" | "campaign_name">;
 /** What a query can group or filter by: a built-in breakdown or a custom dimension's key. */
 export const DimensionKey = z.union([z.enum(BUILT_IN_DIMENSIONS), FieldKey]);
 /** The most filters one query takes. */
@@ -91,7 +103,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), or one of the brand's custom dimensions, by its key. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension; others answer null with a not_by_dimension warning.",
+        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap.",
     }),
     filter: z
       .union([
@@ -107,7 +119,7 @@ export const QueryRequest = z
       ])
       .optional()
       .meta({
-        description: `Count only rows whose dimension has one of these values (null: no value). One filter, or a list of up to ${MAX_QUERY_FILTERS} on different dimensions, all of which must match. A platform filter applies to every metric; for a campaign or custom dimension filter, metrics that can't be split answer null with a not_by_dimension warning.`,
+        description: `Count only rows whose dimension has one of these values (null: no value). One filter, or a list of up to ${MAX_QUERY_FILTERS} on different dimensions, all of which must match. A platform filter applies to every metric; for any other, metrics whose source lacks the dimension answer null with a not_by_dimension warning.`,
       }),
     targets: z.boolean().optional().meta({
       description:
@@ -163,7 +175,10 @@ export const QueryWarning = z.discriminatedUnion("code", [
     metric: z.string(),
     providers: z.array(z.string()),
   }),
-  /** The metric reads an input that can't be split by a custom dimension: its values are null. */
+  /**
+   * The metric reads an input whose source lacks a dimension the query groups or filters by (a
+   * campaign, custom, `web.` or `search.` one): its values are null, never 0.
+   */
   z.object({
     code: z.literal("not_by_dimension"),
     metric: z.string(),

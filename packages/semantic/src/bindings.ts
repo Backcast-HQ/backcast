@@ -13,6 +13,7 @@ import {
   emailFlowDaily,
   merchantPerformanceDaily,
   searchDeviceDaily,
+  searchQueryDaily,
   shopifyOrders,
   shopifySales,
   webKeyEventDaily,
@@ -20,6 +21,7 @@ import {
 } from "@backcast/db";
 import { and, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import type { ColumnDimension } from "@backcast/core";
 import {
   baseInput,
   CUSTOM_METRIC_PREFIX,
@@ -59,6 +61,42 @@ export interface Binding {
    * holding many measures (custom data), where another measure's row says nothing of this one.
    */
   rows?: SQL;
+  /**
+   * The column each built-in dimension of its own family reads (ADR 0032): GA4's channel group,
+   * source and medium, Search Console's device. A query by one the binding lacks can't split it.
+   */
+  columns?: Partial<Record<ColumnDimension, PgColumn>>;
+  /**
+   * Re-cuts of the same measure by more dimensions (ADR 0002, 0032), such as Search Console's
+   * query table. When the binding lacks a dimension a query groups or filters by, the first re-cut
+   * that has all of them is read instead, never with the totals.
+   */
+  recuts?: readonly Binding[];
+}
+
+/** The built-in dimensions a fact column holds. */
+export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
+  "web.channel_group",
+  "web.source",
+  "web.medium",
+  "search.query",
+  "search.device",
+]);
+
+/**
+ * The binding an input reads for a query by these dimensions (other than `platform`, which every
+ * binding has): itself, or its re-cut, when it has every one; null when it can't be split.
+ * `campaign_name` and custom dimensions need a campaign.
+ */
+export function bindingFor(b: Binding, dimensions: readonly string[]): Binding | null {
+  const has = (x: Binding) =>
+    dimensions.every((d) =>
+      COLUMN_DIMENSIONS.has(d)
+        ? x.columns?.[d as ColumnDimension] !== undefined
+        : x.campaignId !== undefined,
+    );
+  if (has(b)) return b;
+  return b.recuts?.find(has) ?? null;
 }
 
 const ads = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId };
@@ -71,12 +109,34 @@ const web = {
   table: webSessionsDaily,
   connectionId: webSessionsDaily.connectionId,
   date: webSessionsDaily.date,
+  columns: {
+    "web.channel_group": webSessionsDaily.channelGroup,
+    "web.source": webSessionsDaily.source,
+    "web.medium": webSessionsDaily.medium,
+  },
 };
-const search = {
+/**
+ * Search Console: the device table for totals, and the query table, a capped re-cut, read only for
+ * a query by `search.query`. Its folded tail past the cap is no query, so it's left out: a range's
+ * queries add up to less than its total, as in Search Console's own report.
+ */
+const search = (column: "impressions" | "clicks" | "positionImpressions"): Binding => ({
   table: searchDeviceDaily,
   connectionId: searchDeviceDaily.connectionId,
   date: searchDeviceDaily.date,
-};
+  measure: sql`${searchDeviceDaily[column]}`,
+  columns: { "search.device": searchDeviceDaily.device },
+  recuts: [
+    {
+      table: searchQueryDaily,
+      connectionId: searchQueryDaily.connectionId,
+      date: searchQueryDaily.date,
+      measure: sql`${searchQueryDaily[column]}`,
+      rows: sql`not ${searchQueryDaily.folded}`,
+      columns: { "search.query": searchQueryDaily.query },
+    },
+  ],
+});
 // Merchant Center free listings only (ADR 0022). ADS rows are the Shopping clicks Google Ads already
 // reports, so binding them would count them twice; AFFILIATE rows aren't free listings either. A
 // day with only those rows reads 0, not no data: the account reported it.
@@ -184,8 +244,8 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       filter: sql`${webSessionsDaily.channelGroup} = 'Organic Search'`,
     },
   ],
-  search_impressions: [{ ...search, measure: sql`${searchDeviceDaily.impressions}` }],
-  search_clicks: [{ ...search, measure: sql`${searchDeviceDaily.clicks}` }],
+  search_impressions: [search("impressions")],
+  search_clicks: [search("clicks")],
   delivered: email("delivered"),
   opens: email("opens"),
   email_clicks: email("clicks"),
@@ -328,6 +388,8 @@ function leadBindings(events: readonly string[]): Binding[] {
       connectionId: webKeyEventDaily.connectionId,
       date: webKeyEventDaily.date,
       measure: sql`${webKeyEventDaily.keyEvents}`,
+      // Key events land by channel group only: leads by source or medium can't be split.
+      columns: { "web.channel_group": webKeyEventDaily.channelGroup },
       filter: sql`${webKeyEventDaily.eventName} in (${sql.join(
         events.map((e) => sql`${e}`),
         sql`, `,

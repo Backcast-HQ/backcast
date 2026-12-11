@@ -41,6 +41,7 @@ export {
   QueryTarget,
   QueryWarning,
   type BuiltInDimension,
+  type ColumnDimension,
 } from "./query.ts";
 export {
   CAMPAIGN_FIELDS,
