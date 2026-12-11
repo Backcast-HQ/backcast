@@ -164,11 +164,11 @@ describe("donutSlices", () => {
 });
 
 describe("comboParts", () => {
-  it("draws the first metric as a line by default, the rest as bars", () => {
+  it("draws the last metric as a line by default, the rest as bars", () => {
     const { parts, left } = comboParts({ metrics: ["spend", "roas"] });
     expect(parts.map((p) => [p.key, p.draw, p.unit])).toEqual([
-      ["spend", "line", "currency"],
-      ["roas", "bar", "ratio"],
+      ["spend", "bar", "currency"],
+      ["roas", "line", "ratio"],
     ]);
     expect(left).toEqual([]);
   });

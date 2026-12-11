@@ -250,12 +250,12 @@ export function ModuleEditor({
         />
       ) : null}
       {draft.type === "chart" && draft.chart === "combo" ? (
-        <fieldset className="flex flex-col gap-1">
+        <fieldset className="flex flex-col gap-1" aria-describedby={`${id}-lines-help`}>
           <legend className="mb-1.5 text-[13px] font-medium">Drawn as lines</legend>
           <p id={`${id}-lines-help`} className="text-[13px] text-text-2">
-            The rest are bars. With none ticked, the first metric is the line.
+            The rest are bars. With none ticked, the last metric is the line.
           </p>
-          {((draft.metrics as string[] | undefined) ?? []).map((key) => {
+          {((draft.metrics as string[] | undefined) ?? []).map((key, _, picked) => {
             const lines = (draft.lines as string[] | undefined) ?? [];
             const label = metrics.find((m) => m.key === key)?.label ?? key;
             return (
@@ -264,6 +264,8 @@ export function ModuleEditor({
                 id={`${id}-line-${key}`}
                 label={label}
                 checked={lines.includes(key)}
+                // At least one metric stays as bars.
+                disabled={!lines.includes(key) && lines.length + 1 >= picked.length}
                 onChange={(v) => {
                   const next = v ? [...lines, key] : lines.filter((k) => k !== key);
                   set({ lines: next.length > 0 ? next : undefined });
@@ -727,11 +729,13 @@ function Check({
   id,
   label,
   checked,
+  disabled,
   onChange,
 }: {
   id: string;
   label: string;
   checked: boolean;
+  disabled?: boolean | undefined;
   onChange: (checked: boolean) => void;
 }) {
   return (
@@ -740,6 +744,7 @@ function Check({
         type="checkbox"
         id={id}
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
         className="size-4 shrink-0 accent-action"
       />

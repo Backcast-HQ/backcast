@@ -132,8 +132,8 @@ describe("checkDefinition", () => {
         lines: ["roas"],
       }).success,
     ).toBe(false);
-    expect(comboLines({ metrics: ["spend", "roas"] })).toEqual(["spend"]);
-    expect(comboLines({ metrics: ["spend", "roas"], lines: ["roas"] })).toEqual(["roas"]);
+    expect(comboLines({ metrics: ["spend", "roas"] })).toEqual(["roas"]);
+    expect(comboLines({ metrics: ["spend", "roas"], lines: ["spend"] })).toEqual(["spend"]);
   });
 
   it("pivots a table by a breakdown into columns by period, for one metric", () => {

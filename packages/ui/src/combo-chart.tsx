@@ -11,7 +11,7 @@ export interface ComboSeries {
   unit: ValueUnit;
   /** Exact decimal strings, null where there's no data (a gap, never 0). */
   values: readonly (string | null)[];
-  /** The compared period, point for point: a dashed line in the series' own color, for lines only. */
+  /** The compared period, point for point: a dashed `--muted` line, for lines only. */
   compare?: readonly (string | null)[] | undefined;
 }
 
@@ -42,7 +42,8 @@ function comboAxes(series: readonly Pick<ComboSeries, "unit">[]): ValueUnit[] {
 /**
  * Bars and lines over time on one chart (ADR 0019): two value axes only when the series are in
  * two units, each axis named by its series and its ticks in its unit, so two units never share an
- * axis. The compared period is a dashed, paler line for each line series; bars aren't compared.
+ * axis. The compared period is a dashed `--muted` line for each line series, as `LineChart`'s; bars
+ * aren't compared.
  */
 export function ComboChart(props: ComboChartProps) {
   const { labels, compareLabels, series, currency, locale } = props;
@@ -94,8 +95,8 @@ export function ComboChart(props: ComboChartProps) {
             data: num(s.compare),
             showSymbol: false,
             connectNulls: false,
-            lineStyle: { color: s.color, width: 1.5, type: "dashed", opacity: 0.6 },
-            itemStyle: { color: s.color, opacity: 0.6 },
+            lineStyle: { color: c.muted, width: 1.5, type: "dashed" },
+            itemStyle: { color: c.muted },
             z: 2,
           });
         }

@@ -25,7 +25,6 @@ const definition = {
           chart: "combo",
           title: "Spend and ROAS",
           metrics: ["spend", "roas"],
-          lines: ["roas"],
         },
       ],
     },
@@ -68,8 +67,10 @@ test("the editor picks a combo's lines, and refuses a third unit", async ({ page
   const form = page.getByRole("dialog", { name: "Edit chart" });
   await expect(form.getByLabel("Chart", { exact: true })).toHaveValue("combo");
   const lines = form.getByRole("group", { name: "Drawn as lines" });
-  await expect(lines.getByLabel("Return on ad spend")).toBeChecked();
-  await expect(lines.getByLabel("Spend", { exact: true })).not.toBeChecked();
+  // None ticked: the last metric is the line. Ticking one keeps the other as bars.
+  await expect(lines.getByLabel("Return on ad spend")).not.toBeChecked();
+  await lines.getByLabel("Return on ad spend").check();
+  await expect(lines.getByLabel("Spend", { exact: true })).toBeDisabled();
   await lines.scrollIntoViewIfNeeded();
   await expectAccessible(page);
   await screenshot(page, info, "report-combo-editor", { fullPage: false });
@@ -86,6 +87,6 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(REPORT);
     await expect(page.getByRole("img", { name: /^Spend and ROAS/ }).locator("svg")).toBeVisible();
     await expectAccessible(page);
-    await screenshot(page, info, `report-modules-charts-${theme}`);
+    await screenshot(page, info, `report-combo-${theme}`);
   });
 }

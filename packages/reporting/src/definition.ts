@@ -156,7 +156,7 @@ export const ChartModule = z
     /** With a breakdown: the largest this many values; the rest are one "Other" bar. */
     limit: z.number().int().min(1).max(50).optional(),
     /**
-     * A combo's metrics drawn as lines; the rest are bars. Default: the first metric. Metrics in
+     * A combo's metrics drawn as lines; the rest are bars. Default: the last metric. Metrics in
      * one unit share an axis; a second unit gets the right axis (ADR 0019).
      */
     lines: metricList(1, 3).optional(),
@@ -283,9 +283,9 @@ export type TableModule = z.infer<typeof TableModule>;
 export type TargetsModule = z.infer<typeof TargetsModule>;
 export type TextModule = z.infer<typeof TextModule>;
 
-/** A combo's metrics drawn as lines: those it names, or its first metric. */
+/** A combo's metrics drawn as lines: those it names, or its last metric, so spend then ROAS reads as spend's bars under ROAS's line. */
 export function comboLines(m: Pick<ChartModule, "metrics" | "lines">): string[] {
-  return m.lines ?? m.metrics.slice(0, 1);
+  return m.lines ?? m.metrics.slice(-1);
 }
 /** A module that reads metrics through the semantic layer. */
 export type DataModule = KpisModule | ChartModule | TableModule;
