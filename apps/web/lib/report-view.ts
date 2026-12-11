@@ -2,10 +2,11 @@
 // is unit tested: labels for metrics and dimension values, rows sorted and cut for tables and bar
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
 import type { QueryResponse, QueryRow } from "@backcast/core";
-import type { Compare, DayRange, Direction, TableModule } from "@backcast/reporting";
-import { comparePeriods, getMetric, type MetricDirection } from "@backcast/semantic";
+import type { DayRange, Direction, TableModule } from "@backcast/reporting";
+import { getMetric, type MetricDirection } from "@backcast/semantic";
 import type { ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
+import type { TabRun } from "./report-run.ts";
 
 export interface MetricInfo {
   key: string;
@@ -180,12 +181,24 @@ export function sparkPaths(values: readonly (string | null)[]): string | null {
 }
 
 /**
- * The days the report's comparison covers for its whole range, shifted as the query API shifts
- * them (`comparePeriods`), for the line under the controls. None when the report compares with
- * nothing.
+ * The days the open tab's modules compared with, for the line under the controls: read from the
+ * answers of the data modules that follow the report's dates and comparison, never worked out
+ * apart from them, because the query API shifts only the days that are complete. None when the
+ * report compares with nothing, when no such module has a comparison, or when they differ (each
+ * card then says its own).
  */
-export function comparedDays(days: DayRange, compare: Compare): DayRange | null {
-  if (compare === "none") return null;
-  const [shifted] = comparePeriods([days], compare);
-  return shifted ?? null;
+export function comparedDays(run: Pick<TabRun, "resolved" | "modules">): DayRange | null {
+  const { resolved } = run;
+  if (resolved.compare.value === "none") return null;
+  const found = new Map<string, DayRange>();
+  for (const m of run.modules) {
+    if (m.kind !== "ready" || m.module.type === "text" || m.module.type === "targets") continue;
+    const ignored = m.module.ignore_controls ?? [];
+    if (ignored.includes(resolved.range.id) || ignored.includes(resolved.compare.id)) continue;
+    const main = m.answers.main;
+    const range = main?.ok ? main.response.meta.compare_range : undefined;
+    if (range) found.set(`${range.from}/${range.to}`, { from: range.from, to: range.to });
+  }
+  const [only, ...more] = found.values();
+  return only && more.length === 0 ? only : null;
 }

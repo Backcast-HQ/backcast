@@ -162,7 +162,7 @@ export default async function SavedReportPage({
     if (internal) p.set("internal", "1");
     return `?${p.toString()}`;
   };
-  const compared = comparedDays(resolved.range.days, resolved.compare.value);
+  const compared = comparedDays(run);
   const otherReader = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
     const val = one(v);
