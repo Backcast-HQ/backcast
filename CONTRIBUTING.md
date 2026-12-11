@@ -140,6 +140,18 @@ worker and an API read of the demo's orders. Run it locally with
 `.github/scripts/upgrade-test.sh start v0.9.0`, then `upgrade <your image>` and `down`; set
 `UPGRADE_PORT` if port 3000 is taken.
 
+## Releases
+
+Only the Release workflow (`.github/workflows/release.yml`) makes releases. It keeps the Version
+Packages PR up to date, and when that PR merges it tags `v<version>` at the merge commit and
+creates the GitHub release, which publishes the Docker images.
+
+A release is tagged only once CI passed on the commit it tags: the CI run on the push to main,
+not the run on the Version Packages PR. While that CI runs, the release run waits for it. When it
+failed or was cancelled, the release is held and the Release run goes red, naming the commit and
+its CI run. Fix the cause, or re-run CI on that commit if the failure wasn't the code's; when it
+passes, a release run starts on its own and makes the release.
+
 ## License
 
 The core is AGPL-3.0-only. SDK packages are Apache-2.0 and carry their own LICENSE file. By

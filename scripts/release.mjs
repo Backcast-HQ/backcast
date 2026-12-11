@@ -1,11 +1,19 @@
 // Tags v<version> and creates the GitHub release for every version that's missing one, each at
 // the commit that set that version (scripts/release-plan.mjs). Run by .github/workflows/release.yml
-// on every push to main, before the changesets step, and again as that step's publish script.
+// on every push to main and after every CI run that passes on main, before the changesets step.
 // A run that was cancelled or failed is made up by the next one; versions that have a tag are
 // skipped, so running it twice changes nothing.
-// With --dry-run it prints the tags it would create, and where, and changes nothing.
+//
+// A version is released only once CI passed on its commit (scripts/ci-gate.mjs). While that CI
+// is running it waits; when CI failed, was cancelled or never ran, the version is held, the
+// others still go ahead, and the script exits non-zero so the run shows red. Re-running CI on
+// that commit until it passes starts a release run that makes the held release.
+// With --dry-run it prints the tags it would create, where, and what CI says, and changes
+// nothing and waits for nothing.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { WAIT_LIMIT_MS, gateReleases } from "./ci-gate.mjs";
 import {
   VERSION_FILE,
   planReleases,
@@ -33,17 +41,71 @@ if (plan.length === 0) {
   process.exit(0);
 }
 
+let repo = process.env.GITHUB_REPOSITORY;
+// The release app's token has no Actions access; the job's own read-only token reads CI runs.
+const readEnv = process.env.CI_READ_TOKEN
+  ? { ...process.env, GH_TOKEN: process.env.CI_READ_TOKEN }
+  : process.env;
+
+/** Workflow runs started by a push to main for one commit, from the GitHub API. */
+function listRuns(sha) {
+  repo ??= run("gh", ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+  const out = execFileSync(
+    "gh",
+    [
+      "api",
+      "--method",
+      "GET",
+      `repos/${repo}/actions/runs`,
+      "-f",
+      `head_sha=${sha}`,
+      "-f",
+      "event=push",
+      "-f",
+      "branch=main",
+      "-f",
+      "per_page=100",
+      "--jq",
+      ".workflow_runs",
+    ],
+    { encoding: "utf8", env: readEnv },
+  );
+  return JSON.parse(out);
+}
+
 const changelog = existsSync("apps/web/CHANGELOG.md")
   ? readFileSync("apps/web/CHANGELOG.md", "utf8")
   : "";
 
-for (const { tag, version, commit, latest } of plan) {
+function notesFor(version) {
   // Upgrade paragraphs from every package's CHANGELOG go first: a changeset that names only
   // @backcast/db never reaches the web app's CHANGELOG, which the rest of the notes come from.
   const upgrade = releaseUpgradeSection(repositoryActions(version));
-  const notes = [upgrade, releaseNotes(changelog, version)].filter(Boolean).join("\n\n");
-  console.log(`Release ${tag} at ${commit}${latest ? " (latest)" : ""}\n\n${notes}\n`);
-  if (dryRun) continue;
+  return [upgrade, releaseNotes(changelog, version)].filter(Boolean).join("\n\n");
+}
+const heading = ({ tag, commit, latest }) =>
+  `Release ${tag} at ${commit}${latest ? " (latest)" : ""}`;
+
+// A dry run shows every planned release, then what CI says about each.
+if (dryRun) {
+  for (const entry of plan) console.log(`${heading(entry)}\n\n${notesFor(entry.version)}\n`);
+}
+
+const held = await gateReleases({
+  plan,
+  listRuns,
+  now: Date.now,
+  sleep,
+  // One wait for all versions together, so the job's timeout-minutes holds however many there are.
+  deadline: Date.now() + WAIT_LIMIT_MS,
+  wait: !dryRun,
+  log: console.log,
+  release: dryRun ? () => {} : create,
+});
+
+function create({ tag, version, commit, latest }) {
+  const notes = notesFor(version);
+  console.log(`${heading({ tag, commit, latest })}\n\n${notes}\n`);
   run("gh", [
     "release",
     "create",
@@ -58,4 +120,9 @@ for (const { tag, version, commit, latest } of plan) {
   ]);
   console.log(`Created ${tag}.\n`);
 }
-if (dryRun) console.log("Dry run: no tag or release created.");
+if (dryRun) {
+  console.log("Dry run: no tag or release created.");
+} else if (held.length > 0) {
+  console.error(`Not released until CI passes on their commits: ${held.join(", ")}.`);
+  process.exit(1);
+}
