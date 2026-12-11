@@ -671,12 +671,15 @@ reports: {
   beside the draft chain, not in it: the draft is the report's latest entry without
   `proposed_version`, and saving, coalescing, discard and restore read that one. Pruning
   (`KEEP_DRAFT_SAVES`) never removes an entry with `proposed_version`. The proposal doesn't touch
-  `reports.updated_at`, so nobody's open builder conflicts. Like a locked report's, it keeps the
-  report's own starting values for controls that stayed the same. The builder shows **Template updated,
+  `reports.updated_at`, so nobody's open builder conflicts. The entry keeps the template's version
+  as given, starting values too, so **Review** shows everything the template would change. The
+  builder shows **Template updated,
   review changes** on its next load, while the report's latest `proposed_version` is newer than
   its `template_version`. **Review** shows that proposal. **Use it** restores it into the draft
   (an ordinary restore, by the member who chose it, to publish as usual) and sets
-  `template_version` to the reviewed proposal's version. **Keep mine** sets it the same way and
+  `template_version` to the reviewed proposal's version. It keeps the report's own starting
+  values for controls that stayed the same, as the team set them on purpose, unless the member
+  chooses the template's starting values too. **Keep mine** sets it the same way and
   leaves the draft as it is. Either way a newer proposal that landed during the review still
   prompts. `publish: true` on an unlocked report is refused: the people who own the report decide
   what its readers see.
