@@ -4,6 +4,7 @@ import {
   CHART_KINDS,
   COMPARES,
   GRANULARITIES,
+  MAX_SUBTITLE,
   Module,
   PERIODS,
   RANGE_LABELS,
@@ -146,6 +147,20 @@ export function ModuleEditor({
           aria-describedby={draft.type === "text" ? undefined : `${id}-title-help`}
         />
       </Field>
+      <Field
+        id={`${id}-subtitle`}
+        label="Subtitle"
+        help="Optional: a line under the title, such as where its numbers come from."
+      >
+        <Input
+          id={`${id}-subtitle`}
+          value={typeof draft.subtitle === "string" ? draft.subtitle : ""}
+          maxLength={MAX_SUBTITLE}
+          autoComplete="off"
+          onChange={(e) => set({ subtitle: e.target.value })}
+          aria-describedby={`${id}-subtitle-help`}
+        />
+      </Field>
       <Field id={`${id}-width`} label="Width on a wide screen" help="On a phone, it's full width.">
         <select
           id={`${id}-width`}
@@ -242,6 +257,7 @@ export function ModuleEditor({
 const FIELD_NAMES: Record<string, string> = {
   metrics: "Metrics",
   title: "Title",
+  subtitle: "Subtitle",
   body: "Text",
   chart: "Chart",
   limit: "Show",
