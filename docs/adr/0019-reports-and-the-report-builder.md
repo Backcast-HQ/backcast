@@ -343,6 +343,9 @@ it off, nothing changes: the brand menu's Report link and the fixed monthly page
 the new routes answer 404. The flag goes once the stack is complete and the monthly report is a
 starter.
 
+_The flag was removed on December 11, 2026 (#185): saved reports are always on, the brand menu's
+Report link is gone, and `/report` redirects to the brand's reports list._
+
 ## Consequences
 
 - A report reads through the catalog and the semantic layer, so its numbers match the Overview,

@@ -16,7 +16,6 @@ import { NewReportButton } from "../../../../../../../components/reports/report-
 import { TemplateList } from "../../../../../../../components/reports/template-dialogs.tsx";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { hostReportTemplates } from "../../../../../../../lib/plugins.ts";
-import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
 import { START_ALL, startChoices } from "../../../../../../../lib/report-start.ts";
 import { canManageTemplates } from "../../../../../../../lib/report-template-roles.ts";
 import { templateChoices } from "../../../../../../../lib/report-templates.ts";
@@ -27,9 +26,8 @@ export const metadata: Metadata = { title: "Reports" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A brand's saved reports (ADR 0019), most recently saved first. Behind BACKCAST_REPORT_BUILDER. */
+/** A brand's saved reports (ADR 0019), most recently saved first. */
 export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[brandId]/reports">) {
-  if (!reportBuilderEnabled()) notFound();
   const { slug, brandId } = await params;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);

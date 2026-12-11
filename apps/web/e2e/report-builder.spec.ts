@@ -577,20 +577,6 @@ test("a report starts from the starters that suit the brand, and a tab from one"
   await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
 });
 
-test("the monthly report saves as a report set to its month", async ({ page }, info) => {
-  await page.goto(`${REPORTS.replace(/\/reports$/, "/report")}?month=2026-10`);
-  await page.getByRole("button", { name: "Save as a report" }).click();
-  const dialog = page.getByRole("dialog", { name: "Save as a report" });
-  await dialog
-    .getByLabel("Name", { exact: true })
-    .fill(`${PREFIX} monthly ${info.project.name} ${Date.now()}`);
-  await dialog.getByRole("button", { name: "Save report" }).click();
-  await page.waitForURL(/\/reports\/[0-9a-f-]+\/edit$/);
-  await expect(page.getByRole("button", { name: "Monthly report", pressed: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Modules on Monthly report" })).toContainText(
-    "Against a year before",
-  );
-});
 test("the draft saves itself, Discard goes back to what readers see, and History restores", async ({
   page,
 }, info) => {
@@ -914,11 +900,6 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("dialog", { name: "New report" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-new-${theme}`);
-    await page.goto(REPORTS.replace(/\/reports$/, "/report"));
-    await page.getByRole("button", { name: "Save as a report" }).click();
-    await expect(page.getByRole("dialog", { name: "Save as a report" })).toBeVisible();
-    await expectAccessible(page);
-    await screenshot(page, info, `report-save-monthly-${theme}`);
   });
 }
 

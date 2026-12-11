@@ -10,7 +10,7 @@ import {
   useTheme,
 } from "./support.ts";
 
-// Share links (ADR 0020), the team's side: making a link from the Report and the Overview, seeing
+// Share links (ADR 0020), the team's side: making a link from the Overview, seeing
 // it on the Sharing tab, copying it again and revoking it. Every link here has a label of its
 // own, so runs never collide.
 const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
@@ -38,9 +38,8 @@ test.afterAll(async ({}, info) => {
 const label = (what: string) =>
   `${prefix(test.info().project.name)}${what} ${randomBytes(3).toString("hex")}`;
 
-async function makeLink(page: Page, name: string, pick?: string): Promise<string> {
+async function makeLink(page: Page, name: string): Promise<string> {
   const dialog = await openShareDialog(page);
-  if (pick) await dialog.getByLabel(pick).check();
   await dialog.getByLabel("Label (optional)").fill(name);
   await dialog.getByRole("button", { name: "Make link" }).click();
   const made = page.getByRole("dialog", { name: "Your link is ready" });
@@ -49,12 +48,10 @@ async function makeLink(page: Page, name: string, pick?: string): Promise<string
   return url;
 }
 
-test("a link to the report is made, copied, and listed on the Sharing tab", async ({
-  page,
-}, info) => {
-  const name = label("report");
-  await page.goto(`${BRAND}/report`);
-  const url = await makeLink(page, name, "November 2026 only");
+test("a link is made, copied, and listed on the Sharing tab", async ({ page }, info) => {
+  const name = label("made");
+  await page.goto(`${BRAND}?range=last-28&compare=previous_period`);
+  const url = await makeLink(page, name);
   const made = page.getByRole("dialog", { name: "Your link is ready" });
   await expectAccessible(page);
   await screenshot(page, info, "share-link-made", { fullPage: false });
@@ -68,19 +65,19 @@ test("a link to the report is made, copied, and listed on the Sharing tab", asyn
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sharing");
   const card = page.getByRole("listitem").filter({ hasText: name });
   await expect(card).toContainText("Live");
-  await expect(card).toContainText("Report · November 2026");
+  await expect(card).toContainText("Overview · Last 28 days");
   await expect(card).toContainText("No end date");
   await expect(card).toContainText("Not yet");
 });
 
 test("a live link can be copied again, then revoked", async ({ page }) => {
   const name = label("copy");
-  await page.goto(`${BRAND}/report`);
+  await page.goto(BRAND);
   const url = await makeLink(page, name);
   await page.getByRole("button", { name: "Done" }).click();
   await page.goto(`${BRAND}/sharing`);
   const card = page.getByRole("listitem").filter({ hasText: name });
-  await expect(card).toContainText("Report · latest complete month");
+  await expect(card).toContainText("Overview ·");
 
   // The page was just loaded, so the first click can land before it has hydrated and do nothing.
   // Copying again is harmless, so it clicks until the copy says it's done.
@@ -120,7 +117,7 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }, info) => {
     await useTheme(page, theme);
-    await page.goto(`${BRAND}/report`);
+    await page.goto(BRAND);
     await openShareDialog(page);
     await expectAccessible(page);
     await screenshot(page, info, `share-dialog-${theme}`, { fullPage: false });

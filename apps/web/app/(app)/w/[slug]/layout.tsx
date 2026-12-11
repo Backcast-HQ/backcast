@@ -3,7 +3,6 @@ import { BrandNav } from "../../../../components/brand-nav.tsx";
 import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
 import { ReadOnlyBanner } from "../../../../components/read-only-banner.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
-import { reportBuilderEnabled } from "../../../../lib/report-builder.ts";
 import { workspaceLinks } from "../../../../lib/plugins.ts";
 import { workspaceAccess } from "../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
@@ -38,7 +37,6 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
             name: b.name,
             href: workspacePath(workspace.slug, `/b/${b.id}`),
           }))}
-          flags={{ reports: reportBuilderEnabled() }}
         />
       }
     >

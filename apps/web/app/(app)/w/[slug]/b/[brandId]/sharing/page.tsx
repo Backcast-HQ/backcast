@@ -53,10 +53,6 @@ export default async function SharingPage({ params }: PageProps<"/w/[slug]/b/[br
         A share link opens a read-only view of this brand for anyone you send it to, with no
         sign-in. It shows shared targets only, never internal ones. Make one with{" "}
         <strong className="font-semibold text-text">Share</strong> on the{" "}
-        <Link href={`${base}/report`} className="text-action underline underline-offset-2">
-          Report
-        </Link>{" "}
-        or{" "}
         <Link href={base} className="text-action underline underline-offset-2">
           Overview
         </Link>

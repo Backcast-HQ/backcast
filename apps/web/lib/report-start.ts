@@ -11,7 +11,6 @@ import {
 } from "@backcast/reporting";
 import { metricDefinition } from "@backcast/semantic";
 import { providerName } from "./connections.ts";
-import { monthSpan } from "./report.ts";
 import { newDefinition } from "./report-edit.ts";
 import type { TemplateChoice } from "./report-templates.ts";
 
@@ -91,22 +90,6 @@ export function startDefinition(
   return starter
     ? { definition: starterDefinition([starter], ctx), templateKey: starter.key }
     : null;
-}
-
-/**
- * The monthly report saved as a report: the Monthly report starter, its dates set to that month and
- * still changeable, so the saved report opens on the month it was saved from.
- */
-export function monthlyDefinition(ctx: StarterContext, month: string): ReportDefinition | null {
-  const made = startDefinition("monthly", ctx);
-  if (!made) return null;
-  const span = monthSpan(month);
-  return {
-    ...made.definition,
-    controls: made.definition.controls.map((c) =>
-      c.type === "date_range" ? { ...c, default: span } : c,
-    ),
-  };
 }
 
 /** Each starter's tab for this brand, for the builder's Add tab. */

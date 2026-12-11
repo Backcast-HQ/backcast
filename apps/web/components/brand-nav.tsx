@@ -6,7 +6,6 @@ import {
   brandPages,
   currentBrand,
   switchBrandHref,
-  type BrandPageFlags,
   type NavBrand,
 } from "../lib/brand-nav.ts";
 import { activeHref } from "../lib/nav.ts";
@@ -20,23 +19,21 @@ import { NavItems } from "./nav-links.tsx";
  */
 export function BrandNav({
   brands,
-  flags,
 }: {
   /** The workspace's brands the person can open (listBrands, under RLS). */
   brands: readonly NavBrand[];
-  flags: BrandPageFlags;
 }) {
   const pathname = usePathname();
   const headingId = useId();
   const brand = currentBrand(pathname, brands);
-  const groups = brand ? brandPages(brand.href, flags) : [];
+  const groups = brand ? brandPages(brand.href) : [];
   const current = activeHref(pathname, groups.flat());
   return (
     <>
       <BrandSwitcher
         brands={brands}
         current={brand}
-        hrefFor={(next) => switchBrandHref(pathname, brand, next, flags)}
+        hrefFor={(next) => switchBrandHref(pathname, brand, next)}
       />
       {brand ? (
         <nav aria-labelledby={headingId} className="flex flex-col gap-1.5 text-sm">

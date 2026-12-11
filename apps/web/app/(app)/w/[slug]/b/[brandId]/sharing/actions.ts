@@ -39,7 +39,7 @@ const typed = (form: FormData) => {
 };
 
 const pagesFor = (slug: string, brandId: string) => {
-  for (const page of ["", "/report", "/sharing"]) revalidatePath(`/w/${slug}/b/${brandId}${page}`);
+  for (const page of ["", "/sharing"]) revalidatePath(`/w/${slug}/b/${brandId}${page}`);
 };
 
 /** The shared host serves every link, so a workspace's own host never shows in one. */
