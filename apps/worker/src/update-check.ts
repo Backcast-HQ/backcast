@@ -1,6 +1,6 @@
 // The update check (issue #192): once a day the worker asks GitHub's public releases API for
-// Backcast's releases and keeps the newest, and the newest security release, in release_check,
-// where the web app can read them. The request carries nothing about the install: no version, no ID, no
+// Backcast's releases and keeps the newest, and the newest security release, in release_check
+// (system role only). The request carries nothing about the install: no version, no ID, no
 // workspace data, and a generic User-Agent. BACKCAST_UPDATE_CHECK=off turns it off.
 //
 // It fails quietly: GitHub down, rate limited or unreachable is logged once at info and tried
@@ -142,8 +142,8 @@ async function download(fetchFn: typeof fetch, signal: AbortSignal): Promise<unk
  * Emails every workspace owner once about the newest security release, when it's newer than the
  * running version and email is set up. The version is claimed before anything is sent, so two
  * checks never both send. When surely nothing went out (no owners could be read, or the SMTP
- * server refused every send), the claim is given back and the next day's check tries again; one owner's failed send alone
- * isn't retried, so the others don't get it twice.
+ * server refused every send), the claim is given back and the next day's check tries again. One
+ * owner's failed send alone isn't retried, so the others don't get it twice.
  */
 async function emailSecurityRelease(deps: UpdateCheckDeps, found: ReleaseCheck): Promise<void> {
   const running = releaseVersion(deps.running);
