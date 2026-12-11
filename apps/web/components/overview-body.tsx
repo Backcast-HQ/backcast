@@ -48,7 +48,6 @@ export function OverviewBody({
   const notices = warningNotices(
     [...meta.warnings, ...(meta.compare_warnings ?? [])],
     (key) => getMetric(key)?.label ?? key,
-    meta.time_zone,
     locale,
   );
   // Days the install's data retention setting removed say so, not "No data" (ADR 0025).

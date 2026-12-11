@@ -15,15 +15,16 @@ const ACCOUNTS = [
   ["9000000002", "E2E Roasters – Retargeting"],
   ["9000000003", "E2E Roasters – Wholesale"],
   ["9000000004", "E2E Tea House – Brand"],
-  ["9000000005", "E2E Tea House – Catalog"],
+  ["9000000005", "E2E Tea House – Catalog", "America/Los_Angeles"],
   ["9000000006", "E2E Bakery – Local"],
-  ["9000000007", "E2E Bakery – Holiday"],
-].map(([id, name]) => ({
+  ["9000000007", "E2E Bakery – Holiday", "America/Los_Angeles"],
+].map(([id, name, zone]) => ({
   account_id: id,
   id: `act_${id}`,
   name,
   currency: "USD",
-  timezone_name: "America/New_York",
+  // One account per project counts its days in another zone than the demo brand's.
+  timezone_name: zone ?? "America/New_York",
 }));
 
 /** Listed, but every read of it is refused: connecting it fails. */

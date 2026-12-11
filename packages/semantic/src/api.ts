@@ -163,8 +163,6 @@ function dedupe(warnings: WireWarning[]): WireWarning[] {
 
 function toWire(w: QueryWarning): WireWarning {
   switch (w.code) {
-    case "time_zone_mismatch":
-      return { code: w.code, connection_id: w.connectionId, time_zone: w.timeZone };
     case "sync_behind":
       return {
         code: w.code,

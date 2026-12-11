@@ -76,6 +76,22 @@ test("each connection shows its account, zone, currency and streams", async ({ p
   );
 });
 
+test("a connection whose days are in another zone says so once (ADR 0028)", async ({ page }) => {
+  await page.goto(CONNECTIONS);
+  const list = page.getByRole("list", { name: "Connections" }).locator("> li");
+  const note = "Each one counts as the brand's day of the same date.";
+  // Search Console counts its days in Pacific time, whatever the site.
+  const search = list.filter({ hasText: "sc-domain:fernhill.example" });
+  await expect(search).toContainText("America/Los Angeles · USD");
+  await expect(search).toContainText(
+    `The platform counts its days in America/Los Angeles. ${note}`,
+  );
+  await expect(list.filter({ hasText: "555-000-1234" })).not.toContainText(note);
+  // The Overview doesn't repeat it.
+  await page.goto(OVERVIEW);
+  await expect(page.getByText(/days may be a few hours off|counts its days in/)).toHaveCount(0);
+});
+
 test("an admin turns loading and reporting off and on again", async ({ page }, info) => {
   await page.goto(CONNECTIONS);
   const project = info.project.name === "phone" ? "phone" : "desktop";

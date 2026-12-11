@@ -39,11 +39,6 @@ export interface Binding {
   /** The reporting day: the platform's own day, or Shopify's report_date. */
   date: PgColumn;
   /**
-   * The zone the platform's day is in. For Shopify, the zone `report_date` was bucketed in: the
-   * brand's, unless the brand's zone changed since the load.
-   */
-  sourceTz?: PgColumn;
-  /**
    * The platform campaign each row is for. Only a binding with one can be split or filtered by a
    * custom dimension (ADR 0014).
    */
@@ -70,20 +65,17 @@ const ads = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId
 const adDay = {
   ...ads,
   date: adCampaignDaily.date,
-  sourceTz: adCampaignDaily.sourceTz,
   campaignId: adCampaignDaily.campaignId,
 };
 const web = {
   table: webSessionsDaily,
   connectionId: webSessionsDaily.connectionId,
   date: webSessionsDaily.date,
-  sourceTz: webSessionsDaily.sourceTz,
 };
 const search = {
   table: searchDeviceDaily,
   connectionId: searchDeviceDaily.connectionId,
   date: searchDeviceDaily.date,
-  sourceTz: searchDeviceDaily.sourceTz,
 };
 // Merchant Center free listings only (ADR 0022). ADS rows are the Shopping clicks Google Ads already
 // reports, so binding them would count them twice; AFFILIATE rows aren't free listings either. A
@@ -94,7 +86,6 @@ const listing = (
   table: merchantPerformanceDaily,
   connectionId: merchantPerformanceDaily.connectionId,
   date: merchantPerformanceDaily.date,
-  sourceTz: merchantPerformanceDaily.sourceTz,
   ...(column === "conversionValue" ? { currency: merchantPerformanceDaily.currency } : {}),
   measure: sql`${merchantPerformanceDaily[column]}`,
   filter: sql`${merchantPerformanceDaily.marketingMethod} = 'ORGANIC'`,
@@ -106,7 +97,6 @@ const email = (column: "delivered" | "opens" | "clicks" | "unsubscribes"): Bindi
     table: t,
     connectionId: t.connectionId,
     date: t.date,
-    sourceTz: t.sourceTz,
     measure: sql`${t[column]}`,
     filter: sql`${t.sendChannel} = 'email'`,
   }));
@@ -117,13 +107,11 @@ const contacts = {
   table: crmContactDaily,
   connectionId: crmContactDaily.connectionId,
   date: crmContactDaily.date,
-  sourceTz: crmContactDaily.sourceTz,
 };
 const dealsCreated = {
   table: crmDeals,
   connectionId: crmDeals.connectionId,
   date: crmDeals.reportDate,
-  sourceTz: crmDeals.reportTz,
 };
 const dealsClosed = { ...dealsCreated, date: crmDeals.closedReportDate };
 const WON = sql`${crmDeals.isWon}`;
@@ -137,7 +125,6 @@ const sales = {
   table: shopifySales,
   connectionId: shopifySales.connectionId,
   date: shopifySales.reportDate,
-  sourceTz: shopifySales.reportTz,
   currency: shopifySales.currency,
 };
 const NET = sql`${shopifySales.totalAmount} - ${shopifySales.totalTax}`;
@@ -258,8 +245,6 @@ const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Bind
         table: shopifyOrders,
         connectionId: shopifyOrders.connectionId,
         date: shopifyOrders.reportDate,
-        // The zone report_date was bucketed in: the brand's, unless it changed since the load.
-        sourceTz: shopifyOrders.reportTz,
         // Every loaded order counts, canceled and refunded included (ADR 0002).
         measure: sql`1`,
       },
@@ -318,7 +303,6 @@ function purchaseBindings(
       table: a,
       connectionId: a.connectionId,
       date: a.date,
-      sourceTz: a.sourceTz,
       ...(measure === "conversionsValue" ? { currency: a.currency } : {}),
       measure: sql`${a[measure]}`,
       connectionIds,
@@ -343,7 +327,6 @@ function leadBindings(events: readonly string[]): Binding[] {
       table: webKeyEventDaily,
       connectionId: webKeyEventDaily.connectionId,
       date: webKeyEventDaily.date,
-      sourceTz: webKeyEventDaily.sourceTz,
       measure: sql`${webKeyEventDaily.keyEvents}`,
       filter: sql`${webKeyEventDaily.eventName} in (${sql.join(
         events.map((e) => sql`${e}`),
@@ -363,7 +346,6 @@ function customBinding(key: string): Binding {
     table: customDaily,
     connectionId: customDaily.connectionId,
     date: customDaily.date,
-    sourceTz: customDaily.sourceTz,
     measure: sql`${customDaily.value}`,
     rows: sql`${customDaily.metric} = ${key.slice(CUSTOM_METRIC_PREFIX.length)}`,
   };

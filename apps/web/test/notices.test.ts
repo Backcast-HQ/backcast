@@ -13,15 +13,11 @@ const unbound = (metric: string) => ({
 describe("warningNotices", () => {
   it("names every metric a missing input affects, in one sentence", () => {
     expect(
-      warningNotices(
-        [unbound("revenue"), unbound("aov"), unbound("roas"), unbound("aov")],
-        label,
-        "America/New_York",
-      ),
+      warningNotices([unbound("revenue"), unbound("aov"), unbound("roas"), unbound("aov")], label),
     ).toEqual([
       "Revenue can't be read from the warehouse yet, so Revenue, Average order value and Return on ad spend show no value.",
     ]);
-    expect(warningNotices([unbound("aov")], label, "UTC")).toEqual([
+    expect(warningNotices([unbound("aov")], label)).toEqual([
       "Revenue can't be read from the warehouse yet, so Average order value shows no value.",
     ]);
   });
@@ -31,7 +27,6 @@ describe("warningNotices", () => {
       warningNotices(
         [{ code: "data_retention", months: 13, removed_before: "2025-12-01" }],
         label,
-        "UTC",
         "en-US",
       ),
     ).toEqual([
@@ -39,24 +34,17 @@ describe("warningNotices", () => {
     ]);
   });
 
-  it("explains missing exchange rates and other time zones", () => {
+  it("explains missing exchange rates", () => {
     expect(
       warningNotices(
         [
           { code: "missing_fx_rate", currency: "EUR", date: "2026-11-03" },
           { code: "missing_fx_rate", currency: "EUR", date: "2026-11-03" },
-          {
-            code: "time_zone_mismatch",
-            connection_id: "8d1c3f0e-5a7b-4c2d-9e6f-000000000001",
-            time_zone: "America/Los_Angeles",
-          },
         ],
         label,
-        "America/New_York",
       ),
     ).toEqual([
       "Amounts in EUR have no exchange rate for some days, from 2026-11-03, so totals that include them show no value.",
-      "A connection reports its days in America/Los Angeles, not America/New York, so its days may be a few hours off.",
     ]);
   });
 
@@ -65,7 +53,6 @@ describe("warningNotices", () => {
       warningNotices(
         [{ code: "attribution_overlap", metric: "roas", providers: ["google-ads", "meta-ads"] }],
         label,
-        "America/New_York",
       ),
     ).toEqual([
       `${label("roas")} adds up what each ad platform credits itself with, so a purchase more than one claims counts more than once.`,
@@ -81,7 +68,6 @@ describe("warningNotices", () => {
           { ...w, metric: "revenue" },
         ],
         label,
-        "UTC",
       ),
     ).toEqual([
       "Revenue isn't read campaign by campaign, so it can't be split or filtered by channel and shows no value here.",
@@ -104,7 +90,6 @@ describe("warningNotices", () => {
           },
         ],
         label,
-        "UTC",
       ),
     ).toEqual([
       "custom.spend adds up Agency sheet, Offline sheet and Events.csv, which may count in different currencies or units.",

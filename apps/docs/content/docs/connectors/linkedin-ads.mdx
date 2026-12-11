@@ -29,7 +29,7 @@ Ratios (CTR, CPC, CPM, cost per lead) are never stored: Backcast works them out 
 they stay right over any range.
 
 **How often:** hourly. LinkedIn reports days in UTC, whatever time zone the ad account is set to, so
-each day here is a UTC day. LinkedIn credits conversions up to 90 days after the click or view, so
+each day here is a UTC day, counted as [the brand's day of the same date](../how-to/time-zones.mdx). LinkedIn credits conversions up to 90 days after the click or view, so
 once a day a sync re-reads the last 90 days, and the hourly syncs between re-read the last week. A
 new connection loads the last year.
 

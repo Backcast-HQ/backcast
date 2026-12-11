@@ -136,7 +136,6 @@ export default async function ConversionsPage({
           : [],
     ),
     (k) => k,
-    breakdown.timeZone,
     locale,
   );
 

@@ -149,8 +149,11 @@ To read files from your own network on a server you host yourself, see
 
 ## What each connection shows
 
-- **The account**: its name and id on the platform, its time zone and its currency. Backcast keeps
-  each account's own zone and currency and converts to the brand's when it reports.
+- **The account**: its name and id on the platform, the time zone its days are counted in, and its
+  currency. When that zone isn't the brand's, a line under the name says so: each of the
+  platform's days counts as the brand's day of the same date (see
+  [Time zones](time-zones.mdx)). Amounts are converted to the brand's currency when Backcast
+  reports.
 - **Its state**, in a word:
   - **Syncing**: every stream synced cleanly last time.
   - **Not synced yet**: it's waiting for its first sync.

@@ -75,9 +75,10 @@ state means, and how to pause, backfill or remove one.
 - **Syncing** runs about once an hour for every connection. Each run reads the platform's recent
   days again, because platforms revise numbers after the fact (late conversions, returns, sheets
   corrected by hand). How far back each run reaches is on each connector's page.
-- **Days** are counted in the account's own time zone, as the platform reports them (HubSpot's on
-  the brand's own days). Backcast
-  converts to the brand's reporting time zone and currency when it reports.
+- **Days** are counted in the account's own time zone, as the platform reports them, and each
+  counts as the brand's day of the same date. Shopify and HubSpot records are put on the brand's
+  days exactly. See [Time zones](../how-to/time-zones.mdx). Amounts are converted to the brand's
+  currency when Backcast reports.
 - **Every campaign** with data on an ad or email connection becomes an
   [effort](../how-to/efforts.mdx) after its sync, ready to assign to an engagement.
 
