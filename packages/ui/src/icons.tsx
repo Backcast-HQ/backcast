@@ -1,8 +1,8 @@
 import type { SVGProps } from "react";
 
 // Contour icons: 24 grid, 1.5 stroke, round joins, drawn on Lucide's grid. Paths are from the kit;
-// menu, sun, members, info, bell, grip and the chevrons follow the same grid for gaps the kit doesn't
-// cover.
+// menu, sun, members, info, bell, grip, the chevrons and the host-link icons (person to external)
+// follow the same grid for gaps the kit doesn't cover.
 const PATHS = {
   overview: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
   target:
@@ -38,6 +38,15 @@ const PATHS = {
     "M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6zM18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
   bell: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
   grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
+  person: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.4 3.6-8 8-8s8 3.6 8 8",
+  card: "M3 6h18v12H3zM3 10h18M7 15h3",
+  layers: "M12 3 3 7.5l9 4.5 9-4.5zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5",
+  help: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.01",
+  lifebuoy:
+    "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M14.8 9.2l3.6-3.6M5.6 18.4l3.6-3.6",
+  book: "M3 5h5a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H3zM21 5h-5a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h6z",
+  mail: "M3 5h18v14H3zM3 7l9 6 9-6",
+  external: "M14 4h6v6M10 14 20 4M18 14v6H4V6h6",
 } as const;
 
 export type IconName = keyof typeof PATHS;
