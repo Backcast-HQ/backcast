@@ -1,6 +1,6 @@
 # 0032. Breakdowns and metrics for data already landed
 
-- Status: Proposed
+- Status: Accepted (2026-12-11)
 - Amends: [0009](0009-semantic-layer-and-query-api.md) (more built-in dimensions, and how a
   binding declares which it has), [0019](0019-reports-and-the-report-builder.md) (the breakdowns a
   report module can pick) and [0023](0023-paid-ad-engagement.md) (a rate can pair its parts by
