@@ -8,7 +8,7 @@ export interface LineChartProps {
   labels: readonly string[];
   /** The plotted series: exact decimal strings, null where there's no data (a gap, never 0). */
   values: readonly (string | null)[];
-  /** The compared period, point for point, drawn in a quieter line. */
+  /** The compared period, point for point, drawn as a quieter dashed line (or paler bars). */
   compare?: readonly (string | null)[] | undefined;
   /** The compared period's own labels, point for point, so the tooltip names its days. */
   compareLabels?: readonly string[] | undefined;
@@ -51,8 +51,9 @@ const vars = (el: Element) => {
 };
 
 /**
- * A line chart on ECharts, loaded on first render (only the parts used, SVG renderer). Not for
- * targets: those are a dashed ink line, drawn by a chart that has one.
+ * A line chart on ECharts, loaded on first render (only the parts used, SVG renderer). The compared
+ * period is a dashed muted line; `ChartLegend` draws the key. Not for targets: those are a dashed
+ * ink line, drawn by a chart that has one.
  */
 export function LineChart(props: LineChartProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -143,7 +144,7 @@ export function LineChart(props: LineChartProps) {
                   data: data(compare),
                   showSymbol: false,
                   connectNulls: false,
-                  lineStyle: { color: c.compare, width: 1.5 },
+                  lineStyle: { color: c.compare, width: 1.5, type: "dashed" },
                   itemStyle: { color: c.compare },
                   areaStyle: { color: "transparent" },
                   z: 1,
@@ -220,4 +221,56 @@ export function LineChart(props: LineChartProps) {
   ]);
 
   return <div ref={ref} role="img" aria-label={props.label} className={props.className} />;
+}
+
+/**
+ * The key to a `LineChart`: a solid swatch for the period shown and a dashed one for the compared
+ * period (squares for bars), each with its label. The chart's own label already tells screen
+ * readers what it shows, so the swatches are hidden from them and the labels are plain text.
+ */
+export function ChartLegend({
+  shown,
+  compared,
+  kind = "area",
+  className,
+}: {
+  shown: string;
+  compared?: string | undefined;
+  kind?: LineChartProps["kind"];
+  className?: string | undefined;
+}) {
+  const bar = kind === "bar";
+  return (
+    <ul
+      className={["flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-2", className]
+        .filter(Boolean)
+        .join(" ")}
+      aria-label="Legend"
+    >
+      <li className="flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className={
+            bar
+              ? "size-2.5 rounded-sm bg-(--chart-line) [print-color-adjust:exact]"
+              : "h-0.5 w-4 rounded bg-(--chart-line) [print-color-adjust:exact]"
+          }
+        />
+        {shown}
+      </li>
+      {compared ? (
+        <li className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className={
+              bar
+                ? "size-2.5 rounded-sm bg-muted opacity-50 [print-color-adjust:exact]"
+                : "w-4 border-t-2 border-dashed border-muted"
+            }
+          />
+          {compared}
+        </li>
+      ) : null}
+    </ul>
+  );
 }
