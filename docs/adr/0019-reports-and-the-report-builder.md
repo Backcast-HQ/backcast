@@ -671,7 +671,8 @@ reports: {
   beside the draft chain, not in it: the draft is the report's latest entry without
   `proposed_version`, and saving, coalescing, discard and restore read that one. Pruning
   (`KEEP_DRAFT_SAVES`) never removes an entry with `proposed_version`. The proposal doesn't touch
-  `reports.updated_at`, so nobody's open builder conflicts; the builder shows **Template updated,
+  `reports.updated_at`, so nobody's open builder conflicts. Like a locked report's, it keeps the
+  report's own starting values for controls that stayed the same. The builder shows **Template updated,
   review changes** on its next load, while the report's latest `proposed_version` is newer than
   its `template_version`. **Review** shows that proposal. **Use it** restores it into the draft
   (an ordinary restore, by the member who chose it, to publish as usual) and sets
@@ -688,11 +689,13 @@ reports: {
   template's version and `template_version` moves to the proposal's. With `publish: true` the new
   draft is published as is as the next version, including a name or starting values a member
   changed since the last publish (the only changes a locked draft can hold), so readers see the
-  template's change without anyone opening the builder. Without it, it waits for **Publish** like
-  any draft.
+  template's change without anyone opening the builder. A report that has never been published
+  stays unpublished even then: its people make the first publish. Without `publish`, it waits for
+  **Publish** like any draft.
 - A locked proposal sets `updated_at`, so a builder open on the report at the time gets a
   conflict that says "The template was updated" and keeps its edits on the page (draft and
-  publish, Conflicts).
+  publish, Conflicts). The conflict knows it was the template from the draft entry's
+  `template_version`, as History does, not from `updated_by` being null.
 
 **Nothing changes with no plugin.** Without a `reportTemplates` service the pickers list what
 they list now. No report gets the new columns, so no lock applies and no proposal arrives.
