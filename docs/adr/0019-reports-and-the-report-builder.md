@@ -579,14 +579,17 @@ interface HostTemplate {
 }
 ```
 
-- The core asks when it shows New report or Add tab, and when it makes a report or a tab from a
-  host template, so the definition copied is the host's current one, never one the browser sent.
+- The core asks when it shows New report or Add tab, and again when it makes a report from a host
+  template, so the report copied is the host's current one, never one the browser sent. Add tab
+  copies a page from the list the builder was given, into a draft the member can change anyway.
 - The core checks every template it gets back, as it checks a saved one: `checkDefinition`, a page
   with exactly one tab, the id, version and text lengths. A template that fails is left out and
   logged with its id and problems, never shown. So is a second template with the same id, and a
   locked page: a lock covers a whole report, so only a `report` may be locked.
 - Host templates join the list at the one place saved templates do (`templateChoices`), after the
-  workspace's own, each under its `library`. A locked template says so in the picker.
+  workspace's own, each under its `library`. A locked template says so in the picker. Until seam 2
+  ships, the core leaves locked templates out, so no report a host expects to be locked is made
+  unlocked.
 - **It fails open.** The core waits at most 2 seconds (`REPORT_TEMPLATES_TIMEOUT_MS`). A slower
   answer, or a thrown error, is logged, and the pickers show the starters and the workspace's
   templates without the host's. Making a report from a host template that's no longer listed is
