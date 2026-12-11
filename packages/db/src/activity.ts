@@ -29,8 +29,8 @@ const writing = new Set<Promise<void>>();
 function remember(key: string, due: number, now: number): void {
   if (nextDue.size >= MAX_REMEMBERED && !nextDue.has(key)) {
     for (const [k, d] of nextDue) if (d <= now) nextDue.delete(k);
-    // Still full of people active within the hour: forget the earliest tenth (a Map keeps insertion
-    // order), so it never grows without bound and never drops everyone at once.
+    // Still full of people active within the hour: forget the tenth set longest ago (a Map keeps
+    // insertion order), so it never grows without bound and never drops everyone at once.
     if (nextDue.size >= MAX_REMEMBERED) {
       let drop = Math.ceil(MAX_REMEMBERED / 10);
       for (const k of nextDue.keys()) {
@@ -39,6 +39,8 @@ function remember(key: string, due: number, now: number): void {
       }
     }
   }
+  // Moved to the end, so the Map's order is the order entries were last set: oldest first.
+  nextDue.delete(key);
   nextDue.set(key, due);
 }
 

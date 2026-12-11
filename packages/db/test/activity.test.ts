@@ -45,13 +45,21 @@ describe("noteActive", () => {
 
   it("returns before the write finishes", async () => {
     let finish: (at: Date) => void = () => undefined;
+    let finished = false;
     const slow = {
-      withWorkspace: () => new Promise<Date>((resolve) => (finish = resolve)),
+      withWorkspace: () =>
+        new Promise<Date>((resolve) => {
+          finish = (at) => {
+            finished = true;
+            resolve(at);
+          };
+        }),
     } as unknown as TenantDatabase;
     noteActive(slow, randomUUID(), randomUUID(), 0);
-    // Still pending: noteActive returned without waiting for it.
+    expect(finished).toBe(false);
     finish(new Date(0));
     await settleActivity();
+    expect(finished).toBe(true);
   });
 
   it("waits at least a minute when this clock is ahead of the database's", async () => {
