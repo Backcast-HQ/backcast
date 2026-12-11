@@ -9,8 +9,9 @@ import { InitialsTile } from "./list.tsx";
 /**
  * The menu's brand switcher: a button showing the brand open (or "Choose a brand"), which opens a
  * search box over the workspace's brands (an ARIA combobox and its listbox). The workspace's menu
- * has Brands for the whole list, so the panel doesn't repeat it. Type to narrow, arrows to move, Enter to open, Escape to close. Choosing a brand calls
- * `hrefFor` for where to go, so the menu can keep you on the same page.
+ * has Brands for the whole list, so the panel doesn't repeat it. Type to narrow, arrows to move,
+ * Enter to open, Escape to close. Choosing a brand calls `hrefFor` for where to go, so the menu
+ * can keep you on the same page.
  */
 export function BrandSwitcher({
   brands,
