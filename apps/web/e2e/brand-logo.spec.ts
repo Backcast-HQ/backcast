@@ -1,8 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { appMenu, expectAccessible, openShareDialog, toast, useTheme } from "./support.ts";
+import {
+  DEMO_BRAND_ID,
+  DEMO_WORKSPACE_ID,
+  inDemo,
+  makeDemoAdmin,
+  seedBrandLink,
+} from "./fixtures.ts";
+import { appMenu, expectAccessible, toast, useTheme } from "./support.ts";
 
 // A brand's logo (ADR 0029). Every test changes the demo brand's logo, which the phone and desktop
 // projects share, so the file runs in the desktop project only, one test at a time, and the
@@ -114,10 +120,13 @@ test("an admin uploads a logo, which the menu, brands list and share links show"
 
   // A share link shows it through its own route, never kept.
   await page.goto(BRAND);
-  const dialog = await openShareDialog(page);
-  await dialog.getByLabel("Label (optional)").fill(`${LABEL}${randomBytes(3).toString("hex")}`);
-  await dialog.getByRole("button", { name: "Make link" }).click();
-  const path = new URL((await page.getByTestId("new-share-link").textContent()) ?? "").pathname;
+  // Brands no longer make share links (reports do), but one sent earlier still opens and wears
+  // the brand's theme, so the test seeds one.
+  const path = await seedBrandLink(
+    "brand_overview",
+    { range: "last-28", compare: "previous_period", metric: null },
+    `${LABEL}${randomBytes(3).toString("hex")}`,
+  );
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const reader = await context.newPage();
   await reader.goto(path);

@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, openShareDialog, toast, useTheme } from "./support.ts";
+import {
+  DEMO_BRAND_ID,
+  DEMO_WORKSPACE_ID,
+  inDemo,
+  makeDemoAdmin,
+  seedBrandLink,
+} from "./fixtures.ts";
+import { expectAccessible, toast, useTheme } from "./support.ts";
 
 // A brand's accent (ADR 0029). Every test here changes the demo brand's accent, which the phone
 // and desktop projects share, so the whole file runs in the desktop project only, one test at a
@@ -98,10 +104,13 @@ test("a share link wears the brand's accent, and prints in its light colors", as
 }) => {
   await setAccent("#5e2f6e");
   await page.goto(BRAND);
-  const dialog = await openShareDialog(page);
-  await dialog.getByLabel("Label (optional)").fill(`${LABEL}${randomBytes(3).toString("hex")}`);
-  await dialog.getByRole("button", { name: "Make link" }).click();
-  const path = new URL((await page.getByTestId("new-share-link").textContent()) ?? "").pathname;
+  // Brands no longer make share links (reports do), but one sent earlier still opens and wears
+  // the brand's theme, so the test seeds one.
+  const path = await seedBrandLink(
+    "brand_overview",
+    { range: "last-28", compare: "previous_period", metric: null },
+    `${LABEL}${randomBytes(3).toString("hex")}`,
+  );
 
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   await context.addInitScript(() => localStorage.setItem("backcast-theme", "dark"));
