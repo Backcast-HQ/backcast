@@ -611,8 +611,9 @@ interface HostTemplate {
   checks that no two set the same one) and the core reads the owner from there. So a plugin's name
   must not change once reports carry it: a renamed plugin no longer finds its reports, though
   their locks still hold (they're checked in the core).
-- `report_versions` gains `proposed_version` (nullable integer), set only on a proposal waiting
-  beside an unlocked report's draft chain (seam 3).
+- `report_versions` gains `template_version` (nullable integer), set on every entry a proposal
+  writes, and `proposed_version` (nullable integer), set only on a proposal waiting beside an
+  unlocked report's draft chain (seam 3).
 - An index on `(workspace_id, template_source, template_id)` serves the host's lookups.
 - **Locked reports.** When `locked_definition` is set, a save, publish, discard or restore is
   refused unless what it writes differs from `locked_definition` only in the report's name and its
@@ -660,7 +661,9 @@ reports: {
   can tell it from a failure. A definition that fails `checkDefinition` is a `ReportInvalidError`.
 - A version that isn't newer than both the report's `template_version` and its latest
   `proposed_version` is `"skipped"`, so a host can retry a run safely.
-- The entries a proposal writes have `saved_by` null, and History shows them as "Template update".
+- The entries a proposal writes have `saved_by` null and `template_version` set, and History
+  labels them "Template update" from `template_version`. An entry with `saved_by` null and no
+  `template_version` is a removed member's save, labelled as such.
 - **An unlocked report** keeps its draft. The proposal is an entry with `proposed_version` set,
   beside the draft chain, not in it: the draft is the report's latest entry without
   `proposed_version`, and saving, coalescing, discard and restore read that one. Pruning
@@ -702,7 +705,7 @@ they list now. No report gets the new columns, so no lock applies and no proposa
   template promised.
 - The core stores which host template a report came from, but not the template itself. A host
   that loses a template still has every report made from it, each a full definition.
-- Migration `0047`'s down drops the four columns and `report_versions.proposed_version`. Locked
+- Migration `0047`'s down drops the four columns and `report_versions`' two. Locked
   reports become ordinary reports, and proposals, pending ones too, become ordinary history
   entries with no one named as saving them.
 
@@ -719,6 +722,6 @@ recorded here for review:
 5. The 2-second limit on listing, and failing open there while locks fail closed.
 6. The seams ship as three pull requests, each tested against a fake host service and documented
    in the plugin docs. The first (the service) needs no migration. The second ships migration
-   `0047` with all its columns, `report_versions.proposed_version` included. The third (`start`
+   `0047` with all its columns, `report_versions`' two included. The third (`start`
    and `CoreServices`) adds tenant isolation tests on `listReportsFromTemplate` and
    `proposeReportDraft`.
