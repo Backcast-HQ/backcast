@@ -430,7 +430,9 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`a module can be dragged into place, in ${theme} mode`, async ({ page }, info) => {
+  test(`a module can be dragged into place by its grip, in ${theme} mode`, async ({
+    page,
+  }, info) => {
     await useTheme(page, theme);
     const name = `${PREFIX} drag ${theme} ${info.project.name} ${Date.now()}`;
     await newReport(page, name);
@@ -438,24 +440,36 @@ for (const theme of ["light", "dark"] as const) {
     const list = page.getByRole("list", { name: "Modules on Overview" });
     const card = (title: string) =>
       list.getByRole("listitem").filter({ has: page.getByText(title, { exact: true }) });
+    const grip = (title: string) => card(title).locator("[data-grip]");
     await expect(list.getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByText("Draft saved.")).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-drag-${theme}`);
+    if (info.project.name !== "desktop") {
+      // On a phone there's no grip: Up and Down reorder.
+      await expect(grip("Spend")).toBeHidden();
+      return;
+    }
 
-    // Orders, dropped on the top half of Spend, goes first.
-    await card("Orders").dragTo(card("Spend"), { targetPosition: { x: 40, y: 4 } });
     const order = () =>
       list
         .getByRole("listitem")
         .evaluateAll((items) =>
-          items.map((li) => li.querySelector(".font-semibold")?.textContent ?? ""),
+          items.map((li) => li.querySelector("[data-module-title]")?.textContent ?? ""),
         );
+    // Orders, dropped on the top half of Spend, goes first.
+    await grip("Orders").dragTo(card("Spend"), { targetPosition: { x: 40, y: 4 } });
     await expect.poll(order).toEqual(["Orders", "Spend", "Clicks"]);
     // Spend, dropped on the bottom half of Clicks, goes last.
     const box = await card("Clicks").boundingBox();
-    await card("Spend").dragTo(card("Clicks"), {
+    await grip("Spend").dragTo(card("Clicks"), {
       targetPosition: { x: 40, y: (box?.height ?? 40) - 4 },
     });
+    await expect.poll(order).toEqual(["Orders", "Clicks", "Spend"]);
+    // A card's text is no handle: dragging it moves nothing.
+    await card("Clicks")
+      .getByText("Clicks", { exact: true })
+      .dragTo(card("Orders"), { targetPosition: { x: 40, y: 4 } });
     await expect.poll(order).toEqual(["Orders", "Clicks", "Spend"]);
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.reload();

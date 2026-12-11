@@ -788,12 +788,16 @@ export function ReportBuilder({
                           className="hidden shrink-0 cursor-grab text-muted sm:block"
                           title="Drag to reorder"
                           aria-hidden="true"
+                          draggable
+                          data-grip
                         >
                           <Icon name="grip" strokeWidth={2.5} />
                         </span>
                       )}
                       <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-sm font-semibold">{title}</span>
+                        <span className="truncate text-sm font-semibold" data-module-title>
+                          {title}
+                        </span>
                         <span className="text-xs text-muted">
                           {TYPE_LABELS[m.type]} · {WIDTH_WORDS[m.width ?? "full"]}
                           {m.height && m.height > 1 ? ` · ${m.height} rows tall` : null}
@@ -872,10 +876,14 @@ export function ReportBuilder({
   );
 }
 
+/** The drag's data type: private, so a module dropped on a text field never types its id there. */
+const MODULE_DRAG = "application/x-backcast-module";
+
 /**
- * The open tab's modules, as an ordered list a pointer can reorder by dragging a card: a line shows
- * where it will land, and a drop places it there. Up and Down do the same from the keyboard and on
- * a touch screen, so dragging is only a shortcut.
+ * The open tab's modules, as an ordered list a pointer can reorder by dragging a card's grip (from
+ * 640 px, where the grip shows): a line shows where it will land, and a drop places it there. Only
+ * the grip starts a drag, so text and fields in a card, and the Edit dialog inside it, behave as
+ * usual. Up and Down do the same from the keyboard and on a phone, so dragging is only a shortcut.
  */
 function ModuleList({
   label,
@@ -890,11 +898,22 @@ function ModuleList({
   onPlace: (id: string, before: number) => void;
   children: React.ReactNode;
 }) {
+  const list = useRef<HTMLOListElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   // The index the dragged module would land before; ids.length is after the last.
   const [before, setBefore] = useState<number | null>(null);
-  const item = (target: EventTarget) =>
-    target instanceof Element ? target.closest<HTMLElement>("li[data-module]") : null;
+  /** Where a drop at this height lands: before the first card whose middle is below it. */
+  const landing = (y: number) => {
+    const items = list.current?.querySelectorAll<HTMLElement>(":scope > li[data-module]") ?? [];
+    for (const [i, li] of [...items].entries()) {
+      const box = li.getBoundingClientRect();
+      if (y < box.top + box.height / 2) return i;
+    }
+    return items.length;
+  };
+  const from = dragging === null ? -1 : ids.indexOf(dragging);
+  // Landing just before or after itself moves nothing, so no line says it would.
+  const shown = before !== null && before !== from && before !== from + 1 ? before : null;
   const end = () => {
     setDragging(null);
     setBefore(null);
@@ -903,51 +922,55 @@ function ModuleList({
     <>
       {draggable && ids.length > 1 ? (
         <p className="hidden text-xs text-muted sm:block">
-          Drag a module to reorder it, or use Up and Down.
+          Drag a module by its grip to reorder it, or use Up and Down.
         </p>
       ) : null}
       <ol
+        ref={list}
         className="flex flex-col gap-2"
         aria-label={label}
         onDragStart={(e) => {
-          const li = item(e.target);
+          const grip = e.target instanceof Element ? e.target.closest("[data-grip]") : null;
+          const li = grip?.closest<HTMLElement>("li[data-module]");
           const id = li?.dataset.module;
-          if (!draggable || !id) return;
+          if (!draggable || !li || !id) return;
           e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData("text/plain", id);
+          e.dataTransfer.setData(MODULE_DRAG, id);
+          // The whole card follows the pointer, not just the grip.
+          const box = li.getBoundingClientRect();
+          e.dataTransfer.setDragImage(li, e.clientX - box.left, e.clientY - box.top);
           setDragging(id);
         }}
         onDragOver={(e) => {
           if (dragging === null) return;
-          const li = item(e.target);
-          const index = li ? ids.indexOf(li.dataset.module ?? "") : -1;
-          if (!li || index < 0) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
-          const box = li.getBoundingClientRect();
-          setBefore(e.clientY < box.top + box.height / 2 ? index : index + 1);
+          setBefore(landing(e.clientY));
+        }}
+        onDragLeave={(e) => {
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
+            setBefore(null);
+          }
         }}
         onDrop={(e) => {
+          if (dragging === null) return;
           e.preventDefault();
-          if (dragging !== null && before !== null) onPlace(dragging, before);
+          onPlace(dragging, landing(e.clientY));
           end();
         }}
         onDragEnd={end}
       >
         {Children.map(children, (child, i) =>
-          isValidElement<{ className?: string; draggable?: boolean }>(child)
+          isValidElement<{ className?: string }>(child)
             ? cloneElement(child, {
-                draggable,
                 className: cn(
                   "relative",
                   ids[i] === dragging && "opacity-50",
                   // A line in the gap above, or below the last, where the module will land.
-                  before === i &&
-                    dragging !== null &&
+                  shown === i &&
                     "before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded-full before:bg-action",
-                  before === ids.length &&
+                  shown === ids.length &&
                     i === ids.length - 1 &&
-                    dragging !== null &&
                     "after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full after:bg-action",
                 ),
               })
