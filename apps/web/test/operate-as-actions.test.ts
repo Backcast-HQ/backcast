@@ -26,6 +26,41 @@ const NEVER_FILES = [
 const DELETES = /delete|remove|revoke|discard/i;
 /** The only actions a read-only session may run: they read and change nothing. */
 const READS = ["reportHistoryAction"];
+/**
+ * The only changes a session started with `write` may make: the brand's own setup and reporting.
+ * Adding to this list is a security decision (ADR 0030). Left off on purpose: adding a brand (it
+ * can cost the workspace money), a backfill (it spends the platforms' API allowance), sharing a
+ * target or field with those reported to, copying fields across brands, and detaching a report
+ * from its template.
+ */
+const WRITES = [
+  "addEngagement",
+  "addField",
+  "addTarget",
+  "changeBrandPart",
+  "changeEfforts",
+  "changeTargetValue",
+  "createReportAction",
+  "duplicateReportAction",
+  "editEffort",
+  "editEngagement",
+  "keepMineAction",
+  "publishReportAction",
+  "restoreReportAction",
+  "saveBrandSettings",
+  "saveField",
+  "saveLeadEvents",
+  "savePurchaseActions",
+  "saveReportAction",
+  "saveTemplateAction",
+  "setConversionMetricAction",
+  "setEngagementStatus",
+  "setFieldEnabled",
+  "setSwitch",
+  "syncNow",
+  "updateTemplateAction",
+  "useTemplateProposalAction",
+];
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -80,6 +115,15 @@ describe("what a session may run", () => {
         .map((a) => a.name)
         .sort(),
     ).toEqual(READS);
+  });
+
+  it("lets a session with write make only the listed changes", () => {
+    expect(
+      all
+        .filter((a) => a.use === "write")
+        .map((a) => a.name)
+        .sort(),
+    ).toEqual(WRITES);
   });
 });
 

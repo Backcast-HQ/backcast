@@ -88,7 +88,6 @@ export const shareTarget = workspaceAction(
       return visibility === "shared" ? "It's shared now." : "It's internal now.";
     });
   },
-  { operateAs: "write" },
 );
 
 /** Deletes a target and its history. */

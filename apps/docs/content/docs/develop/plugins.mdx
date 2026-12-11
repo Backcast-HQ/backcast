@@ -400,15 +400,16 @@ At the start it's asked after the core records the session and before `operateAs
 link. If it throws, rejects or takes more than 10 seconds, the core ends the session and
 `operateAs` rejects: a session never runs without you having heard of it. At the end it's told
 once: when the session is ended (End session, signing out, `endOperateAs`), or within about a
-minute of it expiring or its link going unused (the worker's sweep). A failure then is logged and
-not retried; the core keeps its own record either way.
+minute of it expiring or its link going unused (the worker's sweep). A session your hook refused or
+timed out on is told of too, by the sweep, in case your hook took it after the wait gave up. A
+failure then is logged and not retried; the core keeps its own record either way.
 
 ## Operate as
 
 A plugin can ask the core for a session as one of a workspace's members, so your support staff (or,
 on a self-hosted install, an admin helping a colleague) see exactly what that member sees. Nothing
 in the core starts one: without a plugin that calls it, the feature doesn't exist. Your plugin
-gets `core.sessions` in its `start`:
+gets `core.sessions` in its `start` (absent from a core older than this feature, so check for it):
 
 ```ts
 definePlugin({
@@ -442,20 +443,42 @@ returns `{ sessionId, url, linkExpiresAt, expiresAt }`:
   read or set.
 - It refuses a `userId` who isn't a member of `workspaceId`, and checks its input (`staff.name` and
   `reason` non-empty, `staff.email` an address), rejecting with a message you can show.
+- It needs https: over plain http it rejects, except on `localhost`, so the session's cookie never
+  travels unencrypted. It also rejects when `BACKCAST_BASE_URL` isn't set. Either way nothing is
+  recorded and your hook isn't called.
 - `operateAs` runs in the web app's process; in the worker it rejects.
 
 While it lasts, every page shows a banner that can't be closed: "You're viewing as _member_
 (_staff name_). End session". The session sees only that workspace, as the member's role allows.
+When it ends or expires, the browser is signed out of it: the next request clears its cookie and
+shows that the session ended, rather than carrying on as whoever else the browser is signed in as.
 
 **Read only** unless `write: true`: every change is refused the way a read-only workspace refuses
 it, in server actions and API routes. The assistant, which saves the member's conversation, is off
-too. **Never allowed**, even with `write`: members and roles, API keys, connection credentials
-(logins, workspace apps, the AI provider), share links, billing, deleting anything, and the
-member's own settings. The query API and MCP take only API keys, so a session can't reach them.
+too. With `write`, a session can change a brand's own setup and reports (its settings, targets,
+engagements, efforts, fields, conversions, connections' on/off switches and syncs, and reports and
+templates), and each change it may make is listed in the core, so a new one is refused until it's
+added. **Never allowed**, even with `write`: members and roles, API keys, connection credentials
+(logins, workspace apps, the AI provider), share links and sharing with those you report to,
+billing and adding a brand, backfills, deleting anything, and the member's own settings. API
+routes that change a workspace refuse every session. The query API and MCP take only API keys, so
+a session can't reach them.
+
+**Your own pages.** The core hides your `workspaceLinks`, and the link on a read-only workspace's
+notice, while a session lasts. If your plugin serves pages or routes of its own in the web app,
+refuse anything a session mustn't reach (billing, for one) when
+`await core.sessions.current()` isn't `null`. It gives the request's session as
+`{ sessionId, workspaceId, userId, staff, write, expiresAt }`, any plugin's, and `null` outside a
+request and in the worker. The session's cookie belongs to the workspace's host alone, so with
+workspace subdomains a request to the shared host (sign-in, `/api` routes there) runs as whoever
+the browser is otherwise signed in as, never as the member.
 
 `sessions.endOperateAs(sessionId)` ends a session your plugin started, opened or not, and resolves
 to `true`, or `false` if it had already ended. The core keeps a record of every session (staff,
-reason, mode, start, end) for as long as the workspace exists.
+reason, mode, start, end, and the address and browser the link was opened from) for as long as the
+workspace exists. The address is the one `BACKCAST_TRUSTED_PROXY_HOPS` lets the core trust, and
+none without it. The worker checks every minute for sessions that expired or whose link went
+unused, whether or not a plugin is installed, so the record says when each one ended.
 
 ## Session check for a host's pages
 

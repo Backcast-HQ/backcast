@@ -101,5 +101,4 @@ export const addBrandAction = workspaceAction(
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
     redirect(workspacePath(ctx.workspace.slug, `/b/${outcome.id}`));
   },
-  { operateAs: "write" },
 );

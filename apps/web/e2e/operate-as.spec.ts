@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { E2E_USER, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { E2E_USER, STORAGE_STATE, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Operate as (ADR 0030), as a test plugin would start it: a read-only session as the e2e user in
 // the demo workspace, opened from its one-use link in a browser that isn't signed in. The session
@@ -42,9 +42,19 @@ async function startSession(userId: string, project: string): Promise<string> {
 
 let userId: string;
 
-test.beforeAll(async ({ request }) => {
-  await makeDemoAdmin(request);
-  userId = await memberId(request);
+// The file's signed-out storage state below reaches beforeAll's request fixture too, so the
+// member's own session comes from a context of its own (as in shopify-webhooks.spec.ts).
+test.beforeAll(async ({ browser }, info) => {
+  const context = await browser.newContext({
+    ...(info.project.use.baseURL ? { baseURL: info.project.use.baseURL } : {}),
+    storageState: STORAGE_STATE,
+  });
+  try {
+    await makeDemoAdmin(context.request);
+    userId = await memberId(context.request);
+  } finally {
+    await context.close();
+  }
 });
 
 // Staff open the link in a browser of their own, signed in as nobody.
@@ -73,12 +83,14 @@ test("a read-only session shows its banner, refuses a change, and ends", async (
     `You're viewing as ${E2E_USER.name} in read-only mode, so changes are off.`,
   );
 
-  // The link is spent: opening it again doesn't start another.
+  // The link is spent: opening it again doesn't start another, and leaves this one running.
   const again = await page.request.post(`/operate-as/${token}/start`, {
     headers: { origin: new URL(page.url()).origin },
     maxRedirects: 0,
   });
   expect(again.headers().location).toBe("/operate-as/invalid");
+  await page.reload();
+  await expect(banner).toBeVisible();
 
   await banner.getByRole("button", { name: "End session" }).click();
   await expect(page.getByRole("heading", { name: "Session ended" })).toBeVisible();

@@ -79,13 +79,13 @@ function sharedPage(request: NextRequest) {
  * <slug>.<domain>/<path> onto /w/<slug>/<path>, and sends each request to the host that serves it.
  */
 export function proxy(request: NextRequest) {
-  // A session's link and the page after it ends (ADR 0030) answer on whichever host they're
-  // opened on, signed in or not: the link's own checks say whether it's the right one.
-  if (OPERATE_AS_PATH.test(request.nextUrl.pathname)) return operateAsPage();
   const config = workspaceDomain();
-  if (config) {
-    const host = classifyHost(config, request.headers.get("host"));
-    if (host.kind === "none") return notFound();
+  const host = config ? classifyHost(config, request.headers.get("host")) : null;
+  if (host?.kind === "none") return notFound();
+  // A session's link and the page after it ends (ADR 0030) answer on any host this app serves,
+  // signed in or not: the link's own checks say whether it's the right one.
+  if (OPERATE_AS_PATH.test(request.nextUrl.pathname)) return operateAsPage();
+  if (config && host) {
     if (host.kind === "workspace") return onWorkspaceHost(request, config, host.slug);
     const moved = toWorkspaceHost(request, config);
     if (moved) return moved;
@@ -157,11 +157,14 @@ function toWorkspaceHost(request: NextRequest, config: WorkspaceDomain) {
   return NextResponse.redirect(`${workspaceOrigin(config, slug)}${rest}${search}`, 308);
 }
 
-/** A session's link page: never cached, never indexed, never naming itself to the next site. */
+/**
+ * A session's link page: never cached, never indexed, never naming itself to another site. Its
+ * referrer policy is same-origin, not no-referrer, so its form's post still carries its Origin.
+ */
 function operateAsPage() {
   const res = NextResponse.next();
   res.headers.set("cache-control", "private, no-store");
-  res.headers.set("referrer-policy", "no-referrer");
+  res.headers.set("referrer-policy", "same-origin");
   res.headers.set("x-robots-tag", "noindex, nofollow");
   return res;
 }

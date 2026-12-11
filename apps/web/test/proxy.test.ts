@@ -92,14 +92,14 @@ describe("without workspace subdomains", () => {
     expect(forwardedPath(res)).toBe("/w/acme/b/1");
   });
 
-  it("serves a session's link pages signed out, uncached, unindexed and without a referrer", () => {
+  it("serves a session's link pages signed out, uncached, unindexed and with no referrer to other sites", () => {
     for (const path of ["/operate-as/abc", "/operate-as/abc/start", "/operate-as/ended"]) {
       const res = proxy(
         request(`${BASE}${path}`, { method: path.endsWith("start") ? "POST" : "GET" }),
       );
       expect(passed(res), path).toBe(true);
       expect(res.headers.get("cache-control")).toBe("private, no-store");
-      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(res.headers.get("referrer-policy")).toBe("same-origin");
     }
   });
 
@@ -217,9 +217,11 @@ describe("with workspace subdomains", () => {
   it("gives a plain 404 for a host no workspace could have", () => {
     on();
     for (const host of ["a.b.backcast.test:3461", "x_y.backcast.test:3461"]) {
-      const res = proxy(request(`http://${host}/`, { session: true }));
-      expect(res.status, host).toBe(404);
-      expect(res.headers.get("content-type")).toMatch(/text\/plain/);
+      for (const path of ["/", "/operate-as/abc"]) {
+        const res = proxy(request(`http://${host}${path}`, { session: true }));
+        expect(res.status, `${host}${path}`).toBe(404);
+        expect(res.headers.get("content-type")).toMatch(/text\/plain/);
+      }
     }
     const bad = proxy(request(`${SHARED}/w/Not_A_Slug/x`, { session: true }));
     expect(bad.status).toBe(404);

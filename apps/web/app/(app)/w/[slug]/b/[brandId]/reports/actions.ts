@@ -701,5 +701,4 @@ export const detachReportAction = workspaceAction(
       throw e;
     }
   },
-  { operateAs: "write" },
 );

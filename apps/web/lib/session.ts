@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getAuth } from "./auth.ts";
 import { signInUrl } from "./auth-messages.ts";
-import { currentOperateAs } from "./operate-as.ts";
+import { currentOperateAs, staleOperateAs } from "./operate-as.ts";
+import { OPERATE_AS_CLEAR_PATH } from "./operate-as-cookie.ts";
 import { PATH_HEADER } from "./path-header.ts";
 import { sharedUrl } from "./workspace-hosts.ts";
 
@@ -21,7 +22,8 @@ export interface SignedInUser {
 
 /**
  * The signed-in user, or null. Read once per request. In an operate-as session (ADR 0030) it's the
- * member the session is for, whatever else the browser is signed in as.
+ * member the session is for, whatever else the browser is signed in as; with a session's cookie
+ * whose session is over, it redirects to clear the cookie.
  */
 export const currentUser = cache(async (): Promise<SignedInUser | null> => {
   // Headers first: reading them marks the page as per-request, so `next build` never prerenders it
@@ -29,6 +31,9 @@ export const currentUser = cache(async (): Promise<SignedInUser | null> => {
   const requestHeaders = await headers();
   const operating = await currentOperateAs();
   if (operating) return { ...operating.user };
+  // A session that ended leaves its cookie until it's cleared: until then, nobody, rather than
+  // the staff member's own account where they think they're still the member.
+  if (await staleOperateAs()) redirect(OPERATE_AS_CLEAR_PATH);
   const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, email, name } = session.user;

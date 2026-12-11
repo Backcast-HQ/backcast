@@ -217,12 +217,6 @@ describe("startPlugins", () => {
       listFromTemplate: async () => [],
       proposeDraft: async () => (name === "@example/a" ? "skipped" : "detached"),
     },
-    sessions: {
-      operateAs: async () => {
-        throw new Error("not in this test");
-      },
-      endOperateAs: async () => false,
-    },
   });
 
   it("starts each plugin with its own services, and reports one that fails without stopping the rest", async () => {

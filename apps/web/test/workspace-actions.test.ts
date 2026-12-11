@@ -27,6 +27,8 @@ const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/api/health/route.ts": "reads nothing",
   "app/(auth)/operate-as/[token]/start/route.ts":
     "opens a session as a member (ADR 0030): a browser's session, in no workspace",
+  "app/(auth)/operate-as/clear/route.ts":
+    "clears the cookie of a session as a member that's over (ADR 0030), in no workspace",
   "app/api/shopify/webhooks/[workspaceId]/[appId]/route.ts":
     "Shopify's privacy requests: honored whatever the workspace's state",
   "app/v1/openapi.json/route.ts": "the API's description",

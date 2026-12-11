@@ -20,3 +20,6 @@ export function secureCookie(env: Env = process.env): boolean {
 
 /** The operate-as pages: opening a link, and the page after a session ends. */
 export const OPERATE_AS_PATH = /^\/operate-as(?:\/|$)/;
+
+/** Clears a cookie whose session is over, then shows that it ended. */
+export const OPERATE_AS_CLEAR_PATH = "/operate-as/clear";

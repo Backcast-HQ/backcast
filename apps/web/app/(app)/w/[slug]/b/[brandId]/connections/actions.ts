@@ -161,7 +161,6 @@ export const backfillAction = workspaceAction(
       return { message: "Couldn't queue the backfill. Try again shortly." };
     }
   },
-  { operateAs: "write" },
 );
 
 export interface RemoveConnectionState {

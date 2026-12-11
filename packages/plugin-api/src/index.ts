@@ -46,6 +46,16 @@ export interface OperateAsLink {
   expiresAt: Date;
 }
 
+/** The session a web request runs in, as `sessions.current` gives it. */
+export interface OperateAsCurrent {
+  sessionId: string;
+  workspaceId: string;
+  userId: string;
+  staff: OperateAsStaff;
+  write: boolean;
+  expiresAt: Date;
+}
+
 /**
  * Sessions as a member (ADR 0030), for a host's support staff, or an admin helping a colleague.
  * Bound to the plugin they're given to.
@@ -66,6 +76,13 @@ export interface OperateAsServices {
    * already ended or isn't this plugin's.
    */
   endOperateAs(sessionId: string): Promise<boolean>;
+  /**
+   * The session the web request being handled runs in, or null: outside a session, outside a
+   * request, and in the worker. Any session, not only this plugin's. For the host's own pages and
+   * routes served by the web app: a session must never reach billing or the host's own settings,
+   * so refuse them when this isn't null. The core already hides the host's links in a session.
+   */
+  current(): Promise<OperateAsCurrent | null>;
 }
 
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
@@ -257,8 +274,11 @@ export interface CoreServices {
    * A definition that fails the report builder's checks is refused with an error.
    */
   reports: TemplateReportServices;
-  /** Sessions as a member, which only a plugin can start (ADR 0030). */
-  sessions: OperateAsServices;
+  /**
+   * Sessions as a member, which only a plugin can start (ADR 0030). Absent from a core older than
+   * this release, so check for it before use.
+   */
+  sessions?: OperateAsServices;
 }
 
 export interface BackcastPlugin {

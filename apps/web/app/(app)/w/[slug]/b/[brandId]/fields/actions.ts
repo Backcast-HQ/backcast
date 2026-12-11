@@ -192,7 +192,6 @@ export const shareField = workspaceAction(
       return null;
     });
   },
-  { operateAs: "write" },
 );
 
 export interface CopyFieldsResult extends FieldActionResult {
@@ -229,7 +228,6 @@ export const copyFields = workspaceAction(
     });
     return result.error ? result : counts;
   },
-  { operateAs: "write" },
 );
 
 /**

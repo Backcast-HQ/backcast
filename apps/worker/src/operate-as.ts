@@ -50,6 +50,8 @@ export function workerOperateAs(pluginName: string, deps: WorkerOperateAsDeps): 
       if (claimed) await announceEnd(deps, claimed);
       return true;
     },
+    // The worker serves no web requests, so nothing it runs is in a session.
+    current: () => Promise.resolve(null),
   };
 }
 

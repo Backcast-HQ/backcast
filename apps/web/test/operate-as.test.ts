@@ -24,7 +24,9 @@ interface Row extends OperateAsRecord {
   startedBy: string;
   workspaceSlug: string;
   link: string;
+  linkExpiresAt: Date;
   linkUsed: boolean;
+  client: { ip?: string | null; userAgent?: string | null } | null;
   cookie: string | null;
   endReason: string | null;
   notified: boolean;
@@ -43,12 +45,26 @@ const toActive = (r: Row): ActiveOperateAs => ({
   expiresAt: r.expiresAt,
 });
 const running = (r: Row) => r.endedAt === null && r.expiresAt.getTime() > clock;
+/** Ends a row as the store does: one past its expiry is recorded as expired, then. */
+const endRow = (r: Row, reason: string) => {
+  const expired = reason !== "hook_failed" && r.expiresAt.getTime() <= clock;
+  r.endedAt = new Date(Math.min(clock, r.expiresAt.getTime()));
+  r.endReason = expired ? "expired" : reason;
+  return { ...r };
+};
 const store = {
-  async redeem(link: string, cookie: string, slug?: string) {
+  async redeem(
+    link: string,
+    cookie: string,
+    slug?: string,
+    client?: { ip?: string | null; userAgent?: string | null },
+  ) {
     const r = rows.find((x) => x.link === link);
     if (!r || r.linkUsed || !running(r) || (slug && slug !== r.workspaceSlug)) return null;
+    if (r.linkExpiresAt.getTime() <= clock) return null;
     r.linkUsed = true;
     r.cookie = cookie;
+    r.client = client ?? null;
     return toActive(r);
   },
   async active(cookie: string) {
@@ -57,18 +73,12 @@ const store = {
   },
   async endByToken(cookie: string, reason: string) {
     const r = rows.find((x) => x.cookie === cookie && x.endedAt === null);
-    if (!r) return null;
-    r.endedAt = new Date(clock);
-    r.endReason = reason;
-    return { ...r };
+    return r ? endRow(r, reason) : null;
   },
   async end(id: string, reason: string, startedBy?: string) {
     const r = rows.find((x) => x.sessionId === id && x.endedAt === null);
     if (!r || (startedBy !== undefined && r.startedBy !== startedBy)) return null;
-    r.endedAt = new Date(clock);
-    r.endReason = reason;
-    if (reason === "hook_failed") r.notified = true;
-    return { ...r };
+    return endRow(r, reason);
   },
   async claimEndNotice(id: string) {
     const r = rows.find((x) => x.sessionId === id && x.endedAt !== null && !x.notified);
@@ -83,6 +93,7 @@ vi.mock("@backcast/plugins", () => ({ plugins: registered }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
+    has: (name: string) => jar.has(name),
     delete: (opts: { name: string } | string) =>
       jar.delete(typeof opts === "string" ? opts : opts.name),
   }),
@@ -131,13 +142,15 @@ vi.mock("@backcast/db", async (importActual) => {
         endedAt: null,
         startedBy,
         link,
+        linkExpiresAt: new Date(clock + Math.min(120_000, checked.ttlMinutes * 60_000)),
         linkUsed: false,
+        client: null,
         cookie: null,
         endReason: null,
         notified: false,
       };
       rows.push(row);
-      return { ...row, linkToken: link, linkExpiresAt: new Date(clock + 120_000) };
+      return { ...row, linkToken: link };
     },
     workspacesForUser: async (_tenant: unknown, userId: string) =>
       userId === MEMBER.id || userId === STAFF_OWN.id
@@ -270,8 +283,27 @@ describe("starting a session", () => {
     };
     await expect((await sessions()).operateAs(START)).rejects.toThrow(/session was ended/);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ endReason: "hook_failed" });
+    // Left for the worker's sweep to announce: the host may have taken the start after all.
+    expect(rows[0]).toMatchObject({ endReason: "hook_failed", notified: false });
     expect(await store.redeem(rows[0]?.link as string, "x".repeat(43))).toBeNull();
+  });
+
+  it("refuses, recording nothing, when there's no address for the link or it's plain http", async () => {
+    testPlugin();
+    for (const base of ["", "http://backcast.lan", "http://203.0.113.9:3000"]) {
+      vi.stubEnv("BACKCAST_BASE_URL", base);
+      await expect((await sessions()).operateAs(START), base).rejects.toThrow(
+        /BACKCAST_BASE_URL|https/,
+      );
+    }
+    expect(rows).toEqual([]);
+    expect(events).toEqual([]);
+  });
+
+  it("keeps the link no longer than a shorter session", async () => {
+    testPlugin();
+    const link = await (await sessions()).operateAs({ ...START, ttlMinutes: 1 });
+    expect(link.linkExpiresAt).toEqual(link.expiresAt);
   });
 });
 
@@ -291,6 +323,42 @@ describe("opening the link", () => {
     const again = await open(link.url);
     expect(again.headers.get("location")).toBe("/operate-as/invalid");
     expect(again.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("doesn't open after its two minutes", async () => {
+    testPlugin();
+    const link = await (await sessions()).operateAs(START);
+    clock += 120_000;
+    try {
+      expect((await open(link.url)).headers.get("location")).toBe("/operate-as/invalid");
+    } finally {
+      clock -= 120_000;
+    }
+  });
+
+  it("records where it was opened from, through a trusted proxy only", async () => {
+    vi.stubEnv("BACKCAST_TRUSTED_PROXY_HOPS", "1");
+    testPlugin();
+    const link = await (await sessions()).operateAs(START);
+    await open(link.url, {
+      "x-forwarded-for": "198.51.100.1, 203.0.113.7",
+      "user-agent": "Test Browser/1.0",
+    });
+    expect(rows[0]?.client).toEqual({ ip: "203.0.113.7", userAgent: "Test Browser/1.0" });
+  });
+
+  it("replaces the browser's session only when the new link opens", async () => {
+    testPlugin();
+    const first = await signedInAs();
+    const held = { cookie: `${COOKIE}=${jar.get(COOKIE)}` };
+    // Its own spent link again, or one that isn't valid: the held session keeps running.
+    expect((await open(first.url, held)).headers.get("location")).toBe("/operate-as/invalid");
+    expect(rows[0]).toMatchObject({ endedAt: null });
+    // A new link that opens ends it, and the host hears of that.
+    const second = await (await sessions()).operateAs(START);
+    expect((await open(second.url, held)).headers.get("location")).toBe("/w/acme");
+    expect(rows[0]).toMatchObject({ endReason: "ended" });
+    expect(rows[1]).toMatchObject({ linkUsed: true, endedAt: null });
   });
 
   it("is a __Host- cookie, Secure, over https", async () => {
@@ -428,14 +496,53 @@ describe("in a read-only session", () => {
     });
   });
 
-  it("stops at its expiry: the next request is the browser's own", async () => {
+  it("stops at its expiry, never falling back to the browser's own sign-in until it's cleared", async () => {
     testPlugin();
     ownSession = { user: { ...STAFF_OWN, name: "Own Account" } };
     await signedInAs({ ttlMinutes: 5 });
-    clock += 5 * 60_000;
-    const { currentUser } = await import("../lib/session.ts");
-    expect(await currentUser()).toMatchObject({ id: STAFF_OWN.id });
-    clock -= 5 * 60_000;
+    clock += 6 * 60_000;
+    try {
+      const { currentUser } = await import("../lib/session.ts");
+      await expect(currentUser()).rejects.toThrow("redirect:/operate-as/clear");
+      const { GET } = await import("../app/(auth)/operate-as/clear/route.ts");
+      const res = await GET();
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe("/operate-as/ended");
+      expect(res.headers.get("set-cookie")).toMatch(/^backcast-operate-as=; Path=\/; Max-Age=0;/);
+      // Recorded as expired, at its expiry, and the host told.
+      expect(rows[0]).toMatchObject({ endReason: "expired", endedAt: rows[0]?.expiresAt });
+      expect(events.at(-1)).toMatchObject({ endedAt: rows[0]?.expiresAt });
+      // Once the browser drops the cookie, it's the browser's own again.
+      jar = new Map();
+      vi.resetModules();
+      const again = await import("../lib/session.ts");
+      expect(await again.currentUser()).toMatchObject({ id: STAFF_OWN.id });
+    } finally {
+      clock -= 6 * 60_000;
+    }
+  });
+
+  it("clearing leaves a running session alone", async () => {
+    testPlugin();
+    await signedInAs();
+    const { GET } = await import("../app/(auth)/operate-as/clear/route.ts");
+    const res = await GET();
+    expect(res.headers.get("location")).toBe("/");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(rows[0]).toMatchObject({ endedAt: null });
+  });
+
+  it("tells the host's own pages that the request is a session's", async () => {
+    testPlugin();
+    expect(await (await sessions()).current()).toBeNull();
+    const link = await signedInAs();
+    expect(await (await sessions()).current()).toMatchObject({
+      sessionId: link.sessionId,
+      workspaceId: WS.id,
+      userId: MEMBER.id,
+      staff: { name: "Sam Support" },
+      write: false,
+    });
   });
 
   it("leaves the browser's own sign-in, and the member's, working", async () => {

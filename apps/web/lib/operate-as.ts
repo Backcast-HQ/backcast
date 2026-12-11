@@ -8,8 +8,7 @@ import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { getSystemDb } from "./db.ts";
 import { operateAsCookieName } from "./operate-as-cookie.ts";
-import { announceEnd } from "./operate-as-service.ts";
-import { classifyHost, workspaceDomain } from "./workspace-hosts.ts";
+import { announceEnd, lookupOperateAs } from "./operate-as-service.ts";
 
 export type { ActiveOperateAs };
 export { announceEnd };
@@ -22,15 +21,18 @@ export { announceEnd };
 export const currentOperateAs = cache(async (): Promise<ActiveOperateAs | null> => {
   const token = (await cookies()).get(operateAsCookieName())?.value;
   if (!token) return null;
-  const session = await getSystemDb().operateAs.active(token);
-  if (!session) return null;
-  const config = workspaceDomain();
-  if (config) {
-    const host = classifyHost(config, (await headers()).get("host"));
-    if (host.kind !== "workspace" || host.slug !== session.workspaceSlug) return null;
-  }
-  return session;
+  return lookupOperateAs(getSystemDb(), token, (await headers()).get("host"));
 });
+
+/**
+ * Whether the request brought a session's cookie that no longer names an open session here: it
+ * ended, expired, or is for another workspace's host. Such a request never runs as whoever else
+ * the browser is signed in as; currentUser sends it to OPERATE_AS_CLEAR_PATH instead.
+ */
+export async function staleOperateAs(): Promise<boolean> {
+  if (!(await cookies()).has(operateAsCookieName())) return false;
+  return (await currentOperateAs()) === null;
+}
 
 /**
  * Whether this request runs in an operate-as session: staff seeing what a member sees. Anything

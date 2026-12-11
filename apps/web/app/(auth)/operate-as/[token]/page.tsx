@@ -6,7 +6,7 @@ import { Spent } from "../spent.tsx";
 // The token is in the address: never send it on to another site as a referrer.
 export const metadata: Metadata = {
   title: "Start session",
-  referrer: "no-referrer",
+  referrer: "same-origin",
   robots: { index: false, follow: false },
 };
 
