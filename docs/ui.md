@@ -588,6 +588,11 @@ server actions check the role on every call and validate with `lib/platform-app-
 - A Shopify app's card shows its compliance webhooks URL,
   `/api/shopify/webhooks/<workspace>/<app>`, and each card shows the redirect URL to allow.
 - Adding the same Meta, Shopify, TikTok or LinkedIn app (same client ID) twice in a workspace is refused.
+- Each card names the connectors its apps serve, and the page ends with **How each connector
+  connects**: a card per connector listing its ways in (an app for every brand, an app per brand, a
+  pasted token, a pasted key, a link), the recommended one first and tagged **Recommended** where
+  there's a choice. All of it comes from `lib/app-models.ts`, the one place that knows how each
+  connector gets access. Screens: `docs/screenshots/apps-ways-in-*`.
 - Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
 
