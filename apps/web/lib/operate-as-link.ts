@@ -89,8 +89,14 @@ export async function openOperateAsLink(
   const name = operateAsCookieName(env);
   const held = cookieValue(request.headers.get("cookie"), name);
   if (held) {
-    const ended = await deps.system.operateAs.endByToken(held, "ended");
-    if (ended) await deps.announceEnd(ended.sessionId);
+    // The new link is spent already: a failure here mustn't lose its cookie. The held session
+    // still dies at its expiry, and the sweep records it.
+    try {
+      const ended = await deps.system.operateAs.endByToken(held, "ended");
+      if (ended) await deps.announceEnd(ended.sessionId);
+    } catch (error) {
+      console.error("Ending the session this browser held failed:", error);
+    }
   }
 
   const now = deps.now?.() ?? Date.now();

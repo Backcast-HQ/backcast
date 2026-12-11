@@ -106,6 +106,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("not-found");
   },
+  unstable_rethrow: () => undefined,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("../lib/auth.ts", () => ({
@@ -520,6 +521,16 @@ describe("in a read-only session", () => {
     } finally {
       clock -= 6 * 60_000;
     }
+  });
+
+  it("clears an empty cookie too, and answers a POST the same way", async () => {
+    testPlugin();
+    jar.set(COOKIE, "");
+    const route = await import("../app/(auth)/operate-as/clear/route.ts");
+    expect(route.POST).toBe(route.GET);
+    const res = await route.POST();
+    expect(res.headers.get("location")).toBe("/operate-as/ended");
+    expect(res.headers.get("set-cookie")).toMatch(/^backcast-operate-as=; Path=\/; Max-Age=0;/);
   });
 
   it("clearing leaves a running session alone", async () => {

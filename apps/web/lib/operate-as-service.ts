@@ -15,6 +15,7 @@ import {
   type OperateAsServices,
 } from "@backcast/plugin-api";
 import { cookies, headers } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { getDb, getSystemDb } from "./db.ts";
 import { operateAsCookieName } from "./operate-as-cookie.ts";
 import { hostServices } from "./plugins.ts";
@@ -148,8 +149,10 @@ export function operateAsServices(pluginName: string): OperateAsServices {
       try {
         token = (await cookies()).get(operateAsCookieName())?.value;
         host = (await headers()).get("host");
-      } catch {
-        return null; // outside a request
+      } catch (error) {
+        // Next's own signals (a page found to be dynamic) go on; anything else is no request.
+        unstable_rethrow(error);
+        return null;
       }
       if (!token) return null;
       const session = await lookupOperateAs(getSystemDb(), token, host);
