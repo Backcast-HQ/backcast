@@ -78,14 +78,16 @@ else:
 
 | Group    | Tokens                                                                                                                                                                                                  |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Accent   | `--brand`, `--action`, `--action-hover`, `--action-text`, `--nav-active`, `--nav-active-text`, `--focus`, `--secondary-hover`, `--secondary-hover-border`                                               |
+| Accent   | `--action`, `--action-hover`, `--action-text`, `--nav-active`, `--nav-active-text`, `--focus`, `--secondary-hover`, `--secondary-hover-border`                                                          |
 | Notices  | `--info`, `--info-bg`, `--info-border` (`--info-text` is ink, from the neutrals)                                                                                                                        |
 | Neutrals | `--canvas`, `--sidebar`, `--surface`, `--sunken`, `--border`, `--border-strong`, `--text`, `--text-2`, `--muted`, `--disabled`, `--ghost-hover`, `--info-text`, `--tip`, `--tip-text`, `--shadow-color` |
 | Charts   | `--chart-line`, `--chart-area`, `--chart-grid`, `--viz-1` to `--viz-6`                                                                                                                                  |
 
 It never overrides the target colors (`--target`, `--target-text`, `--hit`, `--hit-bg`) or the
 status colors (`--success*`, `--warning*`, `--danger*`, `--tip-icon`). Alpenglow stays reserved for
-targets and progress, and a status color means the same on every brand's pages.
+targets and progress, and a status color means the same on every brand's pages. Nor does it
+override `--brand`, the color of Backcast's own wordmark: the product's logo stays its own, and
+the brand's logo is shown beside it, not in place of it.
 
 The neutrals are re-tinted, not replaced: the same lightness steps as Stone, with the accent's
 hue at the same low chroma Stone has. Without this a plum accent sits on green-gray pages, and in
