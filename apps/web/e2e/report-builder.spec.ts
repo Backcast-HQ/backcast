@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // The report builder. Each test makes its own report, named for the spec, the project and the run,
 // so parallel phone and desktop runs never share one.
@@ -415,6 +415,16 @@ async function lockReport(page: Page) {
 
 // A report from an unlocked template with its version 2 waiting, as a host's proposal leaves it:
 // the draft's own modules, plus one the template adds, and the dates starting a week back.
+/**
+ * Opens Review changes. `proposeToReport` just reloaded the page, so a click can land before it has
+ * hydrated and do nothing: it clicks until the dialog shows.
+ */
+async function openReview(page: Page) {
+  const review = page.getByRole("dialog", { name: "Template updated" });
+  await clickUntilShown(page.getByRole("button", { name: "Review changes" }), review);
+  return review;
+}
+
 async function proposeToReport(page: Page) {
   const id = /\/reports\/([0-9a-f-]{36})\/edit$/.exec(page.url())?.[1];
   if (!id) throw new Error("not on a report's builder");
@@ -451,8 +461,7 @@ test("a template's new version waits for review, and Use it puts it in the draft
   await proposeToReport(page);
 
   await expect(page.getByText(/Template updated\./)).toBeVisible();
-  await page.getByRole("button", { name: "Review changes" }).click();
-  const review = page.getByRole("dialog", { name: "Template updated" });
+  const review = await openReview(page);
   await expect(review.getByRole("list", { name: "Changes" })).toContainText(
     "Adds What changed this month to Overview",
   );
@@ -479,11 +488,8 @@ test("Keep mine leaves the draft and stops asking", async ({ page }, info) => {
   await addKeyNumbers(page, ["Spend"], "Headline");
   await expect(page.getByText("Draft saved.")).toBeVisible();
   await proposeToReport(page);
-  await page.getByRole("button", { name: "Review changes" }).click();
-  await page
-    .getByRole("dialog", { name: "Template updated" })
-    .getByRole("button", { name: "Keep mine" })
-    .click();
+  const review = await openReview(page);
+  await review.getByRole("button", { name: "Keep mine" }).click();
   await expect(page.getByText(/Kept your version/)).toBeVisible();
   await expect(page.getByRole("list", { name: "Modules on Overview" })).not.toContainText(
     "What changed this month",
@@ -503,8 +509,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByText(/Template updated\./)).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-template-updated-${theme}`);
-    await page.getByRole("button", { name: "Review changes" }).click();
-    await expect(page.getByRole("dialog", { name: "Template updated" })).toBeVisible();
+    await openReview(page);
     await expectAccessible(page);
     await screenshot(page, info, `report-template-review-${theme}`);
   });
