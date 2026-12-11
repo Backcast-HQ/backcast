@@ -26,6 +26,8 @@ describe("which conversion actions add up", () => {
     // Website conversions happen on the site, Lead Gen Form leads on LinkedIn: never the same one.
     expect(isAddable("linkedin-ads", "DEFAULT")).toBe(true);
     expect(isAddable("linkedin-ads", "SUBMIT_LEAD_FORM")).toBe(true);
+    // Each Choozle pixel, post-click and post-view, is its own count.
+    expect(isAddable("choozle", "DEFAULT")).toBe(true);
     expect(isAddable("meta-ads", "PURCHASE")).toBe(true);
     expect(isAddable("meta-ads", "DEFAULT")).toBe(false);
     // TikTok's optimization events repeat its purchases.

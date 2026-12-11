@@ -1,5 +1,6 @@
 // The platforms a person can connect from the app, and what each one asks for. The fields match
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
+import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
@@ -262,6 +263,27 @@ const SETUPS: readonly ProviderSetup[] = [
     // A file is named by its link, not picked from a list.
     configFor: () => ({}),
     emptyHelp: "A file is connected by pasting its link, not picked from a list.",
+  },
+  {
+    id: "choozle",
+    name: "Choozle",
+    connector: as(choozle),
+    pasteHelp:
+      "Use a Choozle API profile: its email, and the secret key Choozle support sends for it. An organization or advertiser admin creates the profile in Choozle.",
+    fields: [
+      { name: "email", label: "API profile email", secret: false },
+      {
+        name: "apiKey",
+        label: "Secret key",
+        secret: true,
+        help: "Never sent to Choozle: each sync signs a request with it instead.",
+      },
+    ],
+    // The API profile's email names the login: one profile often reaches many accounts.
+    loginLabel: (pasted) => `Choozle (${(pasted.email ?? "").trim()})`,
+    configFor: (a) => ({ accountId: a.id }),
+    emptyHelp:
+      "Choozle lists the accounts the API profile was created for. Ask an organization or advertiser admin to add the profile to the account, then try again.",
   },
   {
     id: "klaviyo",
