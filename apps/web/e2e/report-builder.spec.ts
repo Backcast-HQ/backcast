@@ -399,9 +399,25 @@ for (const theme of ["light", "dark"] as const) {
       expect(Math.round(orders.x)).toBe(Math.round(clicks.x));
       expect(Math.round(clicks.y)).toBe(Math.round(tall.y));
       expect(orders.y).toBeGreaterThan(clicks.y);
-      // The chart grows to fill its two rows, past a one-row chart's 224 px.
+      // The chart grows to fill its two rows: its cell ends where the second half's does, and it
+      // draws taller than a one-row chart's 224 px.
+      const cell = async (title: string) =>
+        page
+          .getByRole("heading", { name: title, exact: true })
+          .locator("xpath=ancestor::div[parent::div[contains(@class, 'sm:grid-cols-12')]]")
+          .boundingBox();
+      const tallCell = await cell("Tall");
+      const ordersCell = await cell("Orders");
+      expect(
+        Math.abs(
+          (tallCell?.y ?? 0) +
+            (tallCell?.height ?? 0) -
+            (ordersCell?.y ?? 0) -
+            (ordersCell?.height ?? 0),
+        ),
+      ).toBeLessThan(2);
       const drawn = await page.getByRole("img", { name: /^Spend, / }).boundingBox();
-      expect(drawn?.height ?? 0).toBeGreaterThan(260);
+      expect(drawn?.height ?? 0).toBeGreaterThan(224);
     } else {
       // On a phone, one module to a row, in order.
       expect(Math.round(clicks.x)).toBe(Math.round(tall.x));

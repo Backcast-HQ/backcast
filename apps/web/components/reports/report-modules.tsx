@@ -429,7 +429,11 @@ function Chart({
                 }
               />
               <LineChart
-                className={cn("h-48 w-full sm:h-56", tall && "sm:h-auto sm:min-h-56 sm:flex-1")}
+                // Size-contained, so the height it last drew at never props its rows open.
+                className={cn(
+                  "h-48 w-full sm:h-56",
+                  tall && "sm:h-auto sm:min-h-56 sm:flex-1 sm:[contain:size]",
+                )}
                 kind={module.chart}
                 label={`${m.label}, ${title}.`}
                 name={m.label}
