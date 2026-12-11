@@ -105,6 +105,7 @@ function ModuleCard({
     return (
       <section className="flex h-full flex-col gap-2 py-1" aria-label={module.title ?? "Text"}>
         {module.title ? <h2 className="font-display text-lg font-bold">{module.title}</h2> : null}
+        {module.subtitle ? <p className="-mt-1 text-sm text-muted">{module.subtitle}</p> : null}
         {paragraphs(module.body).map((p, i) => (
           <p key={i} className="text-sm whitespace-pre-line text-text-2">
             {p}
@@ -117,7 +118,10 @@ function ModuleCard({
   return (
     <Card className="flex h-full flex-col gap-3 break-inside-avoid">
       <div className="flex items-start justify-between gap-2">
-        <CardTitle>{title}</CardTitle>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <CardTitle>{title}</CardTitle>
+          {module.subtitle ? <p className="text-sm text-muted">{module.subtitle}</p> : null}
+        </div>
         {ctx.csvHref && module.type !== "targets" && run.answers.main?.ok ? (
           <a
             href={ctx.csvHref(module.id)}

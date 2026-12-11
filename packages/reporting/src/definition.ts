@@ -24,6 +24,8 @@ export const DEFINITION_VERSION = 1;
 export const MAX_TABS = 12;
 export const MAX_MODULES_PER_TAB = 40;
 export const MAX_TITLE = 120;
+/** A module's subtitle: one muted line under its title, such as where its numbers come from. */
+export const MAX_SUBTITLE = 160;
 export const MAX_TEXT = 5_000;
 
 /** Unique in its report; the builder mints it. Lowercase, so it reads well in a URL. */
@@ -68,6 +70,7 @@ const metricList = (min: number, max: number) =>
 const base = {
   id: ModuleId,
   title: Title.optional(),
+  subtitle: z.string().trim().min(1, "can't be empty").max(MAX_SUBTITLE).optional(),
   /** Of the row on wide screens; below 640 px every module is full width. Default: full. */
   width: z.enum(WIDTHS).optional(),
 };

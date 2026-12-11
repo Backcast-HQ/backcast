@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkDefinition,
+  MAX_SUBTITLE,
   MAX_TABS,
   metricsOf,
   Module,
@@ -48,7 +49,13 @@ const valid: ReportDefinition = {
           directions: { spend: "neutral" },
         },
         { id: "targets", type: "targets" },
-        { id: "note", type: "text", title: "What happened", body: "A good month." },
+        {
+          id: "note",
+          type: "text",
+          title: "What happened",
+          subtitle: "Shopify and Meta",
+          body: "A good month.",
+        },
       ],
     },
     {
@@ -83,6 +90,21 @@ describe("checkDefinition", () => {
   it("accepts a definition of every module type", () => {
     const result = checkDefinition(valid);
     expect(result).toEqual({ ok: true, definition: valid });
+  });
+
+  it("takes a subtitle on any module, trimmed, never blank or too long", () => {
+    const kpis = { id: "k", type: "kpis", metrics: ["revenue"] };
+    expect(Module.parse({ ...kpis, subtitle: "  Shopify  " }).subtitle).toBe("Shopify");
+    expect(Module.parse({ id: "h", type: "text", title: "Paid", subtitle: "Google Ads" })).toEqual({
+      id: "h",
+      type: "text",
+      title: "Paid",
+      subtitle: "Google Ads",
+    });
+    expect(Module.safeParse({ ...kpis, subtitle: " " }).success).toBe(false);
+    expect(Module.safeParse({ ...kpis, subtitle: "x".repeat(MAX_SUBTITLE + 1) }).success).toBe(
+      false,
+    );
   });
 
   it("accepts a custom range", () => {

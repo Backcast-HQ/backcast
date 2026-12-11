@@ -40,7 +40,7 @@ async function addKeyNumbers(page: Page, metrics: string[], title?: string) {
   const dialog = page.getByRole("dialog", { name: "Add a module" });
   await dialog.getByRole("button", { name: /^Key numbers/ }).click();
   const form = page.getByRole("dialog", { name: "Add key numbers" });
-  if (title) await form.getByLabel("Title").fill(title);
+  if (title) await form.getByLabel("Title", { exact: true }).fill(title);
   for (const m of metrics) {
     await form.getByLabel("Metric to add").selectOption({ label: m });
     await form.getByRole("button", { name: "Add", exact: true }).click();
@@ -91,6 +91,54 @@ test("a member builds a report, saves it and sees it", async ({ page }, info) =>
   await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
   await expect(page.getByRole("group", { name: "Platform" })).toBeVisible();
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a section heading and a module carry a subtitle, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} subtitle ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+
+    // A text module with just a heading and a subtitle is a section heading.
+    await page.getByRole("button", { name: "Add module" }).click();
+    await page
+      .getByRole("dialog", { name: "Add a module" })
+      .getByRole("button", { name: /^Text/ })
+      .click();
+    const text = page.getByRole("dialog", { name: "Add text" });
+    await text.getByLabel("Heading").fill("Paid media");
+    await text.getByLabel("Subtitle").fill("Google Ads and Meta Ads");
+    await text.getByRole("button", { name: "Done" }).click();
+    await expect(text).toBeHidden();
+
+    await addKeyNumbers(page, ["Spend", "Clicks"], "Headline");
+    await page.getByRole("button", { name: "Edit Headline" }).click();
+    const form = page.getByRole("dialog", { name: "Edit key numbers" });
+    // A blank subtitle is no subtitle; a written one is trimmed.
+    await form.getByLabel("Subtitle").fill("   ");
+    await form.getByRole("button", { name: "Done" }).click();
+    await expect(form).toBeHidden();
+    await page.getByRole("button", { name: "Edit Headline" }).click();
+    await expect(form.getByLabel("Subtitle")).toHaveValue("");
+    await form.getByLabel("Subtitle").fill(" Every paid platform ");
+    await expectAccessible(page);
+    await screenshot(page, info, `report-module-subtitle-${theme}`);
+    await form.getByRole("button", { name: "Done" }).click();
+    await expect(form).toBeHidden();
+
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+    const section = page.getByRole("region", { name: "Paid media" });
+    await expect(section.getByRole("heading", { name: "Paid media" })).toBeVisible();
+    await expect(section.getByText("Google Ads and Meta Ads", { exact: true })).toBeVisible();
+    await expect(page.getByText("Every paid platform", { exact: true })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-subtitle-${theme}`);
+  });
+}
 
 test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
