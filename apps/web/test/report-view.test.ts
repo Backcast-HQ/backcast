@@ -241,9 +241,9 @@ describe("table extras", () => {
   });
 
   it("reads a metric's number style and decimals", () => {
-    const module = { number_style: { spend: "compact" as const }, decimals: { clicks: 1 } };
-    expect(tableNumbers(module, "spend")).toEqual({ compact: true, decimals: undefined });
-    expect(tableNumbers(module, "clicks")).toEqual({ compact: undefined, decimals: 1 });
+    const table = { number_style: { spend: "compact" as const }, decimals: { clicks: 1 } };
+    expect(tableNumbers(table, "spend")).toEqual({ compact: true, decimals: undefined });
+    expect(tableNumbers(table, "clicks")).toEqual({ compact: undefined, decimals: 1 });
   });
 });
 
