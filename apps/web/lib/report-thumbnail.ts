@@ -9,6 +9,7 @@ export type ThumbKind =
   | "line"
   | "area"
   | "bar"
+  | "combo"
   | "donut"
   | "funnel"
   | "table"
@@ -43,7 +44,7 @@ const SPAN: Record<NonNullable<Module["width"]>, number> = {
   sixth: 2,
 };
 
-const CHARTS = new Set<string>(["line", "area", "bar", "donut", "funnel"]);
+const CHARTS = new Set<string>(["line", "area", "bar", "combo", "donut", "funnel"]);
 
 /** A module's kind for its block. A type this file doesn't know yet is drawn as "other". */
 export function thumbKind(m: Module): ThumbKind {

@@ -32,6 +32,8 @@ const GLYPH: Record<ThumbKind, string> = {
   line: "M3 18l5-6 4 3 9-9",
   area: "M3 19V13l5-5 4 3 9-6v14z",
   bar: "M6 20v-8M12 20V5M18 20v-11",
+  // Bars with a line across them.
+  combo: "M6 20v-6M12 20v-9M18 20v-5M3 11l6-4 6 3 6-5",
   donut: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M12 3v5M16 12h5",
   funnel: "M3 5h18M6 10h12M9 15h6M11 20h2",
   table: "M4 5h16v14H4zM4 10h16M4 15h16M10 5v14",

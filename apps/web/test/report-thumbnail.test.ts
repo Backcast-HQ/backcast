@@ -41,6 +41,9 @@ describe("a template's thumbnail", () => {
 
   it("marks a chart by its kind, and a table with columns by period as a pivot", () => {
     expect(thumbKind({ ...donut, chart: "bar" })).toBe("bar");
+    expect(
+      thumbKind({ id: "c", type: "chart", chart: "combo", metrics: ["spend", "clicks"] }),
+    ).toBe("combo");
     expect(thumbKind({ id: "l", type: "chart", chart: "line", metrics: ["spend"] })).toBe("line");
     const { columns: _columns, ...table } = pivot as Extract<Module, { type: "table" }>;
     expect(thumbKind(table)).toBe("table");
