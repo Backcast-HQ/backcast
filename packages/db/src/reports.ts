@@ -612,7 +612,7 @@ export async function detachReport(
   // stale page never takes the newer `updated_at` and saves over their change.
   if (!report.template) {
     if (report.updatedAt.getTime() !== change.loadedAt.getTime()) {
-      throw new ReportConflictError(report.updatedAt, null);
+      throw new ReportConflictError(report.updatedAt, report.updatedBy);
     }
     return report;
   }
