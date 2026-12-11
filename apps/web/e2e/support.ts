@@ -28,30 +28,46 @@ const unQuote = (s: string) =>
     .replace(/=\r?\n/g, "")
     .replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 
+const addressedTo = (raw: string, to: string) =>
+  new RegExp(`^To: .*${to.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "im").test(raw);
+
+/**
+ * Every message the app has sent to `to` so far, oldest first, with its file name. Specs run in
+ * parallel and each clears its own address's mail (`clearMailTo`), so a file listed here can be gone
+ * by the time it's read: that one was another address's, and is skipped. The catcher renames each
+ * message into place once written, so only whole `.eml` files are read.
+ */
+function mailTo(to: string): { file: string; raw: string }[] {
+  if (!existsSync(E2E_MAIL_DIR)) return [];
+  const found: { file: string; raw: string }[] = [];
+  for (const file of readdirSync(E2E_MAIL_DIR).sort()) {
+    if (!file.endsWith(".eml")) continue;
+    let raw: string;
+    try {
+      raw = unQuote(readFileSync(join(E2E_MAIL_DIR, file), "utf8"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    if (addressedTo(raw, to)) found.push({ file, raw });
+  }
+  return found;
+}
+
 /** The newest message the app sent to `to`, as raw text, waiting for it to arrive. */
 export async function lastMailTo(to: string, timeoutMs = 15_000): Promise<string> {
   const until = Date.now() + timeoutMs;
   for (;;) {
-    const files = existsSync(E2E_MAIL_DIR) ? readdirSync(E2E_MAIL_DIR).sort().reverse() : [];
-    for (const f of files) {
-      const raw = unQuote(readFileSync(join(E2E_MAIL_DIR, f), "utf8"));
-      if (new RegExp(`^To: .*${to.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "im").test(raw))
-        return raw;
-    }
+    const newest = mailTo(to).at(-1);
+    if (newest) return newest.raw;
     if (Date.now() > until) throw new Error(`no email to ${to}`);
     await new Promise((r) => setTimeout(r, 250));
   }
 }
 
-const addressedTo = (raw: string, to: string) =>
-  new RegExp(`^To: .*${to.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "im").test(raw);
-
 /** The files of every message the app has sent to `to` so far, oldest first. */
 export function mailFilesTo(to: string): string[] {
-  if (!existsSync(E2E_MAIL_DIR)) return [];
-  return readdirSync(E2E_MAIL_DIR)
-    .sort()
-    .filter((f) => addressedTo(unQuote(readFileSync(join(E2E_MAIL_DIR, f), "utf8")), to));
+  return mailTo(to).map((m) => m.file);
 }
 
 /** Forgets what was sent to `to`, so a spec that reuses an address reads only its own mail. */
