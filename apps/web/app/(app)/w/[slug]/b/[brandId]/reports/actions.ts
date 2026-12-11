@@ -2,6 +2,7 @@
 
 import {
   createReport,
+  duplicateReport,
   createReportTemplate,
   deleteReportTemplate,
   getReport,
@@ -362,6 +363,39 @@ export const saveMonthlyReportAction = workspaceAction(
     if ("problems" in made) {
       return { error: `This month can't be saved as a report: ${made.problems.join("; ")}.` };
     }
+    revalidatePath(reportsPath(slug, brandId));
+    redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
+  },
+);
+
+/**
+ * Makes a copy of one of the brand's reports, as it is in the builder (its template and lock come
+ * with it), and opens the copy in the builder. Any member may, as with a new report.
+ */
+export const duplicateReportAction = workspaceAction(
+  asError,
+  async function duplicateReportAction(form: FormData): Promise<{ error: string }> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z
+      .object({ ...ref, reportId: z.uuid(), name: Name })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      if (issue?.path[0] !== "name") notFound();
+      return { error: issue.message };
+    }
+    const { slug, brandId, reportId, name } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const made = await inWorkspace(ctx, async (tx) => {
+      try {
+        return await duplicateReport(tx, { brandId, id: reportId, name, userId: ctx.user.id });
+      } catch (e) {
+        if (e instanceof ReportInvalidError) return { problems: e.problems };
+        throw e;
+      }
+    });
+    if (!made) notFound();
+    if ("problems" in made) return { error: made.problems.join("; ") };
     revalidatePath(reportsPath(slug, brandId));
     redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
   },

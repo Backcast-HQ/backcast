@@ -10,6 +10,7 @@ import {
   connect,
   createReport,
   detachReport,
+  duplicateReport,
   discardDraft,
   getPublishedReport,
   getReport,
@@ -176,6 +177,48 @@ describe.runIf(adminUrl)("reports from a host template", () => {
     // The refusal changed nothing: the draft and its history are as they were.
     expect((await inA((tx) => getReport(tx, brandA, made.id)))?.name).toBe("Renamed");
     expect(await entries(made.id)).toEqual(before);
+  });
+
+  it("copies a report's draft and its template, lock and all, unpublished, in its own workspace only", async () => {
+    const made = await make(true);
+    const draft = await inA((tx) =>
+      saveReport(tx, { ...change(made), name: "Monthly", definition: withRange("last_7_days") }),
+    );
+    if (!draft) throw new Error("not saved");
+    await inA((tx) => publishReport(tx, change(draft)));
+    const copy = await inA((tx) =>
+      duplicateReport(tx, { brandId: brandA, id: made.id, name: " Monthly  copy ", userId: userA }),
+    );
+    if (!copy) throw new Error("not copied");
+    expect(copy.id).not.toBe(made.id);
+    expect(copy.name).toBe("Monthly copy");
+    expect(copy.definition).toEqual(withRange("last_7_days"));
+    expect(copy.template).toEqual({ ...template, locked: true });
+    expect(await inA((tx) => getPublishedReport(tx, brandA, copy.id))).toBeNull();
+    expect(await inA((tx) => listReportHistory(tx, brandA, copy.id))).toHaveLength(1);
+    // The copy keeps to the same lock: it can't change more than its starting values.
+    const refused = await outcome(
+      inA((tx) => saveReport(tx, { ...change(copy), name: "X", definition: otherModules })),
+    );
+    expect(refused).toBeInstanceOf(ReportInvalidError);
+    // Another workspace, or a wrong brand, copies nothing; a blank name is refused.
+    expect(
+      await inB((tx) =>
+        duplicateReport(tx, { brandId: brandA, id: made.id, name: "Theirs", userId: userB }),
+      ),
+    ).toBeNull();
+    expect(
+      await inB((tx) =>
+        duplicateReport(tx, { brandId: brandB, id: made.id, name: "Theirs", userId: userB }),
+      ),
+    ).toBeNull();
+    expect(
+      await outcome(
+        inA((tx) =>
+          duplicateReport(tx, { brandId: brandA, id: made.id, name: " ", userId: userA }),
+        ),
+      ),
+    ).toBeInstanceOf(ReportInvalidError);
   });
 
   it("refuses to publish a draft the lock no longer allows, publishing nothing", async () => {

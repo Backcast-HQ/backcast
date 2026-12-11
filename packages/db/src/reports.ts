@@ -220,6 +220,85 @@ export async function createReport(tx: ScopedTx, input: NewReport): Promise<Stor
   return made;
 }
 
+export interface ReportCopy {
+  brandId: string;
+  /** The report to copy. */
+  id: string;
+  name: string;
+  /** The member making the copy. */
+  userId: string;
+}
+
+/**
+ * Makes a new report from one of the brand's reports as it is in the builder: its draft, the
+ * starter it began from, and its host template with the lock exactly as it is, so a copy of a
+ * locked report keeps to the same template (only Detach lets go of it). A template version waiting
+ * for review on the report waits on the copy too, so the copy doesn't miss it. The copy isn't
+ * published and its history starts with this save. Null when the brand has no such report.
+ */
+export async function duplicateReport(
+  tx: ScopedTx,
+  input: ReportCopy,
+): Promise<StoredReport | null> {
+  const name = checkName(input.name);
+  const [source] = await tx
+    .select({
+      definition: reports.definition,
+      templateKey: reports.templateKey,
+      templateSource: reports.templateSource,
+      templateId: reports.templateId,
+      templateVersion: reports.templateVersion,
+      lockedDefinition: reports.lockedDefinition,
+    })
+    .from(reports)
+    .where(and(eq(reports.brandId, input.brandId), eq(reports.id, input.id)));
+  if (!source) return null;
+  const id = randomUUID();
+  await tx.insert(reports).values({
+    workspaceId: sql`app_workspace_id()`,
+    id,
+    brandId: input.brandId,
+    name,
+    definition: source.definition,
+    templateKey: source.templateKey,
+    templateSource: source.templateSource,
+    templateId: source.templateId,
+    templateVersion: source.templateVersion,
+    lockedDefinition: source.lockedDefinition,
+    createdBy: input.userId,
+    updatedBy: input.userId,
+  });
+  await addEntry(tx, { reportId: id, name, definition: source.definition, userId: input.userId });
+  if (source.templateVersion !== null && source.lockedDefinition === null) {
+    const [waiting] = await tx
+      .select({
+        name: reportVersions.name,
+        definition: reportVersions.definition,
+        version: reportVersions.proposedVersion,
+      })
+      .from(reportVersions)
+      .where(
+        and(
+          eq(reportVersions.reportId, input.id),
+          gt(reportVersions.proposedVersion, source.templateVersion),
+        ),
+      )
+      .orderBy(desc(reportVersions.proposedVersion), desc(reportVersions.savedAt))
+      .limit(1);
+    if (waiting?.version != null) {
+      await addEntry(tx, {
+        reportId: id,
+        name: waiting.name,
+        definition: waiting.definition,
+        userId: null,
+        templateVersion: waiting.version,
+        proposed: true,
+      });
+    }
+  }
+  return getReport(tx, input.brandId, id);
+}
+
 export interface ReportSave extends ReportChange {
   name: string;
   definition: unknown;

@@ -5,6 +5,7 @@ import { useActionState, useEffect, useState } from "react";
 import {
   createReportAction,
   deleteReportAction,
+  duplicateReportAction,
   saveMonthlyReportAction,
   type NewReportState,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
@@ -73,6 +74,78 @@ export function SaveMonthlyButton({
           <ModalButtons onCancel={close} busy={pending}>
             <Button type="submit" disabled={pending}>
               {pending ? "Saving…" : "Save report"}
+            </Button>
+          </ModalButtons>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * "Duplicate…" on a report: names the copy, then makes it from the report as it is in the builder
+ * and opens the copy there.
+ */
+export function DuplicateReportButton({
+  slug,
+  brandId,
+  reportId,
+  name,
+}: {
+  slug: string;
+  brandId: string;
+  reportId: string;
+  name: string;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  return (
+    <Modal
+      title="Duplicate this report"
+      description="The copy starts from this report's draft, changes not yet published included, with the same pages, controls and template. It isn't published until you publish it."
+      locked={pending}
+      onClosed={() => setError(null)}
+      trigger={(open) => (
+        <Button variant="secondary" size="sm" onClick={open} className="print:hidden">
+          Duplicate…
+        </Button>
+      )}
+    >
+      {(close) => (
+        <form
+          className="flex flex-col gap-4"
+          action={async (form) => {
+            setPending(true);
+            const answer = await duplicateReportAction(form);
+            // Only a refusal comes back; a copy moves on to the builder.
+            setPending(false);
+            setError(answer.error);
+          }}
+        >
+          {error ? (
+            <Alert tone="danger" role="alert" id="duplicate-report-error">
+              {error}
+            </Alert>
+          ) : null}
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="brandId" value={brandId} />
+          <input type="hidden" name="reportId" value={reportId} />
+          <Field id="duplicate-report-name" label="Name">
+            <Input
+              id="duplicate-report-name"
+              name="name"
+              required
+              maxLength={120}
+              defaultValue={`${name} copy`.slice(0, 120)}
+              autoComplete="off"
+              {...(error
+                ? { "aria-invalid": true as const, "aria-describedby": "duplicate-report-error" }
+                : {})}
+            />
+          </Field>
+          <ModalButtons onCancel={close} busy={pending}>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Duplicating…" : "Duplicate"}
             </Button>
           </ModalButtons>
         </form>
