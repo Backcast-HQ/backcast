@@ -23,6 +23,23 @@ Backcast versions are `major.minor.patch`, such as `0.9.0`.
 Each release's full list of changes is on
 [GitHub releases](https://github.com/Backcast-HQ/backcast/releases).
 
+## Knowing when to upgrade
+
+Backcast checks for new versions itself. Once a day the worker asks GitHub's public releases API
+(`api.github.com/repos/Backcast-HQ/backcast/releases`) for the newest releases and keeps the
+newest version, and the newest one that fixes security issues, in the database.
+
+- **What's sent:** nothing about you or your install. The request is the same from every install:
+  no version, no ID, no workspace data, and a generic `User-Agent`. GitHub sees the server's
+  address, as with any request.
+- **Security releases:** a release whose notes are marked as fixing security issues counts as one.
+  When one is newer than the version you run, every workspace owner gets one email about it, if
+  [email is set up](./self-hosting.mdx#send-email).
+- **When it fails:** if GitHub can't be reached, the check tries again the next day. Nothing is
+  shown and nothing else is affected.
+- **Turning it off:** set `BACKCAST_UPDATE_CHECK=off`, for an air-gapped install or if you'd rather watch
+  [GitHub releases](https://github.com/Backcast-HQ/backcast/releases) yourself.
+
 ## Before you upgrade
 
 <Steps>
