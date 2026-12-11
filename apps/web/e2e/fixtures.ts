@@ -106,6 +106,19 @@ export async function addDemoAuthoredReport(
 
 const demoAuthoredReport = (project: string) => `E2E demo privacy (${project})`;
 
+/** Takes someone out of the demo workspace, by email, if they're in it. */
+export async function removeDemoMember(email: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from memberships where workspace_id = $1
+           and user_id in (select id from users where lower(email) = lower($2))`,
+        [DEMO_WORKSPACE_ID, email],
+      )
+      .then(() => undefined),
+  );
+}
+
 export async function removeDemoAuthoredReport(project: string): Promise<void> {
   await inDemo((c) =>
     c

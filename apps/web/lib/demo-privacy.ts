@@ -8,9 +8,12 @@ import { DEMO_WORKSPACE } from "@backcast/demo/workspace";
 /** What a page says in place of a person's name in the demo. */
 export const DEMO_MEMBER = "Demo member";
 
-/** Whether this reader must not see other people: a member, not an admin, of the demo. */
+/**
+ * Whether this reader must not see other people: anyone in the demo but its owners and admins, so
+ * a role added later hides people until someone decides otherwise.
+ */
 export function hidesPeople(workspaceId: string, role: MembershipRole): boolean {
-  return workspaceId === DEMO_WORKSPACE.id && role === "member";
+  return workspaceId === DEMO_WORKSPACE.id && role !== "owner" && role !== "admin";
 }
 
 /** A person's name as this reader may see it: "Demo member" when people are hidden. */

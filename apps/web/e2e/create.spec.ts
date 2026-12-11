@@ -3,8 +3,8 @@ import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } f
 import {
   addDemoAuthoredReport,
   DEMO_BRAND_ID,
-  makeDemoAdmin,
   removeDemoAuthoredReport,
+  removeDemoMember,
 } from "./fixtures.ts";
 import {
   clickUntilShown,
@@ -432,21 +432,11 @@ test("an owner invites someone, who opens the link, makes an account and joins",
     for (const who of [admin.user.email, admin.user.name].filter((w): w is string => !!w)) {
       await expect(them.locator("main")).not.toContainText(who);
     }
-    await theirs.close();
   } finally {
+    await theirs.close();
+    // Out of the demo again, so the demo's people stay the same run to run.
     await removeDemoAuthoredReport(info.project.name);
-    // The demo's admin takes them out of it again, so the demo's people stay the same run to run.
-    await makeDemoAdmin(page.request);
-    await page.goto("/w/demo/settings/members");
-    const demoRow = page
-      .getByRole("list", { name: "Members" })
-      .getByRole("listitem")
-      .filter({ hasText: invitee });
-    if (await demoRow.count()) {
-      await demoRow.getByText("Remove…").click();
-      await demoRow.getByRole("button", { name: "Remove Invited Person" }).click();
-      await expect(demoRow).toHaveCount(0);
-    }
+    await removeDemoMember(invitee);
   }
 
   // The owner sees them as an admin, and can take them out again.

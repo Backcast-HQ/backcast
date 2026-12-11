@@ -25,6 +25,7 @@ import {
   parseInvite,
 } from "../../../../../../lib/members.ts";
 import { getSystemDb } from "../../../../../../lib/db.ts";
+import { hidesPeople } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
 import { invitationEmail, sentNothing } from "../../../../../../lib/email-settings.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
@@ -231,7 +232,13 @@ export const removeFromWorkspace = workspaceAction(
     const ctx = await requireWorkspace(slug);
     const outcome = await inWorkspace(ctx, async (tx, actorRole) => {
       const targetRole = await memberRole(tx, userId);
-      if (!targetRole) return "gone" as const;
+      // Where people are hidden, someone who isn't there gets the same answer as someone who is,
+      // so the action can't be used to find out who's in the demo.
+      if (!targetRole) {
+        return hidesPeople(ctx.workspace.id, actorRole)
+          ? ("forbidden" as const)
+          : ("gone" as const);
+      }
       const allowed = canRemove(
         { id: ctx.user.id, role: actorRole },
         { id: userId, role: targetRole },
