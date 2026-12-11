@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkDefinition,
+  comboLines,
   MAX_SUBTITLE,
   MAX_TABS,
   metricsOf,
@@ -110,6 +111,29 @@ describe("checkDefinition", () => {
     expect(Module.safeParse({ ...chart, metrics: ["clicks"], breakdown: "platform" }).success).toBe(
       false,
     );
+  });
+
+  it("draws a combo of bars and lines over time, keeping a metric as bars", () => {
+    const chart = { id: "c", type: "chart", chart: "combo" };
+    const ok = (m: object) => Module.safeParse({ ...chart, ...m }).success;
+    expect(ok({ metrics: ["spend", "roas"] })).toBe(true);
+    expect(ok({ metrics: ["spend", "clicks", "roas"], lines: ["roas"] })).toBe(true);
+    expect(ok({ metrics: ["spend"] })).toBe(false);
+    expect(ok({ metrics: ["spend", "roas"], lines: ["spend", "roas"] })).toBe(false);
+    expect(ok({ metrics: ["spend", "roas"], lines: ["ctr"] })).toBe(false);
+    expect(ok({ metrics: ["spend", "roas"], breakdown: "platform" })).toBe(false);
+    // Lines belong to a combo only.
+    expect(
+      Module.safeParse({
+        id: "c",
+        type: "chart",
+        chart: "line",
+        metrics: ["spend", "roas"],
+        lines: ["roas"],
+      }).success,
+    ).toBe(false);
+    expect(comboLines({ metrics: ["spend", "roas"] })).toEqual(["spend"]);
+    expect(comboLines({ metrics: ["spend", "roas"], lines: ["roas"] })).toEqual(["roas"]);
   });
 
   it("pivots a table by a breakdown into columns by period, for one metric", () => {

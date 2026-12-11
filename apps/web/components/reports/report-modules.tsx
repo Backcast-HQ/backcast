@@ -12,10 +12,13 @@ import {
   CardTitle,
   ChartLegend,
   cn,
+  comboAxes,
+  ComboChart,
   formatChange,
   formatValue,
   LineChart,
   relativeChange,
+  SeriesLegend,
 } from "@backcast/ui";
 import type { ReactNode } from "react";
 import { changeTone, formatDay, formatDays } from "../../lib/overview.ts";
@@ -24,6 +27,7 @@ import type { Answer, ModuleRun } from "../../lib/report-run.ts";
 import {
   breakdownBars,
   canShare,
+  comboParts,
   dimensionLabel,
   donutSlices,
   funnelSteps,
@@ -443,9 +447,12 @@ function Chart({
       />
     );
   }
+  const labels = response.rows.map((r) => periodLabel(r, ctx.locale));
+  if (module.chart === "combo") {
+    return <Combo module={module} response={response} ctx={ctx} title={title} labels={labels} />;
+  }
   // A donut is only by a breakdown; the schema refuses one over time.
   const kind = module.chart === "donut" ? "bar" : module.chart;
-  const labels = response.rows.map((r) => periodLabel(r, ctx.locale));
   // The line stops where the data does, so the legend names the days drawn, as its compared days
   // are those days shifted.
   const complete = response.meta.complete_through;
@@ -509,6 +516,90 @@ function Chart({
           );
         })}
       </div>
+      <DataTable
+        caption={`${title}, as a table`}
+        head={["Period", ...module.metrics.map((k) => metricInfo(k).label)]}
+        rows={response.rows.map((r, i) => [
+          labels[i] ?? r.from,
+          ...module.metrics.map(
+            (k) =>
+              formatValue(r.values[k] ?? null, {
+                unit: metricInfo(k).unit,
+                currency: ctx.currency,
+                locale: ctx.locale,
+              }) ?? emptyLabel(removedOf(response), r.to),
+          ),
+        ])}
+      />
+    </div>
+  );
+}
+
+/**
+ * Bars and lines over time on one chart, each metric in its `--viz-N` color, on one axis per unit
+ * (two at most). The compared period is a dashed line for each line; bars aren't compared.
+ */
+function Combo({
+  module,
+  response,
+  ctx,
+  title,
+  labels,
+}: {
+  module: ChartModule;
+  response: QueryResponse;
+  ctx: ViewContext;
+  title: string;
+  labels: string[];
+}) {
+  const { parts, left } = comboParts(module);
+  const axes = comboAxes(parts);
+  const compared = response.compare_rows;
+  const series = parts.map((p) => ({
+    name: p.label,
+    draw: p.draw,
+    unit: p.unit,
+    values: response.rows.map((r) => r.values[p.key] ?? null),
+    compare:
+      compared && p.draw === "line" ? compared.map((r) => r.values[p.key] ?? null) : undefined,
+  }));
+  const range = response.meta.compare_range;
+  const tall = (module.height ?? 1) > 1;
+  const describe = parts
+    .map((p) => `${p.label} as ${p.draw === "bar" ? "bars" : "a line"}`)
+    .join(", ");
+  return (
+    <div className={cn("flex flex-col gap-3", tall && "sm:flex-1")}>
+      <SeriesLegend
+        items={parts.map((p) => ({
+          name: p.label,
+          draw: p.draw,
+          note: axes.length > 1 && p.unit === axes[1] ? "(right axis)" : undefined,
+        }))}
+        compared={
+          range && parts.some((p) => p.draw === "line")
+            ? `Lines, ${formatDays(range.from, range.to, ctx.locale)}`
+            : undefined
+        }
+      />
+      <ComboChart
+        className={cn(
+          "h-56 w-full sm:h-64",
+          tall && "sm:h-auto sm:min-h-64 sm:flex-1 sm:[contain:size]",
+        )}
+        label={`${title}: ${describe}.`}
+        labels={labels}
+        compareLabels={compared?.map((r) => periodLabel(r, ctx.locale))}
+        series={series}
+        currency={ctx.currency}
+        locale={ctx.locale}
+      />
+      {left.length > 0 ? (
+        <p className="text-xs text-text-2">
+          {left.map((m) => m.label).join(", ")} {left.length > 1 ? "aren't" : "isn't"} drawn: a
+          chart has at most two units, one per axis. The table has every metric.
+        </p>
+      ) : null}
       <DataTable
         caption={`${title}, as a table`}
         head={["Period", ...module.metrics.map((k) => metricInfo(k).label)]}

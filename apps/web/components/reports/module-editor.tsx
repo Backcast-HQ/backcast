@@ -20,7 +20,7 @@ import {
   type RangePreset,
   type Width,
 } from "@backcast/reporting";
-import { Alert, Button, Field, Input, ModalButtons, Select } from "@backcast/ui";
+import { Alert, Button, Field, Input, ModalButtons, Select, type ValueUnit } from "@backcast/ui";
 import { useId, useState } from "react";
 
 export interface MetricOption {
@@ -28,6 +28,8 @@ export interface MetricOption {
   label: string;
   /** Custom metrics come from the brand's sheets and CSV files. */
   custom: boolean;
+  /** The catalog's unit; a custom metric's is a count. */
+  unit?: ValueUnit | undefined;
 }
 export interface Choice {
   key: string;
@@ -66,6 +68,7 @@ const CHART_LABELS: Record<ChartKind, string> = {
   line: "Line",
   area: "Area",
   bar: "Bars",
+  combo: "Combo (bars and lines)",
   donut: "Donut (shares)",
   funnel: "Funnel (steps)",
 };
@@ -128,7 +131,16 @@ export function ModuleEditor({
       onSubmit={(e) => {
         e.preventDefault();
         const parsed = Module.safeParse(tidy(draft));
-        if (parsed.success) onDone(parsed.data);
+        const units = new Set(
+          ((draft.metrics as string[] | undefined) ?? []).map(
+            (k) => metrics.find((m) => m.key === k)?.unit ?? "count",
+          ),
+        );
+        if (draft.type === "chart" && draft.chart === "combo" && units.size > 2) {
+          setProblems([
+            "Metrics: a combo chart has at most two units, one per axis. Pick metrics in one or two units.",
+          ]);
+        } else if (parsed.success) onDone(parsed.data);
         else {
           setProblems(
             parsed.error.issues.map((i) => {
@@ -237,6 +249,30 @@ export function ModuleEditor({
           }}
         />
       ) : null}
+      {draft.type === "chart" && draft.chart === "combo" ? (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1.5 text-[13px] font-medium">Drawn as lines</legend>
+          <p id={`${id}-lines-help`} className="text-[13px] text-text-2">
+            The rest are bars. With none ticked, the first metric is the line.
+          </p>
+          {((draft.metrics as string[] | undefined) ?? []).map((key) => {
+            const lines = (draft.lines as string[] | undefined) ?? [];
+            const label = metrics.find((m) => m.key === key)?.label ?? key;
+            return (
+              <Check
+                key={key}
+                id={`${id}-line-${key}`}
+                label={label}
+                checked={lines.includes(key)}
+                onChange={(v) => {
+                  const next = v ? [...lines, key] : lines.filter((k) => k !== key);
+                  set({ lines: next.length > 0 ? next : undefined });
+                }}
+              />
+            );
+          })}
+        </fieldset>
+      ) : null}
       {draft.type === "kpis" ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1.5 text-[13px] font-medium">Under each number</legend>
@@ -320,7 +356,10 @@ function forMetrics(draft: Draft, picked: readonly string[]): Record<string, unk
     ? Object.fromEntries(Object.entries(directions).filter(([k]) => picked.includes(k)))
     : undefined;
   const sort = draft.sort as { by: string } | undefined;
+  const lines = (draft.lines as string[] | undefined)?.filter((k) => picked.includes(k));
   return {
+    // A combo keeps at least one metric as bars.
+    lines: lines && lines.length > 0 && lines.length < picked.length ? lines : undefined,
     directions: kept && Object.keys(kept).length > 0 ? kept : undefined,
     sort: sort && (sort.by === "label" || picked.includes(sort.by)) ? sort : undefined,
   };
@@ -355,6 +394,7 @@ function ChartSettings({
                     granularity: undefined,
                     metrics: metrics.slice(0, 1),
                     ...forMetrics(draft, metrics.slice(0, 1)),
+                    lines: undefined,
                   }
                 : {
                     breakdown: undefined,
@@ -428,7 +468,9 @@ function ChartSettings({
             help={
               draft.chart === "funnel"
                 ? "Each metric is a step, in the order added, with the share of the step before. Put the widest first, like Impressions, then Clicks, then Orders."
-                : undefined
+                : draft.chart === "combo"
+                  ? "Two to four metrics, as bars and lines on one chart. Metrics in one unit share an axis; a second unit gets the right axis, and a chart has two at most."
+                  : undefined
             }
           >
             <Select
@@ -438,11 +480,14 @@ function ChartSettings({
                 set({
                   chart: e.target.value,
                   ...(e.target.value === "funnel" ? { granularity: undefined } : {}),
+                  ...(e.target.value === "combo" ? {} : { lines: undefined }),
                 })
               }
-              aria-describedby={draft.chart === "funnel" ? `${id}-kind-help` : undefined}
+              aria-describedby={
+                draft.chart === "funnel" || draft.chart === "combo" ? `${id}-kind-help` : undefined
+              }
             >
-              {[...OVER_TIME_KINDS, "funnel" as const].map((k) => (
+              {[...OVER_TIME_KINDS, "combo" as const, "funnel" as const].map((k) => (
                 <option key={k} value={k}>
                   {CHART_LABELS[k]}
                 </option>

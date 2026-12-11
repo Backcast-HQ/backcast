@@ -13,6 +13,21 @@ export {
 } from "./format.ts";
 export { Icon, type IconName, type IconProps } from "./icons.tsx";
 export { ChartLegend, LineChart, type LineChartProps } from "./line-chart.tsx";
+export {
+  EChart,
+  readChartColors,
+  tooltipLines,
+  tooltipStyle,
+  type ChartColors,
+  type ChartOption,
+} from "./echart.tsx";
+export {
+  ComboChart,
+  comboAxes,
+  SeriesLegend,
+  type ComboChartProps,
+  type ComboSeries,
+} from "./combo-chart.tsx";
 export { Modal, ModalButtons } from "./modal.tsx";
 export { ToastProvider, useToast } from "./toast.tsx";
 export { Logo, Mark, Wordmark, type LogoProps, type MarkProps } from "./logo.tsx";

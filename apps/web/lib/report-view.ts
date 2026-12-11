@@ -3,7 +3,9 @@
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
 import type { QueryResponse, QueryRow } from "@backcast/core";
 import {
+  comboLines,
   MAX_DONUT_SLICES,
+  type ChartModule,
   type DayRange,
   type Direction,
   type TableModule,
@@ -155,6 +157,37 @@ export function donutSlices(
     slices.push({ label: "Other", amount: String(sum), share: sum / total, other: true });
   }
   return { slices, left: all.length - positive.length };
+}
+
+export interface ComboPart extends MetricInfo {
+  draw: "bar" | "line";
+}
+
+/**
+ * A combo's series, in the module's order: each metric as bars or a line, by its `lines`. A chart
+ * has at most two value axes, one per unit (ADR 0019), so a metric in a third unit is left out,
+ * named in `left` for the chart to say so.
+ */
+export function comboParts(module: Pick<ChartModule, "metrics" | "lines" | "directions">): {
+  parts: ComboPart[];
+  left: MetricInfo[];
+} {
+  const lines = comboLines(module);
+  const units: string[] = [];
+  const parts: ComboPart[] = [];
+  const left: MetricInfo[] = [];
+  for (const key of module.metrics) {
+    const m = metricInfo(key, module.directions);
+    if (!units.includes(m.unit)) {
+      if (units.length === 2) {
+        left.push(m);
+        continue;
+      }
+      units.push(m.unit);
+    }
+    parts.push({ ...m, draw: lines.includes(key) ? "line" : "bar" });
+  }
+  return { parts, left };
 }
 
 export interface Step {

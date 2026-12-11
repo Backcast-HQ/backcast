@@ -48,10 +48,11 @@ export const DIRECTIONS = ["up", "down", "neutral"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
 /**
- * How a chart draws: over time as a line, bars or an area; by a breakdown as bars or a donut; or
- * its metrics as the steps of a funnel, each a total for the days.
+ * How a chart draws: over time as a line, bars or an area, or as a combo of bars and lines on up
+ * to two axes; by a breakdown as bars or a donut; or its metrics as the steps of a funnel, each a
+ * total for the days.
  */
-export const CHART_KINDS = ["line", "bar", "area", "donut", "funnel"] as const;
+export const CHART_KINDS = ["line", "bar", "area", "combo", "donut", "funnel"] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
 /** The kinds a chart over time can be. */
 export const OVER_TIME_KINDS = ["line", "bar", "area"] as const;
@@ -154,9 +155,30 @@ export const ChartModule = z
     breakdown: DimensionKey.optional(),
     /** With a breakdown: the largest this many values; the rest are one "Other" bar. */
     limit: z.number().int().min(1).max(50).optional(),
+    /**
+     * A combo's metrics drawn as lines; the rest are bars. Default: the first metric. Metrics in
+     * one unit share an axis; a second unit gets the right axis (ADR 0019).
+     */
+    lines: metricList(1, 3).optional(),
   })
   .strict()
   .refine(directionsShown, directionsMessage)
+  .refine((m) => m.chart !== "combo" || m.metrics.length >= 2, {
+    message: "a combo chart has at least two metrics",
+    path: ["metrics"],
+  })
+  .refine((m) => m.lines === undefined || m.chart === "combo", {
+    message: "lines are for a combo chart",
+    path: ["lines"],
+  })
+  .refine((m) => (m.lines ?? []).every((k) => m.metrics.includes(k)), {
+    message: "a line is a metric the chart shows",
+    path: ["lines"],
+  })
+  .refine((m) => m.lines === undefined || m.lines.length < m.metrics.length, {
+    message: "a combo chart keeps at least one metric as bars",
+    path: ["lines"],
+  })
   .refine((m) => !m.breakdown || m.metrics.length === 1, {
     message: "a chart by a breakdown shows one metric",
     path: ["metrics"],
@@ -260,6 +282,11 @@ export type ChartModule = z.infer<typeof ChartModule>;
 export type TableModule = z.infer<typeof TableModule>;
 export type TargetsModule = z.infer<typeof TargetsModule>;
 export type TextModule = z.infer<typeof TextModule>;
+
+/** A combo's metrics drawn as lines: those it names, or its first metric. */
+export function comboLines(m: Pick<ChartModule, "metrics" | "lines">): string[] {
+  return m.lines ?? m.metrics.slice(0, 1);
+}
 /** A module that reads metrics through the semantic layer. */
 export type DataModule = KpisModule | ChartModule | TableModule;
 
@@ -472,6 +499,7 @@ const PATH_WORDS: Record<string, string> = {
   breakdown: "Breakdown",
   chart: "Chart",
   limit: "Limit",
+  lines: "Lines",
   sort: "Sort",
   rows: "Rows",
   filters: "Filters",

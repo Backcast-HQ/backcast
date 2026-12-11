@@ -77,6 +77,28 @@ describe("compileModule", () => {
     expect(compile({ ...line, granularity: "week" }).queries[0]?.request.granularity).toBe("week");
   });
 
+  it("a combo reads its bars and lines in one request over time, compared", () => {
+    const { queries } = compile({
+      id: "c",
+      type: "chart",
+      chart: "combo",
+      metrics: ["spend", "roas"],
+      lines: ["roas"],
+      granularity: "week",
+    });
+    expect(queries).toEqual([
+      {
+        role: "main",
+        request: {
+          ...span,
+          metrics: ["spend", "roas"],
+          granularity: "week",
+          compare: "previous_period",
+        },
+      },
+    ]);
+  });
+
   it("a funnel is one total of its steps, whatever its granularity", () => {
     const { queries } = compile({
       id: "f",
