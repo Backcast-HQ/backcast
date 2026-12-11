@@ -158,6 +158,26 @@ export function moveModule(
   );
 }
 
+/**
+ * Moves a module to just before the module now at `before` (the tab's length puts it last), as a
+ * drag drops it. Unchanged for a module the tab doesn't have.
+ */
+export function placeModule(
+  d: ReportDefinition,
+  tabId: string,
+  moduleId: string,
+  before: number,
+): ReportDefinition {
+  return onTab(d, tabId, (modules) => {
+    const from = modules.findIndex((m) => m.id === moduleId);
+    const moving = modules[from];
+    if (!moving) return modules;
+    const rest = modules.filter((m) => m.id !== moduleId);
+    const at = Math.max(0, Math.min(rest.length, before > from ? before - 1 : before));
+    return [...rest.slice(0, at), moving, ...rest.slice(at)];
+  });
+}
+
 export function removeModule(
   d: ReportDefinition,
   tabId: string,
