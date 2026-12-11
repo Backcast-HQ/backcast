@@ -257,6 +257,7 @@ export {
   COALESCE_MINUTES,
   createReport,
   deleteReport,
+  detachReport,
   discardDraft,
   getPublishedReport,
   getReport,
@@ -275,6 +276,7 @@ export {
   type ReportHistoryEntry,
   type ReportSave,
   type ReportSummary,
+  type ReportTemplateLink,
   type StoredReport,
 } from "./reports.ts";
 export {

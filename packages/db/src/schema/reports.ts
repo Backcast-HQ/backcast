@@ -36,6 +36,15 @@ export const reports = pgTable(
     publishedVersion: integer("published_version"),
     /** The starter it began from, for the record only. */
     templateKey: text("template_key"),
+    /**
+     * The host template it was made from (ADR 0019, "Amendment: host templates"): the plugin's
+     * name, the host's id and the version it follows. All set or all null.
+     */
+    templateSource: text("template_source"),
+    templateId: text("template_id"),
+    templateVersion: integer("template_version"),
+    /** Set on a report locked to its template: the definition it keeps to. */
+    lockedDefinition: jsonb("locked_definition").$type<unknown>(),
     /** Members of this workspace; each set null (only that column) when they leave. */
     createdBy: uuid("created_by"),
     updatedBy: uuid("updated_by"),
@@ -58,6 +67,9 @@ export const reports = pgTable(
       foreignColumns: [memberships.workspaceId, memberships.userId],
     }),
     index("reports_brand").on(t.workspaceId, t.brandId, t.updatedAt.desc()),
+    index("reports_template")
+      .on(t.workspaceId, t.templateSource, t.templateId)
+      .where(sql`template_source is not null`),
   ],
 );
 
@@ -79,6 +91,10 @@ export const reportVersions = pgTable(
     savedBy: uuid("saved_by"),
     savedAt: instant("saved_at").notNull().defaultNow(),
     restoredFrom: uuid("restored_from"),
+    /** Set on every entry a template's proposal writes. */
+    templateVersion: integer("template_version"),
+    /** Set only on a proposal waiting beside an unlocked report's draft chain. */
+    proposedVersion: integer("proposed_version"),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
