@@ -93,6 +93,7 @@ export function ReportBuilder({
   starters = [],
   templates = [],
   locked: firstLocked = false,
+  linked: firstLinked = false,
   canDetach = false,
 }: {
   slug: string;
@@ -114,6 +115,8 @@ export function ReportBuilder({
    * values can change (ADR 0019, "Amendment: host templates").
    */
   locked?: boolean;
+  /** Whether it was made from a host's template and still follows it, locked or not. */
+  linked?: boolean;
   /** Whether this person may detach it from its template (owners and admins). */
   canDetach?: boolean;
   /** Saved pages beyond the starters (the workspace's own), for Add tab, each under its source. */
@@ -138,6 +141,7 @@ export function ReportBuilder({
   const failedAt = useRef<number | null>(null);
   const [published, setPublished] = useState(firstPublished);
   const [locked, setLocked] = useState(firstLocked);
+  const [linked, setLinked] = useState(firstLinked || firstLocked);
   const [dirty, setDirty] = useState(false);
   // Set when someone else changed the report: nothing saves from this page until it's reloaded.
   const [stopped, setStopped] = useState(false);
@@ -256,6 +260,7 @@ export function ReportBuilder({
       if ("done" in answer && answer.done) {
         loaded.current = answer.updatedAt;
         setLocked(false);
+        setLinked(false);
         setStatus({ tone: "saved", text: "Detached: this report no longer follows its template." });
       } else if ("error" in answer) {
         refused(answer);
@@ -521,11 +526,12 @@ export function ReportBuilder({
         {dirty && !status ? <p className="text-muted">Unsaved changes.</p> : null}
       </div>
 
-      {locked ? (
+      {linked && (locked || canDetach) ? (
         <div className="flex flex-col gap-2 rounded-md border border-border-strong bg-surface p-3 text-sm">
           <p>
-            This report follows a locked template: you can change its name and the controls&apos;
-            starting values. Everything else comes from the template.
+            {locked
+              ? "This report follows a locked template: you can change its name and the controls' starting values. Everything else comes from the template."
+              : "This report was made from a template. Detach it to stop getting the template's new versions."}
           </p>
           {canDetach ? (
             <Modal

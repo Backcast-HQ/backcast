@@ -46,7 +46,7 @@ export interface HostTemplateBrand {
 export interface HostTemplate {
   /** The host's id: 1 to 64 of a-z, 0-9, - and _. Unique in one answer. */
   id: string;
-  /** A positive integer; a new version replaces the last. */
+  /** A whole number from 1 to 2147483647; a new version replaces the last. */
   version: number;
   /** The section it's listed under in the pickers, such as an agency's library name. */
   library: string;

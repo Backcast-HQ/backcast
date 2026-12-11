@@ -134,11 +134,19 @@ describe("hostTemplateChoices", () => {
     ]);
   });
 
+  it("drops a version a report couldn't record", () => {
+    const { choices } = hostTemplateChoices([
+      { ...monthly, id: "top", version: 2_147_483_647 },
+      { ...monthly, id: "over", version: 2_147_483_648 },
+    ]);
+    expect(choices.map((c) => c.key)).toEqual(["host:top"]);
+  });
+
   it("drops a valid template after an invalid one with the same id", () => {
     const { choices, dropped } = hostTemplateChoices([{ ...monthly, version: 0 }, monthly]);
     expect(choices).toEqual([]);
     expect(dropped.map((d) => d.problems[0])).toEqual([
-      "the version is a positive integer",
+      "the version is a whole number from 1 to 2147483647",
       "another template has this id",
     ]);
   });

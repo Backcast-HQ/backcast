@@ -82,6 +82,7 @@ export default async function EditReportPage({
           initial={checked.definition}
           publishedVersion={report.publishedVersion}
           locked={report.template?.locked ?? false}
+          linked={report.template !== null}
           canDetach={report.template !== null && canDetachReports(role)}
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}

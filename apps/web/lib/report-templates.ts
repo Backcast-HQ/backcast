@@ -80,6 +80,8 @@ const MAX_NAME = 120;
 const MAX_PURPOSE = 500;
 /** The most templates the pickers take from a host; the rest are left out and logged. */
 export const MAX_HOST_TEMPLATES = 200;
+/** The highest template version a report can record (a Postgres integer). */
+export const MAX_VERSION = 2_147_483_647;
 
 /** A host template the core left out, and why: for the log, never shown. */
 export interface DroppedTemplate {
@@ -115,8 +117,13 @@ export function hostTemplateChoices(list: readonly unknown[]): {
     const problems: string[] = [];
     if (!HOST_ID.test(id)) problems.push("the id is 1 to 64 of a-z, 0-9, - and _");
     else if (seen.has(id)) problems.push("another template has this id");
-    if (!(typeof t.version === "number" && Number.isSafeInteger(t.version) && t.version > 0)) {
-      problems.push("the version is a positive integer");
+    if (!(
+      typeof t.version === "number" &&
+      Number.isSafeInteger(t.version) &&
+      t.version > 0 &&
+      t.version <= MAX_VERSION
+    )) {
+      problems.push(`the version is a whole number from 1 to ${MAX_VERSION}`);
     }
     const library = text(t.library, MAX_NAME);
     if (!library) problems.push(`the library is 1 to ${MAX_NAME} characters`);

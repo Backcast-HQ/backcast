@@ -17,6 +17,7 @@ import {
   listReportHistory,
   memberships,
   publishReport,
+  ReportConflictError,
   ReportInvalidError,
   reports,
   reportVersions,
@@ -294,6 +295,11 @@ describe.runIf(adminUrl)("reports from a host template", () => {
     // An ordinary report has nothing to detach, and isn't touched.
     expect((await inA((tx) => detachReport(tx, change(plain))))?.updatedAt).toEqual(
       plain.updatedAt,
+    );
+    // From a page loaded before someone else's save, it's a conflict, not a quiet success.
+    await inA((tx) => saveReport(tx, { ...change(plain), name: "Plain, renamed", definition }));
+    await expect(inA((tx) => detachReport(tx, change(plain)))).rejects.toBeInstanceOf(
+      ReportConflictError,
     );
     const made = await make(true);
     const detached = await inA((tx) => detachReport(tx, change(made)));
