@@ -1,4 +1,4 @@
-import { getBrand } from "@backcast/db";
+import { getBrand, listReports } from "@backcast/db";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -32,10 +32,16 @@ export default async function SharingPage({ params }: PageProps<"/w/[slug]/b/[br
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
-    return { brand, role, links: await loadShareLinks(tx, who, brandId, now) };
+    const reports = await listReports(tx, brandId);
+    return {
+      brand,
+      role,
+      links: await loadShareLinks(tx, who, brandId, now),
+      reportNames: new Map(reports.map((r) => [r.id, r.name] as const)),
+    };
   });
   if (!data) notFound();
-  const { brand, role, links } = data;
+  const { brand, role, links, reportNames } = data;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
 
   return (
@@ -70,6 +76,9 @@ export default async function SharingPage({ params }: PageProps<"/w/[slug]/b/[br
               <li key={l.linkId}>
                 <ShareLinkCard
                   link={l}
+                  reportName={
+                    l.view?.kind === "saved_report" ? reportNames.get(l.view.reportId) : undefined
+                  }
                   slug={ctx.workspace.slug}
                   brandId={brand.id}
                   timeZone={brand.reportingTimeZone}

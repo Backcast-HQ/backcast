@@ -356,8 +356,9 @@ export const deleteReportAction = workspaceAction(
     const ctx = await requireWorkspace(slug);
     await inWorkspace(ctx, async (tx) => {
       // Its links stop the moment it goes, rather than opening on nothing.
-      await revokeReportLinks(tx, ctx.workspace.id, reportId, appNow());
-      await deleteReport(tx, brandId, reportId);
+      if (await deleteReport(tx, brandId, reportId)) {
+        await revokeReportLinks(tx, ctx.workspace.id, reportId, appNow());
+      }
     });
     revalidatePath(reportsPath(slug, brandId));
     redirect(reportsPath(slug, brandId));
