@@ -36,7 +36,12 @@ export type CompileNote =
   /** The module's filter and a control's on the same dimension have no value in common. */
   | { code: "filter_excludes_all"; dimension: string }
   /** More dimensions filtered than one query takes; the module isn't read. */
-  | { code: "too_many_filters" };
+  | { code: "too_many_filters" }
+  /** A pivot by day over more than MAX_PIVOT_DAYS days; the module isn't read. */
+  | { code: "too_many_columns"; days: number };
+
+/** The most day columns a pivot shows, about a quarter; longer, it's by week or month. */
+export const MAX_PIVOT_DAYS = 92;
 
 export interface CompiledModule {
   /** The days and comparison the module reads: the report's, or its own when it ignores them. */
@@ -121,6 +126,14 @@ export function compileModule(module: Module, ctx: CompileContext): CompiledModu
   const compare = pivot ? "none" : moduleCompare(module, ctx);
   const { filters, note } = moduleFilters(module, ctx.resolved);
   if (note) return { range, compare, queries: [], notes: [note] };
+  if (pivot && module.columns?.period === "day" && daysIn(range) > MAX_PIVOT_DAYS) {
+    return {
+      range,
+      compare,
+      queries: [],
+      notes: [{ code: "too_many_columns", days: daysIn(range) }],
+    };
+  }
 
   const [only] = filters;
   const filter = filters.length > 1 ? { filter: filters } : only ? { filter: only } : {};

@@ -528,7 +528,7 @@ function TableSettings({
         <Field
           id={`${id}-columns`}
           label="Columns"
-          help="A column per period turns it into a pivot: one metric, a column for each period and the row's total."
+          help="A column per period turns it into a pivot: one metric, a column for each period and the row's total. By day, up to 92 days; pick weeks or months for longer."
         >
           <select
             id={`${id}-columns`}

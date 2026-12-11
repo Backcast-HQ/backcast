@@ -1,5 +1,11 @@
 import type { QueryResponse, QueryRow, QueryTarget } from "@backcast/core";
-import type { ChartModule, KpisModule, Module, TableModule } from "@backcast/reporting";
+import {
+  MAX_PIVOT_DAYS,
+  type ChartModule,
+  type KpisModule,
+  type Module,
+  type TableModule,
+} from "@backcast/reporting";
 import {
   Alert,
   Card,
@@ -205,7 +211,9 @@ function ModuleBody({
       <p className="text-sm text-text-2">
         {note.code === "filter_excludes_all"
           ? `Its own ${dimensionLabel(note.dimension, ctx.dimensions).toLowerCase()} filter and the report's have no value in common, so there's nothing to show.`
-          : "It filters by more dimensions than one query can, so there's nothing to show."}
+          : note.code === "too_many_columns"
+            ? `A column per day would be ${note.days} columns, more than the ${MAX_PIVOT_DAYS} a table shows. Pick weeks or months in its settings for days this long.`
+            : "It filters by more dimensions than one query can, so there's nothing to show."}
       </p>
     );
   }
