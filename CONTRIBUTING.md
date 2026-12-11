@@ -147,7 +147,8 @@ Security: fixes a share link that kept working after it expired.
 
 A changeset is public as soon as its pull request is, so keep the line to what a self-hoster needs
 to know, never how to exploit it, and report anything not yet fixed privately first (see
-[SECURITY.md](SECURITY.md)). Like an `Upgrade:` paragraph, it must name a package.
+[SECURITY.md](SECURITY.md)). Like an `Upgrade:` paragraph, it must name a package, and code and
+placeholders go in backticks, since the line lands in an MDX page.
 
 Any `Security:` paragraph makes the release that carries it a security release:
 
@@ -155,7 +156,7 @@ Any `Security:` paragraph makes the release that carries it a security release:
   "Security release" callout listing the fixes;
 - its section in the upgrade notes says so, above what it asks.
 
-The check looks only for that exact line, on a line of its own, in the release's notes. To mark a
+Only that exact line, on a line of its own, marks a release, so keep it unchanged. To mark a
 release that's already published, edit its notes on GitHub and add the line at the top.
 
 ### The upgrade test

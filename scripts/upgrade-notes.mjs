@@ -15,8 +15,8 @@
 //
 // A changeset whose text has a paragraph starting "Security:" marks the release that carries it as
 // a security release. release.mjs then opens that release's notes with SECURITY_MARKER and a
-// callout, and the upgrade notes page says so under the version. The worker's daily update check
-// reads that marker from GitHub's releases API to tell self-hosters prominently.
+// callout, and the upgrade notes page says so under the version. The marker is what an install
+// looks for in GitHub's releases API to tell a security release apart (issue #192).
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,8 +26,8 @@ export const NOTES_PAGE = "apps/docs/content/docs/get-started/upgrade-notes.mdx"
 export const NOTES_URL = "https://docs.backcasthq.com/get-started/upgrade-notes";
 export const UPGRADING_URL = "https://docs.backcasthq.com/get-started/upgrading";
 /**
- * Opens the notes of a release that fixes security issues. The update check looks for this exact
- * line, so it must not change; a maintainer can also add it to a published release by hand.
+ * Opens the notes of a release that fixes security issues. Installs look for this exact line, so it
+ * must not change; a maintainer can also add it to a published release by hand.
  */
 export const SECURITY_MARKER = "<!-- backcast:security-release -->";
 

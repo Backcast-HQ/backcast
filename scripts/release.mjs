@@ -83,8 +83,8 @@ const changelog = existsSync("apps/web/CHANGELOG.md")
   : "";
 
 function notesFor(version) {
-  // A security release says so first, with the marker the update check looks for. Then upgrade
-  // paragraphs from every package's CHANGELOG go first: a changeset that names only
+  // A security release says so first, with its marker. Upgrade paragraphs come next, from every
+  // package's CHANGELOG: a changeset that names only
   // @backcast/db never reaches the web app's CHANGELOG, which the rest of the notes come from.
   const security = releaseSecuritySection(repositorySecurityNotes(version));
   const upgrade = releaseUpgradeSection(repositoryActions(version));
