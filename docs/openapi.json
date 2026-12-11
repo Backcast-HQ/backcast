@@ -440,19 +440,6 @@
           {
             "type": "object",
             "properties": {
-              "code": { "type": "string", "const": "time_zone_mismatch" },
-              "connection_id": {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-              },
-              "time_zone": { "type": "string" }
-            },
-            "required": ["code", "connection_id", "time_zone"]
-          },
-          {
-            "type": "object",
-            "properties": {
               "code": { "type": "string", "const": "sync_behind" },
               "connection_id": {
                 "type": "string",

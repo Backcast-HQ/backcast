@@ -93,7 +93,6 @@ export type QueryWarning =
   /** A requested metric reads an input that can't be split by a custom dimension. */
   | { code: "not_by_dimension"; metric: string; input: string; dimension: string }
   | { code: "missing_fx_rate"; currency: string; date: string }
-  | { code: "time_zone_mismatch"; connectionId: string; timeZone: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
   | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
   /**
@@ -262,7 +261,6 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // platform's group, or past a platform filter, only its own platform's.
   const reported = new Map<string, Map<string, Set<string>>>();
   const currencies = new Set<string>();
-  const zones = new Map<string, Set<string>>(); // connection -> source zones not the brand's
   const sources = new Map<string, Set<string>>(); // custom input -> connections with rows
   for (const [input, bindings] of bound) {
     const seenDays = new Map<string, Set<string>>();
@@ -272,10 +270,6 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       for (const row of await readBinding(tx, binding, ids, query.from, to, !!dimension)) {
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
-        }
-        if (row.source_tz !== null && row.source_tz !== brand.tz) {
-          const seen = zones.get(row.connection_id) ?? new Set<string>();
-          zones.set(row.connection_id, seen.add(row.source_tz));
         }
         if (!split || split.source(row.connection_id).kept) {
           const days = seenDays.get(row.connection_id) ?? new Set<string>();
@@ -305,11 +299,6 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         if (own !== undefined && groupKey(own) !== group) continue;
         for (const day of seen) if (!days.has(day)) days.set(day, new Map());
       }
-    }
-  }
-  for (const [connectionId, seen] of zones) {
-    for (const timeZone of [...seen].sort()) {
-      warnings.push({ code: "time_zone_mismatch", connectionId, timeZone });
     }
   }
   // One custom key across a brand's sheets is one metric (ADR 0015), but nothing says the sheets
@@ -722,7 +711,6 @@ interface BindingRow extends Record<string, unknown> {
   day: string;
   currency: string | null;
   connection_id: string;
-  source_tz: string | null;
   /** Set when the read is per campaign. */
   campaign_id: string | null;
   value: string;
@@ -750,12 +738,11 @@ async function readBinding(
     select ${b.date}::text as day,
            ${b.currency ?? sql`null`}::text as currency,
            ${b.connectionId}::text as connection_id,
-           ${b.sourceTz ?? sql`null`}::text as source_tz,
            ${campaign ?? sql`null`}::text as campaign_id,
            (${value})::text as value
       from ${b.table}
      where ${where}
-     group by 1, 2, 3, 4, 5`);
+     group by 1, 2, 3, 4`);
   return result.rows;
 }
 

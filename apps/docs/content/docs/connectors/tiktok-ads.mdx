@@ -31,8 +31,8 @@ day. It only reads: it never changes a campaign, a budget or an ad.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
 - **How often.** About once an hour. Every sync reads the last 28 days again, TikTok's longest click
   attribution window, so conversions it credits to past days land on the right day.
-- **Time zone and currency.** The advertiser's own. Backcast converts to the brand's reporting time
-  zone and currency when it reports.
+- **Time zone and currency.** The advertiser's own. Each of its days counts as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts
+  are converted to the brand's currency when Backcast reports.
 
 Reach and frequency aren't read: they count people, and can't be added up across days.
 

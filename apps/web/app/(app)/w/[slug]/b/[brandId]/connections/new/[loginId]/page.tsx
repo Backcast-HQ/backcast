@@ -19,6 +19,7 @@ import { failureMessage, loginDiscovery } from "../../../../../../../../../lib/c
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
+import { otherDaysZone } from "../../../../../../../../../lib/days-zone.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
@@ -90,12 +91,21 @@ export default async function PickAccountPage({
   const connected = new Set(
     connections.filter((c) => c.provider === setup.id).map((c) => c.externalAccountId),
   );
-  const pickable: PickableAccount[] = (discovered?.accounts ?? []).map((a) => ({
-    id: a.id,
-    name: a.name,
-    detail: [a.id, a.timeZone?.replaceAll("_", " "), a.currency].filter(Boolean).join(" · "),
-    connected: connected.has(a.id),
-  }));
+  const brandZone = brand.reportingTimeZone;
+  const pickable: PickableAccount[] = (discovered?.accounts ?? []).map((a) => {
+    // A connection made in the brand's zone (HubSpot) is on the brand's days whatever the account.
+    const other = setup.brandZone ? null : otherDaysZone(setup.connector, a.timeZone, brandZone);
+    return {
+      id: a.id,
+      name: a.name,
+      detail: [a.id, a.timeZone?.replaceAll("_", " "), a.currency].filter(Boolean).join(" · "),
+      zoneNote: other
+        ? `Counts its days in ${other.replaceAll("_", " ")}, not the brand's ${brandZone.replaceAll("_", " ")}.`
+        : null,
+      connected: connected.has(a.id),
+    };
+  });
+  const offZone = pickable.some((a) => a.zoneNote !== null);
   const leftOut = discovered?.rejected.length ?? 0;
   const again = (
     <Button asChild variant="secondary" className="self-start">
@@ -155,6 +165,19 @@ export default async function PickAccountPage({
               each one that belongs to {brand.name}: each becomes its own connection.
             </p>
             <AccountPicker {...target} accounts={pickable} />
+            {offZone ? (
+              // Said once at connect time, where it can still be acted on (ADR 0028).
+              <p className="text-sm text-text-2">
+                Each day an account reports counts as the brand&apos;s day of the same date, so
+                where you can, pick one in the brand&apos;s time zone. {setup.zoneHelp ?? null}{" "}
+                <a
+                  href="https://docs.backcasthq.com/how-to/time-zones"
+                  className="text-action underline underline-offset-2"
+                >
+                  How Backcast counts days
+                </a>
+              </p>
+            ) : null}
           </>
         )}
         {error ? null : typed}

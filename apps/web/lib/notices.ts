@@ -8,7 +8,6 @@ import { dayText } from "./retention.ts";
 export function warningNotices(
   warnings: readonly QueryWarning[],
   label: (key: string) => string,
-  brandZone: string,
   locale?: string,
 ): string[] {
   const unbound = new Map<string, string[]>(); // input -> metrics
@@ -49,11 +48,6 @@ export function warningNotices(
       case "data_retention":
         add(
           `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,
-        );
-        break;
-      case "time_zone_mismatch":
-        add(
-          `A connection reports its days in ${w.time_zone.replaceAll("_", " ")}, not ${brandZone.replaceAll("_", " ")}, so its days may be a few hours off.`,
         );
         break;
     }

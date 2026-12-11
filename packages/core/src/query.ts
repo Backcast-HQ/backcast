@@ -172,12 +172,6 @@ export const QueryWarning = z.discriminatedUnion("code", [
   }),
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
-  /** A connection reports days in another zone than the brand's. */
-  z.object({
-    code: z.literal("time_zone_mismatch"),
-    connection_id: Id,
-    time_zone: z.string(),
-  }),
   /**
    * A stream feeding the answer has synced only through `complete_through`, so the rows stop
    * there: it's failing, waiting on a reconnect, or missed days it hasn't read again yet.

@@ -49,7 +49,6 @@ export function ReportBody({
   const notices = warningNotices(
     [...month.meta.warnings, ...retention.filter((w) => w.code === "data_retention")],
     (key) => getMetric(key)?.label ?? key,
-    month.meta.time_zone,
     locale,
   );
   const chartMetric = charted ? metric(charted) : null;

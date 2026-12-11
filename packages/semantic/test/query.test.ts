@@ -750,16 +750,9 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     );
   });
 
-  it("warns about an account whose days are in another zone", async () => {
+  it("reads an account's days as the brand's days, without a warning (ADR 0028)", async () => {
     const { warnings } = await query({ metrics: ["spend"] });
-    expect(warnings).toContainEqual({
-      code: "time_zone_mismatch",
-      connectionId: conn.meta,
-      timeZone: "Europe/Berlin",
-    });
-    expect(
-      warnings.some((w) => w.code === "time_zone_mismatch" && w.connectionId === conn.google),
-    ).toBe(false);
+    expect(warnings.map((w) => w.code)).not.toContain("time_zone_mismatch");
   });
 
   it("can't see another workspace's brand", async () => {

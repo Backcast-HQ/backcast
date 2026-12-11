@@ -65,7 +65,8 @@ the app.
   warning otherwise.
 - Every daily fact has `date` (the platform's reporting day) and `source_tz` (the IANA zone that
   day is in, such as the ad account's zone). Nothing converts a platform's day into another zone,
-  because the platform has already summed it.
+  because the platform has already summed it: it counts as the brand's day of the same date
+  (ADR 0028).
 - Shopify is the exception, because we have the timestamps. Money comes from Shopify's sales model,
   not from orders: `wh.shopify_sales` holds one row per sale line on each order's sales agreements,
   with `happened_at timestamptz` and a `report_date` computed in the client's reporting time zone,

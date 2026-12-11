@@ -91,8 +91,8 @@ chosen, AOV is that revenue over all orders, and the definition is tested.
   every account of a provider summed (ADR 0002), inside `withWorkspace` so RLS applies.
 - A day is the client's reporting day. Shopify facts use `report_date`, which is exact. Platform
   facts use their own `date` as reported; where a connection's `source_tz` differs from the
-  client's reporting zone, the response carries a `time_zone_mismatch` warning naming the
-  connection. Nothing shifts a platform's day.
+  client's reporting zone, its day counts as the client's day of the same date, with no
+  warning (ADR 0028). Nothing shifts a platform's day.
 - "Today", complete periods and pacing use the client's reporting zone. Completeness comes from
   sync runs, not fact rows (a paused account has no rows and is still complete): a day is complete
   when every bound stream's last successful run covered it, after the stream's reporting lag. A
@@ -131,7 +131,7 @@ and MCP tools are generated from them.
     "currency": "USD",
     "time_zone": "America/New_York",
     "complete_through": "2026-11-30",
-    "warnings": [{ "code": "time_zone_mismatch", "connection_id": "…" }]
+    "warnings": [{ "code": "missing_fx_rate", "currency": "EUR", "date": "2026-11-03" }]
   }
 }
 ```

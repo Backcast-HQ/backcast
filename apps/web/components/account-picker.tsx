@@ -13,6 +13,8 @@ export interface PickableAccount {
   /** As the platform names it: shown as text, never markup. */
   name: string;
   detail: string;
+  /** Set when the account counts its days in another zone than the brand's (ADR 0028). */
+  zoneNote: string | null;
   /** The brand already has a connection to it: picking it adds this login to that one. */
   connected: boolean;
 }
@@ -157,6 +159,7 @@ export function AccountPicker({
                 <span className="flex min-w-0 flex-1 flex-col gap-px">
                   <span className="text-sm font-medium break-words">{a.name}</span>
                   <span className="text-xs wrap-anywhere text-muted">{a.detail}</span>
+                  {a.zoneNote ? <span className="text-xs text-text-2">{a.zoneNote}</span> : null}
                   {a.connected ? (
                     <span className="text-xs text-text-2">
                       Already connected: this login is added to it.

@@ -29,7 +29,12 @@ import {
   streamState,
   syncBlocked,
 } from "../../../../../../../lib/connections.ts";
-import { CUSTOM_DATA_PROVIDERS, WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
+import {
+  CUSTOM_DATA_PROVIDERS,
+  providerSetup,
+  WORKER_PROVIDERS,
+} from "../../../../../../../lib/connectors.ts";
+import { daysZone, otherDaysNote, otherDaysZone } from "../../../../../../../lib/days-zone.ts";
 import { feedsByConnection } from "../../../../../../../lib/custom-metrics.ts";
 import { listOf } from "../../../../../../../lib/notices.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
@@ -112,6 +117,11 @@ export default async function ConnectionsPage({
             const id = `connection-${c.id}`;
             const target = { slug: ctx.workspace.slug, brandId: brand.id, connectionId: c.id };
             const error = lastError(c);
+            const connector = providerSetup(c.provider)?.connector;
+            const days = {
+              zone: (connector && daysZone(connector, c.accountTimeZone)) ?? c.accountTimeZone,
+              other: connector ? otherDaysZone(connector, c.accountTimeZone, zone) : null,
+            };
             return (
               // Health links here by this id.
               <li key={c.id} id={id} className="scroll-mt-20">
@@ -126,9 +136,13 @@ export default async function ConnectionsPage({
                         {providerName(c.provider)} · {c.externalAccountId}
                       </p>
                       <p className="text-xs text-text-2">
-                        {c.accountTimeZone?.replaceAll("_", " ") ?? "No time zone"} ·{" "}
+                        {days.zone?.replaceAll("_", " ") ?? "No time zone"} ·{" "}
                         {c.accountCurrency ?? "No currency"}
                       </p>
+                      {days.other ? (
+                        // Said here once, not on every chart (ADR 0028).
+                        <p className="text-xs text-text-2">{otherDaysNote(days.other)}</p>
+                      ) : null}
                     </div>
                     <Badge tone={state.tone}>{state.label}</Badge>
                   </div>

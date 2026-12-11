@@ -272,7 +272,6 @@ function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewCont
   const notices = warningNotices(
     [...response.meta.warnings, ...compared],
     label,
-    ctx.timeZone,
     ctx.locale,
   );
   const partial = response.meta.complete_through < to;

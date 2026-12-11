@@ -205,13 +205,13 @@ describe.runIf(adminUrl)("runQuery", () => {
     db = await migratedDatabase("backcast_semantic_api");
     c = connect(db.appUrl, { max: 2 });
     const run = randomUUID();
-    const day = (date: string, spend: string, tz = "UTC") => ({
+    const day = (date: string, spend: string, currency = "USD") => ({
       workspaceId: A,
       connectionId: google,
       date,
       campaignId: "c1",
-      sourceTz: tz,
-      currency: "USD",
+      sourceTz: "UTC",
+      currency,
       impressions: 1000,
       clicks: 10,
       spend,
@@ -267,13 +267,12 @@ describe.runIf(adminUrl)("runQuery", () => {
         runId: run,
       });
       await tx.insert(shopifySales).values([sale("s1", "2026-02-10"), sale("s2", "2026-03-10")]);
-      await tx
-        .insert(adCampaignDaily)
-        .values([
-          day("2026-02-10", "50.00"),
-          day("2026-03-10", "100.00"),
-          day("2025-03-10", "25.00", "America/Chicago"),
-        ]);
+      await tx.insert(adCampaignDaily).values([
+        day("2026-02-10", "50.00"),
+        day("2026-03-10", "100.00"),
+        // No EUR rate is loaded, so the compared year warns and shows no value.
+        day("2025-03-10", "25.00", "EUR"),
+      ]);
     });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx.insert(workspaces).values({ id: B, name: "b", slug: "b" });
@@ -312,11 +311,11 @@ describe.runIf(adminUrl)("runQuery", () => {
     expect(prev.meta.compare_range).toEqual({ from: "2026-02-01", to: "2026-02-28" });
     expect(prev.compare_rows?.[0]?.values.spend).toBe("50");
     const year = QueryResponse.parse(await query({ compare: "previous_year" }));
-    expect(year.compare_rows?.[0]?.values.spend).toBe("25");
+    expect(year.compare_rows?.[0]?.values.spend).toBeNull();
     // The compared year's own warning is kept apart from the current period's, in snake_case.
     expect(year.meta.warnings).toEqual([]);
     expect(year.meta.compare_warnings).toEqual([
-      { code: "time_zone_mismatch", connection_id: google, time_zone: "America/Chicago" },
+      { code: "missing_fx_rate", currency: "EUR", date: "2025-03-10" },
     ]);
   });
 

@@ -19,8 +19,8 @@ or tagging. Universal Analytics properties are gone and can't be read.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
 - **How often.** About once an hour. GA4 keeps processing a day for a few days after it ends, so
   every sync reads the last 7 days again.
-- **Time zone and currency.** The property's own, as set in GA4's property details. Backcast
-  converts to the brand's reporting time zone and currency when it reports.
+- **Time zone and currency.** The property's own, as set in GA4's property details. Each of its
+  days counts as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the brand's currency when Backcast reports.
 
 GA4 sometimes samples a big report, or withholds small rows to protect privacy (thresholding).
 Backcast reads a sampled range again one day at a time, which usually avoids it; anything still
