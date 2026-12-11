@@ -8,7 +8,7 @@ export const LOCKED_MESSAGE =
   "This report keeps to a locked template: only its name and its controls' starting values can change.";
 
 /** JSON with object keys sorted, so two definitions compare by content, not by key order. */
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (value !== null && typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>)
@@ -32,7 +32,8 @@ export function keepsToLock(locked: ReportDefinition, next: ReportDefinition): b
   return canonical(withoutDefaults(locked)) === canonical(withoutDefaults(next));
 }
 
-const sameControl = (a: Control, b: Control) =>
+/** Whether two controls are the same one: id, type and, for a filter, dimension. */
+export const sameControl = (a: Control, b: Control): boolean =>
   a.id === b.id &&
   a.type === b.type &&
   (a.type !== "filter" || (b.type === "filter" && a.dimension === b.dimension));

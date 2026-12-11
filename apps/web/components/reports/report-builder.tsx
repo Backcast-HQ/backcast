@@ -31,6 +31,8 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   detachReportAction,
   discardDraftAction,
+  keepMineAction,
+  useTemplateProposalAction,
   publishReportAction,
   reportHistoryAction,
   restoreReportAction,
@@ -39,6 +41,7 @@ import {
   type HistoryEntryView,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import { AUTOSAVE_MS, autosaveDue, historyLabel, historyWhen } from "../../lib/report-autosave.ts";
+import { proposalChanges } from "../../lib/report-proposal.ts";
 import { addTemplateTab } from "../../lib/report-templates.ts";
 import { SaveTemplateButton } from "./template-dialogs.tsx";
 import {
@@ -94,6 +97,7 @@ export function ReportBuilder({
   templates = [],
   locked: firstLocked = false,
   linked: firstLinked = false,
+  proposal: firstProposal = null,
   canDetach = false,
 }: {
   slug: string;
@@ -117,6 +121,8 @@ export function ReportBuilder({
   locked?: boolean;
   /** Whether it was made from a host's template and still follows it, locked or not. */
   linked?: boolean;
+  /** A template's new version waiting for review, on an unlocked report from a template. */
+  proposal?: { entryId: string; version: number; definition: ReportDefinition } | null;
   /** Whether this person may detach it from its template (owners and admins). */
   canDetach?: boolean;
   /** Saved pages beyond the starters (the workspace's own), for Add tab, each under its source. */
@@ -142,6 +148,8 @@ export function ReportBuilder({
   const [published, setPublished] = useState(firstPublished);
   const [locked, setLocked] = useState(firstLocked);
   const [linked, setLinked] = useState(firstLinked || firstLocked);
+  const [proposal, setProposal] = useState(firstProposal);
+  const [startingValues, setStartingValues] = useState<"mine" | "template">("mine");
   const [dirty, setDirty] = useState(false);
   // Set when someone else changed the report: nothing saves from this page until it's reloaded.
   const [stopped, setStopped] = useState(false);
@@ -261,9 +269,34 @@ export function ReportBuilder({
         loaded.current = answer.updatedAt;
         setLocked(false);
         setLinked(false);
+        setProposal(null);
         setStatus({ tone: "saved", text: "Detached: this report no longer follows its template." });
       } else if ("error" in answer) {
         refused(answer);
+      }
+    });
+  };
+
+  // Keep mine: the report stays as it is and follows that template version, so it stops asking.
+  const keepMine = (version: number) => {
+    enqueue(async () => {
+      const form = baseForm();
+      form.set("version", String(version));
+      let answer: Awaited<ReturnType<typeof keepMineAction>>;
+      try {
+        answer = await keepMineAction(form);
+      } catch {
+        setStatus({ tone: "error", text: "That didn't work. Try again." });
+        return;
+      }
+      if ("done" in answer && answer.done) {
+        setProposal(null);
+        setStatus({
+          tone: "saved",
+          text: `Kept your version. Template version ${version} won't ask again.`,
+        });
+      } else if ("error" in answer) {
+        setStatus({ tone: "error", text: answer.error });
       }
     });
   };
@@ -568,6 +601,30 @@ export function ReportBuilder({
         </div>
       ) : null}
 
+      {proposal && linked && !locked ? (
+        <TemplateUpdate
+          proposal={proposal}
+          current={definition}
+          title={(m) => moduleTitle(m, metricLabel, dimensionLabel)}
+          disabled={saving || stopped}
+          startingValues={startingValues}
+          setStartingValues={setStartingValues}
+          unsaveable={unsaveable}
+          onUse={() =>
+            change(
+              async (form) => {
+                const answer = await useTemplateProposalAction(form);
+                if ("done" in answer && answer.done) setProposal(null);
+                return answer;
+              },
+              `Template version ${proposal.version} is in the draft. Publish to show readers.`,
+              { entryId: proposal.entryId, startingValues },
+            )
+          }
+          onKeep={() => keepMine(proposal.version)}
+        />
+      ) : null}
+
       <ControlsCard definition={definition} dimensions={dimensions} edit={edit} locked={locked} />
 
       <Card className="flex flex-col gap-3">
@@ -804,6 +861,129 @@ export function moduleTitle(
     case "text":
       return (m.body ?? "").split("\n")[0]?.slice(0, 60) || "Text";
   }
+}
+
+/**
+ * "Template updated, review changes" (ADR 0019, "Amendment: host templates"): a template's new
+ * version is waiting beside the draft. Review lists what it would change; Use it puts it in the
+ * draft, Keep mine leaves the draft as it is. Either way the report stops asking for that version.
+ */
+function TemplateUpdate({
+  proposal,
+  current,
+  title,
+  disabled,
+  startingValues,
+  setStartingValues,
+  unsaveable,
+  onUse,
+  onKeep,
+}: {
+  proposal: { version: number; definition: ReportDefinition };
+  current: ReportDefinition;
+  title: (m: Module) => string;
+  disabled: boolean;
+  startingValues: "mine" | "template";
+  setStartingValues: (v: "mine" | "template") => void;
+  unsaveable: boolean;
+  onUse: () => void;
+  onKeep: () => void;
+}) {
+  const { changes, startingValues: starts } = proposalChanges(current, proposal.definition, title);
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border-strong bg-surface p-3 text-sm">
+      <p>
+        <span className="font-semibold">Template updated.</span> Its version {proposal.version} is
+        waiting: review the changes, then use it or keep yours.
+      </p>
+      <Modal
+        title="Template updated"
+        description={`What version ${proposal.version} of the template would change in this report's draft. Readers see it only once you publish.`}
+        className="flex flex-col gap-3"
+        trigger={(open) => (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="self-start"
+            onClick={open}
+            disabled={disabled}
+          >
+            Review changes
+          </Button>
+        )}
+      >
+        {(close) => (
+          <>
+            {changes.length > 0 ? (
+              <ul className="list-disc pl-5 text-sm" aria-label="Changes">
+                {changes.map((c, i) => (
+                  // Two modules may share a title, so a line may repeat.
+                  <li key={`${i}-${c}`}>{c}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-text-2">
+                {starts.length > 0
+                  ? "Only its starting values differ from this report's."
+                  : "It matches this report's draft."}
+              </p>
+            )}
+            {starts.length > 0 ? (
+              <fieldset className="flex flex-col gap-1 text-sm">
+                <legend className="mb-1 font-semibold">Starting values</legend>
+                <p className="text-text-2">{starts.join(". ")}.</p>
+                {(
+                  [
+                    ["mine", "Keep this report's"],
+                    ["template", "Use the template's"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label key={value} className="flex min-h-10 items-center gap-2.5">
+                    <input
+                      type="radio"
+                      name="starting-values"
+                      value={value}
+                      checked={startingValues === value}
+                      onChange={() => setStartingValues(value)}
+                      className="size-4 accent-action"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
+            {unsaveable ? (
+              <Alert tone="warning">
+                Your latest changes can't be saved as they are, so they won't be in History. Using
+                the template's version drops them.
+              </Alert>
+            ) : null}
+            <ModalButtons onCancel={close}>
+              <Button
+                variant="secondary"
+                disabled={disabled}
+                onClick={() => {
+                  onKeep();
+                  close();
+                }}
+              >
+                Keep mine
+              </Button>
+              <Button
+                disabled={disabled}
+                onClick={() => {
+                  onUse();
+                  close();
+                }}
+              >
+                Use it
+              </Button>
+            </ModalButtons>
+          </>
+        )}
+      </Modal>
+    </div>
+  );
 }
 
 /** The date range, the comparison, and the filters: each one's default and who may change it. */
@@ -1169,6 +1349,9 @@ function HistoryList({
   close: () => void;
 }) {
   const [entries, setEntries] = useState<HistoryEntryView[] | null>(null);
+  const [follows, setFollows] = useState<number | null>(null);
+  // The draft is the latest entry that isn't a template's waiting proposal (ADR 0019).
+  const draftId = entries?.find((e) => e.proposedVersion === null)?.id;
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const form = new FormData();
@@ -1179,8 +1362,10 @@ function HistoryList({
     reportHistoryAction(form).then(
       (answer) => {
         if (!live) return;
-        if ("entries" in answer) setEntries(answer.entries);
-        else setError(answer.error);
+        if ("entries" in answer) {
+          setEntries(answer.entries);
+          setFollows(answer.follows);
+        } else setError(answer.error);
       },
       () => {
         if (live) setError("The history couldn't be loaded. Try again.");
@@ -1209,23 +1394,23 @@ function HistoryList({
           aria-label="Saves and publishes"
           className="flex max-h-96 flex-col divide-y divide-border overflow-y-auto"
         >
-          {entries.map((e, i) => (
+          {entries.map((e) => (
             <li key={e.id} className="flex items-center gap-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-text">
-                  {historyLabel(e)}
-                  {i === 0 ? <Badge tone="neutral">Current draft</Badge> : null}
+                  {historyLabel(e, follows)}
+                  {e.id === draftId ? <Badge tone="neutral">Current draft</Badge> : null}
                 </p>
                 <p className="truncate text-sm text-text-2">{e.name}</p>
                 <p className="text-xs text-muted">{historyWhen(e)}</p>
               </div>
-              {i === 0 && !unsaveable ? null : (
+              {e.id === draftId && !unsaveable ? null : (
                 <Button
                   size="sm"
                   variant="secondary"
                   disabled={disabled}
                   onClick={() => onRestore(e.id)}
-                  aria-label={`Restore: ${historyLabel(e)}, ${historyWhen(e)}`}
+                  aria-label={`Restore: ${historyLabel(e, follows)}, ${historyWhen(e)}`}
                 >
                   Restore
                 </Button>

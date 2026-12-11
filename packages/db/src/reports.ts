@@ -10,7 +10,7 @@ import {
   LOCKED_MESSAGE,
   type ReportDefinition,
 } from "@backcast/reporting";
-import { and, desc, eq, isNull, lt, max, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, max, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { reports, reportVersions } from "./schema/reports.ts";
 import { users } from "./schema/tenancy.ts";
@@ -835,6 +835,47 @@ export async function useTemplateProposal(
     version: entry.proposed,
   });
   return getReport(tx, change.brandId, change.id);
+}
+
+/** A template's new version waiting for an unlocked report's people to review. */
+export interface WaitingProposal {
+  /** The history entry that holds it: what Use it takes. */
+  entryId: string;
+  version: number;
+  /** The template's version as it gave it, starting values too. */
+  definition: unknown;
+  savedAt: Date;
+}
+
+/**
+ * The proposal an unlocked report's builder prompts with: the newest one newer than the version
+ * the report follows. Null for a locked or ordinary report, or when none is waiting.
+ */
+export async function waitingTemplateProposal(
+  tx: ScopedTx,
+  brandId: string,
+  id: string,
+): Promise<WaitingProposal | null> {
+  const report = await getReport(tx, brandId, id);
+  if (!report?.template || report.template.locked) return null;
+  const [entry] = await tx
+    .select({
+      entryId: reportVersions.id,
+      version: reportVersions.proposedVersion,
+      definition: reportVersions.definition,
+      savedAt: reportVersions.savedAt,
+    })
+    .from(reportVersions)
+    .where(
+      and(
+        eq(reportVersions.reportId, report.id),
+        gt(reportVersions.proposedVersion, report.template.version),
+      ),
+    )
+    .orderBy(desc(reportVersions.proposedVersion), desc(reportVersions.savedAt))
+    .limit(1);
+  if (!entry || entry.version === null) return null;
+  return { ...entry, version: entry.version };
 }
 
 /**
