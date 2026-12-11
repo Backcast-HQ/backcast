@@ -157,8 +157,11 @@ memberships, the second runs `fn` through `withMember` from `@backcast/db`, whic
 again inside the same transaction before anything is read. A workspace someone doesn't belong to
 is a 404, the same as one that doesn't exist.
 
-With `BACKCAST_DEMO=on`, someone with no workspaces sees "Open the demo workspace", which adds them
-to it as a member. Its data is invented, so anyone signed in may look.
+With `BACKCAST_DEMO=on` and the demo loaded, anyone signed in who isn't in it yet sees "Open the
+demo workspace" on the workspace list: in the empty state with no workspaces, and beside "Create a
+workspace" otherwise (the workspace card leads there). It adds them to it as a member and opens it;
+someone already in it keeps their role (`offersDemo` in `lib/demo.ts`, the `openDemo` action). Its
+data is invented, so anyone signed in may look. Screens: `docs/screenshots/workspaces-demo-offer-*`.
 
 **Creating a workspace.** Anyone signed in can create one at `/workspaces/new`, linked from the
 workspace list and its empty state. It takes a name and an address (the slug in `/w/<slug>`:

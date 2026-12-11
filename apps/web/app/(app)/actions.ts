@@ -5,16 +5,17 @@ import { redirect } from "next/navigation";
 import { getDb } from "../../lib/db.ts";
 import { DEMO_WORKSPACE, demoAvailable } from "../../lib/demo.ts";
 import { requireUser } from "../../lib/session.ts";
-import { myWorkspaces } from "../../lib/workspace.ts";
 import { workspaceUrl } from "../../lib/workspace-hosts.ts";
 
 /**
- * Joins the signed-in user to the demo workspace, as a member, and opens it. Only for someone with
- * no workspace yet: a server action can be called directly, so hiding the button isn't enough.
+ * Joins the signed-in user to the demo workspace, as a member, and opens it: anyone signed in, on
+ * an install with the demo loaded, whatever workspaces they have. A server action can be called
+ * directly, so it checks the demo is there itself. Someone already in it keeps their role
+ * (`addMember` adds nothing when they're a member).
  */
 export async function openDemo(): Promise<void> {
   const user = await requireUser();
-  if (!(await demoAvailable()) || (await myWorkspaces(user.id)).length > 0) redirect("/");
+  if (!(await demoAvailable())) redirect("/");
   await getDb().tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
     addMember(tx, DEMO_WORKSPACE.id, user.id, "member"),
   );

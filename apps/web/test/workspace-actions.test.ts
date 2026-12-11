@@ -9,7 +9,7 @@ const WEB = join(import.meta.dirname, "..");
 
 /** Server actions that change no workspace, so the guard doesn't apply. File: action names. */
 const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
-  // Joining the demo, for someone with no workspace yet.
+  // Joining the demo workspace, which anyone signed in may do while it's loaded.
   "app/(app)/actions.ts": ["openDemo"],
   // Makes a new workspace; there's none to be read only yet.
   "app/(app)/create-actions.ts": ["createWorkspaceAction"],
