@@ -327,7 +327,10 @@ It replaces the table in Postgres where the core counts sign-in attempts, sign-u
 emails. The web app calls the function once per limit, on that limit's first attempt, so keep each
 `scope`'s counts apart. Keys arrive as an HMAC with the install's secret, never as an address or
 email. Every web process must share the counts, or each process gets the whole allowance. A
-limiter that throws or rejects fails the sign-in or sign-up, and sends no verification email.
+limiter that throws or rejects refuses the sign-in or sign-up, and sends no verification email.
+
+The host's limiter is wholly responsible for enforcing these limits: the core doesn't count as
+well. A limiter that allows every attempt turns the sign-in limits off.
 
 ```ts
 definePlugin({

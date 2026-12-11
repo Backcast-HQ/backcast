@@ -16,7 +16,11 @@ const store: RateLimitStore = {
   forget: async () => undefined,
   sweep: async () => 0,
 };
-const getSystemDb = vi.fn(() => ({ rateLimits: store }));
+const getSystemDb = vi.fn((url: string, options: unknown) => {
+  void url;
+  void options;
+  return { rateLimits: store };
+});
 
 vi.mock("@backcast/plugins", () => ({ plugins: registered }));
 // The limits' own pool, made with systemDatabase; the rest of @backcast/db is real.
@@ -58,6 +62,11 @@ describe("rateLimiter", () => {
     expect(counted).toHaveLength(1);
     expect(counted[0]).toMatch(/^auth:client:[A-Za-z0-9_-]{43}$/);
     expect(counted[0]).not.toContain("203.0.113.7");
+    // On its own pool, which gives up on a connection after five seconds rather than queueing.
+    expect(getSystemDb).toHaveBeenCalledWith("postgres://localhost/none", {
+      max: 5,
+      connectionTimeoutMillis: 5_000,
+    });
   });
 
   it("uses a host's limiter in place of both, made once and given hashed keys", async () => {

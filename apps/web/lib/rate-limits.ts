@@ -17,12 +17,16 @@ import { memoryRateLimiter } from "./throttle.ts";
 
 let counts: SystemDatabase | undefined;
 
+/** The counts pool's size, and how long an attempt waits for one of its connections. */
+export const COUNTS_POOL = { max: 5, connectionTimeoutMillis: 5_000 } as const;
+
 /**
  * The limits' own small pool, apart from getSystemDb's: a flood of sign-in attempts then waits on
  * these connections, never on the ones API keys, share links and invitations are checked with.
+ * Past the timeout the attempt fails, and the forms refuse it, rather than queueing forever.
  */
 function countsDb(url: string): SystemDatabase {
-  counts ??= systemDatabase(url, { max: 3 });
+  counts ??= systemDatabase(url, COUNTS_POOL);
   return counts;
 }
 

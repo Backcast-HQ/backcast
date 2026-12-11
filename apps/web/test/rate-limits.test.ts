@@ -105,6 +105,29 @@ describe.runIf(adminUrl)("Postgres", () => {
     expect(await t.wait("open", now + 1000)).toBe(0);
   });
 
+  it("fails an attempt that can't get a connection in time, rather than queueing it", async () => {
+    const small = systemDatabase(db.systemUrl, { max: 1, connectionTimeoutMillis: 200 });
+    const spec = { scope: "timeout", limit: 5, windowMs: 60_000 };
+    const t = postgresRateLimiter(small.rateLimits, spec, SECRET);
+    const locker = new pg.Client({ connectionString: db.url });
+    await locker.connect();
+    try {
+      await t.hit("held", 0);
+      // Lock the key's row, so the next hit on it holds the pool's one connection while it waits.
+      await locker.query("begin");
+      await locker.query("select 1 from rate_limits where key like 'timeout:%' for update");
+      const held = t.hit("held", 1);
+      const started = Date.now();
+      await expect(t.hit("other", 1)).rejects.toThrow(/timeout/i);
+      expect(Date.now() - started).toBeLessThan(2_000);
+      await locker.query("rollback");
+      await expect(held).resolves.toBe(0);
+    } finally {
+      await locker.end();
+      await small.close();
+    }
+  });
+
   it("is closed to the app role, which sees and writes no rows", async () => {
     const app = new pg.Client({ connectionString: db.appUrl });
     await app.connect();

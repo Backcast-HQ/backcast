@@ -2,7 +2,7 @@
 // atomic upsert on the key's row, so two replicas behind a load balancer count against one
 // allowance, and parallel hits can't both take the last attempt. Keys are stored as an HMAC with
 // the install's secret, never as the address or email they're made from.
-import { createHmac } from "node:crypto";
+import { createHmac, hkdfSync } from "node:crypto";
 import { and, eq, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { rateLimits } from "./schema/rate-limits.ts";
@@ -104,17 +104,24 @@ export function rateLimitStore(db: NodePgDatabase): RateLimitStore {
   };
 }
 
+/** The HMAC key for limiter keys, derived from the install's secret for this use alone. */
+function keyFor(secret: string): Buffer {
+  return Buffer.from(hkdfSync("sha256", secret, Buffer.alloc(0), "backcast:rate-limits:v1", 32));
+}
+
 /**
- * The key a limiter is given, as an HMAC with `secret`, so whatever stores it never holds an
- * address or email. The same key and scope always give the same result.
+ * The key a limiter is given, as an HMAC with a key derived from `secret`, so whatever stores it
+ * never holds an address or email. The same key and scope always give the same result.
  */
 export function rateLimitKey(secret: string, scope: string, key: string): string {
-  return createHmac("sha256", secret).update(`${scope}\n${key}`).digest("base64url");
+  return createHmac("sha256", keyFor(secret)).update(`${scope}\n${key}`).digest("base64url");
 }
 
 /** `limiter`, given each key as an HMAC with `secret` (rateLimitKey) in place of the key itself. */
 export function hashedKeys(limiter: RateLimiter, scope: string, secret: string): RateLimiter {
-  const hash = (key: string) => rateLimitKey(secret, scope, key);
+  const derived = keyFor(secret);
+  const hash = (key: string) =>
+    createHmac("sha256", derived).update(`${scope}\n${key}`).digest("base64url");
   return {
     hit: (key, now) => limiter.hit(hash(key), now),
     wait: (key, now) => limiter.wait(hash(key), now),

@@ -187,9 +187,20 @@ const SWEEP_BATCH = 10_000;
 
 export function systemDatabase(
   url: string,
-  options: { max?: number; log?: Logger } = {},
+  options: { max?: number; log?: Logger; connectionTimeoutMillis?: number } = {},
 ): SystemDatabase {
-  const pool = guardedPool({ connectionString: url, max: options.max ?? 2 }, "system", options.log);
+  const pool = guardedPool(
+    {
+      connectionString: url,
+      max: options.max ?? 2,
+      // Unset, a query waits for a free connection for as long as it takes.
+      ...(options.connectionTimeoutMillis
+        ? { connectionTimeoutMillis: options.connectionTimeoutMillis }
+        : {}),
+    },
+    "system",
+    options.log,
+  );
   const db = drizzle(pool);
   return {
     async authenticateApiKey(token) {
