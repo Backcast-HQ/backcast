@@ -145,7 +145,6 @@ test("a section heading is a text module with a heading and a subtitle", async (
   await expect(page.getByRole("button", { name: "Edit Paid search" })).toBeVisible();
   // Its autosave was tried and stopped, so the stored report is unchanged.
   await expect.poll(() => saves).toBeGreaterThan(0);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 for (const theme of ["light", "dark"] as const) {
