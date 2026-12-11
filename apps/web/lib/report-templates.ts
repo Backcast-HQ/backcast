@@ -1,6 +1,6 @@
-// A workspace's saved templates in the report pickers (ADR 0019, "Saved templates"): choices for
-// New report and Add tab, the definition each makes, and what Save as a template stores. Pure, so
-// the pages, the actions and the tests share it.
+// A workspace's saved templates, and a host's, in the report pickers (ADR 0019, "Saved templates"
+// and "Amendment: host templates"): choices for New report and Add tab, the definition each makes,
+// and what Save as a template stores. Pure, so the pages, the actions and the tests share it.
 import {
   checkDefinition,
   type Control,
@@ -12,6 +12,8 @@ import { addStarterTab } from "./report-edit.ts";
 
 /** A choice key for a saved template: `saved:<id>`. */
 export const SAVED_PREFIX = "saved:";
+/** A choice key for a host's template: `host:<id>`. */
+export const HOST_PREFIX = "host:";
 
 /** A saved template as the pickers read it. */
 export interface SavedTemplate {
@@ -37,10 +39,18 @@ export const YOUR_TEMPLATES = "Your templates";
 
 /**
  * Every template beyond the built-in starters, in the order the pickers list them. This is the one
- * place more sources join the list (ADR 0019, "The seam"): the workspace's own saved templates
- * now, and a host's later. A template whose definition this release can't read is left out.
+ * place more sources join the list (ADR 0019, "The seam"): the workspace's own saved templates,
+ * then a host's (already checked, see hostTemplateChoices). A saved template whose definition this
+ * release can't read is left out.
  */
-export function templateChoices(saved: readonly SavedTemplate[]): TemplateChoice[] {
+export function templateChoices(
+  saved: readonly SavedTemplate[],
+  host: readonly TemplateChoice[] = [],
+): TemplateChoice[] {
+  return [...savedChoices(saved), ...host];
+}
+
+function savedChoices(saved: readonly SavedTemplate[]): TemplateChoice[] {
   return saved.flatMap((t) => {
     const checked = checkDefinition(t.definition);
     if (!checked.ok) return [];
@@ -59,6 +69,104 @@ export function templateChoices(saved: readonly SavedTemplate[]): TemplateChoice
       },
     ];
   });
+}
+
+const HOST_ID = /^[a-z0-9_-]{1,64}$/;
+// The same limits @backcast/db puts on saved templates; this file runs in the browser too, so it
+// doesn't import the database package for them.
+const MAX_NAME = 120;
+const MAX_PURPOSE = 500;
+/** The most templates the pickers take from a host; the rest are left out and logged. */
+export const MAX_HOST_TEMPLATES = 200;
+
+/** A host template the core left out, and why: for the log, never shown. */
+export interface DroppedTemplate {
+  id: string;
+  problems: string[];
+}
+
+const text = (v: unknown, max: number): string | null =>
+  typeof v === "string" && v.trim().length > 0 && v.trim().length <= max ? v.trim() : null;
+
+/**
+ * A host's templates as choices, each checked as a saved one is: its id, version, text, kind and
+ * definition (a page has exactly one tab). A template that fails is dropped with its problems, and
+ * so is a second with the same id. A locked one is dropped too until the core keeps reports to a
+ * locked template; only a report may ever be locked.
+ */
+export function hostTemplateChoices(list: readonly unknown[]): {
+  choices: TemplateChoice[];
+  dropped: DroppedTemplate[];
+} {
+  const choices: TemplateChoice[] = [];
+  const dropped: DroppedTemplate[] = [];
+  const seen = new Set<string>();
+  for (const [index, item] of list.entries()) {
+    if (index >= MAX_HOST_TEMPLATES) {
+      dropped.push({
+        id: `(${list.length - MAX_HOST_TEMPLATES} more)`,
+        problems: [`a host offers at most ${MAX_HOST_TEMPLATES} templates`],
+      });
+      break;
+    }
+    const t = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const id = typeof t.id === "string" ? t.id : "";
+    const problems: string[] = [];
+    if (!HOST_ID.test(id)) problems.push("the id is 1 to 64 of a-z, 0-9, - and _");
+    else if (seen.has(id)) problems.push("another template has this id");
+    if (!(typeof t.version === "number" && Number.isSafeInteger(t.version) && t.version > 0)) {
+      problems.push("the version is a positive integer");
+    }
+    const library = text(t.library, MAX_NAME);
+    if (!library) problems.push(`the library is 1 to ${MAX_NAME} characters`);
+    else if (library.toLowerCase() === YOUR_TEMPLATES.toLowerCase()) {
+      problems.push(`the library can't be "${YOUR_TEMPLATES}", the workspace's own section`);
+    }
+    const name = text(t.name, MAX_NAME);
+    if (!name) problems.push(`the name is 1 to ${MAX_NAME} characters`);
+    // No purpose, an empty one and a blank one are all "none", as for a saved template.
+    const purpose =
+      t.purpose === undefined || t.purpose === null
+        ? ""
+        : typeof t.purpose === "string" && t.purpose.trim().length <= MAX_PURPOSE
+          ? t.purpose.trim()
+          : null;
+    if (purpose === null)
+      problems.push(`what it's for is text of at most ${MAX_PURPOSE} characters`);
+    const kind = t.kind === "report" || t.kind === "tab" ? t.kind : null;
+    if (!kind) problems.push('the kind is "report" or "tab"');
+    if (typeof t.locked !== "boolean") problems.push("locked is true or false");
+    else if (t.locked && kind === "tab") problems.push("only a report can be locked");
+    else if (t.locked) problems.push("locked templates aren't offered yet");
+    const checked = checkDefinition(t.definition);
+    if (!checked.ok) problems.push(...checked.problems);
+    else if (kind === "tab" && checked.definition.tabs.length !== 1) {
+      problems.push("a page has exactly one tab");
+    }
+    if (HOST_ID.test(id)) seen.add(id);
+    if (problems.length > 0 || !checked.ok || !kind || !name || !library) {
+      dropped.push({ id: id.slice(0, 64) || "(no id)", problems });
+      continue;
+    }
+    choices.push({
+      key: `${HOST_PREFIX}${id}`,
+      name,
+      description:
+        purpose ||
+        (kind === "tab"
+          ? `A page from ${library}.`
+          : `A report from ${library}: ${checked.definition.tabs.map((x) => x.name).join(", ")}.`),
+      kind,
+      source: library,
+      definition: checked.definition,
+    });
+  }
+  return { choices, dropped };
+}
+
+/** The id a `host:<id>` key names, or null for any other key. */
+export function hostTemplateId(key: string): string | null {
+  return key.startsWith(HOST_PREFIX) ? key.slice(HOST_PREFIX.length) : null;
 }
 
 /** The id a `saved:<id>` key names, or null for any other key. */

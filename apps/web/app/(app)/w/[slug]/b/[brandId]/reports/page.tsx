@@ -15,6 +15,7 @@ import { LinkList, LinkListItem } from "../../../../../../../components/list.tsx
 import { NewReportButton } from "../../../../../../../components/reports/report-dialogs.tsx";
 import { TemplateList } from "../../../../../../../components/reports/template-dialogs.tsx";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
+import { hostReportTemplates } from "../../../../../../../lib/plugins.ts";
 import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
 import { START_ALL, startChoices } from "../../../../../../../lib/report-start.ts";
 import { canManageTemplates } from "../../../../../../../lib/report-template-roles.ts";
@@ -42,15 +43,24 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
       listBrandConnections(tx, brandId),
       listReportTemplates(tx),
     ]);
-    const choices = startChoices(
-      { brandType: brand.businessType, dimensions: fields.map((f) => f.key) },
-      new Set(connections.filter((c) => c.inReports).map((c) => c.provider)),
-      templateChoices(templates),
-    );
-    return { brand, reports, choices, templates, canManage: canManageTemplates(role) };
+    return {
+      brand,
+      reports,
+      fields,
+      providers: new Set(connections.filter((c) => c.inReports).map((c) => c.provider)),
+      templates,
+      canManage: canManageTemplates(role),
+    };
   });
   if (!data) notFound();
-  const { brand, reports, choices, templates, canManage } = data;
+  const { brand, reports, fields, providers, templates, canManage } = data;
+  // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
+  const host = await hostReportTemplates(ctx.workspace, brand);
+  const choices = startChoices(
+    { brandType: brand.businessType, dimensions: fields.map((f) => f.key) },
+    providers,
+    templateChoices(templates, host),
+  );
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const saved = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
