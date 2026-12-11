@@ -1227,6 +1227,7 @@ function ControlsCard({
           </label>
           <Select
             id="control-add-filter"
+            className="flex-1"
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
           >

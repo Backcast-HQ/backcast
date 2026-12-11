@@ -788,6 +788,7 @@ export function MetricPicker({
         </label>
         <Select
           id={`${id}-add`}
+          className="flex-1"
           value={adding}
           disabled={full}
           onChange={(e) => setAdding(e.target.value)}
