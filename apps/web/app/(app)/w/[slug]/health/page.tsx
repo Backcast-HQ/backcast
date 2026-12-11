@@ -1,4 +1,8 @@
-import { listWorkspaceConnections, type WorkspaceConnection } from "@backcast/db";
+import {
+  listWorkspaceConnections,
+  shopifyConnectionsToReconnect,
+  type WorkspaceConnection,
+} from "@backcast/db";
 import { Badge, cn } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -7,6 +11,7 @@ import { PageHeader } from "../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../components/connection-switch.tsx";
 import { EmptyState } from "../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../components/list.tsx";
+import { ShopifyReconnect } from "../../../../../components/shopify-reconnect.tsx";
 import { SyncErrorNote } from "../../../../../components/sync-error.tsx";
 import { BackfillButton } from "../../../../../components/backfill-button.tsx";
 import { HealthRow as HealthRowShell } from "../../../../../components/health-actions.tsx";
@@ -27,6 +32,8 @@ import {
   lastSynced,
   loginNote,
   providerName,
+  shopifyReconnectHref,
+  shopifyReconnectOpen,
   syncBlocked,
   type HealthFilter,
 } from "../../../../../lib/connections.ts";
@@ -34,6 +41,7 @@ import { WORKER_PROVIDERS } from "../../../../../lib/connectors.ts";
 import { pickLocale } from "../../../../../lib/locale.ts";
 import { formatDays, todayIn } from "../../../../../lib/overview.ts";
 import { appNow } from "../../../../../lib/clock.ts";
+import { getVault } from "../../../../../lib/db.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../lib/workspace-hosts.ts";
 
@@ -60,9 +68,15 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
   const requestedPage = healthPage(query.page);
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  const { role, connections } = await inWorkspace(ctx, async (tx, role) => ({
+  const { role, connections, reconnect } = await inWorkspace(ctx, async (tx, role) => ({
     role,
     connections: await listWorkspaceConnections(tx),
+    reconnect: new Set(
+      // Only owners and admins can reconnect, so only they are told to.
+      canManageConnections(role) && shopifyReconnectOpen(appNow())
+        ? await shopifyConnectionsToReconnect(tx, getVault())
+        : [],
+    ),
   }));
   const editable = canManageConnections(role);
   const base = workspacePath(ctx.workspace.slug);
@@ -127,6 +141,7 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
                 slug={ctx.workspace.slug}
                 editable={editable}
                 locale={locale}
+                reconnect={reconnect}
               />
               <HealthPager
                 slug={ctx.workspace.slug}
@@ -152,11 +167,13 @@ function HealthTable({
   slug,
   editable,
   locale,
+  reconnect,
 }: {
   connections: readonly WorkspaceConnection[];
   slug: string;
   editable: boolean;
   locale: string | undefined;
+  reconnect: ReadonlySet<string>;
 }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
@@ -186,7 +203,14 @@ function HealthTable({
         </thead>
         <tbody>
           {connections.map((c) => (
-            <HealthRow key={c.id} c={c} slug={slug} editable={editable} locale={locale} />
+            <HealthRow
+              key={c.id}
+              c={c}
+              slug={slug}
+              editable={editable}
+              locale={locale}
+              reconnect={reconnect.has(c.id)}
+            />
           ))}
         </tbody>
       </table>
@@ -199,11 +223,13 @@ function HealthRow({
   slug,
   editable,
   locale,
+  reconnect,
 }: {
   c: WorkspaceConnection;
   slug: string;
   editable: boolean;
   locale: string | undefined;
+  reconnect: boolean;
 }) {
   const state = connectionState(c);
   const note = loginNote(c);
@@ -262,6 +288,16 @@ function HealthRow({
               </div>
             ) : null}
             {note ? <p className="mt-2 text-xs text-text-2">{note}</p> : null}
+            {reconnect ? (
+              <ShopifyReconnect
+                href={shopifyReconnectHref(
+                  workspacePath(slug, `/b/${c.brandId}`),
+                  c.externalAccountId,
+                )}
+                name={c.name}
+                className="mt-2 text-xs text-text-2"
+              />
+            ) : null}
           </td>
           <td className="hidden px-2 py-3 sm:px-3 whitespace-nowrap lg:table-cell">
             {syncedLabel}

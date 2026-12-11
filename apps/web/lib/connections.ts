@@ -1,6 +1,7 @@
 // How the Connections page words a connection's state. Pure, so it's tested without a database.
 import {
   connectionDown,
+  SHOP_DOMAIN,
   type BrandConnection,
   type ConnectionDownReason,
   type MembershipRole,
@@ -267,6 +268,25 @@ export function pageSlice<T>(
   const current = Math.min(Math.max(page, 1), pages);
   const start = (current - 1) * size;
   return { page: current, pages, start, items: items.slice(start, start + size) };
+}
+
+/**
+ * Shopify refuses non-expiring tokens from public apps at the start of this UTC day. The reconnect
+ * note shows until then; after it, a refused sync already says the login needs signing in again.
+ */
+export const SHOPIFY_RECONNECT_UNTIL = Date.UTC(2027, 3, 1);
+
+/** Whether the reconnect note is still due. */
+export function shopifyReconnectOpen(now: Date): boolean {
+  return now.getTime() < SHOPIFY_RECONNECT_UNTIL;
+}
+
+/** The sign-in page for this store, with the shop filled in when the account id is its domain. */
+export function shopifyReconnectHref(base: string, externalAccountId: string): string {
+  const shop = SHOP_DOMAIN.test(externalAccountId)
+    ? `&shop=${encodeURIComponent(externalAccountId)}`
+    : "";
+  return `${base}/connections/new?provider=shopify${shop}`;
 }
 
 /** Connection alert emails go to owners and admins, the people who can fix a connection. */

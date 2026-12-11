@@ -346,6 +346,15 @@ is used in reports (`connectionKind`, `connectionState`, `loginNote` and `stream
 `lib/connections.ts`; Health's "Needs a login" filter leaves it out). Account names come from the platforms and are
 rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to.
 
+**Shopify reconnect.** Until 2027-04-01 (`shopifyReconnectOpen`), a Shopify connection whose only
+working logins are sign-ins with a non-expiring token that the next sync can't swap by itself (the
+app was removed, the connection is paused, or Shopify refused the swap) gets a plain text-2 note
+on its Connections card (text-xs in its Health row's State cell, under the login note): "Reconnect to keep this store syncing." The
+link (`shopifyReconnectHref`) opens the Shopify sign-in with the shop filled in, and carries the
+store's name in an `sr-only` span so a list of them reads apart. Only owners and admins, who can
+reconnect, see the note; for anyone else the page doesn't open credentials to look. The ids come
+from `shopifyConnectionsToReconnect` in `@backcast/db`, which never returns credentials.
+
 **Last error.** When a stream's last run failed, the card shows the newest such error: when, which
 stream, and a fixed sentence for its code (`SyncErrorNote`, `syncErrorWords` in
 `lib/connections.ts`). The worker stores the code in `sync_state.last_error` with

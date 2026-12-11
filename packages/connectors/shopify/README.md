@@ -13,8 +13,11 @@ token. An expiring offline token also stores its refresh token and the app's cli
 stays on the workspace app and is lent for a refresh, which saves the rotated refresh token. A
 sign-in from before expiring tokens still holds a non-expiring offline token. The next sync
 exchanges it for an expiring pair when that app is still in the workspace. If Shopify refuses
-the exchange, the token is kept and still used, and the exchange is tried again a day later. Shopify rejects
-non-expiring tokens from public apps on 2027-04-01.
+the exchange, the token is kept and still used, and the exchange is tried again a day later. Shopify
+stops accepting non-expiring tokens from public apps on 2027-04-01. Until then, when the token can't
+move by itself (the app was removed, the connection is paused, or Shopify refused the exchange),
+Connections and Health ask an owner or admin to reconnect the store, which signs in again and keeps
+the connection and its history. A pasted token is left as it is.
 
 A connection's config is the same `shop` domain.
 
