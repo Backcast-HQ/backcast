@@ -12,7 +12,6 @@ import {
   CardTitle,
   ChartLegend,
   cn,
-  comboAxes,
   ComboChart,
   formatChange,
   formatValue,
@@ -552,8 +551,7 @@ function Combo({
   title: string;
   labels: string[];
 }) {
-  const { parts, left } = comboParts(module);
-  const axes = comboAxes(parts);
+  const { parts, left, axes } = comboParts(module);
   const compared = response.compare_rows;
   const series = parts.map((p) => ({
     name: p.label,
@@ -578,7 +576,7 @@ function Combo({
         }))}
         compared={
           range && parts.some((p) => p.draw === "line")
-            ? `Lines, ${formatDays(range.from, range.to, ctx.locale)}`
+            ? formatDays(range.from, range.to, ctx.locale)
             : undefined
         }
       />

@@ -166,14 +166,15 @@ export interface ComboPart extends MetricInfo {
 /**
  * A combo's series, in the module's order: each metric as bars or a line, by its `lines`. A chart
  * has at most two value axes, one per unit (ADR 0019), so a metric in a third unit is left out,
- * named in `left` for the chart to say so.
+ * named in `left` for the chart to say so. `axes` are the units drawn, left axis first.
  */
 export function comboParts(module: Pick<ChartModule, "metrics" | "lines" | "directions">): {
   parts: ComboPart[];
   left: MetricInfo[];
+  axes: ValueUnit[];
 } {
   const lines = comboLines(module);
-  const units: string[] = [];
+  const units: ValueUnit[] = [];
   const parts: ComboPart[] = [];
   const left: MetricInfo[] = [];
   for (const key of module.metrics) {
@@ -187,7 +188,7 @@ export function comboParts(module: Pick<ChartModule, "metrics" | "lines" | "dire
     }
     parts.push({ ...m, draw: lines.includes(key) ? "line" : "bar" });
   }
-  return { parts, left };
+  return { parts, left, axes: units };
 }
 
 export interface Step {

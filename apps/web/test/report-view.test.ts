@@ -174,7 +174,7 @@ describe("comboParts", () => {
   });
 
   it("keeps two units, one per axis, and leaves a third unit out", () => {
-    const { parts, left } = comboParts({
+    const { parts, left, axes } = comboParts({
       metrics: ["spend", "cpc", "clicks", "roas"],
       lines: ["roas"],
     });
@@ -185,6 +185,7 @@ describe("comboParts", () => {
       ["clicks", "bar"],
     ]);
     expect(left.map((m) => m.key)).toEqual(["roas"]);
+    expect(axes).toEqual(["currency", "count"]);
   });
 });
 

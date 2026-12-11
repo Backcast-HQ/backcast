@@ -45,18 +45,39 @@ test.beforeAll(async () => {
 
 test("a combo draws spend as bars and ROAS as a line, on two axes", async ({ page }) => {
   await page.goto(REPORT);
-  const chart = page.getByRole("img", { name: "Spend and ROAS: Spend as bars, ROAS as a line." });
+  const chart = page.getByRole("img", {
+    name: "Spend and ROAS: Spend as bars, Return on ad spend as a line.",
+  });
   await expect(chart.locator("svg")).toBeVisible();
-  const legend = page.getByRole("list", { name: "Legend" });
-  await expect(legend.getByText("Spend", { exact: true })).toBeVisible();
-  await expect(legend.getByText("(right axis)")).toBeVisible();
-  // The lines' compared days are keyed too.
-  await expect(legend.getByText(/^Lines, /)).toBeVisible();
-  // Both axes are named by what they measure.
-  await expect(chart.locator("svg text", { hasText: "ROAS" }).first()).toBeAttached();
+  const legend = page.getByRole("list", { name: "Legend" }).getByRole("listitem");
+  await expect(legend.nth(0)).toHaveText("Spend");
+  // The second unit is on the right axis; the lines' compared days are keyed too.
+  await expect(legend.nth(1)).toHaveText("Return on ad spend (right axis)");
+  await expect(legend.nth(2)).toHaveText("Oct 1 – 31, 2026");
+  // Both axes are named by what they measure, and each tick says its unit.
+  await expect(chart.locator("svg text", { hasText: "Return on ad spend" }).first()).toBeAttached();
+  await expect(chart.locator("svg text", { hasText: "×" }).first()).toBeAttached();
   await page.getByText("Show as a table").click();
   const table = page.getByRole("region", { name: "Spend and ROAS, as a table" });
-  await expect(table.getByRole("columnheader", { name: "ROAS" })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Return on ad spend" })).toBeVisible();
+});
+
+test("the editor picks a combo's lines, and refuses a third unit", async ({ page }, info) => {
+  await page.goto(`${REPORT}/edit`);
+  await page.getByRole("button", { name: "Edit Spend and ROAS" }).click();
+  const form = page.getByRole("dialog", { name: "Edit chart" });
+  await expect(form.getByLabel("Chart", { exact: true })).toHaveValue("combo");
+  const lines = form.getByRole("group", { name: "Drawn as lines" });
+  await expect(lines.getByLabel("Return on ad spend")).toBeChecked();
+  await expect(lines.getByLabel("Spend", { exact: true })).not.toBeChecked();
+  await lines.scrollIntoViewIfNeeded();
+  await expectAccessible(page);
+  await screenshot(page, info, "report-combo-editor", { fullPage: false });
+  await form.getByLabel("Metric to add").selectOption({ label: "Clicks" });
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await form.getByRole("button", { name: "Done" }).click();
+  await expect(form.getByRole("alert")).toContainText("at most two units");
+  await form.getByRole("button", { name: "Cancel" }).click();
 });
 
 for (const theme of ["light", "dark"] as const) {

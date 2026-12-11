@@ -23,7 +23,6 @@ export {
 } from "./echart.tsx";
 export {
   ComboChart,
-  comboAxes,
   SeriesLegend,
   type ComboChartProps,
   type ComboSeries,

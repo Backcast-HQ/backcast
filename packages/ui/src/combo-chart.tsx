@@ -33,7 +33,7 @@ export interface ComboChartProps {
 }
 
 /** The value axes a combo draws: one per unit, in order of first use, at most two. */
-export function comboAxes(series: readonly Pick<ComboSeries, "unit">[]): ValueUnit[] {
+function comboAxes(series: readonly Pick<ComboSeries, "unit">[]): ValueUnit[] {
   const units: ValueUnit[] = [];
   for (const s of series) if (!units.includes(s.unit)) units.push(s.unit);
   return units.slice(0, 2);
@@ -185,7 +185,13 @@ export function SeriesLegend({
             style={{ background: `var(--viz-${(i % 6) + 1})` }}
           />
           {item.name}
-          {item.note ? <span className="text-muted">{item.note}</span> : null}
+          {/* A space, so the note reads as its own word aloud and when copied. */}
+          {item.note ? (
+            <>
+              {" "}
+              <span className="text-muted">{item.note}</span>
+            </>
+          ) : null}
         </li>
       ))}
       {compared ? (
