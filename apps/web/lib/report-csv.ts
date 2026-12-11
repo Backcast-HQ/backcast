@@ -76,6 +76,16 @@ export function moduleCsv(
     dimensionLabel: (key: string) => string;
   },
 ): string | null {
+  // A table's own column names, as on the page.
+  const labels = module.type === "table" ? module.labels : undefined;
+  if (labels) {
+    const { metricLabel, dimensionLabel } = opts;
+    opts = {
+      ...opts,
+      metricLabel: (key) => labels[key] ?? metricLabel(key),
+      dimensionLabel: (key) => labels.label ?? dimensionLabel(key),
+    };
+  }
   if (module.type === "table" && module.columns) {
     // Never a different file: without its cells a pivot has no CSV.
     if (!opts.cells) return null;

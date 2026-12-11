@@ -41,6 +41,14 @@ describe("formatValue", () => {
     expect(formatValue("1500", { ...count, compact: true })).toBe("1.5K");
   });
 
+  it("writes a set number of decimals in any unit, long or short", () => {
+    expect(formatValue("1234.5", { ...en, unit: "currency", decimals: 2 })).toBe("$1,234.50");
+    expect(formatValue("6349", { ...en, unit: "count", decimals: 1 })).toBe("6,349.0");
+    expect(formatValue("6349", { ...en, unit: "count", compact: true, decimals: 2 })).toBe("6.35K");
+    expect(formatValue("2.718", { ...en, unit: "ratio", decimals: 1 })).toBe("2.7×");
+    expect(formatValue("2.5", { ...en, unit: "percent", decimals: 0 })).toBe("3%");
+  });
+
   it("gives null for no data, never zero", () => {
     expect(formatValue(null, { ...en, unit: "count" })).toBeNull();
     expect(formatValue("not a number", { ...en, unit: "count" })).toBeNull();

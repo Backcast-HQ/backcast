@@ -24,6 +24,7 @@ import { Alert, Button, Field, Input, Select, type ValueUnit } from "@backcast/u
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { inSentence } from "../../lib/labels.ts";
 import { HEIGHT_LABELS, WIDTH_LABELS } from "./module-layout.ts";
+import { TableOptions } from "./table-options.tsx";
 
 export interface MetricOption {
   key: string;
@@ -163,6 +164,15 @@ export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
     Before: ({ draft, set, id, dimensions }) => (
       <TableSettings draft={draft} set={set} id={id} dims={dimensions} />
     ),
+    After: ({ draft, set, id, dimensions, metrics }) => {
+      const rows = draft.rows as { breakdown?: string } | undefined;
+      const firstLabel = rows?.breakdown
+        ? (dimensions.find((d) => d.key === rows.breakdown)?.label ?? rows.breakdown)
+        : "Period";
+      return (
+        <TableOptions draft={draft} set={set} id={id} metrics={metrics} firstLabel={firstLabel} />
+      );
+    },
   },
   targets: {
     After: ({ draft, set, id, engagements }) => (
@@ -437,7 +447,22 @@ function forMetrics(draft: Draft, picked: readonly string[]): Record<string, unk
     stacked: draft.stacked === true && picked.length > 1 ? true : undefined,
     directions: kept && Object.keys(kept).length > 0 ? kept : undefined,
     sort: sort && (sort.by === "label" || picked.includes(sort.by)) ? sort : undefined,
+    // A table's column settings, for the metrics it still shows.
+    ...(draft.type === "table"
+      ? {
+          labels: keep(draft.labels, (k) => k === "label" || picked.includes(k)),
+          number_style: keep(draft.number_style, (k) => picked.includes(k)),
+          decimals: keep(draft.decimals, (k) => picked.includes(k)),
+        }
+      : {}),
   };
+}
+
+/** The entries of a settings map whose key passes, or undefined when none do. */
+function keep(map: unknown, ok: (key: string) => boolean): Record<string, unknown> | undefined {
+  if (!map || typeof map !== "object") return undefined;
+  const kept = Object.entries(map).filter(([k]) => ok(k));
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
 function ChartSettings({
@@ -836,7 +861,7 @@ function ControlSettings({
   );
 }
 
-function Check({
+export function Check({
   id,
   label,
   checked,
