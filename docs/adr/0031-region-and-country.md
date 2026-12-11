@@ -84,8 +84,8 @@ are out of scope for now.
   `MailingAddress`. They are never hashed, since they aren't identifying, and never combined with
   anything finer.
 - If the shop hasn't granted the app access to addresses, Shopify refuses the fields. The connector
-  then loads orders without a place (null) and the connection says so once, with how to grant it,
-  rather than failing the sync: orders and sales stay right, only the map is empty.
+  then loads orders without a place (null) and logs it on the run, rather than failing the sync:
+  orders and sales stay right, only the map is empty. The Shopify docs say how to grant access.
 - Orders loaded before this change have no place until they're synced again. A connection's next
   backfill fills them; the docs say so.
 
@@ -93,12 +93,17 @@ are out of scope for now.
 
 - `country` and `region` join `platform`, `campaign_name` and custom dimensions as dimensions a
   query can group and filter by (ADR 0009, 0014). They're catalog dimensions, defined once.
+- A custom dimension can no longer take either key. A brand that already has a custom dimension
+  named `country` or `region` keeps it, and for that brand the key keeps meaning its own dimension,
+  so no saved report changes meaning; the place dimension isn't offered to that brand under that key.
 - A binding can name its place columns. When a query groups or filters by a place, each input
   reads its place binding: sessions and the other GA4 inputs read `wh.web_geo_daily` instead of
   `wh.web_sessions_daily` (a re-cut used only when the query needs it, never summed with its
   totals), and Shopify's inputs read their own tables' place columns.
-- An input with no place binding (ad spend, email, Search Console) is left out of a place query
-  with the existing `not_by_dimension` warning, as a campaign dimension does for GA4 today.
+- An input with no place binding (ad spend, email, Search Console, and leads, which read GA4's key
+  events by name) is left out of a place query with the existing `not_by_dimension` warning, as a
+  campaign dimension does for GA4 today. A query can't mix a place with a campaign dimension: no
+  table has both, so every input would be left out.
 - Tenant isolation and RLS are unchanged: the new table carries `workspace_id` with the same
   policies as every `wh` table.
 
