@@ -1,23 +1,15 @@
-import { getBrand } from "@backcast/db";
-import { Badge, Card } from "@backcast/ui";
+import { getBrand, listReports } from "@backcast/db";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
-import { CopyShareLink } from "../../../../../../../components/share-link-copy.tsx";
-import { RevokeShareLink } from "../../../../../../../components/share-link-revoke.tsx";
+import { ShareLinkCard } from "../../../../../../../components/share-link-card.tsx";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
-import { formatDays } from "../../../../../../../lib/overview.ts";
 import { canManageAllShareLinks } from "../../../../../../../lib/share-link-forms.ts";
-import {
-  describeView,
-  lastDay,
-  loadShareLinks,
-  type ShareLinkRow,
-} from "../../../../../../../lib/share-links.ts";
+import { loadShareLinks } from "../../../../../../../lib/share-links.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
@@ -40,10 +32,16 @@ export default async function SharingPage({ params }: PageProps<"/w/[slug]/b/[br
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
-    return { brand, role, links: await loadShareLinks(tx, who, brandId, now) };
+    const reports = await listReports(tx, brandId);
+    return {
+      brand,
+      role,
+      links: await loadShareLinks(tx, who, brandId, now),
+      reportNames: new Map(reports.map((r) => [r.id, r.name] as const)),
+    };
   });
   if (!data) notFound();
-  const { brand, role, links } = data;
+  const { brand, role, links, reportNames } = data;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
 
   return (
@@ -76,8 +74,11 @@ export default async function SharingPage({ params }: PageProps<"/w/[slug]/b/[br
           <ul aria-label="Share links" className="flex flex-col gap-3">
             {links.map((l) => (
               <li key={l.linkId}>
-                <LinkCard
+                <ShareLinkCard
                   link={l}
+                  reportName={
+                    l.view?.kind === "saved_report" ? reportNames.get(l.view.reportId) : undefined
+                  }
                   slug={ctx.workspace.slug}
                   brandId={brand.id}
                   timeZone={brand.reportingTimeZone}
@@ -92,86 +93,5 @@ export default async function SharingPage({ params }: PageProps<"/w/[slug]/b/[br
         </p>
       </section>
     </>
-  );
-}
-
-const STATES = {
-  live: { tone: "success", label: "Live" },
-  expired: { tone: "neutral", label: "Expired" },
-  revoked: { tone: "neutral", label: "Revoked" },
-} as const;
-
-function LinkCard({
-  link,
-  slug,
-  brandId,
-  timeZone,
-  locale,
-}: {
-  link: ShareLinkRow;
-  slug: string;
-  brandId: string;
-  timeZone: string;
-  locale: string | undefined;
-}) {
-  const id = `link-${link.linkId}`;
-  const name = link.label ?? "Untitled link";
-  const day = (at: Date) => {
-    const d = new Intl.DateTimeFormat("en-CA", { timeZone }).format(at);
-    return formatDays(d, d, locale);
-  };
-  const facts: [string, string][] = [
-    ["Shows", describeView(link.view, locale)],
-    ["Made", `${day(link.createdAt)}${link.madeBy ? ` by ${link.madeBy}` : ""}`],
-    [
-      "Works through",
-      link.expiresAt
-        ? formatDays(lastDay(link.expiresAt, timeZone), lastDay(link.expiresAt, timeZone), locale)
-        : "No end date",
-    ],
-    [
-      "Opened",
-      link.viewCount && link.lastViewedAt
-        ? `${link.viewCount} ${link.viewCount === 1 ? "time" : "times"}, last ${day(link.lastViewedAt)}`
-        : "Not yet",
-    ],
-  ];
-  if (link.revokedAt) facts.push(["Revoked", day(link.revokedAt)]);
-  const state = STATES[link.state];
-  return (
-    <Card className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-3">
-        <h3 id={`${id}-name`} tabIndex={-1} className="min-w-0 text-base font-semibold break-words">
-          {name}
-        </h3>
-        <Badge tone={state.tone}>{state.label}</Badge>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
-        {facts.map(([term, value]) => (
-          <div key={term} className="contents">
-            <dt className="text-muted">{term}</dt>
-            <dd className="min-w-0 break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {/* The same element whatever the state, so a revoke's announcement survives the refresh. */}
-      <div
-        className={
-          link.state === "live" ? "flex flex-col gap-2 border-t border-sunken pt-3" : "contents"
-        }
-      >
-        {link.state === "live" ? (
-          <CopyShareLink slug={slug} brandId={brandId} linkId={link.linkId} label={name} />
-        ) : null}
-        <RevokeShareLink
-          slug={slug}
-          brandId={brandId}
-          linkId={link.linkId}
-          label={name}
-          live={link.state === "live"}
-          headingId={`${id}-name`}
-        />
-      </div>
-    </Card>
   );
 }

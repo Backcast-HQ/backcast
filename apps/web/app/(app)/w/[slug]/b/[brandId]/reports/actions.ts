@@ -11,6 +11,7 @@ import {
   updateReportTemplate,
   listBrandFields,
   deleteReport,
+  revokeReportLinks,
   detachReport,
   discardDraft,
   getBrand,
@@ -40,6 +41,7 @@ import {
 } from "../../../../../../../lib/report-templates.ts";
 import { hostTemplateFor, reportTemplatesSource } from "../../../../../../../lib/plugins.ts";
 import { hidesPeople, personName } from "../../../../../../../lib/demo-privacy.ts";
+import { appNow } from "../../../../../../../lib/clock.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -349,7 +351,12 @@ export const deleteReportAction = workspaceAction(
     if (!parsed.success) notFound();
     const { slug, brandId, reportId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    await inWorkspace(ctx, (tx) => deleteReport(tx, brandId, reportId));
+    await inWorkspace(ctx, async (tx) => {
+      // Its links stop the moment it goes, rather than opening on nothing.
+      if (await deleteReport(tx, brandId, reportId)) {
+        await revokeReportLinks(tx, ctx.workspace.id, reportId, appNow());
+      }
+    });
     revalidatePath(reportsPath(slug, brandId));
     redirect(reportsPath(slug, brandId));
   },

@@ -169,6 +169,7 @@ export {
   listShareLinks,
   parseShareToken,
   recordShareView,
+  revokeReportLinks,
   revokeShareLink,
   SHARE_LABEL_MAX,
   shareLinkToken,

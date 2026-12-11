@@ -243,6 +243,41 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(await exists()).toEqual([{ system: true }]);
   });
 
+  it("0045 lets a link name a saved report, and its down removes those links", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0045_share_saved_reports");
+    if (!migration) throw new Error("0045_share_saved_reports is missing");
+    const ws = "00000000-0000-4000-8000-000000000451";
+    const brand = "00000000-0000-4000-8000-000000000452";
+    const report = "00000000-0000-4000-8000-000000000453";
+    const link = (id: string, kind: string, view: string) =>
+      c.query(
+        `insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, secret_hash, token_sealed)
+         values ($1, $2, $3, $4, $5, repeat('a', 64), 'sealed')`,
+        [ws, id, brand, kind, view],
+      );
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w0045')", [ws]);
+    await c.query(
+      "insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency) values ($1, $2, 'b', 'UTC', 'USD')",
+      [ws, brand],
+    );
+    try {
+      await link("aaaaaaaaaaaa0451", "saved_report", report);
+      await link("aaaaaaaaaaaa0452", "brand_overview", brand);
+      await expect(link("aaaaaaaaaaaa0453", "something_else", report)).rejects.toThrow();
+      await c.query(migration.down);
+      const { rows } = await c.query<{ id: string }>(
+        "select link_id as id from share_links where workspace_id = $1 order by 1",
+        [ws],
+      );
+      expect(rows.map((r) => r.id)).toEqual(["aaaaaaaaaaaa0452"]);
+      await expect(link("aaaaaaaaaaaa0454", "saved_report", report)).rejects.toThrow();
+      await c.query(migration.up);
+      await link("aaaaaaaaaaaa0455", "saved_report", report);
+    } finally {
+      await c.query("delete from workspaces where id = $1", [ws]);
+    }
+  });
+
   it("0049 makes drop_expired_partition refuse CRM deals, and its down lets it ask as before", async () => {
     const migration = loadMigrations().find((m) => m.id === "0049_keep_crm_deals");
     if (!migration) throw new Error("0049_keep_crm_deals is missing");

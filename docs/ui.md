@@ -211,7 +211,14 @@ it's been opened. A live link has **Copy link** (`components/share-link-copy.tsx
 the address from its sealed copy only when pressed, never with the page, and shows it to select by
 hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button.
 
-**Share** (`components/share-link-dialog.tsx`) sits beside the Overview's controls. Its dialog
+A saved report's page lists its own links under **Share links**, the same cards
+(`components/share-link-card.tsx`), and its header has **Share**: the dialog says what the link
+shows (the report as last published, every page), or, for a report with no published version,
+asks to publish it first and offers no form. Shared, the report renders through
+`components/reports/saved-report-body.tsx`, the same body as the team's page, without the internal
+targets switch or CSV downloads.
+
+**Share** (`components/share-link-dialog.tsx`) also sits beside the Overview's controls. Its dialog
 makes a link to the view on screen: the dates, comparison and metric shown. Monthly report links
 made before the Report page went still open, and can't be made any more. A label and an
 optional last day (min today) follow. After **Make link** the dialog locks (only **Done** closes

@@ -47,6 +47,11 @@ export const NewShareLinkForm = z.discriminatedUnion("kind", [
       .union([z.literal(""), z.enum(OVERVIEW_METRICS as [OverviewMetric, ...OverviewMetric[]])])
       .default(""),
   }),
+  z.object({
+    ...common,
+    kind: z.literal("saved_report"),
+    reportId: z.uuid(),
+  }),
 ]);
 type NewShareLinkFields = z.infer<typeof NewShareLinkForm>;
 /** The form without its slug, each kind kept apart. */

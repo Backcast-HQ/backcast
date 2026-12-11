@@ -11,12 +11,12 @@ import {
 } from "drizzle-orm/pg-core";
 import { brands, memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0036_share_links/up.sql (ADR 0020). The drift test fails if the two disagree.
+// Mirrors migrations/0036_share_links/up.sql and 0045_share_saved_reports (ADR 0020). The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /** What a share link can open. A new kind is a new value here and in the table's check. */
-export const SHARE_VIEW_KINDS = ["brand_report", "brand_overview"] as const;
+export const SHARE_VIEW_KINDS = ["brand_report", "brand_overview", "saved_report"] as const;
 export type ShareViewKind = (typeof SHARE_VIEW_KINDS)[number];
 
 /** Read-only share links. A hash of the secret finds them; the token is kept sealed to copy again. */

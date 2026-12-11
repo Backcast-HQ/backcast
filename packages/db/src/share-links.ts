@@ -7,6 +7,7 @@
 import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { hashSecret } from "./api-keys.ts";
+import { reports } from "./schema/reports.ts";
 import { shareLinks, type ShareViewKind } from "./schema/share-links.ts";
 import type { Vault } from "./secrets/vault.ts";
 import type { ScopedTx } from "./tenant.ts";
@@ -84,7 +85,23 @@ export async function createShareLink(
   if (label !== null && label.length > SHARE_LABEL_MAX) {
     throw new RangeError(`a share link's label is at most ${SHARE_LABEL_MAX} characters`);
   }
-  if (link.view.id !== link.brandId) {
+  if (link.view.kind === "saved_report") {
+    // A saved report of this brand, published: a link shows its latest published version.
+    const [report] = await tx
+      .select({ published: reports.publishedVersion })
+      .from(reports)
+      .where(
+        and(
+          eq(reports.workspaceId, workspaceId),
+          eq(reports.brandId, link.brandId),
+          eq(reports.id, link.view.id),
+        ),
+      );
+    if (!report) throw new RangeError("a saved report's link must name a report of its brand");
+    if (report.published === null) {
+      throw new RangeError("a report must be published before it's shared");
+    }
+  } else if (link.view.id !== link.brandId) {
     throw new RangeError("a brand's view must name that brand");
   }
   if (!isPlainObject(link.view.controls)) throw new RangeError("controls must be an object");
@@ -125,12 +142,16 @@ const summary = {
   lastViewedAt: shareLinks.lastViewedAt,
 };
 
-/** A brand's links, newest first, revoked and expired ones too, without their hashes. */
+/**
+ * A brand's links, newest first, revoked and expired ones too, without their hashes: of one kind,
+ * and of one view of it (a saved report's id) when asked.
+ */
 export async function listShareLinks(
   tx: ScopedTx,
   workspaceId: string,
   brandId: string,
   kind?: ShareViewKind,
+  viewId?: string,
 ): Promise<ShareLinkSummary[]> {
   const rows = await tx
     .select(summary)
@@ -140,6 +161,7 @@ export async function listShareLinks(
         eq(shareLinks.workspaceId, workspaceId),
         eq(shareLinks.brandId, brandId),
         kind ? eq(shareLinks.viewKind, kind) : undefined,
+        viewId ? eq(shareLinks.viewId, viewId) : undefined,
       ),
     )
     .orderBy(desc(shareLinks.createdAt), shareLinks.linkId);
@@ -200,6 +222,28 @@ export async function revokeShareLink(
     )
     .returning({ linkId: shareLinks.linkId });
   return rows.length > 0;
+}
+
+/** Revokes every live link to one saved report, as it's deleted. Returns how many. */
+export async function revokeReportLinks(
+  tx: ScopedTx,
+  workspaceId: string,
+  reportId: string,
+  now = new Date(),
+): Promise<number> {
+  const rows = await tx
+    .update(shareLinks)
+    .set({ revokedAt: now })
+    .where(
+      and(
+        eq(shareLinks.workspaceId, workspaceId),
+        eq(shareLinks.viewKind, "saved_report"),
+        eq(shareLinks.viewId, reportId),
+        isNull(shareLinks.revokedAt),
+      ),
+    )
+    .returning({ linkId: shareLinks.linkId });
+  return rows.length;
 }
 
 /** Counts one view of a link. */
