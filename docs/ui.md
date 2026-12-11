@@ -47,6 +47,19 @@ Under the toggle, signed-in pages show the running version in muted mono, "Backc
 "Backcast dev", linking that release on GitHub or the releases list (`versionLink` in
 `lib/version.ts`, from `BACKCAST_VERSION` as `/api/health` reads it). Share links don't.
 
+## A brand's theme
+
+A brand can have an accent color (ADR 0029, `brands.accent_color`, migration 0057), chosen in its
+Settings' **Theme** card (`components/brand-theme-form.tsx`): eight presets or a custom hex. Spruce
+stores null. `@backcast/branding` derives the tokens from it for light and dark, re-hued from
+Contour's and checked to AA, plus a chart palette picked to stay apart with color blindness.
+`BrandTheme` (`components/brand-theme.tsx`) writes them as a plain `<style>` scoped to
+`:root:not(.dark)` and `:root.dark`, from the brand's layout (`w/[slug]/b/[brandId]/layout.tsx`)
+and from `SharedFrame`, so the brand's pages, menu included, and its share links wear it, and the
+workspace's own pages don't. Keep it a plain `<style>` with no `href` or `precedence`: React would
+hoist that and keep it after the brand's pages unmount. A theme never touches the target, status
+or `--brand` (Backcast's wordmark) tokens. Screens: `docs/screenshots/brand-theme-*`.
+
 ## Layout
 
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a

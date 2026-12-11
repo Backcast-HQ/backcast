@@ -5,10 +5,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { BrandSettingsForm } from "../../../../../../../components/brand-settings-form.tsx";
+import { BrandThemeForm } from "../../../../../../../components/brand-theme-form.tsx";
+import { accentName } from "../../../../../../../lib/brand-theme.ts";
 import { hasLeads, hasSales } from "../../../../../../../lib/business-types.ts";
 import { canAddBrands, timeZoneLabel } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { changeBrandPart, saveBrandSettings } from "./actions.ts";
+import { changeBrandPart, saveBrandSettings, saveBrandTheme } from "./actions.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Brand settings" };
@@ -16,7 +18,7 @@ export const metadata: Metadata = { title: "Brand settings" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * A brand's settings: owners and admins change its name, and add or remove its sales and its leads;
+ * A brand's settings: owners and admins change its name and theme, and add or remove its sales and leads;
  * members read. A brand isn't assumed to have both: the half it lacks is one button to add it.
  */
 export default async function BrandSettingsPage({
@@ -53,6 +55,28 @@ export default async function BrandSettingsPage({
             <div>
               <dt className="text-muted">Brand name</dt>
               <dd>{brand.name}</dd>
+            </div>
+          </dl>
+        )}
+      </Card>
+      <Card className="flex max-w-xl flex-col gap-4 p-5 sm:p-6">
+        <CardTitle>Theme</CardTitle>
+        {editable ? (
+          <BrandThemeForm
+            action={saveBrandTheme.bind(null, ctx.workspace.slug, brand.id)}
+            accent={brand.accentColor}
+          />
+        ) : (
+          <dl className="flex flex-col gap-3 text-sm">
+            <div>
+              <dt className="text-muted">Accent color</dt>
+              <dd className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className="size-4 rounded-full border border-border-strong bg-action"
+                />
+                {accentName(brand.accentColor)}
+              </dd>
             </div>
           </dl>
         )}

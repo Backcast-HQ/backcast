@@ -65,7 +65,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
   if (data.kind === "brand_report") {
     const { report, view } = data;
     return (
-      <SharedFrame brand={data.brand.name}>
+      <SharedFrame brand={data.brand.name} accent={data.brand.accentColor}>
         <PageHeader eyebrow={data.brand.name} title={`Report: ${monthLabel(view.month, locale)}`} />
         <PrintInLight />
         <ReportControls
@@ -79,7 +79,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
     );
   }
   return (
-    <SharedFrame brand={data.brand.name}>
+    <SharedFrame brand={data.brand.name} accent={data.brand.accentColor}>
       <PageHeader eyebrow="Overview" title={data.brand.name} />
       <PrintInLight />
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between print:hidden">

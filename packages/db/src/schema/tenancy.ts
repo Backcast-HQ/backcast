@@ -1,6 +1,8 @@
 import {
   boolean,
   char,
+  customType,
+  integer,
   index,
   pgTable,
   primaryKey,
@@ -9,7 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0057's brand theme). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -72,8 +74,36 @@ export const brands = pgTable(
     businessType: text("business_type", { enum: BUSINESS_TYPES }).notNull().default("online_store"),
     /** GA4 key event names that count as its leads; none chosen means leads has no source. */
     leadEvents: text("lead_events").array().notNull().default([]),
+    /** The seed of its theme, six-digit lowercase hex; null is Contour's own (ADR 0029). */
+    accentColor: text("accent_color"),
+    /** The color behind its logo in both modes, six-digit lowercase hex; null is white. */
+    logoBackground: text("logo_background"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.id] })],
+);
+
+/** Postgres bytea, as a Node Buffer. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
+
+export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+export type LogoType = (typeof LOGO_TYPES)[number];
+
+/** A brand's logo (migration 0057, ADR 0029): one per brand, deleted with it. */
+export const brandLogos = pgTable(
+  "brand_logos",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
+    contentType: text("content_type", { enum: LOGO_TYPES }).notNull(),
+    bytes: bytea("bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.brandId] })],
 );
