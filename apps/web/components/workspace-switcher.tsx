@@ -1,10 +1,16 @@
+import { Icon } from "@backcast/ui";
 import Link from "next/link";
 import type { MemberWorkspace } from "@backcast/db";
 import { InitialsTile } from "./list.tsx";
 
 /**
- * The current workspace at the top of the menu (kit: the brand tile in the sidebar). It links to
- * the workspace list: to switch, with more than one, and to create another either way.
+ * The current workspace at the top of the menu (kit: the brand tile in the sidebar). The name is
+ * the card's headline: it wraps to two lines, then ends in an ellipsis, with the whole name in its
+ * title (on the name, not the link, so a screen reader doesn't hear it twice), using the card's
+ * full width under a small header row (initials, "Workspace", the up-down chevron). The card links
+ * to the workspace list, to switch with more than one and to create another either way; the
+ * chevron marks that, and its accessible name says so: "(switch workspace)", or "(workspace list)"
+ * with only one.
  */
 export function WorkspaceSwitcher({
   workspace,
@@ -19,15 +25,21 @@ export function WorkspaceSwitcher({
   return (
     <Link
       href={href}
-      className="flex min-h-11 items-center gap-2.5 rounded-md border border-border bg-surface px-2.5 py-1.5 hover:bg-ghost-hover"
+      className="flex min-h-11 min-w-0 flex-col gap-1.5 rounded-md border border-border bg-surface px-2.5 py-2 hover:bg-ghost-hover"
     >
-      <InitialsTile name={workspace.name} size={28} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] font-semibold">{workspace.name}</span>
-        <span className="text-[11px] text-muted">
-          {count > 1 ? "Workspace · switch" : "Workspace · all workspaces"}
-        </span>
+      <span className="flex items-center gap-2">
+        <InitialsTile name={workspace.name} size={24} />
+        <span className="label-mono min-w-0 flex-1 truncate">Workspace</span>
+        <Icon name="chevronsUpDown" size={16} className="shrink-0 text-muted" />
       </span>
+      <span
+        title={workspace.name}
+        dir="auto"
+        className="line-clamp-2 font-display text-[15px] leading-[1.3] font-bold tracking-[-0.01em] break-words"
+      >
+        {workspace.name}
+      </span>
+      <span className="sr-only">{count > 1 ? "(switch workspace)" : "(workspace list)"}</span>
     </Link>
   );
 }

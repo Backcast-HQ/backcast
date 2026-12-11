@@ -173,7 +173,7 @@ test("the workspace switcher leads on to creating another", async ({ page }, inf
   // The switcher is in the sidebar from 1024 px, and in the menu on a phone.
   await page.goto("/w/demo");
   const nav = info.project.name === "create-phone" ? await openMenu(page) : page;
-  await nav.getByRole("link", { name: /^Demo Workspace/ }).click();
+  await nav.getByRole("link", { name: /^Workspace Demo / }).click();
   await expect(page.getByRole("link", { name: "Create a workspace" })).toBeVisible();
 });
 
