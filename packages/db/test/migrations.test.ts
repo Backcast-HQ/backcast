@@ -226,6 +226,44 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0061 adds places to GA4 sessions and Shopify orders, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0061");
+    const placeColumns = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select table_name || '.' || column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name in ('shopify_orders', 'shopify_sales')
+             and column_name in ('country_code', 'region_code', 'region') order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.web_geo_daily");
+    expect(await placeColumns()).toEqual([]);
+    expect(await migrateUp(c)).toContain("0061_region_and_country");
+    expect(await publicTables(c)).toContain("wh.web_geo_daily");
+    expect(await placeColumns()).toEqual([
+      "shopify_orders.country_code",
+      "shopify_orders.region",
+      "shopify_orders.region_code",
+      "shopify_sales.country_code",
+      "shopify_sales.region",
+      "shopify_sales.region_code",
+    ]);
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'web_geo_daily' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'wh.web_geo_daily'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.web_geo_daily");
+    await migrateUp(c);
+  });
+
   it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

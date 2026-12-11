@@ -7,6 +7,7 @@ import {
   connections,
   searchDeviceDaily,
   searchQueryDaily,
+  webGeoDaily,
   webKeyEventDaily,
   webSessionsDaily,
   workspaces,
@@ -85,6 +86,30 @@ describe("web and search mappings", () => {
     for (const good of ["1", "1.0", "18.523809523809526", "100"])
       expect(device(good), good).toBe(true);
     expect(device("0", 0)).toBe(true);
+  });
+
+  it("stores GA4's (not set) place as null, and a country as its code", () => {
+    const geo = (countryId: string, region: string) =>
+      mappings.ga4Geo.map(
+        mappings.geoDaily.parse({
+          date: "2026-03-01",
+          countryId,
+          region,
+          channelGroup: "Paid Search",
+          sessions: 10,
+          engagedSessions: 6,
+          screenPageViews: 20,
+          keyEvents: "1",
+          totalRevenue: "12.50",
+          userEngagementSeconds: 300,
+          currency: "USD",
+        }),
+        ctx,
+      )[0];
+    expect(geo("US", "California")).toMatchObject({ countryCode: "US", region: "California" });
+    expect(geo("(not set)", "(not set)")).toMatchObject({ countryCode: null, region: null });
+    expect(geo("US", "(not set)")).toMatchObject({ countryCode: "US", region: null });
+    expect(() => geo("United States", "California")).toThrow();
   });
 
   it("flags the folded tail, apart from a real search for (other)", () => {
@@ -221,6 +246,45 @@ describe.runIf(adminUrl)("web and search mappings, loaded", () => {
     expect(
       await c.tenant.withWorkspace(ws, (tx) => tx.select().from(webKeyEventDaily)),
     ).toHaveLength(2);
+  });
+
+  it("loads GA4 sessions by place, an unknown place as null", async () => {
+    const place = (countryId: string, region: string, sessions: number) => ({
+      date: "2026-03-01",
+      countryId,
+      region,
+      channelGroup: "Organic Search",
+      sessions,
+      engagedSessions: 0,
+      screenPageViews: sessions,
+      keyEvents: "0",
+      totalRevenue: "0",
+      userEngagementSeconds: 0,
+      currency: "USD",
+    });
+    const rows = [
+      place("US", "California", 60),
+      place("US", "Texas", 30),
+      place("(not set)", "(not set)", 10),
+    ];
+    expect(
+      await landAndLoad(ga4, "ga4", "geo_daily", ["countryId", "region", "channelGroup"], rows),
+    ).toBe(3);
+    const stored = await c.tenant.withWorkspace(ws, (tx) =>
+      tx
+        .select({
+          country: webGeoDaily.countryCode,
+          region: webGeoDaily.region,
+          sessions: webGeoDaily.sessions,
+        })
+        .from(webGeoDaily)
+        .orderBy(asc(webGeoDaily.sessions)),
+    );
+    expect(stored).toEqual([
+      { country: null, region: null, sessions: 10 },
+      { country: "US", region: "Texas", sessions: 30 },
+      { country: "US", region: "California", sessions: 60 },
+    ]);
   });
 
   it("loads Search Console devices and queries, with average position as a ratio of sums", async () => {

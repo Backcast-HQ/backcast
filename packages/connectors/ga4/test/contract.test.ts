@@ -76,12 +76,36 @@ describe("ga4 rows", () => {
     });
   });
 
+  it("lands sessions by country and region, and a place GA4 can't name as (not set)", async () => {
+    const { rows } = await sync("geo_daily");
+    expect(rows).toHaveLength(6);
+    expect(rows).toContainEqual({
+      date: "2026-12-01",
+      countryId: "US",
+      region: "California",
+      channelGroup: "Paid Search",
+      sessions: 80,
+      engagedSessions: 52,
+      screenPageViews: 170,
+      keyEvents: "3",
+      totalRevenue: "310.25",
+      userEngagementSeconds: 3900,
+      currency: "USD",
+    });
+    expect(rows).toContainEqual(
+      expect.objectContaining({ countryId: "(not set)", region: "(not set)", sessions: 7 }),
+    );
+  });
+
   it("produces rows the warehouse mappings accept", async () => {
     for (const row of (await sync("sessions_by_channel_daily")).rows) {
       expect(mappings.sessionsByChannelDaily.safeParse(row).success).toBe(true);
     }
     for (const row of (await sync("key_events_daily")).rows) {
       expect(mappings.keyEventsDaily.safeParse(row).success).toBe(true);
+    }
+    for (const row of (await sync("geo_daily")).rows) {
+      expect(mappings.geoDaily.safeParse(row).success).toBe(true);
     }
   });
 

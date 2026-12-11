@@ -9,10 +9,11 @@ or tagging. Universal Analytics properties are gone and can't be read.
 
 ## What it loads
 
-| Stream                      | What it holds                                                                                                                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions_by_channel_daily` | Per day, by default channel group, source and medium: sessions, engaged sessions, page views, key events, total revenue and engagement time. |
-| `key_events_daily`          | The same key events, by channel group and event name. Never added to the totals.                                                             |
+| Stream                      | What it holds                                                                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions_by_channel_daily` | Per day, by default channel group, source and medium: sessions, engaged sessions, page views, key events, total revenue and engagement time.        |
+| `key_events_daily`          | The same key events, by channel group and event name. Never added to the totals.                                                                    |
+| `geo_daily`                 | The same sessions and measures, by country, state or region, and channel group. Read only for a map or a split by place, never added to the totals. |
 
 - **Metrics.** **Sessions**, **Page views** and **Organic sessions**, and **Leads** once you pick
   which key events count as leads in the brand's settings.
@@ -84,7 +85,8 @@ Each property becomes its own connection, and its first sync starts within a few
 
 ## Privacy
 
-Backcast stores daily totals by channel group, source, medium and key event name. GA4 reports no
+Backcast stores daily totals by channel group, source, medium, key event name, and country and
+region (never city). GA4 reports no
 individual visitors, and Backcast reads no user or client IDs, pages or events beyond key event
 names. The refresh token and the client's secret are stored encrypted with the workspace's key and
 only ever sent to Google.

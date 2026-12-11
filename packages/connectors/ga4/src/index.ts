@@ -62,6 +62,26 @@ const keyEventsRow = z.object({
 });
 type KeyEventsRow = z.infer<typeof keyEventsRow>;
 
+/**
+ * Sessions by place (ADR 0031): GA4's countryId (ISO 3166-1 alpha-2) and region (an English
+ * subdivision name), each "(not set)" where GA4 can't tell. Never city: a state is as fine as
+ * reports go.
+ */
+const geoRow = z.object({
+  date: z.iso.date(),
+  countryId: z.union([z.string().regex(/^[A-Z]{2}$/), z.literal("(not set)")]),
+  region: label(200),
+  channelGroup: label(100),
+  sessions: count,
+  engagedSessions: count,
+  screenPageViews: count,
+  keyEvents: decimalString,
+  totalRevenue: decimalString,
+  userEngagementSeconds: count,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+type GeoRow = z.infer<typeof geoRow>;
+
 const SESSIONS: ReportSpec = {
   dimensions: ["sessionDefaultChannelGroup", "sessionSource", "sessionMedium"],
   metrics: [
@@ -72,6 +92,11 @@ const SESSIONS: ReportSpec = {
     "totalRevenue",
     "userEngagementDuration",
   ],
+};
+
+const GEO: ReportSpec = {
+  dimensions: ["countryId", "region", "sessionDefaultChannelGroup"],
+  metrics: SESSIONS.metrics,
 };
 
 const KEY_EVENTS: ReportSpec = {
@@ -285,6 +310,52 @@ export const connector = defineConnector<Config, GoogleCredentials>({
           eventName: r.dimensions.eventName ?? "(not set)",
           keyEvents: r.metrics.keyEvents ?? "0",
         }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, GeoRow>({
+      name: "geo_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      // The base stream's sessions split by place: never summed with it (ADR 0031).
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: geoRow,
+      measures: [
+        "sessions",
+        "engagedSessions",
+        "screenPageViews",
+        "keyEvents",
+        "totalRevenue",
+        "userEngagementSeconds",
+      ],
+      key: ["countryId", "region", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, GEO, window);
+        checkReport(ctx, report, window);
+        if (report.rows.length > 0 && !report.currencyCode) {
+          throw new PermanentError("GA4 report has revenue but no currency");
+        }
+        const rows = report.rows.map((r): GeoRow => {
+          const country = r.dimensions.countryId ?? "(not set)";
+          return {
+            date: r.date,
+            // GA4 documents ISO codes; anything else is a place it can't name.
+            countryId: /^[A-Z]{2}$/.test(country) ? country : "(not set)",
+            region: (r.dimensions.region ?? "(not set)").slice(0, 200),
+            channelGroup: r.dimensions.sessionDefaultChannelGroup ?? "(not set)",
+            sessions: toCount(r.metrics.sessions ?? "0", "sessions"),
+            engagedSessions: toCount(r.metrics.engagedSessions ?? "0", "engagedSessions"),
+            screenPageViews: toCount(r.metrics.screenPageViews ?? "0", "screenPageViews"),
+            keyEvents: r.metrics.keyEvents ?? "0",
+            totalRevenue: r.metrics.totalRevenue ?? "0",
+            userEngagementSeconds: toCount(
+              r.metrics.userEngagementDuration ?? "0",
+              "userEngagementDuration",
+            ),
+            currency: report.currencyCode ?? "",
+          };
+        });
         return { rows, cursor: null };
       },
     }),

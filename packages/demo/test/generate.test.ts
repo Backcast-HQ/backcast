@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("b45d0ebccca705322d4d2f41d9e002a17a7c01877c9721933349e06f38cb134a");
+    expect(hash).toBe("672c79e07e4c595f9e01a9ee9d7c69ed5b894d869b03dac2360faa583ead2fae");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -30,6 +30,7 @@ describe("generateDemo", () => {
       ["meta-ads/campaign_actions_daily", mappings.campaignActionsDaily],
       ["ga4/sessions_by_channel_daily", mappings.sessionsByChannelDaily],
       ["ga4/key_events_daily", mappings.keyEventsDaily],
+      ["ga4/geo_daily", mappings.geoDaily],
       ["gsc/search_by_device_daily", mappings.searchByDeviceDaily],
       ["gsc/search_by_query_daily", mappings.searchByQueryDaily],
       ["klaviyo/campaign_performance_daily", mappings.campaignSendsDaily],
@@ -64,6 +65,41 @@ describe("generateDemo", () => {
     expect(sum(data.streams["ga4/key_events_daily"])).toBe(
       sum(data.streams["ga4/sessions_by_channel_daily"]),
     );
+  });
+
+  it("splits each day's sessions by place, adding up to the channel totals exactly", () => {
+    const byDay = (
+      rows: { date: string; channelGroup: string; sessions: number; totalRevenue: string }[],
+    ) => {
+      const out = new Map<string, [number, number]>();
+      for (const r of rows) {
+        const key = `${r.date}/${r.channelGroup}`;
+        const [n, c] = out.get(key) ?? [0, 0];
+        out.set(key, [n + r.sessions, c + cents(r.totalRevenue)]);
+      }
+      return out;
+    };
+    expect(byDay(data.streams["ga4/geo_daily"])).toEqual(
+      byDay(data.streams["ga4/sessions_by_channel_daily"]),
+    );
+    const states = new Set(
+      data.streams["ga4/geo_daily"].filter((r) => r.countryId === "US").map((r) => r.region),
+    );
+    expect(states.size).toBe(51);
+  });
+
+  it("gives every order and its sales a place, the same one", () => {
+    const places = new Map(
+      data.streams["shopify/orders"].map((o) => [o.orderId, `${o.countryCode}/${o.region}`]),
+    );
+    expect(data.streams["shopify/orders"].every((o) => o.countryCode !== null)).toBe(true);
+    for (const sale of data.streams["shopify/sales"]) {
+      expect(`${sale.countryCode}/${sale.region}`).toBe(places.get(sale.orderId));
+    }
+    const states = new Set(
+      data.streams["shopify/orders"].filter((o) => o.countryCode === "US").map((o) => o.regionCode),
+    );
+    expect(states.size).toBeGreaterThan(45);
   });
 
   it("keeps each day's query re-cut below the device totals", () => {
