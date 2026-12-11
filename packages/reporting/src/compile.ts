@@ -22,7 +22,10 @@ export interface CompileContext {
  * Why a request is made: `main` is what the module draws; `totals` is a table's totals row;
  * `spark` is the trend under each KPI.
  */
-export type QueryRole = "main" | "totals" | "spark";
+/**
+ * `cells` and `column_totals` are a pivot's: its rows by period, and the totals of each period.
+ */
+export type QueryRole = "main" | "totals" | "spark" | "cells" | "column_totals";
 
 export interface CompiledQuery {
   role: QueryRole;
@@ -113,7 +116,9 @@ export function compileModule(module: Module, ctx: CompileContext): CompiledModu
     };
   }
   const range = moduleRange(module, ctx);
-  const compare = moduleCompare(module, ctx);
+  // A pivot's columns are the days side by side: it's never compared.
+  const pivot = module.type === "table" && module.columns !== undefined;
+  const compare = pivot ? "none" : moduleCompare(module, ctx);
   const { filters, note } = moduleFilters(module, ctx.resolved);
   if (note) return { range, compare, queries: [], notes: [note] };
 
@@ -174,6 +179,21 @@ function queriesFor(
       ];
     }
     case "table": {
+      if (module.columns && "breakdown" in module.rows) {
+        // Rows from their own totals, so they sort, cut and total as any table by a breakdown.
+        const by = { group_by: module.rows.breakdown };
+        const queries: CompiledQuery[] = [
+          { role: "main", request: request("total", by) },
+          { role: "cells", request: request(module.columns.period, by) },
+        ];
+        if (module.totals) {
+          queries.push(
+            { role: "totals", request: request("total") },
+            { role: "column_totals", request: request(module.columns.period) },
+          );
+        }
+        return queries;
+      }
       const main =
         "breakdown" in module.rows
           ? request("total", { ...compared, group_by: module.rows.breakdown })

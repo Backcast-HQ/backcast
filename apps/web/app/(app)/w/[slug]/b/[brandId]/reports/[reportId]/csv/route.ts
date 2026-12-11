@@ -72,6 +72,10 @@ export async function GET(
       name: csvFileName(`${report.name} ${title}`),
       body: moduleCsv(shown, main.response, {
         totals: totals?.ok ? totals.response : undefined,
+        cells: found.answers.cells?.ok ? found.answers.cells.response : undefined,
+        columnTotals: found.answers.column_totals?.ok
+          ? found.answers.column_totals.response
+          : undefined,
         metricLabel: (key) => metricInfo(key).label,
         dimensionLabel: (key) => dimensionLabel(key, names),
       }),

@@ -189,6 +189,14 @@ export const TableModule = z
     ...data,
     type: z.literal("table"),
     rows: TableRows,
+    /**
+     * A pivot: with rows by a breakdown, a column per period and one for the row's total, for one
+     * metric. Never compared: the columns are already the days side by side.
+     */
+    columns: z
+      .object({ period: z.enum(PERIODS) })
+      .strict()
+      .optional(),
     metrics: metricList(1, 12),
     /** `label` sorts by the row's breakdown value or period. Default: by period, or the first metric, largest first. */
     sort: z
@@ -204,6 +212,14 @@ export const TableModule = z
   .refine((m) => !m.sort || m.sort.by === "label" || m.metrics.includes(m.sort.by), {
     message: "sort by the label or a metric the table shows",
     path: ["sort", "by"],
+  })
+  .refine((m) => !m.columns || "breakdown" in m.rows, {
+    message: "columns by period need rows by a breakdown",
+    path: ["columns"],
+  })
+  .refine((m) => !m.columns || m.metrics.length === 1, {
+    message: "a table with columns by period shows one metric",
+    path: ["metrics"],
   });
 
 export const TargetsModule = z

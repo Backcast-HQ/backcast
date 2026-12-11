@@ -112,6 +112,16 @@ describe("checkDefinition", () => {
     );
   });
 
+  it("pivots a table by a breakdown into columns by period, for one metric", () => {
+    const table = { id: "t", type: "table", columns: { period: "month" } };
+    const by = { rows: { breakdown: "platform" } };
+    expect(Module.safeParse({ ...table, ...by, metrics: ["spend"] }).success).toBe(true);
+    expect(Module.safeParse({ ...table, ...by, metrics: ["spend", "clicks"] }).success).toBe(false);
+    expect(
+      Module.safeParse({ ...table, rows: { period: "day" }, metrics: ["spend"] }).success,
+    ).toBe(false);
+  });
+
   it("takes a subtitle on any module, trimmed, never blank or too long", () => {
     const kpis = { id: "k", type: "kpis", metrics: ["revenue"] };
     expect(Module.parse({ ...kpis, subtitle: "  Shopify  " }).subtitle).toBe("Shopify");

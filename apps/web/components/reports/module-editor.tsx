@@ -233,7 +233,7 @@ export function ModuleEditor({
           metrics={metrics}
           picked={(draft.metrics as string[] | undefined) ?? []}
           max={
-            draft.type === "chart" && draft.breakdown
+            (draft.type === "chart" && draft.breakdown) || (draft.type === "table" && draft.columns)
               ? 1
               : MAX_METRICS[draft.type as keyof typeof MAX_METRICS]
           }
@@ -504,7 +504,12 @@ function TableSettings({
           value={value}
           onChange={(e) => {
             const [kind, key] = e.target.value.split(":") as [string, string];
-            set({ rows: kind === "by" ? { breakdown: key } : { period: key }, sort: undefined });
+            set({
+              rows: kind === "by" ? { breakdown: key } : { period: key },
+              sort: undefined,
+              // Columns by period need rows by a breakdown.
+              ...(kind === "by" ? {} : { columns: undefined }),
+            });
           }}
         >
           {dims.map((d) => (
@@ -519,6 +524,44 @@ function TableSettings({
           ))}
         </select>
       </Field>
+      {"breakdown" in rows ? (
+        <Field
+          id={`${id}-columns`}
+          label="Columns"
+          help="A column per period turns it into a pivot: one metric, a column for each period and the row's total."
+        >
+          <select
+            id={`${id}-columns`}
+            className={SELECT}
+            value={(draft.columns as { period: string } | undefined)?.period ?? ""}
+            onChange={(e) => {
+              const period = e.target.value;
+              const metrics = (draft.metrics as string[] | undefined) ?? [];
+              const sort = draft.sort as { by: string } | undefined;
+              set(
+                period
+                  ? {
+                      columns: { period },
+                      metrics: metrics.slice(0, 1),
+                      ...forMetrics(draft, metrics.slice(0, 1)),
+                      ...(sort && sort.by !== "label" && sort.by !== metrics[0]
+                        ? { sort: undefined }
+                        : {}),
+                    }
+                  : { columns: undefined },
+              );
+            }}
+            aria-describedby={`${id}-columns-help`}
+          >
+            <option value="">A column per metric</option>
+            {PERIODS.map((p) => (
+              <option key={p} value={p}>
+                A column per {p}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
       <Field id={`${id}-limit`} label="Rows shown" help="Leave it empty for every row, up to 500.">
         <Input
           id={`${id}-limit`}

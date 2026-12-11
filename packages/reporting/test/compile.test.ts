@@ -98,6 +98,29 @@ describe("compileModule", () => {
     ]);
   });
 
+  it("a pivot reads its rows' totals, its cells by period and, with totals, each period's", () => {
+    const pivot: Module = {
+      id: "p",
+      type: "table",
+      rows: { breakdown: "platform" },
+      columns: { period: "week" },
+      metrics: ["spend"],
+      totals: true,
+    };
+    const base = { ...span, metrics: ["spend"] };
+    expect(compile(pivot)).toMatchObject({
+      compare: "none",
+      queries: [
+        { role: "main", request: { ...base, granularity: "total", group_by: "platform" } },
+        { role: "cells", request: { ...base, granularity: "week", group_by: "platform" } },
+        { role: "totals", request: { ...base, granularity: "total" } },
+        { role: "column_totals", request: { ...base, granularity: "week" } },
+      ],
+    });
+    // Never compared, whatever the report's comparison.
+    for (const q of compile(pivot).queries) expect(q.request.compare).toBeUndefined();
+  });
+
   it("a chart by a breakdown is one total grouped by it", () => {
     const { queries } = compile({
       id: "c",

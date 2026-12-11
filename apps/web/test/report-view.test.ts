@@ -9,6 +9,7 @@ import {
   funnelSteps,
   metricInfo,
   paragraphs,
+  pivotGrid,
   sparkPaths,
   tableLines,
   valueLabel,
@@ -210,6 +211,47 @@ describe("canShare", () => {
     expect(canShare("custom.leads")).toBe(true);
     expect(canShare("ctr")).toBe(false);
     expect(canShare("roas")).toBe(false);
+  });
+});
+
+describe("pivotGrid", () => {
+  const cell = (platform: string, from: string, to: string, spend: string | null) => ({
+    from,
+    to,
+    dimensions: { platform },
+    values: { spend },
+  });
+  const pivot = { rows: { breakdown: "platform" }, metrics: ["spend"] };
+
+  it("puts the periods in order as columns, rows as the table orders them, a gap as no data", () => {
+    const cells: QueryResponse = {
+      rows: [
+        cell("meta-ads", "2026-11-16", "2026-11-30", "15"),
+        cell("google-ads", "2026-11-01", "2026-11-15", "25"),
+        cell("google-ads", "2026-11-16", "2026-11-30", "35"),
+      ],
+      meta,
+    };
+    const grid = pivotGrid(pivot, byPlatform, cells, (r) => r.from);
+    expect(grid.columns.map((c) => c.label)).toEqual(["2026-11-01", "2026-11-16"]);
+    expect(grid.rows.slice(0, 2).map((r) => [r.label, r.cells, r.total])).toEqual([
+      ["Google Ads", ["25", "35"], "60"],
+      ["Meta Ads", [null, "15"], "40"],
+    ]);
+    expect(grid.totals).toBeUndefined();
+  });
+
+  it("has no column for a period after the last complete day", () => {
+    const cells: QueryResponse = {
+      rows: [
+        cell("google-ads", "2026-11-23", "2026-11-29", "25"),
+        cell("google-ads", "2026-11-30", "2026-12-06", null),
+        cell("google-ads", "2026-12-07", "2026-12-10", null),
+      ],
+      meta,
+    };
+    const grid = pivotGrid(pivot, byPlatform, cells, (r) => r.from);
+    expect(grid.columns.map((c) => c.from)).toEqual(["2026-11-23", "2026-11-30"]);
   });
 });
 

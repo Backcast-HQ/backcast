@@ -1017,3 +1017,46 @@ for (const theme of ["light", "dark"] as const) {
     await screenshot(page, info, `report-funnel-${theme}`);
   });
 }
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a table by platform pivots into a column per week, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} pivot ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await page.getByRole("button", { name: "Add module" }).click();
+    await page
+      .getByRole("dialog", { name: "Add a module" })
+      .getByRole("button", { name: /^Table/ })
+      .click();
+    const table = page.getByRole("dialog", { name: "Add table" });
+    await table.getByLabel("A row for each").selectOption({ label: "Platform" });
+    await table.getByLabel("Columns").selectOption({ label: "A column per week" });
+    await table.getByLabel("Metric to add").selectOption({ label: "Spend" });
+    await table.getByRole("button", { name: "Add", exact: true }).click();
+    // A pivot shows one metric.
+    await expect(table.getByLabel("Metric to add")).toBeDisabled();
+    await expectAccessible(page);
+    await table.getByRole("button", { name: "Done" }).click();
+    await expect(table).toBeHidden();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+
+    const grid = page.getByRole("region", { name: "By platform" }).getByRole("table");
+    const heads = grid.getByRole("columnheader");
+    // Platform, the weeks with complete days, then Total.
+    expect(await heads.count()).toBeGreaterThanOrEqual(4);
+    await expect(heads.first()).toHaveText("Platform");
+    await expect(heads.last()).toHaveText("Total");
+    await expect(grid.getByRole("rowheader", { name: "Google Ads" })).toBeVisible();
+    // A totals row, and no change words: a pivot isn't compared.
+    await expect(grid.getByRole("rowheader", { name: "Total" })).toBeVisible();
+    await expect(grid).not.toContainText(/better|worse/);
+    await expectAccessible(page);
+    await screenshot(page, info, `report-pivot-${theme}`);
+  });
+}
