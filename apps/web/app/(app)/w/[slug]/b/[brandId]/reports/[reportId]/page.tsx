@@ -11,6 +11,7 @@ import {
   COMPARE_LABELS,
   ReportControlsBar,
 } from "../../../../../../../../components/reports/report-controls-bar.tsx";
+import { DuplicateReportButton } from "../../../../../../../../components/reports/report-dialogs.tsx";
 import { ModuleGrid } from "../../../../../../../../components/reports/report-modules.tsx";
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
@@ -93,6 +94,12 @@ export default async function SavedReportPage({
           <Button size="sm" variant="secondary" asChild className="print:hidden">
             <Link href={`${base}/reports/${report.id}/edit`}>Edit</Link>
           </Button>
+          <DuplicateReportButton
+            slug={slug}
+            brandId={brandId}
+            reportId={report.id}
+            name={report.name}
+          />
           <PrintButton />
         </>
       }

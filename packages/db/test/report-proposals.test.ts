@@ -10,6 +10,7 @@ import {
   connect,
   createReport,
   detachReport,
+  duplicateReport,
   getPublishedReport,
   getReport,
   listReportHistory,
@@ -209,6 +210,36 @@ describe.runIf(adminUrl)("template proposals", () => {
     expect(
       await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: made.id, version: 9 })),
     ).toBe(false);
+  });
+
+  it("carries a version waiting for review onto a copy, which can then take it", async () => {
+    const made = await make("open", false);
+    expect(await propose(made.id, "open", 2, v2)).toBe("proposed");
+    const copy = await inA((tx) =>
+      duplicateReport(tx, { brandId: brandA, id: made.id, name: "Copy", userId: userA }),
+    );
+    if (!copy) throw new Error("not copied");
+    expect(copy.template).toMatchObject({ version: 1, locked: false });
+    expect(copy.definition).toEqual(v1);
+    const waiting = await inA((tx) => waitingTemplateProposal(tx, brandA, copy.id));
+    expect(waiting).toMatchObject({ version: 2, definition: v2 });
+    // Its History names the copy on the waiting entry too.
+    const history = await inA((tx) => listReportHistory(tx, brandA, copy.id));
+    expect(history.map((e) => e.name)).toEqual(["Copy", "Copy"]);
+    expect(
+      await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: copy.id, version: 2 })),
+    ).toBe(true);
+    // Settling the copy leaves the original's proposal waiting.
+    expect(await inA((tx) => waitingTemplateProposal(tx, brandA, made.id))).toMatchObject({
+      version: 2,
+    });
+    // A copy of a report with nothing waiting has nothing waiting.
+    const settled = await inA((tx) =>
+      duplicateReport(tx, { brandId: brandA, id: copy.id, name: "Copy 2", userId: userA }),
+    );
+    if (!settled) throw new Error("not copied");
+    expect(settled.template?.version).toBe(2);
+    expect(await inA((tx) => waitingTemplateProposal(tx, brandA, settled.id))).toBeNull();
   });
 
   it("refuses to publish an unlocked report for its template", async () => {

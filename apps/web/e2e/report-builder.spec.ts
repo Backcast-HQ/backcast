@@ -265,6 +265,40 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+for (const theme of ["light", "dark"] as const) {
+  test(`a report can be duplicated, and the copy opens in the builder unpublished, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} dup ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await addKeyNumbers(page, ["Spend", "Clicks"], "Headline");
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+
+    await page.getByRole("button", { name: "Duplicate…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Duplicate this report" });
+    const field = dialog.getByLabel("Name", { exact: true });
+    await expect(field).toHaveValue(`${name} copy`);
+    await expectAccessible(page);
+    await screenshot(page, info, `report-duplicate-${theme}`);
+    // A blank name is refused and the dialog stays open.
+    await field.fill("   ");
+    await dialog.getByRole("button", { name: "Duplicate", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Give the report a name.");
+    await field.fill(`${name} copy`);
+    await dialog.getByRole("button", { name: "Duplicate", exact: true }).click();
+
+    await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Edit ${name} copy`);
+    await expect(page.getByRole("list", { name: "Modules on Overview" })).toContainText("Headline");
+    // The copy isn't published.
+    await expect(page.getByText("Not published yet")).toBeVisible();
+  });
+}
+
 test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
   await newReport(page, name);
