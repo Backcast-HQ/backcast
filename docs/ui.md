@@ -524,7 +524,7 @@ project ticks its own accounts and removes those connections after each test. Sc
 
 `/w/<slug>/health`, under "Health" in the workspace's menu, lists every connection across the
 workspace's brands (`listWorkspaceConnections` in `@backcast/db`, inside `inWorkspace`), by brand,
-platform and name. Each card shows the account's name, platform and brand (a link to the brand),
+platform and name. Each row shows the account's name, platform and brand (a link to the brand),
 its state word, **Last synced** (the oldest stream's last clean sync, so it never claims more than
 every stream), **Complete through** (the oldest complete day among streams that have one) and the
 last error, as on Connections. Times are in each brand's reporting zone, with the zone named,
@@ -535,10 +535,21 @@ login** (`connectionKind`, the same rule as the state word); anything else shows
 is a row of links with counts, `aria-current` on the one showing, so a view is a URL and it works
 without JavaScript. A filter with nothing in it says so in an empty state.
 
-Owners and admins get **Load new data** (the same switch and server action as Connections, which
-revalidates both pages), **Sync now** and **Backfill…** where the worker would sync it; everyone
-gets **Open
-connection**, to `connections#connection-<id>` on the brand's page. Signal's warehouse page showed
+Each row's header cell holds only the connection's name and platform, and on phones the brand
+link (a screen reader repeats it for every cell); the state cell holds the state word, the last
+error and the login note, and below the large breakpoint, where those columns are hidden, the last
+sync and complete day in one labelled line. A row's **Actions** button
+(`aria-expanded`, `components/health-actions.tsx`) opens its actions in a full-width row under it
+(`<td colSpan>`), so they never widen the table on a phone. That row has no header of its own,
+so its actions sit in a group named for the connection. The button needs JavaScript, so without
+it a row's actions can't be reached on Health; every one of them is also on the brand's
+Connections page, which works without it. Owners and admins get **Load new
+data** (the same switch and server action as Connections, which revalidates both pages), **Sync
+now** and **Backfill…** where the worker would sync it; everyone gets **Open connection**, to
+`connections#connection-<id>` on the brand's page. A queued sync is said in a toast there, as
+Backfill's is, since the actions can be closed before the answer arrives; an error stays beside
+the button. Pages are 25 rows, linked by
+`healthHref`, which keeps the filter and leaves out `page=1`. Signal's warehouse page showed
 the platform's raw error text and ran syncs held open in the browser; here errors are fixed
 sentences and syncs are queued jobs.
 

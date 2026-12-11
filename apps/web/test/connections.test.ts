@@ -9,6 +9,7 @@ import {
   downConnections,
   formatInstant,
   healthFilter,
+  healthHref,
   healthPage,
   inHealthFilter,
   pageSlice,
@@ -123,10 +124,20 @@ describe("health", () => {
     expect(completeThrough({ streams: [] })).toBeNull();
   });
 
+  it("links to a Health page, keeping the filter and leaving out the first page", () => {
+    const path = "/w/acme/health";
+    expect(healthHref(path, "all", 1)).toBe("/w/acme/health");
+    expect(healthHref(path, "all", 3)).toBe("/w/acme/health?page=3");
+    expect(healthHref(path, "failing", 1)).toBe("/w/acme/health?show=failing");
+    expect(healthHref(path, "login", 2)).toBe("/w/acme/health?show=login&page=2");
+  });
+
   it("filters connections by what they need", () => {
     expect(healthFilter("failing")).toBe("failing");
     expect(healthFilter("login")).toBe("login");
-    expect(healthFilter(["failing"])).toBe("all");
+    // A repeated parameter counts by its first value, for the filter and the page alike.
+    expect(healthFilter(["failing", "login"])).toBe("failing");
+    expect(healthFilter(["nonsense", "failing"])).toBe("all");
     expect(healthFilter("nonsense")).toBe("all");
     expect(healthFilter(undefined)).toBe("all");
     expect(healthPage(undefined)).toBe(1);
@@ -135,6 +146,11 @@ describe("health", () => {
     expect(healthPage("1.5")).toBe(1);
     expect(healthPage(["2"])).toBe(2);
     expect(healthPage(["no"])).toBe(1);
+    expect(healthPage("-1")).toBe(1);
+    expect(healthPage("abc")).toBe(1);
+    expect(healthPage("")).toBe(1);
+    expect(pageSlice([], 1)).toEqual({ page: 1, pages: 1, start: 0, items: [] });
+    expect(pageSlice([], 4)).toEqual({ page: 1, pages: 1, start: 0, items: [] });
     const paged = pageSlice(["a", "b", "c", "d", "e"], 2, 2);
     expect(paged).toEqual({ page: 2, pages: 3, start: 2, items: ["c", "d"] });
     expect(pageSlice(["a"], 9, 2)).toEqual({ page: 1, pages: 1, start: 0, items: ["a"] });

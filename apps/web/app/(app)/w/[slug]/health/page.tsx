@@ -9,7 +9,7 @@ import { EmptyState } from "../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../components/list.tsx";
 import { SyncErrorNote } from "../../../../../components/sync-error.tsx";
 import { BackfillButton } from "../../../../../components/backfill-button.tsx";
-import { HealthActions } from "../../../../../components/health-actions.tsx";
+import { HealthRow as HealthRowShell } from "../../../../../components/health-actions.tsx";
 import { SyncNow } from "../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
@@ -19,6 +19,7 @@ import {
   HEALTH_FILTERS,
   HEALTH_PAGE_SIZE,
   healthFilter,
+  healthHref,
   healthPage,
   inHealthFilter,
   pageSlice,
@@ -143,6 +144,9 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
   );
 }
 
+/** The table's columns, so a row's actions span them all. */
+const HEALTH_COLUMNS = 6;
+
 function HealthTable({
   connections,
   slug,
@@ -160,22 +164,22 @@ function HealthTable({
         <caption className="sr-only">Connections</caption>
         <thead className="border-b border-sunken text-xs text-muted">
           <tr>
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium sm:px-3">
               Connection
             </th>
-            <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">
+            <th scope="col" className="hidden px-2 py-2 font-medium sm:px-3 sm:table-cell">
               Brand
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium sm:px-3">
               State
             </th>
-            <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
+            <th scope="col" className="hidden px-2 py-2 font-medium sm:px-3 lg:table-cell">
               Last synced
             </th>
-            <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
+            <th scope="col" className="hidden px-2 py-2 font-medium sm:px-3 lg:table-cell">
               Complete through
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium sm:px-3">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -214,76 +218,85 @@ function HealthRow({
   const brandPage = workspacePath(slug, `/b/${c.brandId}`);
   const target = { slug, brandId: c.brandId, connectionId: c.id };
   return (
-    <tr className="border-t border-sunken align-top">
-      <th scope="row" className="px-3 py-3 font-normal">
-        <div className="flex min-w-0 items-start gap-2">
-          <InitialsTile name={providerName(c.provider)} size={28} />
-          <div className="min-w-0">
-            <div className="font-semibold break-words">{c.name}</div>
-            <div className="text-xs break-words text-muted">
-              {providerName(c.provider)}
-              <span className="sm:hidden">
-                {" "}
-                ·{" "}
-                <Link href={brandPage} className="text-text-2 underline-offset-2 hover:underline">
-                  {c.brandName}
-                </Link>
-              </span>
+    <HealthRowShell
+      id={id}
+      name={c.name}
+      columns={HEALTH_COLUMNS}
+      cells={
+        <>
+          {/* The row's header names the connection only: a screen reader repeats it per cell. */}
+          <th scope="row" className="px-2 py-3 sm:px-3 font-normal">
+            <div className="flex min-w-0 items-start gap-2">
+              <InitialsTile name={providerName(c.provider)} size={28} />
+              <div className="min-w-0">
+                <div className="font-semibold break-words">{c.name}</div>
+                <div className="text-xs break-words text-muted">
+                  {providerName(c.provider)}
+                  <span className="sm:hidden">
+                    {" "}
+                    ·{" "}
+                    <Link
+                      href={brandPage}
+                      className="text-text-2 underline-offset-2 hover:underline"
+                    >
+                      {c.brandName}
+                    </Link>
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="mt-1 text-xs text-text-2 lg:hidden">
+          </th>
+          <td className="hidden px-2 py-3 sm:px-3 sm:table-cell">
+            <Link href={brandPage} className="text-text-2 underline-offset-2 hover:underline">
+              {c.brandName}
+            </Link>
+          </td>
+          <td className="px-2 py-3 sm:px-3">
+            <Badge tone={state.tone}>{state.label}</Badge>
+            <p className="mt-1 text-xs text-text-2 lg:hidden">
               Last synced {syncedLabel}. Complete through {completeLabel}.
-            </div>
+            </p>
             {error ? (
               <div className="mt-2">
                 <SyncErrorNote error={error} timeZone={c.brandTimeZone} locale={locale} zone />
               </div>
             ) : null}
             {note ? <p className="mt-2 text-xs text-text-2">{note}</p> : null}
-          </div>
-        </div>
-      </th>
-      <td className="hidden px-3 py-3 sm:table-cell">
-        <Link href={brandPage} className="text-text-2 underline-offset-2 hover:underline">
-          {c.brandName}
+          </td>
+          <td className="hidden px-2 py-3 sm:px-3 whitespace-nowrap lg:table-cell">
+            {syncedLabel}
+          </td>
+          <td className="hidden px-2 py-3 sm:px-3 whitespace-nowrap lg:table-cell">
+            {completeLabel}
+          </td>
+        </>
+      }
+    >
+      <ConnectionSwitch
+        id={`${id}-enabled`}
+        label="Load new data"
+        help="Off pauses syncing. The data already loaded stays."
+        on={c.enabled}
+        editable={editable}
+        target={{ ...target, field: "enabled" }}
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
+          <>
+            {/* The actions can close before the answer comes, so a toast says it. */}
+            <SyncNow {...target} name={c.name} announce="toast" />
+            <BackfillButton {...target} name={c.name} today={todayIn(c.brandTimeZone, appNow())} />
+          </>
+        ) : null}
+        <Link
+          href={`${brandPage}/connections#connection-${c.id}`}
+          aria-label={`Open connection: ${c.name}`}
+          className="text-sm text-action underline underline-offset-2"
+        >
+          Open connection
         </Link>
-      </td>
-      <td className="px-3 py-3">
-        <Badge tone={state.tone}>{state.label}</Badge>
-      </td>
-      <td className="hidden px-3 py-3 whitespace-nowrap lg:table-cell">{syncedLabel}</td>
-      <td className="hidden px-3 py-3 whitespace-nowrap lg:table-cell">{completeLabel}</td>
-      <td className="px-3 py-3">
-        <HealthActions name={c.name}>
-          <ConnectionSwitch
-            id={`${id}-enabled`}
-            label="Load new data"
-            help="Off pauses syncing. The data already loaded stays."
-            on={c.enabled}
-            editable={editable}
-            target={{ ...target, field: "enabled" }}
-          />
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
-              <>
-                <SyncNow {...target} name={c.name} />
-                <BackfillButton
-                  {...target}
-                  name={c.name}
-                  today={todayIn(c.brandTimeZone, appNow())}
-                />
-              </>
-            ) : null}
-            <Link
-              href={`${brandPage}/connections#connection-${c.id}`}
-              aria-label={`Open connection: ${c.name}`}
-              className="text-sm text-action underline underline-offset-2"
-            >
-              Open connection
-            </Link>
-          </div>
-        </HealthActions>
-      </td>
-    </tr>
+      </div>
+    </HealthRowShell>
   );
 }
 
@@ -303,13 +316,7 @@ function HealthPager({
   count: number;
 }) {
   if (pages < 2) return null;
-  const href = (n: number) => {
-    const params = new URLSearchParams();
-    if (show !== "all") params.set("show", show);
-    if (n > 1) params.set("page", String(n));
-    const q = params.toString();
-    return `${workspacePath(slug, "/health")}${q ? `?${q}` : ""}`;
-  };
+  const href = (n: number) => healthHref(workspacePath(slug, "/health"), show, n);
   const from = start + 1;
   const to = Math.min(start + HEALTH_PAGE_SIZE, count);
   return (
