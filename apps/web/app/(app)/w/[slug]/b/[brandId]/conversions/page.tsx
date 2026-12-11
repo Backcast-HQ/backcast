@@ -110,7 +110,9 @@ export default async function ConversionsPage({
   const editable = canAddBrands(data.role);
   const picked = new Set(chosen.map(actionKey));
   const leads = new Set(leadActions.map(actionKey));
-  const google = breakdown.sources.some((s) => s.provider === "google-ads");
+  // Shown with saved choices too, so a month without Google's conversions can still clear them.
+  const google =
+    leadActions.length > 0 || breakdown.sources.some((s) => s.provider === "google-ads");
   const onPage = new Set(
     breakdown.sources.flatMap((s) =>
       s.actions.map((l) => actionKey({ connectionId: s.connectionId, actionId: l.actionId })),

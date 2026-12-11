@@ -231,11 +231,22 @@ describe.runIf(adminUrl)("ad conversions, leads and Meta's actions", () => {
 
   it("adds the brand's chosen Google lead actions, paired with Google's spend", async () => {
     const chosen = { workspaceId: A, brandId: brand, connectionId: google };
-    await c.tenant.withWorkspace(A, (tx) =>
-      tx
+    // A second Google account with no lead actions chosen: its spend is no part of the cost.
+    const google2 = randomUUID();
+    await c.tenant.withWorkspace(A, async (tx) => {
+      await tx.insert(connections).values({
+        workspaceId: A,
+        id: google2,
+        brandId: brand,
+        provider: "google-ads",
+        externalAccountId: google2,
+        name: "second google-ads account",
+      });
+      await tx.insert(adCampaignDaily).values(campaign(A, google2, "g2", "2026-03-02", "1000", 9));
+      await tx
         .insert(brandLeadActions)
-        .values({ ...chosen, actionId: "customers/1/conversionActions/2" }),
-    );
+        .values({ ...chosen, actionId: "customers/1/conversionActions/2" });
+    });
     try {
       const result = await query({ metrics: ["ad_leads", "cost_per_ad_lead"] });
       expect(result.rows.map((r) => r.values)).toEqual([
@@ -258,7 +269,11 @@ describe.runIf(adminUrl)("ad conversions, leads and Meta's actions", () => {
       const other = await query({ metrics: ["ad_leads"] }, B, brandB);
       expect(other.rows.map((r) => r.values)).toEqual([{ ad_leads: "0" }]);
     } finally {
-      await c.tenant.withWorkspace(A, (tx) => tx.delete(brandLeadActions));
+      await c.tenant.withWorkspace(A, async (tx) => {
+        await tx.delete(brandLeadActions);
+        await tx.delete(adCampaignDaily).where(inArray(adCampaignDaily.connectionId, [google2]));
+        await tx.delete(connections).where(inArray(connections.id, [google2]));
+      });
     }
   });
 

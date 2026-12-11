@@ -279,6 +279,16 @@ describe.runIf(adminUrl)("migrations", () => {
       "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'brand_lead_actions'::regclass",
     );
     expect(rls).toEqual([{ on: true, forced: true }]);
+    const { rows: grants } = await c.query<{ grantee: string; privilege: string }>(
+      `select grantee, privilege_type as privilege from information_schema.role_table_grants
+       where table_name = 'brand_lead_actions' and grantee in ('backcast_app', 'backcast_system')
+       order by 1, 2`,
+    );
+    expect(grants).toEqual(
+      ["backcast_app", "backcast_system"].flatMap((grantee) =>
+        ["DELETE", "INSERT", "SELECT", "UPDATE"].map((privilege) => ({ grantee, privilege })),
+      ),
+    );
     await migrateDown(c, before.at(-1) ?? null);
     expect(await publicTables(c)).not.toContain("public.brand_lead_actions");
     await migrateUp(c);

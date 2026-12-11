@@ -628,15 +628,32 @@ function resolvePaired(
   if ("unbound" in own) return own;
   if ("unbound" in other) return other;
   // Paired by platform (ADR 0032): the other input names the platforms it reads, on whichever
-  // tables, so this part reads only those platforms' connections.
+  // tables, so this part reads only those platforms' connections; and where the other reads only
+  // some of a platform's connections (Google's chosen lead actions), only those.
   const named = other.bindings.map((o) => o.providers);
   if (named.every((p) => p !== undefined)) {
-    const union = [...new Set(named.flat())];
+    const limits = new Map<string, Set<string> | null>(); // provider -> connections, null: all
+    for (const o of other.bindings) {
+      for (const p of o.providers ?? []) {
+        const seen = limits.get(p);
+        if (seen === null) continue;
+        limits.set(p, o.connectionIds ? new Set([...(seen ?? []), ...o.connectionIds]) : null);
+      }
+    }
     return {
-      bindings: own.bindings.map((b) => ({
-        ...b,
-        providers: b.providers ? b.providers.filter((p) => union.includes(p)) : union,
-      })),
+      bindings: own.bindings.flatMap((b) => {
+        const reads = b.providers ? b.providers.filter((p) => limits.has(p)) : [...limits.keys()];
+        const free = reads.filter((p) => limits.get(p) === null);
+        const limited = reads.filter((p) => limits.get(p) !== null);
+        const ids = limited.flatMap((p) => [...(limits.get(p) ?? [])]);
+        const out: Binding[] = [];
+        if (free.length > 0 || limited.length === 0) out.push({ ...b, providers: free });
+        if (limited.length > 0) {
+          const only = b.connectionIds ? ids.filter((id) => b.connectionIds?.includes(id)) : ids;
+          out.push({ ...b, providers: limited, connectionIds: only });
+        }
+        return out;
+      }),
     };
   }
   const bindings = own.bindings.flatMap((b) => {

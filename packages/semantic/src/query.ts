@@ -35,6 +35,7 @@ import {
   inputsOf,
   isCustomMetricKey,
   metricDefinition,
+  PAIRED,
   REVENUE_BASES,
   REVENUE_SCOPES,
   type RevenueBasis,
@@ -193,7 +194,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   if (removed) warnings.push(removed);
   const inputs = new Set(query.metrics.flatMap((key) => inputsOf(metricOf(key))));
   // Google's ad leads are the brand's chosen actions (ADR 0032), on connections in reports.
-  const leadActions = [...inputs].some((i) => baseInput(i) === "ad_leads")
+  const leadActions = [...inputs].some((i) => i.split(PAIRED).includes("ad_leads"))
     ? (await getLeadActions(tx, query.brandId)).filter((p) => ids.includes(p.connectionId))
     : [];
   const unbound = new Set<string>();
