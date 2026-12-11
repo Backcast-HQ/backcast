@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  MAX_DONUT_SLICES,
   OVER_TIME_KINDS,
   COMPARES,
   GRANULARITIES,
@@ -356,7 +357,7 @@ function ChartSettings({
               by
                 ? {
                     breakdown: by,
-                    chart: "bar",
+                    chart: draft.chart === "donut" ? "donut" : "bar",
                     granularity: undefined,
                     metrics: metrics.slice(0, 1),
                     ...forMetrics(draft, metrics.slice(0, 1)),
@@ -387,7 +388,14 @@ function ChartSettings({
             id={`${id}-draw`}
             className={SELECT}
             value={draft.chart === "donut" ? "donut" : "bar"}
-            onChange={(e) => set({ chart: e.target.value })}
+            onChange={(e) => {
+              const donut = e.target.value === "donut";
+              // A bars limit outside a donut's 2 to 6 slices would block saving: drop it to the
+              // default.
+              const limit = typeof draft.limit === "number" ? draft.limit : undefined;
+              const outside = limit !== undefined && (limit < 2 || limit > MAX_DONUT_SLICES);
+              set({ chart: e.target.value, ...(donut && outside ? { limit: undefined } : {}) });
+            }}
             aria-describedby={`${id}-draw-help`}
           >
             <option value="bar">Bars</option>
@@ -401,15 +409,15 @@ function ChartSettings({
           label={draft.chart === "donut" ? "Slices" : "Show"}
           help={
             draft.chart === "donut"
-              ? "Up to 6, the default; past that the smallest are one Other slice."
+              ? "2 to 6, the default; past that the smallest are one Other slice."
               : "The largest values, up to 50."
           }
         >
           <Input
             id={`${id}-limit`}
             type="number"
-            min={1}
-            max={draft.chart === "donut" ? 6 : 50}
+            min={draft.chart === "donut" ? 2 : 1}
+            max={draft.chart === "donut" ? MAX_DONUT_SLICES : 50}
             inputMode="numeric"
             value={typeof draft.limit === "number" ? draft.limit : ""}
             placeholder={draft.chart === "donut" ? "6" : "10"}

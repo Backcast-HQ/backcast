@@ -594,7 +594,7 @@ function Donut({
           const { stroke, opacity } = color(s, i);
           return (
             <circle
-              key={s.label}
+              key={`${s.other ? "__other" : s.label}-${i}`}
               cx="50"
               cy="50"
               r={r}
@@ -613,7 +613,10 @@ function Donut({
           {slices.map((s, i) => {
             const { stroke, opacity } = color(s, i);
             return (
-              <li key={s.label} className="flex items-baseline gap-2 text-sm">
+              <li
+                key={`${s.other ? "__other" : s.label}-${i}`}
+                className="flex items-baseline gap-2 text-sm"
+              >
                 <span
                   className="size-2.5 shrink-0 translate-y-px rounded-sm [print-color-adjust:exact]"
                   style={{ background: stroke, opacity }}
