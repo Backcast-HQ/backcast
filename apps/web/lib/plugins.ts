@@ -99,20 +99,31 @@ export async function hostReportTemplates(
 ): Promise<TemplateChoice[]> {
   const service = hostServices().reportTemplates;
   if (!service) return [];
-  let list: readonly unknown[];
   try {
-    list = await askHostTemplates(
+    const list = await askHostTemplates(
       service,
       { id: workspace.id, slug: workspace.slug },
       { id: brand.id, businessType: brand.businessType },
     );
+    const { choices, dropped } = hostTemplateChoices(list);
+    for (const t of dropped) {
+      console.error(`The host's report template "${t.id}" was left out: ${t.problems.join("; ")}`);
+    }
+    return choices;
   } catch (error) {
     console.error("The host's reportTemplates service failed:", error);
     return [];
   }
-  const { choices, dropped } = hostTemplateChoices(list);
-  for (const t of dropped) {
-    console.error(`The host's report template "${t.id}" was left out: ${t.problems.join("; ")}`);
-  }
-  return choices;
+}
+
+/**
+ * The host template a `host:` key names, asked for again so what's copied is the host's current
+ * version, never what a page listed earlier. Null when the host no longer offers it, or fails.
+ */
+export async function hostTemplateFor(
+  workspace: HostWorkspace,
+  brand: HostTemplateBrand,
+  key: string,
+): Promise<TemplateChoice | null> {
+  return (await hostReportTemplates(workspace, brand)).find((t) => t.key === key) ?? null;
 }

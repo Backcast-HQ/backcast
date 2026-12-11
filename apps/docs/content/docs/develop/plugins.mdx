@@ -240,7 +240,8 @@ Making a report or a tab copies the definition: the report is the workspace's fr
 The core checks every template as it checks one saved in the workspace, and leaves out, with a line
 in the log naming the id and the problems, any that fails: a bad id, version or text, a definition
 the report builder can't read, a page that isn't exactly one tab, a second template with the same
-id, or a locked page. Locked reports aren't offered yet either: the core doesn't keep reports to a
+id, a `library` named "Your templates" (the workspace's own section), or a locked page. An empty
+`purpose` counts as none. The pickers take at most 200 templates from a host. Locked reports aren't offered yet either: the core doesn't keep reports to a
 template until a later release.
 
 It fails open. If the function throws, or hasn't answered within two seconds

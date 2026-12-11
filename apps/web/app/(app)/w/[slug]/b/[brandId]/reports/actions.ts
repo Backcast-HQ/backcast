@@ -35,7 +35,7 @@ import {
   savedTemplateId,
   templateChoices,
 } from "../../../../../../../lib/report-templates.ts";
-import { hostReportTemplates } from "../../../../../../../lib/plugins.ts";
+import { hostTemplateFor } from "../../../../../../../lib/plugins.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -127,7 +127,7 @@ export const createReportAction = workspaceAction(
       // A host's template is asked for again, so the definition copied is the host's current one.
       const brand = await inWorkspace(ctx, (tx) => getBrand(tx, brandId));
       if (!brand) notFound();
-      const choice = (await hostReportTemplates(ctx.workspace, brand)).find((t) => t.key === start);
+      const choice = await hostTemplateFor(ctx.workspace, brand, start);
       if (!choice) {
         revalidatePath(reportsPath(slug, brandId));
         return { error: "That template isn't available right now.", name, start: START_BLANK };

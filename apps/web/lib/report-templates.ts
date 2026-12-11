@@ -72,8 +72,12 @@ function savedChoices(saved: readonly SavedTemplate[]): TemplateChoice[] {
 }
 
 const HOST_ID = /^[a-z0-9_-]{1,64}$/;
+// The same limits @backcast/db puts on saved templates; this file runs in the browser too, so it
+// doesn't import the database package for them.
 const MAX_NAME = 120;
 const MAX_PURPOSE = 500;
+/** The most templates the pickers take from a host; the rest are left out and logged. */
+export const MAX_HOST_TEMPLATES = 200;
 
 /** A host template the core left out, and why: for the log, never shown. */
 export interface DroppedTemplate {
@@ -97,7 +101,14 @@ export function hostTemplateChoices(list: readonly unknown[]): {
   const choices: TemplateChoice[] = [];
   const dropped: DroppedTemplate[] = [];
   const seen = new Set<string>();
-  for (const item of list) {
+  for (const [index, item] of list.entries()) {
+    if (index >= MAX_HOST_TEMPLATES) {
+      dropped.push({
+        id: `(${list.length - MAX_HOST_TEMPLATES} more)`,
+        problems: [`a host offers at most ${MAX_HOST_TEMPLATES} templates`],
+      });
+      break;
+    }
     const t = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
     const id = typeof t.id === "string" ? t.id : "";
     const problems: string[] = [];
@@ -108,10 +119,20 @@ export function hostTemplateChoices(list: readonly unknown[]): {
     }
     const library = text(t.library, MAX_NAME);
     if (!library) problems.push(`the library is 1 to ${MAX_NAME} characters`);
+    else if (library.toLowerCase() === YOUR_TEMPLATES.toLowerCase()) {
+      problems.push(`the library can't be "${YOUR_TEMPLATES}", the workspace's own section`);
+    }
     const name = text(t.name, MAX_NAME);
     if (!name) problems.push(`the name is 1 to ${MAX_NAME} characters`);
-    const purpose = t.purpose === undefined ? "" : text(t.purpose, MAX_PURPOSE);
-    if (purpose === null) problems.push(`what it's for is at most ${MAX_PURPOSE} characters`);
+    // No purpose, an empty one and a blank one are all "none", as for a saved template.
+    const purpose =
+      t.purpose === undefined || t.purpose === null
+        ? ""
+        : typeof t.purpose === "string" && t.purpose.trim().length <= MAX_PURPOSE
+          ? t.purpose.trim()
+          : null;
+    if (purpose === null)
+      problems.push(`what it's for is text of at most ${MAX_PURPOSE} characters`);
     const kind = t.kind === "report" || t.kind === "tab" ? t.kind : null;
     if (!kind) problems.push('the kind is "report" or "tab"');
     if (typeof t.locked !== "boolean") problems.push("locked is true or false");
