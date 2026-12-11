@@ -290,9 +290,10 @@ function Kpis({
   );
   const trend = spark?.ok ? spark.response.rows : null;
   return (
-    // As many tiles to a row as the card's width fits, so a sixth-wide card holds one and a
-    // full-width one several, whatever the screen.
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2.5">
+    // Tiles by the card's width, not the screen's: at least 9rem (a whole narrow card when it's
+    // less) and at least a quarter of the row, so a sixth-wide card holds one, a phone two, and a
+    // full-width card four, as before.
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(max(min(100%,9rem),calc(25%-0.5rem)),1fr))] gap-2.5">
       {module.metrics.map((key) => {
         const m = metricInfo(key, module.directions);
         const target = module.targets ? targetFor(response.targets, key) : null;
@@ -312,6 +313,7 @@ function Kpis({
               currency={ctx.currency}
               locale={ctx.locale}
               selected={false}
+              fitToTile
             />
             {path ? (
               <svg

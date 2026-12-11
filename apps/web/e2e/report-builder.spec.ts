@@ -235,10 +235,17 @@ for (const theme of ["light", "dark"] as const) {
       await form.getByRole("button", { name: "Done" }).click();
       await expect(form).toBeHidden();
     }
+    // A full-width module's two numbers share a row, on a 375 px phone too.
+    await addKeyNumbers(page, ["Sessions", "Page views"], "Pair");
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByText("Published as version 1.")).toBeVisible();
     await page.getByRole("link", { name: "View report" }).click();
+
+    await expect(page.getByText("Page views", { exact: true })).toBeVisible();
+    const sessions = await page.getByText("Sessions", { exact: true }).boundingBox();
+    const views = await page.getByText("Page views", { exact: true }).boundingBox();
+    expect(Math.round(sessions?.y ?? -1)).toBe(Math.round(views?.y ?? -2));
 
     const tops = [];
     for (const [metric] of widths) {
