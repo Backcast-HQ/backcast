@@ -175,6 +175,13 @@ describe.runIf(adminUrl)("data retention", () => {
     );
   });
 
+  it("refuses to drop a CRM deals month even when asked, keeping it attached", async () => {
+    const old = `wh.crm_deals_p${suffix(-30)}`;
+    const error = await failure(dropExpiredPartition(system, old, month(-12)));
+    expect(error?.message).toBe(`${old} is kept whole: retention never drops it`);
+    expect(await children("wh.crm_deals")).toContain(`crm_deals_p${suffix(-30)}`);
+  });
+
   it("the dry run lists them and drops nothing", async () => {
     const before = await children("raw.records");
     const lines = await retentionDryRun(system, { rawMonths: 13, whMonths: null });
