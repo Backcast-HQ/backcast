@@ -177,6 +177,28 @@ describe("hubspot deals", () => {
     expect(rows.map((r) => r.dealId).sort()).toEqual(["601", "602", "604"]);
   });
 
+  it("leaves out a deal created after its last change, a bad import", async () => {
+    const bad = (recordings as Exchange[]).map((e) => {
+      const body = e.response.body as { results?: { id: string; properties: object }[] };
+      if (!e.request.url.endsWith("/deals/search") || !body.results) return e;
+      const results = body.results.map((r) =>
+        r.id === "603"
+          ? { ...r, properties: { ...r.properties, createdate: "2026-12-05T00:00:00.000Z" } }
+          : r,
+      );
+      return { ...e, response: { body: { ...body, results } } };
+    });
+    const rows = await readDeals(context(bad), { from: "2026-12-01", to: "2026-12-06" });
+    expect(rows.map((r) => r.dealId).sort()).toEqual(["601", "602", "604"]);
+  });
+
+  it("leaves a deal changed after the window to the window that reads it", async () => {
+    // The search reaches a day past the window; 601 changed on December 1, 602 on December 3.
+    const rows = await readDeals(context(), { from: "2026-11-25", to: "2026-11-30" });
+    expect(rows.filter((r) => !r.deleted).map((r) => r.dealId)).toEqual([]);
+    expect(rows.every((r) => r.date <= "2026-11-30")).toBe(true);
+  });
+
   it("refuses a token that reaches another portal", async () => {
     const { result } = await sync("deals", context(recordings as Exchange[], "4000002"));
     expect(String(result.error)).toMatch(/reaches portal 4000001, not 4000002/);

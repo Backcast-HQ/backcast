@@ -278,7 +278,10 @@ A maintainer accepted this ADR on December 10, 2026, and settled:
    win. So the daily job never lists its partitions (`KEPT_WHOLE` in `packages/db`), and group
    loads into it take no floor. Its raw rows stay under the `raw` limit: HubSpot's deal rows are
    dated by the deal's last change, so a deal that still changes is always in raw, and a load
-   reads only the copies from raw's first kept day, leaving an older copy for the job to drop. A
+   reads only the copies from raw's first kept day, leaving an older copy for the job to drop. It
+   replaces only the deals raw holds from that day, so a change raw didn't keep never deletes a
+   deal, and a deal raw no longer holds can't be rebuilt from raw: a reload of every group, after
+   a change of reporting zone, leaves it on the days it had. A
    query reaching before the `wh` limit still carries the `data_retention` warning, though deal
    metrics there are whole.
 

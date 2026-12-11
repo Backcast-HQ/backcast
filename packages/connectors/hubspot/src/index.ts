@@ -194,7 +194,7 @@ export function dealRowOf(
   zone: string,
   account: AccountDetails,
   labels: Awaited<ReturnType<typeof pipelineLabels>>,
-): DealRow {
+): Extract<DealRow, { deleted: false }> {
   const createdAt = required(rec, "createdate", "deal");
   const happenedAt = required(rec, "hs_lastmodifieddate", "deal");
   const p = rec.properties;
@@ -254,7 +254,6 @@ export async function readDeals(ctx: Ctx, window: DateWindow): Promise<DealRow[]
   )) {
     // A change can be to a deal of any age, and replaces the whole deal.
     const row = dealRowOf(rec, ctx.accountTimeZone, account, labels);
-    if (row.deleted) continue;
     // A creation date before 2000, or after the deal's last change, is a bad import (a 0 or a
     // typo): the warehouse holds no such day, so the deal is left out rather than stop every deal
     // syncing.

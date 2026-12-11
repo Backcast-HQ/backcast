@@ -265,4 +265,46 @@ describe.runIf(adminUrl)("hubspot mappings, loaded", () => {
     // Loading it again replaces it, never duplicates it.
     expect(await load()).toBe(1);
   });
+
+  it("keeps a deal whose newest change raw didn't keep, being past raw's floor", async () => {
+    const groups = ["691"];
+    const copy = (date: string) =>
+      deal({
+        date,
+        dealId: "691",
+        happenedAt: `${date}T15:00:00.000Z`,
+        createdAt: "2025-02-15T15:00:00.000Z",
+      });
+    const land = async (date: string, rawKeep: string | null) => {
+      await rawDestination({
+        db: c,
+        workspaceId: ws,
+        runId: runId(),
+        keepFrom: rawKeep,
+        streams: [{ name: "deals", key: ["dealId"], restateBy: "dealId" }],
+      }).replaceGroups(conn, "deals", "dealId", groups, [copy(date)] as never);
+      return mappings.groupLoaderFor(
+        "hubspot",
+        "deals",
+      )?.({
+        db: c,
+        workspaceId: ws,
+        connectionId: conn,
+        stream: "deals",
+        groups,
+        runId: runId(),
+        sourceTz: "America/New_York",
+        reportTz: "America/New_York",
+        rawFrom: rawKeep,
+      });
+    };
+    expect(await land("2026-03-20", null)).toBe(1);
+    // A search a day wide of its window reads a change from before raw's floor: raw drops it,
+    // and the load leaves the deal's wh row be rather than delete it with nothing to put back.
+    expect(await land("2026-01-31", "2026-02-01")).toBe(0);
+    const deals = await c.tenant.withWorkspace(ws, (tx) =>
+      tx.select().from(crmDeals).where(eq(crmDeals.dealId, "691")),
+    );
+    expect(deals.map((d) => d.reportDate)).toEqual(["2025-02-15"]);
+  });
 });
