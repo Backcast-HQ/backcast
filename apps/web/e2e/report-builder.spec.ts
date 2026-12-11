@@ -413,8 +413,6 @@ async function lockReport(page: Page) {
   await page.reload();
 }
 
-// A report from an unlocked template with its version 2 waiting, as a host's proposal leaves it:
-// the draft's own modules, plus one the template adds, and the dates starting a week back.
 /**
  * Opens Review changes. `proposeToReport` just reloaded the page, so a click can land before it has
  * hydrated and do nothing: it clicks until the dialog shows.
@@ -425,6 +423,8 @@ async function openReview(page: Page) {
   return review;
 }
 
+// A report from an unlocked template with its version 2 waiting, as a host's proposal leaves it:
+// the draft's own modules, plus one the template adds, and the dates starting a week back.
 async function proposeToReport(page: Page) {
   const id = /\/reports\/([0-9a-f-]{36})\/edit$/.exec(page.url())?.[1];
   if (!id) throw new Error("not on a report's builder");
