@@ -7,8 +7,6 @@ the agencies that serve them. Backcast pulls data from the store, the site and e
 channel into your own Postgres, measures each brand against its targets, and builds the monthly
 report.
 
-![A brand's saved report](docs/screenshots/saved-report-light-desktop.png)
-
 **Public beta.** Expect changes before 1.0: the `/v1` API only gets additive changes from here,
 but the app and its settings will keep moving.
 
