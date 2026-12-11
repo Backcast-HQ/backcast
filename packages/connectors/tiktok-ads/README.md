@@ -19,7 +19,7 @@ A connection's config is the `advertiserId`. Its zone is the advertiser's `displ
 | Stream                   | Grain | Key                        | Notes                                                                                                                                                     |
 | ------------------------ | ----- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `campaign_report_daily`  | day   | `campaignId`               | Impressions, clicks and spend, with the campaign's name and objective, plus video plays, 2s, 6s and 100% watches, likes, comments, shares and follows.    |
-| `campaign_actions_daily` | day   | `campaignId`, `actionType` | `complete_payment` (website purchases, valued by `total_complete_payment_rate`) and `conversion` (each ad group's optimisation event). Zero rows dropped. |
+| `campaign_actions_daily` | day   | `campaignId`, `actionType` | `complete_payment` (website purchases, valued by `total_complete_payment_rate`) and `conversion` (each ad group's optimization event). Zero rows dropped. |
 
 Both read `report/integrated/get` at `AUCTION_CAMPAIGN` level, keyed by `campaign_id` and
 `stat_time_day`, paging through `page_info.total_page`, in spans of at most 30 days (TikTok's cap).

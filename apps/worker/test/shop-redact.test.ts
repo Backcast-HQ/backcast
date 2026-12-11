@@ -126,7 +126,7 @@ describe.runIf(adminUrl)("carryOutShopRedaction", () => {
     expect(await record(A, at)).toBe(await record(A, at));
   });
 
-  it("keeps a login Shopify still honours, and marks the request for review", async () => {
+  it("keeps a login Shopify still honors, and marks the request for review", async () => {
     const id = await record(A, new Date("2026-12-06T00:00:00Z"));
     expect(await run(A, id, async () => "live")).toBe("review");
     expect(await exists(A, ids.connA)).toBe(true);

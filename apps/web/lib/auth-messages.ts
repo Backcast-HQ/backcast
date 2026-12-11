@@ -97,7 +97,7 @@ export function socialErrorMessage(code: unknown): string | null {
   if (code === "account_not_linked") {
     return "That email address already has an account here, made with a password. Sign in with your password.";
   }
-  if (code === "access_denied") return "Sign-in was cancelled.";
+  if (code === "access_denied") return "Sign-in was canceled.";
   // From an emailed confirmation link (BACKCAST_EMAIL_VERIFICATION) that didn't work.
   if (code === "TOKEN_EXPIRED" || code === "INVALID_TOKEN" || code === "USER_NOT_FOUND") {
     return "That confirmation link has expired or isn't valid. Sign in with your password and we'll send a new one.";

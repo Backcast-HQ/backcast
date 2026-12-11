@@ -1,4 +1,4 @@
-// Shopify orders, one row per order: when it was placed, whether it was cancelled, and where it came
+// Shopify orders, one row per order: when it was placed, whether it was canceled, and where it came
 // from. Orders count orders and feed AOV; money stays on the sales stream.
 
 import { dayIn, PermanentError } from "@backcast/connectors-sdk";

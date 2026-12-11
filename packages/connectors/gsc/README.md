@@ -10,7 +10,7 @@ Reads a Google Search Console property through the Search Console API's Search A
 | `search_by_device_daily` | day   | device      | clicks, impressions, average position          |
 | `search_by_query_daily`  | day   | kind, query | clicks, impressions, average position (capped) |
 
-Days are always Pacific, whatever the property. Search Console finalises a day about three days
+Days are always Pacific, whatever the property. Search Console finalizes a day about three days
 later, so both streams cover up to three days ago and re-read the last five. History goes back 16
 months, which is all Search Console keeps.
 

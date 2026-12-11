@@ -24,7 +24,7 @@ const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/api/auth/[...all]/route.ts": "Better Auth: accounts and sessions, not a workspace",
   "app/api/health/route.ts": "reads nothing",
   "app/api/shopify/webhooks/[workspaceId]/[appId]/route.ts":
-    "Shopify's privacy requests: honoured whatever the workspace's state",
+    "Shopify's privacy requests: honored whatever the workspace's state",
   "app/v1/openapi.json/route.ts": "the API's description",
   "app/v1/query/route.ts": "the read API, which read-only workspaces keep",
   "app/mcp/route.ts": "the MCP server's tools only read, which read-only workspaces keep",

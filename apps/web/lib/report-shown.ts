@@ -1,5 +1,5 @@
 // Which version of a saved report the team's pages show (ADR 0019, draft and publish): the latest
-// published version, or, before the first publish, the draft labelled as one. Only the team's own
+// published version, or, before the first publish, the draft labeled as one. Only the team's own
 // pages use this; anything outside the app reads `getPublishedReport` and nothing else.
 import { getPublishedReport, getReport, type ScopedTx } from "@backcast/db";
 

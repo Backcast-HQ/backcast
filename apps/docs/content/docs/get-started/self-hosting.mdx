@@ -185,12 +185,12 @@ Your team can sign in to Backcast with Google or Microsoft instead of a password
 on the sign-in page once it's set up.
 
 - **Google.** In Google Cloud, use (or create) an OAuth client of type _Web application_ and add
-  `https://<your domain>/api/auth/callback/google` as an authorised redirect URI. It's the same
+  `https://<your domain>/api/auth/callback/google` as an authorized redirect URI. It's the same
   client that connects Google accounts, so one client does both.
 - **Microsoft.** In Microsoft Entra, register an app with the _Web_ platform and the redirect URI
   `https://<your domain>/api/auth/callback/microsoft`, and create a client secret. Under _Supported
   account types_, pick who may sign in; set `BACKCAST_MICROSOFT_TENANT_ID` to match if it's only
-  your own organisation.
+  your own organization.
 
 Who gets in doesn't change: the first account on an install is always made with a password, and
 after that people join by invitation (see [Invite your team](../how-to/members.mdx)). Someone
@@ -203,7 +203,7 @@ that sign-in to whoever made it.
 
 Backcast trusts an address only when the provider vouches for it. Google always does. Microsoft
 does only when its token says the address is verified, because a work or school account's address
-is set by its organisation's admin. To have Microsoft send that, add the optional claims
+is set by its organization's admin. To have Microsoft send that, add the optional claims
 `verified_primary_email` and `verified_secondary_email` to the ID token in the app registration's
 _Token configuration_. Without them, Microsoft sign-in can't make a new Backcast account.
 
@@ -228,7 +228,7 @@ Without any platform app, people connect accounts by pasting credentials (see
   no read-only scope, so it asks for `adwords`, which also allows changes; Backcast never makes
   any. Google's consent screen must list the ones you use, and the client's project must have the
   APIs turned on (for Sheets, the Google Sheets API). Google counts `spreadsheets.readonly` as a
-  sensitive scope: a client for people outside your own Google Workspace organisation needs
+  sensitive scope: a client for people outside your own Google Workspace organization needs
   Google's verification before they can sign in without a warning.
 
 Before v0.5, Meta and Shopify apps and the developer token were set with `BACKCAST_META_APP_*`,

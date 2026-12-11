@@ -33,6 +33,6 @@ Both re-read the last 30 days on every run, because Google keeps revising conver
 - A login Google no longer accepts (revoked, expired grant) asks for a reconnect.
 - An account the login can't open, directly or through a manager, is access denied: the sync moves
   to the connection's next login.
-- A cancelled account or an unapproved developer token fails the stream without retrying.
+- A canceled account or an unapproved developer token fails the stream without retrying.
 - A burst rate limit waits Google's retry delay; a spent daily developer-token quota parks the
   stream until it refills.

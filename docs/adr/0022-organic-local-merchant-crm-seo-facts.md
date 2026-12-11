@@ -188,7 +188,7 @@ counters with no daily breakdown, so they're out of this ADR (open question 8).
   columns carry no `>= 0` check. LinkedIn writes no rows here yet.
 - `wh.social_account_snapshot` (snapshot): `date`, `account_id`, `followers`, `posts`. Dated the
   day read, not backfilled. The YouTube Data API rounds subscriber counts to three significant
-  figures, so YouTube's `followers` is labelled approximate; the connector PR checks whether the
+  figures, so YouTube's `followers` is labeled approximate; the connector PR checks whether the
   owner's grant reads an exact figure and drops the label if it does. LinkedIn's `networkSizes` is
   exact.
 
@@ -267,7 +267,7 @@ about. A person can link a post to an effort by hand once `effort_links.object_t
 **What it gives.** The Merchant API's `reports:search` with MerchantQL over
 `product_performance_view`: daily clicks, impressions, conversions and conversion value, by
 marketing method (`ORGANIC` free listings or `ADS` Shopping ads), customer country, and for the
-product cut, offer id and catalogue attributes. The Content API for Shopping shut down on August
+product cut, offer id and catalog attributes. The Content API for Shopping shut down on August
 18, 2026, so only the Merchant API is in scope.
 
 **Tables.**
@@ -299,7 +299,7 @@ product cut, offer id and catalogue attributes. The Content API for Shopping shu
 binds them: they're the same Shopping clicks Google Ads already reports, and binding them would
 count those twice. A query can still read them with a `marketing_method` filter.
 
-**Efforts.** None. Products are a catalogue, not campaigns. Shopping campaigns are already efforts
+**Efforts.** None. Products are a catalog, not campaigns. Shopping campaigns are already efforts
 through Google Ads.
 
 **Access for a self-hoster.** An OAuth client with the `content` scope (sensitive; same

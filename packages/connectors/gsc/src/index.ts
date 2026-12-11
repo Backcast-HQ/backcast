@@ -186,7 +186,7 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       name: "search_by_device_daily",
       grain: "day",
       timeZone: { fixed: "America/Los_Angeles" },
-      // Search Console finalises a day about three days later and still revises it for a few more.
+      // Search Console finalizes a day about three days later and still revises it for a few more.
       reportingLagDays: 3,
       restatementWindowDays: 5,
       // Search Console keeps 16 months.

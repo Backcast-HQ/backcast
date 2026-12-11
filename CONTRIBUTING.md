@@ -38,22 +38,25 @@ those rules. The short version:
 
 - One change per PR. Aim for under about 400 changed lines of source; tests, fixtures, docs,
   generated files and lockfiles don't count. Going over is fine if the description says why.
-- Split by behaviour, not by line count, and keep tests in the same PR as the code they verify.
+- Split by behavior, not by line count, and keep tests in the same PR as the code they verify.
 - The title is a [Conventional Commit](https://www.conventionalcommits.org/) header, such as
   `feat(shopify): sync refunds`.
 - Add tests: unit tests for logic, tenant isolation tests for every new query path, migration up
   and down tests for schema changes, contract tests for connectors.
 - UI changes are designed at 375px wide first, include phone and desktop screenshots, and pass
   accessibility checks.
+- Write in US English ("organize", "color", "behavior"). `pnpm lint` runs
+  `scripts/us-english.mjs`, which fails on British spellings. A platform's own word, such as
+  GitHub's `cancelled` conclusion, is allowed on a line marked `us-english-ignore`.
 - Run `pnpm lint && pnpm typecheck && pnpm test` before pushing. CI runs the same checks.
 
 ## The roadmap
 
 The [roadmap](https://docs.backcasthq.com/roadmap) is built from GitHub issues, so it can't fall
-behind them. `scripts/roadmap.mjs` reads every open issue labelled `roadmap`, roadmap issues
+behind them. `scripts/roadmap.mjs` reads every open issue labeled `roadmap`, roadmap issues
 closed as done, and the last three releases, and writes the docs' Roadmap page and the
 [roadmap feed](https://docs.backcasthq.com/develop/roadmap-feed) the website reads. The Roadmap
-workflow runs it nightly and when a roadmap issue is labelled, unlabelled, closed or reopened,
+workflow runs it nightly and when a roadmap issue is labeled, unlabeled, closed or reopened,
 and opens or updates one bot PR, `chore: update the roadmap`, with any change. Don't edit those
 two files by hand.
 
@@ -148,7 +151,7 @@ creates the GitHub release, which publishes the Docker images.
 
 A release is tagged only once CI passed on the commit it tags: the CI run on the push to main,
 not the run on the Version Packages PR. While that CI runs, the release run waits for it. When it
-failed or was cancelled, the release is held and the Release run goes red, naming the commit and
+failed or was canceled, the release is held and the Release run goes red, naming the commit and
 its CI run. Fix the cause, or re-run CI on that commit if the failure wasn't the code's; when it
 passes, a release run starts on its own and makes the release.
 

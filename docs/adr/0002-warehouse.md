@@ -70,7 +70,7 @@ the app.
   not from orders: `wh.shopify_sales` holds one row per sale line on each order's sales agreements,
   with `happened_at timestamptz` and a `report_date` computed in the client's reporting time zone,
   so a return lands on the day it happened. `wh.shopify_orders` holds one row per order for counts,
-  with `processed_at` and its own `report_date`. Every order counts, cancelled and refunded
+  with `processed_at` and its own `report_date`. Every order counts, canceled and refunded
   included; test orders don't. Fee, duty, gift card and tip lines are stored (each sale line keeps
   Shopify's line and action type) but count nowhere. Orders keep only a keyed hash of the customer
   id, for new versus returning customers. If a client changes its reporting zone, a job recomputes

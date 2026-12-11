@@ -208,7 +208,7 @@ const tokenResponse = z.object({
 });
 
 /**
- * Shopify no longer honours the login's grant: its refresh token expired (90 days), was replaced,
+ * Shopify no longer honors the login's grant: its refresh token expired (90 days), was replaced,
  * or was revoked when the store uninstalled the app. A reauth, and also proof the grant is gone,
  * which Shopify's shop/redact erase relies on. Other reauths (no app secret to refresh with) aren't.
  */

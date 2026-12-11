@@ -32,7 +32,7 @@ export function ciRunFor(runs, sha) {
 }
 
 /**
- * passed: CI concluded success. failed: it finished any other way (failure, cancelled, timed
+ * passed: CI concluded success. failed: it finished any other way (failure, canceled, timed
  * out, skipped). pending: queued or running, a re-run included. missing: no run.
  */
 export function ciState(run) {

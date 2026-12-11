@@ -46,7 +46,7 @@
   --color-fd-ring: #7fb3a1;
 }
 
-/* Callouts use the kit's status colours: Glacier, Aspen, Ember, Lichen. */
+/* Callouts use the kit's status colors: Glacier, Aspen, Ember, Lichen. */
 @theme static {
   --color-fd-info: #3a6ea5;
   --color-fd-warning: #c98a12;
@@ -69,7 +69,7 @@
   }
 }
 
-/* Wordmark lockup: Schibsted 700, tight tracking, one colour; the descriptor in 500, Stone 500. */
+/* Wordmark lockup: Schibsted 700, tight tracking, one color; the descriptor in 500, Stone 500. */
 .tp-lockup {
   display: inline-flex;
   align-items: baseline;

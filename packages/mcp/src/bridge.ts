@@ -82,7 +82,7 @@ export function bridgeServer(remote: Client): Server {
     { name: "backcast", version: BRIDGE_VERSION },
     { capabilities: { tools: {} }, ...(instructions ? { instructions } : {}) },
   );
-  // A request the desktop client cancels is cancelled at the host too.
+  // A request the desktop client cancels is canceled at the host too.
   server.setRequestHandler("tools/list", (request, ctx) =>
     remote.listTools(request.params, { signal: ctx.mcpReq.signal }),
   );

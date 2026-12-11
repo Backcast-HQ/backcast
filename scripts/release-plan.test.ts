@@ -37,7 +37,7 @@ function commit(message: string) {
 //   init        0.0.0
 //   v0.1.0      0.1.0   tagged: predates nothing, sets the floor
 //   feature     0.1.0   (touches package.json, not the version)
-//   v0.2.0      0.2.0   untagged: the run that should have tagged it was cancelled
+//   v0.2.0      0.2.0   untagged: the run that should have tagged it was canceled
 //   side merge  0.2.0   (a merge commit whose second parent changed the file)
 //   v0.3.0      0.3.0   tagged
 //   v0.4.0      0.4.0   untagged: the current version

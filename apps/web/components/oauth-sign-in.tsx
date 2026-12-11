@@ -16,7 +16,7 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
 
 /** What a sign-in that came back says, in fixed words: never anything the platform sent. */
 export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
-  denied: "Sign-in was cancelled, so nothing was added.",
+  denied: "Sign-in was canceled, so nothing was added.",
   failed: "Signing in didn't work, so nothing was added. Try again, or paste credentials below.",
   shop: "Enter the shop's myshopify.com domain to sign in.",
   noaccounts:

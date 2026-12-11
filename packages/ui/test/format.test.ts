@@ -31,7 +31,7 @@ describe("formatValue", () => {
   });
 
   it("shows a count as a whole number, a fractional one too, in full or short form", () => {
-    // A platform's modelled conversions can come in fractional.
+    // A platform's modeled conversions can come in fractional.
     const count = { ...en, unit: "count" as const };
     expect(formatValue("29.65", count)).toBe("30");
     expect(formatValue("53.56", count)).toBe("54");

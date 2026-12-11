@@ -81,9 +81,9 @@ const keyed = define<{ accountId: string }, { apiKey: string }>({
   },
   // Every listed account, and one the list leaves out ("unlisted"), as a platform's can.
   describeAccount: async (ctx) => {
-    // "alias-1" is another way to write acct-1; "unauthorised" is refused in words that blame
+    // "alias-1" is another way to write acct-1; "unauthorized" is refused in words that blame
     // the login, as Meta's ads_read errors do.
-    if (ctx.config.accountId === "unauthorised") throw new ReauthRequiredError("no ads_read");
+    if (ctx.config.accountId === "unauthorized") throw new ReauthRequiredError("no ads_read");
     const id = ctx.config.accountId === "alias-1" ? "acct-1" : ctx.config.accountId;
     if (id !== "unlisted" && !ACCOUNTS.some((a) => a.id === id)) {
       throw new AccessDeniedError("no such account");
@@ -751,7 +751,7 @@ describe.runIf(adminUrl)("connecting an account", () => {
     const [alias] = await typed(["alias-1"]);
     expect(alias).toMatchObject({ accountId: "alias-1", name: "Described acct-1" });
     // One account refused in words that blame the login doesn't mark the login dead.
-    const [blamed] = await typed(["unauthorised"]);
+    const [blamed] = await typed(["unauthorized"]);
     expect(blamed && "error" in blamed && blamed.error).toBeInstanceOf(ReauthRequiredError);
     expect((await conn.tenant.withWorkspace(A, (tx) => getLogin(tx, loginId)))?.status).toBe("ok");
     const accounts = await raw.query(

@@ -7,7 +7,7 @@ name: Release
 #
 # A version is released only once CI passed on its commit: the workflow named "CI", on the push to
 # main, its latest attempt a success (scripts/ci-gate.mjs). While that CI runs, the release run
-# waits for it, up to 50 minutes. When it failed, was cancelled or never ran, the version isn't
+# waits for it, up to 50 minutes. When it failed, was canceled or never ran, the version isn't
 # tagged and this run goes red, naming the commit and its CI run. Re-run CI on that commit: when
 # it passes, the workflow_run trigger below starts a release run that makes the held release.
 #
@@ -41,10 +41,10 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
-    # One release job at a time, never cancelled mid-way, so two runs never tag at once. GitHub
+    # One release job at a time, never canceled mid-way, so two runs never tag at once. GitHub
     # still keeps only one *pending* job per group: a newer one cancels one that's waiting, which
     # is how v0.6.0 was skipped. Every run plans from main's tip and tags whatever is missing, so
-    # whichever goes next makes what a cancelled one would have. Set on the job, not the workflow,
+    # whichever goes next makes what a canceled one would have. Set on the job, not the workflow,
     # so a run the `if` above skips (CI failed, a fork's PR) never joins the group and can't
     # cancel a pending run that would have released.
     concurrency:

@@ -1,5 +1,5 @@
 // Reads how each target is doing: its span today, the value so far through the semantic layer, and
-// the judgement from @backcast/goals. Runs in the caller's transaction, inside one workspace.
+// the judgment from @backcast/goals. Runs in the caller's transaction, inside one workspace.
 import type { ScopedTx } from "@backcast/db";
 import {
   addDays,

@@ -66,7 +66,7 @@ function info(a: Account): AccountInfo {
     id: a.id,
     // The name is saved as the connection's, so it carries no state that changes (paused).
     name: a.name || `Choozle account ${a.id}`,
-    // Choozle reports in UTC (its help centre: "reporting is displayed in UTC").
+    // Choozle reports in UTC (its help center: "reporting is displayed in UTC").
     timeZone: null,
     currency: CURRENCY,
   };

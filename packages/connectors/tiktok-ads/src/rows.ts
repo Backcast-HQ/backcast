@@ -38,8 +38,8 @@ export const CAMPAIGN_METRICS = {
  * - `complete_payment`: website purchases, the pixel's CompletePayment event. Its value is
  *   `total_complete_payment_rate`, which despite the name is a summed amount (TikTok renamed it
  *   from `time_attr_total_shopping_value`): Ads Manager's "Total purchase value (website)".
- * - `conversion`: the events each ad group optimises for, a different event per ad group. Ads
- *   Manager's "Conversions". It has no value, and overlaps purchases when an ad group optimises for
+ * - `conversion`: the events each ad group optimizes for, a different event per ad group. Ads
+ *   Manager's "Conversions". It has no value, and overlaps purchases when an ad group optimizes for
  *   them, so it never counts as one.
  */
 export const ACTION_METRICS: Readonly<Record<string, { count: string; value?: string }>> = {

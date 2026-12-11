@@ -25,7 +25,7 @@ import { adminUrl, migratedDatabase } from "./support.ts";
 const alice = randomUUID();
 const bob = randomUUID();
 const NEW_BRAND = {
-  name: "Harbour Tea",
+  name: "Harbor Tea",
   reportingTimeZone: "Europe/London",
   reportingCurrency: "GBP",
 };

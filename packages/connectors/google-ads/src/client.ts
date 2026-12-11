@@ -294,7 +294,7 @@ export async function asAccount<T>(
       if (candidate !== customerId) workingLogin.set(key, candidate);
       return result;
     } catch (error) {
-      // A candidate that isn't a manager above the account, or is itself cancelled, just doesn't
+      // A candidate that isn't a manager above the account, or is itself canceled, just doesn't
       // open it; try the next. Reauth, rate limits and outages still stop the walk.
       if (!(error instanceof AccessDeniedError || error instanceof PermanentError)) throw error;
     }

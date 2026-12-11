@@ -87,7 +87,7 @@ describe("ciState", () => {
   it.each([
     [ciRun(), "passed"],
     [ciRun({ conclusion: "failure" }), "failed"],
-    [ciRun({ conclusion: "cancelled" }), "failed"],
+    [ciRun({ conclusion: "cancelled" }), "failed"], // us-english-ignore: GitHub's conclusion
     [ciRun({ conclusion: "timed_out" }), "failed"],
     [ciRun({ conclusion: "skipped" }), "failed"],
     [ciRun({ status: "queued", conclusion: null }), "pending"],
@@ -113,8 +113,8 @@ describe("waitForCi", () => {
     expect(h.calls).toBe(1);
   });
 
-  it("holds at once when CI was cancelled", async () => {
-    const h = harness([[ciRun({ conclusion: "cancelled" })]]);
+  it("holds at once when CI was canceled", async () => {
+    const h = harness([[ciRun({ conclusion: "cancelled" })]]); // us-english-ignore: GitHub's conclusion
     expect(await waitForCi(h.options)).toMatchObject({ state: "failed" });
   });
 
@@ -264,10 +264,10 @@ describe("gateReleases", () => {
     expect(w.clock).toBe(0);
   });
 
-  it("holds a failed or cancelled version and still releases the others", async () => {
+  it("holds a failed or canceled version and still releases the others", async () => {
     const w = world({
       [sha(1)]: [{ conclusion: "failure" }],
-      [sha(2)]: [{ conclusion: "cancelled" }],
+      [sha(2)]: [{ conclusion: "cancelled" }], // us-english-ignore: GitHub's conclusion
       [sha(3)]: [{}],
     });
     expect(await gateReleases(w.options)).toEqual(["v0.1.0", "v0.2.0"]);

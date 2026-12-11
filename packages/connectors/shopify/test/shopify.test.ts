@@ -584,15 +584,15 @@ describe("orders", () => {
       "gid://shopify/Order/6000000003",
       "gid://shopify/Order/6000000004",
     ]);
-    const [first, cancelled, test, guest] = rows;
-    // Placed at 01:30 UTC on the 2nd, which is still the 1st in Denver; cancelled on page two.
+    const [first, canceled, test, guest] = rows;
+    // Placed at 01:30 UTC on the 2nd, which is still the 1st in Denver; canceled on page two.
     expect(first).toMatchObject({
       date: "2026-11-01",
       cancelledAt: "2026-12-01T10:00:00.000Z",
       sourceName: "web",
       currency: "USD",
     });
-    expect(cancelled).toMatchObject({ cancelledAt: "2026-11-06T09:15:00.000Z", sourceName: "pos" });
+    expect(canceled).toMatchObject({ cancelledAt: "2026-11-06T09:15:00.000Z", sourceName: "pos" });
     expect(test?.test).toBe(true);
     expect(guest?.sourceName).toBeNull();
   });

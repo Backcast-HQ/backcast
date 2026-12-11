@@ -5,7 +5,7 @@ import type { DateString, DateWindow } from "./dates.ts";
 /**
  * The contract every connector implements. A connector only reads: it declares its
  * streams and returns rows plus new state. The runner plans windows, retries, writes to the
- * warehouse and stores state, so every connector gets the same behaviour.
+ * warehouse and stores state, so every connector gets the same behavior.
  */
 export interface ConnectorDefinition<Config = unknown, Credentials = unknown> {
   /** Stable id, lowercase with dashes: `shopify`, `google-ads`. */

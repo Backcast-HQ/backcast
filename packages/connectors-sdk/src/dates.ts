@@ -16,7 +16,7 @@ function toDate(value: DateString): Date {
 }
 
 /**
- * An IANA zone name, such as `America/Los_Angeles`: each part capitalised, and never an offset
+ * An IANA zone name, such as `America/Los_Angeles`: each part capitalized, and never an offset
  * like `-08:00`, which ignores DST. Current names and their aliases both pass, because ICU
  * resolves some current names to old aliases (`Asia/Kolkata` to `Asia/Calcutta`) and platforms
  * report either.

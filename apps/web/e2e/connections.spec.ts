@@ -128,7 +128,7 @@ test("an admin removes a connection and its data, after confirming", async ({ pa
     card.getByRole("checkbox", { name: /Also delete its logins that no other connection uses/ }),
   ).toBeChecked();
   await expectAccessible(page);
-  // Cancelling closes it again with nothing removed.
+  // Canceling closes it again with nothing removed.
   await card.getByText("Cancel").click();
   await expect(confirm).toBeHidden();
   await open.click();

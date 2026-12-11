@@ -312,7 +312,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         sale("s2", "o1", "2026-03-02", "shipping", "10", "0"),
         sale("s3", "o1", "2026-03-02", "tip", "5", "0"),
         sale("s4", "o2", "2026-03-02", "product", "60", "10"),
-        // A partial return of o1, and o2 cancelled: negative sales on the day they happened.
+        // A partial return of o1, and o2 canceled: negative sales on the day they happened.
         sale("s5", "o1", "2026-03-03", "product", "-50", "-5", "return"),
         // The shop kept a $10 restocking fee on that return.
         sale("s7", "o1", "2026-03-03", "adjustment", "10", "0", "return"),
@@ -593,7 +593,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     // less the $10 fee the shop kept. 4th: $25 added by an edit, $10 refunded without a return.
     expect(rows.map((r) => r.values.revenue)).toEqual(["150", "-85", "15"]);
     const [total] = (await query({ metrics: ["revenue", "aov"] })).rows;
-    // AOV is net sales over every order, the cancelled one included (ADR 0009).
+    // AOV is net sales over every order, the canceled one included (ADR 0009).
     expect(total?.values).toEqual({ revenue: "80", aov: "40" });
     // Another workspace's sales never reach this brand's revenue.
     const elsewhere = randomUUID();
@@ -686,7 +686,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     );
   });
 
-  it("counts every Shopify order, cancelled included", async () => {
+  it("counts every Shopify order, canceled included", async () => {
     const { rows } = await query({ metrics: ["orders"] });
     expect(rows[0]?.values.orders).toBe("2");
   });

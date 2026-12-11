@@ -40,17 +40,17 @@ test("someone creates a workspace, then adds its first brand", async ({ page }, 
   await expect(page).toHaveURL(new RegExp(`/w/${slug}$`));
   await expect(page.getByText("No brands yet")).toBeVisible();
   await page.getByRole("link", { name: "Add a brand" }).click();
-  await page.getByLabel("Brand name").fill("Harbour Tea");
+  await page.getByLabel("Brand name").fill("Harbor Tea");
   await page.getByLabel("Reporting time zone").selectOption("Europe/London");
   await page.getByLabel("Reporting currency").selectOption("GBP");
   await page.getByRole("button", { name: "Add brand" }).click();
 
   // Its Overview, in the zone and currency chosen, with no data yet.
   await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Harbour Tea");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Harbor Tea");
   await expect(page.getByText("GBP · Europe/London")).toBeVisible();
   await page.goto(`/w/${slug}`);
-  await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbour Tea");
+  await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbor Tea");
 });
 
 const tiles = (page: Page) => page.getByRole("region", { name: "Totals" });
@@ -203,7 +203,7 @@ for (const theme of ["light", "dark"] as const) {
     await expectAccessible(page);
     await screenshot(page, info, `brand-new-${theme}`);
 
-    await page.getByLabel("Brand name").fill("Harbour Tea");
+    await page.getByLabel("Brand name").fill("Harbor Tea");
     await page.getByRole("button", { name: "Add brand" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
     await followMenuLink(page, "Settings");
