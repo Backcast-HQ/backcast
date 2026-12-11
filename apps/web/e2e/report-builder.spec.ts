@@ -349,6 +349,70 @@ test("counts show as whole numbers, and a module's total agrees with the key num
   }
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`a taller module lets shorter ones sit beside it, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} height ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await page.getByRole("button", { name: "Add module" }).click();
+    await page
+      .getByRole("dialog", { name: "Add a module" })
+      .getByRole("button", { name: /^Chart/ })
+      .click();
+    const chart = page.getByRole("dialog", { name: "Add chart" });
+    await chart.getByLabel("Title", { exact: true }).fill("Tall");
+    await chart.getByLabel("Metric to add").selectOption({ label: "Spend" });
+    await chart.getByRole("button", { name: "Add", exact: true }).click();
+    await chart.getByLabel("Width on a wide screen").selectOption({ label: "Half" });
+    await chart.getByLabel("Height on a wide screen").selectOption({ label: "Two rows" });
+    await chart.getByRole("button", { name: "Done" }).click();
+    await expect(chart).toBeHidden();
+    await expect(page.getByText("Chart · Half width · 2 rows tall")).toBeVisible();
+    for (const metric of ["Clicks", "Orders"]) {
+      await addKeyNumbers(page, [metric], metric);
+      await page.getByRole("button", { name: `Edit ${metric}` }).click();
+      const form = page.getByRole("dialog", { name: "Edit key numbers" });
+      await form.getByLabel("Width on a wide screen").selectOption({ label: "Half" });
+      await form.getByRole("button", { name: "Done" }).click();
+      await expect(form).toBeHidden();
+    }
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+
+    const box = async (title: string) => {
+      const heading = page.getByRole("heading", { name: title, exact: true });
+      await expect(heading).toBeVisible();
+      const b = await heading.boundingBox();
+      if (!b) throw new Error(`no box for ${title}`);
+      return b;
+    };
+    const tall = await box("Tall");
+    const clicks = await box("Clicks");
+    const orders = await box("Orders");
+    if (info.project.name === "desktop") {
+      // Both halves sit to the right of the two-row chart, one above the other.
+      expect(clicks.x).toBeGreaterThan(tall.x + 100);
+      expect(Math.round(orders.x)).toBe(Math.round(clicks.x));
+      expect(Math.round(clicks.y)).toBe(Math.round(tall.y));
+      expect(orders.y).toBeGreaterThan(clicks.y);
+      // The chart grows to fill its two rows, past a one-row chart's 224 px.
+      const drawn = await page.getByRole("img", { name: /^Spend, / }).boundingBox();
+      expect(drawn?.height ?? 0).toBeGreaterThan(260);
+    } else {
+      // On a phone, one module to a row, in order.
+      expect(Math.round(clicks.x)).toBe(Math.round(tall.x));
+      expect(clicks.y).toBeGreaterThan(tall.y);
+      expect(orders.y).toBeGreaterThan(clicks.y);
+    }
+    await expectAccessible(page);
+    await screenshot(page, info, `report-height-${theme}`);
+  });
+}
+
 test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
   await newReport(page, name);

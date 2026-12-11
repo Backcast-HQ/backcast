@@ -40,6 +40,10 @@ const Title = z.string().trim().min(1, "can't be empty").max(MAX_TITLE);
 export const WIDTHS = ["full", "two_thirds", "half", "third", "quarter", "sixth"] as const;
 export type Width = (typeof WIDTHS)[number];
 
+/** Rows a module spans on a wide screen, so others can sit beside it. Default: 1. */
+export const HEIGHTS = [1, 2, 3, 4] as const;
+export type Height = (typeof HEIGHTS)[number];
+
 export const DIRECTIONS = ["up", "down", "neutral"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
@@ -74,6 +78,8 @@ const base = {
   subtitle: z.string().trim().min(1, "can't be empty").max(MAX_SUBTITLE).optional(),
   /** Of the row on wide screens; below 640 px every module is full width. Default: full. */
   width: z.enum(WIDTHS).optional(),
+  /** Rows of the grid it spans on wide screens; below 640 px it's as tall as it needs. Default: 1. */
+  height: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
 };
 
 /** Settings every module that reads metrics has. */
@@ -443,6 +449,7 @@ const PATH_WORDS: Record<string, string> = {
   body: "Text",
   title: "Title",
   subtitle: "Subtitle",
+  height: "Height",
   name: "Name",
   id: "Id",
   range: "Date range",

@@ -62,6 +62,13 @@ const WIDTH: Record<NonNullable<Module["width"]>, string> = {
   quarter: "sm:col-span-6 lg:col-span-3",
   sixth: "sm:col-span-4 lg:col-span-2",
 };
+// Rows it spans from 640 px, so shorter modules sit beside it, in tab order.
+const HEIGHT: Record<NonNullable<Module["height"]>, string> = {
+  1: "",
+  2: "sm:row-span-2",
+  3: "sm:row-span-3",
+  4: "sm:row-span-4",
+};
 
 /** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
 export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: ViewContext }) {
@@ -81,8 +88,9 @@ export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: Vie
           );
         }
         const width = WIDTH[run.module.width ?? "full"];
+        const height = HEIGHT[run.module.height ?? 1];
         return (
-          <div key={run.module.id} className={cn("min-w-0", width)}>
+          <div key={run.module.id} className={cn("min-w-0", width, height)}>
             <ModuleCard run={run} ctx={ctx} />
           </div>
         );
@@ -388,10 +396,18 @@ function Chart({
   const complete = response.meta.complete_through;
   const drawnTo = complete < range.to && complete >= range.from ? complete : range.to;
   const compareLabels = response.compare_rows?.map((r) => periodLabel(r, ctx.locale));
+  // A module taller than a row grows its charts to fill it, on a wide screen.
+  const tall = (module.height ?? 1) > 1;
   // One chart per metric: metrics in different units never share an axis.
   return (
-    <div className="flex flex-col gap-3">
-      <div className={cn("grid gap-4", module.metrics.length > 1 && "lg:grid-cols-2")}>
+    <div className={cn("flex flex-col gap-3", tall && "sm:flex-1")}>
+      <div
+        className={cn(
+          "grid gap-4",
+          module.metrics.length > 1 && "lg:grid-cols-2",
+          tall && "sm:flex-1",
+        )}
+      >
         {module.metrics.map((key) => {
           const m = metricInfo(key, module.directions);
           return (
@@ -413,7 +429,7 @@ function Chart({
                 }
               />
               <LineChart
-                className="h-48 w-full sm:h-56"
+                className={cn("h-48 w-full sm:h-56", tall && "sm:h-auto sm:min-h-56 sm:flex-1")}
                 kind={module.chart}
                 label={`${m.label}, ${title}.`}
                 name={m.label}
