@@ -1,11 +1,13 @@
-import type { QueryResponse } from "@backcast/core";
+import { BUILT_IN_DIMENSIONS, type QueryResponse } from "@backcast/core";
 import { describe, expect, it } from "vitest";
 import {
   breakdownBars,
   canShare,
   comboParts,
   comparedDays,
+  BUILT_IN_BREAKDOWNS,
   dimensionLabel,
+  isBuiltInDimension,
   donutSlices,
   funnelSteps,
   metricInfo,
@@ -100,6 +102,23 @@ describe("labels", () => {
     expect(valueLabel("platform", "tiktok")).toBe("tiktok");
     expect(valueLabel("channel", null)).toBe("(not set)");
     expect(valueLabel("campaign_name", "meta-ads")).toBe("meta-ads");
+  });
+
+  it("names a source's own breakdowns, and Search Console's devices", () => {
+    expect(dimensionLabel("web.channel_group")).toBe("Channel");
+    expect(dimensionLabel("web.source")).toBe("Source");
+    expect(dimensionLabel("web.medium")).toBe("Medium");
+    expect(dimensionLabel("search.query")).toBe("Search query");
+    expect(dimensionLabel("search.device")).toBe("Search device");
+    // A custom key named like a built-in's label is still the brand's own.
+    expect(dimensionLabel("source", new Map([["source", "Lead source"]]))).toBe("Lead source");
+    expect(BUILT_IN_BREAKDOWNS).toEqual([...BUILT_IN_DIMENSIONS]);
+    expect(isBuiltInDimension("web.medium")).toBe(true);
+    expect(isBuiltInDimension("medium")).toBe(false);
+    expect(valueLabel("search.device", "MOBILE")).toBe("Mobile");
+    expect(valueLabel("search.device", "DESKTOP")).toBe("Desktop");
+    expect(valueLabel("web.medium", "(none)")).toBe("(none)");
+    expect(valueLabel("search.query", "MOBILE")).toBe("MOBILE");
   });
 });
 

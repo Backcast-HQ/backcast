@@ -29,6 +29,7 @@ import {
   canShare,
   comboParts,
   dimensionLabel,
+  isBuiltInDimension,
   donutSlices,
   funnelSteps,
   metricInfo,
@@ -289,7 +290,7 @@ function ModuleBody({
 
 function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewContext; to: string }) {
   const label = (key: string) =>
-    key === "platform" || key === "campaign_name" || ctx.dimensions.has(key)
+    isBuiltInDimension(key) || ctx.dimensions.has(key)
       ? dimensionLabel(key, ctx.dimensions).toLowerCase()
       : metricInfo(key).label;
   // Days data retention removed from the compared period say so too (ADR 0025).

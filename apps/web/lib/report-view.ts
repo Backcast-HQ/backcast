@@ -1,7 +1,12 @@
 // What a saved report's modules show, worked out from query answers (ADR 0019). Pure, so each rule
 // is unit tested: labels for metrics and dimension values, rows sorted and cut for tables and bar
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
-import type { QueryResponse, QueryRow } from "@backcast/core";
+import {
+  BUILT_IN_DIMENSIONS,
+  type BuiltInDimension,
+  type QueryResponse,
+  type QueryRow,
+} from "@backcast/core";
 import {
   comboLines,
   MAX_DONUT_SLICES,
@@ -39,17 +44,42 @@ export function metricInfo(
   };
 }
 
-const BUILT_IN_LABELS: Record<string, string> = { platform: "Platform", campaign_name: "Campaign" };
+const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
+  platform: "Platform",
+  campaign_name: "Campaign",
+  "web.channel_group": "Channel",
+  "web.source": "Source",
+  "web.medium": "Medium",
+  "search.query": "Search query",
+  "search.device": "Search device",
+};
+
+/** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
+export function isBuiltInDimension(key: string): key is BuiltInDimension {
+  return Object.hasOwn(BUILT_IN_LABELS, key);
+}
+
+/** The built-in breakdowns a report module offers, in this order, before custom dimensions. */
+export const BUILT_IN_BREAKDOWNS: readonly BuiltInDimension[] = BUILT_IN_DIMENSIONS;
 
 /** A dimension's name for people: the built-ins by name, a custom dimension by its own name. */
 export function dimensionLabel(key: string, names?: ReadonlyMap<string, string>): string {
-  return BUILT_IN_LABELS[key] ?? names?.get(key) ?? key;
+  return (isBuiltInDimension(key) ? BUILT_IN_LABELS[key] : undefined) ?? names?.get(key) ?? key;
 }
 
-/** A dimension's value for people: a platform by name, and null as "(not set)". */
+/** Search Console's devices, as it names them in its own reports. */
+const DEVICES: Readonly<Record<string, string>> = {
+  DESKTOP: "Desktop",
+  MOBILE: "Mobile",
+  TABLET: "Tablet",
+};
+
+/** A dimension's value for people: a platform or device by name, and null as "(not set)". */
 export function valueLabel(dimension: string, value: string | null): string {
   if (value === null) return "(not set)";
-  return dimension === "platform" ? providerName(value) : value;
+  if (dimension === "platform") return providerName(value);
+  if (dimension === "search.device") return DEVICES[value] ?? value;
+  return value;
 }
 
 /** A row's group value for a dimension, null when it has none. */

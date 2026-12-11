@@ -48,6 +48,12 @@ report has one or more tabs of modules:
   subtitle starts a section, such as "Paid search" over "Google Ads". **Section heading** in Add
   module starts one for you.
 
+Besides platform, campaign and your fields, a chart, table or filter can break down by a source's
+own values: GA4's **Channel**, **Source** and **Medium**, and Search Console's **Search query** and
+**Search device**. Each splits only its source's metrics, so sessions by channel or search clicks
+by query, but not spend by channel: a metric whose source lacks the breakdown shows no data, with a
+note saying so. See [Query the API](./query-the-api.mdx) for which metrics split by each.
+
 ### Controls
 
 Above the tabs are the report's controls: its dates, what it compares with, and filters by
