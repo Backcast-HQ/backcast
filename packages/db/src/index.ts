@@ -279,6 +279,7 @@ export {
   settleTemplateProposal,
   templateReportServices,
   useTemplateProposal,
+  waitingTemplateProposal,
   type NewReport,
   type ProposalOutcome,
   type PublishedReport,
@@ -291,6 +292,7 @@ export {
   type StoredReport,
   type TemplateReport,
   type TemplateReportServices,
+  type WaitingProposal,
 } from "./reports.ts";
 export {
   createReportTemplate,

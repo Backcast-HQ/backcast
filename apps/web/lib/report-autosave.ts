@@ -32,7 +32,22 @@ export function autosaveDue(state: {
 }
 
 /** What a history entry was, in words: "Version 3 published", "Restored", or "Draft saved". */
-export function historyLabel(entry: { version: number | null; restoredFrom: string | null }) {
+export function historyLabel(entry: {
+  version: number | null;
+  restoredFrom: string | null;
+  savedBy?: string | null;
+  templateVersion?: number | null;
+  proposedVersion?: number | null;
+}) {
+  // A template's entries (ADR 0019): no member saved them, and they carry the template's version.
+  if (entry.proposedVersion != null) {
+    return `Template version ${entry.proposedVersion}, waiting for review`;
+  }
+  if (entry.savedBy === null && entry.templateVersion != null) {
+    return entry.version !== null
+      ? `Template update: version ${entry.version} published`
+      : `Template update: version ${entry.templateVersion}`;
+  }
   if (entry.version !== null) return `Version ${entry.version} published`;
   if (entry.restoredFrom !== null) return "Restored an earlier version";
   return "Draft saved";
@@ -40,7 +55,7 @@ export function historyLabel(entry: { version: number | null; restoredFrom: stri
 
 /** When and by whom, as one line: "Dec 10, 2026, 1:05 PM by Sam". */
 export function historyWhen(
-  entry: { savedAt: string; savedBy: string | null },
+  entry: { savedAt: string; savedBy: string | null; templateVersion?: number | null },
   locale?: string,
   timeZone?: string,
 ): string {
@@ -49,5 +64,7 @@ export function historyWhen(
     timeStyle: "short",
     ...(timeZone ? { timeZone } : {}),
   }).format(new Date(entry.savedAt));
-  return entry.savedBy ? `${when} by ${entry.savedBy}` : when;
+  if (entry.savedBy) return `${when} by ${entry.savedBy}`;
+  // No one named: the template wrote it, or the member who saved it has left the workspace.
+  return entry.templateVersion != null ? when : `${when} by a removed member`;
 }

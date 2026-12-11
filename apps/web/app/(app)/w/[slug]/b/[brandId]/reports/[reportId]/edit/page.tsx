@@ -1,4 +1,10 @@
-import { getBrand, getReport, listBrandFields, listReportTemplates } from "@backcast/db";
+import {
+  getBrand,
+  getReport,
+  listBrandFields,
+  listReportTemplates,
+  waitingTemplateProposal,
+} from "@backcast/db";
 import { canDetachReports } from "../../../../../../../../../lib/report-template-roles.ts";
 import { listEngagements } from "@backcast/goals";
 import { checkDefinition } from "@backcast/reporting";
@@ -38,16 +44,19 @@ export default async function EditReportPage({
     if (!brand) return null;
     const report = await getReport(tx, brandId, reportId);
     if (!report) return null;
-    const [fields, custom, engagements, templates] = await Promise.all([
+    const [fields, custom, engagements, templates, waiting] = await Promise.all([
       listBrandFields(tx, brandId),
       customMetricSources(tx, brandId),
       listEngagements(tx, brandId),
       listReportTemplates(tx),
+      waitingTemplateProposal(tx, brandId, reportId),
     ]);
-    return { brand, report, fields, custom, engagements, templates, role };
+    return { brand, report, fields, custom, engagements, templates, role, waiting };
   });
   if (!data) notFound();
-  const { brand, report, fields, custom, engagements, templates, role } = data;
+  const { brand, report, fields, custom, engagements, templates, role, waiting } = data;
+  // A proposal this release can't read isn't offered: History still has it.
+  const proposed = waiting ? checkDefinition(waiting.definition) : null;
   // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
   const host = await hostReportTemplates(ctx.workspace, brand);
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
@@ -83,6 +92,15 @@ export default async function EditReportPage({
           publishedVersion={report.publishedVersion}
           locked={report.template?.locked ?? false}
           linked={report.template !== null}
+          proposal={
+            waiting && proposed?.ok
+              ? {
+                  entryId: waiting.entryId,
+                  version: waiting.version,
+                  definition: proposed.definition,
+                }
+              : null
+          }
           canDetach={report.template !== null && canDetachReports(role)}
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}

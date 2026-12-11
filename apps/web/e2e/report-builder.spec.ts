@@ -322,6 +322,105 @@ async function lockReport(page: Page) {
   await page.reload();
 }
 
+// A report from an unlocked template with its version 2 waiting, as a host's proposal leaves it:
+// the draft's own modules, plus one the template adds, and the dates starting a week back.
+async function proposeToReport(page: Page) {
+  const id = /\/reports\/([0-9a-f-]{36})\/edit$/.exec(page.url())?.[1];
+  if (!id) throw new Error("not on a report's builder");
+  await inDemo(async (client) => {
+    await client.query(
+      `update reports set template_source = '@example/e2e-library', template_id = 'e2e-open',
+         template_version = 1
+       where workspace_id = $1 and id = $2`,
+      [DEMO_WORKSPACE_ID, id],
+    );
+    await client.query(
+      `insert into report_versions
+         (workspace_id, id, report_id, name, definition, template_version, proposed_version)
+       select workspace_id, gen_random_uuid(), id, name,
+         jsonb_set(
+           jsonb_set(definition, '{tabs,0,modules}', (definition #> '{tabs,0,modules}') ||
+             '[{"id":"e2e-added","type":"text","title":"What changed this month","body":"Notes"}]'),
+           '{controls,0,default}', '"last_7_days"'),
+         2, 2
+       from reports where workspace_id = $1 and id = $2`,
+      [DEMO_WORKSPACE_ID, id],
+    );
+  });
+  await page.reload();
+}
+
+test("a template's new version waits for review, and Use it puts it in the draft", async ({
+  page,
+}, info) => {
+  const name = `${PREFIX} proposal ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  await addKeyNumbers(page, ["Spend"], "Headline");
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await proposeToReport(page);
+
+  await expect(page.getByText(/Template updated\./)).toBeVisible();
+  await page.getByRole("button", { name: "Review changes" }).click();
+  const review = page.getByRole("dialog", { name: "Template updated" });
+  await expect(review.getByRole("list", { name: "Changes" })).toContainText(
+    "Adds What changed this month to Overview",
+  );
+  await expect(review.getByRole("radio", { name: "Keep this report's" })).toBeChecked();
+  await review.getByRole("button", { name: "Use it" }).click();
+  await expect(page.getByText(/Template version 2 is in the draft/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Modules on Overview" })).toContainText(
+    "What changed this month",
+  );
+  // The report's own starting dates stayed.
+  await expect(page.locator("#control-range")).toHaveValue("last_30_days");
+  await page.reload();
+  await expect(page.getByText(/Template updated\./)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "History" }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "History" })
+      .getByText("Template version 2, waiting for review"),
+  ).toBeVisible();
+});
+
+test("Keep mine leaves the draft and stops asking", async ({ page }, info) => {
+  const name = `${PREFIX} keep ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  await addKeyNumbers(page, ["Spend"], "Headline");
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await proposeToReport(page);
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await page
+    .getByRole("dialog", { name: "Template updated" })
+    .getByRole("button", { name: "Keep mine" })
+    .click();
+  await expect(page.getByText(/Kept your version/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Modules on Overview" })).not.toContainText(
+    "What changed this month",
+  );
+  await page.reload();
+  await expect(page.getByText(/Template updated\./)).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a template's waiting version is accessible in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} proposal look ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await addKeyNumbers(page, ["Revenue", "Orders"], "Headline");
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await proposeToReport(page);
+    await expect(page.getByText(/Template updated\./)).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-template-updated-${theme}`);
+    await page.getByRole("button", { name: "Review changes" }).click();
+    await expect(page.getByRole("dialog", { name: "Template updated" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-template-review-${theme}`);
+  });
+}
+
 test("a report from a locked template changes only its name and starting values, until detached", async ({
   page,
   request,

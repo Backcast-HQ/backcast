@@ -18,6 +18,8 @@ import {
   ReportConflictError,
   ReportInvalidError,
   restoreReportVersion,
+  settleTemplateProposal,
+  useTemplateProposal,
   saveReport,
   type StoredReport,
 } from "@backcast/db";
@@ -94,6 +96,10 @@ export interface HistoryEntryView {
   savedAt: string;
   savedBy: string | null;
   restoredFrom: string | null;
+  /** Set when a template's new version wrote it. */
+  templateVersion: number | null;
+  /** Set on a template's proposal waiting for review. */
+  proposedVersion: number | null;
 }
 
 export type ReportHistoryState = { entries: HistoryEntryView[] } | { error: string };
@@ -468,6 +474,84 @@ export const restoreReportAction = workspaceAction(
       if (e instanceof ReportConflictError) return conflicted(e);
       throw e;
     }
+  },
+);
+
+/**
+ * Use it, on a report whose template has a new version waiting (ADR 0019, "Amendment: host
+ * templates"): the proposal becomes the draft, by the member who chose it, with the report's own
+ * starting values unless they chose the template's. Readers see it at the next publish.
+ */
+export const useTemplateProposalAction = workspaceAction(
+  asError,
+  async function useTemplateProposalAction(form: FormData): Promise<DraftReportState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = ChangeForm.extend({
+      entryId: z.uuid(),
+      startingValues: z.enum(["mine", "template"]),
+    }).safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      return { error: "That wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, reportId, loadedAt, entryId, startingValues } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    try {
+      const done = await inWorkspace(ctx, (tx) =>
+        useTemplateProposal(tx, {
+          brandId,
+          id: reportId,
+          entryId,
+          startingValues,
+          loadedAt: new Date(loadedAt),
+          userId: ctx.user.id,
+        }),
+      );
+      if (!done) {
+        return {
+          error:
+            "That update is no longer waiting: someone used or passed over it. Reload the page.",
+        };
+      }
+      revalidatePath(reportsPath(slug, brandId));
+      revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
+      return draftOf(done);
+    } catch (e) {
+      if (e instanceof ReportInvalidError) {
+        return { error: "The template's new version can't be used.", problems: e.problems };
+      }
+      if (e instanceof ReportConflictError) return conflicted(e);
+      throw e;
+    }
+  },
+);
+
+export type KeepMineState = { done: true } | { done?: false; error: string };
+
+/** Keep mine: the report stays as it is and follows that template version, so it stops asking. */
+export const keepMineAction = workspaceAction(
+  asError,
+  async function keepMineAction(form: FormData): Promise<KeepMineState> {
+    if (!reportBuilderEnabled()) notFound();
+    const parsed = z
+      .object({
+        ...ref,
+        reportId: z.uuid(),
+        version: z.coerce.number().int().min(1).max(2_147_483_647),
+      })
+      .safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      return { error: "That wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, reportId, version } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const done = await inWorkspace(ctx, (tx) =>
+      settleTemplateProposal(tx, { brandId, id: reportId, version }),
+    );
+    if (!done) {
+      return { error: "That update is no longer waiting: someone used or passed over it." };
+    }
+    revalidatePath(`${reportsPath(slug, brandId)}/${reportId}/edit`);
+    return { done: true };
   },
 );
 

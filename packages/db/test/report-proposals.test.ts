@@ -25,6 +25,7 @@ import {
   templateReportServices,
   users,
   useTemplateProposal,
+  waitingTemplateProposal,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -485,5 +486,25 @@ describe.runIf(adminUrl)("template proposals", () => {
       }),
     ).toBe("proposed");
     await expect(plugin.listFromTemplate("not-a-uuid", "bound")).rejects.toThrow();
+  });
+
+  it("finds the proposal to review: the newest newer than what the report follows, in its own workspace", async () => {
+    const made = await make("waiting", false);
+    const locked = await make("waiting-locked", true);
+    expect(await inA((tx) => waitingTemplateProposal(tx, brandA, made.id))).toBeNull();
+    expect(await propose(made.id, "waiting", 2, v2)).toBe("proposed");
+    expect(await propose(made.id, "waiting", 3, v3)).toBe("proposed");
+    const waiting = await inA((tx) => waitingTemplateProposal(tx, brandA, made.id));
+    expect(waiting?.version).toBe(3);
+    expect(waiting?.definition).toEqual(v3);
+    // Another workspace, or the wrong brand, finds nothing.
+    expect(await inB((tx) => waitingTemplateProposal(tx, brandA, made.id))).toBeNull();
+    expect(await inA((tx) => waitingTemplateProposal(tx, brandB, made.id))).toBeNull();
+    // A locked report takes its proposals as drafts: nothing waits.
+    expect(await propose(locked.id, "waiting-locked", 2, v2)).toBe("proposed");
+    expect(await inA((tx) => waitingTemplateProposal(tx, brandA, locked.id))).toBeNull();
+    // Once settled, nothing older prompts.
+    await inA((tx) => settleTemplateProposal(tx, { brandId: brandA, id: made.id, version: 3 }));
+    expect(await inA((tx) => waitingTemplateProposal(tx, brandA, made.id))).toBeNull();
   });
 });
