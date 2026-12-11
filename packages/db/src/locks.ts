@@ -1,7 +1,8 @@
 // Postgres advisory locks, for work that must run one at a time across every app process.
 // Session-level locks: the URL must reach Postgres directly or through a session-mode pooler. A
 // transaction-mode pooler could run the lock and the unlock on different server connections.
-import pg from "pg";
+import type { Logger } from "@backcast/core";
+import { dbLog, guardedPool } from "./pool.ts";
 
 /**
  * The lock that serializes account creation, so the check that decides whether an email may sign
@@ -30,6 +31,8 @@ export interface AdvisoryLockOptions {
   shared?: boolean;
   /** Connections, so holders in this process, at most. Default 1; shared locks want more. */
   connections?: number;
+  /** Where a lock connection that ends, idle or while held, is logged. The core logger by default. */
+  log?: Logger;
 }
 
 export interface HeldLock {
@@ -75,18 +78,22 @@ export function advisoryLock(
   const [lockFn, tryFn, unlockFn] = shared
     ? ["pg_advisory_lock_shared", "pg_try_advisory_lock_shared", "pg_advisory_unlock_shared"]
     : ["pg_advisory_lock", "pg_try_advisory_lock", "pg_advisory_unlock"];
-  const pool = new pg.Pool({
-    connectionString: url,
-    max: options.connections ?? 1,
-    connectionTimeoutMillis: options.connectTimeoutMs ?? 30_000,
-    // A lock connection sits idle while the work runs. Keepalives from 30 seconds stop a NAT or load
-    // balancer dropping it quietly, and make a dead one fail (and `held` turn false) in minutes,
-    // not the operating system's default two hours.
-    keepAlive: true,
-    keepAliveInitialDelayMillis: 30_000,
-  });
-  // An idle connection that drops is replaced on next use; without a listener it would crash.
-  pool.on("error", () => {});
+  const log = options.log ?? dbLog;
+  // An idle connection that drops is logged and replaced on next use (guardedPool).
+  const pool = guardedPool(
+    {
+      connectionString: url,
+      max: options.connections ?? 1,
+      connectionTimeoutMillis: options.connectTimeoutMs ?? 30_000,
+      // A lock connection sits idle while the work runs. Keepalives from 30 seconds stop a NAT or
+      // load balancer dropping it quietly, and make a dead one fail (and `held` turn false) in
+      // minutes, not the operating system's default two hours.
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 30_000,
+    },
+    "advisory-lock",
+    log,
+  );
   const id = String(key);
 
   async function acquire(): Promise<HeldLock>;
@@ -97,7 +104,18 @@ export function advisoryLock(
     let released = false;
     // The connection sits idle while the work runs, and a pooled client in use has no error
     // listener of its own: an error with none would crash the process.
-    const onError = () => {
+    const onError = (error: Error & { code?: string }) => {
+      if (held) {
+        log.warn(
+          "an advisory lock's connection ended while held; the work is no longer serialized",
+          {
+            pool: "advisory-lock",
+            key: id,
+            code: error.code ?? null,
+            error: error.message,
+          },
+        );
+      }
       held = false;
     };
     client.on("error", onError);
