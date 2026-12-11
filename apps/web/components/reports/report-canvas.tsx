@@ -138,6 +138,9 @@ export function ReportCanvas({
   const [dragging, setDragging] = useState<string | null>(null);
   // A size being dragged, shown before it's let go.
   const [sizing, setSizing] = useState<({ id: string } & Size) | null>(null);
+  // Only while its module is still the selected one: a resize cut short (the module removed or
+  // deselected mid-drag) leaves nothing behind.
+  const resizing = sizing && sizing.id === selected ? sizing : null;
   const [over, setOver] = useState<{ id: string; before: boolean; across: boolean } | null>(null);
   const end = () => {
     setDragging(null);
@@ -183,15 +186,18 @@ export function ReportCanvas({
         const drawn = preview?.modules[m.id];
         const marker = over?.id === m.id ? over : null;
         const size: Size =
-          sizing?.id === m.id ? sizing : { width: m.width ?? "full", height: m.height ?? 1 };
+          resizing?.id === m.id ? resizing : { width: m.width ?? "full", height: m.height ?? 1 };
         return (
           <div
             key={m.id}
             role="listitem"
             data-cell={m.id}
-            draggable={editable && sizing === null}
+            draggable={editable && resizing === null}
             onDragStart={(e) => {
-              if (!editable || sizing !== null) return;
+              if (!editable || resizing !== null) {
+                e.preventDefault();
+                return;
+              }
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData(MODULE_DRAG, m.id);
               setDragging(m.id);
@@ -341,12 +347,13 @@ function ResizeHandles({
     column: number;
     row: number;
     gap: number;
+    rowGap: number;
     latest: Size;
   } | null>(null);
   const start = (edge: "width" | "height") => (e: React.PointerEvent<HTMLElement>) => {
     const cell = e.currentTarget.closest<HTMLElement>("[data-cell]");
     const grid = cell?.parentElement;
-    if (!cell || !grid) return;
+    if (!cell || !grid || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -359,10 +366,14 @@ function ResizeHandles({
       left: box.left,
       top: box.top,
       column: (grid.getBoundingClientRect().width + gap) / 12,
+      // Rows size to their content, so this is the module's average row.
       row: (box.height + rowGap) / size.height,
       gap,
+      rowGap,
       latest: size,
     };
+    // Marks the resize at once, so the module can't start a drag to move it.
+    onSizing(size);
   };
   const move = (e: React.PointerEvent<HTMLElement>) => {
     const d = drag.current;
@@ -370,7 +381,7 @@ function ResizeHandles({
     const next: Size =
       d.edge === "width"
         ? { ...d.latest, width: widthNear((e.clientX - d.left + d.gap) / d.column) }
-        : { ...d.latest, height: clampHeight((e.clientY - d.top) / d.row + 0.5) };
+        : { ...d.latest, height: clampHeight((e.clientY - d.top + d.rowGap) / d.row) };
     if (next.width !== d.latest.width || next.height !== d.latest.height) {
       d.latest = next;
       onSizing(next);
@@ -405,10 +416,8 @@ function ResizeHandles({
     onPointerMove: move,
     onPointerUp: stop,
     onPointerCancel: stop,
+    onLostPointerCapture: stop,
     onClick: (e: React.MouseEvent) => e.stopPropagation(),
-    // A press on a handle never starts the module's own drag.
-    onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
-    onDragStart: (e: React.DragEvent) => e.preventDefault(),
     draggable: false,
   } as const;
   return (
