@@ -48,6 +48,13 @@ describe("historyLabel", () => {
     expect(historyLabel({ ...template, version: null, proposedVersion: 4 })).toBe(
       "Template version 4, waiting for review",
     );
+    expect(historyLabel({ ...template, version: null, proposedVersion: 4 }, 3)).toBe(
+      "Template version 4, waiting for review",
+    );
+    // Once the report follows that version (Use it or Keep mine), it's a template update.
+    expect(historyLabel({ ...template, version: null, proposedVersion: 4 }, 4)).toBe(
+      "Template update: version 4",
+    );
     // A member's restore of it is the member's.
     expect(
       historyLabel({ version: null, restoredFrom: "a", savedBy: "Sam", templateVersion: null }),

@@ -4,6 +4,7 @@ import {
   createReport,
   createReportTemplate,
   deleteReportTemplate,
+  getReport,
   getReportTemplate,
   MAX_TEMPLATE_PURPOSE,
   updateReportTemplate,
@@ -102,7 +103,9 @@ export interface HistoryEntryView {
   proposedVersion: number | null;
 }
 
-export type ReportHistoryState = { entries: HistoryEntryView[] } | { error: string };
+export type ReportHistoryState =
+  /** `follows`: the template version the report follows, if it's from a template. */
+  { entries: HistoryEntryView[]; follows: number | null } | { error: string };
 
 const ref = { slug: z.string().min(1).max(200), brandId: z.uuid() };
 const Name = z
@@ -432,9 +435,13 @@ export const reportHistoryAction = workspaceAction(
     if (!parsed.success) return { error: "The history couldn't be loaded. Reload the page." };
     const { slug, brandId, reportId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const entries = await inWorkspace(ctx, (tx) => listReportHistory(tx, brandId, reportId));
+    const { entries, follows } = await inWorkspace(ctx, async (tx) => ({
+      entries: await listReportHistory(tx, brandId, reportId),
+      follows: (await getReport(tx, brandId, reportId))?.template?.version ?? null,
+    }));
     return {
       entries: entries.map((e) => ({ ...e, savedAt: e.savedAt.toISOString() })),
+      follows,
     };
   },
 );

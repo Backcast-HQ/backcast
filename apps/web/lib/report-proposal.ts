@@ -1,8 +1,15 @@
 // What a template's new version would change in a report, in words, for the builder's "Template
 // updated" review (ADR 0019, "Amendment: host templates"). Pure, so it can be tested.
-import type { Control, Module, ReportDefinition } from "@backcast/reporting";
+import {
+  canonical,
+  sameControl,
+  type Control,
+  type Module,
+  type ReportDefinition,
+} from "@backcast/reporting";
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// By content, not key order: an edit may build an object with its keys in another order.
+const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 /** A control as the template sets it, without the starting value the team may keep. */
 const shape = (c: Control) => {
@@ -37,7 +44,11 @@ export function proposalChanges(
       c.type === "filter" ? `the filter on ${c.label ?? c.dimension}` : CONTROL_WORDS[c.type];
     if (!was) changes.push(`Adds ${what}`);
     else if (!same(shape(was), shape(c))) changes.push(`Changes ${what}`);
-    else if (!same(was.default, c.default)) startingValues.push(`Starts ${what} differently`);
+    // Use it keeps the report's starting value for any control it still has (keepDefaults), so
+    // each one that differs is the person's to choose, whether or not the control changed too.
+    if (was && sameControl(was, c) && !same(was.default, c.default)) {
+      startingValues.push(`Starts ${what} differently`);
+    }
   }
   for (const c of current.controls) {
     if (!after.has(c.id)) {
@@ -61,8 +72,10 @@ export function proposalChanges(
       const old = modulesBefore.get(m.id);
       if (!old) {
         if (was) changes.push(`Adds ${title(m)} to ${tab.name}`);
-      } else if (old.tabId !== tab.id) changes.push(`Moves ${title(m)} to ${tab.name}`);
-      else if (!same(old.m, m)) changes.push(`Changes ${title(m)} on ${tab.name}`);
+      } else {
+        if (old.tabId !== tab.id) changes.push(`Moves ${title(m)} to ${tab.name}`);
+        if (!same(old.m, m)) changes.push(`Changes ${title(m)} on ${tab.name}`);
+      }
     }
     const kept = (ids: string[], other: { has: (id: string) => boolean }) =>
       ids.filter((id) => other.has(id));

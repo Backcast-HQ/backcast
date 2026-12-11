@@ -916,8 +916,9 @@ function TemplateUpdate({
           <>
             {changes.length > 0 ? (
               <ul className="list-disc pl-5 text-sm" aria-label="Changes">
-                {changes.map((c) => (
-                  <li key={c}>{c}</li>
+                {changes.map((c, i) => (
+                  // Two modules may share a title, so a line may repeat.
+                  <li key={`${i}-${c}`}>{c}</li>
                 ))}
               </ul>
             ) : (
@@ -1348,6 +1349,9 @@ function HistoryList({
   close: () => void;
 }) {
   const [entries, setEntries] = useState<HistoryEntryView[] | null>(null);
+  const [follows, setFollows] = useState<number | null>(null);
+  // The draft is the latest entry that isn't a template's waiting proposal (ADR 0019).
+  const draftId = entries?.find((e) => e.proposedVersion === null)?.id;
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const form = new FormData();
@@ -1358,8 +1362,10 @@ function HistoryList({
     reportHistoryAction(form).then(
       (answer) => {
         if (!live) return;
-        if ("entries" in answer) setEntries(answer.entries);
-        else setError(answer.error);
+        if ("entries" in answer) {
+          setEntries(answer.entries);
+          setFollows(answer.follows);
+        } else setError(answer.error);
       },
       () => {
         if (live) setError("The history couldn't be loaded. Try again.");
@@ -1388,23 +1394,23 @@ function HistoryList({
           aria-label="Saves and publishes"
           className="flex max-h-96 flex-col divide-y divide-border overflow-y-auto"
         >
-          {entries.map((e, i) => (
+          {entries.map((e) => (
             <li key={e.id} className="flex items-center gap-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-text">
-                  {historyLabel(e)}
-                  {i === 0 ? <Badge tone="neutral">Current draft</Badge> : null}
+                  {historyLabel(e, follows)}
+                  {e.id === draftId ? <Badge tone="neutral">Current draft</Badge> : null}
                 </p>
                 <p className="truncate text-sm text-text-2">{e.name}</p>
                 <p className="text-xs text-muted">{historyWhen(e)}</p>
               </div>
-              {i === 0 && !unsaveable ? null : (
+              {e.id === draftId && !unsaveable ? null : (
                 <Button
                   size="sm"
                   variant="secondary"
                   disabled={disabled}
                   onClick={() => onRestore(e.id)}
-                  aria-label={`Restore: ${historyLabel(e)}, ${historyWhen(e)}`}
+                  aria-label={`Restore: ${historyLabel(e, follows)}, ${historyWhen(e)}`}
                 >
                   Restore
                 </Button>

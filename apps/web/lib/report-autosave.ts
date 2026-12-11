@@ -32,15 +32,19 @@ export function autosaveDue(state: {
 }
 
 /** What a history entry was, in words: "Version 3 published", "Restored", or "Draft saved". */
-export function historyLabel(entry: {
-  version: number | null;
-  restoredFrom: string | null;
-  savedBy?: string | null;
-  templateVersion?: number | null;
-  proposedVersion?: number | null;
-}) {
+export function historyLabel(
+  entry: {
+    version: number | null;
+    restoredFrom: string | null;
+    savedBy?: string | null;
+    templateVersion?: number | null;
+    proposedVersion?: number | null;
+  },
+  /** The template version the report follows: a proposal no newer than it was used or passed over. */
+  follows: number | null = null,
+) {
   // A template's entries (ADR 0019): no member saved them, and they carry the template's version.
-  if (entry.proposedVersion != null) {
+  if (entry.proposedVersion != null && (follows === null || entry.proposedVersion > follows)) {
     return `Template version ${entry.proposedVersion}, waiting for review`;
   }
   if (entry.savedBy === null && entry.templateVersion != null) {

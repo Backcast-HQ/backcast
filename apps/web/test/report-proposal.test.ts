@@ -74,6 +74,44 @@ describe("proposalChanges", () => {
     ]);
   });
 
+  it("says a moved module changed too, and ignores key order", () => {
+    const [summary, paid] = current.tabs;
+    if (!summary || !paid) throw new Error("fixture");
+    const proposed: ReportDefinition = {
+      ...current,
+      tabs: [
+        {
+          ...summary,
+          // The same module, its keys in another order.
+          modules: [
+            { metrics: ["revenue", "orders"], title: "Headline", type: "kpis", id: "kpis" },
+            ...summary.modules.slice(1),
+          ],
+        },
+        { ...paid, modules: [] },
+        { id: "more", name: "More", modules: [{ id: "spend", type: "kpis", metrics: ["clicks"] }] },
+      ],
+    };
+    expect(proposalChanges(current, proposed, title).changes).toEqual([
+      "Adds the More tab",
+      "Moves spend to More",
+      "Changes spend on More",
+    ]);
+  });
+
+  it("asks about a starting value even when its control changed too", () => {
+    const proposed: ReportDefinition = {
+      ...current,
+      controls: current.controls.map((c) =>
+        c.type === "date_range" ? { ...c, default: "last_7_days", interactive: false } : c,
+      ),
+    };
+    expect(proposalChanges(current, proposed, title)).toEqual({
+      changes: ["Changes the dates"],
+      startingValues: ["Starts the dates differently"],
+    });
+  });
+
   it("notices a reorder of tabs and of modules", () => {
     const [summary, paid] = current.tabs;
     if (!summary || !paid) throw new Error("fixture");

@@ -378,9 +378,7 @@ test("a template's new version waits for review, and Use it puts it in the draft
 
   await page.getByRole("button", { name: "History" }).click();
   await expect(
-    page
-      .getByRole("dialog", { name: "History" })
-      .getByText("Template version 2, waiting for review"),
+    page.getByRole("dialog", { name: "History" }).getByText("Template update: version 2"),
   ).toBeVisible();
 });
 
