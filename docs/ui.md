@@ -73,10 +73,12 @@ says where you are without the menu open. There are no breadcrumbs. Screens:
 The workspace's tile is a card whose headline is the workspace's name, in Schibsted at 15 px,
 using the card's full width under a small row of its initials, **Workspace** and an up-down
 chevron. A long name wraps to two lines, then ends in an ellipsis, with the whole name in the
-card's title; nothing in it overflows at any width. The whole card links to the workspace list, to
-switch or create a workspace, and its accessible name ends "(switch workspace)", or "(all
-workspaces)" with only one. `e2e/workspace-card.create.spec.ts` checks it with "Northwind Outdoor
-Supply Company" and a longer name: `docs/screenshots/workspace-card-*`.
+name's title (not the link's, so a screen reader doesn't hear it twice). Nothing in it
+overflows: the sidebar is 232 px at every width from 1024 px, and the phone menu up to 320 px.
+The whole card links to the workspace list, to switch or create a workspace, and its accessible
+name ends "(switch workspace)", or "(workspace list)" with only one.
+`e2e/workspace-card.create.spec.ts` checks it with "Northwind Outdoor Supply Company", a longer
+name and one long word: `docs/screenshots/workspace-card-*`.
 
 The sidebar is a column as tall as the page (the shell is at least the viewport's height), so its
 `bg-sidebar` background and border run to the bottom of any page, however long. The menu inside it

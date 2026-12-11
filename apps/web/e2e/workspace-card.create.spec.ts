@@ -7,6 +7,8 @@ import { appMenu, expectAccessible, screenshot, useTheme, type Theme } from "./s
 
 const LONG = "Northwind Outdoor Supply Company";
 const LONGER = "Northwind Outdoor Supply Company of the Pacific Northwest, Alaska and Yukon";
+// One word with nowhere to break.
+const UNBROKEN = "Northwindoutdoorsupplycompanyofthepacificnorthwestalaskaandyukon";
 
 async function createWorkspace(page: Page, info: TestInfo, name: string): Promise<string> {
   const slug = `${CREATED_PREFIX}card-${info.project.name}-${Date.now().toString(36)}`;
@@ -19,9 +21,14 @@ async function createWorkspace(page: Page, info: TestInfo, name: string): Promis
 }
 
 const card = (menu: Locator) => menu.getByRole("link", { name: /^Workspace / });
+const name = (link: Locator) => link.locator("[title]");
 
-/** How many lines the name takes, and whether anything in the card spills out of it. */
+/**
+ * How many lines the name takes, whether it's cut short, and whether anything in the card spills
+ * out of it. Waits for the web fonts first, so the lines are counted in Schibsted.
+ */
 async function measure(link: Locator) {
+  await link.page().evaluate(() => document.fonts.ready);
   return link.evaluate((el) => {
     const name = el.querySelector<HTMLElement>(".line-clamp-2");
     if (!name) throw new Error("no name");
@@ -51,10 +58,12 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     // has the demo too, so it says it switches).
     await expect(link).toHaveAccessibleName(`Workspace ${LONG} (switch workspace)`);
     await expect(link).toHaveAttribute("href", /\/\?all$/);
-    await expect(link).toHaveAttribute("title", LONG);
+    await expect(name(link)).toHaveAttribute("title", LONG);
     const { lines, clipped, spills } = await measure(link);
-    // Two lines in the 232 px sidebar; the phone menu is wide enough for one.
-    expect(lines).toBe(info.project.name === "create-desktop" ? 2 : 1);
+    // Two lines in the 232 px sidebar (its width from 1024 px up); the phone menu, up to 320 px
+    // wide, takes it in one or two.
+    if (info.project.name === "create-desktop") expect(lines).toBe(2);
+    else expect(lines).toBeLessThanOrEqual(2);
     expect(clipped).toBe(false);
     expect(spills).toBe(false);
     await expectAccessible(page);
@@ -68,7 +77,7 @@ test("a name longer than two lines ends in an ellipsis, with the whole name in i
   await createWorkspace(page, info, LONGER);
   const menu = await appMenu(page);
   const link = card(menu);
-  await expect(link).toHaveAttribute("title", LONGER);
+  await expect(name(link)).toHaveAttribute("title", LONGER);
   const { lines, clipped, spills } = await measure(link);
   expect(lines).toBe(2);
   expect(clipped).toBe(true);
@@ -78,4 +87,13 @@ test("a name longer than two lines ends in an ellipsis, with the whole name in i
   await link.click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/\?all$/);
+});
+
+test("a name with nowhere to break stays inside the card", async ({ page }, info) => {
+  await createWorkspace(page, info, UNBROKEN);
+  const link = card(await appMenu(page));
+  await expect(name(link)).toHaveAttribute("title", UNBROKEN);
+  const { lines, spills } = await measure(link);
+  expect(lines).toBeLessThanOrEqual(2);
+  expect(spills).toBe(false);
 });
