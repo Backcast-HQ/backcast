@@ -7,6 +7,11 @@ import {
   EditAppButton,
   RemoveAppButton,
 } from "../../../../../../components/platform-app-dialogs.tsx";
+import {
+  APP_MODELS,
+  connectorsUsing,
+  MODEL_KIND_LABELS,
+} from "../../../../../../lib/app-models.ts";
 import { redirectUri } from "../../../../../../lib/oauth-server.ts";
 import { googleClient } from "../../../../../../lib/oauth.ts";
 import { APP_KINDS, canManageApps, KIND_ORDER } from "../../../../../../lib/platform-app-forms.ts";
@@ -61,7 +66,48 @@ export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings
           />
         ))}
       </div>
+      <WaysIn />
     </>
+  );
+}
+
+/** Every connector, with the ways it can connect, the recommended one first. */
+function WaysIn() {
+  return (
+    <section aria-labelledby="ways-in-heading" className="flex flex-col gap-3">
+      <div className="flex flex-col gap-0.5">
+        <h2 id="ways-in-heading" className="font-display text-lg font-bold">
+          How each connector connects
+        </h2>
+        <p className="max-w-[65ch] text-sm text-text-2">
+          The recommended way comes first. Connectors without an app here connect with a key or a
+          link pasted on the brand&apos;s connection form.
+        </p>
+      </div>
+      <ul aria-label="Connectors" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        {APP_MODELS.map((c) => (
+          <li key={c.provider}>
+            <Card className="flex flex-col gap-3">
+              <h3 className="text-sm font-semibold">{c.name}</h3>
+              <ol aria-label={`Ways to connect ${c.name}`} className="flex flex-col gap-3">
+                {c.models.map((m, i) => (
+                  <li key={m.title} className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{m.title}</span>
+                      {i === 0 && c.models.length > 1 ? (
+                        <Badge tone="info">Recommended</Badge>
+                      ) : null}
+                      <Badge>{MODEL_KIND_LABELS[m.kind]}</Badge>
+                    </div>
+                    <p className="text-sm text-text-2">{m.guidance}</p>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -97,6 +143,7 @@ function PlatformCard({
               {copy.title}
             </h2>
             <p className="text-sm text-text-2">{copy.description}</p>
+            <p className="text-xs text-muted">For {connectorsUsing(kind).join(", ")}</p>
           </div>
           <Badge tone={apps.length ? "success" : "neutral"} className="whitespace-nowrap">
             {apps.length ? `${apps.length} added` : "None yet"}

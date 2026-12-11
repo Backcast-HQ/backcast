@@ -22,8 +22,7 @@ export interface AppKindCopy {
 export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
   google: {
     title: "Google",
-    description:
-      "OAuth clients people sign in to Google through, for Google Ads, Analytics, Search Console, Merchant Center and Sheets.",
+    description: "OAuth clients people sign in to Google through.",
     noun: "Google client",
     clientIdLabel: "Client ID",
     secretLabel: "Client secret",

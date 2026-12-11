@@ -19,12 +19,33 @@ brand.
 | TikTok Ads                                                                     | A **TikTok app**                        | TikTok API for Business   | **App ID**, **Secret**           |
 | LinkedIn Ads                                                                   | A **LinkedIn app**                      | LinkedIn Developer Portal | **Client ID**, **Client secret** |
 
-[Klaviyo](../connectors/klaviyo.mdx), [Choozle](../connectors/choozle.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
+[Klaviyo](../connectors/klaviyo.mdx), [HubSpot](../connectors/hubspot.mdx), [Choozle](../connectors/choozle.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
 always paste a key or a link. One Google client serves
 all five Google connectors, as long as its Cloud project has each API turned on.
 
 Each connector's page has the platform side step by step: what to create, every field, the
 permissions, and how long the platform takes to approve it. This page covers the Backcast side.
+
+## Which way to connect each platform
+
+Most platforms can connect more than one way. The Apps page ends with **How each connector
+connects**, which lists every connector's ways in, the recommended one first:
+
+| Connector            | Recommended                                                        | Also works                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The five Google ones | Sign in through one Google client added under Apps                 | A pasted client ID, secret and refresh token                                                                                                            |
+| Meta Ads             | Sign in through one Meta app added under Apps                      | A pasted system user token, or a long-lived user token                                                                                                  |
+| TikTok Ads           | Sign in through one TikTok app added under Apps                    | A pasted access token, with the app's ID and secret                                                                                                     |
+| LinkedIn Ads         | Sign in through one LinkedIn app added under Apps                  | A pasted client ID, secret and refresh token                                                                                                            |
+| Shopify              | One app with Public distribution, after Shopify's App Store review | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
+| Klaviyo              | A read-only private API key per account                            |                                                                                                                                                         |
+| HubSpot              | A service key per portal                                           | A private app's token                                                                                                                                   |
+| Choozle              | One API profile, added to every brand's account                    |                                                                                                                                                         |
+| CSV file             | The file's link                                                    |                                                                                                                                                         |
+
+An app for every brand is made once and reaches each brand through whoever signs in, so it's the
+one to choose for an agency. Each platform card on the Apps page also says which connectors its
+apps serve.
 
 ## Open the Apps page
 

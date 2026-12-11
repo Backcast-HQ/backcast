@@ -124,3 +124,32 @@ test("lists a retired developer token on the Google card, only to remove it", as
   await expect(page.getByRole("button", { name: `Remove ${token}` })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Google", exact: true })).toBeFocused();
 });
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`says how each connector connects, the recommended way first, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+    // Each platform card names the connectors its apps serve.
+    await expect(
+      page
+        .getByRole("region", { name: "Google", exact: true })
+        .getByText(/^For Google Ads, Google Analytics 4, .*Google Sheets$/),
+    ).toBeVisible();
+    const ways = page.getByRole("region", { name: "How each connector connects" });
+    await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(13);
+    const meta = ways.getByRole("list", { name: "Ways to connect Meta Ads" }).locator("> li");
+    await expect(meta).toHaveCount(2);
+    await expect(meta.first()).toContainText("One Meta app for every brand");
+    await expect(meta.first()).toContainText("Recommended");
+    await expect(meta.nth(1)).not.toContainText("Recommended");
+    // A single way in isn't called recommended.
+    await expect(
+      ways.getByRole("list", { name: "Ways to connect Klaviyo" }).getByText("Recommended"),
+    ).toHaveCount(0);
+    await expectAccessible(page);
+    await ways.scrollIntoViewIfNeeded();
+    await screenshot(page, info, `apps-ways-in-${theme}`);
+  });
+}
