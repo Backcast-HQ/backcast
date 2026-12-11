@@ -30,7 +30,12 @@ import {
   START_BLANK,
 } from "../../../../../../../lib/report-start.ts";
 import { canManageTemplates } from "../../../../../../../lib/report-template-roles.ts";
-import { savedTemplateId, templateChoices } from "../../../../../../../lib/report-templates.ts";
+import {
+  hostTemplateId,
+  savedTemplateId,
+  templateChoices,
+} from "../../../../../../../lib/report-templates.ts";
+import { hostReportTemplates } from "../../../../../../../lib/plugins.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -104,7 +109,7 @@ export const createReportAction = workspaceAction(
   ): Promise<NewReportState> {
     if (!reportBuilderEnabled()) notFound();
     const parsed = z
-      .object({ ...ref, name: Name, start: z.string().max(60).default(START_BLANK) })
+      .object({ ...ref, name: Name, start: z.string().max(80).default(START_BLANK) })
       .safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -117,6 +122,31 @@ export const createReportAction = workspaceAction(
     }
     const { slug, brandId, name, start } = parsed.data;
     const ctx = await requireWorkspace(slug);
+    const hostId = hostTemplateId(start);
+    if (hostId !== null) {
+      // A host's template is asked for again, so the definition copied is the host's current one.
+      const brand = await inWorkspace(ctx, (tx) => getBrand(tx, brandId));
+      if (!brand) notFound();
+      const choice = (await hostReportTemplates(ctx.workspace, brand)).find((t) => t.key === start);
+      if (!choice) {
+        revalidatePath(reportsPath(slug, brandId));
+        return { error: "That template isn't available right now.", name, start: START_BLANK };
+      }
+      const made = await inWorkspace(ctx, async (tx) =>
+        (await getBrand(tx, brandId))
+          ? createReport(tx, {
+              brandId,
+              name,
+              definition: choice.definition,
+              templateKey: null,
+              userId: ctx.user.id,
+            })
+          : null,
+      );
+      if (!made) notFound();
+      revalidatePath(reportsPath(slug, brandId));
+      redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
+    }
     const made = await inWorkspace(ctx, async (tx) => {
       const brand = await getBrand(tx, brandId);
       if (!brand) return null;

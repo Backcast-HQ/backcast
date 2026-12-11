@@ -3,15 +3,18 @@
 // place the web app reads `@backcast/plugins`.
 import { lockActiveBrandCount, type MembershipRole, type ScopedTx } from "@backcast/db";
 import {
+  askHostTemplates,
   resolveHostServices,
   type BrandAllowance,
   type HostLink,
   type HostServices,
+  type HostTemplateBrand,
   type HostWorkspace,
   type SlugVerdict,
 } from "@backcast/plugin-api";
 import { plugins } from "@backcast/plugins";
 import { safeLink, safeLinks } from "./host-links.ts";
+import { hostTemplateChoices, type TemplateChoice } from "./report-templates.ts";
 import { RESERVED_WORKSPACE_LABELS, sharedLabel, workspaceDomain } from "./workspace-hosts.ts";
 
 let services: HostServices | undefined;
@@ -82,4 +85,34 @@ export async function workspaceLinks(
     console.error("The host's workspaceLinks service failed:", error);
     return [];
   }
+}
+
+/**
+ * The report templates a host offers for the brand, checked: none without a reportTemplates
+ * service. It fails open: a host that throws or doesn't answer within REPORT_TEMPLATES_TIMEOUT_MS
+ * is logged and offers none, and a template that fails the checks is logged and left out, so the
+ * pickers always work.
+ */
+export async function hostReportTemplates(
+  workspace: HostWorkspace,
+  brand: HostTemplateBrand,
+): Promise<TemplateChoice[]> {
+  const service = hostServices().reportTemplates;
+  if (!service) return [];
+  let list: readonly unknown[];
+  try {
+    list = await askHostTemplates(
+      service,
+      { id: workspace.id, slug: workspace.slug },
+      { id: brand.id, businessType: brand.businessType },
+    );
+  } catch (error) {
+    console.error("The host's reportTemplates service failed:", error);
+    return [];
+  }
+  const { choices, dropped } = hostTemplateChoices(list);
+  for (const t of dropped) {
+    console.error(`The host's report template "${t.id}" was left out: ${t.problems.join("; ")}`);
+  }
+  return choices;
 }

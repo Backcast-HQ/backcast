@@ -2,7 +2,7 @@
 // reads it, and nothing in the core imports a concrete plugin. The list comes from
 // `@backcast/plugins`, which is empty in the core and which a host replaces with its own package.
 import type { AuthConfig } from "@backcast/auth";
-import type { MasterKeyring, MembershipRole } from "@backcast/db";
+import type { BusinessType, MasterKeyring, MembershipRole } from "@backcast/db";
 
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
 export type SlugVerdict = { ok: true } | { ok: false; reason: string };
@@ -31,6 +31,35 @@ export type BrandAllowance = { ok: true } | { ok: false; reason: string; action?
  */
 export type WorkspaceAccess =
   { mode: "full" } | { mode: "read_only"; message: string; action?: HostLink };
+
+/** The brand a report template is asked for: a host can offer templates that suit its type. */
+export interface HostTemplateBrand {
+  id: string;
+  businessType: BusinessType;
+}
+
+/**
+ * A report template a host offers beside the workspace's own (ADR 0019, "Amendment: host
+ * templates"). The core checks each one as it checks a saved template, and leaves out any that
+ * fail: see `reportTemplates`.
+ */
+export interface HostTemplate {
+  /** The host's id: 1 to 64 of a-z, 0-9, - and _. Unique in one answer. */
+  id: string;
+  /** A positive integer; a new version replaces the last. */
+  version: number;
+  /** The section it's listed under in the pickers, such as an agency's library name. */
+  library: string;
+  /** A whole report, or a page (a definition with exactly one tab) to add as a tab. */
+  kind: "report" | "tab";
+  name: string;
+  /** What it's for, shown under its name. */
+  purpose?: string;
+  /** A report definition (packages/reporting), as JSON. */
+  definition: unknown;
+  /** Whether a report made from it keeps to it. Only a `report` may be locked. */
+  locked: boolean;
+}
 
 /**
  * Services a host supplies in place of the core's defaults. Every one is optional: with none set,
@@ -90,6 +119,18 @@ export interface HostServices {
    * A thrown error is logged and counts as full access, so an outage never locks anyone out.
    */
   workspaceAccess?: (workspace: HostWorkspace) => WorkspaceAccess | Promise<WorkspaceAccess>;
+  /**
+   * Report templates the host offers for a brand, listed after the workspace's own under each
+   * one's `library`. Asked when New report or Add tab is shown, and again when a report is made
+   * from one, so the definition copied is the host's current one. Each is checked as a saved
+   * template is; one that fails, a second with the same id, and (for now) a locked one are left
+   * out and logged. It fails open: a thrown error, or no answer within
+   * REPORT_TEMPLATES_TIMEOUT_MS, is logged and the pickers show the core's choices alone.
+   */
+  reportTemplates?: (
+    workspace: HostWorkspace,
+    brand: HostTemplateBrand,
+  ) => readonly HostTemplate[] | Promise<readonly HostTemplate[]>;
 }
 
 export type HostServiceName = keyof HostServices;
@@ -124,6 +165,35 @@ export function startHostKeyring(
     );
   });
   return Promise.race([Promise.resolve().then(make), timeout]).finally(() => clearTimeout(timer));
+}
+
+/** How long the core waits for a host's report templates before listing without them. */
+export const REPORT_TEMPLATES_TIMEOUT_MS = 2_000;
+
+/**
+ * Asks the host for its report templates, failing if it takes longer than `timeoutMs`: the pickers
+ * wait on the answer, so a slow host would otherwise hold New report and the builder.
+ */
+export function askHostTemplates(
+  service: NonNullable<HostServices["reportTemplates"]>,
+  workspace: HostWorkspace,
+  brand: HostTemplateBrand,
+  timeoutMs = REPORT_TEMPLATES_TIMEOUT_MS,
+): Promise<readonly unknown[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's report templates took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  const answer = Promise.resolve()
+    .then(() => service(workspace, brand))
+    .then((list): readonly unknown[] => {
+      if (!Array.isArray(list)) throw new Error("the host's report templates aren't a list");
+      return list as readonly unknown[];
+    });
+  return Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Two plugins set the same host service, or two share a name. Thrown at startup. */

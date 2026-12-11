@@ -9,6 +9,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
 import { DeleteReportButton } from "../../../../../../../../../components/reports/report-dialogs.tsx";
 import { ReportBuilder } from "../../../../../../../../../components/reports/report-builder.tsx";
+import { hostReportTemplates } from "../../../../../../../../../lib/plugins.ts";
 import { reportBuilderEnabled } from "../../../../../../../../../lib/report-builder.ts";
 import { dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
@@ -46,6 +47,8 @@ export default async function EditReportPage({
   });
   if (!data) notFound();
   const { brand, report, fields, custom, engagements, templates } = data;
+  // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
+  const host = await hostReportTemplates(ctx.workspace, brand);
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const viewHref = `${base}/reports/${report.id}`;
   const checked = checkDefinition(report.definition);
@@ -97,7 +100,7 @@ export default async function EditReportPage({
             brandType: brand.businessType,
             dimensions: fields.map((f) => f.key),
           })}
-          templates={templateChoices(templates)
+          templates={templateChoices(templates, host)
             .filter((t) => t.kind === "tab")
             .map(({ key, name, source, definition }) => ({ key, name, source, definition }))}
         />

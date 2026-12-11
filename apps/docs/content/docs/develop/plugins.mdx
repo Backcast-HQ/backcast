@@ -79,6 +79,7 @@ and name both plugins.
 | `brandAllowance`  | Nothing: may refuse a new brand                        | web (add brand) |
 | `workspaceLinks`  | Nothing: adds links to the workspace's menu            | web (menu)      |
 | `workspaceAccess` | Nothing: may make a workspace read only                | web, worker     |
+| `reportTemplates` | Nothing: adds report templates to the pickers          | web (reports)   |
 
 ### masterKeyring
 
@@ -214,6 +215,51 @@ For people building on the core: every server action that changes a workspace is
 `workspaceAction` (`apps/web/lib/workspace-action.ts`), and every API route that changes one calls
 `readOnly` first (`apps/web/lib/workspace-access.ts`). A test reads the source and fails on any
 action or route that does neither and isn't listed as making no workspace change.
+
+### reportTemplates
+
+A function given the workspace (`{ id, slug }`) and the brand (`{ id, businessType }`), returning
+a list of templates, or a promise of one. Each template is:
+
+| Field        | What it is                                                                |
+| ------------ | ------------------------------------------------------------------------- |
+| `id`         | The host's id: 1 to 64 of `a-z`, `0-9`, `-` and `_`, unique in one answer |
+| `version`    | A positive integer; a new version replaces the last                       |
+| `library`    | The section it's listed under, such as your library's name                |
+| `kind`       | `"report"` for a whole report, `"tab"` for a page added with **Add tab**  |
+| `name`       | Its name, 1 to 120 characters                                             |
+| `purpose`    | Optional: what it's for, up to 500 characters, shown under its name       |
+| `definition` | A report definition (ADR 0019) as JSON; a page's has exactly one tab      |
+| `locked`     | Whether reports made from it keep to it; only a `report` may be locked    |
+
+Your templates are listed after the workspace's own, each under its `library`: reports in **New
+report**, pages in **New report** and **Add tab**. The core asks when it shows those pickers, and
+again when someone makes a report from one of yours, so the copy is always your current version.
+Making a report or a tab copies the definition: the report is the workspace's from then on.
+
+The core checks every template as it checks one saved in the workspace, and leaves out, with a line
+in the log naming the id and the problems, any that fails: a bad id, version or text, a definition
+the report builder can't read, a page that isn't exactly one tab, a second template with the same
+id, or a locked page. Locked reports aren't offered yet either: the core doesn't keep reports to a
+template until a later release.
+
+It fails open. If the function throws, or hasn't answered within two seconds
+(`REPORT_TEMPLATES_TIMEOUT_MS`), the error is logged and the pickers show the core's starters and
+the workspace's templates without yours. Making a report from a template you no longer list, or
+that didn't arrive in time, is refused with "That template isn't available right now", and nothing
+is made.
+
+```ts
+definePlugin({
+  name: "@example/agency-library",
+  services: {
+    reportTemplates: async (workspace, brand) =>
+      (await library.templatesFor(workspace.id)).filter((t) =>
+        t.brandTypes.includes(brand.businessType),
+      ),
+  },
+});
+```
 
 ## Session check for a host's pages
 
