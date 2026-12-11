@@ -977,3 +977,43 @@ for (const theme of ["light", "dark"] as const) {
     await screenshot(page, info, `report-donut-${theme}`);
   });
 }
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a funnel shows each step's share of the step before, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} funnel ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await page.getByRole("button", { name: "Add module" }).click();
+    await page
+      .getByRole("dialog", { name: "Add a module" })
+      .getByRole("button", { name: /^Chart/ })
+      .click();
+    const chart = page.getByRole("dialog", { name: "Add chart" });
+    await chart.getByLabel("Chart", { exact: true }).selectOption({ label: "Funnel (steps)" });
+    await expect(chart.getByLabel("Points")).toHaveCount(0);
+    for (const metric of ["Impressions", "Clicks", "Orders"]) {
+      await chart.getByLabel("Metric to add").selectOption({ label: metric });
+      await chart.getByRole("button", { name: "Add", exact: true }).click();
+    }
+    await expectAccessible(page);
+    await chart.getByRole("button", { name: "Done" }).click();
+    await expect(chart).toBeHidden();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+
+    const steps = page
+      .getByRole("list", { name: "Impressions, Clicks, Orders" })
+      .getByRole("listitem");
+    await expect(steps).toHaveCount(3);
+    await expect(steps.nth(0)).not.toContainText(" of ");
+    await expect(steps.nth(1)).toContainText(/\d(\.\d+)?% of impressions/);
+    await expect(steps.nth(2)).toContainText(/\d(\.\d+)?% of clicks/);
+    await expectAccessible(page);
+    await screenshot(page, info, `report-funnel-${theme}`);
+  });
+}

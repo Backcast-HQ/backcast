@@ -77,6 +77,27 @@ describe("compileModule", () => {
     expect(compile({ ...line, granularity: "week" }).queries[0]?.request.granularity).toBe("week");
   });
 
+  it("a funnel is one total of its steps, whatever its granularity", () => {
+    const { queries } = compile({
+      id: "f",
+      type: "chart",
+      chart: "funnel",
+      metrics: ["impressions", "clicks", "orders"],
+      granularity: "day",
+    });
+    expect(queries).toEqual([
+      {
+        role: "main",
+        request: {
+          ...span,
+          metrics: ["impressions", "clicks", "orders"],
+          granularity: "total",
+          compare: "previous_period",
+        },
+      },
+    ]);
+  });
+
   it("a chart by a breakdown is one total grouped by it", () => {
     const { queries } = compile({
       id: "c",

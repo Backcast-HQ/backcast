@@ -157,6 +157,63 @@ export function donutSlices(
   return { slices, left: all.length - positive.length };
 }
 
+export interface Step {
+  key: string;
+  label: string;
+  /** The step's total, as the semantic layer gave it. */
+  amount: string | null;
+  previous?: string | null | undefined;
+  /** Of the step before, 0 up; null for the first step, or when it can't be worked out. */
+  rate: number | null;
+  /** Of the widest step in the same unit, 0 to 1, for the bar. */
+  width: number;
+}
+
+/**
+ * A funnel's steps, in the module's order, from its one total row. A step's rate is its total over
+ * the step before's (a ratio of sums), only between two counts that add up: there's no rate from
+ * spend to clicks, or from a step with no data or zero.
+ */
+export function funnelSteps(
+  response: QueryResponse,
+  metrics: readonly string[],
+  directions?: Partial<Record<string, Direction>> | undefined,
+): Step[] {
+  const row = response.rows[0];
+  const before = response.compare_rows?.[0];
+  const values = metrics.map((key) => row?.values[key] ?? null);
+  // A bar is against the widest step in the same unit: dollars and clicks never share a scale.
+  const widest = new Map<string, number>();
+  metrics.forEach((key, i) => {
+    const unit = metricInfo(key).unit;
+    widest.set(unit, Math.max(widest.get(unit) ?? 0, num(values[i]) ?? 0));
+  });
+  const counts = (key: string) => metricInfo(key).unit === "count" && canShare(key);
+  return metrics.map((key, i) => {
+    const amount = values[i] ?? null;
+    const n = num(amount);
+    const prevKey = metrics[i - 1];
+    const prev = i > 0 ? num(values[i - 1]) : null;
+    const rate =
+      prevKey !== undefined &&
+      counts(key) &&
+      counts(prevKey) &&
+      n !== null &&
+      prev !== null &&
+      prev > 0
+        ? n / prev
+        : null;
+    return {
+      key,
+      label: metricInfo(key, directions).label,
+      amount,
+      previous: response.compare_rows ? (before?.values[key] ?? null) : undefined,
+      rate,
+      width: n !== null && n > 0 ? n / (widest.get(metricInfo(key).unit) ?? n) : 0,
+    };
+  });
+}
+
 export interface TableLine {
   /** The row's label: a dimension value or a period's days. */
   label: string;

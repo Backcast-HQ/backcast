@@ -6,6 +6,7 @@ import {
   comparedDays,
   dimensionLabel,
   donutSlices,
+  funnelSteps,
   metricInfo,
   paragraphs,
   sparkPaths,
@@ -157,6 +158,49 @@ describe("donutSlices", () => {
   it("leaves out zero, negative and missing values, and has no slices when none is above zero", () => {
     const response: QueryResponse = { rows: [row("a", "0"), row("b", "-3"), row("c", null)], meta };
     expect(donutSlices(response, "platform", "spend", undefined)).toEqual({ slices: [], left: 3 });
+  });
+});
+
+describe("funnelSteps", () => {
+  const total = (values: Record<string, string | null>, before?: Record<string, string | null>) =>
+    ({
+      rows: [{ from: "2026-11-01", to: "2026-11-30", dimensions: {}, values }],
+      ...(before
+        ? {
+            compare_rows: [
+              { from: "2026-10-01", to: "2026-10-31", dimensions: {}, values: before },
+            ],
+          }
+        : {}),
+      meta,
+    }) satisfies QueryResponse;
+
+  it("gives each step its share of the step before and a bar against the widest", () => {
+    const steps = funnelSteps(
+      total(
+        { impressions: "10000", clicks: "250", orders: "10" },
+        { impressions: "8000", clicks: "200", orders: "8" },
+      ),
+      ["impressions", "clicks", "orders"],
+    );
+    expect(steps.map((s) => [s.label, s.amount, s.previous, s.rate, s.width])).toEqual([
+      ["Impressions", "10000", "8000", null, 1],
+      ["Clicks", "250", "200", 0.025, 0.025],
+      ["Orders", "10", "8", 0.04, 0.001],
+    ]);
+  });
+
+  it("has no rate from a step that isn't a count, has no data or is zero", () => {
+    const steps = funnelSteps(total({ spend: "500", clicks: "0", orders: "3", sessions: null }), [
+      "spend",
+      "clicks",
+      "orders",
+      "sessions",
+    ]);
+    expect(steps.map((s) => s.rate)).toEqual([null, null, null, null]);
+    // Spend is its own scale; the counts share one.
+    expect(steps.map((s) => s.width)).toEqual([1, 0, 1, 0]);
+    expect(steps.map((s) => s.previous)).toEqual([undefined, undefined, undefined, undefined]);
   });
 });
 
