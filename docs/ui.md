@@ -70,6 +70,14 @@ shows that brand. A brand page's heading carries the brand's name over the page'
 says where you are without the menu open. There are no breadcrumbs. Screens:
 `docs/screenshots/brand-menu-*` and `brand-switcher-*`.
 
+The workspace's tile is a card whose headline is the workspace's name, in Schibsted at 15 px,
+using the card's full width under a small row of its initials, **Workspace** and an up-down
+chevron. A long name wraps to two lines, then ends in an ellipsis, with the whole name in the
+card's title; nothing in it overflows at any width. The whole card links to the workspace list, to
+switch or create a workspace, and its accessible name ends "(switch workspace)", or "(all
+workspaces)" with only one. `e2e/workspace-card.create.spec.ts` checks it with "Northwind Outdoor
+Supply Company" and a longer name: `docs/screenshots/workspace-card-*`.
+
 The sidebar is a column as tall as the page (the shell is at least the viewport's height), so its
 `bg-sidebar` background and border run to the bottom of any page, however long. The menu inside it
 sticks to the top of the viewport and scrolls on its own when it's taller than the screen. The
