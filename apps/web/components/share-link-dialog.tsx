@@ -306,7 +306,20 @@ function NewLink({
         revoke it. Copy it again or revoke it any time under{" "}
         <Link
           href={sharingHref}
-          onClick={onDone}
+          onClick={(event) => {
+            onDone();
+            // On the same page, move focus to the list's heading once the dialog has handed focus
+            // back, so the jump isn't lost to the Share button.
+            if (sharingHref.startsWith("#")) {
+              event.preventDefault();
+              const id = `${sharingHref.slice(1)}-heading`;
+              window.setTimeout(() => {
+                const heading = document.getElementById(id);
+                heading?.scrollIntoView();
+                heading?.focus();
+              }, 0);
+            }
+          }}
           className="text-action underline underline-offset-2"
         >
           {sharingLabel}

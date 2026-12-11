@@ -55,7 +55,7 @@ export default async function SavedReportPage({
     // This report's share links, as this member may see them (ADR 0020).
     const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
     const links = await loadShareLinks(tx, who, brandId, now, reportId);
-    if (!read.ok) return { brand, report, names, links, problems: read.problems } as const;
+    if (!read.ok) return { brand, report, names, links, role, problems: read.problems } as const;
     const definition = read.definition;
     const today = todayIn(brand.reportingTimeZone, now);
     const values = readControlValues(definition.controls, one(query.c));
@@ -126,11 +126,43 @@ export default async function SavedReportPage({
       }
     />
   );
+  const shareLinks =
+    links.length > 0 ? (
+      <section
+        id="share-links"
+        aria-labelledby="share-links-heading"
+        className="flex scroll-mt-20 flex-col gap-3 print:hidden"
+      >
+        <h2 id="share-links-heading" tabIndex={-1} className="text-base font-semibold">
+          Share links
+        </h2>
+        <p className="text-sm text-text-2">
+          {canManageAllShareLinks(data.role)
+            ? "Every link to this report. Each shows the latest published version."
+            : "The links you made to this report. Owners and admins see everyone's."}
+        </p>
+        <ul aria-label="Share links" className="flex flex-col gap-3">
+          {links.map((l) => (
+            <li key={l.linkId}>
+              <ShareLinkCard
+                link={l}
+                slug={slug}
+                brandId={brandId}
+                timeZone={brand.reportingTimeZone}
+                locale={locale}
+                reportName={report.name}
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
   if (data.problems) {
     return (
       <>
         {header}
         <Alert tone="danger">This report can&apos;t be shown: {data.problems.join(" ")}</Alert>
+        {shareLinks}
       </>
     );
   }
@@ -164,36 +196,7 @@ export default async function SavedReportPage({
           return `${base}/reports/${report.id}/csv?${q.toString()}`;
         }}
       />
-      {links.length > 0 ? (
-        <section
-          id="share-links"
-          aria-labelledby="share-links-heading"
-          className="flex scroll-mt-20 flex-col gap-3 print:hidden"
-        >
-          <h2 id="share-links-heading" className="text-base font-semibold">
-            Share links
-          </h2>
-          <p className="text-sm text-text-2">
-            {canManageAllShareLinks(data.role)
-              ? "Every link to this report. Each shows the latest published version."
-              : "The links you made to this report. Owners and admins see everyone's."}
-          </p>
-          <ul aria-label="Share links" className="flex flex-col gap-3">
-            {links.map((l) => (
-              <li key={l.linkId}>
-                <ShareLinkCard
-                  link={l}
-                  slug={slug}
-                  brandId={brandId}
-                  timeZone={brand.reportingTimeZone}
-                  locale={locale}
-                  reportName={report.name}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {shareLinks}
     </>
   );
 }
