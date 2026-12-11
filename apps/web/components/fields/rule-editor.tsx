@@ -99,7 +99,7 @@ export function RuleEditor({
               {rule.when.length === 0 ? <p className="text-sm text-muted">Every campaign</p> : null}
               {rule.when.length > 1 ? (
                 <MatchPicker
-                  label={`Rule ${i + 1}: combine conditions`}
+                  label={`Rule ${i + 1}: all or any of these are true`}
                   match={rule.match ?? "all"}
                   // "All" is left unsaid, so rules saved before "any" existed read the same.
                   onChange={(match) => {
@@ -111,8 +111,12 @@ export function RuleEditor({
               {rule.when.map((t, ti) => {
                 const setTest = (next: FieldTest) =>
                   update(i, { ...rule, when: rule.when.map((x, j) => (j === ti ? next : x)) });
-                const remove = () =>
-                  update(i, { ...rule, when: rule.when.filter((_, j) => j !== ti) });
+                // Below two entries the picker hides, so "any" goes with it rather than linger.
+                const remove = () => {
+                  const { match: _match, ...rest } = rule;
+                  const when = rule.when.filter((_, j) => j !== ti);
+                  update(i, when.length < 2 ? { ...rest, when } : { ...rule, when });
+                };
                 const joiner = ti === 0 ? null : MATCH_WORDS[rule.match ?? "all"].joiner;
                 return isGroup(t) ? (
                   <GroupBox
@@ -303,7 +307,7 @@ function GroupBox({
       >
         <div className="flex items-center justify-between gap-2">
           <MatchPicker
-            label={`${label}: combine conditions`}
+            label={`${label}: all or any of these are true`}
             match={group.op}
             onChange={(op) => onChange({ ...group, op })}
           />

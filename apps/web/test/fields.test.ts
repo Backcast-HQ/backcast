@@ -109,6 +109,13 @@ describe("the Fields page's helpers", () => {
     ]);
     expect(problems.get("rules.0.when.0.when.0.pattern")).toMatch(/missing closing \)/);
     expect(preview("channel", draft, new Map(), [campaign("BR", "1")]).error).toMatch(/pattern/);
+    const emptyGroup = {
+      rules: [{ when: [{ op: "all" as const, when: [] }], then: { value: "x" } }],
+      fallback: null,
+    };
+    expect(preview("channel", emptyGroup, new Map(), [campaign("BR", "1")]).error).toMatch(
+      /group above needs a condition/,
+    );
   });
 
   it("puts a part that isn't a whole number on the part number, where it was typed", () => {

@@ -226,6 +226,10 @@ export function preview(
   if (broken) {
     return { buckets: [], totalSpend: 0, unconverted: 0, error: "a pattern above needs fixing" };
   }
+  // An empty group can't be saved, and "all of nothing" would preview as matching everything.
+  if (draft.rules.some((r) => r.when.some((t) => isGroup(t) && t.when.length === 0))) {
+    return { buckets: [], totalSpend: 0, unconverted: 0, error: "a group above needs a condition" };
+  }
   const byValue = new Map<string | null, Bucket>();
   let totalSpend = 0;
   let unconverted = 0;

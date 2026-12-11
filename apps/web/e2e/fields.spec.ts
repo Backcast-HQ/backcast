@@ -95,7 +95,9 @@ test("a rule matches all or any of its conditions, with a group inside", async (
   await first.getByLabel("Rule 1, condition 1: value").fill("google-ads");
   await dialog.getByRole("button", { name: "Add a group" }).click();
   const group = dialog.getByRole("group", { name: "Rule 1, group 2" });
-  await expect(group.getByLabel("Rule 1, group 2: combine conditions")).toHaveValue("any");
+  await expect(group.getByLabel("Rule 1, group 2: all or any of these are true")).toHaveValue(
+    "any",
+  );
   await group.getByLabel("Rule 1, group 2, condition 1: value").fill("brand");
   await group.getByLabel("Rule 1, group 2, condition 2: value").fill("coffee");
   await expect(group.getByText("or", { exact: true })).toBeVisible();
@@ -104,11 +106,11 @@ test("a rule matches all or any of its conditions, with a group inside", async (
   await expect(preview.getByText("Performance Max | All products")).toBeVisible();
 
   // Any: google-ads, or either name, so Performance Max is picked too.
-  await dialog.getByLabel("Rule 1: combine conditions").selectOption("any");
+  await dialog.getByLabel("Rule 1: all or any of these are true").selectOption("any");
   await expect(preview.getByRole("rowheader", { name: /^Picked\s*3 campaigns/ })).toBeVisible();
   await expect(preview.getByText("Performance Max | All products")).toBeHidden();
   await expectAccessible(page);
-  await dialog.getByLabel("Rule 1: combine conditions").scrollIntoViewIfNeeded();
+  await dialog.getByLabel("Rule 1: all or any of these are true").scrollIntoViewIfNeeded();
   await screenshot(page, info, "fields-any-group-light");
   // Dark too, switched in place as the theme toggle does, so the open editor keeps its state.
   await page.evaluate(() => document.documentElement.classList.add("dark"));
