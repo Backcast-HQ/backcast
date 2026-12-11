@@ -192,6 +192,10 @@ describe("release.mjs --dry-run", () => {
     );
     expect(out).toContain(`Release v0.2.0 at ${commits["0.2.0"]}\n`);
     expect(out).toContain(`Release v0.4.0 at ${commits["0.4.0"]} (latest)`);
+    // These commits were never pushed to GitHub, so CI either can't be read or has no run.
+    expect(out).toMatch(
+      new RegExp(`(Couldn't read CI|No CI run on a push to main) for ${commits["0.2.0"]}`),
+    );
     expect(out).toContain("Dry run: no tag or release created.");
     expect(git("ls-remote", "--tags", "--refs", "origin")).not.toContain("v0.2.0");
   });

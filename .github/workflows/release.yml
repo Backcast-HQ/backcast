@@ -1,42 +1,67 @@
 name: Release
 
-# On every push to main: first tag any version that has no tag yet (scripts/release.mjs), at the
-# commit that set it, so a release whose own run never ran is made by the next one. Then keep the
-# "Version Packages" PR up to date; when that PR merges (no changesets left), the same script tags
-# v<version> and creates the GitHub release. Only this workflow makes tags:
-# a tag ruleset blocks v* tags for everyone except the "Backcast HQ Release" GitHub App, whose key
-# lives in the `release` environment, which only main can use.
+# On every push to main, and after every CI run that passes on main: first tag any version that
+# has no tag yet (scripts/release.mjs), at the commit that set it, so a release whose own run never
+# ran is made by the next one. Then keep the "Version Packages" PR up to date. When that PR merges,
+# the same script tags v<version> and creates the GitHub release, which starts image.yml.
+#
+# A version is released only once CI passed on its commit: the workflow named "CI", on the push to
+# main, its latest attempt a success (scripts/ci-gate.mjs). While that CI runs, the release run
+# waits for it, up to 50 minutes. When it failed, was cancelled or never ran, the version isn't
+# tagged and this run goes red, naming the commit and its CI run. Re-run CI on that commit: when
+# it passes, the workflow_run trigger below starts a release run that makes the held release.
+#
+# Only this workflow makes tags: a tag ruleset blocks v* tags for everyone except the "Backcast HQ
+# Release" GitHub App, whose key lives in the `release` environment, which only main can use. A
+# workflow_run run has main as its ref, so it may use the environment, and it checks out main,
+# never the code of the run that triggered it.
 on:
   push:
+    branches: [main]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Print the release that would be made, without tagging
+        description: Print the release that would be made, and what CI says, without tagging
         type: boolean
         default: true
 
 permissions:
   contents: read
 
-# One release run at a time, never cancelled mid-way. GitHub still keeps only one *pending* run
-# per group: a newer push cancels a run that's waiting, which is how v0.6.0 was skipped. The
-# backfill step below makes that harmless, since whichever run goes next tags what was missed.
+# One release run at a time, never cancelled mid-way, so two runs never tag at once. GitHub still
+# keeps only one *pending* run per group: a newer push or CI result cancels a run that's waiting,
+# which is how v0.6.0 was skipped. Every run plans from main's tip and tags whatever is missing, so
+# whichever run goes next makes what a cancelled one would have.
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
   release:
+    # From workflow_run, only a CI run on a push to main in this repository that passed; a fork's
+    # pull request from a branch it named main matches `branches` too.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Up to 50 minutes waiting for CI, plus setup and tagging.
+    timeout-minutes: 60
     environment: release
-    # Everything that writes uses the release app's token, not GITHUB_TOKEN.
+    # Everything that writes uses the release app's token, not GITHUB_TOKEN, which only reads
+    # the code and CI's runs.
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -49,13 +74,15 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
         run: |
           # Apply pending changesets in this throwaway checkout, then show the releases they'd make,
-          # missed ones included.
+          # missed ones included, and what CI says about each, without waiting.
           pnpm version-packages
           node scripts/release.mjs --dry-run
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Release app token
         id: app-token
-        if: github.event_name == 'push' || !inputs.dry_run
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -64,25 +91,24 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Tag missed releases
-        if: github.event_name == 'push' || !inputs.dry_run
-        # Before the changesets step, which only looks at the current version and stops at a
-        # Version PR while changesets are pending.
+      - name: Tag releases CI passed
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        # Before the changesets step, which checks out the Version PR's branch.
         run: node scripts/release.mjs
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          CI_READ_TOKEN: ${{ github.token }}
 
-      - name: Version PR or release
-        if: github.event_name == 'push' || !inputs.dry_run
+      - name: Version PR
+        # Also after a held release, so the Version PR stays current while CI is fixed.
+        if: >-
+          !cancelled() && steps.app-token.outcome == 'success' &&
+          (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           # An app's PR triggers CI, unlike one opened with GITHUB_TOKEN, so the Version PR is checked.
+          # No publish script: the step above makes every release, once CI passed.
           github-token: ${{ steps.app-token.outputs.token }}
           version-script: pnpm version-packages
-          publish-script: node scripts/release.mjs
           pr-title: "chore: version packages"
           commit-message: "chore: version packages"
-          create-github-releases: false
-          push-git-tags: false
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
