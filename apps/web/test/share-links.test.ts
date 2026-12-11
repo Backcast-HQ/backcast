@@ -5,6 +5,7 @@ import {
   brands,
   connect,
   createReport,
+  createShareLink,
   envMasterKeyring,
   memberships,
   publishReport,
@@ -25,7 +26,7 @@ import {
   makeShareLink,
   revokeLink,
 } from "../lib/share-links.ts";
-import { canManageAllShareLinks } from "../lib/share-link-forms.ts";
+import { canManageAllShareLinks, NewShareLinkForm } from "../lib/share-link-forms.ts";
 
 const W = randomUUID();
 const other = randomUUID();
@@ -38,7 +39,10 @@ const outsider = randomUUID();
 const NOW = new Date("2026-12-15T17:00:00Z");
 const DEFINITION = {
   version: 1,
-  controls: [{ id: "dates", type: "date_range", default: "last_month", interactive: true }],
+  controls: [
+    { id: "dates", type: "date_range", default: "last_month", interactive: true },
+    { id: "vs", type: "compare", default: "none", interactive: false },
+  ],
   tabs: [{ id: "one", name: "One", modules: [{ id: "t", type: "text", body: "Hi" }] }],
 };
 
@@ -47,6 +51,24 @@ describe("canManageAllShareLinks", () => {
     expect(canManageAllShareLinks("owner")).toBe(true);
     expect(canManageAllShareLinks("admin")).toBe(true);
     expect(canManageAllShareLinks("member")).toBe(false);
+  });
+});
+
+describe("NewShareLinkForm", () => {
+  it("takes a saved report only: brand links can't be made any more", () => {
+    const common = { slug: "w", brandId: brand, label: "", through: "" };
+    for (const old of [
+      { ...common, kind: "brand_report", month: "latest" },
+      { ...common, kind: "brand_overview", range: "last-28", compare: "none", metric: "" },
+    ]) {
+      const parsed = NewShareLinkForm.safeParse(old);
+      expect(parsed.success).toBe(false);
+      // On the kind, so the action answers not found rather than a field error.
+      expect(parsed.error?.issues[0]?.path[0]).toBe("kind");
+    }
+    expect(
+      NewShareLinkForm.safeParse({ ...common, kind: "saved_report", reportId: brand }).success,
+    ).toBe(true);
   });
 });
 
@@ -227,6 +249,33 @@ describe.runIf(adminUrl)("share links for the team", () => {
     expect(
       await inW((tx) => copyLink(tx, vault, as(member, "member"), two.linkId, NOW)),
     ).toBeNull();
+  });
+
+  it("keeps an older brand link to the member who made it, until they revoke it", async () => {
+    // Made as an earlier version did: the form can't make one now.
+    const old = await inW((tx) =>
+      createShareLink(
+        tx,
+        vault,
+        W,
+        {
+          brandId: brand,
+          view: { kind: "brand_report", id: brand, controls: { month: "latest" } },
+          label: "old",
+          createdBy: member,
+        },
+        NOW,
+      ),
+    );
+    const listed = (who: ReturnType<typeof as>) =>
+      inW(async (tx) =>
+        (await loadShareLinks(tx, who, brand, NOW)).filter((l) => l.linkId === old.linkId),
+      );
+    expect(await listed(as(admin, "member"))).toEqual([]);
+    expect(await inW((tx) => revokeLink(tx, as(admin, "member"), old.linkId, NOW))).toBe(false);
+    const [mine] = await listed(as(member, "member"));
+    expect(mine).toMatchObject({ kind: "brand_report", state: "live" });
+    expect(await inW((tx) => revokeLink(tx, as(member, "member"), old.linkId, NOW))).toBe(true);
   });
 
   it("keeps each workspace's links to itself", async () => {

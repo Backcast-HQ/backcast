@@ -1,5 +1,8 @@
 "use server";
 
+// Share link actions (ADR 0020), used by a saved report's Share and the share link cards. They stay
+// at this path, the old Sharing tab's, though the tab is now only a redirect to Reports.
+
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { appNow } from "../../../../../../../lib/clock.ts";

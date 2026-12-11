@@ -13,6 +13,7 @@ import {
   type MembershipRole,
   type ScopedTx,
   type ShareLinkSummary,
+  type ShareViewKind,
   type Vault,
 } from "@backcast/db";
 import { COMPARES, RANGES, todayIn } from "./overview.ts";
@@ -33,6 +34,8 @@ export type ShareLinkState = "live" | "expired" | "revoked";
 export interface ShareLinkRow {
   linkId: string;
   label: string | null;
+  /** The kind stored, even when its view no longer parses. */
+  kind: ShareViewKind;
   view: SharedView | null;
   state: ShareLinkState;
   /** The member who made it, by name or email; null once they've left. */
@@ -142,6 +145,7 @@ export function describeLinks(
     linkId: l.linkId,
     label: l.label,
     view: readShareView(l.view, l.brandId),
+    kind: l.view.kind,
     state: l.revokedAt ? "revoked" : l.expiresAt && l.expiresAt <= now ? "expired" : "live",
     madeBy: l.createdBy ? (names.get(l.createdBy) ?? null) : null,
     mine: all || l.createdBy === who.userId,

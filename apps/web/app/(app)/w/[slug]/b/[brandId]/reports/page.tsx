@@ -50,7 +50,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
     // reports only (ADR 0020): they work until revoked, so they stay listed here, live ones first.
     const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
     const older = (await loadShareLinks(tx, who, brandId, appNow())).filter(
-      (l) => l.view?.kind !== "saved_report",
+      (l) => l.kind !== "saved_report",
     );
     return {
       older,
