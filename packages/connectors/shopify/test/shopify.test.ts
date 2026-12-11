@@ -456,7 +456,8 @@ describe("expiring offline tokens", () => {
     });
   });
 
-  it("asks for a sign-in when Shopify won't exchange the token, and retries an outage or a lost answer", async () => {
+  it("keeps a working token Shopify won't exchange, and retries an outage or a lost answer", async () => {
+    // A refusal isn't a dead token: it's kept, with when it was refused, and stays in use.
     const refused = await refreshToken(
       {
         credentials: marked("demo-offline-refused"),
@@ -464,10 +465,18 @@ describe("expiring offline tokens", () => {
         signal: new AbortController().signal,
       },
       () => NOW,
-    ).catch((e: unknown) => e);
-    expect(refused).toBeInstanceOf(ReauthRequiredError);
-    expect(refused).not.toBeInstanceOf(ShopifyGrantGoneError);
-    expect((refused as Error).message).not.toContain("demo-");
+    );
+    expect(refused).toEqual({
+      credentials: {
+        shop,
+        accessToken: "demo-offline-refused",
+        clientId: app.clientId,
+        offlineExchangeRefusedAt: new Date(NOW).toISOString(),
+        clientSecret: app.clientSecret,
+      },
+      expiresAt: null,
+    });
+    expect(credentialsSchema.safeParse(refused.credentials).success).toBe(true);
     const outage = await refreshToken(
       {
         credentials: marked("demo-offline-outage"),

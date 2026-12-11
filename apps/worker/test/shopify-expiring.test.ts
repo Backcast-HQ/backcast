@@ -288,6 +288,67 @@ describe.runIf(adminUrl)("Shopify expiring offline tokens", () => {
     expect(JSON.stringify(stored)).not.toContain(SECRET);
   });
 
+  it("keeps a working token Shopify won't exchange, and asks again only a day later", async () => {
+    const id = randomUUID();
+    await conn.tenant.withWorkspace(ws, async (tx) => {
+      await tx.insert(logins).values({
+        workspaceId: ws,
+        id,
+        provider: "shopify",
+        label: "Shopify",
+        identityKey: id,
+      });
+      await putCredentials(tx, vault, ws, id, {
+        credentials: { shop: SHOP, accessToken: "demo-offline-kept", clientId: APP },
+        expiresAt: null,
+      });
+    });
+    let asked = 0;
+    const refuses = async (): Promise<Response> => {
+      asked += 1;
+      return Response.json({ error: "invalid_request" }, { status: 400 });
+    };
+    // A refusal is no sign-in: the same token comes back, and the login stays as it was.
+    const fresh = await refresh(id, refuses);
+    expect(fresh).toMatchObject({ accessToken: "demo-offline-kept", clientId: APP });
+    expect(asked).toBe(1);
+    const stored = await sealed(id);
+    expect(stored).toEqual({
+      credentials: {
+        shop: SHOP,
+        accessToken: "demo-offline-kept",
+        clientId: APP,
+        offlineExchangeRefusedAt: expect.stringMatching(/^20\d\d-/),
+      },
+      expiresAt: null,
+    });
+    expect(JSON.stringify(stored)).not.toContain(SECRET);
+    const [login] = await conn.tenant.withWorkspace(ws, (tx) =>
+      tx.select({ status: logins.status }).from(logins).where(eq(logins.id, id)),
+    );
+    expect(login?.status).toBe("ok");
+    // The next read within a day uses the token without asking Shopify again.
+    expect(await refresh(id, refuses)).toMatchObject({ accessToken: "demo-offline-kept" });
+    expect(asked).toBe(1);
+    // A day on, it's asked again, and the refusal's time moves on.
+    const dayAgo = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
+    await conn.tenant.withWorkspace(ws, (tx) =>
+      putCredentials(tx, vault, ws, id, {
+        credentials: {
+          shop: SHOP,
+          accessToken: "demo-offline-kept",
+          clientId: APP,
+          offlineExchangeRefusedAt: dayAgo,
+        },
+        expiresAt: null,
+      }),
+    );
+    expect(await refresh(id, refuses)).toMatchObject({ accessToken: "demo-offline-kept" });
+    expect(asked).toBe(2);
+    const later = (await sealed(id))?.credentials as { offlineExchangeRefusedAt?: string };
+    expect(Date.parse(later.offlineExchangeRefusedAt ?? "")).toBeGreaterThan(Date.parse(dayAgo));
+  });
+
   it("leaves a non-expiring sign-in alone when its app is no longer in the workspace", async () => {
     const id = randomUUID();
     await conn.tenant.withWorkspace(ws, async (tx) => {

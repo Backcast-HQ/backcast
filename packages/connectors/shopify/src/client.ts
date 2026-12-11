@@ -39,6 +39,12 @@ export const credentialsSchema = z.object({
   /** The app the token was granted to, as signing in records it, or "pasted". */
   clientId: z.string().min(1).optional(),
   /**
+   * When Shopify last refused to exchange this non-expiring sign-in token for an expiring pair, as
+   * an ISO instant. The token itself still works, so it's kept; the core waits a day before it
+   * asks again.
+   */
+  offlineExchangeRefusedAt: z.iso.datetime({ offset: true }).optional(),
+  /**
    * The app's secret, which a refresh needs. For a sign-in, never stored with the login: the core
    * lends it from the workspace's Shopify app when it opens the credentials, and strips it before
    * saving them. For a pasted Dev Dashboard app's client ID and secret (the client credentials
@@ -373,6 +379,33 @@ export async function exchangeOfflineToken(
 }
 
 /**
+ * The exchange, for a sign-in that still holds a working non-expiring token. A refusal says the
+ * token can't be moved yet, not that it stopped working: Shopify only refuses non-expiring tokens
+ * themselves later (public apps from 2027-04-01), and a read with a dead one gets its own 401. So a
+ * refusal keeps the token as it is, with when it was refused, rather than asking for a sign-in the
+ * store doesn't need. An outage or an unreadable answer is retried as before.
+ */
+async function exchangeOrKeep(
+  ctx: Pick<CallContext, "credentials" | "http" | "signal">,
+  now: () => number,
+): Promise<{ credentials: Credentials; expiresAt: string | null }> {
+  try {
+    return await exchangeOfflineToken(ctx, now);
+  } catch (error) {
+    if (!(error instanceof ReauthRequiredError)) throw error;
+    // Parsed, which drops the core's mark. Credentials the schema refuses can't be kept as they
+    // are: the refusal stands. A read whose token turns out dead gets a 401, and the worker's
+    // second read settles it.
+    const kept = credentialsSchema.safeParse({
+      ...ctx.credentials,
+      offlineExchangeRefusedAt: new Date(now()).toISOString(),
+    });
+    if (!kept.success) throw error;
+    return { credentials: kept.data, expiresAt: null };
+  }
+}
+
+/**
  * Trades an expiring offline token's refresh token for a new pair. Shopify rotates the refresh
  * token on every refresh, so the new one must be saved before the old is used again; the core's
  * lock and save-before-use make that safe. A refresh token Shopify refuses, or one past its own
@@ -382,7 +415,7 @@ export async function exchangeOfflineToken(
 export async function refreshToken(
   ctx: Pick<CallContext, "credentials" | "http" | "signal">,
   now: () => number = Date.now,
-): Promise<{ credentials: Credentials; expiresAt: string }> {
+): Promise<{ credentials: Credentials; expiresAt: string | null }> {
   const {
     shop,
     refreshToken: token,
@@ -392,7 +425,7 @@ export async function refreshToken(
   } = ctx.credentials;
   if (token === undefined) {
     // The credential store lent the workspace app's secret for a non-expiring sign-in token.
-    if (markedForOfflineExchange(ctx.credentials)) return exchangeOfflineToken(ctx, now);
+    if (markedForOfflineExchange(ctx.credentials)) return exchangeOrKeep(ctx, now);
     // A Dev Dashboard app's own client ID and secret, pasted: a new 24-hour token each time.
     if (clientId !== undefined && clientSecret !== undefined) {
       return clientCredentialsToken(ctx, now);
