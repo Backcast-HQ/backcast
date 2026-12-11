@@ -10,6 +10,8 @@ import { GRID_CLASSES, HEIGHT_CLASSES, WIDTH_CLASSES } from "./module-layout.ts"
 export const PREVIEW_MS = 500;
 
 export interface Preview {
+  /** The page it draws. */
+  tabId: string;
   /** Each module of the page as the report draws it, by id. */
   modules: Record<string, ReactNode>;
   /** The days it covers, in words. */
@@ -46,40 +48,39 @@ export function usePreview(ask: {
   }, []);
   useEffect(() => {
     wanted.current = { slug, brandId, tabId, definition: body };
+    // One preview out at a time (server actions run one after another, so a queue of them would
+    // hold up the autosave). An edit made while one is out asks again, after the same pause, once
+    // it's back: the answer for the older draft is dropped, and so is a failure.
+    let timer = 0;
     const send = async () => {
       if (busy.current) return;
       busy.current = true;
       setLoading(true);
-      try {
-        for (;;) {
-          const sent = wanted.current;
-          const answer = await previewReportAction(sent);
-          if (!live.current) return;
-          // Changed while it was out: ask again for what's there now.
-          if (wanted.current !== sent) continue;
-          if (answer.ok) {
-            setPreview({ modules: answer.modules, days: answer.days });
-            setError(null);
-          } else {
-            setError([answer.error, ...(answer.problems ?? [])].join(" "));
-          }
-          return;
-        }
-      } catch {
-        if (live.current) {
-          setError(
-            "The preview couldn't be loaded. Check your connection; it tries again on the next change.",
-          );
-        }
-      } finally {
-        busy.current = false;
-        if (live.current) setLoading(false);
+      const sent = wanted.current;
+      const answer = await previewReportAction(sent).catch(() => null);
+      busy.current = false;
+      if (!live.current) return;
+      if (wanted.current !== sent) {
+        timer = window.setTimeout(send, PREVIEW_MS);
+        return;
+      }
+      setLoading(false);
+      if (!answer) {
+        setError(
+          "The preview couldn't be loaded. Check your connection; it tries again on the next change.",
+        );
+      } else if (answer.ok) {
+        setPreview({ tabId: answer.tabId, modules: answer.modules, days: answer.days });
+        setError(null);
+      } else {
+        setError([answer.error, ...(answer.problems ?? [])].join(" "));
       }
     };
-    const timer = window.setTimeout(send, PREVIEW_MS);
+    timer = window.setTimeout(send, PREVIEW_MS);
     return () => window.clearTimeout(timer);
   }, [slug, brandId, tabId, body]);
-  return { preview, loading, error };
+  // A page's answer never shows under another page.
+  return { preview: preview?.tabId === tabId ? preview : null, loading, error };
 }
 
 /** The drag's data type: private, so a module dropped on a text field never types its id there. */

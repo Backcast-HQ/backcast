@@ -459,6 +459,8 @@ export function ReportBuilder({
     revision.current += 1;
     setName(answer.name);
     setDefinition(checked.definition);
+    // The panel's settings were for the replaced draft: close it, so they can't write over it.
+    setSelected(null);
     if (!checked.definition.tabs.some((t) => t.id === tabId)) {
       setTabId(checked.definition.tabs[0]?.id ?? "");
     }
@@ -803,10 +805,11 @@ export function ReportBuilder({
               >
                 On {tab.name}
               </h2>
-              <p className="text-xs text-muted" aria-live="polite">
+              <p className="text-xs text-muted">
                 {preview
-                  ? `On the brand's data: ${preview.days}${loading ? " · updating…" : ""}`
+                  ? `On the brand's data: ${preview.days}`
                   : "Drawing the page on the brand's data…"}
+                {preview && loading ? <span aria-hidden="true"> · updating…</span> : null}
               </p>
             </div>
             {error ? <Alert tone="warning">{error}</Alert> : null}
