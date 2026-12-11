@@ -218,6 +218,11 @@ describe("checkDefinition", () => {
       },
       /at most 5 dimensions/,
     ],
+    [
+      "a blank subtitle",
+      { id: "k", type: "kpis", metrics: ["spend"], subtitle: " " },
+      /Subtitle: can't be empty/,
+    ],
     ["an empty text module", { id: "x", type: "text", body: "  " }, /write a heading or some text/],
     ["an unknown type", { id: "x", type: "pie", metrics: ["spend"] }, /module 1/],
     ["an id with capitals", { id: "Kpis", type: "kpis", metrics: ["spend"] }, /Id: lowercase/],

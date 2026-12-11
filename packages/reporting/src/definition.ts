@@ -441,6 +441,7 @@ const PATH_WORDS: Record<string, string> = {
   dimension: "Dimension",
   body: "Text",
   title: "Title",
+  subtitle: "Subtitle",
   name: "Name",
   id: "Id",
   range: "Date range",
