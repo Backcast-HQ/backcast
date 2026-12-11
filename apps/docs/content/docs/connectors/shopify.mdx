@@ -186,8 +186,7 @@ Signing in asks Shopify for an expiring token
   refreshed any more.
 - **An older sign-in moves over by itself.** A store signed in before Backcast used expiring tokens
   has a token that never expires. Its next sync exchanges it for an expiring one through the same
-  app, as long as that app is still under **Apps**: nobody signs in again. If Shopify refuses the
-  exchange, the store shows **Needs a login**: sign in with Shopify again. A sign-in made before
+  app, as long as that app is still under **Apps**: nobody signs in again. If Shopify refuses the exchange, the store keeps syncing with its old token, and the exchange is tried again a day later. A sign-in made before
   Backcast 0.5.0 didn't record its app, so it can't be exchanged: sign in with Shopify again for
   that store. Signing in again replaces the older login in place and keeps its connections.
 
