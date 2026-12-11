@@ -18,7 +18,15 @@ import {
   refreshGoogleToken,
   type GoogleCredentials,
 } from "./google.ts";
-import { DATA_API, readReport, toCount, type Report, type ReportSpec } from "./report.ts";
+import {
+  DATA_API,
+  mergeGroups,
+  readReport,
+  toCount,
+  type Report,
+  type ReportRow,
+  type ReportSpec,
+} from "./report.ts";
 
 export { classifyGoogleError, nextPacificMidnight, retryAfterSeconds } from "./google.ts";
 export { addDecimal, chunkMetrics, mergeGroups, toDecimal } from "./report.ts";
@@ -98,6 +106,25 @@ const GEO: ReportSpec = {
   dimensions: ["countryId", "region", "sessionDefaultChannelGroup"],
   metrics: SESSIONS.metrics,
 };
+
+/**
+ * A GA4 row's place as the warehouse keeps it (ADR 0031): a country GA4 names by ISO code, and a
+ * region only within a known country. Anything else is "(not set)", so two rows GA4 told apart
+ * only by a place it couldn't name (a blank region, its "(other)" row) are summed into one.
+ */
+function place(r: ReportRow): ReportRow {
+  const country = r.dimensions.countryId ?? "";
+  const known = /^[A-Z]{2}$/.test(country);
+  const region = (r.dimensions.region ?? "").trim().slice(0, 200);
+  return {
+    ...r,
+    dimensions: {
+      ...r.dimensions,
+      countryId: known ? country : "(not set)",
+      region: known && region !== "" && region !== "(other)" ? region : "(not set)",
+    },
+  };
+}
 
 const KEY_EVENTS: ReportSpec = {
   dimensions: ["sessionDefaultChannelGroup", "eventName"],
@@ -336,13 +363,11 @@ export const connector = defineConnector<Config, GoogleCredentials>({
         if (report.rows.length > 0 && !report.currencyCode) {
           throw new PermanentError("GA4 report has revenue but no currency");
         }
-        const rows = report.rows.map((r): GeoRow => {
-          const country = r.dimensions.countryId ?? "(not set)";
+        const rows = mergeGroups([report.rows.map(place)], GEO).map((r): GeoRow => {
           return {
             date: r.date,
-            // GA4 documents ISO codes; anything else is a place it can't name.
-            countryId: /^[A-Z]{2}$/.test(country) ? country : "(not set)",
-            region: (r.dimensions.region ?? "(not set)").slice(0, 200),
+            countryId: r.dimensions.countryId ?? "(not set)",
+            region: r.dimensions.region ?? "(not set)",
             channelGroup: r.dimensions.sessionDefaultChannelGroup ?? "(not set)",
             sessions: toCount(r.metrics.sessions ?? "0", "sessions"),
             engagedSessions: toCount(r.metrics.engagedSessions ?? "0", "engagedSessions"),

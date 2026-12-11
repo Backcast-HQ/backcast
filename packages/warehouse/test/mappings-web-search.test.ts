@@ -109,6 +109,7 @@ describe("web and search mappings", () => {
     expect(geo("US", "California")).toMatchObject({ countryCode: "US", region: "California" });
     expect(geo("(not set)", "(not set)")).toMatchObject({ countryCode: null, region: null });
     expect(geo("US", "(not set)")).toMatchObject({ countryCode: "US", region: null });
+    expect(geo("(not set)", "Lagos")).toMatchObject({ countryCode: null, region: null });
     expect(() => geo("United States", "California")).toThrow();
   });
 

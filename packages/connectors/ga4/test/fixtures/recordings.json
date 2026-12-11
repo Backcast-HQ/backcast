@@ -1538,9 +1538,81 @@
                 "value": "7200"
               }
             ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "(not set)"
+              },
+              {
+                "value": "Somewhere"
+              },
+              {
+                "value": "Direct"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "3"
+              },
+              {
+                "value": "1"
+              },
+              {
+                "value": "4"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "60"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              },
+              {
+                "value": "US"
+              },
+              {
+                "value": ""
+              },
+              {
+                "value": "Direct"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "2"
+              },
+              {
+                "value": "1"
+              },
+              {
+                "value": "2"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "30"
+              }
+            ]
           }
         ],
-        "rowCount": 6,
+        "rowCount": 8,
         "metadata": {
           "currencyCode": "USD",
           "timeZone": "America/New_York"

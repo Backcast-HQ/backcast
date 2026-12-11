@@ -78,7 +78,7 @@ describe("ga4 rows", () => {
 
   it("lands sessions by country and region, and a place GA4 can't name as (not set)", async () => {
     const { rows } = await sync("geo_daily");
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     expect(rows).toContainEqual({
       date: "2026-12-01",
       countryId: "US",
@@ -92,8 +92,12 @@ describe("ga4 rows", () => {
       userEngagementSeconds: 3900,
       currency: "USD",
     });
+    // A region with no country names nothing: it's summed into the unknown place.
     expect(rows).toContainEqual(
-      expect.objectContaining({ countryId: "(not set)", region: "(not set)", sessions: 7 }),
+      expect.objectContaining({ countryId: "(not set)", region: "(not set)", sessions: 10 }),
+    );
+    expect(rows).toContainEqual(
+      expect.objectContaining({ countryId: "US", region: "(not set)", sessions: 2 }),
     );
   });
 

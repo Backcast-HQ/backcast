@@ -20,6 +20,7 @@ import {
   credentialsSchema,
   graphql,
   refreshToken,
+  ShopifyAccessDeniedError,
 } from "./client.ts";
 import {
   AGREEMENT_SALES_QUERY,
@@ -168,7 +169,8 @@ async function orderPage(
     try {
       return await graphql(ctx, shop, API_VERSION, query(true), variables);
     } catch (error) {
-      if (!(error instanceof ReauthRequiredError)) throw error;
+      // Only a refusal of what the query asks for: a token Shopify refuses outright fails the run.
+      if (!(error instanceof ShopifyAccessDeniedError)) throw error;
       access.place = false;
       ctx.log("shopify refused order addresses; loading orders without a place", {
         reason: error.message,

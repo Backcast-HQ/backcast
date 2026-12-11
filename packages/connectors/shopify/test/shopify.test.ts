@@ -653,7 +653,10 @@ describe("orders", () => {
   it("asks for nothing of an address but its country and province", async () => {
     const r = replay(all);
     await readOrders(r.http);
+    await read(r.http);
+    expect(r.requests.some((q) => q.body.includes("query Orders"))).toBe(true);
     for (const { body } of r.requests) {
+      if (!body.includes("query Orders") && !body.includes("query OrderRows")) continue;
       const query = (JSON.parse(body) as { query: string }).query;
       const fields = [...query.matchAll(/(?:shipping|billing)Address \{ ([^}]*) \}/g)];
       expect(fields.map((m) => m[1]?.trim())).toEqual([
@@ -694,6 +697,24 @@ describe("orders", () => {
     // One refusal, then every page without addresses.
     expect(r.requests.filter((q) => q.body.includes("shippingAddress"))).toHaveLength(1);
     expect(ctx.logs.map((l) => l.message)).toContain(
+      "shopify refused order addresses; loading orders without a place",
+    );
+    // Sales the same way.
+    const s = replay([denied, ...bare]);
+    const saleRowsRead = await read(s.http);
+    expect(saleRowsRead.length).toBeGreaterThan(0);
+    for (const row of saleRowsRead) expect(row.countryCode).toBeNull();
+    expect(s.requests.filter((q) => q.body.includes("shippingAddress"))).toHaveLength(1);
+  });
+
+  it("still fails the run when Shopify refuses the token itself", async () => {
+    const refused = async () => new Response("", { status: 401 });
+    const ctx = context(refused);
+    const error = await orders
+      .read(ctx, { window, mode: "incremental", state: null })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReauthRequiredError);
+    expect(ctx.logs.map((l) => l.message)).not.toContain(
       "shopify refused order addresses; loading orders without a place",
     );
   });

@@ -120,7 +120,8 @@ export const ga4Geo = defineWhMapping({
       connectionId: ctx.connectionId,
       date: row.date,
       countryCode: known(row.countryId),
-      region: known(row.region),
+      // A region means nothing without its country; the connector already lands it so.
+      region: known(row.countryId) === null ? null : known(row.region),
       channelGroup: row.channelGroup,
       sourceTz: ctx.sourceTz,
       currency: row.currency,
