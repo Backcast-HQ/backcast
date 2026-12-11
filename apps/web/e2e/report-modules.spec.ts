@@ -87,7 +87,7 @@ test("a combo draws spend as bars and ROAS as a line, on two axes", async ({ pag
 test("the editor picks a combo's lines, and refuses a third unit", async ({ page }, info) => {
   await page.goto(`${REPORT}/edit`);
   await page.getByRole("button", { name: "Edit Spend and ROAS" }).click();
-  const form = page.getByRole("dialog", { name: "Edit chart" });
+  const form = page.getByRole("form", { name: "Chart settings" });
   await expect(form.getByLabel("Chart", { exact: true })).toHaveValue("combo");
   const lines = form.getByRole("group", { name: "Drawn as lines" });
   // None ticked: the last metric is the line. Ticking one keeps the other as bars.
@@ -99,9 +99,11 @@ test("the editor picks a combo's lines, and refuses a third unit", async ({ page
   await screenshot(page, info, "report-combo-editor", { fullPage: false });
   await form.getByLabel("Metric to add").selectOption({ label: "Clicks" });
   await form.getByRole("button", { name: "Add", exact: true }).click();
-  await form.getByRole("button", { name: "Done" }).click();
-  await expect(form.getByRole("alert")).toContainText("at most two units");
-  await form.getByRole("button", { name: "Cancel" }).click();
+  // A third unit isn't put on the report: the panel says why and the chart stays as it was.
+  await expect(form).toContainText("at most two units");
+  await expect(
+    page.getByRole("img", { name: /^Spend and ROAS: Spend as bars, Return on ad spend as a line/ }),
+  ).toBeVisible();
 });
 
 test("a scorecard is one number on its own tile, with its trend and days", async ({ page }) => {
