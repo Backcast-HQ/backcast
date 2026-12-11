@@ -44,6 +44,7 @@ import {
   templateChoices,
 } from "../../../../../../../lib/report-templates.ts";
 import { hostTemplateFor, reportTemplatesSource } from "../../../../../../../lib/plugins.ts";
+import { hidesPeople, personName } from "../../../../../../../lib/demo-privacy.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -69,16 +70,16 @@ export type PublishReportState =
   { published: true; updatedAt: string; version: number } | ({ published?: false } & RefusedState);
 
 /** "Someone saved after you opened it" in words, for any refused change. */
-function conflictMessage(e: ReportConflictError): string {
+function conflictMessage(e: ReportConflictError, hide: boolean): string {
   if (e.byTemplate) {
     return "The template this report keeps to was updated after you opened it, so saving has stopped. Your changes are still on this page: copy anything you need, then reload to see the new version.";
   }
-  const who = e.updatedBy ? ` by ${e.updatedBy}` : "";
+  const who = e.updatedBy ? ` by ${personName(e.updatedBy, hide)}` : "";
   return `This report was saved${who} after you opened it, so saving has stopped. Your changes are still on this page: copy anything you need, then reload to see theirs.`;
 }
 
-const conflicted = (e: ReportConflictError): RefusedState => ({
-  error: conflictMessage(e),
+const conflicted = (e: ReportConflictError, hide: boolean): RefusedState => ({
+  error: conflictMessage(e, hide),
   conflict: true,
 });
 
@@ -265,7 +266,8 @@ export const saveReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The report can't be saved yet.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
@@ -308,7 +310,8 @@ export const publishReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The report can't be published yet.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
@@ -454,7 +457,8 @@ export const discardDraftAction = workspaceAction(
       return draftOf(done);
     } catch (e) {
       if (e instanceof ReportInvalidError) return { error: e.problems.join(" ") };
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
@@ -469,12 +473,17 @@ export const reportHistoryAction = workspaceAction(
     if (!parsed.success) return { error: "The history couldn't be loaded. Reload the page." };
     const { slug, brandId, reportId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const { entries, follows } = await inWorkspace(ctx, async (tx) => ({
+    const { entries, follows, hide } = await inWorkspace(ctx, async (tx, role) => ({
       entries: await listReportHistory(tx, brandId, reportId),
       follows: (await getReport(tx, brandId, reportId))?.template?.version ?? null,
+      hide: hidesPeople(ctx.workspace.id, role),
     }));
     return {
-      entries: entries.map((e) => ({ ...e, savedAt: e.savedAt.toISOString() })),
+      entries: entries.map((e) => ({
+        ...e,
+        savedAt: e.savedAt.toISOString(),
+        savedBy: personName(e.savedBy, hide),
+      })),
       follows,
     };
   },
@@ -512,7 +521,8 @@ export const restoreReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "That version can't be restored.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
@@ -560,7 +570,8 @@ export const useTemplateProposalAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The template's new version can't be used.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
@@ -730,7 +741,8 @@ export const detachReportAction = workspaceAction(
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}/edit`);
       return { done: true, updatedAt: done.updatedAt.toISOString() };
     } catch (e) {
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },

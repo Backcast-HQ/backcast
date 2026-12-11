@@ -78,6 +78,59 @@ export async function makeDemoAdmin(request: APIRequestContext): Promise<void> {
 }
 
 /**
+ * A report in the demo brand last saved by the signed-in e2e user, for the demo's privacy check:
+ * a member of the demo sees "Demo member" where the reports list names who saved it. Returns its
+ * name; `removeDemoAuthoredReport` takes it out.
+ */
+export async function addDemoAuthoredReport(
+  request: APIRequestContext,
+  project: string,
+): Promise<string> {
+  const session = (await (await request.get("/api/auth/get-session")).json()) as {
+    user?: { id?: string };
+  } | null;
+  const userId = session?.user?.id;
+  if (!userId) throw new Error("the e2e user isn't signed in");
+  await removeDemoAuthoredReport(project);
+  await inDemo((c) =>
+    c
+      .query(
+        `insert into reports (workspace_id, id, brand_id, name, definition, created_by, updated_by)
+         values ($1, gen_random_uuid(), $2, $3, '{}'::jsonb, $4, $4)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, demoAuthoredReport(project), userId],
+      )
+      .then(() => undefined),
+  );
+  return demoAuthoredReport(project);
+}
+
+const demoAuthoredReport = (project: string) => `E2E demo privacy (${project})`;
+
+/** Takes someone out of the demo workspace, by email, if they're in it. */
+export async function removeDemoMember(email: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from memberships where workspace_id = $1
+           and user_id in (select id from users where lower(email) = lower($2))`,
+        [DEMO_WORKSPACE_ID, email],
+      )
+      .then(() => undefined),
+  );
+}
+
+export async function removeDemoAuthoredReport(project: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from reports where workspace_id = $1 and name = $2", [
+        DEMO_WORKSPACE_ID,
+        demoAuthoredReport(project),
+      ])
+      .then(() => undefined),
+  );
+}
+
+/**
  * The prefix of every API key a Playwright project makes in the demo workspace, one per project so
  * the phone and desktop runs never clear each other's keys.
  */

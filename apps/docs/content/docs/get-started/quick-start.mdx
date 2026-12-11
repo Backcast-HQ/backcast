@@ -35,9 +35,12 @@ start `backcast:quickstart` instead.
 ### Open Backcast
 
 Go to [http://localhost:3000](http://localhost:3000) and sign up: the first person on an install
-can. With no workspace yet, home offers **Open the demo workspace**, a year of data for an invented
-store, loaded in the background in the first minute or two. To start without it, add
-`-e BACKCAST_DEMO=off` to `docker run`.
+can. Home offers **Open the demo workspace**, a year of data for an invented store, loaded in the
+background in the first minute or two. Anyone signed in can open it as a member: from the
+workspace list, which the workspace's name at the top of the menu leads to, or from home when they
+have no workspace or more than one. The demo's members see only themselves on its Members page,
+and "Demo member" wherever a page names who saved something, so no one learns who else is in it.
+To start without it, add `-e BACKCAST_DEMO=off` to `docker run`.
 
 Backcast sends every redirect (to sign-in, and back from connecting an account) to
 `http://localhost:3000`. To open it at another address, such as from another machine on your

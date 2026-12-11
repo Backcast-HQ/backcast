@@ -1,6 +1,12 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } from "./cleanup.ts";
 import {
+  addDemoAuthoredReport,
+  DEMO_BRAND_ID,
+  removeDemoAuthoredReport,
+  removeDemoMember,
+} from "./fixtures.ts";
+import {
   clickUntilShown,
   expectAccessible,
   followMenuLink,
@@ -386,7 +392,52 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   // The link works once.
   await them.goto(path);
   await expect(them.getByText("This invitation has already been used.")).toBeVisible();
-  await theirs.close();
+
+  // With a workspace of their own, they're still offered the demo, on the workspace list the
+  // workspace card leads to, in light and dark.
+  const offer = them.getByRole("button", { name: "Open the demo workspace" });
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(them, theme);
+    await them.goto("/?all");
+    await expect(offer).toBeVisible();
+    await expectAccessible(them);
+    await screenshot(them, info, `workspaces-demo-offer-${theme}`);
+  }
+  // It adds them to the demo as a member, and isn't offered again.
+  const report = await addDemoAuthoredReport(page.request, info.project.name);
+  const admin = (await (await page.request.get("/api/auth/get-session")).json()) as {
+    user: { name: string | null; email: string };
+  };
+  try {
+    await clickUntilShown(offer, them.getByRole("heading", { level: 1, name: "Brands" }));
+    await expect(them).toHaveURL(/\/w\/demo$/);
+    await them.goto("/?all");
+    await expect(
+      them
+        .getByRole("list", { name: "Workspaces" })
+        .getByRole("listitem")
+        .filter({ hasText: "Demo" }),
+    ).toContainText("Member");
+    await expect(offer).toHaveCount(0);
+
+    // Anyone on the install can join the demo, so its members never see who else did: only
+    // their own row on Members, and "Demo member" where a page names who saved something.
+    await them.goto("/w/demo/settings/members");
+    const demoPeople = them.getByRole("list", { name: "Members" }).getByRole("listitem");
+    await expect(demoPeople).toHaveCount(1);
+    await expect(demoPeople).toContainText("(you)");
+    await expect(them.getByRole("heading", { name: "People (1)" })).toBeVisible();
+    await them.goto(`/w/demo/b/${DEMO_BRAND_ID}/reports`);
+    await expect(them.getByRole("link", { name: report })).toContainText("by Demo member");
+    for (const who of [admin.user.email, admin.user.name].filter((w): w is string => !!w)) {
+      await expect(them.locator("main")).not.toContainText(who);
+    }
+  } finally {
+    await theirs.close();
+    // Out of the demo again, so the demo's people stay the same run to run.
+    await removeDemoAuthoredReport(info.project.name);
+    await removeDemoMember(invitee);
+  }
 
   // The owner sees them as an admin, and can take them out again.
   await page.goto(`/w/${slug}/settings/members`);

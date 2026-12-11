@@ -16,4 +16,12 @@ export async function demoAvailable(): Promise<boolean> {
   return demoEnabled() && workspaceExists(getDb().tenant, DEMO_WORKSPACE.id);
 }
 
+/**
+ * Whether to offer someone the demo: it's available and they aren't in it yet, whatever other
+ * workspaces they have. Someone already in it opens it from their list like any other.
+ */
+export function offersDemo(mine: readonly { id: string }[], available: boolean): boolean {
+  return available && !mine.some((w) => w.id === DEMO_WORKSPACE.id);
+}
+
 export { DEMO_WORKSPACE };
