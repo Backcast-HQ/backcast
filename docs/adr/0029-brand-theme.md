@@ -1,6 +1,6 @@
 # 0029. A brand's theme: logo, accent and chart colors
 
-- Status: Proposed
+- Status: Accepted (2026-12-11)
 - Extends: [0012](0012-brand-not-client.md): a brand is any business reported on, and the people
   it reports to should see it in its own colors. [0020](0020-share-links.md): the shared page's
   frame takes the brand's logo and colors; the white-label frame is still PRO.
@@ -168,8 +168,8 @@ theme, so nothing typed reaches the CSS.
 
 - **The brand's pages**: a layout at `w/[slug]/b/[brandId]` renders `BrandTheme`, so every page
   of the brand, the sidebar and the phone menu included, wears it while it's open, and loses it
-  on navigating to the workspace's own pages, which stay Contour. The brand's logo replaces the
-  name-only heading in the brand section of the menu and sits beside the page header's eyebrow.
+  on navigating to the workspace's own pages, which stay Contour. The brand's logo is its icon in
+  the menu's brand switcher, and sits beside the page header's eyebrow.
 - **Reports**, saved and monthly: they're brand pages, so they follow.
 - **Shared pages** (ADR 0020): `SharedFrame` renders `BrandTheme` and shows the logo in its header.
   "Powered by Backcast" stays.
@@ -220,8 +220,9 @@ better. The letter is 4.5:1 on the tile in both. Contour's own for a brand with 
 default-src 'none'; sandbox`, `Content-Disposition: inline` and
     `Cross-Origin-Resource-Policy: same-origin`, so another site can't embed it.
   - The member route answers 200 with `private, max-age=31536000, immutable`: its URL carries the
-    hash, so a new logo is a new URL. The share route is `private, no-cache` with the hash as its
-    ETag, so a revoked link stops serving it. A 404 or error is `no-store`, never cached.
+    hash, so a new logo is a new URL. The share route is `private, no-store`, as every `/r/`
+    answer is (the proxy sets it), so a revoked link stops serving it at once. A 404 or error is
+    `no-store`, never cached.
 - Uploading is a server action wrapped in `workspaceAction`, so a read-only workspace refuses it.
   Removing the logo deletes the row.
 
