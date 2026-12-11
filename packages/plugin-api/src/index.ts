@@ -147,8 +147,10 @@ export interface HostServices {
    * account, verification emails), in place of the core's table in Postgres. Called once per
    * limit, on its first attempt, with the limit's scope, allowance and window; keep each scope's
    * counts apart. Keys arrive already hashed with the install's secret. Every web process must
-   * share the counts, or each gets its own allowance. A thrown error or rejection fails the sign-in
-   * or sign-up, and sends no verification email.
+   * share the counts, or each gets its own allowance. A thrown error or rejection refuses the
+   * sign-in or sign-up, and sends no verification email. The host's limiter is wholly responsible
+   * for enforcing these limits: the core doesn't count as well, so one that allows every attempt
+   * turns the sign-in limits off.
    */
   rateLimiter?: (spec: RateLimitSpec) => RateLimiter;
 }
