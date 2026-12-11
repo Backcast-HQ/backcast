@@ -8,7 +8,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { AiSettingsForm, canManageAi, normalBaseUrl } from "../lib/ai-forms.ts";
 import { KEY_AGAIN, keyModeFor, runConnectionTest } from "../lib/ai-settings.ts";
-import { workspaceNav } from "../lib/workspace-nav.ts";
+import { settingsNav } from "../lib/workspace-nav.ts";
 
 vi.mock("server-only", () => ({}));
 
@@ -57,8 +57,8 @@ function calling(keys: (string | null)[]) {
 }
 
 describe("the menu and who may change the settings", () => {
-  it("lists the AI page", () => {
-    expect(workspaceNav("acme").map((i) => i.label)).toContain("AI");
+  it("lists the AI page among the settings", () => {
+    expect(settingsNav("acme").map((i) => i.label)).toContain("AI");
   });
 
   it("lets owners and admins change them, not members", () => {
