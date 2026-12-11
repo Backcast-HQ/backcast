@@ -1051,3 +1051,33 @@ for (const theme of ["light", "dark"] as const) {
     await screenshot(page, info, `report-pivot-${theme}`);
   });
 }
+
+test("a chart splits by GA4's own channel, and spend says it can't", async ({ page }, info) => {
+  const name = `${PREFIX} ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  for (const metric of ["Sessions", "Spend"]) {
+    await page.getByRole("button", { name: "Add module" }).click();
+    await page
+      .getByRole("dialog", { name: "Add a module" })
+      .getByRole("button", { name: /^Chart/ })
+      .click();
+    const chart = page.getByRole("dialog", { name: "Add chart" });
+    await chart.getByLabel("Shows").selectOption({ label: "By GA4 channel" });
+    await chart.getByLabel("Metric to add").selectOption({ label: metric });
+    await chart.getByRole("button", { name: "Add", exact: true }).click();
+    await chart.getByRole("button", { name: "Done" }).click();
+  }
+  const modules = page.getByRole("list", { name: "Modules on Overview" });
+  await expect(modules).toContainText("Sessions by GA4 channel");
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Published as version 1.")).toBeVisible();
+
+  await page.getByRole("link", { name: "View report" }).click();
+  await expect(page.getByRole("list", { name: "Sessions by GA4 channel" })).toContainText(
+    "Organic Search",
+  );
+  await expect(page.getByText("can't be split or filtered by it").first()).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "report-ga4-channel");
+});

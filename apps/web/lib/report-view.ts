@@ -18,6 +18,7 @@ import {
 import { getMetric, type MetricDirection } from "@backcast/semantic";
 import type { ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
+import { inSentence } from "./labels.ts";
 import type { TabRun } from "./report-run.ts";
 
 export interface MetricInfo {
@@ -80,11 +81,7 @@ const DEVICES: Readonly<Record<string, string>> = {
  * acronym such as GA4.
  */
 export function dimensionPhrase(key: string, names?: ReadonlyMap<string, string>): string {
-  const label = dimensionLabel(key, names);
-  const [first = ""] = label.split(" ");
-  return first.length > 1 && first === first.toUpperCase() && /[A-Z]/.test(first)
-    ? `${first}${label.slice(first.length).toLowerCase()}`
-    : label.toLowerCase();
+  return inSentence(dimensionLabel(key, names));
 }
 
 /** A dimension's value for people: a platform or device by name, and null as "(not set)". */
