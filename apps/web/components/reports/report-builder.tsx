@@ -10,7 +10,6 @@ import {
   type Compare,
   type Control,
   type Module,
-  type ModuleType,
   type RangePreset,
   type ReportDefinition,
   type BrandType,
@@ -38,7 +37,7 @@ import { proposalChanges } from "../../lib/report-proposal.ts";
 import { addTemplateTab } from "../../lib/report-templates.ts";
 import { definitionThumbnail, thumbnail } from "../../lib/report-thumbnail.ts";
 import { AddTabDialog } from "./add-tab-dialog.tsx";
-import { ModuleLibrary } from "./module-library.tsx";
+import { LIBRARY_DRAG, ModuleLibrary, isLibraryItem, type LibraryItem } from "./module-library.tsx";
 import { SaveTemplateButton } from "./template-dialogs.tsx";
 import {
   addFilterControl,
@@ -53,6 +52,7 @@ import {
   duplicateModule,
   duplicateTab,
   idsIn,
+  dropModule,
   insertModule,
   mintId,
   moveModule,
@@ -238,12 +238,28 @@ export function ReportBuilder({
       document.querySelector<HTMLElement>(`[data-cell="${CSS.escape(id)}"] button`)?.focus(),
     );
   };
-  // A new module goes after the selected one, or last, with suggested settings, and opens.
-  const add = (type: ModuleType) => {
+  /** A new module from the library, with suggested settings. */
+  const make = (item: LibraryItem): Module =>
+    item === "section heading"
+      ? // A section heading is a preset, not a type: a text module with a heading and a subtitle.
+        { id: mintId("heading", idsIn(definition)), type: "text", title: "New section" }
+      : suggestedModule(item, mintId(item, idsIn(definition)), brandType);
+  // A new module goes after the selected one, or last, and opens.
+  const add = (item: LibraryItem) => {
     if (!tab || !canAddModule(definition, tab.id)) return;
-    const made = suggestedModule(type, mintId(type, idsIn(definition)), brandType);
+    const made = make(item);
     const { module, after } = placeNew(made);
     edit(insertModule(definition, tab.id, module, after));
+    select(made.id);
+  };
+  // The library tile being dragged onto the page, if one is.
+  const [adding, setAdding] = useState<LibraryItem | null>(null);
+  // A tile let go on the page goes where it landed, and opens, as any add does.
+  const drop = (item: LibraryItem, before: number, into: string | null) => {
+    setAdding(null);
+    if (!tab || !canAddModule(definition, tab.id)) return;
+    const made = make(item);
+    edit(dropModule(definition, tab.id, made, before, into));
     select(made.id);
   };
   /**
@@ -257,18 +273,6 @@ export function ReportBuilder({
     const after =
       chosen.type === "column" ? (modulesIn(tab.modules, into).at(-1)?.id ?? chosen.id) : chosen.id;
     return { module: { ...made, column: into }, after };
-  };
-  // A section heading is a preset, not a type: a text module with only a heading and a subtitle.
-  const addHeading = () => {
-    if (!tab || !canAddModule(definition, tab.id)) return;
-    const made: Module = {
-      id: mintId("heading", idsIn(definition)),
-      type: "text",
-      title: "New section",
-    };
-    const { module, after } = placeNew(made);
-    edit(insertModule(definition, tab.id, module, after));
-    select(made.id);
   };
   const metricLabel = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
   const dimensionLabel = (key: string) => dimensions.find((d) => d.key === key)?.label ?? key;
@@ -900,10 +904,29 @@ export function ReportBuilder({
             </div>
             {error ? <Alert tone="warning">{error}</Alert> : null}
             {tab.modules.length === 0 ? (
-              <p className="rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2">
+              <p
+                // A library tile can be let go here too.
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(LIBRARY_DRAG)) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "copy";
+                }}
+                onDrop={(e) => {
+                  const item = e.dataTransfer.getData(LIBRARY_DRAG);
+                  if (!isLibraryItem(item)) return;
+                  e.preventDefault();
+                  drop(item, 0, null);
+                }}
+                className={cn(
+                  "rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2",
+                  // An outline, not a wider border, so nothing moves as the drag starts.
+                  adding !== null && "border-action bg-action/10 outline-1 outline-action",
+                )}
+              >
                 Nothing on this tab yet. Add key numbers, a chart, a table, targets or text from{" "}
                 <span className="lg:hidden">the list below</span>
-                <span className="max-lg:hidden">the panel</span>.
+                <span className="max-lg:hidden">the panel</span>
+                <span className="max-sm:hidden">, or drag one here</span>.
               </p>
             ) : (
               <div className={cn("transition-opacity", loading && preview && "opacity-70")}>
@@ -931,6 +954,8 @@ export function ReportBuilder({
                     select(copy.id);
                   }}
                   noRoomToCopy={(id) => noRoomToCopy(definition, tab.id, id)}
+                  adding={adding}
+                  onAdd={drop}
                   onRemove={(id) => {
                     edit(removeModule(definition, tab.id, id));
                     setSelected(null);
@@ -999,7 +1024,9 @@ export function ReportBuilder({
                         help: "A heading with an optional subtitle, to start a section such as Paid search.",
                       },
                     ]}
-                    onAdd={(item) => (item === "section heading" ? addHeading() : add(item))}
+                    onAdd={add}
+                    onDragStart={setAdding}
+                    onDragEnd={() => setAdding(null)}
                   />
                 )}
                 <ControlsCard

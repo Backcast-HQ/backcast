@@ -16,6 +16,7 @@ import {
   canAddTab,
   columnName,
   containerOf,
+  dropModule,
   duplicateModule,
   duplicateTab,
   idsIn,
@@ -256,6 +257,45 @@ describe("report edits", () => {
     d = insertModule(d, "overview", kpis("d"), null);
     d = insertModule(d, "overview", kpis("e"), "gone");
     expect(d.tabs[0]?.modules.map((m) => m.id)).toEqual(["a", "c", "b", "d", "e"]);
+  });
+
+  it("puts a module dragged from the library where it was let go", () => {
+    let d = putModule(newDefinition(), "overview", kpis("a"));
+    d = putModule(d, "overview", { id: "col", type: "column", width: "half" });
+    d = putModule(d, "overview", { ...kpis("b"), column: "col" });
+    d = putModule(d, "overview", kpis("c"));
+    const ids = (def: typeof d, where: string | null) =>
+      modulesIn(def.tabs[0]?.modules ?? [], where).map((m) => m.id);
+    // Between modules on the page.
+    expect(ids(dropModule(d, "overview", kpis("n"), 1, null), null)).toEqual([
+      "a",
+      "n",
+      "col",
+      "c",
+    ]);
+    // At the end, and first.
+    expect(ids(dropModule(d, "overview", kpis("n"), 4, null), null)).toEqual([
+      "a",
+      "col",
+      "c",
+      "n",
+    ]);
+    expect(ids(dropModule(d, "overview", kpis("n"), 0, null), null)).toEqual([
+      "n",
+      "a",
+      "col",
+      "c",
+    ]);
+    // Into a column, before or after what it holds.
+    const first = dropModule(d, "overview", kpis("n"), 2, "col");
+    expect(ids(first, "col")).toEqual(["n", "b"]);
+    expect(ids(first, null)).toEqual(["a", "col", "c"]);
+    expect(ids(dropModule(d, "overview", kpis("n"), 3, "col"), "col")).toEqual(["b", "n"]);
+    expect(checkDefinition(first).ok).toBe(true);
+    // A column never goes in a column.
+    const column = dropModule(d, "overview", { id: "col2", type: "column" }, 3, "col");
+    expect(ids(column, "col")).toEqual(["b"]);
+    expect(ids(column, null)).toEqual(["a", "col", "col2", "c"]);
   });
 
   it("duplicates a module just after it, with an id of its own", () => {
