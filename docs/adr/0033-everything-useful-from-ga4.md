@@ -118,6 +118,11 @@ month, with RLS (`workspace_isolation` and `system_all`), like every fact table.
 - **No query strings, ever.** Page paths and landing pages are read without them, and the
   connector also cuts anything from `?` or `#` on in case a property rewrites paths to keep them.
   A path is at most 500 characters; a longer one is cut there.
+- **No tokens or customer ids in a path, either.** Shopify puts some in the path itself: password
+  reset and account activation links (`/account/reset/<customer id>/<token>`), order status pages
+  (`/<shop id>/orders/<token>`) and checkouts (`/checkouts/cn/<token>`). The connector stores any
+  such segment, and any segment that looks like an id or token (a long run of digits, or a long,
+  digit-heavy string), as `:id`, so those pages still group together.
 
 **Caps.** Landing pages and pages can run to tens of thousands a day. Like Search Console's query
 re-cut (ADR 0032), each keeps at most **2,000** rows per day, the most viewed (pages) or the most
