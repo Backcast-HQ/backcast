@@ -88,6 +88,8 @@ export interface Binding {
    * when the query reads this re-cut, with a warning naming its platform.
    */
   providers?: readonly string[];
+  /** Fewer platforms for some of its dimensions: an ad's group isn't LinkedIn's (it has none). */
+  dimensionProviders?: Partial<Record<ColumnDimension, readonly string[]>>;
 }
 
 /** The built-in dimensions a fact column holds. */
@@ -164,6 +166,7 @@ const AD_RECUTS = [
   {
     table: adDaily,
     providers: ["google-ads", "meta-ads", "tiktok-ads", "linkedin-ads"],
+    dimensionProviders: { "ad.ad_group": ["google-ads", "meta-ads", "tiktok-ads"] },
     columns: {
       "ad.ad_group": adGroupNameOf(adDaily),
       "ad.ad": adOf(adDaily, "name"),
@@ -245,6 +248,7 @@ function adInput(
         ...b,
         ...(rows ? { rows } : {}),
         providers: r.providers,
+        ...("dimensionProviders" in r ? { dimensionProviders: r.dimensionProviders } : {}),
         columns: { ...r.columns, "ad.campaign_group": campaignGroupOf(r.table) },
       },
     ];

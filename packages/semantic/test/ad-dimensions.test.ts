@@ -204,6 +204,7 @@ describe.runIf(adminUrl)("queries by ad dimensions", () => {
         [
           [null, 500, "1000"],
           ["ga", 300, "500"],
+          // An ad group Google reported only as under 10% on the next day.
           ["gb", 200, "500"],
         ].map(([adGroupId, impressions, eligible]) => ({
           workspaceId: A,
@@ -230,6 +231,29 @@ describe.runIf(adminUrl)("queries by ad dimensions", () => {
     ]);
     // Meta and LinkedIn never report search share: nothing of theirs is left out.
     expect(r.warnings).toEqual([]);
+    await inA((tx) =>
+      tx.insert(adSearchShareDaily).values({
+        workspaceId: A,
+        connectionId: google,
+        date: "2026-03-03",
+        campaignId: "g1",
+        adGroupId: "gb",
+        sourceTz: "America/New_York",
+        impressions: 10,
+        eligibleImpressions: "100.1",
+        lostBudgetImpressions: "0",
+        lostRankImpressions: "0",
+        capped: true,
+        runId: run,
+      }),
+    );
+    const range = { to: "2026-03-03", metrics: ["search_impression_share"] };
+    // A capped ad group day warns by ad group, not on the campaign totals that don't read it.
+    const byGroup = await query({ ...range, groupBy: "ad.ad_group" });
+    expect(byGroup.warnings).toEqual([
+      { code: "approximate_bound", metric: "search_impression_share" },
+    ]);
+    expect((await query(range)).warnings).toEqual([]);
   });
 
   afterAll(async () => {
@@ -252,6 +276,23 @@ describe.runIf(adminUrl)("queries by ad dimensions", () => {
         platform: "linkedin-ads",
       },
     ]);
+  });
+
+  it("leaves LinkedIn out of ad group with ad, and names no platform a filter removed", async () => {
+    const r = await query({
+      groupBy: "ad.ad",
+      filter: { dimension: "ad.ad_group", values: [null, "Shoes"] },
+    });
+    // Meta's ad in its ad set; LinkedIn's ad has no group and isn't folded into "(not set)".
+    expect(by(r, "ad.ad")).toEqual([["Spring video", "60"]]);
+    expect(r.warnings.map((w) => (w.code === "not_by_dimension" ? w.platform : w.code))).toEqual([
+      "linkedin-ads",
+    ]);
+    const googleOnly = await query({
+      groupBy: "ad.ad_group",
+      filter: { dimension: "platform", values: ["google-ads"] },
+    });
+    expect(googleOnly.warnings).toEqual([]);
   });
 
   it("splits by ad, format and landing page from the ad re-cut", async () => {

@@ -26,7 +26,7 @@ import {
   type ColumnDimension,
 } from "@backcast/core";
 import Decimal from "decimal.js";
-import { and, between, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, between, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
 import {
@@ -202,6 +202,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     .from(brands)
     .where(eq(brands.id, query.brandId));
   if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
+  const zone = brand.tz;
   const accounts = await tx
     .select({ id: connections.id, provider: connections.provider, name: connections.name })
     .from(connections)
@@ -287,11 +288,20 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
    * 0035). A platform that never reports the input (Meta's search share) isn't named.
    */
   async function coveredBy(b: Binding, totals: Binding, input: string): Promise<Binding> {
-    const providers = b.providers;
-    if (!providers) return b;
+    if (!b.providers) return b;
+    // A re-cut may cover a dimension on fewer platforms than it has (LinkedIn's ads have no group).
+    const providers = dimensions.reduce<readonly string[]>((ps, d) => {
+      const own = b.dimensionProviders?.[d as ColumnDimension];
+      return own ? ps.filter((p) => own.includes(p)) : ps;
+    }, b.providers);
     const dimension = dimensions.find((d) => d.startsWith("ad.")) ?? dimensions[0] ?? "";
+    const lastDay = addDays(dayIn(zone, query.now ?? new Date()), -1);
+    const through = query.to < lastDay ? query.to : lastDay;
     const others = accounts.filter(
-      (a) => AD_PROVIDERS.includes(a.provider) && !providers.includes(a.provider),
+      (a) =>
+        AD_PROVIDERS.includes(a.provider) &&
+        !providers.includes(a.provider) &&
+        (split?.source(a.id).kept ?? true),
     );
     const withRows =
       others.length === 0
@@ -305,7 +315,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
                   totals.connectionId,
                   others.map((a) => a.id),
                 ),
-                between(totals.date, query.from, query.to),
+                between(totals.date, query.from, through),
                 totals.rows,
               ),
             );
@@ -513,21 +523,27 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     const metric = metricOf(key);
     return isRate(metric) && metric.approximate && inputsOf(metric).every((i) => bound.has(i));
   });
-  if (approximate.length > 0 && ids.length > 0) {
+  // The rows the share was read from: the campaigns' own, or the ad groups' by `ad.ad_group`.
+  for (const key of approximate) {
+    const metric = metricOf(key);
+    const read = isRate(metric) ? bound.get(metric.denominator)?.[0] : undefined;
+    if (!read || read.table !== adSearchShareDaily) continue;
+    const only = read.connectionIds;
+    const reading = only ? ids.filter((id) => only.includes(id)) : ids;
+    if (reading.length === 0) continue;
     const [capped] = await tx
       .select({ one: sql<number>`1` })
       .from(adSearchShareDaily)
       .where(
         and(
-          inArray(adSearchShareDaily.connectionId, ids),
+          inArray(adSearchShareDaily.connectionId, reading),
           between(adSearchShareDaily.date, query.from, to),
           eq(adSearchShareDaily.capped, true),
-          isNull(adSearchShareDaily.adGroupId),
+          read.rows,
         ),
       )
       .limit(1);
-    if (capped)
-      for (const metric of approximate) warnings.push({ code: "approximate_bound", metric });
+    if (capped) warnings.push({ code: "approximate_bound", metric: key });
   }
 
   const groupKeys = [...dailyByGroup.keys()].sort(compareGroups);

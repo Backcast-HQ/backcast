@@ -82,7 +82,7 @@ export function assistantTools(
       async (input) => answer(await listDimensionsTool(tools, reader, input)),
     ),
     query_metrics: readTool(
-      `Metrics for the brand over a range of days (at most ${MAX_QUERY_DAYS}), by day, week, month or in total, optionally compared with the period before or a year earlier, split by platform, campaign, a custom dimension or a source's own (web.channel_group, web.source, web.medium, search.query, search.device), with targets. Values are exact decimal strings in the brand's currency; null is no data. Rows stop at meta.complete_through; read meta.warnings.`,
+      `Metrics for the brand over a range of days (at most ${MAX_QUERY_DAYS}), by day, week, month or in total, optionally compared with the period before or a year earlier, split by platform, campaign, a custom dimension or a source's own (web.channel_group, web.source, web.medium, search.query, search.device, or the ad platforms' ad.ad_group, ad.ad, ad.ad_type, ad.landing_page, ad.device, ad.keyword, ad.match_type, ad.search_term, ad.campaign_group), with targets. Values are exact decimal strings in the brand's currency; null is no data. Rows stop at meta.complete_through; read meta.warnings.`,
       QueryRequest,
       async (input) => {
         const { outcome } = await queryAs(

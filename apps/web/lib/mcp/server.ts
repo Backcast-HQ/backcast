@@ -166,7 +166,7 @@ export function buildMcpServer(deps: McpDeps, key: ApiKeyIdentity): McpServer {
     "query_metrics",
     {
       title: "Query metrics",
-      description: `Metrics for one brand over a range of days (at most ${MAX_QUERY_DAYS}), by day, week, month or in total, optionally compared with the period before or a year earlier, split by platform, campaign_name, a custom dimension or a source's own breakdown (web.channel_group, web.source, web.medium, search.query, search.device), filtered by up to five of them, and with the targets set for them. The same request and answer as POST /v1/query. Values are exact decimal strings in the brand's currency; null is no data. Rows stop at meta.complete_through: read meta.warnings before quoting a number.`,
+      description: `Metrics for one brand over a range of days (at most ${MAX_QUERY_DAYS}), by day, week, month or in total, optionally compared with the period before or a year earlier, split by platform, campaign_name, a custom dimension or a source's own breakdown (web.channel_group, web.source, web.medium, search.query, search.device, or the ad platforms' ad.ad_group, ad.ad, ad.ad_type, ad.landing_page, ad.device, ad.keyword, ad.match_type, ad.search_term, ad.campaign_group), filtered by up to five of them, and with the targets set for them. The same request and answer as POST /v1/query. Values are exact decimal strings in the brand's currency; null is no data. Rows stop at meta.complete_through: read meta.warnings before quoting a number.`,
       inputSchema: QUERY_INPUT,
       outputSchema: QueryResponse,
       annotations: READ_ONLY,
