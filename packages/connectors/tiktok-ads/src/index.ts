@@ -31,8 +31,11 @@ import {
   toCampaignActionsRows,
   toCampaignReportRow,
 } from "./rows.ts";
+import { periodSpans, type ReachPeriod, type ReachRow, reachRow, toReachRow } from "./reach.ts";
 
 export { API_BASE, apiUrl, tiktokError } from "./client.ts";
+export { periodSpans, toReachRow } from "./reach.ts";
+export type { ReachRow } from "./reach.ts";
 export {
   ACTION_METRICS,
   CAMPAIGN_METRICS,
@@ -176,6 +179,73 @@ export async function readReport(
   return records;
 }
 
+/**
+ * Reach for one level over one period: the report with no day dimension, so TikTok counts each
+ * person once across the range. Campaigns are paged; the advertiser is one row.
+ */
+export async function readReach(
+  ctx: CallContext,
+  advertiserId: string,
+  level: "campaign" | "advertiser",
+  span: DateWindow,
+): Promise<unknown[]> {
+  const records: unknown[] = [];
+  let page = 1;
+  let pages: number;
+  do {
+    const data = reportPage.parse(
+      (await tiktokGet(ctx, "/report/integrated/get/", {
+        advertiser_id: advertiserId,
+        report_type: "BASIC",
+        data_level: level === "campaign" ? "AUCTION_CAMPAIGN" : "AUCTION_ADVERTISER",
+        dimensions: [level === "campaign" ? "campaign_id" : "advertiser_id"],
+        metrics: ["reach", "impressions"],
+        start_date: span.from,
+        end_date: span.to,
+        page: String(page),
+        page_size: String(PAGE_SIZE),
+      })) ?? {},
+    );
+    records.push(...data.list);
+    pages = data.page_info?.total_page ?? 1;
+    page += 1;
+  } while (page <= pages);
+  return records;
+}
+
+/**
+ * Reach once a day (ADR 0035), over a window the SDK starts on a period's first day: 14 days is
+ * the current and previous week, 62 the current and previous month.
+ */
+const REACH_WINDOW_DAYS: Record<ReachPeriod, number> = { week: 14, month: 62 };
+
+function reachStream(period: ReachPeriod) {
+  return defineStream<Config, Credentials, ReachRow>({
+    name: period === "week" ? "reach_weekly" : "reach_monthly",
+    grain: period,
+    timeZone: "account",
+    restatementWindowDays: REACH_WINDOW_DAYS[period],
+    everyHours: 24,
+    rowSchema: reachRow,
+    key: ["campaignId"],
+    measures: ["reach", "impressions"],
+    async read(ctx, { window }) {
+      const id = ctx.config.advertiserId;
+      const rows: ReachRow[] = [];
+      for (const span of periodSpans(window, period)) {
+        for (const level of ["campaign", "advertiser"] as const) {
+          for (const record of await readReach(ctx, id, level, span)) {
+            const row = toReachRow(record, level, span.from);
+            if (row) rows.push(row);
+          }
+        }
+      }
+      ctx.log("tiktok reach read", { period, window, rows: rows.length });
+      return { rows, cursor: null };
+    },
+  });
+}
+
 const CAMPAIGN_FIELDS = Object.values(CAMPAIGN_METRICS);
 const ACTION_FIELDS = Object.values(ACTION_METRICS).flatMap((a) =>
   a.value ? [a.count, a.value] : [a.count],
@@ -300,5 +370,7 @@ export const connector = defineConnector<Config, Credentials>({
         return { rows, cursor: null };
       },
     }),
+    reachStream("week"),
+    reachStream("month"),
   ],
 });

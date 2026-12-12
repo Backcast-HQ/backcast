@@ -975,5 +975,966 @@
         ]
       }
     }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-01&end_date=2026-09-30&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009001",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-01&end_date=2026-10-31&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-19&end_date=2026-10-25&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009003",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-23&end_date=2026-11-29&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009004",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000001"
+            },
+            "metrics": {
+              "reach": "3023",
+              "impressions": "7023"
+            }
+          },
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000002"
+            },
+            "metrics": {
+              "reach": "1223",
+              "impressions": "2523"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-01&end_date=2026-09-30&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009005",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-01&end_date=2026-10-31&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009006",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-19&end_date=2026-10-25&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009007",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-23&end_date=2026-11-29&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009008",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "advertiser_id": "7000000000000000001"
+            },
+            "metrics": {
+              "reach": "3923",
+              "impressions": "9523"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-01&end_date=2026-08-31&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009009",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-26&end_date=2026-11-01&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009010",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-01&end_date=2026-11-30&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009011",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000001"
+            },
+            "metrics": {
+              "reach": "3001",
+              "impressions": "7001"
+            }
+          },
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000002"
+            },
+            "metrics": {
+              "reach": "1201",
+              "impressions": "2501"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-30&end_date=2026-12-06&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009012",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000001"
+            },
+            "metrics": {
+              "reach": "3030",
+              "impressions": "7030"
+            }
+          },
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000002"
+            },
+            "metrics": {
+              "reach": "1230",
+              "impressions": "2530"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-01&end_date=2026-08-31&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009013",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-26&end_date=2026-11-01&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009014",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-01&end_date=2026-11-30&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009015",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "advertiser_id": "7000000000000000001"
+            },
+            "metrics": {
+              "reach": "3901",
+              "impressions": "9501"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-30&end_date=2026-12-06&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009016",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "advertiser_id": "7000000000000000001"
+            },
+            "metrics": {
+              "reach": "3930",
+              "impressions": "9530"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-07-01&end_date=2026-07-31&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009017",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-02&end_date=2026-11-08&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009018",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-12-01&end_date=2026-12-07&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009019",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000001"
+            },
+            "metrics": {
+              "reach": "3001",
+              "impressions": "7001"
+            }
+          },
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000002"
+            },
+            "metrics": {
+              "reach": "1201",
+              "impressions": "2501"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-12-07&end_date=2026-12-07&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009020",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000001"
+            },
+            "metrics": {
+              "reach": "3007",
+              "impressions": "7007"
+            }
+          },
+          {
+            "dimensions": {
+              "campaign_id": "1800000000000000002"
+            },
+            "metrics": {
+              "reach": "1207",
+              "impressions": "2507"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-07-01&end_date=2026-07-31&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009021",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-02&end_date=2026-11-08&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009022",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-12-01&end_date=2026-12-07&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009023",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "advertiser_id": "7000000000000000001"
+            },
+            "metrics": {
+              "reach": "3901",
+              "impressions": "9501"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-12-07&end_date=2026-12-07&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009024",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "advertiser_id": "7000000000000000001"
+            },
+            "metrics": {
+              "reach": "3907",
+              "impressions": "9507"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-09&end_date=2026-11-15&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009025",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-09&end_date=2026-11-15&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009026",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-16&end_date=2026-11-22&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009027",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-11-16&end_date=2026-11-22&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009028",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-14&end_date=2026-09-20&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009029",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-14&end_date=2026-09-20&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009030",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-21&end_date=2026-09-27&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009031",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-21&end_date=2026-09-27&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009032",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-28&end_date=2026-10-04&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009033",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-28&end_date=2026-10-04&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009034",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-05&end_date=2026-10-11&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009035",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-05&end_date=2026-10-11&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009036",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-12&end_date=2026-10-18&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009037",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-10-12&end_date=2026-10-18&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009038",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-10&end_date=2026-08-16&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009039",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-10&end_date=2026-08-16&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009040",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-17&end_date=2026-08-23&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009041",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-17&end_date=2026-08-23&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009042",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-24&end_date=2026-08-30&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009043",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-24&end_date=2026-08-30&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009044",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-31&end_date=2026-09-06&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009045",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-08-31&end_date=2026-09-06&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009046",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-07&end_date=2026-09-13&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009047",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADVERTISER&dimensions=%5B%22advertiser_id%22%5D&metrics=%5B%22reach%22%2C%22impressions%22%5D&start_date=2026-09-07&end_date=2026-09-13&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261207120000000000000000009048",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
   }
 ]

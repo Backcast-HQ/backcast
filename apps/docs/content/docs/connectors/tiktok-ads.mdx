@@ -12,6 +12,8 @@ day. It only reads: it never changes a campaign, a budget or an ad.
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `campaign_report_daily`  | Each campaign's impressions, clicks and spend, with its name and objective. Video plays, watch counts, likes, comments, shares and follows too. |
 | `campaign_actions_daily` | Each campaign's conversions per day: website purchases with their value, and the events each ad group optimizes for.                            |
+| `reach_weekly`           | People reached each Monday-to-Sunday week, per campaign and for the whole advertiser, with the week's impressions.                              |
+| `reach_monthly`          | The same per calendar month.                                                                                                                    |
 
 - **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them, beside Google Ads and Meta. Ratios (CTR, CPC, CPM, cost per conversion,
@@ -34,7 +36,10 @@ day. It only reads: it never changes a campaign, a budget or an ad.
 - **Time zone and currency.** The advertiser's own. Each of its days counts as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts
   are converted to the brand's currency when Backcast reports.
 
-Reach and frequency aren't read: they count people, and can't be added up across days.
+Reach counts people, so it can't be added up across days, weeks or campaigns: someone reached on
+Monday and again on Friday is one person. Backcast reads it as TikTok reports it, for each week
+(Monday to Sunday) and each calendar month, per campaign and for the whole advertiser, once a day.
+The current week and month hold reach so far, and the one that just ended is read once more.
 
 ## Before you start
 
