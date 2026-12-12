@@ -43,8 +43,13 @@ a full answer the same way. Names, statuses and landing pages come from
 `adAccounts/{id}/creatives?q=criteria` (every intended status, 100 a page). The format is read off
 the creative's content (`textAd`, `spotlight`, `videoAd`), else off its campaign's `format`
 (`STANDARD_UPDATE` is a single image, `SINGLE_VIDEO` a video, `CAROUSEL` a carousel, anything else
-OTHER). The landing page is the content's own, without query string or fragment; a sponsored post's
-link isn't read. The campaign report and creatives also ask for `videoFirstQuartileCompletions`,
+OTHER). The landing page is the content's own, without query string or fragment. For a creative
+still without one (a sponsored post keeps its link on the post), the creative stream reads the
+creative's `metadata` (`GET adAccounts/{id}/creatives/{urn}?fields=id,metadata`, API 202610 on,
+single-creative reads only, `r_ads`), whose `landingPage` and `adFormat` are the post's own and win
+over the finder's. At most 300 a run, by impressions in the window; a refused or missing creative
+keeps what it has, and a 429 ends the reads for that run without failing it. The warehouse keeps a
+known landing page when a run has none, so a large account fills in over a few runs. The campaign report and creatives also ask for `videoFirstQuartileCompletions`,
 `videoMidpointCompletions`, `videoThirdQuartileCompletions` and `videoCompletions`.
 
 Ratios (CTR, CPC, CPM) and reach (`approximateMemberReach`) are never requested: they can't be

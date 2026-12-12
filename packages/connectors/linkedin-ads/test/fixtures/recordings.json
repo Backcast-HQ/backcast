@@ -2633,5 +2633,24 @@
     "body": {
       "elements": []
     }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/creatives/urn%3Ali%3AsponsoredCreative%3A70002?fields=id,metadata",
+    "body": {
+      "id": "urn:li:sponsoredCreative:70002",
+      "metadata": {
+        "adFormat": "SPONSORED_VIDEO",
+        "adHeadline": "Demo headline",
+        "landingPage": "https://shop.example.com/video-offer?utm_campaign=demo#top"
+      }
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/creatives/urn%3Ali%3AsponsoredCreative%3A70003?fields=id,metadata",
+    "status": 404,
+    "body": {
+      "status": 404,
+      "message": "Not found"
+    }
   }
 ]
