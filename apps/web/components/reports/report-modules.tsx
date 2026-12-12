@@ -57,6 +57,7 @@ const removedOf = (response: QueryResponse) =>
   removedByRetention([...response.meta.warnings, ...(response.meta.compare_warnings ?? [])]);
 import { KpiTile } from "../kpi-tile.tsx";
 import { RunningTargetsList } from "../running-targets.tsx";
+import { GRID_CLASSES, HEIGHT_CLASSES, WIDTH_CLASSES } from "./module-layout.ts";
 
 export interface ViewContext {
   currency: string;
@@ -72,50 +73,44 @@ export interface ViewContext {
   titleLevel?: 3 | undefined;
 }
 
-// On 12 columns. Between 640 and 1024 px a quarter is half the row and a sixth a third, so
-// nothing is narrower than a third there; from 1024 px every width is its own.
-const WIDTH: Record<NonNullable<Module["width"]>, string> = {
-  full: "sm:col-span-12",
-  two_thirds: "sm:col-span-8",
-  half: "sm:col-span-6",
-  third: "sm:col-span-4",
-  quarter: "sm:col-span-6 lg:col-span-3",
-  sixth: "sm:col-span-4 lg:col-span-2",
-};
-// Rows it spans from 640 px, so shorter modules sit beside it, in tab order.
-const HEIGHT: Record<NonNullable<Module["height"]>, string> = {
-  1: "",
-  2: "sm:row-span-2",
-  3: "sm:row-span-3",
-  4: "sm:row-span-4",
-};
-
 /** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
 export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: ViewContext }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:gap-4">
-      {runs.map((run) => {
-        if (run.kind === "broken") {
-          return (
-            <Card key={run.id} className="flex flex-col gap-2 sm:col-span-12">
-              <CardTitle>This module can&apos;t be shown</CardTitle>
-              <ul className="list-disc pl-5 text-sm text-text-2">
-                {run.problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            </Card>
-          );
-        }
-        const width = WIDTH[run.module.width ?? "full"];
-        const height = HEIGHT[run.module.height ?? 1];
-        return (
-          <div key={run.module.id} className={cn("min-w-0", width, height)}>
-            <ModuleCard run={run} ctx={ctx} />
+    <div className={GRID_CLASSES}>
+      {runs.map((run) =>
+        run.kind === "broken" ? (
+          <div key={run.id} className="min-w-0 sm:col-span-12">
+            <ModuleView run={run} ctx={ctx} />
           </div>
-        );
-      })}
+        ) : (
+          <div
+            key={run.module.id}
+            className={cn(
+              "min-w-0",
+              WIDTH_CLASSES[run.module.width ?? "full"],
+              HEIGHT_CLASSES[run.module.height ?? 1],
+            )}
+          >
+            <ModuleView run={run} ctx={ctx} />
+          </div>
+        ),
+      )}
     </div>
+  );
+}
+
+/** One module as a report shows it, or why it can't be: the grid's cell, and the builder's. */
+export function ModuleView({ run, ctx }: { run: ModuleRun; ctx: ViewContext }) {
+  if (run.kind === "ready") return <ModuleCard run={run} ctx={ctx} />;
+  return (
+    <Card className="flex h-full flex-col gap-2">
+      <CardTitle>This module can&apos;t be shown</CardTitle>
+      <ul className="list-disc pl-5 text-sm text-text-2">
+        {run.problems.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
