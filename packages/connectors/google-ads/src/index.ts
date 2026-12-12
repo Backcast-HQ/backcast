@@ -13,6 +13,7 @@ import {
   API_VERSION,
   accessibleCustomers,
   asAccount,
+  CloudProjectNotApprovedError,
   type Credentials,
   credentialsSchema,
   googleAccountId,
@@ -38,7 +39,7 @@ import {
 } from "./rows.ts";
 
 export { buildGaql, responsePath } from "./gaql.ts";
-export { googleAdsError } from "./client.ts";
+export { ACCESS_LEVELS_URL, CloudProjectNotApprovedError, googleAdsError } from "./client.ts";
 export { toCampaignRow, toConversionActionRow, toDecimal } from "./rows.ts";
 export type { CampaignRow, ConversionActionRow, Credentials };
 
@@ -95,7 +96,8 @@ export const connector = defineConnector<Config, Credentials>({
         rows = await search(ctx, root, CUSTOMER_CLIENT_QUERY, root);
       } catch (error) {
         // One customer the login can't query (canceled, or a link that was removed) mustn't hide
-        // the rest.
+        // the rest. A Test-only Cloud project fails them all, so that's said, not skipped.
+        if (error instanceof CloudProjectNotApprovedError) throw error;
         if (error instanceof AccessDeniedError || error instanceof PermanentError) {
           ctx.log("google-ads customer skipped in discovery", { customerId: root });
           continue;
