@@ -124,8 +124,14 @@ test("a share link wears the brand's accent, and prints in its light colors", as
   expect(dark).not.toBe("#7fb3a1"); // Contour's own dark action
   // Printing switches to light, and the light accent is the brand's own.
   // (Emulating print media doesn't fire beforeprint, which is what switches the page to light.)
-  await reader.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
-  await expect.poll(() => token(reader, "--action")).toBe("#5e2f6e");
+  // The listener is attached once the page hydrates, so fire it on every poll: one fired too
+  // early is lost, and switching to light twice changes nothing.
+  await expect
+    .poll(async () => {
+      await reader.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+      return token(reader, "--action");
+    })
+    .toBe("#5e2f6e");
   await context.close();
 });
 
