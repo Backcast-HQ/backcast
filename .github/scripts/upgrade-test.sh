@@ -85,10 +85,10 @@ start() {
   compose "$WORK/old" up -d --no-build --wait --wait-timeout 300 postgres migrate web worker
   log "waiting for $tag to load the demo workspace"
   for _ in $(seq 1 120); do
-    compose "$WORK/old" logs worker 2>&1 | grep -q "demo workspace loaded" && break
+    grep -q "demo workspace loaded" <<< "$(compose "$WORK/old" logs worker 2>&1)" && break
     sleep 3
   done
-  compose "$WORK/old" logs worker 2>&1 | grep -q "demo workspace loaded" ||
+  grep -q "demo workspace loaded" <<< "$(compose "$WORK/old" logs worker 2>&1)" ||
     fail "$tag didn't load the demo workspace"
 
   # An API key in the demo workspace, made the way the app stores one: only the secret's hash.
@@ -122,7 +122,7 @@ upgrade() {
   log "up in $((SECONDS - started))s"
 
   compose "$REPO/docker" logs migrate 2>&1 | grep -v "^.*notice:" || true
-  compose "$REPO/docker" logs migrate 2>&1 | grep -q "jobs: pgboss is current" ||
+  grep -q "jobs: pgboss is current" <<< "$(compose "$REPO/docker" logs migrate 2>&1)" ||
     fail "migrate didn't finish"
   wait_healthy > "$WORK/health" || fail "the web app isn't healthy after the upgrade"
   log "health: $(cat "$WORK/health")"
