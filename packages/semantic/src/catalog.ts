@@ -134,6 +134,16 @@ export const METRICS: readonly MetricDefinition[] = [
   input("units_sold", "Units sold"),
   input("units_returned", "Units returned", { direction: "neutral" }),
   input("net_units", "Net units sold"),
+  // New and returning customers, by Shopify's customer order index (ADR 0034): a customer's first
+  // order is new, each later one returning. Each new customer has exactly one first order, so new
+  // customer orders count new customers, and add up across days.
+  input("new_customer_orders", "New customer orders"),
+  input("returning_customer_orders", "Returning customer orders"),
+  // Orders whose customer type Shopify knows: the returning rate's denominator, so orders with
+  // no online visit (most point of sale) don't read as new.
+  input("typed_orders", "Orders with a customer type", { internal: true }),
+  input("new_customer_revenue", "New customer revenue", { unit: "currency" }),
+  input("returning_customer_revenue", "Returning customer revenue", { unit: "currency" }),
   input("delivered", "Delivered"),
   input("opens", "Opens"),
   input("email_clicks", "Email clicks"),
@@ -211,6 +221,16 @@ export const METRICS: readonly MetricDefinition[] = [
   rate("roas", "Return on ad spend", "revenue", "spend", { unit: "ratio" }),
   rate("aov", "Average order value", "revenue", "orders", { unit: "currency" }),
   rate("units_per_order", "Units per order", "units_sold", "orders", { unit: "ratio" }),
+  rate(
+    "returning_customer_rate",
+    "Returning customer rate",
+    "returning_customer_orders",
+    "typed_orders",
+  ),
+  rate("cost_per_new_customer", "Cost per new customer", "spend", "new_customer_orders", {
+    unit: "currency",
+    direction: "down",
+  }),
   rate("open_rate", "Open rate", "opens", "delivered"),
   rate("click_rate", "Click rate", "email_clicks", "delivered"),
   rate("unsubscribe_rate", "Unsubscribe rate", "unsubscribes", "delivered", { direction: "down" }),

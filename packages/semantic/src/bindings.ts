@@ -87,6 +87,17 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "product.vendor",
   "product.type",
   "product.sku",
+  "order.customer_type",
+  "order.sales_channel",
+  "order.discount_code",
+  "order.landing_page",
+  "order.referring_site",
+  "order.visit_source",
+  "order.utm_source",
+  "order.utm_medium",
+  "order.utm_campaign",
+  "order.utm_content",
+  "order.utm_term",
 ]);
 
 /**
@@ -206,12 +217,35 @@ const PRODUCT_COLUMNS = {
   "product.type": shopifySales.productType,
   "product.sku": shopifySales.sku,
 };
+/** Where an order came from and whose it was (ADR 0034), on its row and each of its sale lines. */
+const orderColumns = (t: typeof shopifyOrders | typeof shopifySales) => ({
+  "order.customer_type": t.customerType,
+  "order.sales_channel": t.salesChannel,
+  "order.discount_code": t.discountCode,
+  "order.landing_page": t.landingPath,
+  "order.referring_site": t.referringHost,
+  "order.visit_source": t.visitSource,
+  "order.utm_source": t.utmSource,
+  "order.utm_medium": t.utmMedium,
+  "order.utm_campaign": t.utmCampaign,
+  "order.utm_content": t.utmContent,
+  "order.utm_term": t.utmTerm,
+});
+const SALE_COLUMNS = { ...PRODUCT_COLUMNS, ...orderColumns(shopifySales) };
 const sales = {
   table: shopifySales,
   connectionId: shopifySales.connectionId,
   date: shopifySales.reportDate,
   currency: shopifySales.currency,
-  columns: PRODUCT_COLUMNS,
+  columns: SALE_COLUMNS,
+};
+/** Shopify's orders, one row each: every loaded order counts, canceled and refunded included. */
+const orderRows = {
+  table: shopifyOrders,
+  connectionId: shopifyOrders.connectionId,
+  date: shopifyOrders.reportDate,
+  measure: sql`1`,
+  columns: orderColumns(shopifyOrders),
 };
 const NET = sql`${shopifySales.totalAmount} - ${shopifySales.totalTax}`;
 // What the customer bought: an order, or an edit to one. Every other action (a return, a refund
@@ -245,7 +279,7 @@ const units = (filter: SQL): Binding => ({
   date: shopifySales.reportDate,
   measure: sql`coalesce(${shopifySales.quantity}, 0)`,
   filter,
-  columns: PRODUCT_COLUMNS,
+  columns: SALE_COLUMNS,
 });
 
 /**
@@ -361,20 +395,31 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   // Only a return takes units back: an update changes a price, tax or discount, not how many.
   units_returned: [units(RETURNED)],
   net_units: [units(sql`(${SOLD}) or (${RETURNED})`)],
+  // New and returning customers (ADR 0034), by the customer's order index.
+  new_customer_orders: [{ ...orderRows, filter: sql`${shopifyOrders.customerType} = 'new'` }],
+  returning_customer_orders: [
+    { ...orderRows, filter: sql`${shopifyOrders.customerType} = 'returning'` },
+  ],
+  typed_orders: [{ ...orderRows, filter: sql`${shopifyOrders.customerType} is not null` }],
+  new_customer_revenue: [
+    {
+      ...netSales,
+      filter: sql`${shopifySales.lineType} in ('product', 'adjustment') and ${shopifySales.customerType} = 'new'`,
+    },
+  ],
+  returning_customer_revenue: [
+    {
+      ...netSales,
+      filter: sql`${shopifySales.lineType} in ('product', 'adjustment') and ${shopifySales.customerType} = 'returning'`,
+    },
+  ],
 };
 
 /** Revenue and orders, per scope: the whole store (Shopify) or what ad platforms attribute. */
 const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Binding[]>>>> = {
   orders: {
-    whole_store: [
-      {
-        table: shopifyOrders,
-        connectionId: shopifyOrders.connectionId,
-        date: shopifyOrders.reportDate,
-        // Every loaded order counts, canceled and refunded included (ADR 0002).
-        measure: sql`1`,
-      },
-    ],
+    // Every loaded order counts, canceled and refunded included (ADR 0002).
+    whole_store: [orderRows],
   },
   revenue: { whole_store: [netSales] },
 };

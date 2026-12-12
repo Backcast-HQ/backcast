@@ -281,6 +281,80 @@ function drawProduct(r: ReturnType<typeof rng>) {
   };
 }
 
+// Where orders come from (ADR 0034): the last visit before each online order, by share.
+const VISITS: {
+  share: number;
+  source: string;
+  referrer: string | null;
+  utm: { source: string; medium: string; campaign: string } | null;
+}[] = [
+  {
+    share: 0.22,
+    source: "google",
+    referrer: "www.google.com",
+    utm: { source: "google", medium: "cpc", campaign: "Search | Brand" },
+  },
+  {
+    share: 0.1,
+    source: "google",
+    referrer: "www.google.com",
+    utm: { source: "google", medium: "cpc", campaign: "Performance Max | All products" },
+  },
+  {
+    share: 0.14,
+    source: "facebook",
+    referrer: "l.facebook.com",
+    utm: { source: "facebook", medium: "paid_social", campaign: "Prospecting | Subscriptions" },
+  },
+  {
+    share: 0.16,
+    source: "klaviyo",
+    referrer: null,
+    utm: { source: "klaviyo", medium: "email", campaign: "Newsletter" },
+  },
+  { share: 0.18, source: "google", referrer: "www.google.com", utm: null },
+  { share: 0.2, source: "direct", referrer: null, utm: null },
+];
+const LANDING = ["/", "/products/house-blend", "/collections/coffee", "/pages/subscribe"];
+
+/** An order's channel, code and last visit, drawn on its own so the rest stays as it was. */
+function drawVisit(r: ReturnType<typeof rng>, orderIndex: number, promo: boolean) {
+  const x = r.next();
+  const salesChannel = x < 0.86 ? "Online Store" : x < 0.94 ? "Point of Sale" : "Shop";
+  const code =
+    promo && r.next() < 0.5 ? "FALL15" : orderIndex === 1 && r.next() < 0.15 ? "WELCOME10" : null;
+  const none = {
+    customerOrderIndex: null,
+    customerType: null,
+    landingPath: null,
+    referringHost: null,
+    visitSource: null,
+    utmSource: null,
+    utmMedium: null,
+    utmCampaign: null,
+    utmContent: null,
+    utmTerm: null,
+  };
+  // A point-of-sale order has no online visit, so Shopify knows neither.
+  if (salesChannel === "Point of Sale") return { ...none, salesChannel, discountCode: code };
+  let y = r.next();
+  const v = VISITS.find((q) => (y -= q.share) < 0) ?? VISITS[0];
+  if (!v) throw new Error("no visits");
+  return {
+    ...none,
+    customerOrderIndex: orderIndex,
+    customerType: orderIndex === 1 ? ("new" as const) : ("returning" as const),
+    salesChannel,
+    discountCode: code,
+    landingPath: LANDING[Math.floor(r.next() * LANDING.length)] ?? "/",
+    referringHost: v.referrer,
+    visitSource: v.source,
+    utmSource: v.utm?.source ?? null,
+    utmMedium: v.utm?.medium ?? null,
+    utmCampaign: v.utm?.campaign ?? null,
+  };
+}
+
 const DEVICES: [device: "MOBILE" | "DESKTOP" | "TABLET", share: number, positionShift: number][] = [
   ["MOBILE", 0.62, 0.9],
   ["DESKTOP", 0.35, -1.1],
@@ -311,6 +385,8 @@ export function generateDemo(): DemoDataset {
     "shopify/sales": [],
   };
   let customersSeen = 0;
+  // Each customer's orders so far, for the order index Shopify reports (ADR 0034).
+  const ordersByCustomer = new Map<number, number>();
   let orderNumber = 1000;
   let saleNumber = 0;
 
@@ -578,6 +654,9 @@ export function generateDemo(): DemoDataset {
       const processedAt = instant.toISOString();
       const { countryCode, regionCode, region } = drawPlace(rng("shopify-place", orderId));
       const place = { countryCode, regionCode, region };
+      const orderIndex = (ordersByCustomer.get(customer) ?? 0) + 1;
+      ordersByCustomer.set(customer, orderIndex);
+      const visit = drawVisit(rng("shopify-visit", orderId), orderIndex, isPromoDay(date));
       streams["shopify/orders"].push({
         date: localDate(instant, TZ),
         orderId,
@@ -588,6 +667,7 @@ export function generateDemo(): DemoDataset {
         test: false,
         currency: CURRENCY,
         ...place,
+        ...visit,
       });
       const sale = (
         at: Date,
@@ -611,6 +691,7 @@ export function generateDemo(): DemoDataset {
           test: false,
           currency: CURRENCY,
           ...place,
+          ...visit,
           productId: product?.productId ?? null,
           productTitle: product?.productTitle ?? null,
           variantTitle: product?.variantTitle ?? null,

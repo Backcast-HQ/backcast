@@ -28,6 +28,20 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   returns, taxes and units split by any of them (**Product**, **Product variant**, **Vendor**,
   **Product type**, **SKU**). Orders and units per order don't, since an order can hold several
   products. Sales loaded before Backcast read products have none until the next full reload.
+- **New and returning customers.** Shopify numbers each customer's orders. A customer's first
+  order is **new**, each later one **returning**, so Backcast never needs to know who the customer
+  is. Metrics: **New customer orders**, **Returning customer orders**, **New customer revenue**,
+  **Returning customer revenue**, **Returning customer rate** (returning orders over orders with a
+  known type) and **Cost per new customer** (ad spend over new customer orders). Orders with no
+  online visit Shopify recorded (most point of sale, and online orders whose visitor declined
+  tracking) have no type and count in neither, so cost per new customer reads high for a store with
+  many of them.
+- **Where orders came from.** Each order, and each of its sales, keeps its **Sales channel**
+  (Online Store, Point of Sale, Shop), its first **Discount code**, and the last visit before it as
+  Shopify records it: the **Landing page** (its path only, never the query string), the **Referring
+  site** (its host only), the **Visit source**, and the **UTM source**, **medium**, **campaign**,
+  **content** and **term**. Orders and sales split and filter by any of them. This is Shopify's own
+  attribution, and won't match GA4's or the ad platforms'.
 - **Days.** Every sale and order is placed on the brand's reporting day exactly, from its own
   timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
 - **Place.** Each order's country and state or province, from its shipping address, or its billing
@@ -252,8 +266,12 @@ Backcast never loads a Shopify customer's details: no names, emails, street addr
 or customer IDs. Each sale keeps its order ID, amounts, line type, time and, on a product line, the
 product it sold; each order its
 ID, times, source and test flag. Both keep the order's country and state or province, and nothing
-finer: a state is shared by millions of people and can't be used to find or contact anyone. The token is stored encrypted with the workspace's key and only
-ever sent to the store.
+finer: a state is shared by millions of people and can't be used to find or contact anyone. Both
+keep where the order came from: whether it was the customer's first order (Shopify's count, not who
+they are), the sales channel, the discount code, and the last visit's landing page path, referring
+host, source and UTM tags. A landing page under an account, checkout or order page is cut there, a part that looks like a token or ID is replaced by `:id`, and any value holding an
+email address is dropped. The token is stored encrypted with the workspace's key and only ever sent
+to the store.
 
 Backcast answers Shopify's three privacy webhooks:
 
