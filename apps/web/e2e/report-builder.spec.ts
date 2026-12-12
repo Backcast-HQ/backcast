@@ -45,6 +45,7 @@ const FORMS = {
   table: "Table settings",
   targets: "Targets settings",
   text: "Text settings",
+  "section heading": "Text settings",
 } as const;
 
 /** Adds a module from the panel. It goes on the canvas with suggested settings and opens. */
@@ -149,7 +150,7 @@ for (const theme of ["light", "dark"] as const) {
     await newReport(page, name);
 
     // A text module with just a heading and a subtitle is a section heading.
-    const text = await addModule(page, "text");
+    const text = await addModule(page, "section heading");
     await text.getByLabel("Heading").fill("Paid media");
     await text.getByLabel("Subtitle").fill("Google Ads and Meta Ads");
     await closePanel(page);
