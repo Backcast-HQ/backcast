@@ -16,17 +16,7 @@ import {
   type BrandType,
   type StarterTab,
 } from "@backcast/reporting";
-import {
-  Alert,
-  Badge,
-  Button,
-  cn,
-  Field,
-  Input,
-  Modal,
-  ModalButtons,
-  Select,
-} from "@backcast/ui";
+import { Alert, Badge, Button, cn, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
@@ -759,6 +749,7 @@ export function ReportBuilder({
             <div className="shrink-0 pb-1">
               <AddTabDialog
                 disabled={!canAddTab(definition)}
+                describedBy={canAddTab(definition) ? undefined : "tabs-full"}
                 choices={[
                   ...starters.map((st) => ({
                     key: st.key,
@@ -823,12 +814,15 @@ export function ReportBuilder({
               size="sm"
               variant="secondary"
               aria-label={`Duplicate ${tab.name}`}
+              aria-describedby={canAddTab(definition) ? undefined : "tabs-full"}
               disabled={!canAddTab(definition)}
               onClick={() => {
                 const copied = duplicateTab(definition, tab.id);
                 if (!copied) return;
                 edit(copied.definition);
                 setTabId(copied.id);
+                // At the most tabs this button turns off under the focus: it goes to the page.
+                requestAnimationFrame(() => modulesHeading.current?.focus());
               }}
             >
               Duplicate
@@ -850,7 +844,7 @@ export function ReportBuilder({
           </div>
         )}
         {locked || canAddTab(definition) ? null : (
-          <p className="text-xs text-muted">
+          <p id="tabs-full" className="text-xs text-muted">
             {MAX_TABS} tabs is the most a report has. Remove one to add or duplicate another.
           </p>
         )}
