@@ -2,6 +2,15 @@ import { createHmac } from "node:crypto";
 import { DEMO_TO, demand, eachDay, isPromoDay, localDate, zonedTimeToUtc } from "./calendar.ts";
 import type { mappings } from "@backcast/warehouse";
 import type { z } from "zod";
+import {
+  ga4Recuts,
+  type CampaignRow,
+  type DeviceRow,
+  type EventRow,
+  type Ga4Day,
+  type LandingPageRow,
+  type PageRow,
+} from "./ga4.ts";
 import { drawPlace, PLACES, splitByPlace } from "./places.ts";
 import { money, rng } from "./random.ts";
 
@@ -49,6 +58,11 @@ export interface DemoDataset {
     "ga4/sessions_by_channel_daily": SessionRow[];
     "ga4/key_events_daily": KeyEventRow[];
     "ga4/geo_daily": GeoRow[];
+    "ga4/campaign_daily": CampaignRow[];
+    "ga4/device_daily": DeviceRow[];
+    "ga4/landing_page_daily": LandingPageRow[];
+    "ga4/page_daily": PageRow[];
+    "ga4/events_daily": EventRow[];
     "klaviyo/campaign_performance_daily": EmailCampaignRow[];
     "klaviyo/flow_performance_daily": EmailFlowRow[];
     "shopify/orders": OrderRow[];
@@ -223,6 +237,11 @@ export function generateDemo(): DemoDataset {
     "ga4/sessions_by_channel_daily": [],
     "ga4/key_events_daily": [],
     "ga4/geo_daily": [],
+    "ga4/campaign_daily": [],
+    "ga4/device_daily": [],
+    "ga4/landing_page_daily": [],
+    "ga4/page_daily": [],
+    "ga4/events_daily": [],
     "klaviyo/campaign_performance_daily": [],
     "klaviyo/flow_performance_daily": [],
     "shopify/orders": [],
@@ -359,6 +378,7 @@ export function generateDemo(): DemoDataset {
     const g = rng("ga4", date);
     const keyEventsByGroup = new Map<string, { purchase: number; sign_up: number }>();
     const byGroup = new Map<string, number[]>(); // channel group -> measures, summed
+    const base: { channelGroup: string; source: string; medium: string; day: Ga4Day }[] = [];
     for (const [channelGroup, source, medium, sessions, rate] of CHANNELS) {
       const n = Math.round(g.jitter(sessions * f, 0.15));
       const engaged = Math.round(n * g.jitter(0.58, 0.1));
@@ -371,6 +391,38 @@ export function generateDemo(): DemoDataset {
       const views = Math.round(n * g.jitter(3.2, 0.1));
       const revenueCents = Math.round(purchases * g.jitter(AOV_CENTS, 0.12));
       const seconds = Math.round(engaged * g.jitter(75, 0.15));
+      // The funnel above the purchase: carts about four times the purchases, checkouts about twice.
+      // Its own generator, so the sessions and orders above draw what they always have.
+      const fx = rng("ga4-funnel", date, source, medium);
+      const checkouts = purchases + Math.round(fx.jitter(purchases * 0.9 + n * 0.004, 0.3));
+      const addToCarts = checkouts + Math.round(fx.jitter(purchases * 2.2 + n * 0.01, 0.3));
+      const events: Record<string, number> = {
+        page_view: views,
+        session_start: n,
+        user_engagement: engaged * 2,
+        scroll: Math.round(views * fx.jitter(0.35, 0.15)),
+        view_item: Math.round(n * fx.jitter(0.6, 0.15)),
+        add_to_cart: addToCarts,
+        begin_checkout: checkouts,
+        purchase: purchases,
+        sign_up: signUps,
+      };
+      const day: Ga4Day = {
+        sessions: n,
+        engagedSessions: engaged,
+        screenPageViews: views,
+        keyEvents: purchases + signUps,
+        totalRevenueCents: revenueCents,
+        userEngagementSeconds: seconds,
+        newUsers: Math.round(n * fx.jitter(0.42, 0.1)),
+        eventCount: Object.values(events).reduce((a, b) => a + b, 0),
+        addToCarts,
+        checkouts,
+        purchases,
+        purchaseRevenueCents: revenueCents,
+        events,
+      };
+      base.push({ channelGroup, source, medium, day });
       streams["ga4/sessions_by_channel_daily"].push({
         date,
         channelGroup,
@@ -379,13 +431,34 @@ export function generateDemo(): DemoDataset {
         sessions: n,
         engagedSessions: engaged,
         screenPageViews: views,
-        keyEvents: String(purchases + signUps),
+        keyEvents: String(day.keyEvents),
         totalRevenue: money(revenueCents),
         userEngagementSeconds: seconds,
+        newUsers: day.newUsers,
+        eventCount: day.eventCount,
+        addToCarts,
+        checkouts,
+        purchases,
+        purchaseRevenue: money(revenueCents),
+        // The value the purchase events carry: their revenue.
+        eventValue: money(revenueCents),
         currency: CURRENCY,
       });
-      const sums = byGroup.get(channelGroup) ?? [0, 0, 0, 0, 0, 0];
-      [n, engaged, views, purchases + signUps, revenueCents, seconds].forEach((v, i) => {
+      const sums = byGroup.get(channelGroup) ?? Array<number>(12).fill(0);
+      [
+        n,
+        engaged,
+        views,
+        day.keyEvents,
+        revenueCents,
+        seconds,
+        day.newUsers,
+        day.eventCount,
+        addToCarts,
+        checkouts,
+        purchases,
+        revenueCents,
+      ].forEach((v, i) => {
         sums[i] = (sums[i] ?? 0) + v;
       });
       byGroup.set(channelGroup, sums);
@@ -395,10 +468,22 @@ export function generateDemo(): DemoDataset {
     for (const [channelGroup, sums] of byGroup) {
       const parts = sums.map((total) => splitByPlace(total, rng("ga4-geo", date, channelGroup)));
       PLACES.forEach((p, i) => {
-        const [n = 0, engaged = 0, views = 0, events = 0, cents = 0, seconds = 0] = parts.map(
-          (split) => split[i] ?? 0,
-        );
-        if (n + engaged + views + events + cents + seconds === 0) return;
+        const at = parts.map((split) => split[i] ?? 0);
+        const [
+          n = 0,
+          engaged = 0,
+          views = 0,
+          keyEvents = 0,
+          cents = 0,
+          seconds = 0,
+          newUsers = 0,
+          eventCount = 0,
+          addToCarts = 0,
+          checkouts = 0,
+          purchases = 0,
+          purchaseCents = 0,
+        ] = at;
+        if (at.every((v) => v === 0)) return;
         streams["ga4/geo_daily"].push({
           date,
           countryId: p.countryCode,
@@ -408,13 +493,25 @@ export function generateDemo(): DemoDataset {
           sessions: n,
           engagedSessions: engaged,
           screenPageViews: views,
-          keyEvents: String(events),
+          keyEvents: String(keyEvents),
           totalRevenue: money(cents),
           userEngagementSeconds: seconds,
+          newUsers,
+          eventCount,
+          addToCarts,
+          checkouts,
+          purchases,
+          purchaseRevenue: money(purchaseCents),
           currency: CURRENCY,
         });
       });
     }
+    const recuts = ga4Recuts(date, base, CURRENCY);
+    streams["ga4/campaign_daily"].push(...recuts.campaign);
+    streams["ga4/device_daily"].push(...recuts.device);
+    streams["ga4/landing_page_daily"].push(...recuts.landing);
+    streams["ga4/page_daily"].push(...recuts.page);
+    streams["ga4/events_daily"].push(...recuts.events);
     for (const [channelGroup, totals] of keyEventsByGroup) {
       for (const eventName of ["purchase", "sign_up"] as const) {
         if (totals[eventName] === 0) continue;

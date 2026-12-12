@@ -219,6 +219,36 @@ const factKeys = (t: { workspaceId: PgColumn; connectionId: PgColumn }) =>
     foreignColumns: [connections.workspaceId, connections.id],
   }).onDelete("cascade");
 
+/**
+ * The funnel, new users and events GA4's base report gained (ADR 0033). Nullable on the tables
+ * that predate them, where a row loaded before migration 0063 has none: no data, never 0.
+ */
+const webFunnel = () => ({
+  newUsers: count("new_users"),
+  eventCount: count("event_count"),
+  addToCarts: count("add_to_carts"),
+  checkouts: count("checkouts"),
+  purchases: count("purchases"),
+  purchaseRevenue: money("purchase_revenue"),
+});
+
+/** Every measure of GA4's base report, as its re-cuts since migration 0063 carry them. */
+const webMeasures = () => ({
+  currency: char("currency", { length: 3 }).notNull(),
+  sessions: count("sessions").notNull(),
+  engagedSessions: count("engaged_sessions").notNull(),
+  screenPageViews: count("screen_page_views").notNull(),
+  keyEvents: money("key_events").notNull(),
+  totalRevenue: money("total_revenue").notNull(),
+  userEngagementSeconds: count("user_engagement_seconds").notNull(),
+  newUsers: count("new_users").notNull(),
+  eventCount: count("event_count").notNull(),
+  addToCarts: count("add_to_carts").notNull(),
+  checkouts: count("checkouts").notNull(),
+  purchases: count("purchases").notNull(),
+  purchaseRevenue: money("purchase_revenue").notNull(),
+});
+
 /** GA4 sessions per property day by channel, source and medium: the web totals table. */
 export const webSessionsDaily = whSchema.table(
   "web_sessions_daily",
@@ -237,6 +267,9 @@ export const webSessionsDaily = whSchema.table(
     keyEvents: money("key_events").notNull(),
     totalRevenue: money("total_revenue").notNull(),
     userEngagementSeconds: count("user_engagement_seconds").notNull(),
+    ...webFunnel(),
+    /** The sum of every event's `value` parameter (ADR 0033); null on rows before 0063. */
+    eventValue: money("event_value"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -290,12 +323,156 @@ export const webGeoDaily = whSchema.table(
     keyEvents: money("key_events").notNull(),
     totalRevenue: money("total_revenue").notNull(),
     userEngagementSeconds: count("user_engagement_seconds").notNull(),
+    ...webFunnel(),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
     unique("web_geo_daily_key")
       .on(t.workspaceId, t.connectionId, t.date, t.countryCode, t.region, t.channelGroup)
       .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4 sessions by the session's campaign, source, medium and channel group (ADR 0033): a re-cut
+ * of web_sessions_daily with its measures, read only for a query by `web.campaign`.
+ */
+export const webCampaignDaily = whSchema.table(
+  "web_campaign_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    campaignName: text("campaign_name").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    source: text("source").notNull(),
+    medium: text("medium").notNull(),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    ...webMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.campaignName,
+        t.campaignId,
+        t.source,
+        t.medium,
+        t.channelGroup,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** GA4 sessions by device category, new versus returning and channel group (ADR 0033): a re-cut. */
+export const webDeviceDaily = whSchema.table(
+  "web_device_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    deviceCategory: text("device_category").notNull(),
+    newVsReturning: text("new_vs_returning").notNull(),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    ...webMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.deviceCategory,
+        t.newVsReturning,
+        t.channelGroup,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4 sessions by landing page and channel group (ADR 0033): a re-cut, capped per day. The tail
+ * past the cap is one row per channel group with `folded` and landing page '(other)'.
+ */
+export const webLandingPageDaily = whSchema.table(
+  "web_landing_page_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    landingPage: text("landing_page").notNull(),
+    folded: boolean("folded").notNull().default(false),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    ...webMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.landingPage, t.channelGroup],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4 page views and the events on each page, by page path and channel group (ADR 0033), capped
+ * per day like landing pages. No sessions: a session views many pages.
+ */
+export const webPageDaily = whSchema.table(
+  "web_page_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    pagePath: text("page_path").notNull(),
+    folded: boolean("folded").notNull().default(false),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    screenPageViews: count("screen_page_views").notNull(),
+    eventCount: count("event_count").notNull(),
+    keyEvents: money("key_events").notNull(),
+    userEngagementSeconds: count("user_engagement_seconds").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.pagePath, t.channelGroup],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Every GA4 event by name and channel group (ADR 0033): count, key event count and value. */
+export const webEventDaily = whSchema.table(
+  "web_event_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    eventName: text("event_name").notNull(),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    currency: char("currency", { length: 3 }).notNull(),
+    eventCount: count("event_count").notNull(),
+    keyEvents: money("key_events").notNull(),
+    /** The sum of the events' `value` parameter, in the property's currency. */
+    eventValue: money("event_value").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.eventName, t.channelGroup],
+    }),
     factKeys(t),
   ],
 );
