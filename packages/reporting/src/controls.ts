@@ -6,6 +6,7 @@ import {
   Day,
   DimensionKey,
   EARLIEST_QUERY_DAY,
+  MAX_FILTER_VALUE_LENGTH,
   MAX_QUERY_DAYS,
   MAX_QUERY_FILTERS,
 } from "@backcast/core/query";
@@ -37,7 +38,7 @@ export type ReportRange = z.infer<typeof ReportRange>;
 
 /** The values a filter keeps (null: "(not set)"). Empty keeps every value. */
 export const FilterValues = z
-  .array(z.string().max(200).nullable())
+  .array(z.string().max(MAX_FILTER_VALUE_LENGTH).nullable())
   .max(MAX_FILTER_VALUES)
   .refine((v) => new Set(v).size === v.length, "each value once");
 
