@@ -1,10 +1,20 @@
 "use client";
 
-import type { Module, ReportDefinition } from "@backcast/reporting";
+import type { Height, Module, ReportDefinition, Width } from "@backcast/reporting";
 import { Card, cn } from "@backcast/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { previewReportAction } from "../../app/(app)/w/[slug]/b/[brandId]/reports/preview-action.tsx";
-import { GRID_CLASSES, HEIGHT_CLASSES, WIDTH_CLASSES } from "./module-layout.ts";
+import {
+  GRID_CLASSES,
+  HEIGHT_CLASSES,
+  HEIGHT_LABELS,
+  WIDTH_CLASSES,
+  WIDTH_LABELS,
+  WIDTH_SPANS,
+  clampHeight,
+  stepWidth,
+  widthNear,
+} from "./module-layout.ts";
 
 /** How long after the last edit the canvas asks for a new preview. */
 export const PREVIEW_MS = 500;
@@ -90,7 +100,9 @@ const MODULE_DRAG = "application/x-backcast-module";
  * The builder's canvas: the open page's modules at their real widths and heights, each drawn as
  * the report draws it. Clicking a module, or its Edit button, selects it for the settings panel.
  * The selected one has buttons to move it, copy it and remove it. From 640 px a module can be
- * dragged to a new place; the buttons do the same from the keyboard and on a phone.
+ * dragged to a new place; the buttons do the same from the keyboard and on a phone. From 1024 px
+ * the selected one has handles on its right and bottom edges to set its width (snapping to the six
+ * widths) and height (one to four rows); each handle is a slider for the keyboard too.
  */
 export function ReportCanvas({
   label,
@@ -104,6 +116,7 @@ export function ReportCanvas({
   onPlace,
   onDuplicate,
   onRemove,
+  onResize,
 }: {
   /** The list's name, for assistive technology. */
   label: string;
@@ -120,8 +133,16 @@ export function ReportCanvas({
   onPlace: (id: string, before: number) => void;
   onDuplicate: (id: string) => void;
   onRemove: (id: string) => void;
+  onResize: (id: string, size: Size) => void;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
+  // A size being dragged, shown before it's let go.
+  const [sizing, setSizing] = useState<({ id: string } & Size) | null>(null);
+  // Only while its module is still the selected one: a resize cut short (the module removed or
+  // deselected mid-drag) leaves nothing behind.
+  const resizing = sizing && sizing.id === selected ? sizing : null;
+  // And dropped for good when the selection changes, so it can't come back on reselecting.
+  useEffect(() => setSizing(null), [selected]);
   const [over, setOver] = useState<{ id: string; before: boolean; across: boolean } | null>(null);
   const end = () => {
     setDragging(null);
@@ -166,14 +187,19 @@ export function ReportCanvas({
         const isSelected = m.id === selected;
         const drawn = preview?.modules[m.id];
         const marker = over?.id === m.id ? over : null;
+        const size: Size =
+          resizing?.id === m.id ? resizing : { width: m.width ?? "full", height: m.height ?? 1 };
         return (
           <div
             key={m.id}
             role="listitem"
             data-cell={m.id}
-            draggable={editable}
+            draggable={editable && resizing === null}
             onDragStart={(e) => {
-              if (!editable) return;
+              if (!editable || resizing !== null) {
+                e.preventDefault();
+                return;
+              }
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData(MODULE_DRAG, m.id);
               setDragging(m.id);
@@ -182,8 +208,8 @@ export function ReportCanvas({
             onClick={editable ? () => onSelect(m.id) : undefined}
             className={cn(
               "relative min-w-0 scroll-mt-20 rounded-lg outline-offset-4",
-              WIDTH_CLASSES[m.width ?? "full"],
-              HEIGHT_CLASSES[m.height ?? 1],
+              WIDTH_CLASSES[size.width],
+              HEIGHT_CLASSES[size.height],
               editable && "cursor-pointer sm:cursor-grab",
               isSelected
                 ? "outline-2 outline-action"
@@ -238,6 +264,19 @@ export function ReportCanvas({
               </div>
             ) : null}
             {drawn ?? <Placeholder name={name} />}
+            {editable && isSelected ? (
+              <ResizeHandles
+                name={name}
+                size={size}
+                onSizing={(next) => setSizing({ id: m.id, ...next })}
+                onDone={(next) => {
+                  setSizing(null);
+                  if (next.width !== (m.width ?? "full") || next.height !== (m.height ?? 1)) {
+                    onResize(m.id, next);
+                  }
+                }}
+              />
+            ) : null}
           </div>
         );
       })}
@@ -275,6 +314,143 @@ function ToolButton({
     >
       {children}
     </button>
+  );
+}
+
+export interface Size {
+  width: Width;
+  height: Height;
+}
+
+const HANDLE =
+  "absolute z-10 rounded-full bg-action shadow-sm touch-none max-lg:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+
+/**
+ * The selected module's two resize handles. Dragging the right edge snaps to the nearest of the
+ * six widths on the 12 columns; dragging the bottom edge sets one to four rows. Each is a slider:
+ * the arrow keys step it, Home and End go to the ends, and each step applies at once.
+ */
+function ResizeHandles({
+  name,
+  size,
+  onSizing,
+  onDone,
+}: {
+  name: string;
+  size: Size;
+  onSizing: (size: Size) => void;
+  onDone: (size: Size) => void;
+}) {
+  // The drag under way: which edge, and the measures it started from.
+  const drag = useRef<{
+    edge: "width" | "height";
+    left: number;
+    top: number;
+    column: number;
+    row: number;
+    gap: number;
+    rowGap: number;
+    latest: Size;
+  } | null>(null);
+  const start = (edge: "width" | "height") => (e: React.PointerEvent<HTMLElement>) => {
+    const cell = e.currentTarget.closest<HTMLElement>("[data-cell]");
+    const grid = cell?.parentElement;
+    if (!cell || !grid || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const box = cell.getBoundingClientRect();
+    const style = getComputedStyle(grid);
+    const gap = parseFloat(style.columnGap) || 0;
+    const rowGap = parseFloat(style.rowGap) || 0;
+    drag.current = {
+      edge,
+      left: box.left,
+      top: box.top,
+      column: (grid.getBoundingClientRect().width + gap) / 12,
+      // Rows size to their content, so this is the module's average row.
+      row: (box.height + rowGap) / size.height,
+      gap,
+      rowGap,
+      latest: size,
+    };
+    // Marks the resize at once, so the module can't start a drag to move it.
+    onSizing(size);
+  };
+  const move = (e: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const next: Size =
+      d.edge === "width"
+        ? { ...d.latest, width: widthNear((e.clientX - d.left + d.gap) / d.column) }
+        : { ...d.latest, height: clampHeight((e.clientY - d.top + d.rowGap) / d.row) };
+    if (next.width !== d.latest.width || next.height !== d.latest.height) {
+      d.latest = next;
+      onSizing(next);
+    }
+  };
+  const stop = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d) onDone(d.latest);
+  };
+  const key = (edge: "width" | "height") => (e: React.KeyboardEvent) => {
+    const up = e.key === "ArrowRight" || e.key === "ArrowUp";
+    const down = e.key === "ArrowLeft" || e.key === "ArrowDown";
+    let next: Size | null = null;
+    if (edge === "width") {
+      if (up || down) next = { ...size, width: stepWidth(size.width, up ? 1 : -1) };
+      if (e.key === "Home") next = { ...size, width: "sixth" };
+      if (e.key === "End") next = { ...size, width: "full" };
+    } else {
+      if (up || down) next = { ...size, height: clampHeight(size.height + (up ? 1 : -1)) };
+      if (e.key === "Home") next = { ...size, height: 1 };
+      if (e.key === "End") next = { ...size, height: 4 };
+    }
+    if (!next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onDone(next);
+  };
+  const span = WIDTH_SPANS.find(([w]) => w === size.width)?.[1] ?? 12;
+  const common = {
+    tabIndex: 0,
+    onPointerMove: move,
+    onPointerUp: stop,
+    onPointerCancel: stop,
+    onLostPointerCapture: stop,
+    onClick: (e: React.MouseEvent) => e.stopPropagation(),
+    draggable: false,
+  } as const;
+  return (
+    <>
+      <span
+        {...common}
+        role="slider"
+        aria-label={`Width of ${name}`}
+        aria-orientation="horizontal"
+        aria-valuemin={2}
+        aria-valuemax={12}
+        aria-valuenow={span}
+        aria-valuetext={WIDTH_LABELS[size.width]}
+        onPointerDown={start("width")}
+        onKeyDown={key("width")}
+        className={cn(HANDLE, "top-1/2 -right-1.5 h-12 w-2.5 -translate-y-1/2 cursor-ew-resize")}
+      />
+      <span
+        {...common}
+        role="slider"
+        aria-label={`Height of ${name}`}
+        aria-orientation="vertical"
+        aria-valuemin={1}
+        aria-valuemax={4}
+        aria-valuenow={size.height}
+        aria-valuetext={HEIGHT_LABELS[size.height]}
+        onPointerDown={start("height")}
+        onKeyDown={key("height")}
+        className={cn(HANDLE, "-bottom-1.5 left-1/2 h-2.5 w-12 -translate-x-1/2 cursor-ns-resize")}
+      />
+    </>
   );
 }
 

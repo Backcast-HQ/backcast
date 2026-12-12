@@ -20,8 +20,10 @@ import {
   removeModule,
   removeTab,
   renameTab,
+  resizeModule,
   suggestedModule,
 } from "../lib/report-edit.ts";
+import { clampHeight, stepWidth, widthNear } from "../components/reports/module-layout.ts";
 
 const kpis = (id: string): KpisModule => ({
   id,
@@ -133,6 +135,34 @@ describe("report edits", () => {
     expect(copy?.definition.tabs[0]?.modules.map((m) => m.id)).toEqual(["kpis", "kpis-2", "other"]);
     expect(copy?.definition.tabs[0]?.modules[1]).toMatchObject({ title: "Headline" });
     expect(duplicateModule(d, "overview", "missing")).toBeNull();
+  });
+
+  it("resizes a module, leaving the defaults out", () => {
+    let d = putModule(newDefinition(), "overview", kpis("a"));
+    d = resizeModule(d, "overview", "a", { width: "third", height: 2 });
+    expect(d.tabs[0]?.modules[0]).toMatchObject({ width: "third", height: 2 });
+    d = resizeModule(d, "overview", "a", { width: "full", height: 1 });
+    expect(d.tabs[0]?.modules[0]).toEqual(kpis("a"));
+    expect(checkDefinition(d).ok).toBe(true);
+  });
+
+  it("snaps a dragged edge to the nearest width, and steps widths and heights", () => {
+    expect([1, 2, 3, 4.4, 5, 7, 9.9, 10, 13].map(widthNear)).toEqual([
+      "sixth",
+      "sixth",
+      "quarter",
+      "third",
+      "half",
+      "two_thirds",
+      "two_thirds",
+      "full",
+      "full",
+    ]);
+    expect(stepWidth("half", 1)).toBe("two_thirds");
+    expect(stepWidth("half", -1)).toBe("third");
+    expect(stepWidth("full", 1)).toBe("full");
+    expect(stepWidth("sixth", -1)).toBe("sixth");
+    expect([0, 1.4, 2.6, 9].map(clampHeight)).toEqual([1, 1, 3, 4]);
   });
 
   it("adds a filter control, and removing it drops modules' mentions of it", () => {
