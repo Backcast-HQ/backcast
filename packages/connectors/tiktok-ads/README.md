@@ -16,14 +16,22 @@ A connection's config is the `advertiserId`. Its zone is the advertiser's `displ
 
 ## Streams
 
-| Stream                   | Grain | Key                        | Notes                                                                                                                                                     |
-| ------------------------ | ----- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `campaign_report_daily`  | day   | `campaignId`               | Impressions, clicks and spend, with the campaign's name and objective, plus video plays, 2s, 6s and 100% watches, likes, comments, shares and follows.    |
-| `campaign_actions_daily` | day   | `campaignId`, `actionType` | `complete_payment` (website purchases, valued by `total_complete_payment_rate`) and `conversion` (each ad group's optimization event). Zero rows dropped. |
+| Stream                   | Grain | Key                                             | Notes                                                                                                                                                                                      |
+| ------------------------ | ----- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `campaign_report_daily`  | day   | `campaignId`                                    | Impressions, clicks and spend, with the campaign's name and objective, plus video plays, 2s, 6s and 100% watches, likes, comments, shares and follows.                                     |
+| `campaign_actions_daily` | day   | `campaignId`, `actionType`                      | `complete_payment` (website purchases, valued by `total_complete_payment_rate`) and `conversion` (each ad group's optimization event). Zero rows dropped.                                  |
+| `ad_group_report_daily`  | day   | `campaignId`, `adGroupId`                       | Re-cut of the campaign report at `AUCTION_ADGROUP`, with `adgroup_name`.                                                                                                                   |
+| `ad_report_daily`        | day   | `campaignId`, `adGroupId`, `adId`               | Re-cut at `AUCTION_AD`, with `ad_name`, and `ad_format`, `landing_page_url` and `operation_status` from `ad/get` (100 ids a call, `primary_status` `STATUS_ALL` so deleted ads are found). |
+| `ad_actions_daily`       | day   | `campaignId`, `adGroupId`, `adId`, `actionType` | Re-cut of the campaign actions at `AUCTION_AD`.                                                                                                                                            |
 
-Both read `report/integrated/get` at `AUCTION_CAMPAIGN` level, keyed by `campaign_id` and
-`stat_time_day`, paging through `page_info.total_page`, in spans of at most 30 days (TikTok's cap).
-Both re-read the last 28 days every run, TikTok's longest click attribution window.
+All read `report/integrated/get`, the campaign streams at `AUCTION_CAMPAIGN` level keyed by
+`campaign_id` and `stat_time_day` (the detail streams by `adgroup_id` or `ad_id`, with the ids
+above as attribute metrics), paging through `page_info.total_page`, in spans of at most 30 days (TikTok's cap).
+The campaign streams re-read the last 28 days every run, TikTok's longest click attribution
+window; the detail streams (ADR 0035) do so every 6 hours (`everyHours`). Every level reads video
+plays and the 2s, 6s, 25%, 50%, 75% and 100% watch counts. A landing page is kept without its
+query string or fragment, with a lowercase host; an ad `ad/get` doesn't return has no format or
+landing page.
 
 Ratios (`ctr`, `cpc`, `cpm`, `cost_per_conversion`, `complete_payment_roas`), averages
 (`value_per_complete_payment`) and reach are never requested: they can't be summed over days.

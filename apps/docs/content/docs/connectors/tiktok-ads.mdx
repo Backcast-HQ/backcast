@@ -12,6 +12,9 @@ day. It only reads: it never changes a campaign, a budget or an ad.
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `campaign_report_daily`  | Each campaign's impressions, clicks and spend, with its name and objective. Video plays, watch counts, likes, comments, shares and follows too. |
 | `campaign_actions_daily` | Each campaign's conversions per day: website purchases with their value, and the events each ad group optimizes for.                            |
+| `ad_group_report_daily`  | Each ad group's impressions, clicks, spend, video plays and watch counts per day, with its name.                                                |
+| `ad_report_daily`        | Each ad's impressions, clicks, spend, video plays and watch counts per day, with its name, status, format and landing page.                     |
+| `ad_actions_daily`       | Each ad's conversions per day, as the campaign's are counted.                                                                                   |
 
 - **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them, beside Google Ads and Meta. Ratios (CTR, CPC, CPM, cost per conversion,
@@ -24,13 +27,17 @@ day. It only reads: it never changes a campaign, a budget or an ad.
   [Check conversions](../how-to/conversions.mdx#tiktoks-two-types).
 - **Engagement.** Video plays, likes, comments, shares and follows feed the paid engagement metrics
   (see [Paid engagement](../how-to/paid-engagement.mdx)). TikTok has no engagement total of its own,
-  so **Paid engagements** reads nothing from TikTok. Watch counts (2s, 6s, 100%) are stored as TikTok
-  sent them, for when reports can show them.
+  so **Paid engagements** reads nothing from TikTok. Watch counts (2s, 6s, 25%, 50%, 75% and 100%) are stored as TikTok sent them, on campaigns, ad
+  groups and ads.
+- **Ad groups and ads.** Each ad's format is TikTok's own (single video, single image, carousel
+  and so on), and its landing page is kept without the query string, which carries tracking
+  parameters. An ad group or ad TikTok can't name (deleted) is shown by its ID.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its first
   sync, ready to assign to an engagement.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
 - **How often.** About once an hour. Every sync reads the last 28 days again, TikTok's longest click
-  attribution window, so conversions it credits to past days land on the right day.
+  attribution window, so conversions it credits to past days land on the right day. Ad groups and
+  ads are read every 6 hours, each time the last 28 days.
 - **Time zone and currency.** The advertiser's own. Each of its days counts as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts
   are converted to the brand's currency when Backcast reports.
 
@@ -123,5 +130,6 @@ loses access to the advertiser.
 ## Privacy
 
 Backcast stores, per campaign and day, the campaign's ID, name and objective, and its counts, spend
-and conversions. It reads no audiences, creative or comments. The access token and the app's secret
+and conversions; the same per ad group and ad, with their names, and each ad's status, format and
+landing page without its query string. It reads no audiences, ad videos, ad text or comments. The access token and the app's secret
 are stored encrypted with the workspace's key and only ever sent to TikTok.

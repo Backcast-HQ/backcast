@@ -21,10 +21,13 @@ export const CAMPAIGN_METRICS = {
   impressions: "impressions",
   clicks: "clicks",
   spend: "spend",
-  /** Video plays, and the 2s, 6s and 100% watch counts Ads Manager shows beside them. */
+  /** Video plays, and the 2s, 6s and 25% to 100% watch counts Ads Manager shows beside them. */
   videoPlays: "video_play_actions",
   videoWatched2s: "video_watched_2s",
   videoWatched6s: "video_watched_6s",
+  videoViewsP25: "video_views_p25",
+  videoViewsP50: "video_views_p50",
+  videoViewsP75: "video_views_p75",
   videoViewsP100: "video_views_p100",
   likes: "likes",
   comments: "comments",
@@ -59,6 +62,9 @@ export const campaignReportRow = z.object({
   videoPlays: count,
   videoWatched2s: count,
   videoWatched6s: count,
+  videoViewsP25: count,
+  videoViewsP50: count,
+  videoViewsP75: count,
   videoViewsP100: count,
   likes: count,
   comments: count,
@@ -90,20 +96,20 @@ export const reportRecord = z.object({
 export type ReportRecord = z.infer<typeof reportRecord>;
 
 /** An attribute's text, or null for TikTok's "-" and blanks. */
-function attribute(value: unknown): string | null {
+export function attribute(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   const text = String(value).trim();
   return text === "" || text === "-" ? null : text;
 }
 
-function amount(value: unknown, field: string): string {
+export function amount(value: unknown, field: string): string {
   const text = attribute(value) ?? "0";
   const parsed = decimalString.safeParse(text);
   if (!parsed.success) throw new Error(`TikTok ${field} is not a decimal: ${text}`);
   return parsed.data;
 }
 
-function wholeCount(value: unknown, field: string): number {
+export function wholeCount(value: unknown, field: string): number {
   const text = attribute(value) ?? "0";
   if (!/^\d+$/.test(text)) throw new Error(`TikTok ${field} is not a count: ${text}`);
   return Number(text);
@@ -121,6 +127,9 @@ export function toCampaignReportRow(raw: unknown, rowCurrency: string): Campaign
     videoPlays: 0,
     videoWatched2s: 0,
     videoWatched6s: 0,
+    videoViewsP25: 0,
+    videoViewsP50: 0,
+    videoViewsP75: 0,
     videoViewsP100: 0,
     likes: 0,
     comments: 0,
