@@ -12,7 +12,9 @@ import { testContext } from "@backcast/connectors-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { forgetLoginCustomerIds, PermissionDeniedError } from "../src/client.ts";
 import {
+  ACCESS_LEVELS_URL,
   buildGaql,
+  CloudProjectNotApprovedError,
   connector,
   googleAdsError,
   responsePath,
@@ -30,7 +32,6 @@ const credentials = {
   clientSecret: "demo-client-secret",
   refreshToken: "demo-refresh-token",
   accessToken: "demo-access-token",
-  developerToken: "demo-developer-token",
 };
 const window = { from: "2026-11-08", to: "2026-12-07" };
 const all = recordings as BodyRecording[];
@@ -168,29 +169,45 @@ describe("streams", () => {
       conversions: "1.333333",
     });
     const headers = requests[0]?.headers;
-    expect(headers?.get("developer-token")).toBe("demo-developer-token");
+    expect(headers?.get("authorization")).toBe("Bearer demo-access-token");
     expect(headers?.get("login-customer-id")).toBe("1234567890");
     expect(requests[0]?.url).not.toContain("demo-access-token");
   });
 
-  it("sends no developer token for a login without one (Google retired them)", async () => {
+  it("never sends a developer token, even from a login saved with one (Google retired them)", async () => {
+    // A login saved before 2026-09-09 can still hold one in its sealed credentials.
+    const saved = { ...credentials, developerToken: "demo-retired-developer-token" };
+    const parsed = connector.credentialsSchema.parse(saved);
+    expect(parsed).toEqual(credentials);
+    expect(JSON.stringify(parsed)).not.toContain("demo-retired-developer-token");
+
     const requests: Request[] = [];
     const { http } = replay(all);
-    const { developerToken: _retired, ...newer } = credentials;
-    await stream("campaign_performance_daily").read(
-      testContext({
-        config: { customerId: "1234567890" },
-        credentials: newer,
-        http: (req) => {
-          requests.push(req);
-          return http(req);
-        },
-        accountTimeZone: "America/Chicago",
-      }),
-      { window, mode: "incremental", state: null },
+    const record = (req: Request) => {
+      requests.push(req);
+      return http(req);
+    };
+    // As stored, unparsed, too: the header is never built from it.
+    for (const creds of [saved, parsed]) {
+      await stream("campaign_performance_daily").read(
+        testContext({
+          config: { customerId: "1234567890" },
+          credentials: creds,
+          http: record,
+          accountTimeZone: "America/Chicago",
+        }),
+        { window, mode: "incremental", state: null },
+      );
+    }
+    await discoverAccounts(
+      connector,
+      testContext({ config: null, credentials: saved, http: record }),
     );
-    expect(requests.length).toBeGreaterThan(0);
-    expect(requests.every((r) => !r.headers.has("developer-token"))).toBe(true);
+    expect(requests.length).toBeGreaterThan(2);
+    for (const r of requests) {
+      expect(r.headers.has("developer-token")).toBe(false);
+      expect([...r.headers.values()].join(" ")).not.toContain("demo-retired-developer-token");
+    }
   });
 
   it("primary conversions per action add up to the campaign's conversions", async () => {
@@ -318,6 +335,21 @@ describe("login customer id", () => {
     expect(tried).toEqual(["9876543210", "1234567890"]);
   });
 
+  it("stops at a Test-only Cloud project instead of walking the managers", async () => {
+    const refused = failing("cloudProjectNotApproved");
+    const tried: string[] = [];
+    const http = async (req: Request) => {
+      tried.push(req.url);
+      return new Response(JSON.stringify(refused.body), { status: refused.status });
+    };
+    const error = await read({ customerId: "1234567890" }, http).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CloudProjectNotApprovedError);
+    expect(tried).toHaveLength(1);
+    // check says why, in words a person can act on.
+    const result = await connector.check(context({ customerId: "1234567890" }, http));
+    expect(result).toEqual({ ok: false, reason: (error as Error).message });
+  });
+
   it("check reports an account the login can't reach instead of throwing", async () => {
     const denied = failing("customerNotEnabled");
     const http = async () => new Response(JSON.stringify(denied.body), { status: denied.status });
@@ -337,7 +369,6 @@ describe("errors", () => {
   it("sorts Google's failures into the SDK's errors", () => {
     expect(classify("userPermissionDenied")).toBeInstanceOf(PermissionDeniedError);
     expect(classify("customerNotEnabled")).toBeInstanceOf(PermanentError);
-    expect(classify("developerTokenNotApproved")).toBeInstanceOf(PermanentError);
     expect(classify("unauthenticated")).toBeInstanceOf(ReauthRequiredError);
     expect(classify("tokenRevoked")).toBeInstanceOf(ReauthRequiredError);
     expect(classify("invalidQuery")).toBeInstanceOf(PermanentError);
@@ -362,6 +393,21 @@ describe("errors", () => {
     expect(daily).toBeInstanceOf(QuotaExhaustedError);
     expect((daily as QuotaExhaustedError).scope).toBe("account");
     expect((daily as QuotaExhaustedError).resetsAt).toBe("2026-12-07T10:00:00.000Z");
+  });
+
+  it("says a Test-only Cloud project needs Explorer, Basic or Standard access, and links the levels", () => {
+    const error = classify("cloudProjectNotApproved");
+    expect(error).toBeInstanceOf(CloudProjectNotApprovedError);
+    // Permanent: no login, manager or retry fixes it. Not an access refusal, which would send
+    // asAccount looking for a manager.
+    expect(error).toBeInstanceOf(PermanentError);
+    expect(error).not.toBeInstanceOf(AccessDeniedError);
+    expect(error.message).toMatch(/Google Cloud project/);
+    expect(error.message).toMatch(/Explorer, Basic or Standard access/);
+    expect(error.message).toContain(ACCESS_LEVELS_URL);
+    expect(ACCESS_LEVELS_URL).toBe(
+      "https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
+    );
   });
 
   it("names Google's error code in the message", () => {
@@ -413,6 +459,18 @@ describe("logins and accounts", () => {
         : base.http(req);
     const { accounts } = await discoverAccounts(connector, accountCtx(http));
     expect(accounts.map((a) => a.id)).toEqual(["1112223334"]);
+  });
+
+  it("fails discovery on a Test-only Cloud project rather than skip every customer", async () => {
+    const refused = failing("cloudProjectNotApproved");
+    const base = replay(all);
+    const http = (req: Request) =>
+      req.url.endsWith(":search")
+        ? Promise.resolve(new Response(JSON.stringify(refused.body), { status: refused.status }))
+        : base.http(req);
+    await expect(discoverAccounts(connector, accountCtx(http))).rejects.toBeInstanceOf(
+      CloudProjectNotApprovedError,
+    );
   });
 
   it("identifies the login by its Google account id", async () => {

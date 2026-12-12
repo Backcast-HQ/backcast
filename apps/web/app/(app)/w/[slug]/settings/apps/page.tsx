@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import {
   AddAppButton,
+  AppHelp,
   EditAppButton,
   RemoveAppButton,
 } from "../../../../../../components/platform-app-dialogs.tsx";
@@ -23,8 +24,8 @@ export const metadata: Metadata = { title: "Apps" };
 /**
  * The workspace's own platform apps: the Google clients, Meta apps and Shopify apps people sign in
  * through. Any number of each, so one app can serve every brand, or each brand its own. Owners and
- * admins add and remove them; secrets are never shown again. Google Ads developer tokens added
- * before Google retired them are listed only so they can be removed.
+ * admins add and remove them; secrets are never shown again. Google Ads signs in through a Google
+ * client: Google retired developer tokens, and 0069 dropped the ones added before.
  */
 export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings/apps">) {
   const { slug } = await params;
@@ -59,7 +60,6 @@ export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings
             key={kind}
             kind={kind}
             apps={apps.filter((a) => a.kind === kind)}
-            retired={kind === "google" ? apps.filter((a) => a.kind === "google-ads") : []}
             slug={ctx.workspace.slug}
             workspaceId={workspaceId}
             editable={editable}
@@ -115,15 +115,12 @@ function WaysIn() {
 function PlatformCard({
   kind,
   apps,
-  retired,
   slug,
   workspaceId,
   editable,
 }: {
   kind: PlatformAppKind;
   apps: PlatformApp[];
-  /** Google Ads developer tokens added before Google retired them: listed only to remove. */
-  retired: PlatformApp[];
   slug: string;
   workspaceId: string;
   editable: boolean;
@@ -170,11 +167,7 @@ function PlatformCard({
                     </div>
                   ) : null}
                 </div>
-                {app.clientId ? (
-                  <p className="font-mono text-xs break-all text-muted">{app.clientId}</p>
-                ) : (
-                  <p className="text-xs text-muted">Stored encrypted</p>
-                )}
+                <p className="font-mono text-xs break-all text-muted">{app.clientId}</p>
                 {app.kind === "shopify" ? (
                   <p className="text-xs text-text-2">
                     Privacy webhooks URL:{" "}
@@ -187,35 +180,11 @@ function PlatformCard({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-text-2">{copy.help}</p>
+          <AppHelp kind={kind} />
         )}
-        {retired.length ? (
-          <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-            <h3 className="text-sm font-semibold">Retired developer tokens</h3>
-            <p className="text-xs text-muted">
-              Google retired Google Ads developer tokens on September 9, 2026: access now belongs to
-              the Google client&apos;s Cloud project. These aren&apos;t used; remove them when you
-              like.
-            </p>
-            <ul
-              aria-label="Retired developer tokens"
-              className="flex flex-col divide-y divide-border"
-            >
-              {retired.map((token) => (
-                <li key={token.id} className="flex items-center justify-between gap-2 py-1.5">
-                  <span className="min-w-0 text-sm break-words">{token.label}</span>
-                  {editable ? <RemoveAppButton slug={slug} app={token} /> : null}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="min-w-0 text-xs text-muted">
-            Redirect URL to allow:{" "}
-            <code className="font-mono break-all">
-              {redirectUri(kind === "google-ads" ? "google" : kind)}
-            </code>
+            Redirect URL to allow: <code className="font-mono break-all">{redirectUri(kind)}</code>
           </p>
           {editable ? <AddAppButton slug={slug} kind={kind} /> : null}
         </div>

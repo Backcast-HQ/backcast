@@ -4,7 +4,7 @@
 // and the person goes on to pick an account. Nothing from the platform reaches a URL or the page.
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuth } from "../../../../../lib/auth.ts";
-import { addLogin, ConnectError } from "../../../../../lib/connect.ts";
+import { addLogin, signInFailure } from "../../../../../lib/connect.ts";
 import { connectDeps, ForbiddenError, logFailure } from "../../../../../lib/connect-server.ts";
 import { providerSetup } from "../../../../../lib/connectors.ts";
 import { getVault } from "../../../../../lib/db.ts";
@@ -117,10 +117,9 @@ export async function GET(
     );
   } catch (error) {
     if (error instanceof ForbiddenError) return back("forbidden");
-    // The sign-in worked but the account reaches nothing Backcast can connect.
-    if (error instanceof ConnectError) return back("noaccounts");
-    logFailure("oauth sign-in", state.provider, error);
-    return back("failed");
+    const outcome = signInFailure(error);
+    if (outcome === "failed") logFailure("oauth sign-in", state.provider, error);
+    return back(outcome);
   }
   return done(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new/${loginId}`));
 }

@@ -527,7 +527,9 @@ When there's an app to sign in through (`lib/sign-in-apps.ts`: one of the worksp
 `BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`, offered last), the form offers **Sign in with** that
 platform first (`lib/oauth.ts`), with a **Google client** or **App** picker when there's more than
 one. Google Ads needs no developer token: Google retired them on 2026-09-09, and access belongs to
-the client's Cloud project; older developer-token rows stay in `platform_apps` but aren't offered.
+the client's Cloud project, at its access level (migration 0069 deleted the developer tokens added
+before). The **Add a Google client** dialog says which levels read real accounts and links Google's
+access levels page (`helpLink` in `lib/platform-app-forms.ts`).
 `GET /api/connect/start/<provider>?app=<id>` checks the role and that the app is this workspace's, signs a `state` (HMAC under a
 key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace, brand and app with a ten
 minute expiry and a nonce, sets the nonce in an HttpOnly cookie scoped to the callbacks, and sends
@@ -650,8 +652,7 @@ list. Editing renames an app or
 replaces its secret (blank keeps it); the client ID can't change. The
 server actions check the role on every call and validate with `lib/platform-app-forms.ts`.
 
-- Each row shows the name and the public id (Meta's and TikTok's app ID, Shopify's and LinkedIn's client ID); a developer
-  token shows only that it's stored encrypted. Secrets are sealed under
+- Each row shows the name and the public id (Meta's and TikTok's app ID, Shopify's and LinkedIn's client ID). Secrets are sealed under
   `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
 - A Shopify app's card shows its compliance webhooks URL,
   `/api/shopify/webhooks/<workspace>/<app>`, and each card shows the redirect URL to allow.
@@ -661,6 +662,8 @@ server actions check the role on every call and validate with `lib/platform-app-
   pasted token, a pasted key, a link), the recommended one first and tagged **Recommended** where
   there's a choice. All of it comes from `lib/app-models.ts`, the one place that knows how each
   connector gets access. Screens: `docs/screenshots/apps-ways-in-*`.
+- The **Add a Google client** dialog says a Google Ads project needs Explorer, Basic or Standard
+  access and links Google's access levels page. Screens: `docs/screenshots/apps-google-client-dialog-*`.
 - Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
 

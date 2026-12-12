@@ -54,7 +54,7 @@ export const addApp = workspaceAction(
       return addPlatformApp(tx, getVault(), ctx.workspace.id, {
         kind,
         label,
-        clientId: clientId ?? null,
+        clientId,
         secret,
         createdBy: ctx.user.id,
       });
