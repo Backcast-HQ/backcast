@@ -3,6 +3,7 @@
 import {
   checkDefinition,
   COMPARES,
+  MAX_TABS,
   MODULE_TYPES,
   RANGE_LABELS,
   RANGE_PRESETS,
@@ -15,19 +16,7 @@ import {
   type BrandType,
   type StarterTab,
 } from "@backcast/reporting";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  CardTitle,
-  cn,
-  Field,
-  Input,
-  Modal,
-  ModalButtons,
-  Select,
-} from "@backcast/ui";
+import { Alert, Badge, Button, cn, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
@@ -57,6 +46,7 @@ import {
   canAddModule,
   canAddTab,
   duplicateModule,
+  duplicateTab,
   idsIn,
   insertModule,
   mintId,
@@ -730,106 +720,135 @@ export function ReportBuilder({
         />
       ) : null}
 
-      <Card className="flex flex-col gap-3">
-        <CardTitle>Tabs</CardTitle>
-        <div role="group" aria-label="Tabs" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-          {definition.tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={t.id === tab?.id}
-              onClick={() => setTabId(t.id)}
-              className={cn(
-                "h-10 shrink-0 rounded-md px-3 text-sm whitespace-nowrap",
-                t.id === tab?.id
-                  ? "bg-action text-action-text font-semibold"
-                  : "border border-border-strong bg-surface text-text hover:bg-secondary-hover",
-              )}
-            >
-              {t.name}
-            </button>
-          ))}
+      {/* The tab strip: the report's tabs as the reader sees them, with the open tab's actions. */}
+      <div className="flex flex-col gap-2 border-b border-border pb-3">
+        <div className="flex items-end gap-2">
+          <div
+            role="group"
+            aria-label="Tabs"
+            className="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1"
+          >
+            {definition.tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={t.id === tab?.id}
+                onClick={() => setTabId(t.id)}
+                className={cn(
+                  "flex h-11 shrink-0 items-center border-b-2 px-3 text-sm whitespace-nowrap",
+                  t.id === tab?.id
+                    ? "border-action font-semibold text-text"
+                    : "border-transparent text-text-2 hover:text-text",
+                )}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+          {locked ? null : (
+            <div className="shrink-0 pb-1">
+              <AddTabDialog
+                disabled={!canAddTab(definition)}
+                describedBy={canAddTab(definition) ? undefined : "tabs-full"}
+                choices={[
+                  ...starters.map((st) => ({
+                    key: st.key,
+                    name: st.name,
+                    description: st.description,
+                    thumbnail: thumbnail(st.tab.modules),
+                  })),
+                  ...templates.map((t) => ({
+                    key: t.key,
+                    name: t.name,
+                    description: t.description,
+                    source: t.source,
+                    thumbnail: definitionThumbnail(t.definition),
+                  })),
+                ]}
+                onDone={(n, starterKey) => {
+                  const starter = starters.find((st) => st.key === starterKey);
+                  const template = templates.find((t) => t.key === starterKey);
+                  const fitted = template ? addTemplateTab(definition, template.definition) : null;
+                  const added = starter
+                    ? addStarterTab(definition, { ...starter.tab, name: n })
+                    : fitted
+                      ? {
+                          definition: renameTab(fitted.definition, fitted.id, n),
+                          id: fitted.id,
+                        }
+                      : addTab(definition, n);
+                  edit(added.definition);
+                  setTabId(added.id);
+                }}
+              />
+            </div>
+          )}
         </div>
-        {locked ? null : (
-          <div className="flex flex-wrap gap-2">
-            <AddTabDialog
+        {locked || !tab ? null : (
+          <div role="group" aria-label={`The ${tab.name} tab`} className="flex flex-wrap gap-2">
+            <TabNameDialog
+              title="Rename the tab"
+              trigger="Rename"
+              initial={tab.name}
+              onDone={(n) => edit(renameTab(definition, tab.id, n))}
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Move ${tab.name} earlier`}
+              disabled={definition.tabs[0]?.id === tab.id}
+              onClick={() => edit(moveTab(definition, tab.id, -1))}
+            >
+              ← Earlier
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Move ${tab.name} later`}
+              disabled={definition.tabs.at(-1)?.id === tab.id}
+              onClick={() => edit(moveTab(definition, tab.id, 1))}
+            >
+              Later →
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Duplicate ${tab.name}`}
+              aria-describedby={canAddTab(definition) ? undefined : "tabs-full"}
               disabled={!canAddTab(definition)}
-              choices={[
-                ...starters.map((st) => ({
-                  key: st.key,
-                  name: st.name,
-                  description: st.description,
-                  thumbnail: thumbnail(st.tab.modules),
-                })),
-                ...templates.map((t) => ({
-                  key: t.key,
-                  name: t.name,
-                  description: t.description,
-                  source: t.source,
-                  thumbnail: definitionThumbnail(t.definition),
-                })),
-              ]}
-              onDone={(n, starterKey) => {
-                const starter = starters.find((st) => st.key === starterKey);
-                const template = templates.find((t) => t.key === starterKey);
-                const fitted = template ? addTemplateTab(definition, template.definition) : null;
-                const added = starter
-                  ? addStarterTab(definition, { ...starter.tab, name: n })
-                  : fitted
-                    ? {
-                        definition: renameTab(fitted.definition, fitted.id, n),
-                        id: fitted.id,
-                      }
-                    : addTab(definition, n);
-                edit(added.definition);
-                setTabId(added.id);
+              onClick={() => {
+                const copied = duplicateTab(definition, tab.id);
+                if (!copied) return;
+                edit(copied.definition);
+                setTabId(copied.id);
+                // At the most tabs this button turns off under the focus: it goes to the page.
+                requestAnimationFrame(() => modulesHeading.current?.focus());
+              }}
+            >
+              Duplicate
+            </Button>
+            <ConfirmDialog
+              title={`Remove the ${tab.name} tab?`}
+              description="Its modules go with it when you save."
+              trigger="Remove tab"
+              confirm="Remove tab"
+              disabled={definition.tabs.length <= 1}
+              onConfirm={() => {
+                const next = removeTab(definition, tab.id);
+                edit(next);
+                setTabId(next.tabs[0]?.id ?? "");
+                // The dialog hands focus back to its trigger, which may now be disabled.
+                requestAnimationFrame(() => modulesHeading.current?.focus());
               }}
             />
-            {tab ? (
-              <>
-                <TabNameDialog
-                  title="Rename the tab"
-                  trigger="Rename"
-                  initial={tab.name}
-                  onDone={(n) => edit(renameTab(definition, tab.id, n))}
-                />
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label={`Move ${tab.name} earlier`}
-                  disabled={definition.tabs[0]?.id === tab.id}
-                  onClick={() => edit(moveTab(definition, tab.id, -1))}
-                >
-                  ← Earlier
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label={`Move ${tab.name} later`}
-                  disabled={definition.tabs.at(-1)?.id === tab.id}
-                  onClick={() => edit(moveTab(definition, tab.id, 1))}
-                >
-                  Later →
-                </Button>
-                <ConfirmDialog
-                  title={`Remove the ${tab.name} tab?`}
-                  description="Its modules go with it when you save."
-                  trigger="Remove tab"
-                  confirm="Remove tab"
-                  disabled={definition.tabs.length <= 1}
-                  onConfirm={() => {
-                    const next = removeTab(definition, tab.id);
-                    edit(next);
-                    setTabId(next.tabs[0]?.id ?? "");
-                    // The dialog hands focus back to its trigger, which may now be disabled.
-                    requestAnimationFrame(() => modulesHeading.current?.focus());
-                  }}
-                />
-              </>
-            ) : null}
           </div>
         )}
-      </Card>
+        {locked || canAddTab(definition) ? null : (
+          <p id="tabs-full" className="text-xs text-muted">
+            {MAX_TABS} tabs is the most a report has. Remove one to add or duplicate another.
+          </p>
+        )}
+      </div>
 
       {tab ? (
         <div

@@ -6,6 +6,7 @@ import {
   DEFINITION_VERSION,
   MAX_MODULES_PER_TAB,
   MAX_TABS,
+  MAX_TITLE,
   type BrandType,
   type Control,
   type Module,
@@ -80,6 +81,31 @@ export function addStarterTab(
   const id = fresh(tab.id);
   const modules = tab.modules.map((m) => ({ ...m, id: fresh(m.id) }));
   return { definition: { ...d, tabs: [...d.tabs, { id, name: tab.name, modules }] }, id };
+}
+
+/**
+ * Copies a tab, with its modules under fresh ids, right after it, named "<name> copy". Null when
+ * there's no such tab or the report has as many tabs as it can.
+ */
+export function duplicateTab(
+  d: ReportDefinition,
+  tabId: string,
+): { definition: ReportDefinition; id: string } | null {
+  const index = d.tabs.findIndex((t) => t.id === tabId);
+  const found = d.tabs[index];
+  if (!found || !canAddTab(d)) return null;
+  const taken = idsIn(d);
+  const fresh = (id: string) => {
+    const next = mintId(id, taken);
+    taken.add(next);
+    return next;
+  };
+  const id = fresh(found.id);
+  const name = `${found.name.slice(0, MAX_TITLE - " copy".length)} copy`;
+  const modules = found.modules.map((m) => ({ ...m, id: fresh(m.id) }));
+  const tabs = [...d.tabs];
+  tabs.splice(index + 1, 0, { ...found, id, name, modules });
+  return { definition: { ...d, tabs }, id };
 }
 
 export function renameTab(d: ReportDefinition, tabId: string, name: string): ReportDefinition {
