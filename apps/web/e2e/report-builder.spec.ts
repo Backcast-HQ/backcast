@@ -26,8 +26,8 @@ test.afterAll(async ({}, info) => {
 
 async function newReport(page: Page, name: string, start = "Blank") {
   await page.goto(REPORTS);
-  await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
+  await clickUntilShown(page.getByRole("button", { name: "New report" }), dialog);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   // One click on a card makes the report.
   await dialog.getByRole("button", { name: start, exact: true }).click();
@@ -717,8 +717,8 @@ test("a page saved as a template starts a report and a tab, and can be edited an
 
   // So does New report.
   await page.goto(REPORTS);
-  await page.getByRole("button", { name: "New report" }).click();
   const made = page.getByRole("dialog", { name: "New report" });
+  await clickUntilShown(page.getByRole("button", { name: "New report" }), made);
   // With no name typed, the report takes the template's.
   const yours = made.getByRole("group", { name: "Your templates" });
   await yours.getByRole("button", { name: template }).click();
@@ -965,8 +965,10 @@ for (const theme of ["light", "dark"] as const) {
     );
     await expectAccessible(page);
     await screenshot(page, info, `report-templates-${theme}`);
-    await page.getByRole("button", { name: "New report" }).click();
-    await expect(page.getByRole("dialog", { name: "New report" })).toBeVisible();
+    await clickUntilShown(
+      page.getByRole("button", { name: "New report" }),
+      page.getByRole("dialog", { name: "New report" }),
+    );
     await expectAccessible(page);
     await screenshot(page, info, `report-new-${theme}`);
   });
