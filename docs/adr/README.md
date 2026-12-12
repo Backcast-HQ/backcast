@@ -35,7 +35,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0030](0030-operate-as.md)                              | Operate as: a host-started, time-limited session as a member      | Accepted |
 | [0031](0031-region-and-country.md)                      | Region and country                                                | Accepted |
 | [0032](0032-breakdowns-and-landed-metrics.md)           | Breakdowns and metrics for data already landed                    | Accepted |
-| [0033](0033-everything-useful-from-ga4.md)              | Everything useful from GA4                                        | Proposed |
+| [0033](0033-everything-useful-from-ga4.md)              | Everything useful from GA4                                        | Accepted |
 | [0035](0035-ad-platform-detail.md)                      | Ad platform detail below the campaign                             | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

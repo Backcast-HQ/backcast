@@ -1,6 +1,6 @@
 # 0033. Everything useful from GA4
 
-- Status: Proposed
+- Status: Accepted (2026-12-12)
 - Amends: [0002](0002-warehouse.md) (wider GA4 facts, new GA4 re-cuts, and users stored at their
   own period), [0009](0009-semantic-layer-and-query-api.md) (more `web.` dimensions, and how a
   query reads a measure stored by period) and [0032](0032-breakdowns-and-landed-metrics.md)
@@ -316,12 +316,13 @@ names, and users that are fewer over a week than the sum of its days.
 - Rows loaded before this ADR have nulls in the new columns until a backfill rereads them. The
   new streams backfill from scratch (365 days), and so, once, do the base and geography (below).
 
+- **One reload, accepted with this ADR (2026-12-12).** The widened base and geography streams
+  re-read their whole backfill once, so the new funnel columns have a year of history and not
+  seven days: migration 0063 clears `backfilled_from` on those two streams of every GA4
+  connection, as a config change does today. About 26 extra requests per property, once.
+
 ## Open questions
 
-- The widened base and geography streams should re-read their whole backfill once, so the new
-  funnel columns have a year of history and not seven days. This ADR proposes the migration
-  clears `backfilled_from` on those two streams of every GA4 connection, as a config change does
-  today: about 26 extra requests per property, once.
 - Form events by a property's own `form_id` custom dimension, sessions by the key event's
   channel, and city stay out: each needs a per-property setting, and none is a default in
   Signal either. A later ADR can add per-property custom dimensions.
