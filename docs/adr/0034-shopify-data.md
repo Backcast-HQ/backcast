@@ -1,0 +1,251 @@
+# 0034. Shopify data for marketing reports
+
+- Status: Proposed
+- Amends: [0002](0002-warehouse.md) (more columns on the Shopify facts),
+  [0009](0009-semantic-layer-and-query-api.md) and [0032](0032-breakdowns-and-landed-metrics.md)
+  (`order.` and `product.` dimensions). Adds to the metric catalog
+  ([0004](0004-core-data-model.md)). Proposes a connector SDK change (below).
+- Date: 2026-12-11
+- Issue: [#185](https://github.com/Backcast-HQ/backcast/issues/185)
+
+## Context
+
+Backcast lands every sale line on a shop's orders (`wh.shopify_sales`) and one row per order
+(`wh.shopify_orders`), each with the order's place (ADR 0031). That covers gross sales, discounts,
+returns, net sales, orders and AOV. A marketing team reports on much more than that from Shopify,
+and much of it either isn't read or is stored with no metric to reach it:
+
+- **New and returning customers.** `customer_key` is always null, because the connector has no key
+  to hash a customer id with. Without it nothing can split orders or sales into first and repeat
+  purchases, which is the first question an ecommerce brand asks of its marketing.
+- **Products.** Sale lines carry no product, so nothing can break sales down by product, vendor,
+  type or SKU.
+- **Where the order came from.** `source_name` is stored with no dimension. The sales channel's name
+  (Online Store, Point of Sale, Shop), the discount code, and the visit that led to the order (its
+  landing page, referring site and UTM tags) aren't read.
+- **Stored but unbound.** Taxes (`total_tax`), shipping (`line_type = 'shipping'`) and units
+  (`quantity`) are in every row, with no catalog metric.
+
+### What Signal does
+
+- Pulls orders with `app { name }` as the sales channel, the billing province and country,
+  `customerJourneySummary { customerOrderIndex lastVisit { referrerUrl } }` and
+  `displayFinancialStatus`.
+- Has two grains: an order grain, and a product grain that reads
+  `... on ProductSale { lineItem { title vendor sku product { id title } } }` off each sale.
+- Calls an order "First-time" when its `customerOrderIndex` is 1 and "Returning" above that, and
+  splits orders and sales by it. It never reads a customer id.
+- Exposes the sales channel, the customer type, the order index, the referring site and product
+  title, vendor, id and SKU as dimensions, and taxes, shipping and quantity as measures.
+
+### What Shopify gives, and what it protects
+
+Shopify sorts customer data into levels: level 0 is none, level 1 is customer data without name,
+address, phone or email, and level 2 is those four. A public app needs Shopify's review for either
+level. A custom app or a pasted token gets both levels when the shop asks for them.
+
+| Field                                                                        | Scope         | Level |
+| ---------------------------------------------------------------------------- | ------------- | ----- |
+| `Order.customerJourneySummary` (order index, first and last visit, UTM tags) | `read_orders` | 0     |
+| `Order.app { name }`, `Order.discountCode`, `Order.sourceName`               | `read_orders` | 0     |
+| `ProductSale.lineItem` (title, variant title, vendor, SKU, product)          | `read_orders` | 0     |
+| `Order.customer { id }`                                                      | `read_orders` | 1     |
+| `Order.shippingAddress`, `Order.billingAddress` (ADR 0031)                   | `read_orders` | 2     |
+
+`customerOrderIndex` is "the position of the current order within the customer's order history",
+test orders excluded. It answers new or returning for every order with a known customer, without
+Backcast ever seeing who the customer is. `customerJourneySummary.ready` is false until Shopify has
+worked the journey out, shortly after the order, and the summary is null for orders with no
+online-store session (most point-of-sale and draft orders).
+
+## Decision
+
+### What the connector reads
+
+Both streams read, for each order:
+
+| Field                                            | Column                                                                |
+| ------------------------------------------------ | --------------------------------------------------------------------- |
+| `customerJourneySummary.customerOrderIndex`      | `customer_order_index` (1 or more; null when unknown)                 |
+| (from the index)                                 | `customer_type`: `new` at 1, `returning` above, null when unknown     |
+| `app.name`                                       | `sales_channel` ("Online Store", "Point of Sale")                     |
+| `discountCode`                                   | `discount_code`                                                       |
+| `customerJourneySummary.lastVisit.landingPage`   | `landing_path`: the path only                                         |
+| `customerJourneySummary.lastVisit.referrerUrl`   | `referring_host`: the host only                                       |
+| `customerJourneySummary.lastVisit.source`        | `visit_source` ("google", "direct", "klaviyo")                        |
+| `customerJourneySummary.lastVisit.utmParameters` | `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` |
+
+- **The last visit, as Signal reads it.** It's the session that ended in the order, which is what
+  a "where did this order come from" report means. When it has no UTM tags, the visit source and
+  referring host still say where it came from.
+- **Only the parts a report needs.** The landing page keeps its path and drops the query string and
+  fragment, which can carry an email address, a click id or a checkout token. The referrer keeps its
+  host. Each text value is trimmed and capped (paths at 500 characters, everything else at 200), and
+  an empty value is null.
+- **One discount code.** Shopify's `discountCode` is the first code on the order. An order with
+  several codes is counted under its first, so codes add up to the orders that used one.
+- **A journey not ready yet** lands as null, like an order with no online visit. An order is read
+  again whenever it changes inside the restatement window, so most fill in on a later run; the rest
+  stay unknown, and reports show them under "(not set)".
+
+The sales stream also reads, on each product sale:
+
+| Field                           | Column          |
+| ------------------------------- | --------------- |
+| `lineItem.product.id` (numeric) | `product_id`    |
+| `lineItem.title`                | `product_title` |
+| `lineItem.variantTitle`         | `variant_title` |
+| `lineItem.vendor`               | `vendor`        |
+| `lineItem.sku`                  | `sku`           |
+| `lineItem.product.productType`  | `product_type`  |
+
+The title is the line's title as sold, so last year's sales keep last year's names. The type is
+the product's current type (lines don't keep one), and null when the product has since been
+deleted. Lines that aren't products (shipping, tips, fees) have null product columns.
+
+### Where it lands
+
+As ADR 0031 did for place, every sale line carries its order's columns, so sales split by customer
+type, channel, code or UTM without a join, and `wh.shopify_orders` carries them for order counts.
+
+- Migration 0064 adds the six product columns to `wh.shopify_sales`.
+- Migration 0067 adds the eleven order columns above to `wh.shopify_orders` and `wh.shopify_sales`,
+  with a check that `customer_type` agrees with `customer_order_index`.
+- Both are added nullable. Rows loaded before have nulls until their order is synced again; a
+  connection's next backfill fills them, and the docs say so.
+- RLS is unchanged: the columns are on tables that already have `workspace_isolation` and
+  `system_all`.
+- No new tables. `source_name` stays as it is; `sales_channel` is its readable name.
+
+### The catalog
+
+Inputs, all from the sales lines or orders already landed, in the shop's currency and converted
+like every amount:
+
+| Key                          | What it is                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `taxes`                      | `total_tax` on every line, returns included (negative), as Shopify's sales report counts taxes     |
+| `shipping`                   | Shipping lines after discounts, before tax, refunds netted                                         |
+| `total_sales`                | `total_amount` on every line but tips and gift cards: net sales + shipping + duties + fees + taxes |
+| `units_sold`                 | `quantity` on product lines bought (an order or an edit)                                           |
+| `units_returned`             | `quantity` on product lines taken back, negative                                                   |
+| `net_units`                  | `units_sold` + `units_returned`                                                                    |
+| `new_customer_orders`        | Orders with `customer_type = 'new'`                                                                |
+| `returning_customer_orders`  | Orders with `customer_type = 'returning'`                                                          |
+| `typed_orders` (internal)    | Orders with a known customer type                                                                  |
+| `new_customer_revenue`       | Net sales on new customers' orders                                                                 |
+| `returning_customer_revenue` | Net sales on returning customers' orders                                                           |
+
+Rates, each a ratio of sums:
+
+| Key                       | Numerator / denominator                         |
+| ------------------------- | ----------------------------------------------- |
+| `returning_customer_rate` | `returning_customer_orders` / `typed_orders`    |
+| `units_per_order`         | `units_sold` / `orders`                         |
+| `cost_per_new_customer`   | `spend` / `new_customer_orders`, direction down |
+
+`returning_customer_rate` divides by orders with a known type, not all orders, so a shop with many
+point-of-sale orders doesn't read as all-new. New customers are counted as first orders: each
+customer has exactly one, so the count of new customers and of their first orders is the same
+number, and it adds up across days, which a count of distinct customers wouldn't.
+
+Taxes, shipping and total sales go into the catalog with the definitions above. They are our
+reading of Shopify's sales model and are to be checked against a live store's sales report, as
+ADR 0009 says of returns.
+
+### Dimensions
+
+Built-in dimensions, named by the kind of fact they split (ADR 0032), not by vendor, so another
+store platform can fill them later:
+
+| Key                                                                                                 | Column                               | Bindings                 |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------ |
+| `order.customer_type`                                                                               | `customer_type` (`new`, `returning`) | Shopify orders and sales |
+| `order.sales_channel`                                                                               | `sales_channel`                      | Shopify orders and sales |
+| `order.discount_code`                                                                               | `discount_code`                      | Shopify orders and sales |
+| `order.landing_page`                                                                                | `landing_path`                       | Shopify orders and sales |
+| `order.referring_site`                                                                              | `referring_host`                     | Shopify orders and sales |
+| `order.visit_source`                                                                                | `visit_source`                       | Shopify orders and sales |
+| `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term` | `utm_*`                              | Shopify orders and sales |
+| `product.title`                                                                                     | `product_title`                      | Shopify sales            |
+| `product.variant`                                                                                   | `variant_title`                      | Shopify sales            |
+| `product.vendor`                                                                                    | `vendor`                             | Shopify sales            |
+| `product.type`                                                                                      | `product_type`                       | Shopify sales            |
+| `product.sku`                                                                                       | `sku`                                | Shopify sales            |
+
+- Each Shopify binding declares the columns it has (ADR 0032). Orders have no product, so orders
+  and AOV split by a `product.` dimension have no data, with the `not_by_dimension` warning;
+  sales, units, discounts and returns split by product.
+- Every other input (ad spend, sessions, email) has none of these, and is left out of such a query
+  with the same warning, as with `web.` and `geo.` today.
+- `source_name` gets no dimension: `order.sales_channel` is the same thing, named for people.
+
+### Demo data
+
+The demo generator gives its orders a customer order index (about a third returning), a channel
+(mostly Online Store, some Point of Sale and Shop), a few discount codes, UTM tags that match its
+ad campaigns, and its sale lines a small catalog of products, vendors and types.
+
+### Protected customer data
+
+- Everything above is level 0: Shopify doesn't count it as customer data, and the connector needs
+  no access beyond `read_orders`. Nothing new can be refused for lack of protected data access, so
+  the address fallback (ADR 0031) stays the only one.
+- No name, email, phone, address, customer id, IP address, browser or session id is read. The
+  landing page and referrer are cut to the path and host for that reason.
+- A discount code can be unique to one customer (a welcome code from an email flow). It is still
+  only the code, as Shopify's own discount reports show it, and can't be turned back into the
+  customer without the shop's own records.
+- The three privacy webhooks keep working unchanged: none of this is customer data, so
+  `customers/data_request` and `customers/redact` still have nothing to return or erase, and
+  `shop/redact` erases these columns with the rest of the store's rows.
+
+### The customer key (needs an SDK change)
+
+New and returning doesn't need a customer id. Counting distinct customers, cohorts and repeat
+purchase rates over a period do. AGENTS.md allows a hashed customer id for that, and the column
+exists. It stays null until the connector SDK gives a connector a way to hash, which is a contract
+change this ADR proposes and doesn't make:
+
+- `ConnectorContext.pseudonymize(value: string): string` returns the lowercase hex HMAC-SHA256 of
+  the value under a key for the workspace. The runner derives the key with HKDF-SHA256 from the
+  master key, salted with the workspace id, info `backcast:pseudonym:v1`. The connector never sees
+  the key. The SDK's test context uses a fixed test key.
+- **Why in the connector.** The connector's rows land in `raw` as they are, kept for replay. If the
+  warehouse hashed the id instead, raw Shopify customer ids would sit in `raw.records`.
+- **Why keyed, and why per workspace.** A plain hash of a Shopify customer id can be reversed by
+  hashing every id in order. A key per workspace means the same customer has the same key across a
+  workspace's connections (a brand with two stores), and the keys can't be linked across workspaces.
+- With it, the connector reads `Order.customer { id }`, which is level 1. A shop that refuses it
+  loads orders with a null key, logged on the run, as ADR 0031 does for addresses. And the privacy
+  webhooks change: `customers/redact` sets `customer_key` to null on the rows whose key is the
+  redacted customer's, in `wh` and in `raw.records`; `customers/data_request` reports that Backcast
+  holds only a keyed hash and the orders' report data.
+
+That is a separate change, after the SDK change is accepted.
+
+### Cost and quota
+
+- The sales query asks for four more small objects per order (the app, the journey summary, its
+  last visit and the UTM tags) and two per product sale (the line item and its product). Signal runs
+  the line item and product at the same page sizes. The sales page drops from 40 to 25 orders until
+  the fixtures are recorded again against a live shop and `requestedQueryCost` checked.
+- The orders query asks for the same four objects per order, which would take a page of 250 orders
+  past the 1,000-point limit on one query. Its page drops to 100 orders.
+- No new requests per order, and no new streams.
+
+## Consequences
+
+- Reports can split orders and sales into new and returning customers, by channel, discount code,
+  landing page, referring site and UTM tag, and sales and units by product, vendor, type and SKU.
+- Taxes, shipping, total sales, units and the customer mix become metrics, with targets.
+- Shopify's own attribution (the last visit) sits beside GA4's and the ad platforms'. The three
+  will disagree, and the docs say which is which.
+- More, smaller pages per sync.
+- Distinct customers and cohorts wait on the SDK change.
+- Changing the warehouse schemas and catalog is a shared contract change, made here and nowhere
+  else.
+
+## Open questions
+
+- The connector SDK change (`pseudonymize`) above, for the maintainer.
