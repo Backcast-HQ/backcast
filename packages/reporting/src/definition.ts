@@ -212,6 +212,11 @@ export const ChartModule = z
     path: ["limit"],
   });
 
+/** How a table's change column writes the change. */
+export const CHANGE_AS = ["percent", "difference"] as const;
+/** How a table writes a metric's numbers. */
+export const NUMBER_STYLES = ["full", "compact"] as const;
+
 export const TableRows = z.union([
   z.object({ breakdown: DimensionKey }).strict(),
   z.object({ period: z.enum(PERIODS) }).strict(),
@@ -240,9 +245,40 @@ export const TableModule = z
     limit: z.number().int().min(1).max(500).optional(),
     /** A totals row, from its own query, so a rate's total is a ratio of sums. */
     totals: z.boolean().optional(),
+    /** Each metric's cells shaded by value, in its column's color, deeper toward the largest shown. */
+    shading: z.boolean().optional(),
+    /** With a comparison: the change as its own column after each metric, not under the value. */
+    change_columns: z.boolean().optional(),
+    /** A change column's change: percent (the default) or the difference in the metric's unit. */
+    change_as: z.enum(CHANGE_AS).optional(),
+    /** Column names instead of the catalog's, by metric key, or `label` for the first column. */
+    labels: z.record(z.string().max(80), z.string().trim().min(1).max(60)).optional(),
+    /** By metric key: `compact` writes short forms ($1.5K, 6.3K); `full`, the default, every digit. */
+    number_style: z.record(MetricKey, z.enum(NUMBER_STYLES)).optional(),
+    /** By metric key: the decimals to write, 0 to 4. */
+    decimals: z.record(MetricKey, z.number().int().min(0).max(4)).optional(),
   })
   .strict()
   .refine(directionsShown, directionsMessage)
+  .refine((m) => Object.keys(m.labels ?? {}).every((k) => k === "label" || m.metrics.includes(k)), {
+    message: "a column name is for the first column or a metric the table shows",
+    path: ["labels"],
+  })
+  .refine(
+    (m) =>
+      [...Object.keys(m.number_style ?? {}), ...Object.keys(m.decimals ?? {})].every((k) =>
+        m.metrics.includes(k),
+      ),
+    { message: "a number style is for a metric the table shows", path: ["number_style"] },
+  )
+  .refine((m) => m.change_as === undefined || m.change_columns === true, {
+    message: "how to write the change is for change columns",
+    path: ["change_as"],
+  })
+  .refine((m) => !m.change_columns || !m.columns, {
+    message: "a table with columns by period isn't compared",
+    path: ["change_columns"],
+  })
   .refine((m) => !m.sort || m.sort.by === "label" || m.metrics.includes(m.sort.by), {
     message: "sort by the label or a metric the table shows",
     path: ["sort", "by"],
@@ -537,6 +573,12 @@ const PATH_WORDS: Record<string, string> = {
   limit: "Limit",
   lines: "Lines",
   stacked: "Stacked",
+  shading: "Shading",
+  change_columns: "Change columns",
+  change_as: "Change as",
+  labels: "Column names",
+  number_style: "Number style",
+  decimals: "Decimals",
   vertical: "Upright",
   sort: "Sort",
   rows: "Rows",

@@ -6,9 +6,11 @@ import {
   breakdownBars,
   breakdownRows,
   canShare,
+  columnMax,
   comboParts,
   comparedDays,
   BUILT_IN_BREAKDOWNS,
+  differenceWords,
   dimensionLabel,
   dimensionPhrase,
   isBuiltInDimension,
@@ -17,8 +19,10 @@ import {
   metricInfo,
   paragraphs,
   pivotGrid,
+  shade,
   sparkPaths,
   tableLines,
+  tableNumbers,
   valueLabel,
 } from "../lib/report-view.ts";
 
@@ -210,6 +214,36 @@ describe("breakdownRows", () => {
     expect(breakdownRows(byPlatform, "platform", ["spend"], undefined).rows.at(-1)?.value).toBe(
       null,
     );
+  });
+});
+
+describe("table extras", () => {
+  it("shades a cell by its column's largest shown value, in the column's color", () => {
+    const rows = [{ values: { spend: "-80", clicks: null } }, { values: { spend: "40" } }];
+    expect(columnMax(rows, ["spend", "clicks"])).toEqual({ spend: 80, clicks: 0 });
+    expect(shade("80", 80, 0)).toBe("color-mix(in oklab, var(--viz-1) 36%, transparent)");
+    expect(shade("40", 80, 7)).toBe("color-mix(in oklab, var(--viz-2) 21%, transparent)");
+    // No data and zero get no shade.
+    expect(shade(null, 80, 0)).toBeUndefined();
+    expect(shade("0", 80, 0)).toBeUndefined();
+    expect(shade("5", 0, 0)).toBeUndefined();
+  });
+
+  it("writes a difference in the metric's unit, a percentage's in points", () => {
+    const usd = { unit: "currency" as const, currency: "USD", locale: "en-US" };
+    expect(differenceWords("1500", "300", usd)).toBe("up $1,200");
+    expect(differenceWords("2.5", "3", { ...usd, unit: "percent" })).toBe("down 0.50 points");
+    expect(differenceWords("3", "3", usd)).toBe("no change");
+    expect(differenceWords("3", null, usd)).toBeNull();
+    // Too small to write is no change; one point is singular.
+    expect(differenceWords("3.001", "3", usd)).toBe("no change");
+    expect(differenceWords("4", "3", { ...usd, unit: "percent", decimals: 0 })).toBe("up 1 point");
+  });
+
+  it("reads a metric's number style and decimals", () => {
+    const table = { number_style: { spend: "compact" as const }, decimals: { clicks: 1 } };
+    expect(tableNumbers(table, "spend")).toEqual({ compact: true, decimals: undefined });
+    expect(tableNumbers(table, "clicks")).toEqual({ compact: undefined, decimals: 1 });
   });
 });
 

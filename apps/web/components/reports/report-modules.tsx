@@ -22,7 +22,7 @@ import {
   BreakdownBarChart,
   PieChart,
 } from "@backcast/ui";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { changeTone, formatDay, formatDays } from "../../lib/overview.ts";
 import { describeChange } from "../../lib/report.ts";
 import type { Answer, ModuleRun } from "../../lib/report-run.ts";
@@ -30,6 +30,10 @@ import {
   barParts,
   breakdownBars,
   breakdownRows,
+  columnMax,
+  differenceWords,
+  shade,
+  tableNumbers,
   canShare,
   comboParts,
   dimensionLabel,
@@ -1302,15 +1306,28 @@ function Pivot({
   });
   const m = metricInfo(module.metrics[0] ?? "", module.directions);
   const cell = (v: string | null) =>
-    formatValue(v, { unit: m.unit, currency: ctx.currency, locale: ctx.locale }) ?? "–";
+    formatValue(v, {
+      unit: m.unit,
+      currency: ctx.currency,
+      locale: ctx.locale,
+      ...tableNumbers(module, m.key),
+    }) ?? "–";
   const first =
-    "breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "";
+    module.labels?.label ??
+    ("breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "");
+  // Shaded against the largest cell shown, in the metric's color; the totals aren't shaded.
+  const max = module.shading
+    ? (columnMax(
+        grid.rows.flatMap((r) => r.cells.map((v) => ({ values: { v } }))),
+        ["v"],
+      ).v ?? 0)
+    : 0;
   // Printed, nothing scrolls: cells may wrap and the type is smaller, so the grid fits the page.
   const num = "tabular py-2 pl-3 text-right font-mono whitespace-nowrap print:whitespace-normal";
   const sticky = "sticky left-0 z-10 bg-surface pr-3 print:static";
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-text-2">{m.label}</p>
+      <p className="text-xs text-text-2">{module.labels?.[m.key] ?? m.label}</p>
       {/* Focusable so it can scroll sideways from the keyboard on a phone. */}
       <div
         className="overflow-x-auto print:overflow-visible"
@@ -1352,7 +1369,11 @@ function Pivot({
                     {row.label}
                   </th>
                   {row.cells.map((v, i) => (
-                    <td key={grid.columns[i]?.from ?? i} className={num}>
+                    <td
+                      key={grid.columns[i]?.from ?? i}
+                      className={num}
+                      style={module.shading ? { background: shade(v, max, 0) } : undefined}
+                    >
                       {cell(v)}
                     </td>
                   ))}
@@ -1405,15 +1426,33 @@ function Table({
   const { lines, more } = tableLines(module, response, (r) => periodLabel(r, ctx.locale));
   const metrics = module.metrics.map((k) => metricInfo(k, module.directions));
   const compared = response.compare_rows !== undefined;
+  // The change in its own column after each metric, or under each value.
+  const changeColumns = compared && module.change_columns === true;
   const total = totals?.ok ? totals.response : null;
   const first =
-    "breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "Period";
+    module.labels?.label ??
+    ("breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "Period");
+  const name = (m: MetricInfo) => module.labels?.[m.key] ?? m.label;
+  const opts = (m: MetricInfo) => ({
+    unit: m.unit,
+    currency: ctx.currency,
+    locale: ctx.locale,
+    ...tableNumbers(module, m.key),
+  });
   const cell = (m: MetricInfo, v: string | null | undefined) =>
-    formatValue(v ?? null, { unit: m.unit, currency: ctx.currency, locale: ctx.locale }) ?? "–";
+    formatValue(v ?? null, opts(m)) ?? "–";
+  const change = (m: MetricInfo, v: string | null | undefined, then: string | null | undefined) =>
+    (module.change_as === "difference"
+      ? differenceWords(v, then, opts(m))
+      : relativeChange(v ?? null, then ?? null) === null
+        ? null
+        : describeChange(v, then, ctx.locale)) ?? "–";
+  const max = module.shading ? columnMax(lines, module.metrics) : {};
+  const columns = metrics.length * (changeColumns ? 2 : 1);
   return (
     <div className="flex flex-col gap-2">
-      {/* Focusable so it can scroll sideways from the keyboard on a phone. */}
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
+      {/* Focusable so it can scroll sideways from the keyboard on a phone; relative, so a column's screen-reader-only text stays inside it. */}
+      <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
         <table className="w-full text-left text-[13px] sm:text-sm">
           <thead className="text-xs text-muted">
             <tr>
@@ -1421,20 +1460,24 @@ function Table({
                 {first}
               </th>
               {metrics.map((m) => (
-                <th
-                  key={m.key}
-                  scope="col"
-                  className="py-2 pl-3 text-right font-medium whitespace-nowrap"
-                >
-                  {m.label}
-                </th>
+                <Fragment key={m.key}>
+                  <th scope="col" className="py-2 pl-3 text-right font-medium whitespace-nowrap">
+                    {name(m)}
+                  </th>
+                  {changeColumns ? (
+                    <th scope="col" className="py-2 pl-3 text-right font-medium whitespace-nowrap">
+                      <span className="sr-only">{name(m)} </span>
+                      {module.change_as === "difference" ? "Change" : "% change"}
+                    </th>
+                  ) : null}
+                </Fragment>
               ))}
             </tr>
           </thead>
           <tbody>
             {lines.length === 0 ? (
               <tr>
-                <td colSpan={metrics.length + 1} className="py-3 text-text-2">
+                <td colSpan={columns + 1} className="py-3 text-text-2">
                   {removedFor(removed, to) ?? "No data in these days."}
                 </td>
               </tr>
@@ -1454,26 +1497,39 @@ function Table({
                       {caveat ? <span className="block text-xs text-muted">{caveat}</span> : null}
                     </th>
                     {gone ? (
-                      <td colSpan={metrics.length} className="py-2 pl-3 text-right">
+                      <td colSpan={columns} className="py-2 pl-3 text-right">
                         <EmptyValue removed={removed} to={line.to} />
                       </td>
                     ) : (
-                      metrics.map((m) => (
-                        <td
-                          key={m.key}
-                          className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
-                        >
-                          {cell(m, line.values[m.key])}
-                          {compared && caveat === undefined ? (
-                            <span className="block text-xs text-text-2">
-                              {describeChange(
-                                line.values[m.key],
-                                line.previous?.[m.key],
-                                ctx.locale,
-                              )}
-                            </span>
+                      metrics.map((m, i) => (
+                        <Fragment key={m.key}>
+                          <td
+                            className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
+                            style={
+                              module.shading
+                                ? { background: shade(line.values[m.key], max[m.key] ?? 0, i) }
+                                : undefined
+                            }
+                          >
+                            {cell(m, line.values[m.key])}
+                            {compared && !changeColumns && caveat === undefined ? (
+                              <span className="block text-xs text-text-2">
+                                {describeChange(
+                                  line.values[m.key],
+                                  line.previous?.[m.key],
+                                  ctx.locale,
+                                )}
+                              </span>
+                            ) : null}
+                          </td>
+                          {changeColumns ? (
+                            <td className="tabular py-2 pl-3 text-right text-xs whitespace-nowrap text-text-2">
+                              {caveat === undefined
+                                ? change(m, line.values[m.key], line.previous?.[m.key])
+                                : "–"}
+                            </td>
                           ) : null}
-                        </td>
+                        </Fragment>
                       ))
                     )}
                   </tr>
@@ -1488,12 +1544,20 @@ function Table({
                   Total
                 </th>
                 {metrics.map((m) => (
-                  <td
-                    key={m.key}
-                    className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
-                  >
-                    {cell(m, total.rows[0]?.values[m.key])}
-                  </td>
+                  <Fragment key={m.key}>
+                    <td className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap">
+                      {cell(m, total.rows[0]?.values[m.key])}
+                    </td>
+                    {changeColumns ? (
+                      <td className="tabular py-2 pl-3 text-right text-xs whitespace-nowrap text-text-2">
+                        {change(
+                          m,
+                          total.rows[0]?.values[m.key],
+                          total.compare_rows?.[0]?.values[m.key],
+                        )}
+                      </td>
+                    ) : null}
+                  </Fragment>
                 ))}
               </tr>
             </tfoot>
