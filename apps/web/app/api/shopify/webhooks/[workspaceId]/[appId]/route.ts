@@ -3,7 +3,13 @@
 // checks the signature; the erase stays in that workspace, and erases only logins granted to the
 // app's client ID that Shopify confirms are revoked. See lib/shopify-webhooks.ts.
 import { createLogger } from "@backcast/core";
-import { openPlatformApp, recordShopRedaction, sendShopRedaction } from "@backcast/db";
+import {
+  eraseShopifyCustomer,
+  openPlatformApp,
+  recordShopRedaction,
+  sendShopRedaction,
+  shopifyCustomerOrders,
+} from "@backcast/db";
 import { getDb, getVault } from "../../../../../../lib/db.ts";
 import { getShopRedactQueue } from "../../../../../../lib/jobs.ts";
 import {
@@ -93,12 +99,42 @@ export async function POST(
     return new Response(null, { status: 200 });
   }
   if (req.topic !== "shop/redact") {
-    // Nothing to send or erase: Backcast never loads a Shopify customer's details. Logged without
-    // the payload, which names the customer.
-    log.info("shopify privacy request: no customer data held", {
-      topic: req.topic,
-      shop: req.shop,
-    });
+    // Backcast holds a customer only as this workspace's pseudonym on their orders and sales (ADR
+    // 0034): never their details. Logged without the payload, which names the customer.
+    if (req.customer === null) {
+      log.error("shopify privacy request names no customer: handle it by hand", {
+        topic: req.topic,
+        shop: req.shop,
+      });
+      return new Response(null, { status: 200 });
+    }
+    const customer = req.customer;
+    try {
+      if (req.topic === "customers/redact") {
+        // Erased at once, in this workspace, where the key that made the pseudonym lives. If it
+        // fails, Shopify gets an error and retries.
+        const erased = await getDb().tenant.withWorkspace(workspaceId, async (tx) =>
+          eraseShopifyCustomer(tx, (await getVault().pseudonymizer(tx))(customer)),
+        );
+        log.info("shopify customers/redact: customer erased", { shop: req.shop, ...erased });
+      } else {
+        // All Backcast holds is the pseudonym on the orders counted here, and their report data.
+        const orders = await getDb().tenant.withWorkspace(workspaceId, async (tx) =>
+          shopifyCustomerOrders(tx, (await getVault().pseudonymizer(tx))(customer)),
+        );
+        log.info("shopify customers/data_request: only a pseudonym held, on these orders", {
+          shop: req.shop,
+          orders,
+        });
+      }
+    } catch (error) {
+      log.error("shopify privacy request failed; Shopify will retry", {
+        topic: req.topic,
+        shop: req.shop,
+        error,
+      });
+      return new Response(null, { status: 500 });
+    }
     return new Response(null, { status: 200 });
   }
   // Shopify wants an answer within seconds: record the request and answer; a job erases.

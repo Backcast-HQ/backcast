@@ -36,6 +36,11 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   online visit Shopify recorded (most point of sale, and online orders whose visitor declined
   tracking) have no type and count in neither, so cost per new customer reads high for a store with
   many of them.
+- **Customer key.** Where the app has `read_customers` (step 2), each order and its sales keep a
+  pseudonym for the customer: a keyed hash of their Shopify ID under a key only your workspace
+  has, never the ID itself. The same customer has the same key in every store your workspace
+  connects, and a different one in any other workspace. Guest checkouts and test orders have none.
+  Orders loaded before have none until the next full reload.
 - **Where orders came from.** Each order, and each of its sales, keeps its **Sales channel**
   (Online Store, Point of Sale, Shop), its first **Discount code**, and the last visit before it as
   Shopify records it: the **Landing page** (its path only, never the query string), the **Referring
@@ -105,7 +110,11 @@ On the app's **Versions** page, fill in a new version and select **Release**:
 
 Backcast needs nothing else. Add `read_products` as well (`read_orders,read_all_orders,read_products`)
 for sales by product type: product titles, variants, vendors and SKUs come with orders, but a
-product's type needs it. Without it, **Product type** shows "(not set)". `read_orders` alone reaches only the last 60 days of orders;
+product's type needs it. Without it, **Product type** shows "(not set)". Add `read_customers` too
+for each order's customer key, the pseudonym distinct customer counts need (see
+[Privacy](#privacy)); Shopify also asks a Partner app to request level 1 protected customer data
+access for it, and an app without that access still loads every order, with no key.
+`read_orders` alone reaches only the last 60 days of orders;
 `read_all_orders` reaches the rest. An app in a Partner organization must request
 `read_all_orders` first: under the app's **Settings → Access requests**, find **Read all orders**
 and select **Request access**. Shopify says approval can take a few business days
@@ -263,7 +272,10 @@ request at a time and waits when Shopify asks it to.
 ## Privacy
 
 Backcast never loads a Shopify customer's details: no names, emails, street addresses, phone numbers
-or customer IDs. Each sale keeps its order ID, amounts, line type, time and, on a product line, the
+or customer IDs. Where the app has `read_customers`, an order keeps a pseudonym for its customer
+instead: an HMAC-SHA256 of the customer's ID under a key derived from your workspace's own data key.
+The connector never sees that key, so the pseudonym can't be reversed by hashing IDs, or matched to
+another workspace's. Each sale keeps its order ID, amounts, line type, time and, on a product line, the
 product it sold; each order its
 ID, times, source and test flag. Both keep the order's country and state or province, and nothing
 finer: a state is shared by millions of people and can't be used to find or contact anyone. Both
@@ -275,8 +287,13 @@ to the store.
 
 Backcast answers Shopify's three privacy webhooks:
 
-- **Customer data request** and **customer data erasure**: Backcast holds no customer data, so
-  there's nothing to return or erase.
+- **Customer data request**: Backcast holds only the customer's pseudonym on their orders and
+  sales, with those orders' report data. It logs how many orders hold it, without the request's
+  details, for you to answer the store.
+- **Customer data erasure**: Backcast clears the customer's pseudonym at once from every order,
+  sale and raw row in the workspace, and keeps the pseudonym alone on an erasure list, so a later
+  sync or reload lands their orders with no customer. The orders themselves stay, as anonymous
+  sales.
 - **Shop data erasure**: Shopify sends it 48 hours after a store uninstalls the app. Backcast then
   deletes that store's logins granted to the app once Shopify confirms they're revoked, and the
   connections only they serve, with every row loaded from the store.

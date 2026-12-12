@@ -37,6 +37,7 @@ import {
   type SaleRow,
   saleRows,
 } from "./sales.ts";
+import type { OrderAccess } from "./customer.ts";
 import { orderRow, type OrderRow, orderRowOf, orderRowsPage, orderRowsQuery } from "./orders.ts";
 
 export {
@@ -170,23 +171,40 @@ async function needAllOrders(ctx: CallContext, shop: string, from: string, mode:
 async function orderPage(
   ctx: CallContext & { log: (message: string, fields?: Record<string, unknown>) => void },
   shop: string,
-  query: (withPlace: boolean) => string,
+  query: (access: OrderAccess) => string,
   variables: Record<string, unknown>,
-  access: { place: boolean },
+  access: OrderAccess,
 ): Promise<unknown> {
-  if (access.place) {
+  for (;;) {
     try {
-      return await graphql(ctx, shop, API_VERSION, query(true), variables);
+      return await graphql(ctx, shop, API_VERSION, query(access), variables);
     } catch (error) {
       // Only a refusal of what the query asks for: a token Shopify refuses outright fails the run.
       if (!(error instanceof ShopifyAccessDeniedError)) throw error;
-      access.place = false;
-      ctx.log("shopify refused order addresses; loading orders without a place", {
-        reason: error.message,
-      });
+      // Addresses are level 2, which includes level 1: drop the place first, then the customer.
+      if (access.place) {
+        access.place = false;
+        ctx.log("shopify refused order addresses; loading orders without a place", {
+          reason: error.message,
+        });
+      } else if (access.customer) {
+        access.customer = false;
+        ctx.log("shopify refused order customers; loading orders without a customer key", {
+          reason: error.message,
+        });
+      } else {
+        throw error;
+      }
     }
   }
-  return graphql(ctx, shop, API_VERSION, query(false), variables);
+}
+
+/**
+ * What the first orders query of a run asks for: the place, and the customer where the shop granted
+ * read_customers, which Backcast doesn't require (ADR 0034).
+ */
+function orderAccess(granted: ReadonlySet<string>): OrderAccess {
+  return { place: true, customer: granted.has("read_customers") || granted.has("write_customers") };
 }
 
 export const connector = defineConnector<Config, Credentials>({
@@ -254,18 +272,18 @@ export const connector = defineConnector<Config, Credentials>({
         // An order updated mid-read can appear on two pages; the later copy wins.
         const byOrder = new Map<string, SaleRow[]>();
         const q = ordersSearch(window);
-        const access = { place: true };
         // A product's id and type need read_products, which Backcast doesn't require (ADR 0034):
         // without it, product lines still keep their title, variant, vendor and SKU.
         const granted = await accessScopes(ctx, shop);
+        const access = orderAccess(granted);
         const withProduct = granted.has("read_products") || granted.has("write_products");
-        const query = (withPlace: boolean) => ordersQuery(withPlace, withProduct);
+        const query = (a: OrderAccess) => ordersQuery(a, withProduct);
         let after: string | null = null;
         do {
           const page = ordersPage.parse(await orderPage(ctx, shop, query, { q, after }, access));
           for (const o of page.orders.nodes) {
             const full = isTruncated(o) ? await completeOrder(ctx, shop, o, withProduct) : o;
-            byOrder.set(o.id, saleRows(full, ctx.accountTimeZone));
+            byOrder.set(o.id, saleRows(full, ctx.accountTimeZone, ctx.pseudonymize));
           }
           const info = page.orders.pageInfo;
           after = info.hasNextPage ? info.endCursor : null;
@@ -292,13 +310,15 @@ export const connector = defineConnector<Config, Credentials>({
         // An order updated mid-read can appear on two pages; the later copy wins.
         const byOrder = new Map<string, OrderRow>();
         const q = ordersSearch(window);
-        const access = { place: true };
+        const access = orderAccess(await accessScopes(ctx, shop));
         let after: string | null = null;
         do {
           const page = orderRowsPage.parse(
             await orderPage(ctx, shop, orderRowsQuery, { q, after }, access),
           );
-          for (const o of page.orders.nodes) byOrder.set(o.id, orderRowOf(o, ctx.accountTimeZone));
+          for (const o of page.orders.nodes) {
+            byOrder.set(o.id, orderRowOf(o, ctx.accountTimeZone, ctx.pseudonymize));
+          }
           const info = page.orders.pageInfo;
           after = info.hasNextPage ? info.endCursor : null;
         } while (after);
