@@ -1,13 +1,111 @@
-// GA4 streams into wh (ADR 0002). Field names follow the Data API's dimensions and metrics in
-// camelCase. Rates stay out: engaged sessions and engagement seconds, never engagement rate.
+// GA4 streams into wh (ADR 0002, 0031, 0033). Field names follow the Data API's dimensions and
+// metrics in camelCase. Rates stay out: engaged sessions and engagement seconds, never engagement
+// rate or bounce rate.
 import { decimalString } from "@backcast/connectors-sdk";
-import { webGeoDaily, webKeyEventDaily, webSessionsDaily } from "@backcast/db";
+import {
+  webCampaignDaily,
+  webDeviceDaily,
+  webEventDaily,
+  webGeoDaily,
+  webKeyEventDaily,
+  webLandingPageDaily,
+  webPageDaily,
+  webSessionsDaily,
+} from "@backcast/db";
 import { z } from "zod";
-import { defineWhMapping } from "../wh.ts";
+import { defineWhMapping, type MapContext } from "../wh.ts";
 
 const count = z.int().nonnegative();
 /** A dimension value as GA4 reports it, "(not set)" included. */
 const label = (max: number) => z.string().min(1).max(max);
+/** A page path without a query string or fragment, or a folded tail's "(other)". */
+const path = z
+  .string()
+  .min(1)
+  .max(500)
+  .regex(/^[^?#]*$/);
+
+/** The base report's measures (ADR 0033), on the base stream and every re-cut that has them all. */
+const baseMeasures = {
+  sessions: count,
+  engagedSessions: count,
+  screenPageViews: count,
+  /** keyEvents: every key event together, fractional when a key event is counted by value. */
+  keyEvents: decimalString,
+  /** totalRevenue, in the property's currency; negative on a day refunds outweigh sales. */
+  totalRevenue: decimalString,
+  /** userEngagementDuration, in seconds. */
+  userEngagementSeconds: count,
+  /** newUsers: first visits. */
+  newUsers: count,
+  eventCount: count,
+  addToCarts: count,
+  checkouts: count,
+  /** ecommercePurchases. */
+  purchases: count,
+  /** purchaseRevenue, in the property's currency. */
+  purchaseRevenue: decimalString,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+};
+type BaseMeasures = { [K in keyof typeof baseMeasures]: z.infer<(typeof baseMeasures)[K]> };
+
+/**
+ * The base and geography streams landed rows without the funnel before ADR 0033, and raw keeps
+ * them for replay: such a row maps to null funnel columns, no data, never 0.
+ */
+const olderMeasures = {
+  ...baseMeasures,
+  newUsers: count.optional(),
+  eventCount: count.optional(),
+  addToCarts: count.optional(),
+  checkouts: count.optional(),
+  purchases: count.optional(),
+  purchaseRevenue: decimalString.optional(),
+};
+type OlderMeasures = z.infer<z.ZodObject<typeof olderMeasures>>;
+
+/** The wh columns every base measure row has, with the row's context. */
+function sharedColumns(row: OlderMeasures, ctx: MapContext) {
+  return {
+    workspaceId: ctx.workspaceId,
+    connectionId: ctx.connectionId,
+    sourceTz: ctx.sourceTz,
+    runId: ctx.runId,
+    currency: row.currency,
+    sessions: row.sessions,
+    engagedSessions: row.engagedSessions,
+    screenPageViews: row.screenPageViews,
+    keyEvents: row.keyEvents,
+    totalRevenue: row.totalRevenue,
+    userEngagementSeconds: row.userEngagementSeconds,
+  };
+}
+
+/** A base or geography row's columns: the funnel null where the row predates it. */
+function olderColumns(row: OlderMeasures, ctx: MapContext) {
+  return {
+    ...sharedColumns(row, ctx),
+    newUsers: row.newUsers ?? null,
+    eventCount: row.eventCount ?? null,
+    addToCarts: row.addToCarts ?? null,
+    checkouts: row.checkouts ?? null,
+    purchases: row.purchases ?? null,
+    purchaseRevenue: row.purchaseRevenue ?? null,
+  };
+}
+
+/** A re-cut row's columns: every base measure. */
+function measureColumns(row: BaseMeasures, ctx: MapContext) {
+  return {
+    ...sharedColumns(row, ctx),
+    newUsers: row.newUsers,
+    eventCount: row.eventCount,
+    addToCarts: row.addToCarts,
+    checkouts: row.checkouts,
+    purchases: row.purchases,
+    purchaseRevenue: row.purchaseRevenue,
+  };
+}
 
 /**
  * sessions_by_channel_daily: sessions per property day by sessionDefaultChannelGroup,
@@ -18,16 +116,9 @@ export const sessionsByChannelDaily = z.object({
   channelGroup: label(100),
   source: label(300),
   medium: label(300),
-  sessions: count,
-  engagedSessions: count,
-  screenPageViews: count,
-  /** keyEvents: every key event together, fractional when a key event is counted by value. */
-  keyEvents: decimalString,
-  /** totalRevenue, in the property's currency; negative on a day refunds outweigh sales. */
-  totalRevenue: decimalString,
-  /** userEngagementDuration, in seconds. */
-  userEngagementSeconds: count,
-  currency: z.string().regex(/^[A-Z]{3}$/),
+  ...olderMeasures,
+  /** eventValue: the sum of every event's `value` parameter, in the property's currency. */
+  eventValue: decimalString.optional(),
 });
 
 /** key_events_daily: keyEvents per day by channel group and eventName, keyed [channelGroup, eventName]. */
@@ -45,21 +136,12 @@ export const ga4Sessions = defineWhMapping({
   payload: sessionsByChannelDaily,
   map: (row, ctx) => [
     {
-      workspaceId: ctx.workspaceId,
-      connectionId: ctx.connectionId,
+      ...olderColumns(row, ctx),
       date: row.date,
       channelGroup: row.channelGroup,
       source: row.source,
       medium: row.medium,
-      sourceTz: ctx.sourceTz,
-      currency: row.currency,
-      sessions: row.sessions,
-      engagedSessions: row.engagedSessions,
-      screenPageViews: row.screenPageViews,
-      keyEvents: row.keyEvents,
-      totalRevenue: row.totalRevenue,
-      userEngagementSeconds: row.userEngagementSeconds,
-      runId: ctx.runId,
+      eventValue: row.eventValue ?? null,
     },
   ],
 });
@@ -100,13 +182,7 @@ export const geoDaily = z.object({
   /** An English subdivision name ("California"), or "(not set)". */
   region: label(200),
   channelGroup: label(100),
-  sessions: count,
-  engagedSessions: count,
-  screenPageViews: count,
-  keyEvents: decimalString,
-  totalRevenue: decimalString,
-  userEngagementSeconds: count,
-  currency: z.string().regex(/^[A-Z]{3}$/),
+  ...olderMeasures,
 });
 
 export const ga4Geo = defineWhMapping({
@@ -116,21 +192,175 @@ export const ga4Geo = defineWhMapping({
   payload: geoDaily,
   map: (row, ctx) => [
     {
-      workspaceId: ctx.workspaceId,
-      connectionId: ctx.connectionId,
+      ...olderColumns(row, ctx),
       date: row.date,
       countryCode: known(row.countryId),
       // A region means nothing without its country; the connector already lands it so.
       region: known(row.countryId) === null ? null : known(row.region),
       channelGroup: row.channelGroup,
+    },
+  ],
+});
+
+/**
+ * campaign_daily: sessions per day by sessionCampaignName, sessionCampaignId, source, medium and
+ * channel group (ADR 0033), keyed on all five. A re-cut of sessions_by_channel_daily.
+ */
+export const campaignDaily = z.object({
+  date: z.iso.date(),
+  campaignName: label(500),
+  campaignId: label(100),
+  source: label(300),
+  medium: label(300),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+
+export const ga4Campaigns = defineWhMapping({
+  provider: "ga4",
+  stream: "campaign_daily",
+  table: webCampaignDaily,
+  payload: campaignDaily,
+  map: (row, ctx) => [
+    {
+      ...measureColumns(row, ctx),
+      date: row.date,
+      campaignName: row.campaignName,
+      campaignId: row.campaignId,
+      source: row.source,
+      medium: row.medium,
+      channelGroup: row.channelGroup,
+    },
+  ],
+});
+
+/**
+ * device_daily: sessions per day by deviceCategory, newVsReturning and channel group (ADR 0033).
+ * A re-cut of sessions_by_channel_daily.
+ */
+export const deviceDaily = z.object({
+  date: z.iso.date(),
+  deviceCategory: label(50),
+  newVsReturning: label(50),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+
+export const ga4Devices = defineWhMapping({
+  provider: "ga4",
+  stream: "device_daily",
+  table: webDeviceDaily,
+  payload: deviceDaily,
+  map: (row, ctx) => [
+    {
+      ...measureColumns(row, ctx),
+      date: row.date,
+      deviceCategory: row.deviceCategory,
+      newVsReturning: row.newVsReturning,
+      channelGroup: row.channelGroup,
+    },
+  ],
+});
+
+/**
+ * landing_page_daily: sessions per day by landingPage and channel group (ADR 0033), capped per
+ * day, the tail folded into '(other)'. A re-cut of sessions_by_channel_daily.
+ */
+export const landingPageDaily = z.object({
+  date: z.iso.date(),
+  landingPage: path,
+  folded: z.boolean(),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+
+export const ga4LandingPages = defineWhMapping({
+  provider: "ga4",
+  stream: "landing_page_daily",
+  table: webLandingPageDaily,
+  payload: landingPageDaily.refine((r) => r.folded === (r.landingPage === "(other)"), {
+    message: "the folded row, and only it, is (other)",
+  }),
+  map: (row, ctx) => [
+    {
+      ...measureColumns(row, ctx),
+      date: row.date,
+      landingPage: row.landingPage,
+      folded: row.folded,
+      channelGroup: row.channelGroup,
+    },
+  ],
+});
+
+/**
+ * page_daily: page views and the events on each page per day by pagePath and channel group
+ * (ADR 0033), capped per day like landing pages.
+ */
+export const pageDaily = z.object({
+  date: z.iso.date(),
+  pagePath: path,
+  folded: z.boolean(),
+  channelGroup: label(100),
+  screenPageViews: count,
+  eventCount: count,
+  keyEvents: decimalString,
+  userEngagementSeconds: count,
+});
+
+export const ga4Pages = defineWhMapping({
+  provider: "ga4",
+  stream: "page_daily",
+  table: webPageDaily,
+  payload: pageDaily.refine((r) => r.folded === (r.pagePath === "(other)"), {
+    message: "the folded row, and only it, is (other)",
+  }),
+  map: (row, ctx) => [
+    {
+      workspaceId: ctx.workspaceId,
+      connectionId: ctx.connectionId,
+      date: row.date,
+      pagePath: row.pagePath,
+      folded: row.folded,
+      channelGroup: row.channelGroup,
+      sourceTz: ctx.sourceTz,
+      screenPageViews: row.screenPageViews,
+      eventCount: row.eventCount,
+      keyEvents: row.keyEvents,
+      userEngagementSeconds: row.userEngagementSeconds,
+      runId: ctx.runId,
+    },
+  ],
+});
+
+/** events_daily: every event per day by eventName and channel group (ADR 0033). */
+export const eventsDaily = z.object({
+  date: z.iso.date(),
+  eventName: label(100),
+  channelGroup: label(100),
+  eventCount: count,
+  keyEvents: decimalString,
+  /** The sum of the events' `value` parameter, in the property's currency. */
+  eventValue: decimalString,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+
+export const ga4Events = defineWhMapping({
+  provider: "ga4",
+  stream: "events_daily",
+  table: webEventDaily,
+  payload: eventsDaily,
+  map: (row, ctx) => [
+    {
+      workspaceId: ctx.workspaceId,
+      connectionId: ctx.connectionId,
+      date: row.date,
+      eventName: row.eventName,
+      channelGroup: row.channelGroup,
       sourceTz: ctx.sourceTz,
       currency: row.currency,
-      sessions: row.sessions,
-      engagedSessions: row.engagedSessions,
-      screenPageViews: row.screenPageViews,
+      eventCount: row.eventCount,
       keyEvents: row.keyEvents,
-      totalRevenue: row.totalRevenue,
-      userEngagementSeconds: row.userEngagementSeconds,
+      eventValue: row.eventValue,
       runId: ctx.runId,
     },
   ],

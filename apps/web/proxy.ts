@@ -178,8 +178,9 @@ function notFound() {
 }
 
 export const config = {
-  // Everything but Next's own files and the icons. Without workspace subdomains, the open paths
-  // above pass straight through, as they would unmatched; with them, a workspace's host sends even
-  // those to the shared host.
-  matcher: ["/((?!_next/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$).*)"],
+  // Everything but Next's own files, the icons and the map outlines (public, on every host, and
+  // drawn on share pages too). Without workspace subdomains, the open paths above pass straight
+  // through, as they would unmatched; with them, a workspace's host sends even those to the shared
+  // host.
+  matcher: ["/((?!_next/|geo/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$).*)"],
 };

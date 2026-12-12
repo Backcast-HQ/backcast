@@ -20,6 +20,8 @@ WORKDIR /app
 # Web: Next's standalone server with its traced node_modules, plus static assets.
 COPY --from=build /repo/apps/web/.next/standalone ./
 COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
+# Files the app serves as they are: the map outlines report maps draw on.
+COPY --from=build /repo/apps/web/public ./apps/web/public
 # Worker and migrator: single-file bundles.
 COPY --from=build /repo/apps/worker/dist/index.mjs ./worker.mjs
 COPY --from=build /repo/packages/db/dist/migrate.mjs ./migrate.mjs

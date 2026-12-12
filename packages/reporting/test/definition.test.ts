@@ -189,6 +189,19 @@ describe("checkDefinition", () => {
     ).toBe(false);
   });
 
+  it("draws a map of one metric, only by country or by state or region", () => {
+    const map = { id: "m", type: "chart", chart: "map", metrics: ["sessions"] };
+    expect(Module.safeParse({ ...map, breakdown: "geo.country" }).success).toBe(true);
+    expect(Module.safeParse({ ...map, breakdown: "geo.region" }).success).toBe(true);
+    expect(Module.safeParse(map).success).toBe(false);
+    expect(Module.safeParse({ ...map, breakdown: "platform" }).success).toBe(false);
+    expect(Module.safeParse({ ...map, breakdown: "geo.region", limit: 10 }).success).toBe(false);
+    expect(
+      Module.safeParse({ ...map, breakdown: "geo.region", metrics: ["sessions", "orders"] })
+        .success,
+    ).toBe(false);
+  });
+
   it("shows one metric on a scorecard, as a data module", () => {
     const card = { id: "s", type: "scorecard" };
     expect(Module.safeParse({ ...card, metrics: ["revenue"], spark: true }).success).toBe(true);
@@ -273,12 +286,12 @@ describe("checkDefinition", () => {
         metrics: ["spend", "clicks"],
         breakdown: "channel",
       },
-      /Metrics: a donut or pie shows one metric/,
+      /Metrics: a donut, pie or map shows one metric/,
     ],
     [
       "a breakdown chart drawn as a line",
       { id: "c", type: "chart", chart: "line", metrics: ["spend"], breakdown: "channel" },
-      /Chart: a chart by a breakdown is bars, a donut or a pie/,
+      /Chart: a chart by a breakdown is bars, a donut, a pie or a map/,
     ],
     [
       "a limit on a chart over time",
@@ -397,7 +410,7 @@ describe("checkDefinition", () => {
     expect(result).toEqual({
       ok: false,
       problems: [
-        "Tab 1, module 1 (chart), Chart: a chart by a breakdown is bars, a donut or a pie",
+        "Tab 1, module 1 (chart), Chart: a chart by a breakdown is bars, a donut, a pie or a map",
       ],
     });
   });

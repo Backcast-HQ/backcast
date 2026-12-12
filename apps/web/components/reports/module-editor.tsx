@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isMapBreakdown,
   MAX_DONUT_SLICES,
   OVER_TIME_KINDS,
   COMPARES,
@@ -51,7 +52,8 @@ export const TYPE_LABELS: Record<ModuleType, string> = {
 export const TYPE_HELP: Record<ModuleType, string> = {
   kpis: "Up to 8 numbers, each with its change and target.",
   scorecard: "One number on its own tile, with its change, trend and target.",
-  chart: "Up to 4 metrics over time or by platform, campaign or a field, as bars or shares.",
+  chart:
+    "Up to 4 metrics over time or by platform, campaign or a field, as bars or shares, or one on a map by country or state.",
   table: "Metrics by platform, campaign, a field, or by day, week or month.",
   targets: "The targets of the engagements that ran in the dates shown.",
   text: "A heading and paragraphs you write.",
@@ -63,6 +65,7 @@ const CHART_LABELS: Record<ChartKind, string> = {
   combo: "Combo (bars and lines)",
   donut: "Donut (shares)",
   pie: "Pie (shares)",
+  map: "Map",
   funnel: "Funnel (steps)",
 };
 const GRANULARITY_LABELS: Record<ModuleGranularity, string> = {
@@ -479,6 +482,9 @@ function ChartSettings({
 }) {
   const breakdown = draft.breakdown as string | undefined;
   const shares = draft.chart === "donut" || draft.chart === "pie";
+  const map = draft.chart === "map";
+  // One metric: a donut, pie or map. Keeps the kind, or bars where a map can't be drawn.
+  const single = shares || map;
   return (
     <>
       <Field id={`${id}-by`} label="Shows">
@@ -488,14 +494,16 @@ function ChartSettings({
           onChange={(e) => {
             const by = e.target.value || undefined;
             const metrics = (draft.metrics as string[] | undefined) ?? [];
+            // A map stays a map only by a place.
+            const keep = shares || (map && isMapBreakdown(by));
             set(
               by
                 ? {
                     breakdown: by,
-                    chart: draft.chart === "donut" || draft.chart === "pie" ? draft.chart : "bar",
+                    chart: keep ? draft.chart : "bar",
                     granularity: undefined,
-                    // Bars keep up to four metrics; a donut or pie keeps one.
-                    ...(draft.chart === "donut" || draft.chart === "pie"
+                    // Bars keep up to four metrics; a donut, pie or map keeps one.
+                    ...(keep
                       ? { metrics: metrics.slice(0, 1), ...forMetrics(draft, metrics.slice(0, 1)) }
                       : forMetrics(draft, metrics)),
                     lines: undefined,
@@ -505,7 +513,7 @@ function ChartSettings({
                     limit: undefined,
                     stacked: undefined,
                     vertical: undefined,
-                    ...(draft.chart === "donut" || draft.chart === "pie" ? { chart: "line" } : {}),
+                    ...(single ? { chart: "line" } : {}),
                   },
             );
           }}
@@ -522,13 +530,18 @@ function ChartSettings({
         <Field
           id={`${id}-draw`}
           label="Draw as"
-          help="A donut shows each value's share of the whole. A rate, or a measure that can't be added up, shows as bars."
+          help={
+            isMapBreakdown(breakdown)
+              ? "A donut shows each value's share of the whole. A map shades each country, or each US state. A rate, or a measure that can't be added up, shows as bars or a map."
+              : "A donut shows each value's share of the whole. A rate, or a measure that can't be added up, shows as bars."
+          }
         >
           <Select
             id={`${id}-draw`}
-            value={draft.chart === "donut" || draft.chart === "pie" ? draft.chart : "bar"}
+            value={single ? (draft.chart as string) : "bar"}
             onChange={(e) => {
               const donut = e.target.value === "donut" || e.target.value === "pie";
+              const one = donut || e.target.value === "map";
               const metrics = (draft.metrics as string[] | undefined) ?? [];
               // A bars limit outside a donut's 2 to 6 slices would block saving: drop it to the
               // default.
@@ -537,8 +550,10 @@ function ChartSettings({
               set({
                 chart: e.target.value,
                 ...(donut && outside ? { limit: undefined } : {}),
-                // A donut or pie shows one metric, never stacked or upright.
-                ...(donut
+                // A map shows every place.
+                ...(e.target.value === "map" ? { limit: undefined } : {}),
+                // A donut, pie or map shows one metric, never stacked or upright.
+                ...(one
                   ? {
                       metrics: metrics.slice(0, 1),
                       ...forMetrics(draft, metrics.slice(0, 1)),
@@ -553,10 +568,11 @@ function ChartSettings({
             <option value="bar">Bars</option>
             <option value="donut">Donut (shares)</option>
             <option value="pie">Pie (shares)</option>
+            {isMapBreakdown(breakdown) ? <option value="map">Map</option> : null}
           </Select>
         </Field>
       ) : null}
-      {breakdown ? (
+      {breakdown && !map ? (
         <Field
           id={`${id}-limit`}
           label={shares ? "Slices" : "Show"}
@@ -581,7 +597,7 @@ function ChartSettings({
           />
         </Field>
       ) : null}
-      {breakdown && !shares ? (
+      {breakdown && !single ? (
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1.5 text-[13px] font-medium">Bars</legend>
           <Check

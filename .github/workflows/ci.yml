@@ -254,6 +254,8 @@ jobs:
         working-directory: docker
         run: |
           curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/api/health | grep -q '"version":"dev"'
+          # The map outlines ship in the image and are served signed out.
+          curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/geo/us-states.json | grep -q '"California"'
           [ "$(docker run --rm backcast:ci --version)" = dev ]
           docker compose -f compose.yml -f "$RUNNER_TEMP/ports.yml" logs worker | grep -q "job runner started"
       - name: Logs on failure
