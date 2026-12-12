@@ -10,7 +10,8 @@
     "./styles.css": "./src/styles.css"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:maps": "tsx scripts/build-maps.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.3",
@@ -24,6 +25,10 @@
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "topojson-client": "3.1.0",
+    "tsx": "^4.23.15",
+    "us-atlas": "3.0.1",
+    "world-atlas": "2.0.2"
   }
 }

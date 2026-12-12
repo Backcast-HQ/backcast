@@ -150,6 +150,33 @@ export function breakdownBars(
   return { bars: shown, more: all.length - shown.length };
 }
 
+/** A place a map shades: its value under the dimension (a state's name, a country's code). */
+export interface MapPlace extends Bar {
+  value: string;
+  amount: string;
+}
+
+/**
+ * A map's places, largest first: those with a place and a number. `unplaced` is the row for an
+ * unknown place (null, or blank), which the map can't draw but its table lists; `blank` counts places with
+ * no data for the metric.
+ */
+export function mapPlaces(
+  response: QueryResponse,
+  dimension: string,
+  metric: string,
+): { places: MapPlace[]; unplaced: Bar | undefined; blank: number } {
+  const { bars } = breakdownBars(response, dimension, metric, undefined);
+  const places = bars.filter(
+    (b): b is MapPlace => b.value !== null && b.value !== "" && b.amount !== null,
+  );
+  return {
+    places,
+    unplaced: bars.find((b) => (b.value === null || b.value === "") && b.amount !== null),
+    blank: bars.filter((b) => b.value !== null && b.value !== "" && b.amount === null).length,
+  };
+}
+
 export interface BreakdownRow {
   value: string | null;
   label: string;
