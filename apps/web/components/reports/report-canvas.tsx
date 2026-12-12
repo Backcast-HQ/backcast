@@ -2,8 +2,9 @@
 
 import type { Height, Module, ReportDefinition, Width } from "@backcast/reporting";
 import { Card, cn } from "@backcast/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { previewReportAction } from "../../app/(app)/w/[slug]/b/[brandId]/reports/preview-action.tsx";
+import { containerOf, modulesIn } from "../../lib/report-edit.ts";
 import {
   GRID_CLASSES,
   HEIGHT_CLASSES,
@@ -115,6 +116,7 @@ export function ReportCanvas({
   onMove,
   onPlace,
   onDuplicate,
+  noRoomToCopy,
   onRemove,
   onResize,
 }: {
@@ -129,12 +131,19 @@ export function ReportCanvas({
   editable: boolean;
   onSelect: (id: string) => void;
   onMove: (id: string, by: -1 | 1) => void;
-  /** Moves a module to just before the module now at `before`; the length puts it last. */
-  onPlace: (id: string, before: number) => void;
+  /**
+   * Moves a module to just before the module now at `before` (the length puts it last), into the
+   * place it was dropped: a column's id, or null for the page.
+   */
+  onPlace: (id: string, before: number, into: string | null) => void;
   onDuplicate: (id: string) => void;
+  /** Why a module can't be copied, or null: its Duplicate is disabled and the note says why. */
+  noRoomToCopy: (id: string) => string | null;
   onRemove: (id: string) => void;
   onResize: (id: string, size: Size) => void;
 }) {
+  const noteId = useId();
+  const full = selected === null ? null : noRoomToCopy(selected);
   const [dragging, setDragging] = useState<string | null>(null);
   // A size being dragged, shown before it's let go.
   const [sizing, setSizing] = useState<({ id: string } & Size) | null>(null);
@@ -143,14 +152,27 @@ export function ReportCanvas({
   const resizing = sizing && sizing.id === selected ? sizing : null;
   // And dropped for good when the selection changes, so it can't come back on reselecting.
   useEffect(() => setSizing(null), [selected]);
-  const [over, setOver] = useState<{ id: string; before: boolean; across: boolean } | null>(null);
+  const [over, setOver] = useState<{
+    id: string;
+    before: boolean;
+    across: boolean;
+    into: boolean;
+  } | null>(null);
   const end = () => {
     setDragging(null);
     setOver(null);
   };
   /** The module a drag is over, and which side of it: across a row, or down a full-width one. */
   const landing = (e: React.DragEvent) => {
-    const cell = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-cell]") : null;
+    let cell = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-cell]") : null;
+    const moving = modules.find((m) => m.id === dragging);
+    // A column never goes in a column: over a module in one, it lands by that column instead.
+    const held = modules.find((m) => m.id === cell?.dataset.cell);
+    const outer = moving?.type === "column" && held ? containerOf(held, modules) : null;
+    if (outer !== null) {
+      cell =
+        cell?.parentElement?.closest<HTMLElement>(`[data-cell="${CSS.escape(outer)}"]`) ?? null;
+    }
     const id = cell?.dataset.cell;
     if (!cell || !id || id === dragging) return null;
     const box = cell.getBoundingClientRect();
@@ -158,129 +180,195 @@ export function ReportCanvas({
     const before = across
       ? e.clientX < box.left + box.width / 2
       : e.clientY < box.top + box.height / 2;
-    return { id, before, across };
+    // Over a column itself (not a module in it), a module other than a column goes in.
+    const target = modules.find((m) => m.id === id);
+    const into = target?.type === "column" && moving !== undefined && moving.type !== "column";
+    return { id, before, across, into };
   };
-  return (
-    <div
-      role="list"
-      aria-label={label}
-      className={GRID_CLASSES}
-      onDragOver={(e) => {
-        if (dragging === null) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        const next = landing(e);
-        if (next?.id !== over?.id || next?.before !== over?.before) setOver(next);
-      }}
-      onDrop={(e) => {
-        if (dragging === null) return;
-        e.preventDefault();
-        const at = landing(e);
-        const index = at ? modules.findIndex((m) => m.id === at.id) : -1;
-        if (at && index >= 0) onPlace(dragging, at.before ? index : index + 1);
-        end();
-      }}
-      onDragEnd={end}
-    >
-      {modules.map((m, i) => {
-        const name = title(m);
-        const isSelected = m.id === selected;
-        const drawn = preview?.modules[m.id];
-        const marker = over?.id === m.id ? over : null;
-        const size: Size =
-          resizing?.id === m.id ? resizing : { width: m.width ?? "full", height: m.height ?? 1 };
-        return (
-          <div
-            key={m.id}
-            role="listitem"
-            data-cell={m.id}
-            draggable={editable && resizing === null}
-            onDragStart={(e) => {
-              if (!editable || resizing !== null) {
-                e.preventDefault();
-                return;
+  const cell = (m: Module): ReactNode => {
+    const name = title(m);
+    const isSelected = m.id === selected;
+    const drawn = preview?.modules[m.id];
+    const marker = over?.id === m.id ? over : null;
+    const siblings = modulesIn(modules, containerOf(m, modules));
+    const isColumn = m.type === "column";
+    const inside = isColumn ? modulesIn(modules, m.id) : [];
+    const size: Size =
+      resizing?.id === m.id ? resizing : { width: m.width ?? "full", height: m.height ?? 1 };
+    return (
+      <div
+        key={m.id}
+        role="listitem"
+        data-cell={m.id}
+        draggable={editable && resizing === null}
+        onDragStart={(e) => {
+          if (!editable || resizing !== null) {
+            e.preventDefault();
+            return;
+          }
+          // A module in a column is inside the column's cell: it, not the column, is dragged.
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData(MODULE_DRAG, m.id);
+          setDragging(m.id);
+          onSelect(m.id);
+        }}
+        onClick={
+          editable
+            ? (e) => {
+                e.stopPropagation();
+                onSelect(m.id);
               }
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData(MODULE_DRAG, m.id);
-              setDragging(m.id);
-              onSelect(m.id);
-            }}
-            onClick={editable ? () => onSelect(m.id) : undefined}
+            : undefined
+        }
+        className={cn(
+          "relative min-w-0 scroll-mt-20 rounded-lg outline-offset-4",
+          WIDTH_CLASSES[size.width],
+          isColumn ? "self-start" : HEIGHT_CLASSES[size.height],
+          editable && "cursor-pointer sm:cursor-grab",
+          isSelected
+            ? "outline-2 outline-action"
+            : editable && "hover:outline-1 hover:outline-border-strong hover:outline-dashed",
+          dragging === m.id && "opacity-50",
+        )}
+      >
+        {marker?.into ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 rounded-lg outline-2 outline-action"
+          />
+        ) : marker ? (
+          <DropMarker before={marker.before} across={marker.across} />
+        ) : null}
+        {editable ? (
+          <div
             className={cn(
-              "relative min-w-0 scroll-mt-20 rounded-lg outline-offset-4",
-              WIDTH_CLASSES[size.width],
-              HEIGHT_CLASSES[size.height],
-              editable && "cursor-pointer sm:cursor-grab",
-              isSelected
-                ? "outline-2 outline-action"
-                : editable && "hover:outline-1 hover:outline-border-strong hover:outline-dashed",
-              dragging === m.id && "opacity-50",
+              "absolute -top-3 right-2 z-10 flex gap-0.5 rounded-md border border-border bg-surface p-0.5 text-xs shadow-sm",
+              !isSelected && "max-sm:static max-sm:mb-1 max-sm:w-max max-sm:ml-auto",
             )}
+            onClick={(e) => e.stopPropagation()}
           >
-            {marker ? <DropMarker before={marker.before} across={marker.across} /> : null}
-            {editable ? (
-              <div
-                className={cn(
-                  "absolute -top-3 right-2 z-10 flex gap-0.5 rounded-md border border-border bg-surface p-0.5 text-xs shadow-sm",
-                  !isSelected && "max-sm:static max-sm:mb-1 max-sm:w-max max-sm:ml-auto",
-                )}
-                onClick={(e) => e.stopPropagation()}
-              >
+            <ToolButton label={`Edit ${name}`} pressed={isSelected} onClick={() => onSelect(m.id)}>
+              Edit
+            </ToolButton>
+            {isSelected ? (
+              <>
                 <ToolButton
-                  label={`Edit ${name}`}
-                  pressed={isSelected}
-                  onClick={() => onSelect(m.id)}
+                  label={`Move ${name} earlier`}
+                  disabled={siblings[0]?.id === m.id}
+                  onClick={() => onMove(m.id, -1)}
                 >
-                  Edit
+                  ←
                 </ToolButton>
-                {isSelected ? (
-                  <>
-                    <ToolButton
-                      label={`Move ${name} earlier`}
-                      disabled={i === 0}
-                      onClick={() => onMove(m.id, -1)}
-                    >
-                      ←
-                    </ToolButton>
-                    <ToolButton
-                      label={`Move ${name} later`}
-                      disabled={i === modules.length - 1}
-                      onClick={() => onMove(m.id, 1)}
-                    >
-                      →
-                    </ToolButton>
-                    <ToolButton label={`Duplicate ${name}`} onClick={() => onDuplicate(m.id)}>
-                      Duplicate
-                    </ToolButton>
-                    <ToolButton
-                      label={`Remove ${name} from the page`}
-                      danger
-                      onClick={() => onRemove(m.id)}
-                    >
-                      Remove
-                    </ToolButton>
-                  </>
-                ) : null}
-              </div>
-            ) : null}
-            {drawn ?? <Placeholder name={name} />}
-            {editable && isSelected ? (
-              <ResizeHandles
-                name={name}
-                size={size}
-                onSizing={(next) => setSizing({ id: m.id, ...next })}
-                onDone={(next) => {
-                  setSizing(null);
-                  if (next.width !== (m.width ?? "full") || next.height !== (m.height ?? 1)) {
-                    onResize(m.id, next);
-                  }
-                }}
-              />
+                <ToolButton
+                  label={`Move ${name} later`}
+                  disabled={siblings.at(-1)?.id === m.id}
+                  onClick={() => onMove(m.id, 1)}
+                >
+                  →
+                </ToolButton>
+                <ToolButton
+                  label={`Duplicate ${name}`}
+                  disabled={full !== null}
+                  describedBy={full === null ? undefined : noteId}
+                  onClick={() => onDuplicate(m.id)}
+                >
+                  Duplicate
+                </ToolButton>
+                <ToolButton
+                  label={`Remove ${name} from the page`}
+                  danger
+                  onClick={() => onRemove(m.id)}
+                >
+                  Remove
+                </ToolButton>
+              </>
             ) : null}
           </div>
-        );
-      })}
-    </div>
+        ) : null}
+        {isColumn ? (
+          <div
+            className={cn(
+              "rounded-lg border border-dashed border-border-strong p-2 pt-8 max-sm:pt-2",
+              m.divider && "sm:border-l-4",
+            )}
+          >
+            {inside.length === 0 ? (
+              <p className="p-2 text-sm text-text-2">
+                An empty column: readers don&apos;t see it. Put a module in it from that
+                module&apos;s settings, under In a column, or drag one here.
+              </p>
+            ) : (
+              <div role="list" aria-label={`Modules in ${name}`} className={GRID_CLASSES}>
+                {inside.map(cell)}
+              </div>
+            )}
+          </div>
+        ) : (
+          (drawn ?? <Placeholder name={name} />)
+        )}
+        {editable && isSelected ? (
+          <ResizeHandles
+            name={name}
+            size={size}
+            // A column is as tall as what it holds: only its width is set.
+            widthOnly={isColumn}
+            onSizing={(next) => setSizing({ id: m.id, ...next })}
+            onDone={(next) => {
+              setSizing(null);
+              if (next.width !== (m.width ?? "full") || next.height !== (m.height ?? 1)) {
+                onResize(m.id, next);
+              }
+            }}
+          />
+        ) : null}
+      </div>
+    );
+  };
+  return (
+    <>
+      {full === null ? null : (
+        <p id={noteId} className="mb-3 text-sm text-text-2">
+          {full}
+        </p>
+      )}
+      <div
+        role="list"
+        aria-label={label}
+        className={GRID_CLASSES}
+        onDragOver={(e) => {
+          if (dragging === null) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          const next = landing(e);
+          if (next?.id !== over?.id || next?.before !== over?.before || next?.into !== over?.into) {
+            setOver(next);
+          }
+        }}
+        onDrop={(e) => {
+          if (dragging === null) return;
+          e.preventDefault();
+          const at = landing(e);
+          const index = at ? modules.findIndex((m) => m.id === at.id) : -1;
+          const target = modules[index];
+          const moving = modules.find((m) => m.id === dragging);
+          if (at && target && moving) {
+            if (target.type === "column" && moving.type !== "column") {
+              // Dropped on a column itself, not on a module in it: it goes in, last.
+              const last = modulesIn(modules, target.id).at(-1);
+              const after = last ? modules.findIndex((m) => m.id === last.id) : index;
+              onPlace(dragging, after + 1, target.id);
+            } else {
+              onPlace(dragging, at.before ? index : index + 1, containerOf(target, modules));
+            }
+          }
+          end();
+        }}
+        onDragEnd={end}
+      >
+        {modulesIn(modules, null).map(cell)}
+      </div>
+    </>
   );
 }
 
@@ -288,6 +376,7 @@ function ToolButton({
   label,
   pressed,
   disabled,
+  describedBy,
   danger,
   onClick,
   children,
@@ -295,6 +384,7 @@ function ToolButton({
   label: string;
   pressed?: boolean;
   disabled?: boolean;
+  describedBy?: string | undefined;
   danger?: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -303,6 +393,7 @@ function ToolButton({
     <button
       type="button"
       aria-label={label}
+      aria-describedby={describedBy}
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
@@ -333,11 +424,14 @@ const HANDLE =
 function ResizeHandles({
   name,
   size,
+  widthOnly = false,
   onSizing,
   onDone,
 }: {
   name: string;
   size: Size;
+  /** Only the width handle, for a column. */
+  widthOnly?: boolean;
   onSizing: (size: Size) => void;
   onDone: (size: Size) => void;
 }) {
@@ -437,19 +531,24 @@ function ResizeHandles({
         onKeyDown={key("width")}
         className={cn(HANDLE, "top-1/2 -right-1.5 h-12 w-2.5 -translate-y-1/2 cursor-ew-resize")}
       />
-      <span
-        {...common}
-        role="slider"
-        aria-label={`Height of ${name}`}
-        aria-orientation="vertical"
-        aria-valuemin={1}
-        aria-valuemax={4}
-        aria-valuenow={size.height}
-        aria-valuetext={HEIGHT_LABELS[size.height]}
-        onPointerDown={start("height")}
-        onKeyDown={key("height")}
-        className={cn(HANDLE, "-bottom-1.5 left-1/2 h-2.5 w-12 -translate-x-1/2 cursor-ns-resize")}
-      />
+      {widthOnly ? null : (
+        <span
+          {...common}
+          role="slider"
+          aria-label={`Height of ${name}`}
+          aria-orientation="vertical"
+          aria-valuemin={1}
+          aria-valuemax={4}
+          aria-valuenow={size.height}
+          aria-valuetext={HEIGHT_LABELS[size.height]}
+          onPointerDown={start("height")}
+          onKeyDown={key("height")}
+          className={cn(
+            HANDLE,
+            "-bottom-1.5 left-1/2 h-2.5 w-12 -translate-x-1/2 cursor-ns-resize",
+          )}
+        />
+      )}
     </>
   );
 }

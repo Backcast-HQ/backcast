@@ -12,12 +12,22 @@ import {
   ga4Devices,
   ga4Events,
   ga4Geo,
+  ga4Items,
   ga4KeyEvents,
   ga4LandingPages,
   ga4Pages,
   ga4Sessions,
+  ga4UsersDaily,
+  ga4UsersMonthly,
+  ga4UsersWeekly,
 } from "./ga4.ts";
-import { googleCampaignPerformance, googleConversionActions } from "./google-ads.ts";
+import {
+  googleAdGroups,
+  googleAds,
+  googleCampaignPerformance,
+  googleConversionActions,
+  googleDevices,
+} from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
@@ -25,7 +35,12 @@ import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
-import { choozleCampaignActions, choozleCampaignReport } from "./choozle.ts";
+import {
+  choozleAdGroupActions,
+  choozleAdGroups,
+  choozleCampaignActions,
+  choozleCampaignReport,
+} from "./choozle.ts";
 import { linkedinCampaignActions, linkedinCampaignReport } from "./linkedin-ads.ts";
 import {
   tiktokAdActions,
@@ -53,25 +68,37 @@ export {
   ga4Devices,
   ga4Events,
   ga4Geo,
+  ga4Items,
   ga4KeyEvents,
   ga4LandingPages,
   ga4Pages,
   ga4Sessions,
+  ga4UsersDaily,
+  ga4UsersMonthly,
+  ga4UsersWeekly,
   geoDaily,
+  itemsDaily,
   keyEventsDaily,
   landingPageDaily,
   pageDaily,
   sessionsByChannelDaily,
+  usersByPeriod,
 } from "./ga4.ts";
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 export { contactsDaily, dealRecord, hubspotContacts, hubspotDeals } from "./hubspot.ts";
 export {
+  adDailyRow,
+  adGroupDailyRow,
   campaignPerformanceDaily,
   conversionActionDaily,
+  deviceDailyRow,
+  googleAdGroups,
+  googleAds,
   googleCampaignPerformance,
   googleConversionActions,
+  googleDevices,
 } from "./google-ads.ts";
 export {
   merchantPerformance,
@@ -89,6 +116,10 @@ export {
 export {
   choozleActionCategory,
   choozleActionName,
+  choozleAdGroupActions,
+  choozleAdGroupActionsDaily,
+  choozleAdGroupReportDaily,
+  choozleAdGroups,
   choozleCampaignActions,
   choozleCampaignActionsDaily,
   choozleCampaignReport,
@@ -144,6 +175,9 @@ function entry<Payload, Table extends WhDailyTable>(
 export const windowMappings: readonly WindowEntry[] = [
   entry(googleCampaignPerformance),
   entry(googleConversionActions),
+  entry(googleAdGroups),
+  entry(googleAds),
+  entry(googleDevices),
   entry(metaCampaignInsights),
   entry(metaCampaignActions),
   entry(tiktokCampaignReport),
@@ -155,6 +189,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(linkedinCampaignActions),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
+  entry(choozleAdGroups),
+  entry(choozleAdGroupActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
   entry(ga4Geo),
@@ -163,6 +199,10 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(ga4LandingPages),
   entry(ga4Pages),
   entry(ga4Events),
+  entry(ga4Items),
+  entry(ga4UsersDaily),
+  entry(ga4UsersWeekly),
+  entry(ga4UsersMonthly),
   entry(gscDevices),
   entry(gscQueries),
   entry(klaviyoCampaigns),

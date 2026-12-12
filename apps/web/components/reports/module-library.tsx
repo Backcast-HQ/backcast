@@ -90,6 +90,24 @@ const DRAWINGS: Record<LibraryItem, ReactNode> = {
       ))}
     </>
   ),
+  column: (
+    <>
+      <rect
+        x="5"
+        y="4"
+        width="36"
+        height="36"
+        rx="2"
+        fill="none"
+        stroke={MUTED}
+        strokeDasharray="3 2"
+      />
+      <rect x="9" y="8" width="28" height="12" rx="1.5" fill={C1} opacity="0.85" />
+      <rect x="9" y="24" width="28" height="12" rx="1.5" fill={C2} opacity="0.55" />
+      <rect x="46" y="4" width="31" height="36" rx="2" fill="none" stroke={MUTED} />
+      <rect x="50" y="9" width="16" height="3" rx="1" fill={MUTED} />
+    </>
+  ),
   "section heading": (
     <>
       <rect x="8" y="13" width="44" height="7" rx="1.5" fill={C1} />

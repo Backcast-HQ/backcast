@@ -131,16 +131,20 @@ export const FOLDED = "(other)";
 
 /**
  * Keeps each day's `cap` rows with the most `rankBy` (ties by key, so a rerun keeps the same
- * ones) and folds the rest into one row per day and channel group, its `dimension` set to
- * FOLDED and `folded` true. GA4's own "(other)" row, which it folds past its cardinality limit, is
- * folded the same way. Metrics are summed exactly.
+ * ones) and folds the rest into one row per day and remaining dimensions (channel group), its
+ * `dimension` (or each of several, as an item's id, name, brand and category) set to FOLDED and
+ * `folded` true. GA4's own "(other)" row, which it folds past its cardinality limit, is folded the
+ * same way. Metrics are summed exactly.
  */
 export function foldTail(
   rows: readonly ReportRow[],
-  dimension: string,
+  dimension: string | readonly string[],
   rankBy: string,
   cap = DAILY_CAP,
 ): (ReportRow & { folded: boolean })[] {
+  const dims: readonly string[] = typeof dimension === "string" ? [dimension] : dimension;
+  const first = dims[0] ?? "";
+  const isOther = (r: ReportRow) => r.dimensions[first] === FOLDED;
   const byDay = new Map<string, ReportRow[]>();
   for (const r of rows) {
     const day = byDay.get(r.date);
@@ -149,17 +153,17 @@ export function foldTail(
   }
   const out: (ReportRow & { folded: boolean })[] = [];
   for (const day of byDay.values()) {
-    const real = day.filter((r) => r.dimensions[dimension] !== FOLDED);
+    const real = day.filter((r) => !isOther(r));
     real.sort(
       (a, b) =>
         Number(b.metrics[rankBy] ?? "0") - Number(a.metrics[rankBy] ?? "0") ||
         keyOf(a).localeCompare(keyOf(b)),
     );
     for (const r of real.slice(0, cap)) out.push({ ...r, folded: false });
-    const tail = [...real.slice(cap), ...day.filter((r) => r.dimensions[dimension] === FOLDED)];
+    const tail = [...real.slice(cap), ...day.filter(isOther)];
     const folded = new Map<string, ReportRow & { folded: boolean }>();
     for (const r of tail) {
-      const dimensions = { ...r.dimensions, [dimension]: FOLDED };
+      const dimensions = { ...r.dimensions, ...Object.fromEntries(dims.map((d) => [d, FOLDED])) };
       const key = JSON.stringify(Object.entries(dimensions).sort());
       const into = folded.get(key);
       if (!into) {

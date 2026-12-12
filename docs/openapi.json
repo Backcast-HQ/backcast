@@ -144,6 +144,12 @@
                   "web.channel_group",
                   "web.source",
                   "web.medium",
+                  "web.campaign",
+                  "web.device",
+                  "web.new_vs_returning",
+                  "web.landing_page",
+                  "web.page",
+                  "web.event_name",
                   "search.query",
                   "search.device",
                   "geo.country",
@@ -169,6 +175,12 @@
                           "web.channel_group",
                           "web.source",
                           "web.medium",
+                          "web.campaign",
+                          "web.device",
+                          "web.new_vs_returning",
+                          "web.landing_page",
+                          "web.page",
+                          "web.event_name",
                           "search.query",
                           "search.device",
                           "geo.country",
@@ -183,7 +195,7 @@
                     "maxItems": 200,
                     "type": "array",
                     "items": {
-                      "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                      "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }]
                     }
                   }
                 },
@@ -207,6 +219,12 @@
                             "web.channel_group",
                             "web.source",
                             "web.medium",
+                            "web.campaign",
+                            "web.device",
+                            "web.new_vs_returning",
+                            "web.landing_page",
+                            "web.page",
+                            "web.event_name",
                             "search.query",
                             "search.device",
                             "geo.country",
@@ -221,7 +239,7 @@
                       "maxItems": 200,
                       "type": "array",
                       "items": {
-                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                        "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }]
                       }
                     }
                   },
