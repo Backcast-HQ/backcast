@@ -12,10 +12,14 @@ import {
   ga4Devices,
   ga4Events,
   ga4Geo,
+  ga4Items,
   ga4KeyEvents,
   ga4LandingPages,
   ga4Pages,
   ga4Sessions,
+  ga4UsersDaily,
+  ga4UsersMonthly,
+  ga4UsersWeekly,
 } from "./ga4.ts";
 import { googleCampaignPerformance, googleConversionActions } from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
@@ -47,15 +51,21 @@ export {
   ga4Devices,
   ga4Events,
   ga4Geo,
+  ga4Items,
   ga4KeyEvents,
   ga4LandingPages,
   ga4Pages,
   ga4Sessions,
+  ga4UsersDaily,
+  ga4UsersMonthly,
+  ga4UsersWeekly,
   geoDaily,
+  itemsDaily,
   keyEventsDaily,
   landingPageDaily,
   pageDaily,
   sessionsByChannelDaily,
+  usersByPeriod,
 } from "./ga4.ts";
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
@@ -148,6 +158,10 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(ga4LandingPages),
   entry(ga4Pages),
   entry(ga4Events),
+  entry(ga4Items),
+  entry(ga4UsersDaily),
+  entry(ga4UsersWeekly),
+  entry(ga4UsersMonthly),
   entry(gscDevices),
   entry(gscQueries),
   entry(klaviyoCampaigns),

@@ -7,10 +7,14 @@ import {
   webDeviceDaily,
   webEventDaily,
   webGeoDaily,
+  webItemDaily,
   webKeyEventDaily,
   webLandingPageDaily,
   webPageDaily,
   webSessionsDaily,
+  webUsersDaily,
+  webUsersMonthly,
+  webUsersWeekly,
 } from "@backcast/db";
 import { z } from "zod";
 import { defineWhMapping, type MapContext } from "../wh.ts";
@@ -365,3 +369,96 @@ export const ga4Events = defineWhMapping({
     },
   ],
 });
+
+/**
+ * items_daily: GA4's item-scoped ecommerce per day by item id, name, brand and category (ADR 0033),
+ * capped per day, the tail folded into one row with every key '(other)'. Its own grain: never a
+ * re-cut of the sessions streams.
+ */
+export const itemsDaily = z.object({
+  date: z.iso.date(),
+  itemId: label(100),
+  itemName: label(500),
+  itemBrand: label(200),
+  itemCategory: label(200),
+  folded: z.boolean(),
+  itemsViewed: count,
+  itemsAddedToCart: count,
+  itemsCheckedOut: count,
+  itemsPurchased: count,
+  /** itemRevenue, in the property's currency. */
+  itemRevenue: decimalString,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+
+export const ga4Items = defineWhMapping({
+  provider: "ga4",
+  stream: "items_daily",
+  table: webItemDaily,
+  payload: itemsDaily.refine((r) => r.folded === (r.itemId === "(other)"), {
+    message: "the folded row, and only it, is (other)",
+  }),
+  map: (row, ctx) => [
+    {
+      workspaceId: ctx.workspaceId,
+      connectionId: ctx.connectionId,
+      date: row.date,
+      itemId: row.itemId,
+      itemName: row.itemName,
+      itemBrand: row.itemBrand,
+      itemCategory: row.itemCategory,
+      folded: row.folded,
+      sourceTz: ctx.sourceTz,
+      currency: row.currency,
+      itemsViewed: row.itemsViewed,
+      itemsAddedToCart: row.itemsAddedToCart,
+      itemsCheckedOut: row.itemsCheckedOut,
+      itemsPurchased: row.itemsPurchased,
+      itemRevenue: row.itemRevenue,
+      runId: ctx.runId,
+    },
+  ],
+});
+
+/** The connector's channel group for the whole property's users row; null in wh. */
+const ALL_CHANNELS = "(all)";
+
+/**
+ * users_daily, users_weekly, users_monthly: GA4's distinct users for a whole day, ISO week (dated
+ * its Monday) or month (dated the 1st), by channel group and for the whole property (ADR 0033).
+ */
+export const usersByPeriod = z.object({
+  date: z.iso.date(),
+  /** A GA4 channel group, or "(all)" for the whole property. */
+  channelGroup: label(100),
+  activeUsers: count,
+  totalUsers: count,
+  returningUsers: count,
+});
+
+const usersMapping = <T extends typeof webUsersDaily>(stream: string, table: T) =>
+  defineWhMapping({
+    provider: "ga4",
+    stream,
+    table,
+    payload: usersByPeriod.refine((r) => r.returningUsers <= r.activeUsers, {
+      message: "returning users are some of the users",
+    }),
+    map: (row, ctx) => [
+      {
+        workspaceId: ctx.workspaceId,
+        connectionId: ctx.connectionId,
+        date: row.date,
+        channelGroup: row.channelGroup === ALL_CHANNELS ? null : row.channelGroup,
+        sourceTz: ctx.sourceTz,
+        activeUsers: row.activeUsers,
+        totalUsers: row.totalUsers,
+        returningUsers: row.returningUsers,
+        runId: ctx.runId,
+      },
+    ],
+  });
+
+export const ga4UsersDaily = usersMapping("users_daily", webUsersDaily);
+export const ga4UsersWeekly = usersMapping("users_weekly", webUsersWeekly);
+export const ga4UsersMonthly = usersMapping("users_monthly", webUsersMonthly);

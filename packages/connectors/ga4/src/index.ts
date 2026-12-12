@@ -31,13 +31,14 @@ import {
   mergeGroups,
   readReport,
   toCount,
+  type Period,
   type Report,
   type ReportRow,
   type ReportSpec,
 } from "./report.ts";
 
 export { classifyGoogleError, nextPacificMidnight, retryAfterSeconds } from "./google.ts";
-export { addDecimal, chunkMetrics, mergeGroups, toDecimal } from "./report.ts";
+export { addDecimal, chunkMetrics, mergeGroups, periodDate, toDecimal } from "./report.ts";
 export { cleanPath, DAILY_CAP, FOLDED, foldTail } from "./measures.ts";
 
 const ADMIN_API = "https://analyticsadmin.googleapis.com/v1beta";
@@ -220,6 +221,60 @@ const EVENTS: ReportSpec = {
   metrics: ["eventCount", "keyEvents", "eventValue"],
 };
 
+/**
+ * Items (ADR 0033): GA4's item-scoped ecommerce counts and item revenue, by the item's id, name,
+ * brand and category. GA4 won't pair an item dimension with a session or channel one, so this is
+ * its own grain, not a re-cut of anything. Capped per day by items viewed, like pages.
+ */
+const itemRow = z.object({
+  date: z.iso.date(),
+  itemId: label(100),
+  itemName: label(500),
+  itemBrand: label(200),
+  itemCategory: label(200),
+  folded: z.boolean(),
+  itemsViewed: count,
+  itemsAddedToCart: count,
+  itemsCheckedOut: count,
+  itemsPurchased: count,
+  itemRevenue: decimalString,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+type ItemRow = z.infer<typeof itemRow>;
+
+const ITEM_DIMENSIONS = ["itemId", "itemName", "itemBrand", "itemCategory"] as const;
+const ITEM_LENGTHS: Record<(typeof ITEM_DIMENSIONS)[number], number> = {
+  itemId: 100,
+  itemName: 500,
+  itemBrand: 200,
+  itemCategory: 200,
+};
+const ITEMS: ReportSpec = {
+  dimensions: ITEM_DIMENSIONS,
+  metrics: ["itemsViewed", "itemsAddedToCart", "itemsCheckedOut", "itemsPurchased", "itemRevenue"],
+};
+
+/**
+ * GA4's distinct users for a whole day, ISO week or month (ADR 0033), by channel group and for the
+ * whole property: the property's row is ALL_CHANNELS, never the sum of the groups, since one user
+ * can arrive through two. Never summed across periods.
+ */
+const usersRow = z.object({
+  date: z.iso.date(),
+  channelGroup: label(100),
+  activeUsers: count,
+  totalUsers: count,
+  returningUsers: count,
+});
+type UsersRow = z.infer<typeof usersRow>;
+
+/** The channel group of the whole property's users row. */
+export const ALL_CHANNELS = "(all)";
+
+const RETURNING = {
+  filter: { fieldName: "newVsReturning", stringFilter: { value: "returning" } },
+};
+
 /** The property's currency, required once a report has rows with amounts. */
 function currencyOf(report: Report): string {
   if (report.rows.length > 0 && !report.currencyCode) {
@@ -238,6 +293,77 @@ function pathRows(report: Report, spec: ReportSpec, dimension: string, rankBy: s
     dimensions: { ...r.dimensions, [dimension]: cleanPath(r.dimensions[dimension]) },
   }));
   return foldTail(mergeGroups([cleaned], spec), dimension, rankBy);
+}
+
+/**
+ * Users for each period in the window: four small reports (users by channel group and in total,
+ * returning users by channel group and in total), joined into one row per period and group. Read
+ * whole, never a day at a time: distinct users don't add up across days.
+ */
+async function readUsers(ctx: Ctx, period: Period, window: DateWindow): Promise<UsersRow[]> {
+  const spec = (dimensions: string[], metrics: string[], filter?: Record<string, unknown>) => ({
+    period,
+    dimensions,
+    metrics,
+    ...(filter ? { filter } : {}),
+  });
+  const channel = ["sessionDefaultChannelGroup"];
+  const reports = [
+    await readReport(
+      ctx,
+      ctx.config.propertyId,
+      spec(channel, ["activeUsers", "totalUsers"]),
+      window,
+    ),
+    await readReport(ctx, ctx.config.propertyId, spec([], ["activeUsers", "totalUsers"]), window),
+    await readReport(ctx, ctx.config.propertyId, spec(channel, ["activeUsers"], RETURNING), window),
+    await readReport(ctx, ctx.config.propertyId, spec([], ["activeUsers"], RETURNING), window),
+  ];
+  for (const report of reports) checkReport(ctx, report, window);
+  const [byChannel, total, returningByChannel, returningTotal] = reports.map((r) => r.rows);
+  const rows = new Map<string, UsersRow>();
+  const at = (r: ReportRow, grouped: boolean) => {
+    const channelGroup = grouped ? dim(r, "sessionDefaultChannelGroup") : ALL_CHANNELS;
+    const key = `${r.date}\u0000${channelGroup}`;
+    let row = rows.get(key);
+    if (!row) {
+      row = { date: r.date, channelGroup, activeUsers: 0, totalUsers: 0, returningUsers: 0 };
+      rows.set(key, row);
+    }
+    return row;
+  };
+  const users = (r: ReportRow, metric: string) => toCount(r.metrics[metric] ?? "0", metric);
+  for (const [list, grouped] of [
+    [byChannel, true],
+    [total, false],
+  ] as const) {
+    for (const r of list ?? []) {
+      const row = at(r, grouped);
+      row.activeUsers += users(r, "activeUsers");
+      row.totalUsers += users(r, "totalUsers");
+    }
+  }
+  for (const [list, grouped] of [
+    [returningByChannel, true],
+    [returningTotal, false],
+  ] as const) {
+    for (const r of list ?? []) at(r, grouped).returningUsers += users(r, "activeUsers");
+  }
+  return [...rows.values()];
+}
+
+function usersStream(name: string, grain: "day" | "week" | "month", period: Period) {
+  return defineStream<Config, GoogleCredentials, UsersRow>({
+    name,
+    grain,
+    timeZone: "account",
+    // Re-reads the periods in the last 7 days, the current one until it's complete.
+    restatementWindowDays: 7,
+    rowSchema: usersRow,
+    measures: ["activeUsers", "totalUsers", "returningUsers"],
+    key: ["channelGroup"],
+    read: async (ctx, { window }) => ({ rows: await readUsers(ctx, period, window), cursor: null }),
+  });
 }
 
 const property = z.object({
@@ -594,5 +720,55 @@ export const connector = defineConnector<Config, GoogleCredentials>({
         return { rows, cursor: null };
       },
     }),
+    defineStream<Config, GoogleCredentials, ItemRow>({
+      name: "items_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      rowSchema: itemRow,
+      measures: [
+        "itemsViewed",
+        "itemsAddedToCart",
+        "itemsCheckedOut",
+        "itemsPurchased",
+        "itemRevenue",
+      ],
+      key: [...ITEM_DIMENSIONS],
+      async read(ctx, { window }) {
+        const report = await read(ctx, ITEMS, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        // Values past a column's length are cut, and rows that then share a key are summed.
+        const cut = report.rows.map((r) => ({
+          ...r,
+          dimensions: Object.fromEntries(
+            ITEM_DIMENSIONS.map((d) => [
+              d,
+              dim(r, d).trim().slice(0, ITEM_LENGTHS[d]) || "(not set)",
+            ]),
+          ),
+        }));
+        const rows = foldTail(mergeGroups([cut], ITEMS), ITEM_DIMENSIONS, "itemsViewed").map(
+          (r): ItemRow => ({
+            date: r.date,
+            itemId: dim(r, "itemId"),
+            itemName: dim(r, "itemName"),
+            itemBrand: dim(r, "itemBrand"),
+            itemCategory: dim(r, "itemCategory"),
+            folded: r.folded,
+            itemsViewed: toCount(r.metrics.itemsViewed ?? "0", "itemsViewed"),
+            itemsAddedToCart: toCount(r.metrics.itemsAddedToCart ?? "0", "itemsAddedToCart"),
+            itemsCheckedOut: toCount(r.metrics.itemsCheckedOut ?? "0", "itemsCheckedOut"),
+            itemsPurchased: toCount(r.metrics.itemsPurchased ?? "0", "itemsPurchased"),
+            itemRevenue: r.metrics.itemRevenue ?? "0",
+            currency,
+          }),
+        );
+        return { rows, cursor: null };
+      },
+    }),
+    usersStream("users_daily", "day", "date"),
+    usersStream("users_weekly", "week", "isoYearIsoWeek"),
+    usersStream("users_monthly", "month", "yearMonth"),
   ],
 });

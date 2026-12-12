@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("e318c4f46fea27cb111ea528735f58bec04875b1a2be52626f131984457bbbba");
+    expect(hash).toBe("e5ab9e30fb640223b2d5ef96ae0e40c8925c9ef822965b5e12fa7fcb61bc4594");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -57,7 +57,9 @@ describe("generateDemo", () => {
       // Campaigns have rows only on send days: no rows means no sends, not zero.
       if (name === "klaviyo/campaign_performance_daily") continue;
       const covered = new Set(rows.map((r) => r.date));
-      expect(covered.size, name).toBe(365);
+      // Users by week and month are dated once per period: every ISO week and month of the year.
+      const expected = { "ga4/users_weekly": 53, "ga4/users_monthly": 12 }[name] ?? 365;
+      expect(covered.size, name).toBe(expected);
     }
     const sendDays = new Set(data.streams["klaviyo/campaign_performance_daily"].map((r) => r.date));
     expect(sendDays.size).toBeGreaterThan(100);
@@ -140,6 +142,48 @@ describe("generateDemo", () => {
         expect(r.addToCarts ?? 0, stream).toBeGreaterThanOrEqual(r.checkouts ?? 0);
         expect(r.engagedSessions, stream).toBeLessThanOrEqual(r.sessions);
       }
+    }
+  });
+
+  it("keeps each GA4 item's funnel whole, and users fewer than the sum of their parts", () => {
+    for (const r of data.streams["ga4/items_daily"]) {
+      expect(r.itemsViewed).toBeGreaterThanOrEqual(r.itemsAddedToCart);
+      expect(r.itemsAddedToCart).toBeGreaterThanOrEqual(r.itemsCheckedOut);
+      expect(r.itemsCheckedOut).toBeGreaterThanOrEqual(r.itemsPurchased);
+      expect(r.itemsPurchased > 0 || cents(r.itemRevenue) === 0).toBe(true);
+    }
+    const sum = (rows: readonly { activeUsers: number }[]) =>
+      rows.reduce((n, r) => n + r.activeUsers, 0);
+    const day = data.streams["ga4/users_daily"];
+    const dates = [...new Set(day.map((r) => r.date))];
+    for (const date of dates) {
+      const rows = day.filter((r) => r.date === date);
+      const whole = rows.filter((r) => r.channelGroup === "(all)");
+      expect(whole).toHaveLength(1);
+      expect(whole[0]?.activeUsers).toBeLessThanOrEqual(
+        sum(rows.filter((r) => r.channelGroup !== "(all)")),
+      );
+    }
+    for (const r of [
+      ...day,
+      ...data.streams["ga4/users_weekly"],
+      ...data.streams["ga4/users_monthly"],
+    ]) {
+      expect(r.returningUsers).toBeLessThanOrEqual(r.activeUsers);
+      expect(r.totalUsers).toBeGreaterThanOrEqual(r.activeUsers);
+    }
+    for (const [grain, rows] of [
+      ["week", data.streams["ga4/users_weekly"]],
+      ["month", data.streams["ga4/users_monthly"]],
+    ] as const) {
+      for (const r of rows) {
+        expect(
+          grain === "month" ? r.date.endsWith("-01") : new Date(r.date).getUTCDay() === 1,
+        ).toBe(true);
+      }
+      // A period's users are fewer than its days' sum: the same people come back.
+      const all = rows.filter((r) => r.channelGroup === "(all)");
+      expect(sum(all)).toBeLessThan(sum(day.filter((r) => r.channelGroup === "(all)")));
     }
   });
 
