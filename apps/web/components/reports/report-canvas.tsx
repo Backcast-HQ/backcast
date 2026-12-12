@@ -164,7 +164,15 @@ export function ReportCanvas({
   };
   /** The module a drag is over, and which side of it: across a row, or down a full-width one. */
   const landing = (e: React.DragEvent) => {
-    const cell = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-cell]") : null;
+    let cell = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-cell]") : null;
+    const moving = modules.find((m) => m.id === dragging);
+    // A column never goes in a column: over a module in one, it lands by that column instead.
+    const held = modules.find((m) => m.id === cell?.dataset.cell);
+    const outer = moving?.type === "column" && held ? containerOf(held, modules) : null;
+    if (outer !== null) {
+      cell =
+        cell?.parentElement?.closest<HTMLElement>(`[data-cell="${CSS.escape(outer)}"]`) ?? null;
+    }
     const id = cell?.dataset.cell;
     if (!cell || !id || id === dragging) return null;
     const box = cell.getBoundingClientRect();
@@ -174,7 +182,6 @@ export function ReportCanvas({
       : e.clientY < box.top + box.height / 2;
     // Over a column itself (not a module in it), a module other than a column goes in.
     const target = modules.find((m) => m.id === id);
-    const moving = modules.find((m) => m.id === dragging);
     const into = target?.type === "column" && moving !== undefined && moving.type !== "column";
     return { id, before, across, into };
   };
