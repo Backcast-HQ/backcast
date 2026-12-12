@@ -5,7 +5,6 @@ import {
   OVER_TIME_KINDS,
   COMPARES,
   GRANULARITIES,
-  isDataModule,
   HEIGHTS,
   MAX_SUBTITLE,
   Module,
@@ -21,8 +20,8 @@ import {
   type RangePreset,
   type Width,
 } from "@backcast/reporting";
-import { Alert, Button, Field, Input, ModalButtons, Select, type ValueUnit } from "@backcast/ui";
-import { useId, useState } from "react";
+import { Alert, Button, Field, Input, Select, type ValueUnit } from "@backcast/ui";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { inSentence } from "../../lib/labels.ts";
 
 export interface MetricOption {
@@ -87,14 +86,10 @@ export const COMPARE_WORDS: Record<Compare, string> = {
   previous_year: "The same dates a year before",
   none: "No comparison",
 };
-const MAX_METRICS: Record<"kpis" | "scorecard" | "chart" | "table", number> = {
-  kpis: 8,
-  scorecard: 1,
-  chart: 4,
-  table: 12,
-};
 
-type Draft = Record<string, unknown> & { id: string; type: ModuleType };
+/** A module's settings as the panel holds them while they're edited: possibly not valid yet. */
+export type Draft = Record<string, unknown> & { id: string; type: ModuleType };
+export type SetDraft = (patch: Record<string, unknown>) => void;
 
 /** Drops settings left blank, so the module stores only what was chosen. */
 function tidy(draft: Draft): Draft {
@@ -107,9 +102,168 @@ function tidy(draft: Draft): Draft {
   return out;
 }
 
+/** What a type's own settings get: the draft, a way to change it, and what there is to pick. */
+export interface TypeSettingsProps {
+  draft: Draft;
+  set: SetDraft;
+  /** A prefix for the ids of its fields. */
+  id: string;
+  dimensions: readonly Choice[];
+  engagements: readonly Choice[];
+  /** Every metric the brand has, to name the picked ones. */
+  metrics: readonly MetricOption[];
+}
+
 /**
- * The form for one module, in its dialog: the settings its type has, checked against the
- * module's schema on Done. `module` is what the dialog opened with; Done hands back the edit.
+ * Each module type's place in the settings panel. A new type adds its entry here, and the panel
+ * shows its settings with the ones every module has.
+ */
+export interface TypeSettings {
+  /** The most metrics it shows, given its other settings. Absent: it shows none. */
+  maxMetrics?: (draft: Draft) => number;
+  /** Settings above the metrics: what it shows, and how. */
+  Before?: (props: TypeSettingsProps) => ReactNode;
+  /** Settings below the metrics. */
+  After?: (props: TypeSettingsProps) => ReactNode;
+}
+
+export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
+  kpis: {
+    maxMetrics: () => 8,
+    After: (props) => <UnderTheNumbers {...props} />,
+  },
+  scorecard: {
+    maxMetrics: () => 1,
+    After: (props) => <UnderTheNumbers {...props} />,
+  },
+  chart: {
+    maxMetrics: (draft) => (draft.breakdown ? 1 : 4),
+    Before: ({ draft, set, id, dimensions }) => (
+      <ChartSettings draft={draft} set={set} id={id} dims={dimensions} />
+    ),
+    After: ({ draft, set, id, metrics }) =>
+      draft.chart === "combo" ? (
+        <fieldset className="flex flex-col gap-1" aria-describedby={`${id}-lines-help`}>
+          <legend className="mb-1.5 text-[13px] font-medium">Drawn as lines</legend>
+          <p id={`${id}-lines-help`} className="text-[13px] text-text-2">
+            The rest are bars. With none ticked, the last metric is the line.
+          </p>
+          {((draft.metrics as string[] | undefined) ?? []).map((key, _, picked) => {
+            const lines = (draft.lines as string[] | undefined) ?? [];
+            const label = metrics.find((m) => m.key === key)?.label ?? key;
+            return (
+              <Check
+                key={key}
+                id={`${id}-line-${key}`}
+                label={label}
+                checked={lines.includes(key)}
+                // At least one metric stays as bars.
+                disabled={!lines.includes(key) && lines.length + 1 >= picked.length}
+                onChange={(v) => {
+                  const next = v ? [...lines, key] : lines.filter((k) => k !== key);
+                  set({ lines: next.length > 0 ? next : undefined });
+                }}
+              />
+            );
+          })}
+        </fieldset>
+      ) : null,
+  },
+  table: {
+    maxMetrics: (draft) => (draft.columns ? 1 : 12),
+    Before: ({ draft, set, id, dimensions }) => (
+      <TableSettings draft={draft} set={set} id={id} dims={dimensions} />
+    ),
+  },
+  targets: {
+    After: ({ draft, set, id, engagements }) => (
+      <Field id={`${id}-engagement`} label="Engagement">
+        <Select
+          id={`${id}-engagement`}
+          value={(draft.engagement as string | undefined) ?? ""}
+          onChange={(e) => set({ engagement: e.target.value || undefined })}
+        >
+          <option value="">Every engagement that ran</option>
+          {engagements.map((e) => (
+            <option key={e.key} value={e.key}>
+              {e.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    ),
+  },
+  text: {
+    After: ({ draft, set, id }) => (
+      <Field id={`${id}-body`} label="Text" help="Plain text. A blank line starts a paragraph.">
+        <textarea
+          id={`${id}-body`}
+          className="min-h-32 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none"
+          value={(draft.body as string | undefined) ?? ""}
+          maxLength={5000}
+          onChange={(e) => set({ body: e.target.value })}
+          aria-describedby={`${id}-body-help`}
+        />
+      </Field>
+    ),
+  },
+};
+
+/** Under each key number, or a scorecard's one number: its trend and its target. */
+function UnderTheNumbers({ draft, set, id }: TypeSettingsProps) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1.5 text-[13px] font-medium">
+        {draft.type === "scorecard" ? "Under the number" : "Under each number"}
+      </legend>
+      <Check
+        id={`${id}-spark`}
+        label="A trend line"
+        checked={draft.spark === true}
+        onChange={(v) => set({ spark: v || undefined })}
+      />
+      <Check
+        id={`${id}-targets`}
+        label="Its target, when the brand has one"
+        checked={draft.targets === true}
+        onChange={(v) => set({ targets: v || undefined })}
+      />
+    </fieldset>
+  );
+}
+
+/** Why a draft isn't a module yet, each problem named by its setting. */
+function problemsOf(
+  draft: Draft,
+  metrics: readonly MetricOption[],
+): { module: Module } | { problems: string[] } {
+  const units = new Set(
+    ((draft.metrics as string[] | undefined) ?? []).map(
+      (k) => metrics.find((m) => m.key === k)?.unit ?? "count",
+    ),
+  );
+  if (draft.type === "chart" && draft.chart === "combo" && units.size > 2) {
+    return {
+      problems: [
+        "Metrics: a combo chart has at most two units, one per axis. Pick metrics in one or two units.",
+      ],
+    };
+  }
+  const parsed = Module.safeParse(tidy(draft));
+  if (parsed.success) return { module: parsed.data };
+  return {
+    problems: parsed.error.issues.map((i) => {
+      const where = i.path.filter((p) => typeof p === "string")[0];
+      return where ? `${FIELD_NAMES[where] ?? where}: ${i.message}` : i.message;
+    }),
+  };
+}
+
+/**
+ * The settings of one module, in the builder's panel, applied as they change: each edit that
+ * makes a valid module goes to the report at once, and the canvas redraws it. An edit that
+ * doesn't (no metric picked yet, say) stays here, with what's missing, until it's fixed.
+ * `module` is the report's; a width or height set on the canvas shows here too.
  */
 export function ModuleEditor({
   module,
@@ -117,58 +271,64 @@ export function ModuleEditor({
   metrics,
   dimensions,
   engagements,
-  onDone,
-  onCancel,
+  onChange,
 }: {
   module: Module;
   controls: readonly Control[];
   metrics: readonly MetricOption[];
   dimensions: readonly Choice[];
   engagements: readonly Choice[];
-  onDone: (module: Module) => void;
-  onCancel: () => void;
+  onChange: (module: Module) => void;
 }) {
+  // Kept as typed, untrimmed and maybe incomplete; the report gets the checked module.
   const [draft, setDraft] = useState<Draft>(module as Draft);
   const [problems, setProblems] = useState<string[]>([]);
-  const set = (patch: Record<string, unknown>) => setDraft((d) => ({ ...d, ...patch }));
+  // A size changed on the canvas, not here.
+  const { width, height } = module;
+  useEffect(() => {
+    setDraft((d) => (d.width === width && d.height === height ? d : { ...d, width, height }));
+  }, [width, height]);
+  const set: SetDraft = (patch) => {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    const checked = problemsOf(next, metrics);
+    if ("module" in checked) {
+      setProblems([]);
+      onChange(checked.module);
+    } else setProblems(checked.problems);
+  };
   const id = useId();
-  const data = isDataModule(draft);
+  const own = TYPE_SETTINGS[draft.type];
+  const props: TypeSettingsProps = { draft, set, id, dimensions, engagements, metrics };
   return (
     <form
       className="flex flex-col gap-4"
       aria-label={`${TYPE_LABELS[draft.type]} settings`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const parsed = Module.safeParse(tidy(draft));
-        const units = new Set(
-          ((draft.metrics as string[] | undefined) ?? []).map(
-            (k) => metrics.find((m) => m.key === k)?.unit ?? "count",
-          ),
-        );
-        if (draft.type === "chart" && draft.chart === "combo" && units.size > 2) {
-          setProblems([
-            "Metrics: a combo chart has at most two units, one per axis. Pick metrics in one or two units.",
-          ]);
-        } else if (parsed.success) onDone(parsed.data);
-        else {
-          setProblems(
-            parsed.error.issues.map((i) => {
-              const where = i.path.filter((p) => typeof p === "string")[0];
-              return where ? `${FIELD_NAMES[where] ?? where}: ${i.message}` : i.message;
-            }),
-          );
-        }
-      }}
+      onSubmit={(e) => e.preventDefault()}
     >
-      {problems.length > 0 ? (
-        <Alert tone="danger" role="alert">
-          <ul className="flex flex-col gap-1">
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        </Alert>
+      <div aria-live="polite">
+        {problems.length > 0 ? (
+          <Alert tone="warning">
+            <p>Not on the report until it&apos;s fixed:</p>
+            <ul className="mt-1 list-disc pl-5">
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+      </div>
+      {own.Before ? <own.Before {...props} /> : null}
+      {own.maxMetrics ? (
+        <MetricPicker
+          id={`${id}-metrics`}
+          metrics={metrics}
+          picked={(draft.metrics as string[] | undefined) ?? []}
+          max={own.maxMetrics(draft)}
+          onChange={(picked) => set({ metrics: picked, ...forMetrics(draft, picked) })}
+        />
       ) : null}
+      {own.After ? <own.After {...props} /> : null}
       <Field
         id={`${id}-title`}
         label={draft.type === "text" ? "Heading" : "Title"}
@@ -236,107 +396,9 @@ export function ModuleEditor({
           ))}
         </Select>
       </Field>
-
-      {draft.type === "chart" ? (
-        <ChartSettings draft={draft} set={set} id={id} dims={dimensions} />
-      ) : null}
-      {draft.type === "table" ? (
-        <TableSettings draft={draft} set={set} id={id} dims={dimensions} />
-      ) : null}
-      {data ? (
-        <MetricPicker
-          id={`${id}-metrics`}
-          metrics={metrics}
-          picked={(draft.metrics as string[] | undefined) ?? []}
-          max={
-            (draft.type === "chart" && draft.breakdown) || (draft.type === "table" && draft.columns)
-              ? 1
-              : MAX_METRICS[draft.type as keyof typeof MAX_METRICS]
-          }
-          onChange={(picked) => {
-            set({ metrics: picked, ...forMetrics(draft, picked) });
-          }}
-        />
-      ) : null}
-      {draft.type === "chart" && draft.chart === "combo" ? (
-        <fieldset className="flex flex-col gap-1" aria-describedby={`${id}-lines-help`}>
-          <legend className="mb-1.5 text-[13px] font-medium">Drawn as lines</legend>
-          <p id={`${id}-lines-help`} className="text-[13px] text-text-2">
-            The rest are bars. With none ticked, the last metric is the line.
-          </p>
-          {((draft.metrics as string[] | undefined) ?? []).map((key, _, picked) => {
-            const lines = (draft.lines as string[] | undefined) ?? [];
-            const label = metrics.find((m) => m.key === key)?.label ?? key;
-            return (
-              <Check
-                key={key}
-                id={`${id}-line-${key}`}
-                label={label}
-                checked={lines.includes(key)}
-                // At least one metric stays as bars.
-                disabled={!lines.includes(key) && lines.length + 1 >= picked.length}
-                onChange={(v) => {
-                  const next = v ? [...lines, key] : lines.filter((k) => k !== key);
-                  set({ lines: next.length > 0 ? next : undefined });
-                }}
-              />
-            );
-          })}
-        </fieldset>
-      ) : null}
-      {draft.type === "kpis" || draft.type === "scorecard" ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-[13px] font-medium">
-            {draft.type === "scorecard" ? "Under the number" : "Under each number"}
-          </legend>
-          <Check
-            id={`${id}-spark`}
-            label="A trend line"
-            checked={draft.spark === true}
-            onChange={(v) => set({ spark: v || undefined })}
-          />
-          <Check
-            id={`${id}-targets`}
-            label="Its target, when the brand has one"
-            checked={draft.targets === true}
-            onChange={(v) => set({ targets: v || undefined })}
-          />
-        </fieldset>
-      ) : null}
-      {draft.type === "targets" ? (
-        <Field id={`${id}-engagement`} label="Engagement">
-          <Select
-            id={`${id}-engagement`}
-            value={(draft.engagement as string | undefined) ?? ""}
-            onChange={(e) => set({ engagement: e.target.value || undefined })}
-          >
-            <option value="">Every engagement that ran</option>
-            {engagements.map((e) => (
-              <option key={e.key} value={e.key}>
-                {e.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      ) : null}
-      {draft.type === "text" ? (
-        <Field id={`${id}-body`} label="Text" help="Plain text. A blank line starts a paragraph.">
-          <textarea
-            id={`${id}-body`}
-            className="min-h-32 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none"
-            value={(draft.body as string | undefined) ?? ""}
-            maxLength={5000}
-            onChange={(e) => set({ body: e.target.value })}
-            aria-describedby={`${id}-body-help`}
-          />
-        </Field>
-      ) : null}
-      {data ? (
+      {own.maxMetrics ? (
         <ControlSettings draft={draft} set={set} id={id} controls={controls} dims={dimensions} />
       ) : null}
-      <ModalButtons onCancel={onCancel}>
-        <Button type="submit">Done</Button>
-      </ModalButtons>
     </form>
   );
 }
@@ -353,8 +415,6 @@ const FIELD_NAMES: Record<string, string> = {
   rows: "Rows",
   sort: "Sort",
 };
-
-type SetDraft = (patch: Record<string, unknown>) => void;
 
 /** A module's own fixed days, as a select value; the builder doesn't edit them yet. */
 const FIXED = "fixed";
