@@ -21,7 +21,7 @@ const GOOGLE = {
   BACKCAST_GOOGLE_CLIENT_ID: "google-client.example",
   BACKCAST_GOOGLE_CLIENT_SECRET: "google-secret-not-real",
 };
-const app = (id: string, kind: PlatformAppKind, label: string, clientId: string | null) => ({
+const app = (id: string, kind: PlatformAppKind, label: string, clientId: string) => ({
   id,
   kind,
   label,
@@ -34,8 +34,6 @@ const SHOP_B = "00000000-0000-4000-8000-00000000000b";
 const META = "00000000-0000-4000-8000-00000000000c";
 const GCLIENT_1 = "00000000-0000-4000-8000-0000000000d1";
 const GCLIENT_2 = "00000000-0000-4000-8000-0000000000d2";
-const TOKEN_1 = "00000000-0000-4000-8000-000000000001";
-const TOKEN_2 = "00000000-0000-4000-8000-000000000002";
 
 beforeEach(() => {
   apps.length = 0;
@@ -45,8 +43,6 @@ beforeEach(() => {
     app(META, "meta", "Meta app", "1234"),
     app(GCLIENT_1, "google", "Agency client", "gclient-1.example"),
     app(GCLIENT_2, "google", "Second client", "gclient-2.example"),
-    app(TOKEN_1, "google-ads", "Manager one", null),
-    app(TOKEN_2, "google-ads", "Manager two", null),
   );
 });
 
@@ -74,13 +70,15 @@ describe("sign-in choices", () => {
     };
     expect(await signInChoices(tx, "ga4", GOOGLE)).toEqual(clients);
     expect(await signInChoices(tx, "google-ads", GOOGLE)).toEqual(clients);
-    // Old developer tokens are never offered: Google ignores them now.
-    expect(JSON.stringify(await signInChoices(tx, "google-ads", {}))).not.toContain("Manager");
   });
 
-  it("can't sign in without a client", async () => {
+  it("need only a Google client for Google Ads, no developer token", async () => {
+    // A workspace Google client is enough on its own (Google retired developer tokens).
+    expect(canSignIn(await signInChoices(tx, "google-ads", {}))).toBe(true);
     apps.splice(0, apps.length, ...apps.filter((a) => a.kind !== "google"));
     expect(canSignIn(await signInChoices(tx, "ga4", {}))).toBe(false);
+    expect(canSignIn(await signInChoices(tx, "google-ads", {}))).toBe(false);
+    // Or the server's own.
     expect(canSignIn(await signInChoices(tx, "google-ads", GOOGLE))).toBe(true);
   });
 });
@@ -115,8 +113,8 @@ describe("opening an app to sign in with", () => {
   it("refuses an app of another kind, a missing one, or none where one is needed", async () => {
     expect(await signInApp(tx, vault, "meta-ads", SHOP_A, GOOGLE)).toBeNull();
     expect(await signInApp(tx, vault, "shopify", undefined, GOOGLE)).toBeNull();
-    // A developer token isn't a Google client.
-    expect(await signInApp(tx, vault, "google-ads", TOKEN_1, GOOGLE)).toBeNull();
+    // A Google Ads sign-in opens only a Google client, never another kind of app.
+    expect(await signInApp(tx, vault, "google-ads", META, GOOGLE)).toBeNull();
     // No server client set: nothing without a workspace client.
     expect(await signInApp(tx, vault, "ga4", undefined, {})).toBeNull();
     expect(await signInApp(tx, vault, "klaviyo", undefined, GOOGLE)).toBeNull();

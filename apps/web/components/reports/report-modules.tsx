@@ -19,13 +19,17 @@ import {
   LineChart,
   relativeChange,
   SeriesLegend,
+  BreakdownBarChart,
+  PieChart,
 } from "@backcast/ui";
 import type { ReactNode } from "react";
 import { changeTone, formatDay, formatDays } from "../../lib/overview.ts";
 import { describeChange } from "../../lib/report.ts";
 import type { Answer, ModuleRun } from "../../lib/report-run.ts";
 import {
+  barParts,
   breakdownBars,
+  breakdownRows,
   canShare,
   comboParts,
   dimensionLabel,
@@ -504,6 +508,33 @@ function Chart({
   if (module.breakdown) {
     const key = module.metrics[0] ?? "";
     const m = metricInfo(key, module.directions);
+    if (module.chart === "pie" && canShare(key)) {
+      const { slices, left } = donutSlices(response, module.breakdown, key, module.limit);
+      return (
+        <Pie
+          slices={slices}
+          left={left}
+          metric={m}
+          ctx={ctx}
+          title={title}
+          empty={removedFor(removedOf(response), range.to)}
+          noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
+        />
+      );
+    }
+    if (module.chart === "bar" && (module.metrics.length > 1 || module.vertical)) {
+      return (
+        <BreakdownBars
+          module={module}
+          breakdown={module.breakdown}
+          response={response}
+          ctx={ctx}
+          title={title}
+          empty={removedFor(removedOf(response), range.to)}
+          noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
+        />
+      );
+    }
     if (module.chart === "donut") {
       const shares = canShare(key);
       if (shares) {
@@ -551,7 +582,7 @@ function Chart({
     return <Combo module={module} response={response} ctx={ctx} title={title} labels={labels} />;
   }
   // A donut is only by a breakdown; the schema refuses one over time.
-  const kind = module.chart === "donut" ? "bar" : module.chart;
+  const kind = module.chart === "donut" || module.chart === "pie" ? "bar" : module.chart;
   // The line stops where the data does, so the legend names the days drawn, as its compared days
   // are those days shifted.
   const complete = response.meta.complete_through;
@@ -765,6 +796,193 @@ function DataTable({ caption, head, rows }: { caption: string; head: string[]; r
 const SLICE_OPACITY = [1, 0.62, 0.4, 0.28, 0.2, 0.14];
 
 /** Shares of a whole by a breakdown: a server-drawn ring, and a legend with each value and share. */
+/**
+ * Bars by a breakdown on ECharts: several metrics in one unit side by side or stacked, or one
+ * metric as upright columns, each metric in its `--viz-N` color, largest first by the first metric.
+ */
+function BreakdownBars({
+  module,
+  breakdown,
+  response,
+  ctx,
+  title,
+  empty,
+  noChange,
+}: {
+  module: ChartModule;
+  breakdown: string;
+  response: QueryResponse;
+  ctx: ViewContext;
+  title: string;
+  empty: string | undefined;
+  /** Why there's no change to show, when data retention removed the compared days. */
+  noChange: string | undefined;
+}) {
+  const { parts, left, stacked } = barParts(module);
+  // Every metric's rows, so the table shows the ones not drawn; the chart draws `parts`.
+  const { rows, more } = breakdownRows(response, breakdown, module.metrics, module.limit);
+  const compared = response.compare_rows !== undefined && noChange === undefined;
+  const change = (k: string, r: (typeof rows)[number]) =>
+    compared && r.previous && relativeChange(r.values[k] ?? null, r.previous[k] ?? null) !== null
+      ? describeChange(r.values[k], r.previous[k], ctx.locale)
+      : null;
+  if (rows.length === 0) {
+    return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
+  }
+  const unit = parts[0]?.unit ?? "count";
+  const by = dimensionLabel(breakdown, ctx.dimensions);
+  const tall = (module.height ?? 1) > 1;
+  const fmt = (k: string, v: string | null | undefined) =>
+    formatValue(v ?? null, {
+      unit: metricInfo(k).unit,
+      currency: ctx.currency,
+      locale: ctx.locale,
+    });
+  return (
+    <div className={cn("flex flex-col gap-3", tall && "sm:flex-1")}>
+      {parts.length > 1 ? (
+        <SeriesLegend items={parts.map((p) => ({ name: p.label, draw: "bar" as const }))} />
+      ) : null}
+      <BreakdownBarChart
+        className={cn(
+          // Across, a bar per value sets the height; upright, the chart's own.
+          module.vertical ? "h-64 w-full" : "w-full",
+          tall && "sm:h-auto sm:min-h-64 sm:flex-1 sm:[contain:size]",
+        )}
+        style={
+          module.vertical || tall
+            ? undefined
+            : {
+                height: `${Math.max(160, rows.length * (parts.length > 1 && !stacked ? 30 : 24) + 40)}px`,
+              }
+        }
+        label={`${title}: ${parts.map((p) => p.label).join(" and ")} by ${by.toLowerCase()}${stacked ? ", stacked" : ""}, largest first.`}
+        categories={rows.map((r) => r.label)}
+        series={parts.map((p) => ({
+          name: p.label,
+          values: rows.map((r) => r.values[p.key] ?? null),
+          changes: rows.map((r) => change(p.key, r)),
+        }))}
+        unit={unit}
+        stacked={stacked}
+        vertical={module.vertical}
+        currency={ctx.currency}
+        locale={ctx.locale}
+      />
+      {module.stacked && !stacked && parts.length > 1 ? (
+        <p className="text-xs text-text-2">
+          Side by side, not stacked: a rate or a measure that doesn&apos;t add up can&apos;t be
+          stacked.
+        </p>
+      ) : null}
+      {left.length > 0 ? (
+        <p className="text-xs text-text-2">
+          {left.map((m) => m.label).join(", ")} {left.length > 1 ? "aren't" : "isn't"} drawn: bars
+          share one axis, in the first metric&apos;s unit. The table has every metric.
+        </p>
+      ) : null}
+      {more > 0 ? <p className="text-xs text-muted">{more} more not shown.</p> : null}
+      {noChange !== undefined && response.compare_rows !== undefined ? (
+        <p className="text-xs text-muted">{noChange}</p>
+      ) : null}
+      <DataTable
+        caption={`${title}, as a table`}
+        head={[by, ...module.metrics.map((k) => metricInfo(k).label)]}
+        rows={rows.map((r) => [
+          r.label,
+          ...module.metrics.map((k) => {
+            const words = change(k, r);
+            return `${fmt(k, r.values[k]) ?? "No data"}${words ? `, ${words}` : ""}`;
+          }),
+        ])}
+      />
+    </div>
+  );
+}
+
+/**
+ * A full pie of shares by a breakdown on ECharts, each slice in its `--viz-N` color with its share
+ * written on it, and a legend beside it (below on a phone) with each value, its change and share.
+ */
+function Pie({
+  slices,
+  left,
+  metric,
+  ctx,
+  title,
+  empty,
+  noChange,
+}: {
+  slices: Slice[];
+  left: number;
+  metric: MetricInfo;
+  ctx: ViewContext;
+  title: string;
+  empty: string | undefined;
+  noChange: string | undefined;
+}) {
+  if (slices.length === 0) {
+    return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
+  }
+  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  const percent = (share: number) =>
+    new Intl.NumberFormat(ctx.locale, {
+      style: "percent",
+      maximumFractionDigits: share < 0.1 ? 1 : 0,
+    }).format(share);
+  return (
+    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+      <PieChart
+        className="size-48 shrink-0"
+        label={`${title}: ${slices.map((s) => `${s.label} ${percent(s.share)}`).join(", ")}.`}
+        slices={slices}
+        unit={metric.unit}
+        currency={ctx.currency}
+        locale={ctx.locale}
+      />
+      <div className="flex w-full max-w-md min-w-0 flex-col gap-2">
+        <ul className="flex flex-col gap-2" aria-label={`${title}, shares`}>
+          {slices.map((s, i) => (
+            <li
+              key={`${s.other ? "__other" : s.label}-${i}`}
+              className="flex items-baseline gap-2 text-sm"
+            >
+              <span
+                className="size-2.5 shrink-0 translate-y-px rounded-sm [print-color-adjust:exact]"
+                style={{ background: s.other ? "var(--muted)" : `var(--viz-${(i % 6) + 1})` }}
+                aria-hidden="true"
+              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{s.label}</span>
+                {s.previous !== undefined && noChange === undefined ? (
+                  <span className="text-xs text-text-2">
+                    {changeWords(s.amount, s.previous, metric, ctx.locale)}
+                  </span>
+                ) : null}
+              </span>
+              <span className="tabular shrink-0 font-mono text-text-2">
+                {formatValue(s.amount, opts)}
+              </span>
+              <span className="tabular w-12 shrink-0 text-right font-mono font-medium">
+                {percent(s.share)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {noChange !== undefined && slices.some((s) => s.previous !== undefined) ? (
+          <p className="text-xs text-muted">{noChange}</p>
+        ) : null}
+        {left > 0 ? (
+          <p className="text-xs text-muted">
+            {left === 1 ? "1 value" : `${left} values`} at zero or below, or with no data, not
+            shown.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function Donut({
   slices,
   left,

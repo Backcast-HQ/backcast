@@ -150,6 +150,62 @@ export function breakdownBars(
   return { bars: shown, more: all.length - shown.length };
 }
 
+export interface BreakdownRow {
+  value: string | null;
+  label: string;
+  values: Record<string, string | null>;
+  previous?: Record<string, string | null> | undefined;
+}
+
+/**
+ * Bars by a breakdown for several metrics: one row per value with every metric's amount, in the
+ * order of the first metric's bars (largest first, at most `limit`), `more` left out.
+ */
+export function breakdownRows(
+  response: QueryResponse,
+  dimension: string,
+  metrics: readonly string[],
+  limit: number | undefined,
+): { rows: BreakdownRow[]; more: number } {
+  const compare = response.compare_rows;
+  const first = metrics[0] ?? "";
+  const all = response.rows.map((row, i) => ({
+    value: groupOf(row, dimension),
+    label: valueLabel(dimension, groupOf(row, dimension)),
+    values: Object.fromEntries(metrics.map((k) => [k, row.values[k] ?? null])),
+    previous: compare
+      ? Object.fromEntries(metrics.map((k) => [k, compare[i]?.values[k] ?? null]))
+      : undefined,
+  }));
+  all.sort((a, b) => {
+    const x = num(a.values[first]);
+    const y = num(b.values[first]);
+    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+    return y - x;
+  });
+  const shown = limit === undefined ? all : all.slice(0, limit);
+  return { rows: shown, more: all.length - shown.length };
+}
+
+/**
+ * The metrics bars by a breakdown draw: those in the first metric's unit, so one value axis holds
+ * them all; the rest are `left`. Stacked only when asked and every metric drawn adds up.
+ */
+export function barParts(module: Pick<ChartModule, "metrics" | "directions" | "stacked">): {
+  parts: MetricInfo[];
+  left: MetricInfo[];
+  stacked: boolean;
+} {
+  const all = module.metrics.map((k) => metricInfo(k, module.directions));
+  const unit = all[0]?.unit;
+  const parts = all.filter((m) => m.unit === unit);
+  return {
+    parts,
+    left: all.filter((m) => m.unit !== unit),
+    stacked: module.stacked === true && parts.length > 1 && parts.every((m) => canShare(m.key)),
+  };
+}
+
 /**
  * Whether a metric's values can be shown as shares of a whole: a sum, never a rate or a measure
  * that can't be added across values (a snapshot, weekly reach). A custom metric is a sum.
