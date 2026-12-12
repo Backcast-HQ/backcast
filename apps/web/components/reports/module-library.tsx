@@ -1,14 +1,13 @@
 "use client";
 
 import type { ModuleType } from "@backcast/reporting";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 // Small drawings of each module in the chart colors, so the library reads at a glance. They
 // follow the brand theme and dark mode through the tokens. Decorative: the tile's words say
 // what each is.
 const C1 = "var(--viz-1)";
 const C2 = "var(--viz-2)";
-const C3 = "var(--viz-3)";
 const MUTED = "var(--border-strong)";
 const TARGET = "var(--target)";
 
@@ -93,7 +92,7 @@ const DRAWINGS: Record<LibraryItem, ReactNode> = {
   ),
   "section heading": (
     <>
-      <rect x="8" y="13" width="44" height="7" rx="1.5" fill={C3} opacity="0.85" />
+      <rect x="8" y="13" width="44" height="7" rx="1.5" fill={C1} />
       <rect x="8" y="24" width="30" height="3" rx="1" fill={MUTED} />
       <rect x="8" y="32" width="66" height="1.5" fill={MUTED} />
     </>
@@ -128,10 +127,11 @@ export function ModuleLibrary({
   disabled: boolean;
   onAdd: (item: LibraryItem) => void;
 }) {
+  const baseId = useId();
   return (
     <ul className="grid grid-cols-2 gap-2" aria-label="Module types">
       {items.map(({ item, label, help }) => {
-        const helpId = `type-help-${item.replace(" ", "-")}`;
+        const helpId = `${baseId}-help-${item.replaceAll(" ", "-")}`;
         return (
           <li key={item} className="flex">
             <button
@@ -141,7 +141,7 @@ export function ModuleLibrary({
               onClick={() => onAdd(item)}
               className="flex w-full flex-col gap-1.5 rounded-md border border-border-strong bg-surface p-2 text-left hover:bg-secondary-hover disabled:opacity-50"
             >
-              <span className="block rounded-[4px] border border-border bg-sunken px-1 py-0.5">
+              <span className="block rounded-sm border border-border bg-sunken px-1 py-0.5">
                 <LibraryDrawing item={item} />
               </span>
               <span className="text-sm font-semibold">
