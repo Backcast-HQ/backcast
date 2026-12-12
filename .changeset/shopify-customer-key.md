@@ -13,3 +13,5 @@ The connector reads the customer only where the app was granted the optional `re
 Migration 0070 adds `customer_key` to `wh.shopify_sales`, workspace-wide customer indexes, and a `pseudonym_erasures` table.
 
 Shopify's `customers/redact` now erases the customer at once in the workspace: their pseudonym is cleared from every order, sale line and raw row, and is kept on the erasure list so later syncs and reloads land them as nobody. `customers/data_request` logs how many orders hold the pseudonym.
+
+Migration 0070 builds an index on `raw.records`, which Postgres cannot build concurrently on a partitioned table: on a large raw table, raw writes wait while it builds.
