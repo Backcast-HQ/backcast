@@ -94,7 +94,8 @@ export default async function OverviewPage({
         <SavedReportBody
           brand={brand}
           definition={dashboard.definition}
-          run={dashboard.run}
+          pages={[dashboard.run]}
+          all={false}
           choices={dashboard.choices}
           dimensions={dashboard.dimensions}
           locale={locale}
@@ -103,8 +104,8 @@ export default async function OverviewPage({
           internalToggle={`?${otherReader.toString()}`}
           csvHref={
             report
-              ? (moduleId) => {
-                  const q = new URLSearchParams({ module: moduleId, tab: dashboard.run.tab.id });
+              ? (moduleId, tabId) => {
+                  const q = new URLSearchParams({ module: moduleId, tab: tabId });
                   const c = one(query.c);
                   if (c) q.set("c", c);
                   if (internal) q.set("internal", "1");
