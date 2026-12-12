@@ -38,13 +38,11 @@ async function publishedReport(page: Page, what: string): Promise<{ name: string
   await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByRole("radio", { name: "Monthly report" }).check();
-  await dialog.getByRole("button", { name: "Make report" }).click();
+  await dialog.getByRole("button", { name: "Monthly report", exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
   await page.getByRole("button", { name: "Add tab" }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
-  await tab.getByLabel("Start with").selectOption({ label: "Paid media starter" });
-  await tab.getByRole("button", { name: "Done" }).click();
+  await tab.getByRole("button", { name: "Paid media", exact: true }).click();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("Published as version 1.")).toBeVisible();
   const url = page.url().replace(/\/edit$/, "");
@@ -109,7 +107,7 @@ test("a report never published asks to be published before it's shared", async (
   await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Make report" }).click();
+  await dialog.getByRole("button", { name: "Blank", exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
   await page.goto(page.url().replace(/\/edit$/, ""));
   const share = await shareDialog(page);
@@ -161,5 +159,46 @@ for (const theme of ["light", "dark"] as const) {
     await section.scrollIntoViewIfNeeded();
     await expectAccessible(page);
     await screenshot(page, info, `report-share-links-${theme}`, { fullPage: false });
+  });
+
+  test(`all pages show in order, each printing on a new sheet, in ${theme} mode`, async ({
+    page,
+    browser,
+  }, info) => {
+    await useTheme(page, theme);
+    const report = await publishedReport(page, `pages ${theme}`);
+    await page.goto(report.url);
+    await page.getByRole("link", { name: "All pages" }).click();
+    await expect(page).toHaveURL(/[?&]pages=all/);
+    await expect(page.getByRole("link", { name: "All pages" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const pages = page.locator("section[aria-labelledby^='page-']");
+    await expect(pages).toHaveCount(2);
+    await expect(pages.nth(1).locator("h2[id^='page-']")).toHaveText("Paid media");
+    // Printed, each page after the first starts a new sheet.
+    await page.emulateMedia({ media: "print" });
+    await expect(pages.nth(0)).not.toHaveCSS("break-before", "page");
+    await expect(pages.nth(1)).toHaveCSS("break-before", "page");
+    await page.emulateMedia({ media: "screen" });
+    await expectAccessible(page);
+    await screenshot(page, info, `report-all-pages-${theme}`);
+
+    // A share link shows every page too, as published, with shared targets only.
+    const dialog = await shareDialog(page);
+    await dialog.getByRole("button", { name: "Make link" }).click();
+    const link =
+      (await page
+        .getByRole("dialog", { name: "Your link is ready" })
+        .getByTestId("new-share-link")
+        .textContent()) ?? "";
+    await page.getByRole("button", { name: "Done" }).click();
+    const outside = await browser.newContext();
+    const reader = await outside.newPage();
+    await reader.goto(`${link}?pages=all`);
+    await expect(reader.locator("section[aria-labelledby^='page-']")).toHaveCount(2);
+    await expect(reader.getByText("Include internal targets")).toHaveCount(0);
+    await outside.close();
   });
 }

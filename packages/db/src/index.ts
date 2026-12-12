@@ -7,6 +7,7 @@ export {
   type Migration,
 } from "./migrate.ts";
 export * from "./schema/index.ts";
+export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
 export {
   aiKeyContext,
   canKeepKey,

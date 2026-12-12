@@ -122,7 +122,13 @@ export default async function EditReportPage({
           })}
           templates={templateChoices(templates, host)
             .filter((t) => t.kind === "tab")
-            .map(({ key, name, source, definition }) => ({ key, name, source, definition }))}
+            .map(({ key, name, description, source, definition }) => ({
+              key,
+              name,
+              description,
+              source,
+              definition,
+            }))}
         />
       ) : (
         <Alert tone="danger">
