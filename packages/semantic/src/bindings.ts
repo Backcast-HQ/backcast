@@ -142,13 +142,15 @@ const webGeo = {
 function webMeasure(
   key: "sessions" | "screenPageViews" | "engagedSessions" | "keyEvents" | "totalRevenue",
 ): Binding {
+  const revenue = key === "totalRevenue";
   return {
     ...web,
+    ...(revenue ? { currency: webSessionsDaily.currency } : {}),
     measure: sql`${webSessionsDaily[key]}`,
     recuts: [
       {
         ...webGeo,
-        ...(key === "totalRevenue" ? { currency: webGeoDaily.currency } : {}),
+        ...(revenue ? { currency: webGeoDaily.currency } : {}),
         measure: sql`${webGeoDaily[key]}`,
       },
     ],
@@ -291,7 +293,7 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   page_views: [webMeasure("screenPageViews")],
   engaged_sessions: [webMeasure("engagedSessions")],
   key_events: [webMeasure("keyEvents")],
-  web_total_revenue: [{ ...webMeasure("totalRevenue"), currency: webSessionsDaily.currency }],
+  web_total_revenue: [webMeasure("totalRevenue")],
   organic_sessions: [
     {
       ...web,

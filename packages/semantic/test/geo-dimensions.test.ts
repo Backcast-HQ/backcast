@@ -39,10 +39,11 @@ const measures = (sessions: number) => ({
   sourceTz: tz,
   currency: "USD",
   sessions,
-  engagedSessions: 0,
+  // Each measure its own number, so reading the wrong column shows.
+  engagedSessions: sessions - 1,
   screenPageViews: sessions * 2,
-  keyEvents: "0",
-  totalRevenue: "0",
+  keyEvents: String(sessions % 7),
+  totalRevenue: (sessions * 3).toFixed(2),
   userEngagementSeconds: 0,
   runId: run,
 });
@@ -252,7 +253,20 @@ describe.runIf(adminUrl)("queries by place", () => {
       groupBy: "geo.country",
     });
     expect(rest.warnings).toEqual([]);
-    expect(rest.rows.map((r) => r.dimensions?.["geo.country"])).toEqual(["CA", "US", null]);
+    expect(table(rest.rows)).toEqual([
+      [
+        { "geo.country": "CA" },
+        { engaged_sessions: "9", key_events: "3", web_total_revenue: "30" },
+      ],
+      [
+        { "geo.country": "US" },
+        { engaged_sessions: "152", key_events: "8", web_total_revenue: "465" },
+      ],
+      [
+        { "geo.country": null },
+        { engaged_sessions: "4", key_events: "5", web_total_revenue: "15" },
+      ],
+    ]);
   });
 
   it("maps US states, and narrows them to a channel group", async () => {
