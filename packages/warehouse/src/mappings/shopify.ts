@@ -44,6 +44,8 @@ function placeOf(row: {
   return { countryCode: row.countryCode, regionCode: row.regionCode, region: row.region };
 }
 
+const productText = z.string().min(1).max(255).nullable().default(null);
+
 /**
  * sales: every Sale on each order's sales agreements, keyed [saleId], restated by orderId. `date`
  * is the sale's day in the shop's zone; the mapping recomputes it in the brand's.
@@ -68,6 +70,21 @@ export const saleLine = z.object({
   test: z.boolean(),
   currency,
   ...place,
+  /**
+   * A product line's product (ADR 0034): ProductSale.lineItem's product id (numeric), title and
+   * variant title as sold, vendor and SKU, and the product's productType. Absent on rows landed
+   * before the connector read them; null on other lines and when Shopify has none.
+   */
+  productId: z
+    .string()
+    .regex(/^[0-9]{1,20}$/)
+    .nullable()
+    .default(null),
+  productTitle: productText,
+  variantTitle: productText,
+  vendor: productText,
+  sku: productText,
+  productType: productText,
 });
 
 /** orders: one row per order, keyed [orderId], restated by orderId. */
@@ -117,6 +134,12 @@ export const shopifySaleLines = defineWhGroupMapping({
         totalDiscountBeforeTaxes: row.totalDiscountBeforeTaxes,
         totalTax: row.totalTax,
         ...placeOf(row),
+        productId: row.productId,
+        productTitle: row.productTitle,
+        variantTitle: row.variantTitle,
+        vendor: row.vendor,
+        sku: row.sku,
+        productType: row.productType,
         runId: ctx.runId,
       },
     ];

@@ -27,13 +27,25 @@ import {
   googleCampaignPerformance,
   googleConversionActions,
   googleDevices,
+  googleAdGroupActions,
+  googleKeywords,
+  googleSearchShare,
+  googleSearchTerms,
 } from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
-import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
+import {
+  metaAdActions,
+  metaAds,
+  metaAdSets,
+  metaCampaignActions,
+  metaCampaignInsights,
+  metaDeviceActions,
+  metaDevices,
+} from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
 import {
   choozleAdGroupActions,
@@ -42,7 +54,13 @@ import {
   choozleCampaignReport,
 } from "./choozle.ts";
 import { linkedinCampaignActions, linkedinCampaignReport } from "./linkedin-ads.ts";
-import { tiktokCampaignActions, tiktokCampaignReport } from "./tiktok-ads.ts";
+import {
+  tiktokAdActions,
+  tiktokAdGroups,
+  tiktokAds,
+  tiktokCampaignActions,
+  tiktokCampaignReport,
+} from "./tiktok-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
 
@@ -87,12 +105,20 @@ export {
   adGroupDailyRow,
   campaignPerformanceDaily,
   conversionActionDaily,
+  adGroupActionDailyRow,
   deviceDailyRow,
+  googleAdGroupActions,
   googleAdGroups,
   googleAds,
   googleCampaignPerformance,
   googleConversionActions,
   googleDevices,
+  googleKeywords,
+  googleSearchShare,
+  googleSearchTerms,
+  keywordDailyRow,
+  searchShareDailyRow,
+  searchTermDailyRow,
 } from "./google-ads.ts";
 export {
   merchantPerformance,
@@ -101,11 +127,21 @@ export {
   merchantProductRow,
 } from "./merchant-center.ts";
 export {
+  adActionsDaily,
+  adInsightsDaily,
+  adSetInsightsDaily,
   campaignActionsDaily,
   campaignInsightsDaily,
+  deviceActionsDaily,
+  deviceInsightsDaily,
   metaActionCategory,
+  metaAdActions,
+  metaAds,
+  metaAdSets,
   metaCampaignActions,
   metaCampaignInsights,
+  metaDeviceActions,
+  metaDevices,
 } from "./meta-ads.ts";
 export {
   choozleActionCategory,
@@ -130,6 +166,12 @@ export {
 export {
   tiktokActionCategory,
   tiktokActionName,
+  tiktokAdActions,
+  tiktokAdActionsDaily,
+  tiktokAdGroupReportDaily,
+  tiktokAdGroups,
+  tiktokAdReportDaily,
+  tiktokAds,
   tiktokCampaignActions,
   tiktokCampaignActionsDaily,
   tiktokCampaignReport,
@@ -166,10 +208,22 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(googleAdGroups),
   entry(googleAds),
   entry(googleDevices),
+  entry(googleKeywords),
+  entry(googleSearchTerms),
+  entry(googleAdGroupActions),
+  entry(googleSearchShare),
   entry(metaCampaignInsights),
   entry(metaCampaignActions),
+  entry(metaAdSets),
+  entry(metaAds),
+  entry(metaDevices),
+  entry(metaAdActions),
+  entry(metaDeviceActions),
   entry(tiktokCampaignReport),
   entry(tiktokCampaignActions),
+  entry(tiktokAdGroups),
+  entry(tiktokAds),
+  entry(tiktokAdActions),
   entry(linkedinCampaignReport),
   entry(linkedinCampaignActions),
   entry(choozleCampaignReport),

@@ -101,6 +101,11 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "search.device",
   "geo.country",
   "geo.region",
+  "product.title",
+  "product.variant",
+  "product.vendor",
+  "product.type",
+  "product.sku",
 ]);
 
 /**
@@ -417,13 +422,25 @@ const WITH_AMOUNT = sql`${crmDeals.amount} is not null`;
 // brand's zone. Amounts are before tax. A return or cancellation is a negative sale on its own
 // day. Shipping, fee, duty, gift card and tip lines count nowhere. The three parts add up to net
 // sales exactly: gross + discounts + returns = net.
+/** What a sale line sold (ADR 0034): null on lines that aren't products. */
+const PRODUCT_COLUMNS = {
+  "product.title": shopifySales.productTitle,
+  "product.variant": shopifySales.variantTitle,
+  "product.vendor": shopifySales.vendor,
+  "product.type": shopifySales.productType,
+  "product.sku": shopifySales.sku,
+};
 const sales = {
   table: shopifySales,
   connectionId: shopifySales.connectionId,
   date: shopifySales.reportDate,
   currency: shopifySales.currency,
-  // Every sale line carries its order's place (ADR 0031).
-  columns: { "geo.country": shopifySales.countryCode, "geo.region": shopifySales.region },
+  // Every sale line carries its order's place (ADR 0031), and a product line what it sold.
+  columns: {
+    ...PRODUCT_COLUMNS,
+    "geo.country": shopifySales.countryCode,
+    "geo.region": shopifySales.region,
+  },
 };
 const NET = sql`${shopifySales.totalAmount} - ${shopifySales.totalTax}`;
 // What the customer bought: an order, or an edit to one. Every other action (a return, a refund
@@ -457,6 +474,7 @@ const units = (filter: SQL): Binding => ({
   date: shopifySales.reportDate,
   measure: sql`coalesce(${shopifySales.quantity}, 0)`,
   filter,
+  columns: PRODUCT_COLUMNS,
 });
 
 /**

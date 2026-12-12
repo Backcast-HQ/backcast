@@ -51,6 +51,16 @@
                               "amount": "5.40",
                               "currencyCode": "USD"
                             }
+                          },
+                          "lineItem": {
+                            "title": "Trail Runner",
+                            "variantTitle": "Blue / 9",
+                            "vendor": "Northpeak",
+                            "sku": "TR-BLU-9",
+                            "product": {
+                              "id": "gid://shopify/Product/8000000001",
+                              "productType": "Shoes"
+                            }
                           }
                         },
                         {
@@ -132,6 +142,16 @@
                             "shopMoney": {
                               "amount": "0.00",
                               "currencyCode": "USD"
+                            }
+                          },
+                          "lineItem": {
+                            "title": "Wool Socks",
+                            "variantTitle": null,
+                            "vendor": "Northpeak",
+                            "sku": null,
+                            "product": {
+                              "id": "gid://shopify/Product/8000000002",
+                              "productType": ""
                             }
                           }
                         }
@@ -215,6 +235,16 @@
                               "amount": "7.20",
                               "currencyCode": "USD"
                             }
+                          },
+                          "lineItem": {
+                            "title": "Trail Runner",
+                            "variantTitle": "Blue / 9",
+                            "vendor": "Northpeak",
+                            "sku": "TR-BLU-9",
+                            "product": {
+                              "id": "gid://shopify/Product/8000000001",
+                              "productType": "Shoes"
+                            }
                           }
                         }
                       ]
@@ -293,6 +323,16 @@
                             "amount": "7.20",
                             "currencyCode": "USD"
                           }
+                        },
+                        "lineItem": {
+                          "title": "Trail Runner",
+                          "variantTitle": "Blue / 9",
+                          "vendor": "Northpeak",
+                          "sku": "TR-BLU-9",
+                          "product": {
+                            "id": "gid://shopify/Product/8000000001",
+                            "productType": "Shoes"
+                          }
                         }
                       }
                     ]
@@ -331,6 +371,16 @@
                           "shopMoney": {
                             "amount": "-2.40",
                             "currencyCode": "USD"
+                          }
+                        },
+                        "lineItem": {
+                          "title": "Trail Runner",
+                          "variantTitle": "Blue / 9",
+                          "vendor": "Northpeak",
+                          "sku": "TR-BLU-9",
+                          "product": {
+                            "id": "gid://shopify/Product/8000000001",
+                            "productType": "Shoes"
                           }
                         }
                       }
@@ -488,6 +538,9 @@
             },
             {
               "handle": "read_all_orders"
+            },
+            {
+              "handle": "read_products"
             }
           ]
         }
