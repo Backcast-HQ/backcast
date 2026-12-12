@@ -37,7 +37,7 @@ import { proposalChanges } from "../../lib/report-proposal.ts";
 import { addTemplateTab } from "../../lib/report-templates.ts";
 import { definitionThumbnail, thumbnail } from "../../lib/report-thumbnail.ts";
 import { AddTabDialog } from "./add-tab-dialog.tsx";
-import { ModuleLibrary, type LibraryItem } from "./module-library.tsx";
+import { LIBRARY_DRAG, ModuleLibrary, isLibraryItem, type LibraryItem } from "./module-library.tsx";
 import { SaveTemplateButton } from "./template-dialogs.tsx";
 import {
   addFilterControl,
@@ -907,14 +907,15 @@ export function ReportBuilder({
               <p
                 // A library tile can be let go here too.
                 onDragOver={(e) => {
-                  if (adding === null) return;
+                  if (!e.dataTransfer.types.includes(LIBRARY_DRAG)) return;
                   e.preventDefault();
                   e.dataTransfer.dropEffect = "copy";
                 }}
                 onDrop={(e) => {
-                  if (adding === null) return;
+                  const item = e.dataTransfer.getData(LIBRARY_DRAG);
+                  if (!isLibraryItem(item)) return;
                   e.preventDefault();
-                  drop(adding, 0, null);
+                  drop(item, 0, null);
                 }}
                 className={cn(
                   "rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2",

@@ -16,7 +16,12 @@ import {
   stepWidth,
   widthNear,
 } from "./module-layout.ts";
-import type { LibraryItem } from "./module-library.tsx";
+import {
+  LIBRARY_COLUMN_DRAG,
+  LIBRARY_DRAG,
+  isLibraryItem,
+  type LibraryItem,
+} from "./module-library.tsx";
 
 /** How long after the last edit the canvas asks for a new preview. */
 export const PREVIEW_MS = 500;
@@ -181,18 +186,23 @@ export function ReportCanvas({
       setOverEnd(false);
     }
   }, [adding]);
-  // What's dragged: a module on the page, or a library tile; a column lands only on the page.
-  const active = dragging !== null || adding !== null;
-  const movingColumn =
+  // What's dragged: a module on the page, or a library tile, known from the drag itself so a drop
+  // is taken from the first moment, before the page has marked it.
+  const fromLibrary = (e: React.DragEvent) =>
+    dragging === null && e.dataTransfer.types.includes(LIBRARY_DRAG);
+  const active = (e: React.DragEvent) => dragging !== null || fromLibrary(e);
+  // A column lands only on the page.
+  const movingColumn = (e: React.DragEvent) =>
     dragging !== null
       ? modules.find((m) => m.id === dragging)?.type === "column"
-      : adding === "column";
+      : e.dataTransfer.types.includes(LIBRARY_COLUMN_DRAG);
   /** The module a drag is over, and which side of it: across a row, or down a full-width one. */
   const landing = (e: React.DragEvent) => {
     let cell = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-cell]") : null;
+    const column = movingColumn(e);
     // A column never goes in a column: over a module in one, it lands by that column instead.
     const held = modules.find((m) => m.id === cell?.dataset.cell);
-    const outer = movingColumn && held ? containerOf(held, modules) : null;
+    const outer = column && held ? containerOf(held, modules) : null;
     if (outer !== null) {
       cell =
         cell?.parentElement?.closest<HTMLElement>(`[data-cell="${CSS.escape(outer)}"]`) ?? null;
@@ -206,7 +216,7 @@ export function ReportCanvas({
       : e.clientY < box.top + box.height / 2;
     // Over a column itself (not a module in it), a module other than a column goes in.
     const target = modules.find((m) => m.id === id);
-    const into = target?.type === "column" && active && !movingColumn;
+    const into = target?.type === "column" && !column;
     return { id, before, across, into };
   };
   /** Where a drop lands, as `onPlace` takes it: before which index, in which place. */
@@ -364,10 +374,10 @@ export function ReportCanvas({
   };
   /** Whether a library drag is over the strip at the foot of the page, where it goes last. */
   const toEnd = (e: React.DragEvent) =>
-    adding !== null && e.target instanceof Element && e.target.closest("[data-drop-end]") !== null;
+    fromLibrary(e) && e.target instanceof Element && e.target.closest("[data-drop-end]") !== null;
   /** Marks where a drag would land, as the pointer moves. */
   const track = (e: React.DragEvent) => {
-    if (!active) return;
+    if (!active(e)) return;
     const last = toEnd(e);
     const next = last ? null : landing(e);
     // Only where a drop lands: over a gap the pointer says it can't be let go.
@@ -399,15 +409,17 @@ export function ReportCanvas({
           }
         }}
         onDrop={(e) => {
-          if (!active) return;
+          if (!active(e)) return;
           e.preventDefault();
           const last = toEnd(e);
           const at = last ? null : landing(e);
           const place = at ? placeOf(at) : null;
           if (dragging !== null && place) onPlace(dragging, place.before, place.into);
-          if (adding !== null) {
-            if (place) onAdd(adding, place.before, place.into);
-            else if (last) onAdd(adding, modules.length, null);
+          // The tile is read from the drag, not the page's state, which may not have caught up.
+          const item = fromLibrary(e) ? e.dataTransfer.getData(LIBRARY_DRAG) : "";
+          if (isLibraryItem(item)) {
+            if (place) onAdd(item, place.before, place.into);
+            else if (last) onAdd(item, modules.length, null);
           }
           end();
         }}
