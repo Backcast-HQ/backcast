@@ -283,7 +283,8 @@ campaign's own row), `source_tz`, `impressions` (Google Search network impressio
 numerator), `eligible_impressions` (`impressions` / `search_impression_share`),
 `lost_budget_impressions` and `lost_rank_impressions` (`eligible_impressions` × each lost share),
 and `capped` (true when any of the three shares came back at a bound Google reports instead of the
-value: 0.0999 for "under 10%" or 0.9001 for "over 90%"). Unique per connection, day, campaign and
+value: a search impression share under 10% comes back as 0.0999, and a share lost to budget or
+rank over 90% as 0.9001; each bound is read only on the share it belongs to). Unique per connection, day, campaign and
 ad group, nulls not distinct; partitioned by month; RLS as every `wh` table.
 
 - **Read** by one more `searchStream` for campaigns and one for ad groups, each with
@@ -298,8 +299,8 @@ ad group, nulls not distinct; partitioned by month; RLS as every `wh` table.
   makes them a bound, not a value. The three metrics carry a new catalog flag, `approximate: true`:
   the UI prefixes their values with "≈" and its tooltip says Google estimates eligible
   impressions. When any row behind a result was capped, the query also returns a new warning,
-  `approximate_bound`, and the UI adds that Google reported the share as "under 10%" or "over 90%"
-  on at least one day, as Google Ads itself shows "< 10%". The API, the MCP server and the
+  `approximate_bound`, and the UI adds that Google reported the share as "under 10%", or the share
+  lost as "over 90%", on at least one day, as Google Ads itself shows "< 10%". The API, the MCP server and the
   assistant pass the flag and the warning on, so the AI never states the share as exact.
 
 ### The `ad.` dimensions
@@ -407,14 +408,21 @@ absent, a stream stays hourly as every existing one does.
 - **Google Ads.** Per account, on top of today's two `searchStream` requests an hour (48 a day):
   every 6 hours, ad group, asset group, ad, device, keyword, ad group conversion actions and the two
   impression share requests (eight, so 32 a day); once a day, search terms, the 30-day window read
-  in 7-day requests (five), and reach, one request per period in the windows (the current and
+  in 7-day requests, each twice (`search_term_view`, and `campaign_search_term_view` for Performance
+  Max: ten), and reach, one request per period in the windows (the current and
   previous week and month: four). The new campaign columns ride the existing campaign query. So an
-  account goes from 48 requests a day to about 89. A `searchStream` is one operation however many
-  rows it returns, and Basic access allows 15,000 a day per developer token: about 165 accounts at
-  this rate, across every
-  workspace the token serves. A self-hosted install uses its own token; the connector docs tell one
-  with more accounts than that to apply for Standard access, which has no daily cap. Backcast Cloud
-  shares one token across all its tenants, so Cloud runs on Standard access. The search term
+  account goes from 48 requests a day to about 94. A `searchStream` is one operation however many
+  rows it returns. Google sunset developer tokens on September 9, 2026: access levels now belong to
+  the Google Cloud project whose OAuth client makes the calls ([Access levels and permissible
+  use](https://developers.google.com/google-ads/api/docs/api-policy/access-levels)). Basic access
+  allows 15,000 operations a day on production accounts, about 159 accounts at this rate across
+  every workspace the project serves; Explorer allows 2,880, about 30. A self-hosted install uses
+  its own Cloud project; the connector docs tell one with more accounts than that to apply for
+  Standard access, which has no daily cap. Standard access still takes an application: Google's
+  Compliance team audits it by hand, started from the Google Ads API Overview page of a project
+  already at Basic. Backcast Cloud serves every tenant from one Cloud project, so Cloud needs
+  Standard access, and so needs that application to be made and approved; whether and when to
+  apply is EJ's decision, still open. The search term
   backfill stops at 13 months. Google's per-customer throttle is already a rate-limit error the
   runner retries later.
 - **Meta.** Per account, on top of today's two Insights requests an hour (48 a day): every 6 hours,
@@ -483,10 +491,11 @@ the report builder's breakdown labels, demo data and docs.
   page, device, keyword, match type and search term, and reach and frequency by week and month.
 - The warehouse grows by twelve tables. The search term table is the biggest: at most about 400
   rows per ad group and day, plus one folded row.
-- Syncs make more requests, mostly every 6 hours: about 41 more a day per Google account, about
+- Syncs make more requests, mostly every 6 hours: about 46 more a day per Google account, about
   32 per Meta account, fewer for TikTok and LinkedIn, none for Choozle. A self-hosted install on
-  Google Basic access tops out around 165 Google accounts per developer token; Cloud needs
-  Standard access.
+  Google Basic access tops out around 159 Google accounts per Cloud project (about 30 on
+  Explorer); Cloud needs Standard access, which takes an application Google audits by hand, not
+  yet made.
 - Search impression share is the first approximate metric, labeled so everywhere it shows.
 - Dimensions read through names tables generalize how `campaign_name` already works, so the query
   layer has one way to name things.
