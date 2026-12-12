@@ -76,6 +76,18 @@ test("a map shades US states and the world, with the top places and a table", as
 });
 
 test("the editor draws a breakdown by a place as a map, of one metric", async ({ page }, info) => {
+  // The builder saves a draft as it goes; this test never does, so the other tests (and the other
+  // project's run) read the maps as written. Its saves (posts to the edit page that carry
+  // `loadedAt`) are stopped and counted; the canvas's previews, which only read, go through.
+  let saves = 0;
+  await page.route(`**${REPORT}/edit**`, (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !(req.postData() ?? "").includes("loadedAt")) {
+      return route.continue();
+    }
+    saves += 1;
+    return route.abort();
+  });
   await page.goto(`${REPORT}/edit`);
   await page.getByRole("button", { name: "Edit Sessions by state", exact: true }).click();
   const form = page.getByRole("form", { name: "Chart settings" });
@@ -86,11 +98,12 @@ test("the editor draws a breakdown by a place as a map, of one metric", async ({
   await expect(form.getByRole("group", { name: "Bars" })).toHaveCount(0);
   await expectAccessible(page);
   await screenshot(page, info, "report-map-editor", { fullPage: false });
-  // A breakdown that isn't a place has no map to draw: the chart turns to bars. Nothing is saved
-  // until the panel's changes are applied, so the report stays as written.
+  // A breakdown that isn't a place has no map to draw: the chart turns to bars.
   await form.getByLabel("Shows").selectOption({ label: "By platform" });
   await expect(draw).toHaveValue("bar");
   await expect(draw.getByRole("option", { name: "Map" })).toHaveCount(0);
+  // Its autosave was tried and stopped, so the stored report still draws maps.
+  await expect.poll(() => saves).toBeGreaterThan(0);
 });
 
 for (const theme of ["light", "dark"] as const) {
