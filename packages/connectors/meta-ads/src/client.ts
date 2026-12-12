@@ -86,8 +86,9 @@ function parseHeader(headers: Pick<Headers, "get">, name: string): unknown {
 
 /**
  * The business use case entries that budget these reads. The header covers every ad account
- * under the business and every kind of call; this connector only reads Insights, so only the
- * `ads_insights` entries are its own, when Meta labels them.
+ * under the business and every kind of call. Nearly every call this connector makes is an Insights
+ * read, so the `ads_insights` entries are its budget when Meta labels them; the creatives lookup
+ * is labelled `ads_management`, and its responses fall back to every entry.
  */
 function insightsEntries(json: unknown): unknown[] {
   if (!json || typeof json !== "object") return [];

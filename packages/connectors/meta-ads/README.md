@@ -28,12 +28,18 @@ connection's config is the `adAccountId`.
 The campaign streams re-read the last 28 days once a day, and the last 3 days on the runs in
 between, because Meta keeps attributing conversions to past days. The detail streams (ADR 0035)
 run every 6 hours (`everyHours`), each time over the whole 28 days: four Insights reports a day
-each, plus the creatives calls.
+each, plus the creatives calls: one per 50 ads that delivered, so an account with 2,000 live
+ads makes about 40 a pass. The device streams confirm an empty answer with an async report job:
+since August 2026 Meta may answer the `impression_device` breakdown with nothing on a
+synchronous read for an account that hasn't opted in, and an empty window would delete its rows.
 
 Every level carries the video counts: `videoViews` is the `video_view` action (3-second plays),
 then 2-second continuous plays, ThruPlays and the four quartiles, each from the `video_view` entry
-of its field. A landing page is kept without its query string or fragment, with a lowercase host.
-An ad Meta won't return on the `ads` edge (deleted for good) has no format or landing page.
+of its field. A row with no video field and no `video_view` action served no video, and its
+counts are left out (null in the warehouse), never 0. A landing page is kept without its query
+string or fragment, with a lowercase host. Creatives are looked up by id (`?ids=`); Meta refuses
+the whole call when one id is gone, so a refused batch is halved until the bad id is alone, and
+that ad has no format or landing page. Only a throttle or an outage fails the read.
 
 ## Rate limits
 

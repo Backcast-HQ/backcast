@@ -71,6 +71,27 @@ function videoCount(list: DetailInsight["actions"], field: string): number {
   return whole(entry?.value, field);
 }
 
+const VIDEO_STATS = [
+  "video_continuous_2_sec_watched_actions",
+  "video_thruplay_watched_actions",
+  "video_p25_watched_actions",
+  "video_p50_watched_actions",
+  "video_p75_watched_actions",
+  "video_p100_watched_actions",
+] as const;
+
+/**
+ * Whether a row served video. Meta leaves the video fields out, and sends no `video_view` action,
+ * for an ad with none; its counts are then not reported (null), never 0, which would drag down
+ * every video rate (ADR 0035).
+ */
+function servedVideo(row: DetailInsight): boolean {
+  return (
+    VIDEO_STATS.some((f) => row[f] !== undefined) ||
+    (row.actions ?? []).some((s) => s.action_type === "video_view")
+  );
+}
+
 /** Delivery and video counts, as every level reports them. */
 export const delivery = {
   impressions: count,
@@ -78,13 +99,13 @@ export const delivery = {
   clicks: count,
   spend: decimalString,
   /** The `video_view` action: 3-second plays, Ads Manager's "3-second video plays". */
-  videoViews: count,
-  videoViews2s: count,
-  videoThruplays: count,
-  videoP25: count,
-  videoP50: count,
-  videoP75: count,
-  videoP100: count,
+  videoViews: count.optional(),
+  videoViews2s: count.optional(),
+  videoThruplays: count.optional(),
+  videoP25: count.optional(),
+  videoP50: count.optional(),
+  videoP75: count.optional(),
+  videoP100: count.optional(),
 };
 
 /** The measures `campaign_insights_daily` and its re-cuts carry. */
@@ -106,25 +127,29 @@ export function deliveryOf(row: DetailInsight) {
     impressions: whole(row.impressions, "impressions"),
     clicks: whole(row.clicks, "clicks"),
     spend: row.spend ?? "0",
-    videoViews: videoCount(row.actions, "video_view"),
-    videoViews2s: videoCount(row.video_continuous_2_sec_watched_actions, "2-second plays"),
-    videoThruplays: videoCount(row.video_thruplay_watched_actions, "ThruPlays"),
-    videoP25: videoCount(row.video_p25_watched_actions, "25% plays"),
-    videoP50: videoCount(row.video_p50_watched_actions, "50% plays"),
-    videoP75: videoCount(row.video_p75_watched_actions, "75% plays"),
-    videoP100: videoCount(row.video_p100_watched_actions, "100% plays"),
+    ...(servedVideo(row)
+      ? {
+          videoViews: videoCount(row.actions, "video_view"),
+          videoViews2s: videoCount(row.video_continuous_2_sec_watched_actions, "2-second plays"),
+          videoThruplays: videoCount(row.video_thruplay_watched_actions, "ThruPlays"),
+          videoP25: videoCount(row.video_p25_watched_actions, "25% plays"),
+          videoP50: videoCount(row.video_p50_watched_actions, "50% plays"),
+          videoP75: videoCount(row.video_p75_watched_actions, "75% plays"),
+          videoP100: videoCount(row.video_p100_watched_actions, "100% plays"),
+        }
+      : {}),
   };
 }
 
 /** Campaign insights with their video counts (ADR 0035). */
 export const campaignRow = campaignInsightsRow.extend({
-  videoViews: count,
-  videoViews2s: count,
-  videoThruplays: count,
-  videoP25: count,
-  videoP50: count,
-  videoP75: count,
-  videoP100: count,
+  videoViews: count.optional(),
+  videoViews2s: count.optional(),
+  videoThruplays: count.optional(),
+  videoP25: count.optional(),
+  videoP50: count.optional(),
+  videoP75: count.optional(),
+  videoP100: count.optional(),
 });
 export type CampaignRow = z.infer<typeof campaignRow>;
 
@@ -137,7 +162,7 @@ export const adSetRow = z.object({
   date: z.iso.date(),
   campaignId: z.string().min(1),
   adSetId: z.string().min(1),
-  adSetName: z.string(),
+  adSetName: z.string().min(1),
   ...delivery,
   currency,
 });
@@ -149,7 +174,7 @@ export function toAdSetRow(record: unknown): AdSetRow {
     date: row.date_start,
     campaignId: row.campaign_id,
     adSetId: row.adset_id,
-    adSetName: row.adset_name ?? "",
+    adSetName: row.adset_name?.trim() || `Ad set ${row.adset_id ?? ""}`,
     ...deliveryOf(row),
     currency: row.account_currency,
   });
@@ -226,6 +251,7 @@ export function landingPage(url: unknown): string | undefined {
 const creativeSpec = z
   .object({
     object_type: z.string().optional(),
+    object_url: z.string().optional(),
     video_id: z.string().optional(),
     object_story_spec: z
       .object({
@@ -248,7 +274,10 @@ const creativeSpec = z
       })
       .optional(),
     asset_feed_spec: z
-      .object({ link_urls: z.array(z.object({ website_url: z.string().optional() })).optional() })
+      .object({
+        ad_formats: z.array(z.string()).optional(),
+        link_urls: z.array(z.object({ website_url: z.string().optional() })).optional(),
+      })
       .optional(),
   })
   .optional();
@@ -261,16 +290,27 @@ export const adNode = z.object({
 
 /** The `ads` edge fields read for each ad that delivered. */
 export const AD_NODE_FIELDS =
-  "id,effective_status,creative{object_type,video_id,object_story_spec,asset_feed_spec}";
+  "id,effective_status,creative{object_type,object_url,video_id,object_story_spec,asset_feed_spec}";
+
+/** An asset feed's single format, in this connector's words; several, or automatic, is dynamic. */
+const FEED_FORMATS: Readonly<Record<string, Creative["adType"]>> = {
+  SINGLE_IMAGE: "IMAGE",
+  SINGLE_VIDEO: "VIDEO",
+  CAROUSEL: "CAROUSEL",
+};
 
 /**
  * An ad's format and landing page from its creative: a carousel has child attachments, a
- * collection collection thumbnails, a dynamic ad an asset feed or a catalog template, a video ad
- * a video; then an image. Its link is the link data's, else the video's call to action, else the
- * asset feed's first website URL, else the template's, as Signal reads it.
+ * collection collection thumbnails; an asset feed is the one format it names, else dynamic, as is
+ * a catalog template; a video ad has a video; then an image (a promoted post's SHARE included).
+ * Its link is the link data's, else the video's call to action, else the asset feed's first
+ * website URL, else the template's, as Signal reads it, else the creative's object URL. A creative
+ * in a shape this doesn't know gives nothing, rather than failing the read.
  */
-export function toCreative(node: unknown): Creative {
-  const ad = adNode.parse(node);
+export function toCreative(node: unknown): Creative | undefined {
+  const parsed = adNode.safeParse(node);
+  if (!parsed.success) return undefined;
+  const ad = parsed.data;
   const c = ad.creative;
   const story = c?.object_story_spec;
   const link = story?.link_data;
@@ -279,17 +319,20 @@ export function toCreative(node: unknown): Creative {
     : link?.collection_thumbnails?.length
       ? "COLLECTION"
       : c?.asset_feed_spec || story?.template_data
-        ? "DYNAMIC"
+        ? ((c?.asset_feed_spec?.ad_formats?.length === 1
+            ? FEED_FORMATS[c.asset_feed_spec.ad_formats[0] ?? ""]
+            : undefined) ?? "DYNAMIC")
         : story?.video_data || c?.video_id || c?.object_type === "VIDEO"
           ? "VIDEO"
-          : link || story?.photo_data || c?.object_type === "PHOTO"
+          : link || story?.photo_data || c?.object_type === "PHOTO" || c?.object_type === "SHARE"
             ? "IMAGE"
             : "OTHER";
   const finalUrl = landingPage(
     link?.link ??
       story?.video_data?.call_to_action?.value?.link ??
       c?.asset_feed_spec?.link_urls?.find((u) => u.website_url)?.website_url ??
-      story?.template_data?.link,
+      story?.template_data?.link ??
+      c?.object_url,
   );
   return {
     ...(ad.effective_status ? { status: ad.effective_status } : {}),
@@ -303,7 +346,7 @@ export function toCreative(node: unknown): Creative {
  * desktop DESKTOP, anything else OTHER.
  */
 export function deviceOf(impressionDevice: string | undefined): string {
-  switch (impressionDevice) {
+  switch (impressionDevice?.toLowerCase()) {
     case "iphone":
     case "android_smartphone":
     case "ipod":
@@ -327,7 +370,7 @@ export const deviceRow = z.object({
   impressions: count,
   clicks: count,
   spend: decimalString,
-  videoViews: count,
+  videoViews: count.optional(),
   currency,
 });
 export type DeviceRow = z.infer<typeof deviceRow>;
@@ -368,7 +411,7 @@ export function toDeviceRows(records: readonly unknown[]): DeviceRow[] {
       impressions: d.impressions,
       clicks: d.clicks,
       spend: d.spend,
-      videoViews: d.videoViews,
+      ...(d.videoViews === undefined ? {} : { videoViews: d.videoViews }),
       currency: row.account_currency,
     };
     const key = JSON.stringify([next.date, next.campaignId, next.device]);
@@ -383,7 +426,9 @@ export function toDeviceRows(records: readonly unknown[]): DeviceRow[] {
               impressions: seen.impressions + next.impressions,
               clicks: seen.clicks + next.clicks,
               spend: addDecimal(seen.spend, next.spend),
-              videoViews: seen.videoViews + next.videoViews,
+              ...(seen.videoViews === undefined && next.videoViews === undefined
+                ? {}
+                : { videoViews: (seen.videoViews ?? 0) + (next.videoViews ?? 0) }),
             },
       ),
     );

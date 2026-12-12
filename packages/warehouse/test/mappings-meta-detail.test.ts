@@ -223,6 +223,21 @@ describe.runIf(adminUrl)("Meta Ads detail mappings, loaded", () => {
       ["2383", null, null],
     ]);
     expect(await c.tenant.withWorkspace(A, (tx) => tx.select().from(adDaily))).toHaveLength(2);
+    // Another workspace's ad, with the same id, stays its own.
+    await land(
+      B,
+      connB,
+      "ad_insights_daily",
+      ["campaignId", "adSetId", "adId"],
+      [ad({ adName: "Bravo ad", finalUrl: "https://bravo.example.com/" })],
+    );
+    const mine = await c.tenant.withWorkspace(A, (tx) => tx.select().from(ads));
+    expect(mine.map((n) => n.name).sort()).toEqual(["Ad 2383", "Demo Carousel Ad"]);
+    const theirs = await c.tenant.withWorkspace(B, (tx) => tx.select().from(ads));
+    expect(theirs.map((n) => [n.name, n.finalUrl])).toEqual([
+      ["Bravo ad", "https://bravo.example.com/"],
+    ]);
+    expect(await c.tenant.withWorkspace(B, (tx) => tx.select().from(adDaily))).toHaveLength(1);
   });
 
   it("loads devices and actions by ad and by device", async () => {
@@ -257,6 +272,40 @@ describe.runIf(adminUrl)("Meta Ads detail mappings, loaded", () => {
     expect(byDevice).toEqual([
       expect.objectContaining({ device: "MOBILE", actionCategory: "PURCHASE" }),
     ]);
-    expect(await c.tenant.withWorkspace(B, (tx) => tx.select().from(adDeviceDaily))).toEqual([]);
+    // Another workspace's rows land beside these, and neither sees the other's.
+    await land(
+      B,
+      connB,
+      "device_insights_daily",
+      ["campaignId", "device"],
+      [device({ device: "TABLET", videoViews: undefined })],
+    );
+    await land(
+      B,
+      connB,
+      "ad_actions_daily",
+      ["campaignId", "adSetId", "adId", "actionType"],
+      [{ ...action, adSetId: "2381", adId: "2382", conversions: "9" }],
+    );
+    await land(
+      B,
+      connB,
+      "device_actions_daily",
+      ["campaignId", "device", "actionType"],
+      [{ ...action, device: "TABLET" }],
+    );
+    for (const [ws, devices, conversions] of [
+      [A, ["DESKTOP", "MOBILE"], "3.000000"],
+      [B, ["TABLET"], "9.000000"],
+    ] as const) {
+      const rows = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(adDeviceDaily));
+      expect(rows.map((d) => d.device).sort()).toEqual(devices);
+      const acts = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(adDetailActionDaily));
+      expect(acts.map((a) => a.conversions)).toEqual([conversions]);
+      const byDev = await c.tenant.withWorkspace(ws, (tx) => tx.select().from(adDeviceActionDaily));
+      expect(byDev.map((a) => a.device)).toEqual([ws === A ? "MOBILE" : "TABLET"]);
+    }
+    const [tablet] = await c.tenant.withWorkspace(B, (tx) => tx.select().from(adDeviceDaily));
+    expect(tablet?.videoViews).toBeNull();
   });
 });
