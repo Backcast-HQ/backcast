@@ -16,7 +16,7 @@ import { loadOverview, type OverviewData } from "./overview-data.ts";
 import { todayIn, type CompareKey, type OverviewView, type RangeKey } from "./overview.ts";
 import { loadReport, type ReportData } from "./report-data.ts";
 import { lastCompleteMonth, recentMonths, type ReportView } from "./report.ts";
-import { filterChoices, runReportTab, type TabRun } from "./report-run.ts";
+import { asksAllPages, filterChoices, runReportPages, type TabRun } from "./report-run.ts";
 import { readerControls, readShareView, type SharedView } from "./share-views.ts";
 
 /** What a link may read. Built only from the link's own row. */
@@ -36,7 +36,9 @@ export type SharedData =
       /** The latest published version: its name and number. */
       report: { id: string; name: string; version: number };
       definition: ReadDefinition;
-      run: TabRun;
+      /** The open page, or every page in order when `all`. */
+      pages: [TabRun, ...TabRun[]];
+      all: boolean;
       /** Each filter control's values to pick from, under the report's fixed filters. */
       choices: Record<string, (string | null)[]>;
       /** Custom dimensions' names, by key. */
@@ -98,10 +100,11 @@ export async function loadSharedView(
       // Only the report's interactive controls, each in its shape, as on the team's page.
       const values = readControlValues(definition.controls, picks);
       const today = todayIn(brand.reportingTimeZone, now);
-      const run = await runReportTab(tx, {
+      const { all, pages } = await runReportPages(tx, {
         brandId: scope.brandId,
         definition,
         tabId: one(params.tab),
+        all: asksAllPages(one(params.pages)),
         values,
         today,
         now,
@@ -110,7 +113,7 @@ export async function loadSharedView(
       const choices = await filterChoices(tx, {
         brandId: scope.brandId,
         definition,
-        resolved: run.resolved,
+        resolved: pages[0].resolved,
         now,
       });
       const fields = await listBrandFields(tx, scope.brandId);
@@ -119,7 +122,8 @@ export async function loadSharedView(
         brand,
         report: { id: view.reportId, name: published.name, version: published.version },
         definition,
-        run,
+        pages,
+        all,
         choices,
         dimensions: new Map(fields.map((f) => [f.key, f.label] as const)),
         picks,
