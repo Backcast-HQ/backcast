@@ -103,13 +103,16 @@ test("a member builds a report, saves it and sees it", async ({ page }, info) =>
   await expect(chart.getByLabel("Metric to add")).toBeDisabled();
 
   // It's drawn on the canvas, on the brand's data, as the report will draw it.
+  // The canvas's own cards, not the lists drawn inside them (a breakdown's bars are a list too).
   const modules = page.getByRole("list", { name: "Modules on Overview" });
-  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
   await expect(modules.getByRole("list", { name: "Spend by platform" })).toContainText(
     "Google Ads",
   );
   await page.getByRole("button", { name: "Move Spend by platform earlier" }).click();
-  await expect(modules.getByRole("listitem").first()).toContainText("Spend by platform");
+  await expect(modules.locator(":scope > [role=listitem]").first()).toContainText(
+    "Spend by platform",
+  );
   await closePanel(page);
 
   // Readers may pick a platform.
@@ -446,8 +449,10 @@ for (const theme of ["light", "dark"] as const) {
     for (const metric of ["Spend", "Clicks", "Orders"]) await addKeyNumbers(page, [metric], metric);
     const list = page.getByRole("list", { name: "Modules on Overview" });
     const card = (title: string) =>
-      list.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
-    await expect(list.getByRole("listitem")).toHaveCount(3);
+      list
+        .locator(":scope > [role=listitem]")
+        .filter({ has: page.getByRole("heading", { name: title }) });
+    await expect(list.locator(":scope > [role=listitem]")).toHaveCount(3);
     await expect(card("Orders")).toBeVisible();
     await expect(page.getByText("Draft saved.")).toBeVisible();
     // Every module drawn, so nothing moves under the pointer mid-drag.
@@ -602,7 +607,7 @@ test("the draft saves itself, Discard goes back to what readers see, and History
   // Discard straight after an edit, before the autosave: the edit is saved first, so it's in
   // History, and the discard isn't refused as a conflict with that save.
   await addKeyNumbers(page, ["Clicks"], "Second");
-  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
 
   await page.getByRole("button", { name: "Discard draft" }).click();
   await page
@@ -610,7 +615,7 @@ test("the draft saves itself, Discard goes back to what readers see, and History
     .getByRole("button", { name: "Discard draft" })
     .click();
   await expect(page.getByText("Draft discarded: back to version 1.")).toBeVisible();
-  await expect(modules.getByRole("listitem")).toHaveCount(1);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(1);
 
   // The discarded draft is still in History.
   await page.getByRole("button", { name: "History" }).click();
@@ -623,11 +628,11 @@ test("the draft saves itself, Discard goes back to what readers see, and History
     .click();
   await expect(history).toBeHidden();
   await expect(page.getByText("Restored to the draft.")).toBeVisible();
-  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
 
   // The restore is the draft now; readers still see version 1.
   await page.reload();
-  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
