@@ -389,10 +389,11 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         for (const [currency, amount] of byCurrency) {
           if (amount.isZero()) continue; // nothing to convert
           // A stored period's key is its grain and first day: its rate is that day's.
-          const rate = rates.convert(day.slice(day.indexOf(":") + 1), currency);
+          const date = day.slice(day.indexOf(":") + 1);
+          const rate = rates.convert(date, currency);
           if (rate === null) {
             const first = missing.get(currency);
-            if (first === undefined || day < first) missing.set(currency, day);
+            if (first === undefined || date < first) missing.set(currency, date);
             total = "no_fx";
           } else if (total !== "no_fx") {
             total = total.plus(amount.times(rate));
