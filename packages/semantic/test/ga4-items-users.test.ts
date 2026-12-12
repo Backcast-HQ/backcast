@@ -285,6 +285,32 @@ describe.runIf(adminUrl)("GA4 items and users", () => {
     );
   });
 
+  it("reads a week's own row, never its days': no weekly row is no data", async () => {
+    await c.tenant.withWorkspace(A, (tx) =>
+      tx.insert(webUsersDaily).values(users(A, ga4, "2026-03-09", null, 120)),
+    );
+    const week = await query({ from: "2026-03-09", to: "2026-03-15" });
+    expect(week.rows[0]?.values.web_users).toBeNull();
+  });
+
+  it("answers a group with no row in a period GA4 reported as 0, and splits by platform", async () => {
+    const month = await query({
+      from: "2026-03-01",
+      to: "2026-03-31",
+      groupBy: "web.channel_group",
+    });
+    expect(
+      month.rows.map((r) => [r.dimensions?.["web.channel_group"], r.values.web_users]),
+    ).toEqual([
+      ["Organic Search", "1500"],
+      ["Paid Search", "0"],
+    ]);
+    const byPlatform = await query({ from: "2026-03-02", to: "2026-03-08", groupBy: "platform" });
+    expect(byPlatform.rows.map((r) => [r.dimensions?.platform, r.values.web_users])).toEqual([
+      ["ga4", "650"],
+    ]);
+  });
+
   it("knows a stored period", () => {
     expect(storedPeriod({ from: "2026-03-04", to: "2026-03-04" })).toBe("day");
     expect(storedPeriod({ from: "2026-03-02", to: "2026-03-08" })).toBe("week");
@@ -304,6 +330,22 @@ describe.runIf(adminUrl)("GA4 items and users", () => {
     for (const key of ["web.item_name", "web.item_brand", "web.item_category"]) {
       expect(QueryRequest.safeParse({ ...base, group_by: key }).success, key).toBe(true);
     }
+  });
+
+  it("says nothing of periods for a brand with no GA4 property", async () => {
+    const none = randomUUID();
+    await c.tenant.withWorkspace(B, (tx) =>
+      tx.insert(brands).values({
+        workspaceId: B,
+        id: none,
+        name: "no site",
+        reportingTimeZone: tz,
+        reportingCurrency: "USD",
+      }),
+    );
+    const span = await query({ from: "2026-03-02", to: "2026-03-04" }, B, none);
+    expect(span.rows[0]?.values.web_users).toBeNull();
+    expect(span.warnings.filter((w) => w.code === "not_by_period")).toEqual([]);
   });
 
   it("keeps each workspace to its own rows on every new table", async () => {

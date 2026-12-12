@@ -388,7 +388,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         let total: DayValue = new D(0);
         for (const [currency, amount] of byCurrency) {
           if (amount.isZero()) continue; // nothing to convert
-          const rate = rates.convert(day, currency);
+          // A stored period's key is its grain and first day: its rate is that day's.
+          const rate = rates.convert(day.slice(day.indexOf(":") + 1), currency);
           if (rate === null) {
             const first = missing.get(currency);
             if (first === undefined || day < first) missing.set(currency, day);
@@ -421,6 +422,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   for (const metric of query.metrics) {
     const m = metricOf(metric);
     if (isRate(m) || !m.byPeriod || unbound.has(m.key)) continue;
+    // No source reported it at all (no GA4 property): there's nothing a period could add up.
+    const fed = [...(reported.get(m.key)?.values() ?? [])].some((days) => days.size > 0);
+    if (!fed) continue;
     if (asked.some((p) => storedPeriod(p) === null)) {
       warnings.push({ code: "not_by_period", metric, input: m.key });
     }

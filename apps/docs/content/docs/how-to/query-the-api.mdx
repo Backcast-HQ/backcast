@@ -115,7 +115,10 @@ visits on two days, or through two channels, is one user. Backcast keeps GA4's o
 each day, each Monday-to-Sunday week and each calendar month, and never adds them up: a row has a
 value only when it covers exactly one of those, and any other span (a partial week, the last 30
 days) comes back `null` with a `not_by_period` warning. Users split by `web.channel_group` only,
-and a filter that keeps more than one channel group's users is `not_by_dimension`. Search Console's queries add up to less than its total: it leaves out anonymized
+and a filter that keeps more than one channel group's users is `not_by_dimension`. A brand with two
+GA4 properties adds their users together, as two sites' visitors. A `previous_year` comparison
+moves dates by a year, so a week compared with last year isn't a Monday-to-Sunday week and its
+users have no value: compare weeks with `previous_period`, or months with either. Search Console's queries add up to less than its total: it leaves out anonymized
 queries, and Backcast keeps each day's top queries and folds the rest, which no query group
 includes. A query by `search.query` and `search.device` together has no data, since queries land
 without a device. A breakdown by one of these that would answer more than 100,000 rows (periods times groups) is refused: queries by day over a long range can reach that, so filter them or ask by week, month or in total.
