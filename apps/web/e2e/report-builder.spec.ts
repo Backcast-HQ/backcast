@@ -426,8 +426,10 @@ for (const theme of ["light", "dark"] as const) {
             (ordersCell?.height ?? 0),
         ),
       ).toBeLessThan(2);
-      const drawn = await page.getByRole("img", { name: /^Spend, / }).boundingBox();
-      expect(drawn?.height ?? 0).toBeGreaterThan(224);
+      // The chart draws after the page settles, so wait for it to grow into the tall cell.
+      const chart = page.getByRole("img", { name: /^Spend, / });
+      await expect(chart).toBeVisible();
+      await expect.poll(async () => (await chart.boundingBox())?.height ?? 0).toBeGreaterThan(224);
     } else {
       // On a phone, one module to a row, in order.
       expect(Math.round(clicks.x)).toBe(Math.round(tall.x));
