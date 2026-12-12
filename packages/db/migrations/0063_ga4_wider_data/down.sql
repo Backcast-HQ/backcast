@@ -1,3 +1,9 @@
+-- The re-cuts' sync state goes with their tables, so an up again reloads their history.
+delete from sync_state s
+using connections c
+where c.workspace_id = s.workspace_id and c.id = s.connection_id
+  and c.provider = 'ga4'
+  and s.stream in ('campaign_daily', 'device_daily', 'landing_page_daily', 'page_daily', 'events_daily');
 drop table wh.web_event_daily;
 drop table wh.web_page_daily;
 drop table wh.web_landing_page_daily;
