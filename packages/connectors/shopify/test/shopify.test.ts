@@ -8,6 +8,7 @@ import {
 import { testContext } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { credentialsSchema, EXCHANGE_OFFLINE_TOKEN, graphql, refreshToken } from "../src/client.ts";
+import { productOf } from "../src/sales.ts";
 import {
   connector,
   expiringToken,
@@ -73,8 +74,54 @@ describe("sales", () => {
       countryCode: "US",
       regionCode: "CA",
       region: "California",
+      productId: "8000000001",
+      productTitle: "Trail Runner",
+      variantTitle: "Blue / 9",
+      vendor: "Northpeak",
+      sku: "TR-BLU-9",
+      productType: "Shoes",
     });
     expect(rows.find((r) => r.lineType === "SHIPPING")?.quantity).toBeNull();
+  });
+
+  it("lands each product line's product, and none on lines that aren't products", async () => {
+    const rows = await read();
+    const by = (id: string) => rows.find((r) => r.saleId === `gid://shopify/Sale/${id}`);
+    // No SKU and an empty type are null, not empty text.
+    expect(by("9000000003")).toMatchObject({
+      productId: "8000000002",
+      productTitle: "Wool Socks",
+      variantTitle: null,
+      sku: null,
+      productType: null,
+    });
+    // A returned line names the product it took back.
+    expect(by("9000000005")).toMatchObject({ actionType: "RETURN", productTitle: "Trail Runner" });
+    const shipping = rows.filter((r) => r.lineType === "SHIPPING");
+    expect(shipping.length).toBeGreaterThan(0);
+    for (const r of shipping) {
+      expect([r.productId, r.productTitle, r.vendor, r.sku, r.productType]).toEqual([
+        null,
+        null,
+        null,
+        null,
+        null,
+      ]);
+    }
+  });
+
+  it("reads a deleted product's line by its title alone", () => {
+    expect(
+      productOf({ title: " Gift Wrap ", vendor: "Demo Shop", sku: "", product: null }),
+    ).toEqual({
+      productId: null,
+      productTitle: "Gift Wrap",
+      variantTitle: null,
+      vendor: "Demo Shop",
+      sku: null,
+      productType: null,
+    });
+    expect(productOf(null).productTitle).toBeNull();
   });
 
   it("returns every sale of a changed order, the original sale weeks before the window too", async () => {
