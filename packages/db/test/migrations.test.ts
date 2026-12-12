@@ -395,6 +395,27 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0068 adds the reach table with row level security, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0068");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.ad_reach");
+    expect(await migrateUp(c)).toContain("0068_ad_reach");
+    expect(await publicTables(c)).toContain("wh.ad_reach");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = 'ad_reach' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'wh.ad_reach'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.ad_reach");
+    await migrateUp(c);
+  });
+
   it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

@@ -890,3 +890,30 @@ export const adSearchShareDaily = whSchema.table(
     factKeys(t),
   ],
 );
+
+/**
+ * Reach at the platform's own period (migration 0068, ADR 0035): one row per connection, period
+ * kind, period start and campaign (null for the whole account). `date` is the period's first day,
+ * column `period_start`, named so the window load restates it as it does a daily fact; a period
+ * row is never summed with another. Not partitioned.
+ */
+export const adReach = whSchema.table(
+  "ad_reach",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    period: text("period").$type<"week" | "month">().notNull(),
+    date: date("period_start").notNull(),
+    campaignId: text("campaign_id"),
+    sourceTz: text("source_tz").notNull(),
+    reach: count("reach").notNull(),
+    impressions: count("impressions").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("ad_reach_key")
+      .on(t.workspaceId, t.connectionId, t.period, t.date, t.campaignId)
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
