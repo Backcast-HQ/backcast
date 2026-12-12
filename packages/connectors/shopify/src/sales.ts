@@ -6,6 +6,12 @@
 
 import { addDays, dayIn, decimalString, PermanentError } from "@backcast/connectors-sdk";
 import { z } from "zod";
+import {
+  ATTRIBUTION_FIELDS,
+  attributionNode,
+  attributionOf,
+  attributionRow,
+} from "./attribution.ts";
 import { PLACE_FIELDS, placeNode, placeOf, placeRow } from "./place.ts";
 
 /**
@@ -52,7 +58,7 @@ export const ordersQuery = (
   orders(first: ${ORDERS_PER_PAGE}, after: $after, query: $q, sortKey: UPDATED_AT) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id test${withPlace ? ` ${PLACE_FIELDS}` : ""}
+      id test ${ATTRIBUTION_FIELDS}${withPlace ? ` ${PLACE_FIELDS}` : ""}
       agreements(first: ${AGREEMENTS_PER_ORDER}) {
         pageInfo { hasNextPage endCursor }
         nodes { ${agreementFields(SALES_PER_AGREEMENT, withProduct)} }
@@ -129,7 +135,13 @@ const sale = z.object({
 const sales = z.object({ pageInfo, nodes: z.array(sale) });
 const agreement = z.object({ id: z.string(), happenedAt: z.string(), sales });
 const agreements = z.object({ pageInfo, nodes: z.array(agreement) });
-const order = z.object({ id: z.string(), test: z.boolean(), agreements, ...placeNode });
+const order = z.object({
+  id: z.string(),
+  test: z.boolean(),
+  agreements,
+  ...placeNode,
+  ...attributionNode,
+});
 
 export const ordersPage = z.object({
   orders: z.object({ pageInfo, nodes: z.array(order) }),
@@ -223,6 +235,7 @@ export const saleRow = z.object({
   test: z.boolean(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   ...placeRow,
+  ...attributionRow,
   ...productRow,
 });
 export type SaleRow = z.infer<typeof saleRow>;
@@ -235,6 +248,8 @@ export function saleRows(o: OrderNode, shopTimeZone: string): SaleRow[] {
   const rows: SaleRow[] = [];
   // Every sale of the order carries its place, so sales split by place without a join.
   const place = placeOf(o);
+  // And its attribution (ADR 0034), so sales split by customer type, channel or UTM tag.
+  const attribution = attributionOf(o);
   for (const a of o.agreements.nodes) {
     const happenedAt = new Date(a.happenedAt);
     if (Number.isNaN(happenedAt.getTime())) {
@@ -258,6 +273,7 @@ export function saleRows(o: OrderNode, shopTimeZone: string): SaleRow[] {
           test: o.test,
           currency,
           ...place,
+          ...attribution,
           ...productOf(s.lineItem),
         }),
       );

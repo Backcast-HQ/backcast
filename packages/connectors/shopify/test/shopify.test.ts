@@ -8,6 +8,7 @@ import {
 import { testContext } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { credentialsSchema, EXCHANGE_OFFLINE_TOKEN, graphql, refreshToken } from "../src/client.ts";
+import { attributionOf, landingPathOf, referringHostOf } from "../src/attribution.ts";
 import { productOf } from "../src/sales.ts";
 import {
   connector,
@@ -74,6 +75,19 @@ describe("sales", () => {
       countryCode: "US",
       regionCode: "CA",
       region: "California",
+      customerOrderIndex: 1,
+      customerType: "new",
+      salesChannel: "Online Store",
+      discountCode: "WELCOME10",
+      // The path only: the query string carried an email address.
+      landingPath: "/products/trail-runner",
+      referringHost: "www.google.com",
+      visitSource: "google",
+      utmSource: "google",
+      utmMedium: "cpc",
+      utmCampaign: "Fall Shoes",
+      utmContent: null,
+      utmTerm: "trail runner",
       productId: "8000000001",
       productTitle: "Trail Runner",
       variantTitle: "Blue / 9",
@@ -733,7 +747,8 @@ describe("orders", () => {
     expect(r.requests.some((q) => q.body.includes("query Orders"))).toBe(true);
     for (const { body } of r.requests) {
       if (!body.includes("query Orders") && !body.includes("query OrderRows")) continue;
-      const query = (JSON.parse(body) as { query: string }).query;
+      // The sales channel is an app's name, not a person's.
+      const query = (JSON.parse(body) as { query: string }).query.replace("app { name }", "");
       const fields = [...query.matchAll(/(?:shipping|billing)Address \{ ([^}]*) \}/g)];
       expect(fields.map((m) => m[1]?.trim())).toEqual([
         "countryCodeV2 provinceCode province",
@@ -803,15 +818,94 @@ describe("orders", () => {
     );
   });
 
-  it("asks only for order fields, a page of 250 at a time", async () => {
+  it("asks only for order fields, a page of 100 at a time, and never the customer", async () => {
     const r = replay(all);
     await readOrders(r.http);
     const bodies = r.requests.map((q) => q.body);
     expect(bodies).toHaveLength(2);
     for (const body of bodies) {
-      expect(body).toContain("orders(first: 250");
+      expect(body).toContain("orders(first: 100");
       expect(body).not.toContain("agreements");
-      expect(body).not.toContain("customer");
+      expect(body).not.toMatch(/\bcustomer\s*\{/);
     }
+  });
+
+  it("lands each order's customer type, channel, code and last visit", async () => {
+    const rows = await readOrders();
+    const by = (n: string) => rows.find((r) => r.orderId === `gid://shopify/Order/600000000${n}`);
+    expect(by("1")).toMatchObject({
+      customerOrderIndex: 1,
+      customerType: "new",
+      salesChannel: "Online Store",
+      discountCode: "WELCOME10",
+      landingPath: "/products/trail-runner",
+      referringHost: "www.google.com",
+      utmCampaign: "Fall Shoes",
+    });
+    // A third order, landing on an account reset link: only "/account" is kept of it.
+    expect(by("2")).toMatchObject({
+      customerOrderIndex: 3,
+      customerType: "returning",
+      landingPath: "/account",
+      referringHost: null,
+      visitSource: "direct",
+      utmSource: null,
+    });
+    // Point of sale: no online visit, so no customer type or visit.
+    expect(by("3")).toMatchObject({
+      salesChannel: "Point of Sale",
+      customerOrderIndex: null,
+      customerType: null,
+      landingPath: null,
+    });
+    // No app and a blank code: nulls, not empty text.
+    expect(by("4")).toMatchObject({ salesChannel: null, discountCode: null, customerType: null });
+  });
+});
+
+describe("attribution", () => {
+  it("keeps a landing page's path, masking tokens and ids, never its query", () => {
+    expect(landingPathOf("https://shop.example/collections/sale?email=a%40b.co#top")).toBe(
+      "/collections/sale",
+    );
+    expect(landingPathOf("https://shop.example/pages/offer/a1b2c3d4e5f6a7b8c9d0")).toBe(
+      "/pages/offer/:id",
+    );
+    expect(landingPathOf("https://shop.example/checkouts/cn/abc123/information")).toBe(
+      "/checkouts",
+    );
+    // A market's locale before the private part doesn't let the customer's id through.
+    expect(landingPathOf("https://shop.example/en-ca/account/reset/6543210987654/abc")).toBe(
+      "/en-ca/account",
+    );
+    expect(landingPathOf("https://shop.example/12345678/orders/f00d")).toBe("/:id/orders");
+    // An email address in the path, percent-encoded or not, drops the whole path.
+    expect(landingPathOf("https://shop.example/pages/unsub/jane.doe%40example.com")).toBeNull();
+    expect(landingPathOf("https://shop.example/")).toBe("/");
+    expect(landingPathOf("/products/mug")).toBe("/products/mug");
+    expect(landingPathOf(null)).toBeNull();
+  });
+
+  it("keeps a referrer's host only, and only for web addresses", () => {
+    expect(referringHostOf("https://L.Facebook.com/l.php?u=x")).toBe("l.facebook.com");
+    expect(referringHostOf("android-app://com.google.android.gm")).toBeNull();
+    expect(referringHostOf("not a url")).toBeNull();
+  });
+
+  it("drops a value that holds an email address, and an index below 1", () => {
+    const a = attributionOf({
+      discountCode: "someone@example.com",
+      customerJourneySummary: {
+        customerOrderIndex: 0,
+        lastVisit: { utmParameters: { content: "to someone@example.com", term: " shoes " } },
+      },
+    });
+    expect(a).toMatchObject({
+      discountCode: null,
+      utmContent: null,
+      utmTerm: "shoes",
+      customerOrderIndex: null,
+      customerType: null,
+    });
   });
 });

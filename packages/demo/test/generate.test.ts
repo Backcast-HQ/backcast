@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("d6660b89dee955aa9ad10b4d12bcb30df27fa5c7eb55033bb147a72da490a070");
+    expect(hash).toBe("be340daf3a3aaa3cfc752f2ec7cfba80722df35d0c593e80cb6d89cc038517ee");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -338,6 +338,28 @@ describe("generateDemo", () => {
     }
     expect(returning / orders.length).toBeGreaterThan(0.3);
     expect(returning / orders.length).toBeLessThan(0.42);
+  });
+
+  it("gives orders a customer type from each customer's order count, a channel and a last visit", () => {
+    const orders = data.streams["shopify/orders"];
+    const typed = orders.filter((o) => o.customerType !== null);
+    const returning = typed.filter((o) => o.customerType === "returning").length / typed.length;
+    expect(returning).toBeGreaterThan(0.25);
+    expect(returning).toBeLessThan(0.45);
+    for (const o of typed) {
+      expect(o.customerType === "new").toBe(o.customerOrderIndex === 1);
+    }
+    // Point of sale has no online visit, so no type; most orders are online.
+    const pos = orders.filter((o) => o.salesChannel === "Point of Sale");
+    expect(pos.length / orders.length).toBeGreaterThan(0.04);
+    expect(pos.every((o) => o.customerType === null && o.landingPath === null)).toBe(true);
+    // UTM campaigns name the demo's own ad campaigns, so orders line up with them.
+    expect(new Set(orders.map((o) => o.utmCampaign))).toContain("Search | Brand");
+    // A sale carries its order's attribution.
+    const byOrder = new Map(orders.map((o) => [o.orderId, o]));
+    for (const s of data.streams["shopify/sales"].slice(0, 500)) {
+      expect(s.customerType).toBe(byOrder.get(s.orderId)?.customerType);
+    }
   });
 
   it("sells products from a small catalog, returns the product sold, and ships none", () => {
