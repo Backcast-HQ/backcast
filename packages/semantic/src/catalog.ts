@@ -43,6 +43,11 @@ export interface InputMetric extends BaseMetric {
    */
   additive: boolean;
   /**
+   * Distinct people (GA4's users), stored for each whole day, ISO week and month (ADR 0033): a
+   * period is answered only where it is exactly one of those, never summed from others.
+   */
+  byPeriod?: boolean;
+  /**
    * An intermediate a rate is built from, never a number to show (ADR 0032): the API answers it,
    * but metric pickers, the MCP server's list and the assistant never offer it.
    */
@@ -74,6 +79,7 @@ const input = (
     aggregation?: "sum" | "last";
     additive?: boolean;
     internal?: boolean;
+    byPeriod?: boolean;
   } = {},
 ): InputMetric => ({
   key,
@@ -83,6 +89,7 @@ const input = (
   aggregation: opts.aggregation ?? "sum",
   additive: opts.additive ?? true,
   ...(opts.internal ? { internal: true } : {}),
+  ...(opts.byPeriod ? { byPeriod: true } : {}),
 });
 
 const rate = (
@@ -162,6 +169,16 @@ export const METRICS: readonly MetricDefinition[] = [
     direction: "neutral",
     internal: true,
   }),
+  // GA4's items (ADR 0033): item-scoped counts, by product, never added into the site's funnel.
+  input("items_viewed", "Items viewed"),
+  input("items_added_to_cart", "Items added to cart"),
+  input("items_checked_out", "Items checked out"),
+  input("items_purchased", "Items purchased"),
+  input("item_revenue", "Item revenue (GA4)", { unit: "currency" }),
+  // GA4's distinct users for a whole day, week or month, never summed across them (ADR 0033).
+  input("web_users", "Users", { additive: false, byPeriod: true }),
+  input("web_total_users", "Total users", { additive: false, byPeriod: true }),
+  input("web_returning_users", "Returning users", { additive: false, byPeriod: true }),
   input("organic_sessions", "Organic sessions"),
   input("organic_conversions", "Organic conversions"),
   input("search_impressions", "Search impressions"),
@@ -264,6 +281,7 @@ export const METRICS: readonly MetricDefinition[] = [
     direction: "neutral",
     pairedOn: "new_users",
   }),
+  rate("item_purchase_rate", "Item view-to-purchase rate", "items_purchased", "items_viewed"),
   rate(
     "organic_conversion_rate",
     "Organic conversion rate",

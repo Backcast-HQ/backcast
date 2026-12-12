@@ -27,11 +27,18 @@ import Decimal from "decimal.js";
 import { and, between, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
-import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
+import {
+  bindingFor,
+  COLUMN_DIMENSIONS,
+  resolveInput,
+  type Binding,
+  type StoredPeriod,
+} from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import {
   inputsOf,
   isCustomMetricKey,
+  isRate,
   metricDefinition,
   REVENUE_BASES,
   REVENUE_SCOPES,
@@ -101,6 +108,11 @@ export type QueryWarning =
   | { code: "attribution_overlap"; metric: string; providers: string[] }
   /** A requested metric reads an input whose source lacks a dimension the query uses. */
   | { code: "not_by_dimension"; metric: string; input: string; dimension: string }
+  /**
+   * The metric counts distinct people, stored per whole day, ISO week and month (ADR 0033): a
+   * period that is none of those has no value.
+   */
+  | { code: "not_by_period"; metric: string; input: string }
   | { code: "missing_fx_rate"; currency: string; date: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
   | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
@@ -230,6 +242,15 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   if (dimensions.length > 0) {
     for (const [input, bindings] of bound) {
       const read = bindings.map((b) => bindingFor(b, dimensions));
+      // Distinct people in two groups can be the same person: a filter keeping more than one
+      // group's users can't add them up (ADR 0033).
+      const merged = bindings.some((b) => b.period)
+        ? filtersOf(query.filter).find(
+            (f) =>
+              f.dimension !== "platform" && f.dimension !== query.groupBy && f.values.length > 1,
+          )
+        : undefined;
+      if (merged) read.fill(null);
       if (read.every((b) => b !== null)) {
         bound.set(input, read);
         continue;
@@ -238,7 +259,10 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       // together (Search Console's query and device), the first the query uses.
       const lacking = bindings.find((_, i) => read[i] === null);
       const dimension =
-        dimensions.find((d) => lacking && bindingFor(lacking, [d]) === null) ?? dimensions[0] ?? "";
+        merged?.dimension ??
+        dimensions.find((d) => lacking && bindingFor(lacking, [d]) === null) ??
+        dimensions[0] ??
+        "";
       bound.delete(input);
       unbound.add(input);
       for (const metric of query.metrics) {
@@ -293,9 +317,11 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
         }
+        // A period's facts are keyed by its grain and first day, apart from the days' (ADR 0033).
+        const day = binding.period ? `${binding.period}:${row.day}` : row.day;
         if (!split || split.source(row.connection_id).kept) {
           const days = seenDays.get(row.connection_id) ?? new Set<string>();
-          seenDays.set(row.connection_id, days.add(row.day));
+          seenDays.set(row.connection_id, days.add(day));
         }
         let group = ALL;
         if (split) {
@@ -304,8 +330,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
           if (split.groupBy) group = groupKey(placed.group);
         }
         const days = groupOf(group).get(input) ?? new Map<string, Map<string, Decimal>>();
-        const byCurrency = days.get(row.day) ?? new Map<string, Decimal>();
-        days.set(row.day, byCurrency);
+        const byCurrency = days.get(day) ?? new Map<string, Decimal>();
+        days.set(day, byCurrency);
         const currency = row.currency ?? brand.currency; // counts need no conversion
         currencies.add(currency);
         byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value));
@@ -392,7 +418,28 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       ),
     })),
   );
+  for (const metric of query.metrics) {
+    const m = metricOf(metric);
+    if (isRate(m) || !m.byPeriod || unbound.has(m.key)) continue;
+    if (asked.some((p) => storedPeriod(p) === null)) {
+      warnings.push({ code: "not_by_period", metric, input: m.key });
+    }
+  }
   return { ...empty, rows, periods: asked, warnings };
+}
+
+/**
+ * The stored period a result row is exactly, for a measure kept per day, ISO week and month
+ * (ADR 0002, 0033): a single day, a Monday-to-Sunday week, or a whole calendar month. Null for any
+ * other span, which can't be added up from them.
+ */
+export function storedPeriod(period: { from: string; to: string }): StoredPeriod | null {
+  if (period.from === period.to) return "day";
+  const start = new Date(`${period.from}T00:00:00Z`);
+  if (start.getUTCDay() === 1 && daysBetween(period.from, period.to) === 6) return "week";
+  const last = toDay(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
+  if (start.getUTCDate() === 1 && period.to === last) return "month";
+  return null;
 }
 
 /** The single group of an ungrouped query. */
@@ -701,6 +748,13 @@ function valueFor(
   unbound: Set<string>,
 ): string | null {
   const metric = metricOf(key);
+  if (!isRate(metric) && metric.byPeriod) {
+    // Distinct people: the one stored value for exactly this period, never a sum of others.
+    if (unbound.has(metric.key)) return null;
+    const grain = storedPeriod(period);
+    const value = grain ? daily.get(metric.key)?.get(`${grain}:${period.from}`) : undefined;
+    return value === undefined || value === "no_fx" ? null : value.toFixed();
+  }
   const byDay = new Map<string, Record<string, string>>();
   for (const input of inputsOf(metric)) {
     if (unbound.has(input)) return null;

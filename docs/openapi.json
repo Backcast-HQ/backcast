@@ -134,7 +134,7 @@
             "enum": ["previous_period", "previous_year"]
           },
           "group_by": {
-            "description": "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
+            "description": "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
             "anyOf": [
               {
                 "type": "string",
@@ -150,6 +150,9 @@
                   "web.landing_page",
                   "web.page",
                   "web.event_name",
+                  "web.item_name",
+                  "web.item_brand",
+                  "web.item_category",
                   "search.query",
                   "search.device"
                 ]
@@ -179,6 +182,9 @@
                           "web.landing_page",
                           "web.page",
                           "web.event_name",
+                          "web.item_name",
+                          "web.item_brand",
+                          "web.item_category",
                           "search.query",
                           "search.device"
                         ]
@@ -221,6 +227,9 @@
                             "web.landing_page",
                             "web.page",
                             "web.event_name",
+                            "web.item_name",
+                            "web.item_brand",
+                            "web.item_category",
                             "search.query",
                             "search.device"
                           ]
@@ -474,6 +483,15 @@
               "dimension": { "type": "string" }
             },
             "required": ["code", "metric", "input", "dimension"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "not_by_period" },
+              "metric": { "type": "string" },
+              "input": { "type": "string" }
+            },
+            "required": ["code", "metric", "input"]
           },
           {
             "type": "object",

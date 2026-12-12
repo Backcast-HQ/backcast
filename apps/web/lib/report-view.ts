@@ -58,6 +58,9 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "web.landing_page": "Landing page",
   "web.page": "Page",
   "web.event_name": "Event",
+  "web.item_name": "Item",
+  "web.item_brand": "Item brand",
+  "web.item_category": "Item category",
   "search.query": "Search query",
   "search.device": "Search device",
 };

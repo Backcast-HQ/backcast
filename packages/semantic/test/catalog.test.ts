@@ -76,6 +76,15 @@ describe("catalog integrity", () => {
     ]);
   });
 
+  it("never builds a rate from users, which are stored per period and can't be summed", () => {
+    const byPeriod = METRICS.filter((m) => !isRate(m) && m.byPeriod).map((m) => m.key);
+    expect(byPeriod.sort()).toEqual(["web_returning_users", "web_total_users", "web_users"]);
+    for (const m of METRICS.filter(isRate)) {
+      expect(byPeriod, m.key).not.toContain(m.numerator);
+      expect(byPeriod, m.key).not.toContain(m.denominator);
+    }
+  });
+
   it("knows which metrics depend on revenue or orders", () => {
     expect(["revenue", "orders", "roas", "aov", "cost_per_order"].every(isRevenueMetric)).toBe(
       true,
@@ -140,6 +149,8 @@ const twoDays = [
     web_purchases: "2",
     web_purchase_revenue: "100",
     new_users: "100",
+    items_viewed: "100",
+    items_purchased: "20",
     "sessions~event_count": "200",
     "sessions~add_to_carts": "200",
     "sessions~checkouts": "200",
@@ -190,6 +201,8 @@ const twoDays = [
     web_purchases: "18",
     web_purchase_revenue: "1100",
     new_users: "300",
+    items_viewed: "900",
+    items_purchased: "30",
     "sessions~event_count": "800",
     "sessions~add_to_carts": "800",
     "sessions~checkouts": "800",
@@ -237,6 +250,7 @@ describe("derived rates are a ratio of sums", () => {
     ["web_aov", "60"], // 1200 / 20
     ["web_revenue_per_session", "1.2"], // 1200 / 1000
     ["new_user_share", "40"], // 400 / 1000 * 100
+    ["item_purchase_rate", "5"], // 50 / 1000 * 100, not the days' mean of 11.67
   ];
 
   it("covers every rate in the catalog", () => {

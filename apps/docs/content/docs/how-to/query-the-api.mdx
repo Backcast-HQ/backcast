@@ -94,6 +94,9 @@ A source's own breakdowns split only that source's metrics:
 | `web.landing_page`     | The page a session began on, without its query string                                 | GA4 session metrics                                |
 | `web.page`             | A page's path, without its query string                                               | Page views, events, key events and engagement time |
 | `web.event_name`       | GA4's event name, such as `purchase`                                                  | Events, key events and event value                 |
+| `web.item_name`        | The product's name in GA4's ecommerce events                                          | GA4 item metrics                                   |
+| `web.item_brand`       | The product's brand                                                                   | GA4 item metrics                                   |
+| `web.item_category`    | The product's category                                                                | GA4 item metrics                                   |
 | `search.query`         | The Search Console query                                                              | Search Console metrics                             |
 | `search.device`        | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`                                | Search Console metrics                             |
 
@@ -104,7 +107,15 @@ device with new or returning and channel group. Sessions don't split by `web.pag
 many pages. GA4 metrics that are rows of their own (such as purchases) never split by
 `web.event_name`; read `event_count` or `key_events` by event name instead. Pages and landing pages
 add up to a little less than the site: Backcast keeps each day's 2,000 biggest and folds the rest,
-which no page includes. Search Console's queries add up to less than its total: it leaves out anonymized
+which no page includes; items work the same way, and split by nothing but their own three
+dimensions.
+
+GA4's users (`web_users`, `web_total_users`, `web_returning_users`) are people, and a person who
+visits on two days, or through two channels, is one user. Backcast keeps GA4's own count for
+each day, each Monday-to-Sunday week and each calendar month, and never adds them up: a row has a
+value only when it covers exactly one of those, and any other span (a partial week, the last 30
+days) comes back `null` with a `not_by_period` warning. Users split by `web.channel_group` only,
+and a filter that keeps more than one channel group's users is `not_by_dimension`. Search Console's queries add up to less than its total: it leaves out anonymized
 queries, and Backcast keeps each day's top queries and folds the rest, which no query group
 includes. A query by `search.query` and `search.device` together has no data, since queries land
 without a device. A breakdown by one of these that would answer more than 100,000 rows (periods times groups) is refused: queries by day over a long range can reach that, so filter them or ask by week, month or in total.
