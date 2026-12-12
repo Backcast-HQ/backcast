@@ -1,7 +1,7 @@
 "use client";
 
-import type { ModuleType } from "@backcast/reporting";
-import { useId, type ReactNode } from "react";
+import { MODULE_TYPES, type ModuleType } from "@backcast/reporting";
+import { useId, useRef, type ReactNode } from "react";
 
 // Small drawings of each module in the chart colors, so the library reads at a glance. They
 // follow the brand theme and dark mode through the tokens. Decorative: the tile's words say
@@ -13,6 +13,18 @@ const TARGET = "var(--target)";
 
 /** What the library offers: each module type, then the presets made from one. */
 export type LibraryItem = ModuleType | "section heading";
+
+/** A library drag's data type: private, so a tile dropped on a text field never types there. */
+export const LIBRARY_DRAG = "application/x-backcast-library";
+/**
+ * Also set when the tile is a column. A drag's types can be read while it's over the page, but
+ * not its data, and a column lands only on the page.
+ */
+export const LIBRARY_COLUMN_DRAG = "application/x-backcast-library-column";
+
+/** Whether a dropped tile's data names something the library offers. */
+export const isLibraryItem = (value: string): value is LibraryItem =>
+  value === "section heading" || (MODULE_TYPES as readonly string[]).includes(value);
 
 const DRAWINGS: Record<LibraryItem, ReactNode> = {
   kpis: (
@@ -134,18 +146,27 @@ export function LibraryDrawing({ item }: { item: LibraryItem }) {
 
 /**
  * The module library: a tile for each kind of module, drawn, with its name and what it shows.
- * Choosing one adds it to the open tab with suggested settings, and its settings open.
+ * Choosing one adds it to the open tab with suggested settings, and its settings open. A tile can
+ * also be dragged onto the page, to put the module where it's let go; the canvas takes the drop.
+ * Choosing stays the way in from the keyboard, a screen reader and a phone.
  */
 export function ModuleLibrary({
   items,
   disabled,
   onAdd,
+  onDragStart,
+  onDragEnd,
 }: {
   items: readonly { item: LibraryItem; label: string; help: string }[];
   disabled: boolean;
   onAdd: (item: LibraryItem) => void;
+  /** A tile is being dragged, so the page can show where it would land. */
+  onDragStart: (item: LibraryItem) => void;
+  onDragEnd: () => void;
 }) {
   const baseId = useId();
+  // The tile being dragged, until its drag ends: a drag over before the page marks it leaves none.
+  const held = useRef<LibraryItem | null>(null);
   return (
     <ul className="grid grid-cols-2 gap-2" aria-label="Module types">
       {items.map(({ item, label, help }) => {
@@ -157,7 +178,28 @@ export function ModuleLibrary({
               disabled={disabled}
               aria-describedby={helpId}
               onClick={() => onAdd(item)}
-              className="flex w-full flex-col gap-1.5 rounded-md border border-border-strong bg-surface p-2 text-left hover:bg-secondary-hover disabled:opacity-50"
+              draggable={!disabled}
+              onDragStart={(e) => {
+                // From 640 px, as moving a module on the page; narrower, a tap adds it.
+                if (!window.matchMedia("(min-width: 640px)").matches) {
+                  e.preventDefault();
+                  return;
+                }
+                e.dataTransfer.effectAllowed = "copy";
+                e.dataTransfer.setData(LIBRARY_DRAG, item);
+                if (item === "column") e.dataTransfer.setData(LIBRARY_COLUMN_DRAG, item);
+                // After the browser has taken the tile's picture: the page's marks mustn't move
+                // the tile from under the pointer while the drag starts.
+                held.current = item;
+                requestAnimationFrame(() => {
+                  if (held.current === item) onDragStart(item);
+                });
+              }}
+              onDragEnd={() => {
+                held.current = null;
+                onDragEnd();
+              }}
+              className="flex w-full flex-col gap-1.5 rounded-md border border-border-strong bg-surface p-2 text-left hover:bg-secondary-hover disabled:opacity-50 sm:enabled:cursor-grab"
             >
               <span className="block rounded-sm border border-border bg-sunken px-1 py-0.5">
                 <LibraryDrawing item={item} />

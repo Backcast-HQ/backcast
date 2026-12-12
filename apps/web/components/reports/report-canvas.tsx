@@ -16,6 +16,12 @@ import {
   stepWidth,
   widthNear,
 } from "./module-layout.ts";
+import {
+  LIBRARY_COLUMN_DRAG,
+  LIBRARY_DRAG,
+  isLibraryItem,
+  type LibraryItem,
+} from "./module-library.tsx";
 
 /** How long after the last edit the canvas asks for a new preview. */
 export const PREVIEW_MS = 500;
@@ -103,7 +109,9 @@ const MODULE_DRAG = "application/x-backcast-module";
  * The selected one has buttons to move it, copy it and remove it. From 640 px a module can be
  * dragged to a new place; the buttons do the same from the keyboard and on a phone. From 1024 px
  * the selected one has handles on its right and bottom edges to set its width (snapping to the six
- * widths) and height (one to four rows); each handle is a slider for the keyboard too.
+ * widths) and height (one to four rows); each handle is a slider for the keyboard too. A tile
+ * dragged from the module library lands the same way, or last on the page from the strip shown
+ * under it while the tile is dragged.
  */
 export function ReportCanvas({
   label,
@@ -119,6 +127,8 @@ export function ReportCanvas({
   noRoomToCopy,
   onRemove,
   onResize,
+  adding,
+  onAdd,
 }: {
   /** The list's name, for assistive technology. */
   label: string;
@@ -141,6 +151,10 @@ export function ReportCanvas({
   noRoomToCopy: (id: string) => string | null;
   onRemove: (id: string) => void;
   onResize: (id: string, size: Size) => void;
+  /** The library tile being dragged, if one is: the page shows where it would land. */
+  adding: LibraryItem | null;
+  /** Adds the dragged tile's module where it was let go, as `onPlace` places one. */
+  onAdd: (item: LibraryItem, before: number, into: string | null) => void;
 }) {
   const noteId = useId();
   const full = selected === null ? null : noRoomToCopy(selected);
@@ -158,17 +172,37 @@ export function ReportCanvas({
     across: boolean;
     into: boolean;
   } | null>(null);
+  // Over the strip at the foot of the page, where a library tile goes last.
+  const [overEnd, setOverEnd] = useState(false);
   const end = () => {
     setDragging(null);
     setOver(null);
+    setOverEnd(false);
   };
+  // A library drag that ends anywhere leaves nothing marked.
+  useEffect(() => {
+    if (adding === null) {
+      setOver(null);
+      setOverEnd(false);
+    }
+  }, [adding]);
+  // What's dragged: a module on the page, or a library tile, known from the drag itself so a drop
+  // is taken from the first moment, before the page has marked it.
+  const fromLibrary = (e: React.DragEvent) =>
+    dragging === null && e.dataTransfer.types.includes(LIBRARY_DRAG);
+  const active = (e: React.DragEvent) => dragging !== null || fromLibrary(e);
+  // A column lands only on the page.
+  const movingColumn = (e: React.DragEvent) =>
+    dragging !== null
+      ? modules.find((m) => m.id === dragging)?.type === "column"
+      : e.dataTransfer.types.includes(LIBRARY_COLUMN_DRAG);
   /** The module a drag is over, and which side of it: across a row, or down a full-width one. */
   const landing = (e: React.DragEvent) => {
     let cell = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-cell]") : null;
-    const moving = modules.find((m) => m.id === dragging);
+    const column = movingColumn(e);
     // A column never goes in a column: over a module in one, it lands by that column instead.
     const held = modules.find((m) => m.id === cell?.dataset.cell);
-    const outer = moving?.type === "column" && held ? containerOf(held, modules) : null;
+    const outer = column && held ? containerOf(held, modules) : null;
     if (outer !== null) {
       cell =
         cell?.parentElement?.closest<HTMLElement>(`[data-cell="${CSS.escape(outer)}"]`) ?? null;
@@ -182,8 +216,21 @@ export function ReportCanvas({
       : e.clientY < box.top + box.height / 2;
     // Over a column itself (not a module in it), a module other than a column goes in.
     const target = modules.find((m) => m.id === id);
-    const into = target?.type === "column" && moving !== undefined && moving.type !== "column";
+    const into = target?.type === "column" && !column;
     return { id, before, across, into };
+  };
+  /** Where a drop lands, as `onPlace` takes it: before which index, in which place. */
+  const placeOf = (at: NonNullable<ReturnType<typeof landing>>) => {
+    const index = modules.findIndex((m) => m.id === at.id);
+    const target = modules[index];
+    if (!target) return null;
+    if (at.into) {
+      // Dropped on a column itself, not on a module in it: it goes in, last.
+      const last = modulesIn(modules, target.id).at(-1);
+      const after = last ? modules.findIndex((m) => m.id === last.id) : index;
+      return { before: after + 1, into: target.id };
+    }
+    return { before: at.before ? index : index + 1, into: containerOf(target, modules) };
   };
   const cell = (m: Module): ReactNode => {
     const name = title(m);
@@ -325,6 +372,24 @@ export function ReportCanvas({
       </div>
     );
   };
+  /** Whether a library drag is over the strip at the foot of the page, where it goes last. */
+  const toEnd = (e: React.DragEvent) =>
+    fromLibrary(e) && e.target instanceof Element && e.target.closest("[data-drop-end]") !== null;
+  /** Marks where a drag would land, as the pointer moves. */
+  const track = (e: React.DragEvent) => {
+    if (!active(e)) return;
+    const last = toEnd(e);
+    const next = last ? null : landing(e);
+    // Only where a drop lands: over a gap the pointer says it can't be let go.
+    if (last || next !== null) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = dragging === null ? "copy" : "move";
+    }
+    if (last !== overEnd) setOverEnd(last);
+    if (next?.id !== over?.id || next?.before !== over?.before || next?.into !== over?.into) {
+      setOver(next);
+    }
+  };
   return (
     <>
       {full === null ? null : (
@@ -333,40 +398,51 @@ export function ReportCanvas({
         </p>
       )}
       <div
-        role="list"
-        aria-label={label}
-        className={GRID_CLASSES}
-        onDragOver={(e) => {
-          if (dragging === null) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          const next = landing(e);
-          if (next?.id !== over?.id || next?.before !== over?.before || next?.into !== over?.into) {
-            setOver(next);
+        // On entering too, so the mark shows the moment the pointer arrives.
+        onDragEnter={track}
+        onDragOver={track}
+        onDragLeave={(e) => {
+          // Off the page altogether: nothing stays marked.
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
+            setOver(null);
+            setOverEnd(false);
           }
         }}
         onDrop={(e) => {
-          if (dragging === null) return;
+          if (!active(e)) return;
           e.preventDefault();
-          const at = landing(e);
-          const index = at ? modules.findIndex((m) => m.id === at.id) : -1;
-          const target = modules[index];
-          const moving = modules.find((m) => m.id === dragging);
-          if (at && target && moving) {
-            if (target.type === "column" && moving.type !== "column") {
-              // Dropped on a column itself, not on a module in it: it goes in, last.
-              const last = modulesIn(modules, target.id).at(-1);
-              const after = last ? modules.findIndex((m) => m.id === last.id) : index;
-              onPlace(dragging, after + 1, target.id);
-            } else {
-              onPlace(dragging, at.before ? index : index + 1, containerOf(target, modules));
-            }
+          const last = toEnd(e);
+          const at = last ? null : landing(e);
+          const place = at ? placeOf(at) : null;
+          if (dragging !== null && place) onPlace(dragging, place.before, place.into);
+          // The tile is read from the drag, not the page's state, which may not have caught up.
+          const item = fromLibrary(e) ? e.dataTransfer.getData(LIBRARY_DRAG) : "";
+          if (isLibraryItem(item)) {
+            if (place) onAdd(item, place.before, place.into);
+            else if (last) onAdd(item, modules.length, null);
           }
           end();
         }}
         onDragEnd={end}
       >
-        {modulesIn(modules, null).map(cell)}
+        <div role="list" aria-label={label} className={GRID_CLASSES}>
+          {modulesIn(modules, null).map(cell)}
+        </div>
+        {adding === null ? null : (
+          // For the pointer only: the keyboard and a screen reader add from the library itself.
+          <div
+            data-drop-end
+            aria-hidden="true"
+            className={cn(
+              "mt-4 flex min-h-16 items-center justify-center rounded-lg border-2 border-dashed p-3 text-sm",
+              overEnd
+                ? "border-solid border-action bg-action/10 text-text"
+                : "border-border-strong text-text-2",
+            )}
+          >
+            Drop here to put it last on the page
+          </div>
+        )}
       </div>
     </>
   );
