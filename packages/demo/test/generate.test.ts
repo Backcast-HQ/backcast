@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("672c79e07e4c595f9e01a9ee9d7c69ed5b894d869b03dac2360faa583ead2fae");
+    expect(hash).toBe("e318c4f46fea27cb111ea528735f58bec04875b1a2be52626f131984457bbbba");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -31,6 +31,11 @@ describe("generateDemo", () => {
       ["ga4/sessions_by_channel_daily", mappings.sessionsByChannelDaily],
       ["ga4/key_events_daily", mappings.keyEventsDaily],
       ["ga4/geo_daily", mappings.geoDaily],
+      ["ga4/campaign_daily", mappings.campaignDaily],
+      ["ga4/device_daily", mappings.deviceDaily],
+      ["ga4/landing_page_daily", mappings.landingPageDaily],
+      ["ga4/page_daily", mappings.pageDaily],
+      ["ga4/events_daily", mappings.eventsDaily],
       ["gsc/search_by_device_daily", mappings.searchByDeviceDaily],
       ["gsc/search_by_query_daily", mappings.searchByQueryDaily],
       ["klaviyo/campaign_performance_daily", mappings.campaignSendsDaily],
@@ -86,6 +91,75 @@ describe("generateDemo", () => {
       data.streams["ga4/geo_daily"].filter((r) => r.countryId === "US").map((r) => r.region),
     );
     expect(states.size).toBe(51);
+  });
+
+  it("splits each day's GA4 sessions by campaign, device and landing page, adding up exactly", () => {
+    type Row = {
+      date: string;
+      channelGroup: string;
+      sessions: number;
+      newUsers?: number | undefined;
+      purchases?: number | undefined;
+      purchaseRevenue?: string | undefined;
+    };
+    const byDay = (rows: readonly Row[]) => {
+      const out = new Map<string, string>();
+      const sums = new Map<string, number[]>();
+      for (const r of rows) {
+        const key = `${r.date}/${r.channelGroup}`;
+        const [a = 0, b = 0, c = 0, d = 0] = sums.get(key) ?? [];
+        sums.set(key, [
+          a + r.sessions,
+          b + (r.newUsers ?? 0),
+          c + (r.purchases ?? 0),
+          d + cents(r.purchaseRevenue ?? "0"),
+        ]);
+      }
+      for (const [k, v] of sums) out.set(k, v.join(","));
+      return out;
+    };
+    const totals = byDay(data.streams["ga4/sessions_by_channel_daily"]);
+    expect(byDay(data.streams["ga4/geo_daily"])).toEqual(totals);
+    expect(byDay(data.streams["ga4/campaign_daily"])).toEqual(totals);
+    expect(byDay(data.streams["ga4/device_daily"])).toEqual(totals);
+    expect(byDay(data.streams["ga4/landing_page_daily"])).toEqual(totals);
+  });
+
+  it("keeps every GA4 row's funnel whole: no revenue without purchases, and it narrows", () => {
+    for (const stream of [
+      "ga4/sessions_by_channel_daily",
+      "ga4/geo_daily",
+      "ga4/campaign_daily",
+      "ga4/device_daily",
+      "ga4/landing_page_daily",
+    ] as const) {
+      for (const r of data.streams[stream]) {
+        const purchases = r.purchases ?? 0;
+        expect(purchases > 0 || cents(r.purchaseRevenue ?? "0") === 0, stream).toBe(true);
+        expect(r.checkouts ?? 0, stream).toBeGreaterThanOrEqual(purchases);
+        expect(r.addToCarts ?? 0, stream).toBeGreaterThanOrEqual(r.checkouts ?? 0);
+        expect(r.engagedSessions, stream).toBeLessThanOrEqual(r.sessions);
+      }
+    }
+  });
+
+  it("keeps GA4's events by name equal to the event and key event totals", () => {
+    const sum = (rows: readonly { eventCount: number; keyEvents: string }[]) =>
+      rows.reduce<[number, number]>(
+        ([e, k], r) => [e + r.eventCount, k + Number(r.keyEvents)],
+        [0, 0],
+      );
+    const base = data.streams["ga4/sessions_by_channel_daily"].map((r) => ({
+      eventCount: r.eventCount ?? 0,
+      keyEvents: r.keyEvents,
+    }));
+    expect(sum(data.streams["ga4/events_daily"])).toEqual(sum(base));
+    expect(sum(data.streams["ga4/page_daily"])).toEqual(sum(base));
+    const funnel = data.streams["ga4/sessions_by_channel_daily"].reduce(
+      (n, r) => n + (r.addToCarts ?? 0) - (r.checkouts ?? 0),
+      0,
+    );
+    expect(funnel).toBeGreaterThan(0);
   });
 
   it("gives every order and its sales a place, the same one", () => {
