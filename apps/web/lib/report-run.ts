@@ -103,6 +103,33 @@ export async function answerTab(
   return runs;
 }
 
+/** The most values one filter control offers. */
+export const MAX_FILTER_CHOICES = 500;
+
+/**
+ * A picker's values from rows grouped by its dimension: those with any value, biggest first by
+ * the first metric that has one (spend has none by search query), at most `max`: a source's own
+ * breakdown (Search Console's queries) can have tens of thousands of values.
+ */
+export function pickChoices(
+  rows: QueryResponse["rows"],
+  metrics: readonly string[],
+  dimension: string,
+  max = MAX_FILTER_CHOICES,
+): (string | null)[] {
+  const first = metrics.find((m) => rows.some((r) => r.values[m] != null));
+  const size = (r: QueryResponse["rows"][number]) => {
+    const v = first === undefined ? null : r.values[first];
+    return v == null ? null : Number(v);
+  };
+  const values = rows
+    .filter((r) => Object.values(r.values).some((v) => v !== null))
+    .map((r) => ({ value: r.dimensions?.[dimension] ?? null, size: size(r) }))
+    .sort((a, b) => (b.size ?? -Infinity) - (a.size ?? -Infinity) || 0)
+    .map((r) => r.value);
+  return [...new Set(values)].slice(0, max);
+}
+
 /**
  * The values each interactive filter control offers: what the brand's data has for its dimension
  * in the report's days, read with the report's metrics and under its locked filters, so a picker
@@ -144,10 +171,7 @@ export async function filterChoices(
         // Which targets a reader may see doesn't matter here: none are asked for.
         { now, reader: "shared" },
       );
-      const values = answer.rows
-        .filter((r) => Object.values(r.values).some((v) => v !== null))
-        .map((r) => r.dimensions?.[c.dimension] ?? null);
-      out[c.id] = [...new Set(values)];
+      out[c.id] = pickChoices(answer.rows, metrics, c.dimension);
     } catch (error) {
       if (!(error instanceof QueryError)) throw error;
       out[c.id] = [];

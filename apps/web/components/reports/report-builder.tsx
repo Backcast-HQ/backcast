@@ -43,6 +43,7 @@ import {
   type HistoryEntryView,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import { AUTOSAVE_MS, autosaveDue, historyLabel, historyWhen } from "../../lib/report-autosave.ts";
+import { inSentence } from "../../lib/labels.ts";
 import { proposalChanges } from "../../lib/report-proposal.ts";
 import { addTemplateTab } from "../../lib/report-templates.ts";
 import { definitionThumbnail, thumbnail } from "../../lib/report-thumbnail.ts";
@@ -970,11 +971,11 @@ export function moduleTitle(
     case "chart":
       return m.metrics.length === 0
         ? "Chart"
-        : `${m.metrics.map(metric).join(", ")}${m.breakdown ? ` by ${dimension(m.breakdown).toLowerCase()}` : ""}`;
+        : `${m.metrics.map(metric).join(", ")}${m.breakdown ? ` by ${inSentence(dimension(m.breakdown))}` : ""}`;
     case "table":
       return m.metrics.length === 0
         ? "Table"
-        : `${m.metrics.map(metric).join(", ")} by ${"breakdown" in m.rows ? dimension(m.rows.breakdown).toLowerCase() : m.rows.period}`;
+        : `${m.metrics.map(metric).join(", ")} by ${"breakdown" in m.rows ? inSentence(dimension(m.rows.breakdown)) : m.rows.period}`;
     case "targets":
       return "Targets";
     case "text":
@@ -1182,14 +1183,14 @@ function ControlsCard({
             return (
               <li key={f.id} className="flex min-h-11 items-center gap-2 py-1 text-sm">
                 <span className="mr-auto">
-                  Filter by {label.toLowerCase()}
+                  Filter by {inSentence(label)}
                   <span className="text-muted"> · readers pick values</span>
                 </span>
                 {locked ? null : (
                   <Button
                     size="sm"
                     variant="ghost"
-                    aria-label={`Remove the ${label.toLowerCase()} filter`}
+                    aria-label={`Remove the ${inSentence(label)} filter`}
                     onClick={() => edit(removeControl(definition, f.id))}
                   >
                     Remove

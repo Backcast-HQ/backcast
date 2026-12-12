@@ -22,6 +22,7 @@ import {
 } from "@backcast/reporting";
 import { Alert, Button, Field, Input, Select, type ValueUnit } from "@backcast/ui";
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { inSentence } from "../../lib/labels.ts";
 
 export interface MetricOption {
   key: string;
@@ -479,7 +480,7 @@ function ChartSettings({
           <option value="">Over time</option>
           {dims.map((d) => (
             <option key={d.key} value={d.key}>
-              By {d.label.toLowerCase()}
+              By {inSentence(d.label)}
             </option>
           ))}
         </Select>
