@@ -392,10 +392,14 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByText("Published as version 1.")).toBeVisible();
     await page.getByRole("link", { name: "View report" }).click();
+    // The builder shows the same headings, so measure only once the report itself is open.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 
     const box = async (title: string) => {
       const heading = page.getByRole("heading", { name: title, exact: true });
       await expect(heading).toBeVisible();
+      // A redraw can swap the heading between finding and measuring it, so wait until it measures.
+      await expect.poll(() => heading.boundingBox()).not.toBeNull();
       const b = await heading.boundingBox();
       if (!b) throw new Error(`no box for ${title}`);
       return b;
