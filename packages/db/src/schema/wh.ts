@@ -49,6 +49,8 @@ export const adCampaigns = whSchema.table(
     name: text("name").notNull(),
     status: text("status"),
     campaignType: text("campaign_type"),
+    /** LinkedIn's campaign group, by name (ADR 0035). */
+    campaignGroup: text("campaign_group"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -59,6 +61,20 @@ export const adCampaigns = whSchema.table(
     }).onDelete("cascade"),
   ],
 );
+
+/**
+ * Video watch depth (ADR 0035). Google's quartiles are its shares of impressions times the row's
+ * impressions, so they're decimals; every other platform's are whole counts.
+ */
+const videoDepth = () => ({
+  videoViews2s: count("video_views_2s"),
+  videoViews6s: count("video_views_6s"),
+  videoThruplays: count("video_thruplays"),
+  videoP25: money("video_p25"),
+  videoP50: money("video_p50"),
+  videoP75: money("video_p75"),
+  videoP100: money("video_p100"),
+});
 
 export const adCampaignDaily = whSchema.table(
   "ad_campaign_daily",
@@ -85,6 +101,17 @@ export const adCampaignDaily = whSchema.table(
     shares: count("shares"),
     follows: count("follows"),
     engagements: count("engagements"),
+    /**
+     * More of the platforms' own counts (ADR 0035), null where a platform doesn't report them:
+     * Google's all and view-through conversions and cart data revenue, LinkedIn's landing page
+     * clicks, and video watch depth.
+     */
+    allConversions: money("all_conversions"),
+    allConversionsValue: money("all_conversions_value"),
+    viewThroughConversions: count("view_through_conversions"),
+    cartRevenue: money("cart_revenue"),
+    linkClicks: count("link_clicks"),
+    ...videoDepth(),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -617,6 +644,249 @@ export const crmPipelines = whSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.pipelineId, t.stageId] }),
+    factKeys(t),
+  ],
+);
+
+// Ad platform detail below the campaign (ADR 0035, migration 0065). Facts carry ids; names live in
+// the dimension tables. Each daily table is a re-cut of ad_campaign_daily, never summed with it.
+
+/** Ad groups, ad sets and Performance Max asset groups (`adGroupType` ASSET_GROUP). */
+export const adGroups = whSchema.table(
+  "ad_groups",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    adGroupId: text("ad_group_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    name: text("name").notNull(),
+    status: text("status"),
+    adGroupType: text("ad_group_type"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.adGroupId] }), factKeys(t)],
+);
+
+/** Ads and creatives, with their format and final URL (no query string or fragment). */
+export const ads = whSchema.table(
+  "ads",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    adId: text("ad_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    adGroupId: text("ad_group_id"),
+    name: text("name").notNull(),
+    status: text("status"),
+    adType: text("ad_type"),
+    finalUrl: text("final_url"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.adId] }), factKeys(t)],
+);
+
+/** Google's keyword criteria; a criterion id is unique only within its ad group. */
+export const adKeywords = whSchema.table(
+  "ad_keywords",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    adGroupId: text("ad_group_id").notNull(),
+    criterionId: text("criterion_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    text: text("text").notNull(),
+    matchType: text("match_type").notNull(),
+    status: text("status"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.adGroupId, t.criterionId] }),
+    factKeys(t),
+  ],
+);
+
+const adFact = () => ({
+  workspaceId: uuid("workspace_id").notNull(),
+  connectionId: uuid("connection_id").notNull(),
+  date: date("date").notNull(),
+  campaignId: text("campaign_id").notNull(),
+});
+/** Every ad re-cut's measures; a count the platform doesn't report on that level is null. */
+const adMeasures = () => ({
+  sourceTz: sourceTz(),
+  currency: char("currency", { length: 3 }).notNull(),
+  impressions: count("impressions").notNull(),
+  clicks: count("clicks").notNull(),
+  spend: money("spend").notNull(),
+  conversions: money("conversions"),
+  conversionsValue: money("conversions_value"),
+  allConversions: money("all_conversions"),
+  allConversionsValue: money("all_conversions_value"),
+});
+const actionMeasures = () => ({
+  actionId: text("action_id").notNull(),
+  actionCategory: text("action_category").notNull(),
+  sourceTz: sourceTz(),
+  currency: char("currency", { length: 3 }).notNull(),
+  conversions: money("conversions").notNull(),
+  conversionsValue: money("conversions_value").notNull(),
+  runId: uuid("run_id").notNull(),
+});
+
+export const adGroupDaily = whSchema.table(
+  "ad_group_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id").notNull(),
+    ...adMeasures(),
+    videoViews: count("video_views"),
+    ...videoDepth(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Per ad and day. LinkedIn's creatives have no ad group, so the key allows a null one. */
+export const adDaily = whSchema.table(
+  "ad_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id"),
+    adId: text("ad_id").notNull(),
+    ...adMeasures(),
+    videoViews: count("video_views"),
+    ...videoDepth(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("ad_daily_key")
+      .on(t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId, t.adId)
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/** Device is MOBILE, DESKTOP, TABLET, CONNECTED_TV or OTHER. */
+export const adDeviceDaily = whSchema.table(
+  "ad_device_daily",
+  {
+    ...adFact(),
+    device: text("device").notNull(),
+    ...adMeasures(),
+    videoViews: count("video_views"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.device] }),
+    factKeys(t),
+  ],
+);
+
+export const adKeywordDaily = whSchema.table(
+  "ad_keyword_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id").notNull(),
+    criterionId: text("criterion_id").notNull(),
+    ...adMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId, t.criterionId],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Capped per ad group and day; the folded tail is `(other)`, never a search term. */
+export const adSearchTermDaily = whSchema.table(
+  "ad_search_term_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id"),
+    searchTerm: text("search_term").notNull(),
+    matchType: text("match_type"),
+    folded: boolean("folded").notNull().default(false),
+    ...adMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("ad_search_term_daily_key")
+      .on(
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.campaignId,
+        t.adGroupId,
+        t.searchTerm,
+        t.matchType,
+        t.folded,
+      )
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/** Conversion actions by ad, or by ad group with no ad (Google, Choozle). */
+export const adDetailActionDaily = whSchema.table(
+  "ad_detail_action_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id"),
+    adId: text("ad_id"),
+    ...actionMeasures(),
+  },
+  (t) => [
+    unique("ad_detail_action_daily_key")
+      .on(t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId, t.adId, t.actionId)
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/** Meta's conversion actions by campaign and device. */
+export const adDeviceActionDaily = whSchema.table(
+  "ad_device_action_daily",
+  {
+    ...adFact(),
+    device: text("device").notNull(),
+    ...actionMeasures(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.device, t.actionId],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * Google's search impression share as its counts: the share over any range is impressions over
+ * eligible impressions, a ratio of sums. `capped` marks a day Google sent a bound, not a share.
+ */
+export const adSearchShareDaily = whSchema.table(
+  "ad_search_share_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id"),
+    sourceTz: sourceTz(),
+    impressions: count("impressions").notNull(),
+    eligibleImpressions: money("eligible_impressions").notNull(),
+    lostBudgetImpressions: money("lost_budget_impressions").notNull(),
+    lostRankImpressions: money("lost_rank_impressions").notNull(),
+    capped: boolean("capped").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("ad_search_share_daily_key")
+      .on(t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId)
+      .nullsNotDistinct(),
     factKeys(t),
   ],
 );
