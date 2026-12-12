@@ -52,6 +52,12 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "web.channel_group": "GA4 channel",
   "web.source": "GA4 source",
   "web.medium": "GA4 medium",
+  "web.campaign": "GA4 campaign",
+  "web.device": "Device",
+  "web.new_vs_returning": "New or returning",
+  "web.landing_page": "Landing page",
+  "web.page": "Page",
+  "web.event_name": "Event",
   "search.query": "Search query",
   "search.device": "Search device",
 };

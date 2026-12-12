@@ -83,16 +83,28 @@ campaigns, so they split spend, impressions, clicks and the rates built from the
 
 A source's own breakdowns split only that source's metrics:
 
-| Dimension           | What it is                                                 | Splits                      |
-| ------------------- | ---------------------------------------------------------- | --------------------------- |
-| `web.channel_group` | GA4's session default channel group, such as `Paid Search` | GA4 metrics, leads included |
-| `web.source`        | GA4's session source, such as `google`                     | GA4 metrics but leads       |
-| `web.medium`        | GA4's session medium, such as `cpc` or `(none)`            | GA4 metrics but leads       |
-| `search.query`      | The Search Console query                                   | Search Console metrics      |
-| `search.device`     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`     | Search Console metrics      |
+| Dimension              | What it is                                                                            | Splits                                             |
+| ---------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `web.channel_group`    | GA4's session default channel group, such as `Paid Search`                            | GA4 metrics, leads included                        |
+| `web.source`           | GA4's session source, such as `google`                                                | GA4 metrics but leads                              |
+| `web.medium`           | GA4's session medium, such as `cpc` or `(none)`                                       | GA4 metrics but leads                              |
+| `web.campaign`         | GA4's session campaign: the UTM campaign, or the Google Ads campaign when auto-tagged | GA4 session metrics                                |
+| `web.device`           | GA4's device category: `desktop`, `mobile`, `tablet`                                  | GA4 session metrics                                |
+| `web.new_vs_returning` | `new` or `returning`                                                                  | GA4 session metrics                                |
+| `web.landing_page`     | The page a session began on, without its query string                                 | GA4 session metrics                                |
+| `web.page`             | A page's path, without its query string                                               | Page views, events, key events and engagement time |
+| `web.event_name`       | GA4's event name, such as `purchase`                                                  | Events, key events and event value                 |
+| `search.query`         | The Search Console query                                                              | Search Console metrics                             |
+| `search.device`        | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`                                | Search Console metrics                             |
 
 Leads split by channel group but not by source or medium, because GA4's key events land by channel
-group only. Search Console's queries add up to less than its total: it leaves out anonymized
+group only. GA4's breakdowns come from separate reports, so two that no one report holds (device
+and campaign, say) have no data together; campaign goes with source, medium and channel group, and
+device with new or returning and channel group. Sessions don't split by `web.page`: a session views
+many pages. GA4 metrics that are rows of their own (such as purchases) never split by
+`web.event_name`; read `event_count` or `key_events` by event name instead. Pages and landing pages
+add up to a little less than the site: Backcast keeps each day's 2,000 biggest and folds the rest,
+which no page includes. Search Console's queries add up to less than its total: it leaves out anonymized
 queries, and Backcast keeps each day's top queries and folds the rest, which no query group
 includes. A query by `search.query` and `search.device` together has no data, since queries land
 without a device. A breakdown by one of these that would answer more than 100,000 rows (periods times groups) is refused: queries by day over a long range can reach that, so filter them or ask by week, month or in total.

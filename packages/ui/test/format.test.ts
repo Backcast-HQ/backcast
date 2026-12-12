@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatChange, formatValue, relativeChange } from "../src/format.ts";
+import { formatChange, formatDuration, formatValue, relativeChange } from "../src/format.ts";
 
 const en = { currency: "USD", locale: "en-US" };
 
@@ -67,5 +67,16 @@ describe("formatChange", () => {
     expect(formatChange(0.0123, "en-US")).toBe("1.2%");
     expect(formatChange(-0.0123, "en-US")).toBe("1.2%");
     expect(formatChange(0.256, "en-US")).toBe("26%");
+  });
+});
+
+describe("formatDuration", () => {
+  it("shows minutes and seconds, or seconds alone under a minute", () => {
+    expect(formatValue("65.4", { unit: "seconds", currency: "USD", locale: "en-US" })).toBe(
+      "1m 05s",
+    );
+    expect(formatDuration(42, "en-US")).toBe("42s");
+    expect(formatDuration(3725, "en-US")).toBe("62m 05s");
+    expect(formatDuration(0, "en-US")).toBe("0s");
   });
 });

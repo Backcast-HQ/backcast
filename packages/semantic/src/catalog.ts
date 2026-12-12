@@ -11,7 +11,8 @@
  *   do Merchant Center free listings (`listing_`).
  */
 
-export type MetricUnit = "count" | "currency" | "percent" | "ratio";
+/** `seconds` is a duration (ADR 0033), shown as minutes and seconds. */
+export type MetricUnit = "count" | "currency" | "percent" | "ratio" | "seconds";
 /**
  * Which way is good news, by default: `up`, `down`, or `neutral` when it depends on the brand
  * (spend). It's only a default: views, reports and targets are to choose their own (ADR 0011),
@@ -144,6 +145,23 @@ export const METRICS: readonly MetricDefinition[] = [
   input("engaged_sessions", "Engaged sessions"),
   input("key_events", "Key events"),
   input("web_total_revenue", "Site revenue (GA4)", { unit: "currency" }),
+  // GA4's wider data (ADR 0033): the funnel, new users and events. Its purchases and revenue never
+  // add into `orders` or `revenue`, which are Shopify's: GA4 misses ad-blocked and server-side orders.
+  input("new_users", "New users"),
+  input("event_count", "Events", { direction: "neutral" }),
+  input("add_to_carts", "Add to carts"),
+  input("checkouts", "Checkouts"),
+  input("web_purchases", "Site purchases (GA4)"),
+  input("web_purchase_revenue", "Purchase revenue (GA4)", { unit: "currency" }),
+  input("bounced_sessions", "Bounced sessions", { direction: "down" }),
+  // The sum of every event's `value` parameter, in the property's currency.
+  input("event_value", "Event value (GA4)", { unit: "currency" }),
+  // GA4's engagement time in seconds: average engagement time's numerator.
+  input("engagement_seconds", "Engagement time", {
+    unit: "seconds",
+    direction: "neutral",
+    internal: true,
+  }),
   input("organic_sessions", "Organic sessions"),
   input("organic_conversions", "Organic conversions"),
   input("search_impressions", "Search impressions"),
@@ -209,6 +227,34 @@ export const METRICS: readonly MetricDefinition[] = [
   }),
   // GA4's engagement rate, apart from the social `engagement_rate` (engagements over reach).
   rate("web_engagement_rate", "Site engagement rate", "engaged_sessions", "sessions"),
+  // GA4's own bounce rate: the sessions that weren't engaged, over sessions.
+  rate("web_bounce_rate", "Bounce rate", "bounced_sessions", "sessions", { direction: "down" }),
+  // Per session, a ratio of sums over any range; GA4's own is per active user, which can't be summed.
+  rate(
+    "average_engagement_time",
+    "Average engagement time per session",
+    "engagement_seconds",
+    "sessions",
+    { unit: "seconds" },
+  ),
+  rate("views_per_session", "Views per session", "page_views", "sessions", { unit: "ratio" }),
+  rate("events_per_session", "Events per session", "event_count", "sessions", {
+    unit: "ratio",
+    direction: "neutral",
+  }),
+  rate("web_add_to_cart_rate", "Add-to-cart rate", "add_to_carts", "sessions"),
+  rate("web_checkout_rate", "Checkout rate", "checkouts", "sessions"),
+  rate("web_purchase_rate", "Site conversion rate (GA4)", "web_purchases", "sessions"),
+  rate("cart_to_purchase_rate", "Cart-to-purchase rate", "web_purchases", "add_to_carts"),
+  rate("web_aov", "Average purchase value (GA4)", "web_purchase_revenue", "web_purchases", {
+    unit: "currency",
+  }),
+  rate("web_revenue_per_session", "Revenue per session (GA4)", "web_purchase_revenue", "sessions", {
+    unit: "currency",
+  }),
+  rate("new_user_share", "New user share of sessions", "new_users", "sessions", {
+    direction: "neutral",
+  }),
   rate(
     "organic_conversion_rate",
     "Organic conversion rate",

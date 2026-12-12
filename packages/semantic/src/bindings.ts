@@ -16,7 +16,12 @@ import {
   searchQueryDaily,
   shopifyOrders,
   shopifySales,
+  webCampaignDaily,
+  webDeviceDaily,
+  webEventDaily,
   webKeyEventDaily,
+  webLandingPageDaily,
+  webPageDaily,
   webSessionsDaily,
 } from "@backcast/db";
 import { and, sql, type SQL } from "drizzle-orm";
@@ -80,6 +85,12 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "web.channel_group",
   "web.source",
   "web.medium",
+  "web.campaign",
+  "web.device",
+  "web.new_vs_returning",
+  "web.landing_page",
+  "web.page",
+  "web.event_name",
   "search.query",
   "search.device",
 ]);
@@ -116,6 +127,190 @@ const web = {
     "web.medium": webSessionsDaily.medium,
   },
 };
+
+/** GA4's base report measures (ADR 0033), by their column names on the tables that carry them. */
+type WebMeasure =
+  | "sessions"
+  | "engagedSessions"
+  | "screenPageViews"
+  | "keyEvents"
+  | "totalRevenue"
+  | "userEngagementSeconds"
+  | "newUsers"
+  | "eventCount"
+  | "addToCarts"
+  | "checkouts"
+  | "purchases"
+  | "purchaseRevenue"
+  | "eventValue";
+
+/** One GA4 table: the base report or a re-cut of it, with the measures and dimensions it has. */
+interface WebCut {
+  table: PgTable;
+  connectionId: PgColumn;
+  date: PgColumn;
+  channelGroup: PgColumn;
+  currency?: PgColumn;
+  /** The folded tail past a per-day cap: no page, so left out of a query by one. */
+  folded?: PgColumn;
+  columns: Partial<Record<ColumnDimension, PgColumn>>;
+  measures: Partial<Record<WebMeasure, PgColumn>>;
+  /** Measures a row loaded before they were landed has none of (migration 0063): no data. */
+  nullable?: ReadonlySet<WebMeasure>;
+}
+
+const FUNNEL = [
+  "newUsers",
+  "eventCount",
+  "addToCarts",
+  "checkouts",
+  "purchases",
+  "purchaseRevenue",
+] as const;
+const SESSION_MEASURES = [
+  "sessions",
+  "engagedSessions",
+  "screenPageViews",
+  "keyEvents",
+  "totalRevenue",
+  "userEngagementSeconds",
+  ...FUNNEL,
+] as const;
+/** The base's session measures, which the base and its session re-cuts all carry. */
+const sessionMeasures = (t: Record<(typeof SESSION_MEASURES)[number], PgColumn>) =>
+  Object.fromEntries(SESSION_MEASURES.map((m) => [m, t[m]])) as Partial<
+    Record<WebMeasure, PgColumn>
+  >;
+
+const WEB_BASE: WebCut = {
+  ...web,
+  channelGroup: webSessionsDaily.channelGroup,
+  currency: webSessionsDaily.currency,
+  measures: { ...sessionMeasures(webSessionsDaily), eventValue: webSessionsDaily.eventValue },
+  nullable: new Set([...FUNNEL, "eventValue"]),
+};
+
+/**
+ * GA4's re-cuts, in the order a query tries them (ADR 0032, 0033): each holds the base's sessions
+ * (or part of its measures) split by more keys, and is read only for a query by one of them.
+ */
+const WEB_RECUTS: readonly WebCut[] = [
+  {
+    table: webCampaignDaily,
+    connectionId: webCampaignDaily.connectionId,
+    date: webCampaignDaily.date,
+    channelGroup: webCampaignDaily.channelGroup,
+    currency: webCampaignDaily.currency,
+    columns: {
+      "web.channel_group": webCampaignDaily.channelGroup,
+      "web.source": webCampaignDaily.source,
+      "web.medium": webCampaignDaily.medium,
+      "web.campaign": webCampaignDaily.campaignName,
+    },
+    measures: sessionMeasures(webCampaignDaily),
+  },
+  {
+    table: webDeviceDaily,
+    connectionId: webDeviceDaily.connectionId,
+    date: webDeviceDaily.date,
+    channelGroup: webDeviceDaily.channelGroup,
+    currency: webDeviceDaily.currency,
+    columns: {
+      "web.channel_group": webDeviceDaily.channelGroup,
+      "web.device": webDeviceDaily.deviceCategory,
+      "web.new_vs_returning": webDeviceDaily.newVsReturning,
+    },
+    measures: sessionMeasures(webDeviceDaily),
+  },
+  {
+    table: webLandingPageDaily,
+    connectionId: webLandingPageDaily.connectionId,
+    date: webLandingPageDaily.date,
+    channelGroup: webLandingPageDaily.channelGroup,
+    currency: webLandingPageDaily.currency,
+    folded: webLandingPageDaily.folded,
+    columns: {
+      "web.channel_group": webLandingPageDaily.channelGroup,
+      "web.landing_page": webLandingPageDaily.landingPage,
+    },
+    measures: sessionMeasures(webLandingPageDaily),
+  },
+  {
+    // Only what happens on a page: a session views many pages, so sessions don't split by one.
+    table: webPageDaily,
+    connectionId: webPageDaily.connectionId,
+    date: webPageDaily.date,
+    channelGroup: webPageDaily.channelGroup,
+    folded: webPageDaily.folded,
+    columns: {
+      "web.channel_group": webPageDaily.channelGroup,
+      "web.page": webPageDaily.pagePath,
+    },
+    measures: {
+      screenPageViews: webPageDaily.screenPageViews,
+      eventCount: webPageDaily.eventCount,
+      keyEvents: webPageDaily.keyEvents,
+      userEngagementSeconds: webPageDaily.userEngagementSeconds,
+    },
+  },
+  {
+    table: webEventDaily,
+    connectionId: webEventDaily.connectionId,
+    date: webEventDaily.date,
+    channelGroup: webEventDaily.channelGroup,
+    currency: webEventDaily.currency,
+    columns: {
+      "web.channel_group": webEventDaily.channelGroup,
+      "web.event_name": webEventDaily.eventName,
+    },
+    measures: {
+      eventCount: webEventDaily.eventCount,
+      keyEvents: webEventDaily.keyEvents,
+      eventValue: webEventDaily.eventValue,
+    },
+  },
+];
+
+/**
+ * A GA4 input: the base report for totals and its re-cuts for a query by their keys, on every
+ * table that has each of the measure's columns. `combine` builds the measure from them (one
+ * column, or bounced sessions' difference). Amounts carry the property's currency.
+ */
+function webInput(
+  names: readonly WebMeasure[],
+  opts: {
+    combine?: (columns: PgColumn[]) => SQL;
+    currency?: boolean;
+    /** Counts only some rows of each table, from its channel group. */
+    filter?: (channelGroup: PgColumn) => SQL;
+  } = {},
+): Binding[] {
+  const combine = opts.combine ?? (([c]) => sql`${c}`);
+  const bind = (cut: WebCut): Binding | null => {
+    const columns = names.map((n) => cut.measures[n]);
+    if (columns.some((c) => c === undefined)) return null;
+    const present = columns as PgColumn[];
+    const rows = and(
+      ...names.flatMap((n, i) => (cut.nullable?.has(n) ? [sql`${present[i]} is not null`] : [])),
+      ...(cut.folded ? [sql`not ${cut.folded}`] : []),
+    );
+    return {
+      table: cut.table,
+      connectionId: cut.connectionId,
+      date: cut.date,
+      measure: combine(present),
+      columns: cut.columns,
+      ...(opts.currency && cut.currency ? { currency: cut.currency } : {}),
+      ...(opts.filter ? { filter: opts.filter(cut.channelGroup) } : {}),
+      ...(rows ? { rows } : {}),
+    };
+  };
+  const base = bind(WEB_BASE);
+  if (!base) throw new Error(`GA4's base report has no ${names.join(", ")}`);
+  const recuts = WEB_RECUTS.map(bind).filter((b): b is Binding => b !== null);
+  return [{ ...base, recuts }];
+}
+
 /**
  * Search Console: the device table for totals, and the query table, a capped re-cut, read only for
  * a query by `search.query`. Its folded tail past the cap is no query, so it's left out: a range's
@@ -247,20 +442,27 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   comments: engagement("comments"),
   shares: engagement("shares"),
   follows: engagement("follows"),
-  sessions: [{ ...web, measure: sql`${webSessionsDaily.sessions}` }],
-  page_views: [{ ...web, measure: sql`${webSessionsDaily.screenPageViews}` }],
-  engaged_sessions: [{ ...web, measure: sql`${webSessionsDaily.engagedSessions}` }],
-  key_events: [{ ...web, measure: sql`${webSessionsDaily.keyEvents}` }],
-  web_total_revenue: [
-    { ...web, currency: webSessionsDaily.currency, measure: sql`${webSessionsDaily.totalRevenue}` },
-  ],
-  organic_sessions: [
-    {
-      ...web,
-      measure: sql`${webSessionsDaily.sessions}`,
-      filter: sql`${webSessionsDaily.channelGroup} = 'Organic Search'`,
-    },
-  ],
+  sessions: webInput(["sessions"]),
+  page_views: webInput(["screenPageViews"]),
+  engaged_sessions: webInput(["engagedSessions"]),
+  key_events: webInput(["keyEvents"]),
+  web_total_revenue: webInput(["totalRevenue"], { currency: true }),
+  organic_sessions: webInput(["sessions"], {
+    filter: (channelGroup) => sql`${channelGroup} = 'Organic Search'`,
+  }),
+  // GA4's wider data (ADR 0033).
+  new_users: webInput(["newUsers"]),
+  event_count: webInput(["eventCount"]),
+  add_to_carts: webInput(["addToCarts"]),
+  checkouts: webInput(["checkouts"]),
+  web_purchases: webInput(["purchases"]),
+  web_purchase_revenue: webInput(["purchaseRevenue"], { currency: true }),
+  engagement_seconds: webInput(["userEngagementSeconds"]),
+  // Sessions that weren't engaged: GA4's own bounces, a count, so bounce rate is a ratio of sums.
+  bounced_sessions: webInput(["sessions", "engagedSessions"], {
+    combine: ([sessions, engaged]) => sql`${sessions} - ${engaged}`,
+  }),
+  event_value: webInput(["eventValue"], { currency: true }),
   search_impressions: [search("impressions")],
   search_clicks: [search("clicks")],
   search_position_impressions: [search("positionImpressions")],
