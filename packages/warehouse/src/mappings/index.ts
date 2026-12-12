@@ -17,7 +17,12 @@ import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
 import { choozleCampaignActions, choozleCampaignReport } from "./choozle.ts";
-import { linkedinCampaignActions, linkedinCampaignReport } from "./linkedin-ads.ts";
+import {
+  linkedinCampaignActions,
+  linkedinCampaignReport,
+  linkedinReachMonthly,
+  linkedinReachWeekly,
+} from "./linkedin-ads.ts";
 import { tiktokCampaignActions, tiktokCampaignReport } from "./tiktok-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
@@ -76,6 +81,8 @@ export {
   linkedinCampaignActionsDaily,
   linkedinCampaignReport,
   linkedinCampaignReportDaily,
+  linkedinReachMonthly,
+  linkedinReachWeekly,
 } from "./linkedin-ads.ts";
 export {
   tiktokActionCategory,
@@ -112,6 +119,8 @@ function entry<Payload, Table extends WhDailyTable>(
   };
 }
 
+export { reachMapping, reachPeriodRow } from "./reach.ts";
+
 /** The window mappings, checked together: one stream per provider and table. */
 export const windowMappings: readonly WindowEntry[] = [
   entry(googleCampaignPerformance),
@@ -122,6 +131,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(tiktokCampaignActions),
   entry(linkedinCampaignReport),
   entry(linkedinCampaignActions),
+  entry(linkedinReachWeekly),
+  entry(linkedinReachMonthly),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(ga4Sessions),

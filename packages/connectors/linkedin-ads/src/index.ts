@@ -34,7 +34,17 @@ import {
   toCampaignActionsRows,
   toCampaignReportRow,
 } from "./rows.ts";
+import {
+  periodSpans,
+  REACH_FIELDS,
+  type ReachPeriod,
+  type ReachRow,
+  reachRow,
+  toReachRow,
+} from "./reach.ts";
 
+export { periodSpans, toReachRow } from "./reach.ts";
+export type { ReachRow } from "./reach.ts";
 export {
   API_BASE,
   API_VERSION,
@@ -231,6 +241,64 @@ export function analyticsQuery(accountId: string, span: DateWindow, fields: read
 const analyticsPage = z.object({ elements: z.array(z.unknown()).default([]) });
 
 /**
+ * Reach for one level over one period: `timeGranularity=ALL`, so LinkedIn counts each member once
+ * across the range. One element per campaign, or the account's one; far under the 15,000 cap.
+ */
+export async function readReach(
+  ctx: CallContext,
+  accountId: string,
+  level: "campaign" | "account",
+  span: DateWindow,
+): Promise<unknown[]> {
+  const query = [
+    "q=analytics",
+    `pivot=${level === "campaign" ? "CAMPAIGN" : "ACCOUNT"}`,
+    "timeGranularity=ALL",
+    `dateRange=(start:${restliDate(span.from)},end:${restliDate(span.to)})`,
+    `accounts=List(${encodeURIComponent(`urn:li:sponsoredAccount:${accountId}`)})`,
+    `fields=${REACH_FIELDS.join(",")}`,
+  ].join("&");
+  return analyticsPage.parse(await linkedinGet(ctx, "/adAnalytics", query)).elements;
+}
+
+/**
+ * Reach once a day (ADR 0035), over a window the SDK starts on a period's first day: 14 days is
+ * the current and previous week, 62 the current and previous month.
+ */
+const REACH_WINDOW_DAYS: Record<ReachPeriod, number> = { week: 14, month: 62 };
+
+function reachStream(period: ReachPeriod) {
+  return defineStream<Config, Credentials, ReachRow>({
+    name: period === "week" ? "reach_weekly" : "reach_monthly",
+    grain: period,
+    timeZone: "utc",
+    restatementWindowDays: REACH_WINDOW_DAYS[period],
+    everyHours: 24,
+    rowSchema: reachRow,
+    key: ["campaignId"],
+    measures: ["reach", "impressions"],
+    async read(ctx, { window }) {
+      const id = ctx.config.adAccountId;
+      // The account read first: adAnalytics answers an account the member can't see with nothing.
+      await readAccount(ctx, id);
+      const rows: ReachRow[] = [];
+      let skipped = 0;
+      for (const span of periodSpans(window, period)) {
+        for (const level of ["campaign", "account"] as const) {
+          for (const element of await readReach(ctx, id, level, span)) {
+            const row = toReachRow(element, level, span);
+            if (row) rows.push(row);
+            else skipped++;
+          }
+        }
+      }
+      ctx.log("linkedin reach read", { period, window, rows: rows.length, skipped });
+      return { rows, cursor: null };
+    },
+  });
+}
+
+/**
  * Every element over a window. An answer at the cap may be cut short, and a short window read as
  * whole is one the load deletes stored rows against, so a span that hits it is split in half and
  * asked again; a single day that still hits it fails the run.
@@ -386,5 +454,7 @@ export const connector = defineConnector<Config, Credentials>({
         return { rows, cursor: null };
       },
     }),
+    reachStream("week"),
+    reachStream("month"),
   ],
 });

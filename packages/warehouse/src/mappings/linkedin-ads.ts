@@ -11,6 +11,7 @@ import {
   adConversionActions,
 } from "@backcast/db";
 import { z } from "zod";
+import { reachMapping } from "./reach.ts";
 import { defineWhMapping } from "../wh.ts";
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
@@ -156,3 +157,7 @@ export const linkedinCampaignActions = defineWhMapping({
     ],
   },
 });
+
+/** reach_weekly and reach_monthly: reach per week and month, campaign and account (ADR 0035). */
+export const linkedinReachWeekly = reachMapping("linkedin-ads", "week");
+export const linkedinReachMonthly = reachMapping("linkedin-ads", "month");
