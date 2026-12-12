@@ -15,10 +15,20 @@ export interface FormatOptions {
   compact?: boolean | undefined;
   /** Exactly this many decimals (0 to 4), in place of the unit's own. */
   decimals?: number | undefined;
+  /**
+   * The platform estimates what the value is out of (Google's search impression share, ADR 0035):
+   * shown with "≈" before it, so it never reads as exact.
+   */
+  approximate?: boolean | undefined;
 }
 
 /** The value as text, or null when there's no value to show (no data). */
 export function formatValue(value: string | number | null, opts: FormatOptions): string | null {
+  const text = formatExact(value, opts);
+  return text !== null && opts.approximate ? `≈${text}` : text;
+}
+
+function formatExact(value: string | number | null, opts: FormatOptions): string | null {
   if (value === null) return null;
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return null;

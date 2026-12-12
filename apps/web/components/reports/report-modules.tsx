@@ -52,6 +52,8 @@ import {
   sparkPaths,
   tableLines,
   type MapPlace,
+  APPROXIMATE_NOTE,
+  isApproximate,
   type MetricInfo,
   type Slice,
   type Step,
@@ -448,6 +450,7 @@ function Scorecard({
         noChange={changeCaveat(removed, main, before)}
         currency={ctx.currency}
         locale={ctx.locale}
+        approximateNote={isApproximate(key) ? APPROXIMATE_NOTE : undefined}
         selected={false}
         fitToTile
         className="h-full"
@@ -511,6 +514,7 @@ function Kpis({
               noChange={changeCaveat(removed, response.rows[0], response.compare_rows?.[0])}
               currency={ctx.currency}
               locale={ctx.locale}
+              approximateNote={isApproximate(key) ? APPROXIMATE_NOTE : undefined}
               selected={false}
               fitToTile
             />
@@ -680,6 +684,7 @@ function Chart({
                 kind={kind}
                 label={`${m.label}, ${title}.`}
                 name={m.label}
+                approximate={isApproximate(key)}
                 labels={labels}
                 values={response.rows.map((r) => r.values[key] ?? null)}
                 compare={response.compare_rows?.map((r) => r.values[key] ?? null)}
@@ -708,6 +713,7 @@ function Chart({
                 unit: metricInfo(k).unit,
                 currency: ctx.currency,
                 locale: ctx.locale,
+                approximate: isApproximate(k),
               }) ?? emptyLabel(removedOf(response), r.to),
           ),
         ])}
@@ -739,6 +745,7 @@ function Combo({
     name: p.label,
     draw: p.draw,
     unit: p.unit,
+    approximate: isApproximate(p.key),
     values: response.rows.map((r) => r.values[p.key] ?? null),
     compare:
       compared && p.draw === "line" ? compared.map((r) => r.values[p.key] ?? null) : undefined,
@@ -791,6 +798,7 @@ function Combo({
                 unit: metricInfo(k).unit,
                 currency: ctx.currency,
                 locale: ctx.locale,
+                approximate: isApproximate(k),
               }) ?? emptyLabel(removedOf(response), r.to),
           ),
         ])}
@@ -983,7 +991,12 @@ function PlaceMap({
   if (places.length === 0 && !unplaced) {
     return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
   }
-  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  const opts = {
+    unit: metric.unit,
+    currency: ctx.currency,
+    locale: ctx.locale,
+    approximate: isApproximate(metric.key),
+  };
   const changes = noChange === undefined;
   const change = (b: { amount: string | null; previous?: string | null | undefined }) =>
     b.previous !== undefined && changes
@@ -1077,7 +1090,12 @@ function Pie({
   if (slices.length === 0) {
     return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
   }
-  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  const opts = {
+    unit: metric.unit,
+    currency: ctx.currency,
+    locale: ctx.locale,
+    approximate: isApproximate(metric.key),
+  };
   const percent = (share: number) =>
     new Intl.NumberFormat(ctx.locale, {
       style: "percent",
@@ -1157,7 +1175,12 @@ function Donut({
   if (slices.length === 0) {
     return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
   }
-  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  const opts = {
+    unit: metric.unit,
+    currency: ctx.currency,
+    locale: ctx.locale,
+    approximate: isApproximate(metric.key),
+  };
   const percent = (share: number) =>
     new Intl.NumberFormat(ctx.locale, {
       style: "percent",
@@ -1279,7 +1302,12 @@ function Funnel({
       <ol className="flex flex-col gap-3" aria-label={title}>
         {steps.map((s, i) => {
           const m = metricInfo(s.key, directions);
-          const opts = { unit: m.unit, currency: ctx.currency, locale: ctx.locale };
+          const opts = {
+            unit: m.unit,
+            currency: ctx.currency,
+            locale: ctx.locale,
+            approximate: isApproximate(m.key),
+          };
           const before = steps[i - 1];
           return (
             <li key={s.key} className="flex flex-col gap-1">
@@ -1349,7 +1377,12 @@ function Bars({
     return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
   }
   const max = Math.max(0, ...bars.map((b) => (b.amount === null ? 0 : Number(b.amount))));
-  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  const opts = {
+    unit: metric.unit,
+    currency: ctx.currency,
+    locale: ctx.locale,
+    approximate: isApproximate(metric.key),
+  };
   return (
     <div className="flex flex-col gap-2">
       <ul className="flex flex-col gap-2" aria-label={title}>
@@ -1460,6 +1493,7 @@ function Pivot({
       currency: ctx.currency,
       locale: ctx.locale,
       ...tableNumbers(module, m.key),
+      approximate: isApproximate(m.key),
     }) ?? "–";
   const first =
     module.labels?.label ??
@@ -1476,7 +1510,12 @@ function Pivot({
   const sticky = "sticky left-0 z-10 bg-surface pr-3 print:static";
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-text-2">{module.labels?.[m.key] ?? m.label}</p>
+      <p
+        className="text-xs text-text-2"
+        title={isApproximate(m.key) ? APPROXIMATE_NOTE : undefined}
+      >
+        {module.labels?.[m.key] ?? m.label}
+      </p>
       {/* Focusable so it can scroll sideways from the keyboard on a phone. */}
       <div
         className="overflow-x-auto print:overflow-visible"
@@ -1587,6 +1626,7 @@ function Table({
     currency: ctx.currency,
     locale: ctx.locale,
     ...tableNumbers(module, m.key),
+    approximate: isApproximate(m.key),
   });
   const cell = (m: MetricInfo, v: string | null | undefined) =>
     formatValue(v ?? null, opts(m)) ?? "–";
@@ -1610,7 +1650,11 @@ function Table({
               </th>
               {metrics.map((m) => (
                 <Fragment key={m.key}>
-                  <th scope="col" className="py-2 pl-3 text-right font-medium whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="py-2 pl-3 text-right font-medium whitespace-nowrap"
+                    title={isApproximate(m.key) ? APPROXIMATE_NOTE : undefined}
+                  >
                     {name(m)}
                   </th>
                   {changeColumns ? (

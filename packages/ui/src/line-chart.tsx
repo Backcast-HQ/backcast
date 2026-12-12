@@ -22,6 +22,8 @@ export interface LineChartProps {
   name: string;
   compareName?: string | undefined;
   unit: ValueUnit;
+  /** The values are approximate: the tooltip shows each with "≈". */
+  approximate?: boolean | undefined;
   currency: string;
   locale?: string | undefined;
   /** Says what the chart shows, for screen readers; a table of the same numbers sits beside it. */
@@ -89,6 +91,7 @@ export function LineChart(props: LineChartProps) {
           unit,
           currency,
           locale,
+          approximate: props.approximate,
         }) ??
         empty ??
         "No data";

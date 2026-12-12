@@ -9,6 +9,8 @@ export interface ComboSeries {
   /** Bars sit behind; lines are drawn over them. */
   draw: "bar" | "line";
   unit: ValueUnit;
+  /** The values are approximate: the tooltip shows each with "≈". */
+  approximate?: boolean | undefined;
   /** Exact decimal strings, null where there's no data (a gap, never 0). */
   values: readonly (string | null)[];
   /** The compared period, point for point: a dashed `--muted` line, for lines only. */
@@ -55,11 +57,12 @@ export function ComboChart(props: ComboChartProps) {
         .filter((s) => axes.includes(s.unit));
       const num = (vs: readonly (string | null)[]) =>
         vs.map((v) => (v === null ? null : Number(v)));
-      const fmt = (v: unknown, unit: ValueUnit) =>
+      const fmt = (v: unknown, unit: ValueUnit, approximate?: boolean) =>
         formatValue(typeof v === "number" || typeof v === "string" ? v : null, {
           unit,
           currency,
           locale,
+          approximate,
         }) ?? "No data";
       const out: Record<string, unknown>[] = [];
       for (const s of drawn) {
@@ -104,12 +107,13 @@ export function ComboChart(props: ComboChartProps) {
       const tooltip = (params: unknown) => {
         const i = (Array.isArray(params) ? params[0] : params)?.dataIndex ?? 0;
         const lines: { text: string; faded?: boolean }[] = [{ text: labels[i] ?? "" }];
-        for (const s of drawn) lines.push({ text: `${s.name}: ${fmt(s.values[i], s.unit)}` });
+        for (const s of drawn)
+          lines.push({ text: `${s.name}: ${fmt(s.values[i], s.unit, s.approximate)}` });
         for (const s of drawn) {
           if (s.draw !== "line" || !s.compare) continue;
           const day = compareLabels?.[i];
           lines.push({
-            text: `${s.name}${day ? `, ${day}` : ""}: ${fmt(s.compare[i], s.unit)}`,
+            text: `${s.name}${day ? `, ${day}` : ""}: ${fmt(s.compare[i], s.unit, s.approximate)}`,
             faded: true,
           });
         }
