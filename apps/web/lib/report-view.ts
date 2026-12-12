@@ -54,6 +54,16 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "web.medium": "GA4 medium",
   "search.query": "Search query",
   "search.device": "Search device",
+  // Below the campaign on the ad platforms (ADR 0035).
+  "ad.ad_group": "Ad group",
+  "ad.ad": "Ad",
+  "ad.ad_type": "Ad format",
+  "ad.landing_page": "Landing page",
+  "ad.device": "Device",
+  "ad.keyword": "Keyword",
+  "ad.match_type": "Match type",
+  "ad.search_term": "Search term",
+  "ad.campaign_group": "Campaign group",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
@@ -75,6 +85,23 @@ const DEVICES: Readonly<Record<string, string>> = {
   MOBILE: "Mobile",
   TABLET: "Tablet",
 };
+/** The ad platforms' devices (ADR 0035), Google's names, Meta's mapped into them. */
+const AD_DEVICES: Readonly<Record<string, string>> = {
+  ...DEVICES,
+  CONNECTED_TV: "Connected TV",
+  OTHER: "Other",
+};
+
+/**
+ * A code the platforms store in capitals (`RESPONSIVE_SEARCH_AD`, `NEAR_PHRASE`) as words
+ * ("Responsive search ad"), with Performance Max named as Google names it.
+ */
+function codeWords(code: string): string {
+  if (code === "PERFORMANCE_MAX") return "Performance Max";
+  if (!/^[A-Z][A-Z0-9_]*$/.test(code)) return code;
+  const words = code.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 /**
  * A dimension's name inside a sentence ("Sessions by GA4 channel"): lowercased, except a leading
@@ -89,6 +116,8 @@ export function valueLabel(dimension: string, value: string | null): string {
   if (value === null) return "(not set)";
   if (dimension === "platform") return providerName(value);
   if (dimension === "search.device") return DEVICES[value] ?? value;
+  if (dimension === "ad.device") return AD_DEVICES[value] ?? value;
+  if (dimension === "ad.ad_type" || dimension === "ad.match_type") return codeWords(value);
   return value;
 }
 

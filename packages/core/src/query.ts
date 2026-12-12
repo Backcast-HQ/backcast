@@ -45,6 +45,15 @@ export const BUILT_IN_DIMENSIONS = [
   "web.medium",
   "search.query",
   "search.device",
+  "ad.ad_group",
+  "ad.ad",
+  "ad.ad_type",
+  "ad.landing_page",
+  "ad.device",
+  "ad.keyword",
+  "ad.match_type",
+  "ad.search_term",
+  "ad.campaign_group",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
@@ -108,7 +117,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
+        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
     }),
     filter: z
       .union([
@@ -189,6 +198,12 @@ export const QueryWarning = z.discriminatedUnion("code", [
     metric: z.string(),
     input: z.string(),
     dimension: z.string(),
+    /**
+     * Set when the metric's other platforms split but this one's doesn't (an `ad.` dimension,
+     * ADR 0035: LinkedIn has no ad groups, only Google has keywords): this platform's part is
+     * left out of the values, not folded into "(not set)".
+     */
+    platform: z.string().optional(),
   }),
   /**
    * The metric reads reach, which platforms report only per week and per calendar month and which

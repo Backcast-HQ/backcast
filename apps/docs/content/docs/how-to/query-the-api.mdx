@@ -97,6 +97,29 @@ queries, and Backcast keeps each day's top queries and folds the rest, which no 
 includes. A query by `search.query` and `search.device` together has no data, since queries land
 without a device. A breakdown by one of these that would answer more than 100,000 rows (periods times groups) is refused: queries by day over a long range can reach that, so filter them or ask by week, month or in total.
 
+The ad platforms' own breakdowns split spend, impressions, clicks, video views and depth, Google's
+all conversions, and the rates built on them:
+
+| Dimension           | What it is                                                      | Platforms                          |
+| ------------------- | --------------------------------------------------------------- | ---------------------------------- |
+| `ad.ad_group`       | Ad group, ad set or Performance Max asset group, by name        | Google Ads, Meta, TikTok, Choozle  |
+| `ad.ad`             | Ad or creative, by name                                         | Google Ads, Meta, TikTok, LinkedIn |
+| `ad.ad_type`        | The ad's format, such as `RESPONSIVE_SEARCH_AD` or `VIDEO`      | Google Ads, Meta, TikTok, LinkedIn |
+| `ad.landing_page`   | The page the ad links to, without its query string              | Google Ads, Meta, TikTok, LinkedIn |
+| `ad.device`         | `MOBILE`, `DESKTOP`, `TABLET`, `CONNECTED_TV` or `OTHER`        | Google Ads, Meta                   |
+| `ad.keyword`        | Keyword text                                                    | Google Ads                         |
+| `ad.match_type`     | The keyword's, or the search term's, match type                 | Google Ads                         |
+| `ad.search_term`    | What people searched                                            | Google Ads                         |
+| `ad.campaign_group` | LinkedIn's campaign group; other platforms' campaigns have none | Every ad platform                  |
+
+Ad groups and ads with the same name, on one platform or several, are one row. A platform a
+breakdown doesn't cover is left out of the values, not shown as "(not set)", and the
+`not_by_dimension` warning names it in `platform`: spend by `ad.keyword` for a brand on Google Ads
+and Meta is Google's keywords, with a warning that Meta's spend isn't in it. Search terms add up
+to less than the total: Google leaves out rare ones, and Backcast keeps each ad group's top terms
+a day and folds the rest, which no term includes. `ad.device` and `ad.search_term` together have
+no data.
+
 Any metric whose source lacks a dimension the request groups or filters by comes back `null` with
 a `not_by_dimension` warning, never as an unsplit total or 0.
 

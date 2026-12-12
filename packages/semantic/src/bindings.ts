@@ -5,8 +5,17 @@
  */
 import {
   adCampaignDaily,
+  adCampaigns,
   adConversionActionDaily,
+  adDaily,
+  adDeviceDaily,
+  adGroupDaily,
+  adGroups,
+  adKeywordDaily,
+  adKeywords,
+  ads,
   adSearchShareDaily,
+  adSearchTermDaily,
   customDaily,
   crmContactDaily,
   crmDeals,
@@ -66,7 +75,7 @@ export interface Binding {
    * The column each built-in dimension of its own family reads (ADR 0032): GA4's channel group,
    * source and medium, Search Console's device. A query by one the binding lacks can't split it.
    */
-  columns?: Partial<Record<ColumnDimension, PgColumn>>;
+  columns?: Partial<Record<ColumnDimension, PgColumn | SQL>>;
   /**
    * Re-cuts of the same measure by more dimensions (ADR 0002, 0032), such as Search Console's
    * query table. When the binding lacks a dimension a query groups or filters by, the first re-cut
@@ -74,6 +83,11 @@ export interface Binding {
    * carries its own `filter` and `rows`, the same rows' worth as its totals binding.
    */
   recuts?: readonly Binding[];
+  /**
+   * The platforms a re-cut covers (ADR 0035): a connection of another is left out of the input
+   * when the query reads this re-cut, with a warning naming its platform.
+   */
+  providers?: readonly string[];
 }
 
 /** The built-in dimensions a fact column holds. */
@@ -83,6 +97,15 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "web.medium",
   "search.query",
   "search.device",
+  "ad.ad_group",
+  "ad.ad",
+  "ad.ad_type",
+  "ad.landing_page",
+  "ad.device",
+  "ad.keyword",
+  "ad.match_type",
+  "ad.search_term",
+  "ad.campaign_group",
 ]);
 
 /**
@@ -101,9 +124,139 @@ export function bindingFor(b: Binding, dimensions: readonly string[]): Binding |
   return b.recuts?.find(has) ?? null;
 }
 
-const ads = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId };
+/** The ad platforms, whose campaign facts the `ad.` re-cuts cut finer. */
+export const AD_PROVIDERS: readonly string[] = [
+  "google-ads",
+  "meta-ads",
+  "tiktok-ads",
+  "linkedin-ads",
+  "choozle",
+];
+
+/** LinkedIn's campaign group, read off the campaign (ADR 0035); other platforms have none. */
+const campaignGroupOf = (t: { connectionId: PgColumn; campaignId: PgColumn }) =>
+  sql`(select ${adCampaigns.campaignGroup} from ${adCampaigns} where ${adCampaigns.connectionId} = ${t.connectionId} and ${adCampaigns.campaignId} = ${t.campaignId})`;
+const adGroupNameOf = (t: { connectionId: PgColumn; adGroupId: PgColumn }) =>
+  sql`(select ${adGroups.name} from ${adGroups} where ${adGroups.connectionId} = ${t.connectionId} and ${adGroups.adGroupId} = ${t.adGroupId})`;
+const adOf = (
+  t: { connectionId: PgColumn; adId: PgColumn },
+  column: "name" | "adType" | "finalUrl",
+) =>
+  sql`(select ${ads[column]} from ${ads} where ${ads.connectionId} = ${t.connectionId} and ${ads.adId} = ${t.adId})`;
+const keywordOf = (
+  t: { connectionId: PgColumn; adGroupId: PgColumn; criterionId: PgColumn },
+  column: "text" | "matchType",
+) =>
+  sql`(select ${adKeywords[column]} from ${adKeywords} where ${adKeywords.connectionId} = ${t.connectionId} and ${adKeywords.adGroupId} = ${t.adGroupId} and ${adKeywords.criterionId} = ${t.criterionId})`;
+
+/**
+ * The `ad.` re-cuts of the campaign facts (ADR 0035), coarsest first, each with the dimensions it
+ * answers and the platforms it covers. A dimension named by a names table (an ad group's or ad's
+ * name, a keyword's text) groups by that name, so ids that share one are one row, as campaigns
+ * of one name are. Search terms past Google's cap are folded into a row that is no term: left out.
+ */
+const AD_RECUTS = [
+  {
+    table: adGroupDaily,
+    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle"],
+    columns: { "ad.ad_group": adGroupNameOf(adGroupDaily) },
+  },
+  {
+    table: adDaily,
+    providers: ["google-ads", "meta-ads", "tiktok-ads", "linkedin-ads"],
+    columns: {
+      "ad.ad_group": adGroupNameOf(adDaily),
+      "ad.ad": adOf(adDaily, "name"),
+      "ad.ad_type": adOf(adDaily, "adType"),
+      "ad.landing_page": adOf(adDaily, "finalUrl"),
+    },
+  },
+  {
+    table: adDeviceDaily,
+    providers: ["google-ads", "meta-ads"],
+    columns: { "ad.device": adDeviceDaily.device },
+  },
+  {
+    table: adKeywordDaily,
+    providers: ["google-ads"],
+    columns: {
+      "ad.ad_group": adGroupNameOf(adKeywordDaily),
+      "ad.keyword": keywordOf(adKeywordDaily, "text"),
+      "ad.match_type": keywordOf(adKeywordDaily, "matchType"),
+    },
+  },
+  {
+    table: adSearchTermDaily,
+    providers: ["google-ads"],
+    columns: {
+      "ad.ad_group": adGroupNameOf(adSearchTermDaily),
+      "ad.search_term": adSearchTermDaily.searchTerm,
+      "ad.match_type": adSearchTermDaily.matchType,
+    },
+    rows: sql`not ${adSearchTermDaily.folded}`,
+  },
+] as const;
+
+type AdMeasure =
+  | "impressions"
+  | "clicks"
+  | "spend"
+  | "videoViews"
+  | "allConversions"
+  | "allConversionsValue"
+  | "videoViews2s"
+  | "videoViews6s"
+  | "videoThruplays"
+  | "videoP25"
+  | "videoP50"
+  | "videoP75"
+  | "videoP100";
+
+/**
+ * An ad input: the campaign facts, re-cut by the `ad.` dimensions where the re-cut has the
+ * column. `reportedOnly` reads only rows that carry it (a count some platforms don't report).
+ */
+function adInput(
+  measure: AdMeasure,
+  opts: { currency?: boolean; reportedOnly?: boolean } = {},
+): Binding[] {
+  const bind = (
+    t: typeof adCampaignDaily | (typeof AD_RECUTS)[number]["table"],
+  ): Binding | null => {
+    const column = (t as unknown as Record<string, PgColumn | undefined>)[measure];
+    if (!column) return null;
+    return {
+      table: t,
+      connectionId: t.connectionId,
+      date: t.date,
+      campaignId: t.campaignId,
+      ...(opts.currency ? { currency: t.currency } : {}),
+      measure: sql`${column}`,
+      ...(opts.reportedOnly ? { rows: sql`${column} is not null` } : {}),
+    };
+  };
+  const totals = bind(adCampaignDaily) as Binding;
+  const recuts = AD_RECUTS.flatMap((r) => {
+    const b = bind(r.table);
+    if (!b) return [];
+    const rows = "rows" in r ? and(b.rows, r.rows) : b.rows;
+    return [
+      {
+        ...b,
+        ...(rows ? { rows } : {}),
+        providers: r.providers,
+        columns: { ...r.columns, "ad.campaign_group": campaignGroupOf(r.table) },
+      },
+    ];
+  });
+  return [
+    { ...totals, columns: { "ad.campaign_group": campaignGroupOf(adCampaignDaily) }, recuts },
+  ];
+}
+
+const ads_ = { table: adCampaignDaily, connectionId: adCampaignDaily.connectionId };
 const adDay = {
-  ...ads,
+  ...ads_,
   date: adCampaignDaily.date,
   campaignId: adCampaignDaily.campaignId,
 };
@@ -286,26 +439,26 @@ const searchShare = (
 
 /** Inputs whose meaning doesn't depend on a revenue scope. */
 const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
-  impressions: [{ ...adDay, measure: sql`${adCampaignDaily.impressions}` }],
-  clicks: [{ ...adDay, measure: sql`${adCampaignDaily.clicks}` }],
-  spend: [{ ...adDay, currency: adCampaignDaily.currency, measure: sql`${adCampaignDaily.spend}` }],
+  impressions: adInput("impressions"),
+  clicks: adInput("clicks"),
+  spend: adInput("spend", { currency: true }),
   paid_engagements: engagement("engagements"),
-  video_views: engagement("videoViews"),
+  video_views: adInput("videoViews", { reportedOnly: true }),
   likes: engagement("likes"),
   comments: engagement("comments"),
   shares: engagement("shares"),
   follows: engagement("follows"),
-  all_conversions: reported("allConversions"),
-  all_conversion_value: reportedAmount("allConversionsValue"),
+  all_conversions: adInput("allConversions", { reportedOnly: true }),
+  all_conversion_value: adInput("allConversionsValue", { currency: true, reportedOnly: true }),
   view_through_conversions: reported("viewThroughConversions"),
   cart_revenue: reportedAmount("cartRevenue"),
-  video_views_2s: reported("videoViews2s"),
-  video_views_6s: reported("videoViews6s"),
-  thruplays: reported("videoThruplays"),
-  video_p25: reported("videoP25"),
-  video_p50: reported("videoP50"),
-  video_p75: reported("videoP75"),
-  video_completions: reported("videoP100"),
+  video_views_2s: adInput("videoViews2s", { reportedOnly: true }),
+  video_views_6s: adInput("videoViews6s", { reportedOnly: true }),
+  thruplays: adInput("videoThruplays", { reportedOnly: true }),
+  video_p25: adInput("videoP25", { reportedOnly: true }),
+  video_p50: adInput("videoP50", { reportedOnly: true }),
+  video_p75: adInput("videoP75", { reportedOnly: true }),
+  video_completions: adInput("videoP100", { reportedOnly: true }),
   search_share_impressions: searchShare("impressions"),
   search_eligible_impressions: searchShare("eligibleImpressions"),
   search_lost_budget_impressions: searchShare("lostBudgetImpressions"),
@@ -555,16 +708,24 @@ function resolvePaired(
   const other = resolveInput(on, scope, basis, brand);
   if ("unbound" in own) return own;
   if ("unbound" in other) return other;
+  // Each binding, and each of its re-cuts, narrowed to the rows of the same table the other reads
+  // (ADR 0035: a paired rate splits by ad group, ad and device as its parts do).
+  const pairOn = (b: Binding, others: readonly Binding[]): Binding | null => {
+    const pair = others.find((o) => o.table === b.table);
+    if (!pair) return null;
+    const narrowed = and(...[b.rows, pair.rows, pair.filter].filter((r) => r !== undefined));
+    const { recuts: _recuts, ...plain } = b;
+    return narrowed ? { ...plain, rows: narrowed } : plain;
+  };
   const bindings = own.bindings.flatMap((b) => {
-    const pair = other.bindings.find((o) => o.table === b.table);
-    if (!pair) return [];
-    const rows = [b.rows, pair.rows, pair.filter].filter((r) => r !== undefined);
-    const narrowed = and(...rows);
-    if (!narrowed) return [b];
-    // The narrowing reads the binding's own table, so its re-cuts can't carry it: a narrowed part
-    // has none, and can't be split by what only they have.
-    const { recuts: _recuts, ...own } = b;
-    return [{ ...own, rows: narrowed }];
+    const paired = pairOn(b, other.bindings);
+    if (!paired) return [];
+    const partner = other.bindings.find((o) => o.table === b.table);
+    const recuts = (b.recuts ?? []).flatMap((r) => {
+      const p = pairOn(r, partner?.recuts ?? []);
+      return p ? [p] : [];
+    });
+    return [recuts.length > 0 ? { ...paired, recuts } : paired];
   });
   if (bindings.length === 0) return { unbound: `${input} has no rows that report ${on}` };
   return { bindings };

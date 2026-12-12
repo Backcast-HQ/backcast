@@ -29,7 +29,13 @@ import Decimal from "decimal.js";
 import { and, between, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
-import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
+import {
+  AD_PROVIDERS,
+  bindingFor,
+  COLUMN_DIMENSIONS,
+  resolveInput,
+  type Binding,
+} from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import { coveredPeriod, isPeriodInput, readPeriodValues, type StoredPeriod } from "./period.ts";
 import {
@@ -104,7 +110,14 @@ export type QueryWarning =
    */
   | { code: "attribution_overlap"; metric: string; providers: string[] }
   /** A requested metric reads an input whose source lacks a dimension the query uses. */
-  | { code: "not_by_dimension"; metric: string; input: string; dimension: string }
+  | {
+      code: "not_by_dimension";
+      metric: string;
+      input: string;
+      dimension: string;
+      /** The platform left out, where the input's other platforms split (ADR 0035). */
+      platform?: string;
+    }
   /**
    * A requested metric reads a measure stored only at the platform's own period (reach, ADR
    * 0035), and some row covers other than exactly one stored row: a range that isn't one stored
@@ -247,7 +260,10 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     for (const [input, bindings] of bound) {
       const read = bindings.map((b) => bindingFor(b, dimensions));
       if (read.every((b) => b !== null)) {
-        bound.set(input, read);
+        bound.set(
+          input,
+          read.map((b) => coveredBy(b, input)),
+        );
         continue;
       }
       // Named: the first dimension the input lacks on its own, or, when it has each but not
@@ -263,6 +279,34 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         }
       }
     }
+  }
+  /**
+   * A re-cut that names its platforms reads only their connections; each other ad platform in
+   * reports is left out of the input, with a warning naming it (ADR 0035).
+   */
+  function coveredBy(b: Binding, input: string): Binding {
+    const providers = b.providers;
+    if (!providers) return b;
+    const dimension = dimensions.find((d) => d.startsWith("ad.")) ?? dimensions[0] ?? "";
+    const left = [
+      ...new Set(
+        accounts
+          .filter((a) => AD_PROVIDERS.includes(a.provider) && !providers.includes(a.provider))
+          .map((a) => a.provider),
+      ),
+    ].sort();
+    for (const platform of left) {
+      for (const metric of query.metrics) {
+        if (inputsOf(metricOf(metric)).includes(input)) {
+          warnings.push({ code: "not_by_dimension", metric, input, dimension, platform });
+        }
+      }
+    }
+    const kept = accounts.filter((a) => providers.includes(a.provider)).map((a) => a.id);
+    return {
+      ...b,
+      connectionIds: b.connectionIds ? b.connectionIds.filter((id) => kept.includes(id)) : kept,
+    };
   }
   const columns = dimensions.filter((d) => COLUMN_DIMENSIONS.has(d));
   const perCampaign = dimensions.some((d) => !COLUMN_DIMENSIONS.has(d));
