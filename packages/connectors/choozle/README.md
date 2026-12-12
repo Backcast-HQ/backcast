@@ -30,8 +30,10 @@ as whole is one the load deletes stored rows against.
 All read `/api/reports` with `campaign_status=all`, so an archived campaign's history stays, in
 spans of at most 31 days. Choozle answers one row per ad group per day; the campaign streams sum a
 campaign's ad groups per day, and the ad group streams keep them. The streams of one sync share
-one read of each window (kept five minutes, by login, account and window), so the ad groups cost
-no request of their own. Amounts come as JSON numbers and counts now and then as strings, so
+one read of each window, held for that run only and keyed by login, account and window, so the ad
+groups cost no request of their own on a regular sync. Their backfill reads its own chunks. A
+report row with no ad group stays in the campaign totals and is left out of the ad group streams,
+which log how many (`unfiled`). Amounts come as JSON numbers and counts now and then as strings, so
 each is read as the decimal it prints as and summed as whole numbers of its smallest digit, never
 through a float. An answer that isn't a list, a row for another account and a row outside the span
 asked for each fail the run rather than be read.
