@@ -501,6 +501,12 @@ describe("cleanPath", () => {
       "/checkouts/cn/:id/information",
     );
     expect(cleanPath("/checkouts/c/a1b2c3d4e5/thank_you")).toBe("/checkouts/c/:id/thank_you");
+    expect(cleanPath("/account/login/multipass/eyJhbGciOiJIUzI1NiJ9abcDEFghiJKLmnoPQR")).toBe(
+      "/account/login/multipass/:id",
+    );
+    expect(cleanPath("/gift_cards/abcdefabcdefabcdef")).toBe("/gift_cards/:id");
+    expect(cleanPath("/discount/WELCOME-JANE")).toBe("/discount/:id");
+    expect(cleanPath("/checkouts/cn/AbCdEfGhIjKlMnOp")).toBe("/checkouts/cn/:id");
     // Page names stay, numbers in them included.
     expect(cleanPath("/products/summer-tee-2026")).toBe("/products/summer-tee-2026");
     expect(cleanPath("/account/orders")).toBe("/account/orders");

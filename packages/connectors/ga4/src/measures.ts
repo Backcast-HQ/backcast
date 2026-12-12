@@ -72,10 +72,24 @@ export const MAX_PATH = 500;
 
 /**
  * Path segments after which a store puts a secret or a customer's own id: Shopify's password reset
- * and account activation links (`/account/reset/<customer id>/<token>`), order status pages
+ * and account activation links (`/account/reset/<customer id>/<token>`), multipass logins, gift
+ * cards, discount links (a code can be single-use), order status pages
  * (`/<shop id>/orders/<token>`) and checkouts (`/checkouts/cn/<token>`).
  */
-const SECRET_AFTER = new Set(["reset", "activate", "orders", "checkouts", "cn", "c", "invoices"]);
+const SECRET_AFTER = new Set([
+  "reset",
+  "activate",
+  "multipass",
+  "orders",
+  "checkouts",
+  "cn",
+  "c",
+  "invoices",
+  "gift_cards",
+  "discount",
+]);
+/** Of those, the ones whose very next segment is always the secret (or a single-use code). */
+const SECRET_NEXT = new Set(["multipass", "cn", "c", "gift_cards", "discount"]);
 
 /** A segment that is an id or a token: a long run of digits, or long and digit-heavy (hex, base64). */
 function looksSecret(segment: string): boolean {
@@ -96,7 +110,9 @@ export function cleanPath(value: string | undefined): string {
   const segments = bare.split("/");
   const cleaned = segments.map((segment, i) => {
     if (segment === "") return segment;
-    const after = SECRET_AFTER.has((segments[i - 1] ?? "").toLowerCase());
+    const previous = (segments[i - 1] ?? "").toLowerCase();
+    if (SECRET_NEXT.has(previous)) return ":id";
+    const after = SECRET_AFTER.has(previous);
     const afterTwo = SECRET_AFTER.has((segments[i - 2] ?? "").toLowerCase());
     // A segment right after a secret-bearing one, or the second after it (reset/<id>/<token>),
     // that has a digit in it is an id or token, never a page name.
