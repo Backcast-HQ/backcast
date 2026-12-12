@@ -82,7 +82,7 @@ export function assistantTools(
       async (input) => answer(await listDimensionsTool(tools, reader, input)),
     ),
     query_metrics: readTool(
-      `Metrics for the brand over a range of days (at most ${MAX_QUERY_DAYS}), by day, week, month or in total, optionally compared with the period before or a year earlier, split by platform, campaign, a custom dimension or a source's own (web.channel_group, web.source, web.medium, search.query, search.device, product.title, product.variant, product.vendor, product.type, product.sku, order.customer_type, order.sales_channel, order.discount_code, order.landing_page, order.referring_site, order.visit_source, order.utm_source, order.utm_medium, order.utm_campaign, order.utm_content, order.utm_term), with targets. Values are exact decimal strings in the brand's currency; null is no data. Rows stop at meta.complete_through; read meta.warnings.`,
+      `Metrics for the brand over a range of days (at most ${MAX_QUERY_DAYS}), by day, week, month or in total, optionally compared with the period before or a year earlier, split by platform, campaign, a custom dimension or a source's own (web.channel_group, web.source, web.medium, search.query, search.device, product.title, product.variant, product.vendor, product.type, product.sku, order.customer_type, order.sales_channel, order.discount_code, order.landing_page, order.referring_site, order.visit_source, order.utm_source, order.utm_medium, order.utm_campaign, order.utm_content, order.utm_term, customer.cohort), with targets. Values are exact decimal strings in the brand's currency; null is no data. Rows stop at meta.complete_through; read meta.warnings.`,
       QueryRequest,
       async (input) => {
         const { outcome } = await queryAs(

@@ -70,6 +70,7 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "order.utm_campaign": "UTM campaign",
   "order.utm_content": "UTM content",
   "order.utm_term": "UTM term",
+  "customer.cohort": "Customer cohort",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */

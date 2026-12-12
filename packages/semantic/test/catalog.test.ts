@@ -23,7 +23,8 @@ describe("catalog integrity", () => {
       for (const part of [m.numerator, m.denominator]) {
         const def = getMetric(part);
         expect(def, `${m.key} uses ${part}`).toBeDefined();
-        expect(def?.aggregation, `${m.key} uses ${part}`).toBe("sum");
+        // A distinct part is the period's own count, never summed from days (ADR 0034).
+        expect(["sum", "distinct"], `${m.key} uses ${part}`).toContain(def?.aggregation);
       }
     }
   });
@@ -40,7 +41,8 @@ describe("catalog integrity", () => {
     expect(listed).not.toContain("search_position_impressions");
     expect(listed).toContain("search_average_position");
     expect(listed).not.toContain("typed_orders");
-    expect(METRICS.length - listed.length).toBe(2);
+    expect(listed).not.toContain("keyed_orders");
+    expect(METRICS.length - listed.length).toBe(4);
   });
 
   it("marks costs, bounces, unsubscribes, search position and lost deals down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
@@ -132,6 +134,8 @@ const twoDays = [
     new_customer_orders: "1",
     returning_customer_orders: "1",
     typed_orders: "2",
+    keyed_orders: "3",
+    keyed_revenue: "300",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -171,6 +175,11 @@ const twoDays = [
     new_customer_orders: "3",
     returning_customer_orders: "2",
     typed_orders: "3",
+    // A distinct input arrives as the period's count on one day (queryMetrics), never per day.
+    customers: "4",
+    returning_customers: "1",
+    keyed_orders: "3",
+    keyed_revenue: "500",
   }),
 ];
 
@@ -203,6 +212,9 @@ describe("derived rates are a ratio of sums", () => {
     ["web_engagement_rate", "50"], // 500 / 1000 * 100, not the 35 the days' rates average
     ["search_average_position", "4.2"], // 42000 / 10000, not the days' mean of 3
     ["email_bounce_rate", "2.5"], // 100 / 4000 * 100
+    ["orders_per_customer", "1.5"], // 6 / 4
+    ["revenue_per_customer", "200"], // 800 / 4
+    ["returning_customer_share", "25"], // 1 / 4 * 100
   ];
 
   it("covers every rate in the catalog", () => {

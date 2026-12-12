@@ -41,6 +41,14 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   has, never the ID itself. The same customer has the same key in every store your workspace
   connects, and a different one in any other workspace. Guest checkouts and test orders have none.
   Orders loaded before have none until the next full reload.
+- **Customers and cohorts.** With the customer key, Backcast counts **Customers** and
+  **Returning customers**, each customer once in a period, across all your stores. A week's
+  customers are not its days' customers added up. Rates: **Orders per customer**, **Revenue per
+  customer** (net sales) and **Returning customer share** (returning customers over customers).
+  These count only orders with a key, so guest checkouts are left out of both parts. The **Customer
+  cohort** dimension is the month (`YYYY-MM`) of a customer's first order. It is `null` when that
+  order isn't loaded (it's older than your history) or the order has no customer. Without
+  `read_customers`, no order has a key, so these metrics read 0.
 - **Where orders came from.** Each order, and each of its sales, keeps its **Sales channel**
   (Online Store, Point of Sale, Shop), its first **Discount code**, and the last visit before it as
   Shopify records it: the **Landing page** (its path only, never the query string), the **Referring

@@ -30,6 +30,7 @@ import { aggregate, type DailyValues } from "./aggregate.ts";
 import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import {
+  baseInput,
   inputsOf,
   isCustomMetricKey,
   metricDefinition,
@@ -278,6 +279,17 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   };
   if (!split?.groupBy) groupOf(ALL);
   else for (const g of query.groups ?? []) groupOf(groupKey(g));
+  // group -> distinct input -> day -> what that day's rows named (ADR 0034).
+  const named = new Map<string, Map<string, Map<string, Set<string>>>>();
+  const namesOf = (group: string, input: string, day: string) => {
+    const inputs = named.get(group) ?? new Map<string, Map<string, Set<string>>>();
+    named.set(group, inputs);
+    const days = inputs.get(input) ?? new Map<string, Set<string>>();
+    inputs.set(input, days);
+    const seen = days.get(day) ?? new Set<string>();
+    days.set(day, seen);
+    return seen;
+  };
   // input -> connection -> days it reported. A day counts where its connection's rows can go: a
   // platform's group, or past a platform filter, only its own platform's.
   const reported = new Map<string, Map<string, Set<string>>>();
@@ -306,9 +318,15 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         const days = groupOf(group).get(input) ?? new Map<string, Map<string, Decimal>>();
         const byCurrency = days.get(row.day) ?? new Map<string, Decimal>();
         days.set(row.day, byCurrency);
+        if (binding.distinct) {
+          // Kept as the names themselves, counted once per period (ADR 0034); the day reads 0
+          // here, which only says it was reported.
+          if (row.value !== null) namesOf(group, input, row.day).add(row.value);
+          continue;
+        }
         const currency = row.currency ?? brand.currency; // counts need no conversion
         currencies.add(currency);
-        byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value));
+        byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value ?? 0));
       }
     }
   }
@@ -387,7 +405,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       values: Object.fromEntries(
         query.metrics.map((key) => [
           key,
-          valueFor(key, period, dailyByGroup.get(group) ?? new Map(), unbound),
+          valueFor(key, period, dailyByGroup.get(group) ?? new Map(), unbound, named.get(group)),
         ]),
       ),
     })),
@@ -603,14 +621,14 @@ export async function campaignTotals(
       for (const row of await readBinding(tx, b, ids, from, to, true)) {
         const t = entry(`${row.connection_id}/${row.campaign_id ?? ""}`);
         if (input === "clicks") {
-          t.clicks = t.clicks.plus(row.value);
+          t.clicks = t.clicks.plus(row.value ?? 0);
           continue;
         }
         const currency = row.currency ?? brand.currency;
         currencies.add(currency);
         const day = t.spend.get(row.day) ?? new Map<string, Decimal>();
         t.spend.set(row.day, day);
-        day.set(currency, (day.get(currency) ?? new D(0)).plus(row.value));
+        day.set(currency, (day.get(currency) ?? new D(0)).plus(row.value ?? 0));
       }
     }
   }
@@ -699,17 +717,29 @@ function valueFor(
   period: { from: string; to: string },
   daily: Map<string, Map<string, DayValue>>,
   unbound: Set<string>,
+  named: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>> = new Map(),
 ): string | null {
   const metric = metricOf(key);
   const byDay = new Map<string, Record<string, string>>();
   for (const input of inputsOf(metric)) {
     if (unbound.has(input)) return null;
+    const distinct = metricOf(baseInput(input)).aggregation === "distinct";
+    // A distinct input's period value is how many it named across the period's days, each once
+    // (ADR 0034): set on the period's first reported day, so the sum over days is that count.
+    const once = new Set<string>();
+    let first: string | null = null;
     for (const [day, value] of daily.get(input) ?? []) {
       if (day < period.from || day > period.to) continue;
       // A partly converted sum is never returned (ADR 0009).
       if (value === "no_fx") return null;
+      if (distinct) {
+        for (const name of named.get(input)?.get(day) ?? []) once.add(name);
+        if (first === null || day < first) first = day;
+        continue;
+      }
       byDay.set(day, { ...byDay.get(day), [input]: value.toFixed() });
     }
+    if (first !== null) byDay.set(first, { ...byDay.get(first), [input]: String(once.size) });
   }
   const days: DailyValues[] = [...byDay].map(([date, values]) => ({ date, values }));
   const value = aggregate(metric, days);
@@ -763,7 +793,8 @@ interface RawRow extends Record<string, unknown> {
   connection_id: string;
   /** Set when the read is per campaign. */
   campaign_id: string | null;
-  value: string;
+  /** A sum; for a distinct binding, what the row names, or null. */
+  value: string | null;
 }
 interface BindingRow extends RawRow {
   /** The row's values of the column dimensions read, by key. */
@@ -785,9 +816,15 @@ async function readBinding(
   const reading = only ? ids.filter((id) => only.includes(id)) : ids;
   if (reading.length === 0) return [];
   const where = and(inArray(b.connectionId, reading), between(b.date, from, to), b.rows);
-  const value = b.filter
-    ? sql`coalesce(sum(${b.measure}) filter (where ${b.filter}), 0)`
-    : sql`sum(${b.measure})`;
+  // A distinct binding (ADR 0034) reads what each row names, one row per name a day, not a sum:
+  // a row the filter drops names nothing, and still says the day was reported.
+  const value = b.distinct
+    ? b.filter
+      ? sql`case when ${b.filter} then ${b.distinct} end`
+      : sql`${b.distinct}`
+    : b.filter
+      ? sql`coalesce(sum(${b.measure}) filter (where ${b.filter}), 0)`
+      : sql`sum(${b.measure})`;
   const campaign = perCampaign && b.campaignId ? b.campaignId : null;
   // Each column dimension the binding has, as d0, d1, ...: the caller only asks for ones it has.
   const columns = dimensions.flatMap((d) => {
@@ -807,7 +844,7 @@ async function readBinding(
            ${sql.join(picked, sql``)}
       from ${b.table}
      where ${where}
-     group by 1, 2, 3, 4${sql.join(grouped, sql``)}`);
+     group by 1, 2, 3, 4${b.distinct ? sql`, 5` : sql``}${sql.join(grouped, sql``)}`);
   return result.rows.map((row) => ({
     ...row,
     dims: Object.fromEntries(
