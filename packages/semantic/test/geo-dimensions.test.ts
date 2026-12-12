@@ -246,6 +246,13 @@ describe.runIf(adminUrl)("queries by place", () => {
       input: "spend",
       dimension: "geo.country",
     });
+    // Every GA4 sessions measure has the place re-cut, revenue in its currency.
+    const rest = await query({
+      metrics: ["engaged_sessions", "key_events", "web_total_revenue"],
+      groupBy: "geo.country",
+    });
+    expect(rest.warnings).toEqual([]);
+    expect(rest.rows.map((r) => r.dimensions?.["geo.country"])).toEqual(["CA", "US", null]);
   });
 
   it("maps US states, and narrows them to a channel group", async () => {

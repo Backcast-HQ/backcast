@@ -122,6 +122,8 @@ describe("labels", () => {
     expect(dimensionLabel("source", new Map([["source", "Lead source"]]))).toBe("Lead source");
     expect(BUILT_IN_BREAKDOWNS).toEqual([...BUILT_IN_DIMENSIONS]);
     expect(isBuiltInDimension("web.medium")).toBe(true);
+    expect(BUILT_IN_BREAKDOWNS).toContain("geo.region");
+    expect(dimensionPhrase("geo.region")).toBe("state or region");
     expect(dimensionPhrase("web.channel_group")).toBe("GA4 channel");
     expect(dimensionPhrase("search.query")).toBe("search query");
     expect(dimensionPhrase("campaign_name")).toBe("campaign");
