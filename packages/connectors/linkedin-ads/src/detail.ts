@@ -244,3 +244,43 @@ export function toCreativeInfo(
     },
   ];
 }
+
+/**
+ * A metadata ad format (TEXT_AD, SPOTLIGHT_V2, SPONSORED_VIDEO and so on) in this connector's ad
+ * types. LinkedIn publishes no list of them, so each is read by the word it carries.
+ */
+export function typeOfAdFormat(format: string): (typeof AD_TYPES)[number] {
+  const f = format.toUpperCase();
+  if (f.includes("TEXT_AD")) return "TEXT_AD";
+  if (f.includes("SPOTLIGHT")) return "SPOTLIGHT";
+  if (f.includes("CAROUSEL")) return "CAROUSEL";
+  if (f.includes("VIDEO")) return "VIDEO";
+  if (f.includes("IMAGE")) return "SINGLE_IMAGE";
+  return "OTHER";
+}
+
+const creativeMetadata = z
+  .object({
+    metadata: z
+      .object({ adFormat: z.string().optional(), landingPage: z.string().optional() })
+      .loose()
+      .optional(),
+  })
+  .loose();
+
+/**
+ * What a creative's metadata (a single-creative read, API 202610 on) adds: the landing page and
+ * format of the post it sponsors, which the creatives finder doesn't carry. Each is taken over the
+ * finder's, being the post's own.
+ */
+export function withMetadata(info: CreativeInfo | undefined, raw: unknown): CreativeInfo {
+  const base = info ?? {};
+  const parsed = creativeMetadata.safeParse(raw);
+  const meta = parsed.success ? parsed.data.metadata : undefined;
+  const page = landingPage(meta?.landingPage);
+  return {
+    ...base,
+    ...(meta?.adFormat ? { adType: typeOfAdFormat(meta.adFormat) } : {}),
+    ...(page ? { finalUrl: page } : {}),
+  };
+}

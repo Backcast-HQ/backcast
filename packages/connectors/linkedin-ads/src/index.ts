@@ -4,6 +4,7 @@
 
 import {
   AccessDeniedError,
+  RateLimitedError,
   type AccountInfo,
   addDays,
   daysBetween,
@@ -35,6 +36,7 @@ import {
   toCreativeActionsRows,
   toCreativeInfo,
   toCreativeRow,
+  withMetadata,
 } from "./detail.ts";
 import {
   ACTION_FIELDS,
@@ -62,7 +64,14 @@ export {
   toCampaignActionsRows,
   toCampaignReportRow,
 } from "./rows.ts";
-export { landingPage, toCreativeActionsRows, toCreativeInfo, toCreativeRow } from "./detail.ts";
+export {
+  landingPage,
+  toCreativeActionsRows,
+  toCreativeInfo,
+  toCreativeRow,
+  typeOfAdFormat,
+  withMetadata,
+} from "./detail.ts";
 export type {
   CampaignActionsRow,
   CampaignInfo,
@@ -90,6 +99,12 @@ const RESTATEMENT_DAYS = 90;
  */
 const DETAIL_EVERY_HOURS = 6;
 const CREATIVE_SPAN_DAYS = 7;
+/**
+ * At most this many single-creative reads a run, for the landing page and format of the post a
+ * creative sponsors. The busiest creatives go first; the rest fill on later runs, as the warehouse
+ * keeps a known landing page when a run has none.
+ */
+const METADATA_PER_RUN = 300;
 const CREATIVE_STATUSES = [
   "ACTIVE",
   "PAUSED",
@@ -268,6 +283,58 @@ export async function loadCreatives(
   } while (token);
   return out;
 }
+
+/**
+ * Adds the landing page and format of the post each creative sponsors, from the creative's
+ * metadata, for the creatives in `elements` the creatives finder gave no landing page, busiest
+ * first. Uses the r_ads scope the connector already has. A creative LinkedIn won't answer for is
+ * left as it is; a rate limit stops the reads for this run, never the stream.
+ */
+export async function addMetadata(
+  ctx: CallContext,
+  accountId: string,
+  creatives: Map<string, CreativeInfo>,
+  elements: readonly unknown[],
+): Promise<{ read: number; wanted: number; limited: boolean }> {
+  const impressions = new Map<string, number>();
+  for (const e of elements) {
+    const parsed = statisticsKey.safeParse(e);
+    if (!parsed.success) continue;
+    const id = parsed.data.pivotValues
+      .map((v) => /^urn:li:sponsoredCreative:(\d+)$/.exec(v)?.[1])
+      .find(Boolean);
+    if (!id || creatives.get(id)?.finalUrl) continue;
+    impressions.set(id, (impressions.get(id) ?? 0) + (parsed.data.impressions ?? 0));
+  }
+  const wanted = [...impressions.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, METADATA_PER_RUN)
+    .map(([id]) => id);
+  let read = 0;
+  for (const id of wanted) {
+    const urn = encodeURIComponent(`urn:li:sponsoredCreative:${id}`);
+    try {
+      const raw = await linkedinGet(
+        ctx,
+        `/adAccounts/${accountId}/creatives/${urn}`,
+        "fields=id,metadata",
+      );
+      creatives.set(id, withMetadata(creatives.get(id), raw));
+      read++;
+    } catch (error) {
+      if (ctx.signal.aborted || error instanceof ReauthRequiredError) throw error;
+      if (error instanceof RateLimitedError) {
+        return { read, wanted: wanted.length, limited: true };
+      }
+      // Gone, refused or a passing failure: this creative keeps what the finder gave.
+    }
+  }
+  return { read, wanted: wanted.length, limited: false };
+}
+
+const statisticsKey = z
+  .object({ pivotValues: z.array(z.string()), impressions: z.number().optional() })
+  .loose();
 
 /** A window cut into spans of at most `days`, oldest first. */
 export function spans(window: DateWindow, days = MAX_DAYS_PER_REQUEST): DateWindow[] {
@@ -484,8 +551,14 @@ export const connector = defineConnector<Config, Credentials>({
         const campaigns = await loadCampaigns(ctx, id);
         const creatives = await loadCreatives(ctx, id, campaigns);
         const elements = await readAnalytics(ctx, id, window, CREATIVE_FIELDS, "creative");
+        const described = await addMetadata(ctx, id, creatives, elements);
         const rows = elements.map((e) => toCreativeRow(e, creatives, currency));
-        ctx.log("linkedin creatives read", { window, rows: rows.length, named: creatives.size });
+        ctx.log("linkedin creatives read", {
+          window,
+          rows: rows.length,
+          named: creatives.size,
+          described,
+        });
         return { rows, cursor: null };
       },
     }),

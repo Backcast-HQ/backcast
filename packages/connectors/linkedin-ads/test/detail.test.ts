@@ -10,6 +10,8 @@ import {
   readAnalytics,
   toCreativeInfo,
   toCreativeRow,
+  typeOfAdFormat,
+  withMetadata,
 } from "../src/index.ts";
 import recordings from "./fixtures/recordings.json";
 
@@ -49,12 +51,61 @@ describe("creatives", () => {
       rows.map((r) => [r.campaignId, r.creativeId, r.creativeName, r.adType, r.finalUrl, r.spend]),
     ).toEqual([
       ["600000001", "70001", "Demo Text Ad", "TEXT_AD", "https://shop.example.com/demo", "31.25"],
-      // No name: its format and id. Its format is its campaign's; a post's link isn't read.
-      ["600000002", "70002", "Video ad 70002", "VIDEO", undefined, "12.5"],
-      // Not in the creatives finder at all.
+      // No name: its format and id. The sponsored post's landing page and format come from the
+      // creative's metadata, without its query string or fragment.
+      [
+        "600000002",
+        "70002",
+        "Video ad 70002",
+        "VIDEO",
+        "https://shop.example.com/video-offer",
+        "12.5",
+      ],
+      // Not in the creatives finder, and its metadata read is refused: still loaded, unnamed.
       ["600000001", "70003", "Ad 70003", undefined, undefined, "0.9"],
     ]);
+    // Metadata only for creatives the finder gave no landing page, busiest first.
+    expect(seen.filter((u) => u.includes("fields=id,metadata"))).toEqual([
+      expect.stringContaining("sponsoredCreative%3A70002"),
+      expect.stringContaining("sponsoredCreative%3A70003"),
+    ]);
     expect(rows[1]).toMatchObject({ videoViews: 300, videoP25: 200, videoP100: 50 });
+  });
+
+  it("stops reading metadata on a rate limit and keeps the stream going", async () => {
+    const http = recordedHttp(recordings as Recording[]);
+    const asked: string[] = [];
+    const ctx = testContext({
+      config: { adAccountId: "512345678" },
+      credentials,
+      http: (req: Request) => {
+        if (req.url.includes("fields=id,metadata")) {
+          asked.push(req.url);
+          return Promise.resolve(new Response("{}", { status: 429 }));
+        }
+        return http(req);
+      },
+    });
+    const stream = connector.streams.find((s) => s.name === "creative_report_daily");
+    if (!stream) throw new Error("creative_report_daily");
+    const { rows } = await stream.read(ctx, { window, mode: "incremental", state: null });
+    expect(rows).toHaveLength(3);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("reads a metadata format by the word it carries", () => {
+    expect(typeOfAdFormat("SPONSORED_VIDEO")).toBe("VIDEO");
+    expect(typeOfAdFormat("SPOTLIGHT_V2")).toBe("SPOTLIGHT");
+    expect(typeOfAdFormat("TEXT_AD")).toBe("TEXT_AD");
+    expect(typeOfAdFormat("SPONSORED_CAROUSEL")).toBe("CAROUSEL");
+    expect(typeOfAdFormat("SINGLE_IMAGE")).toBe("SINGLE_IMAGE");
+    expect(typeOfAdFormat("DOCUMENT")).toBe("OTHER");
+    expect(
+      withMetadata({ name: "A", finalUrl: "https://a.example.com/" }, { metadata: {} }),
+    ).toEqual({
+      name: "A",
+      finalUrl: "https://a.example.com/",
+    });
   });
 
   it("reads each creative's conversions as the campaign's are read", async () => {
