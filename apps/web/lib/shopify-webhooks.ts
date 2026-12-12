@@ -43,12 +43,24 @@ const customerPayload = z.object({
   }),
 });
 
+/** A data request's own id, to match the log line to the store's request. */
+const dataRequestPayload = z.object({
+  data_request: z.object({
+    id: z.union([
+      z.int().positive().max(Number.MAX_SAFE_INTEGER),
+      z.string().regex(/^[1-9][0-9]{0,19}$/),
+    ]),
+  }),
+});
+
 export type PrivacyRequest =
   | {
       topic: "customers/data_request" | "customers/redact";
       shop: string;
       /** The customer's GID, as the connector pseudonymizes it; null when the body has none. */
       customer: string | null;
+      /** A data request's id, when the body has one. */
+      request: string | null;
     }
   | { topic: "shop/redact"; shop: string };
 
@@ -70,6 +82,7 @@ export function parsePrivacyRequest(topic: string | null, body: string): Privacy
     topic: topic as "customers/data_request" | "customers/redact",
     shop,
     customer: customer.success ? `gid://shopify/Customer/${customer.data.customer.id}` : null,
+    request: dataRequestPayload.safeParse(json).data?.data_request.id.toString() ?? null,
   };
 }
 

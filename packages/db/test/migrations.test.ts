@@ -337,8 +337,9 @@ describe.runIf(adminUrl)("migrations", () => {
          where table_schema = 'wh' and table_name = 'shopify_sales' and column_name = 'customer_key'`,
       );
       const indexes = await c.query<{ name: string }>(
-        `select indexname as name from pg_indexes where schemaname = 'wh'
-           and indexname in ('shopify_sales_customer_idx', 'shopify_orders_workspace_customer_idx')
+        `select indexname as name from pg_indexes where schemaname in ('wh', 'raw')
+           and indexname in ('shopify_sales_customer_idx', 'shopify_orders_workspace_customer_idx',
+                             'records_customer_key_idx')
          order by 1`,
       );
       const erasures = await publicTables(c);
@@ -353,7 +354,11 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(await migrateUp(c)).toContain("0070_shopify_customer_key");
     expect(await state()).toEqual({
       column: 1,
-      indexes: ["shopify_orders_workspace_customer_idx", "shopify_sales_customer_idx"],
+      indexes: [
+        "records_customer_key_idx",
+        "shopify_orders_workspace_customer_idx",
+        "shopify_sales_customer_idx",
+      ],
       erasures: true,
     });
     // Only a pseudonym fits: a raw Shopify id is refused.

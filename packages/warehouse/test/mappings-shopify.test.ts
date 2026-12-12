@@ -201,13 +201,7 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
     rows: { orderId: string }[],
     target = { ws, conn },
   ) => {
-    const groups = [...new Set(rows.map((r) => r.orderId))];
-    await rawDestination({
-      db: c,
-      workspaceId: target.ws,
-      runId: randomUUID(),
-      streams: [{ name: stream, key: [key], restateBy: "orderId" }],
-    }).replaceGroups(target.conn, stream, "orderId", groups, rows as never);
+    const groups = await land(stream, key, rows, target);
     const load = mappings.groupLoaderFor("shopify", stream);
     if (!load) throw new Error(stream);
     return load({
@@ -220,6 +214,22 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
       sourceTz: "America/New_York",
       reportTz: "America/New_York",
     });
+  };
+  /** Lands raw only, as a sync does before its warehouse load. */
+  const land = async (
+    stream: "sales" | "orders",
+    key: string,
+    rows: { orderId: string }[],
+    target = { ws, conn },
+  ) => {
+    const groups = [...new Set(rows.map((r) => r.orderId))];
+    await rawDestination({
+      db: c,
+      workspaceId: target.ws,
+      runId: randomUUID(),
+      streams: [{ name: stream, key: [key], restateBy: "orderId" }],
+    }).replaceGroups(target.conn, stream, "orderId", groups, rows as never);
+    return groups;
   };
 
   beforeAll(async () => {
@@ -346,9 +356,11 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
     await landAndLoad("sales", "saleId", [line({ ...theirs, saleId: "gid://shopify/Sale/91" })]);
     // The same pseudonym in another workspace is another workspace's person: untouched.
     await landAndLoad("orders", "orderId", [order(theirs)], { ws: other, conn: otherConn });
+    // Landed in raw with no warehouse row yet (mid-sync, or its load failed): erased all the same.
+    await land("orders", "orderId", [order({ orderId: id(3), customerKey: gone })]);
 
     const erased = await c.tenant.withWorkspace(ws, (tx) => eraseShopifyCustomer(tx, gone));
-    expect(erased).toEqual({ orders: 1, sales: 1, raw: 2 });
+    expect(erased).toEqual({ orders: 1, sales: 1, raw: 3 });
     const keysIn = (workspace: string) =>
       c.tenant.withWorkspace(workspace, async (tx) => ({
         orders: (
@@ -368,16 +380,19 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
           await tx
             .select({ payload: rawRecords.payload })
             .from(rawRecords)
-            .where(inArray(rawRecords.groupKey, [id(1)]))
+            .where(inArray(rawRecords.groupKey, [id(1), id(3)]))
         ).map((r) => r.payload.customerKey),
         orderCount: await shopifyCustomerOrders(tx, gone),
       }));
     expect(await keysIn(ws)).toEqual({
       orders: [null, kept],
       sales: [null],
-      raw: [null, null],
+      raw: [null, null, null],
       orderCount: 0,
     });
+    expect(await keysIn(other)).toEqual({ orders: [gone], sales: [], raw: [gone], orderCount: 1 });
+    // Another workspace lands the same pseudonym as its own person: its erasures are its own.
+    await landAndLoad("orders", "orderId", [order(theirs)], { ws: other, conn: otherConn });
     expect(await keysIn(other)).toEqual({ orders: [gone], sales: [], raw: [gone], orderCount: 1 });
 
     // A later read of the same order, a reload say, lands the person as nobody.
@@ -386,7 +401,7 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
     expect(await keysIn(ws)).toMatchObject({
       orders: [null, kept],
       sales: [null],
-      raw: [null, null],
+      raw: [null, null, null],
     });
     // Erasing twice is the same erasure; and only a pseudonym can be erased.
     await c.tenant.withWorkspace(ws, (tx) => eraseShopifyCustomer(tx, gone));
@@ -398,7 +413,7 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
       await c.tenant.withWorkspace(workspace, async (tx) => {
         await tx.delete(shopifySales).where(eq(shopifySales.orderId, id(1)));
         await tx.delete(shopifyOrders).where(inArray(shopifyOrders.orderId, [id(1), id(2)]));
-        await tx.delete(rawRecords).where(inArray(rawRecords.groupKey, [id(1), id(2)]));
+        await tx.delete(rawRecords).where(inArray(rawRecords.groupKey, [id(1), id(2), id(3)]));
       });
     }
   });

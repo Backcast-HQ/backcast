@@ -288,8 +288,8 @@ to the store.
 Backcast answers Shopify's three privacy webhooks:
 
 - **Customer data request**: Backcast holds only the customer's pseudonym on their orders and
-  sales, with those orders' report data. It logs how many orders hold it, without the request's
-  details, for you to answer the store.
+  sales, with those orders' report data. It logs the request's ID and how many orders hold the
+  pseudonym, with no contact details, for you to answer the store.
 - **Customer data erasure**: Backcast clears the customer's pseudonym at once from every order,
   sale and raw row in the workspace, and keeps the pseudonym alone on an erasure list, so a later
   sync or reload lands their orders with no customer. The orders themselves stay, as anonymous

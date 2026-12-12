@@ -248,7 +248,7 @@ copy of the app in a second workspace would never hear about its stores.
 - Backcast checks each one's signature with the app's secret, and ignores one more than three
   days old.
 - It never loads a Shopify customer's details, only a pseudonym for them (with `read_customers`).
-  A data request is logged with how many orders hold the customer's pseudonym. An erasure clears
+  A data request is logged with its ID and how many orders hold the customer's pseudonym. An erasure clears
   the pseudonym in that workspace at once, in the warehouse and in raw data, and keeps it on an
   erasure list so it never lands again. If the erasure fails, Backcast answers with an error and
   Shopify retries. A request with no customer in it is logged as an error to handle by hand.

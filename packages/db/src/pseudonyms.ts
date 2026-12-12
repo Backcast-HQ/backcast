@@ -20,33 +20,32 @@ export interface ErasedCustomer {
   raw: number;
 }
 
+/** One lock per workspace between erasures (exclusive) and landings (shared). */
+const erasureLock = sql`hashtextextended('erasures:' || app_workspace_id()::text, 0)`;
+
 /**
  * Erases a Shopify customer by their pseudonym in the workspace: remembers it, so rows landed
- * later are scrubbed, and nulls it on every order, sale line and raw row that holds it. The raw rows
- * are found through the warehouse, by each keyed order's connection and id (their group key), so no
- * raw table scan; a test order, which the warehouse never loads, lands with no key at all.
+ * later are scrubbed, and nulls it on every order, sale line and raw row that holds it. Raw rows
+ * are found by their own payload (an index from migration 0070), so one landed mid-sync, whose
+ * warehouse load failed, or older than the warehouse keeps, is erased too. It waits for landings
+ * in flight to commit first, and one after it sees the pseudonym (see erasedPseudonyms).
  */
 export async function eraseShopifyCustomer(
   tx: ScopedTx,
   pseudonym: string,
 ): Promise<ErasedCustomer> {
   const key = checked(pseudonym);
+  await tx.execute(sql`select pg_advisory_xact_lock(${erasureLock})`);
   await tx
     .insert(pseudonymErasures)
     .values({ workspaceId: sql`app_workspace_id()`, pseudonym: key })
     .onConflictDoNothing();
   const raw = await tx.execute(sql`
-    update raw.records r
-       set payload = r.payload || jsonb_build_object('customerKey', null)
-      from (
-        select connection_id, order_id from wh.shopify_orders where customer_key = ${key}
-        union
-        select connection_id, order_id from wh.shopify_sales where customer_key = ${key}
-      ) keyed
-     where r.connection_id = keyed.connection_id
-       and r.stream in ('orders', 'sales')
-       and r.group_key = keyed.order_id
-       and r.payload ->> 'customerKey' = ${key}`);
+    update raw.records
+       set payload = payload || jsonb_build_object('customerKey', null)
+     where stream in ('orders', 'sales')
+       and payload ? 'customerKey'
+       and payload ->> 'customerKey' = ${key}`);
   const orders = await tx.execute(
     sql`update wh.shopify_orders set customer_key = null where customer_key = ${key}`,
   );
@@ -65,8 +64,25 @@ export async function shopifyCustomerOrders(tx: ScopedTx, pseudonym: string): Pr
   return result.rows[0]?.n ?? 0;
 }
 
-/** The workspace's erased pseudonyms, for scrubbing rows as they land. */
+/**
+ * The workspace's erased pseudonyms, for scrubbing rows as they land. Holds a shared lock for the
+ * rest of the transaction, so an erasure (which takes it exclusively) waits for loads in flight to
+ * commit, and a load after it sees the pseudonym: none lands between the two.
+ */
 export async function erasedPseudonyms(tx: ScopedTx): Promise<ReadonlySet<string>> {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(${erasureLock})`);
   const rows = await tx.select({ p: pseudonymErasures.pseudonym }).from(pseudonymErasures);
   return new Set(rows.map((r) => r.p));
+}
+
+/** A payload with every top-level value that is an erased pseudonym set to null. */
+export function scrubErased<T extends Record<string, unknown>>(
+  payload: T,
+  erased: ReadonlySet<string>,
+): T {
+  const entries = Object.entries(payload);
+  if (!entries.some(([, v]) => typeof v === "string" && erased.has(v))) return payload;
+  return Object.fromEntries(
+    entries.map(([k, v]) => [k, typeof v === "string" && erased.has(v) ? null : v]),
+  ) as T;
 }

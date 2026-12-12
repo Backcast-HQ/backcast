@@ -279,6 +279,7 @@ export {
 export {
   eraseShopifyCustomer,
   erasedPseudonyms,
+  scrubErased,
   shopifyCustomerOrders,
   type ErasedCustomer,
 } from "./pseudonyms.ts";
