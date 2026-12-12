@@ -8,22 +8,124 @@ import { readField } from "./gaql.ts";
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const count = z.int().nonnegative();
 
+const micros = z.string().regex(/^\d+$/);
+/** A share Google reports as a fraction of impressions, 0 to 1. */
+const rate = decimalString.refine((v) => Number(v) >= 0 && Number(v) <= 1, "a rate from 0 to 1");
+
+/** What every level reports. */
+const core = {
+  impressions: count,
+  clicks: count,
+  /** metrics.cost_micros as a whole-number string; the warehouse moves the point exactly. */
+  costMicros: micros,
+  /** Primary conversion actions only, fractional (data-driven attribution splits them). */
+  conversions: decimalString,
+  conversionsValue: decimalString,
+  /** Primary and secondary actions: the Google Ads UI's "All conv.". */
+  allConversions: decimalString,
+  allConversionsValue: decimalString,
+};
+
+/**
+ * TrueView views and the quartile rates (shares of impressions). Google answers 0 for these on
+ * campaign types that can't serve video; the warehouse keeps them only where `channelType` can.
+ */
+const video = {
+  videoViews: count,
+  videoP25Rate: rate,
+  videoP50Rate: rate,
+  videoP75Rate: rate,
+  videoP100Rate: rate,
+};
+
 export const campaignRow = z.object({
   date: z.iso.date(),
   campaignId: z.string().min(1),
   campaignName: z.string(),
   campaignStatus: z.string().optional(),
   channelType: z.string().optional(),
-  impressions: count,
-  clicks: count,
-  /** metrics.cost_micros as a whole-number string; the warehouse moves the point exactly. */
-  costMicros: z.string().regex(/^\d+$/),
-  /** Primary conversion actions only, fractional (data-driven attribution splits them). */
-  conversions: decimalString,
-  conversionsValue: decimalString,
+  ...core,
+  viewThroughConversions: count,
+  /** metrics.revenue_micros: revenue from conversions with cart data. */
+  cartRevenueMicros: micros,
+  engagements: count,
+  ...video,
   currency,
 });
 export type CampaignRow = z.infer<typeof campaignRow>;
+
+/** The measures a re-cut of the campaign rows may carry: the core ones and the video ones. */
+export const CORE_MEASURES = [
+  "impressions",
+  "clicks",
+  "costMicros",
+  "conversions",
+  "conversionsValue",
+  "allConversions",
+  "allConversionsValue",
+] as const;
+export const VIDEO_MEASURES = [
+  "videoViews",
+  "videoP25Rate",
+  "videoP50Rate",
+  "videoP75Rate",
+  "videoP100Rate",
+] as const;
+
+/**
+ * Ad groups and Performance Max asset groups per day. An asset group's `adGroupType` is
+ * `ASSET_GROUP`, and it has no video counts.
+ */
+export const adGroupRow = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  channelType: z.string().optional(),
+  adGroupId: z.string().min(1),
+  adGroupName: z.string(),
+  adGroupStatus: z.string().optional(),
+  adGroupType: z.string().regex(/^[A-Z][A-Z0-9_]{0,60}$/),
+  ...core,
+  ...z.object(video).partial().shape,
+  currency,
+});
+export type AdGroupRow = z.infer<typeof adGroupRow>;
+
+export const adRow = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  channelType: z.string().optional(),
+  adGroupId: z.string().min(1),
+  adId: z.string().min(1),
+  /** The ad's own name, else its first headline, else its type and id: never blank. */
+  adName: z.string().min(1),
+  adStatus: z.string().optional(),
+  /** Google's AdType: RESPONSIVE_SEARCH_AD, VIDEO_RESPONSIVE_AD and so on. */
+  adType: z.string().regex(/^[A-Z][A-Z0-9_]{0,60}$/),
+  /** The first final URL without its query string or fragment, with a lowercase host. */
+  finalUrl: z
+    .string()
+    .max(2000)
+    .regex(/^[^?#]*$/)
+    .optional(),
+  ...core,
+  ...video,
+  currency,
+});
+export type AdRow = z.infer<typeof adRow>;
+
+/** Google's segments.device names, with UNKNOWN and UNSPECIFIED folded into OTHER. */
+export const DEVICES = ["MOBILE", "DESKTOP", "TABLET", "CONNECTED_TV", "OTHER"] as const;
+
+export const deviceRow = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  channelType: z.string().optional(),
+  device: z.enum(DEVICES),
+  ...core,
+  videoViews: count,
+  currency,
+});
+export type DeviceRow = z.infer<typeof deviceRow>;
 
 export const conversionActionRow = z.object({
   date: z.iso.date(),
@@ -92,22 +194,191 @@ export function toDecimal(n: number): string {
   return fixed === "-0" ? "0" : fixed;
 }
 
-export function toCampaignRow(result: unknown): CampaignRow {
-  const status = text(result, "campaign.status");
-  const channel = text(result, "campaign.advertising_channel_type");
-  return campaignRow.parse({
-    date: text(result, "segments.date"),
-    campaignId: text(result, "campaign.id"),
-    campaignName: text(result, "campaign.name"),
-    ...(status ? { campaignStatus: status } : {}),
-    ...(channel ? { channelType: channel } : {}),
+function coreOf(result: unknown) {
+  return {
     impressions: countOf(result, "metrics.impressions"),
     clicks: countOf(result, "metrics.clicks"),
     costMicros: microsOf(result, "metrics.cost_micros"),
     conversions: doubleOf(result, "metrics.conversions"),
     conversionsValue: doubleOf(result, "metrics.conversions_value"),
+    allConversions: doubleOf(result, "metrics.all_conversions"),
+    allConversionsValue: doubleOf(result, "metrics.all_conversions_value"),
+  };
+}
+
+function videoOf(result: unknown) {
+  return {
+    videoViews: countOf(result, "metrics.video_trueview_views"),
+    videoP25Rate: doubleOf(result, "metrics.video_quartile_p25_rate"),
+    videoP50Rate: doubleOf(result, "metrics.video_quartile_p50_rate"),
+    videoP75Rate: doubleOf(result, "metrics.video_quartile_p75_rate"),
+    videoP100Rate: doubleOf(result, "metrics.video_quartile_p100_rate"),
+  };
+}
+
+/** The fields every row carries about where it is: day, campaign and the campaign's type. */
+function placeOf(result: unknown) {
+  const channel = text(result, "campaign.advertising_channel_type");
+  return {
+    date: text(result, "segments.date"),
+    campaignId: text(result, "campaign.id"),
+    ...(channel ? { channelType: channel } : {}),
+  };
+}
+
+/** An optional enum or text field, left out when Google left it out. */
+function optional<K extends string>(key: K, value: string): { [P in K]?: string } {
+  return (value ? { [key]: value } : {}) as { [P in K]?: string };
+}
+
+export function toCampaignRow(result: unknown): CampaignRow {
+  return campaignRow.parse({
+    ...placeOf(result),
+    campaignName: text(result, "campaign.name"),
+    ...optional("campaignStatus", text(result, "campaign.status")),
+    ...coreOf(result),
+    viewThroughConversions: countOf(result, "metrics.view_through_conversions"),
+    cartRevenueMicros: microsOf(result, "metrics.revenue_micros"),
+    engagements: countOf(result, "metrics.engagements"),
+    ...videoOf(result),
     currency: text(result, "customer.currency_code"),
   });
+}
+
+export function toAdGroupRow(result: unknown): AdGroupRow {
+  return adGroupRow.parse({
+    ...placeOf(result),
+    adGroupId: text(result, "ad_group.id"),
+    adGroupName: text(result, "ad_group.name"),
+    ...optional("adGroupStatus", text(result, "ad_group.status")),
+    adGroupType: text(result, "ad_group.type") || "UNSPECIFIED",
+    ...coreOf(result),
+    ...videoOf(result),
+    currency: text(result, "customer.currency_code"),
+  });
+}
+
+export function toAssetGroupRow(result: unknown): AdGroupRow {
+  return adGroupRow.parse({
+    ...placeOf(result),
+    adGroupId: text(result, "asset_group.id"),
+    adGroupName: text(result, "asset_group.name"),
+    ...optional("adGroupStatus", text(result, "asset_group.status")),
+    adGroupType: "ASSET_GROUP",
+    ...coreOf(result),
+    currency: text(result, "customer.currency_code"),
+  });
+}
+
+/** "RESPONSIVE_SEARCH_AD" as words: "Responsive search ad". */
+export function typeWords(type: string): string {
+  const words = type.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The first non-empty `text` of a list of ad text assets, such as a responsive ad's headlines. */
+function firstText(result: unknown, field: string): string {
+  const assets = readField(result, field);
+  if (!Array.isArray(assets)) return "";
+  for (const asset of assets) {
+    const value = (asset as { text?: unknown } | null)?.text;
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+/**
+ * A landing page as the warehouse keeps it: scheme, lowercase host and path, without the query
+ * string or fragment, which carry tracking parameters and can carry personal data. Undefined for
+ * anything that isn't an http(s) URL or is too long to keep.
+ */
+export function landingPage(url: string): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined;
+  const page = `${parsed.protocol}//${parsed.host.toLowerCase()}${parsed.pathname}`;
+  return page.length <= 2000 ? page : undefined;
+}
+
+export function toAdRow(result: unknown): AdRow {
+  const adId = text(result, "ad_group_ad.ad.id");
+  const adType = text(result, "ad_group_ad.ad.type") || "UNSPECIFIED";
+  const urls = readField(result, "ad_group_ad.ad.final_urls");
+  const first =
+    Array.isArray(urls) && typeof urls[0] === "string" ? landingPage(urls[0]) : undefined;
+  return adRow.parse({
+    ...placeOf(result),
+    adGroupId: text(result, "ad_group.id"),
+    adId,
+    // Most search ads have no name of their own: their first headline is what people recognize.
+    adName:
+      text(result, "ad_group_ad.ad.name").trim() ||
+      firstText(result, "ad_group_ad.ad.responsive_search_ad.headlines") ||
+      firstText(result, "ad_group_ad.ad.responsive_display_ad.headlines") ||
+      `${typeWords(adType)} ${adId}`,
+    ...optional("adStatus", text(result, "ad_group_ad.status")),
+    adType,
+    ...(first ? { finalUrl: first } : {}),
+    ...coreOf(result),
+    ...videoOf(result),
+    currency: text(result, "customer.currency_code"),
+  });
+}
+
+/** Two exact decimal strings added, through bigints, never a float. */
+export function addDecimal(a: string, b: string): string {
+  const scale = Math.max(a.split(".")[1]?.length ?? 0, b.split(".")[1]?.length ?? 0);
+  const units = (v: string) => {
+    const [whole = "0", frac = ""] = v.split(".");
+    return BigInt(whole + frac.padEnd(scale, "0"));
+  };
+  const sum = (units(a) + units(b)).toString().padStart(scale + 1, "0");
+  if (scale === 0) return sum;
+  const whole = sum.slice(0, -scale);
+  const frac = sum.slice(-scale).replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : whole;
+}
+
+/**
+ * Campaign rows per day and device. Google's UNKNOWN and UNSPECIFIED devices are kept as OTHER,
+ * summed with it, so each campaign's day has one row per device and its spend is all there.
+ */
+export function toDeviceRows(results: readonly unknown[]): DeviceRow[] {
+  const rows = new Map<string, DeviceRow>();
+  for (const result of results) {
+    const raw = text(result, "segments.device");
+    const device = (DEVICES as readonly string[]).includes(raw) ? raw : "OTHER";
+    const row = deviceRow.parse({
+      ...placeOf(result),
+      device,
+      ...coreOf(result),
+      videoViews: countOf(result, "metrics.video_trueview_views"),
+      currency: text(result, "customer.currency_code"),
+    });
+    const key = JSON.stringify([row.date, row.campaignId, row.device]);
+    const seen = rows.get(key);
+    rows.set(
+      key,
+      seen === undefined
+        ? row
+        : {
+            ...seen,
+            impressions: seen.impressions + row.impressions,
+            clicks: seen.clicks + row.clicks,
+            costMicros: (BigInt(seen.costMicros) + BigInt(row.costMicros)).toString(),
+            conversions: addDecimal(seen.conversions, row.conversions),
+            conversionsValue: addDecimal(seen.conversionsValue, row.conversionsValue),
+            allConversions: addDecimal(seen.allConversions, row.allConversions),
+            allConversionsValue: addDecimal(seen.allConversionsValue, row.allConversionsValue),
+            videoViews: seen.videoViews + row.videoViews,
+          },
+    );
+  }
+  return [...rows.values()];
 }
 
 export function toConversionActionRow(result: unknown): ConversionActionRow {
