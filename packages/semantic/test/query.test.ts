@@ -322,6 +322,8 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         // A refund with no return, and an edit that added an item: $10 back, $25 more sold.
         sale("s8", "o2", "2026-03-04", "product", "-12", "-2", "refund"),
         sale("s9", "o2", "2026-03-04", "product", "30", "5", "order_edit"),
+        // A price change on an earlier line: no money here, and never a unit returned.
+        sale("s10", "o1", "2026-03-04", "product", "0", "0", "update"),
       ]);
     });
     await c.tenant.withWorkspace(B, async (tx) => {
@@ -698,10 +700,11 @@ describe.runIf(adminUrl)("queryMetrics", () => {
       // Net sales, shipping and taxes; the $5 tip counts nowhere.
       total_sales: "108",
       revenue: "80",
-      // Two lines sold and one added by an edit; three taken back.
+      // Two lines sold and one added by an edit; two returned. The refund and the price update
+      // carry a quantity here, and still count as no unit returned.
       units_sold: "3",
-      units_returned: "-3",
-      net_units: "0",
+      units_returned: "-2",
+      net_units: "1",
       units_per_order: "1.5",
     });
     const byDay = await query({
