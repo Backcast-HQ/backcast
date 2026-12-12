@@ -785,11 +785,15 @@ The specs read the demo year, which ends on 2026-11-30, so the app's "today" is 
 builds. Playwright sets it on the server it starts. If you point `E2E_BASE_URL` at your own server,
 start that with `BACKCAST_E2E_NOW=2026-12-15T17:00:00Z`.
 
-CI runs the same steps in the "Browser checks (Playwright)" job, against a Postgres service with
+CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
-(`E2E_CHANNEL=chromium`). When a test fails, the job uploads its traces and screenshots as the
-`playwright-results` artifact; open a trace with `pnpm --filter @backcast/web exec playwright
-show-trace <file>`.
+(`E2E_CHANNEL=chromium`): the phone and desktop projects split in three shards (`--shard=1/3` and
+so on, each running the setup step first), and one part for the create and update specs and the
+email verification pass. That part sets `E2E_SPLIT=on`, so the create specs start straight after
+setup instead of waiting on phone and desktop. The "Browser checks (Playwright)" check passes only
+when every part did. When a test fails, its part uploads the traces and screenshots as a
+`playwright-results-<part>` artifact; open a trace with `pnpm --filter @backcast/web exec
+playwright show-trace <file>`.
 
 ## Settings
 

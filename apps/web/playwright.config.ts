@@ -24,6 +24,10 @@ const UPDATES = /update-notice\.spec\.ts$/;
 // starts `next dev` with the setting. Without it, every other spec runs and that one doesn't.
 const VERIFY = /verification\.spec\.ts$/;
 const verifying = process.env.E2E_EMAIL_VERIFICATION === "on";
+// CI shards phone and desktop across jobs and runs the create and update specs in a job of their
+// own, each on a database of its own, so E2E_SPLIT=on starts the create specs straight after setup
+// rather than after phone and desktop. Run them with --project create-* --project updates-*.
+const afterOthers = process.env.E2E_SPLIT === "on" ? ["setup"] : ["phone", "desktop"];
 const signedOut = { storageState: { cookies: [], origins: [] } };
 const FAKE_META = new URL("./e2e/fake-meta.mjs", import.meta.url).href;
 const FAKE_TIKTOK = new URL("./e2e/fake-tiktok.mjs", import.meta.url).href;
@@ -80,13 +84,13 @@ export default defineConfig({
         },
         {
           name: "create-phone",
-          dependencies: ["phone", "desktop"],
+          dependencies: afterOthers,
           testMatch: CREATE,
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
         },
         {
           name: "create-desktop",
-          dependencies: ["phone", "desktop"],
+          dependencies: afterOthers,
           testMatch: CREATE,
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
         },
