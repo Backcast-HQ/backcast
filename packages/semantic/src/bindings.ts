@@ -271,6 +271,12 @@ const WEB_RECUTS: readonly WebCut[] = [
   },
 ];
 
+/** An amount's currency column: every table with an amount has one, or the sum would be wrong. */
+function currencyOf(cut: WebCut, names: readonly WebMeasure[]): PgColumn {
+  if (!cut.currency) throw new Error(`a GA4 table with ${names.join(", ")} has no currency`);
+  return cut.currency;
+}
+
 /**
  * A GA4 input: the base report for totals and its re-cuts for a query by their keys, on every
  * table that has each of the measure's columns. `combine` builds the measure from them (one
@@ -300,7 +306,7 @@ function webInput(
       date: cut.date,
       measure: combine(present),
       columns: cut.columns,
-      ...(opts.currency && cut.currency ? { currency: cut.currency } : {}),
+      ...(opts.currency ? { currency: currencyOf(cut, names) } : {}),
       ...(opts.filter ? { filter: opts.filter(cut.channelGroup) } : {}),
       ...(rows ? { rows } : {}),
     };
@@ -692,16 +698,21 @@ function resolvePaired(
   const other = resolveInput(on, scope, basis, brand);
   if ("unbound" in own) return own;
   if ("unbound" in other) return other;
+  // Each part, and each of its re-cuts, counts only the rows of its own table that report the
+  // other input: a re-cut pairs with the other input's re-cut on the same table, or is dropped.
+  const narrow = (b: Binding, pair: Binding): Binding => {
+    const narrowed = and(...[b.rows, pair.rows, pair.filter].filter((r) => r !== undefined));
+    return narrowed ? { ...b, rows: narrowed } : b;
+  };
   const bindings = own.bindings.flatMap((b) => {
     const pair = other.bindings.find((o) => o.table === b.table);
     if (!pair) return [];
-    const rows = [b.rows, pair.rows, pair.filter].filter((r) => r !== undefined);
-    const narrowed = and(...rows);
-    if (!narrowed) return [b];
-    // The narrowing reads the binding's own table, so its re-cuts can't carry it: a narrowed part
-    // has none, and can't be split by what only they have.
-    const { recuts: _recuts, ...own } = b;
-    return [{ ...own, rows: narrowed }];
+    const { recuts, ...base } = b;
+    const paired = (recuts ?? []).flatMap((r) => {
+      const match = pair.recuts?.find((o) => o.table === r.table);
+      return match ? [narrow(r, match)] : [];
+    });
+    return [{ ...narrow(base, pair), ...(paired.length > 0 ? { recuts: paired } : {}) }];
   });
   if (bindings.length === 0) return { unbound: `${input} has no rows that report ${on}` };
   return { bindings };

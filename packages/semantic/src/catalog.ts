@@ -241,19 +241,28 @@ export const METRICS: readonly MetricDefinition[] = [
   rate("events_per_session", "Events per session", "event_count", "sessions", {
     unit: "ratio",
     direction: "neutral",
+    pairedOn: "event_count",
   }),
-  rate("web_add_to_cart_rate", "Add-to-cart rate", "add_to_carts", "sessions"),
-  rate("web_checkout_rate", "Checkout rate", "checkouts", "sessions"),
-  rate("web_purchase_rate", "Site conversion rate (GA4)", "web_purchases", "sessions"),
+  // Paired on the funnel: a day loaded before it (migration 0063) has sessions but no funnel, and
+  // its sessions would otherwise pull every funnel rate down.
+  rate("web_add_to_cart_rate", "Add-to-cart rate", "add_to_carts", "sessions", {
+    pairedOn: "add_to_carts",
+  }),
+  rate("web_checkout_rate", "Checkout rate", "checkouts", "sessions", { pairedOn: "checkouts" }),
+  rate("web_purchase_rate", "Site conversion rate (GA4)", "web_purchases", "sessions", {
+    pairedOn: "web_purchases",
+  }),
   rate("cart_to_purchase_rate", "Cart-to-purchase rate", "web_purchases", "add_to_carts"),
   rate("web_aov", "Average purchase value (GA4)", "web_purchase_revenue", "web_purchases", {
     unit: "currency",
   }),
   rate("web_revenue_per_session", "Revenue per session (GA4)", "web_purchase_revenue", "sessions", {
     unit: "currency",
+    pairedOn: "web_purchase_revenue",
   }),
   rate("new_user_share", "New user share of sessions", "new_users", "sessions", {
     direction: "neutral",
+    pairedOn: "new_users",
   }),
   rate(
     "organic_conversion_rate",

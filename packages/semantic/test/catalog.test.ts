@@ -140,6 +140,12 @@ const twoDays = [
     web_purchases: "2",
     web_purchase_revenue: "100",
     new_users: "100",
+    "sessions~event_count": "200",
+    "sessions~add_to_carts": "200",
+    "sessions~checkouts": "200",
+    "sessions~web_purchases": "200",
+    "sessions~web_purchase_revenue": "200",
+    "sessions~new_users": "200",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -178,12 +184,18 @@ const twoDays = [
     page_views: "2600",
     bounced_sessions: "320",
     engagement_seconds: "50000",
-    event_count: "4000",
-    add_to_carts: "80",
+    event_count: "3000",
+    add_to_carts: "60",
     checkouts: "30",
     web_purchases: "18",
     web_purchase_revenue: "1100",
     new_users: "300",
+    "sessions~event_count": "800",
+    "sessions~add_to_carts": "800",
+    "sessions~checkouts": "800",
+    "sessions~web_purchases": "800",
+    "sessions~web_purchase_revenue": "800",
+    "sessions~new_users": "800",
   }),
 ];
 
@@ -217,11 +229,11 @@ describe("derived rates are a ratio of sums", () => {
     ["web_bounce_rate", "50"], // 500 / 1000 * 100
     ["average_engagement_time", "60"], // 60000 seconds / 1000
     ["views_per_session", "3"], // 3000 / 1000
-    ["events_per_session", "5"], // 5000 / 1000
-    ["web_add_to_cart_rate", "10"], // 100 / 1000 * 100
+    ["events_per_session", "4"], // 4000 / 1000, not the days' mean of 4.375
+    ["web_add_to_cart_rate", "8"], // 80 / 1000 * 100, not the days' mean of 8.75
     ["web_checkout_rate", "4"], // 40 / 1000 * 100
     ["web_purchase_rate", "2"], // 20 / 1000 * 100
-    ["cart_to_purchase_rate", "20"], // 20 / 100 * 100
+    ["cart_to_purchase_rate", "25"], // 20 / 80 * 100
     ["web_aov", "60"], // 1200 / 20
     ["web_revenue_per_session", "1.2"], // 1200 / 1000
     ["new_user_share", "40"], // 400 / 1000 * 100

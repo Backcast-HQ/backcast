@@ -60,12 +60,13 @@ export type ColumnDimension = Exclude<BuiltInDimension, "platform" | "campaign_n
 export const DimensionKey = z.union([z.enum(BUILT_IN_DIMENSIONS), FieldKey]);
 /** The most filters one query takes. */
 export const MAX_QUERY_FILTERS = 5;
+/** The longest value a filter takes: a page or landing page can be up to 500 characters (ADR 0033). */
+export const MAX_FILTER_VALUE_LENGTH = 500;
 
 export const QueryFilter = z
   .object({
     dimension: DimensionKey,
-    // A page or landing page can be up to 500 characters (ADR 0033).
-    values: z.array(z.string().max(500).nullable()).min(1).max(200),
+    values: z.array(z.string().max(MAX_FILTER_VALUE_LENGTH).nullable()).min(1).max(200),
   })
   .strict();
 export type QueryFilter = z.infer<typeof QueryFilter>;

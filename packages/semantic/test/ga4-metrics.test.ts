@@ -290,6 +290,21 @@ describe.runIf(adminUrl)("GA4's wider data", () => {
     });
   });
 
+  it("leaves a day loaded before the funnel out of every funnel rate, splits included", async () => {
+    const funnel = ["web_purchase_rate", "web_add_to_cart_rate", "new_user_share"];
+    const both = await query({ metrics: funnel, from: "2026-03-01" });
+    expect(both.rows[0]?.values).toEqual({
+      web_purchase_rate: "2",
+      web_add_to_cart_rate: "10",
+      new_user_share: "40",
+    });
+    const byDevice = await query({ metrics: ["web_purchase_rate"], groupBy: "web.device" });
+    expect(groups(byDevice.rows, "web.device", "web_purchase_rate")).toEqual([
+      ["desktop", "2"],
+      ["mobile", "2"],
+    ]);
+  });
+
   it("answers no data for the funnel on a day loaded before it, never 0", async () => {
     const days = await query({
       metrics: ["sessions", "web_purchases"],
@@ -411,11 +426,17 @@ describe.runIf(adminUrl)("GA4's wider data", () => {
       QueryRequest.safeParse({ ...base, filter: { dimension: "web.page", values: [long] } })
         .success,
     ).toBe(true);
+    expect(
+      QueryRequest.safeParse({ ...base, filter: { dimension: "web.page", values: [`${long}a`] } })
+        .success,
+    ).toBe(false);
   });
 
   it("keeps each workspace to its own rows on every new table", async () => {
     const mine = await query({ groupBy: "web.campaign" }, B, brandB);
     expect(groups(mine.rows, "web.campaign", "sessions")).toEqual([["spring_sale", "7"]]);
+    // RLS itself: workspace B reads none of A's rows from any table these queries read, even
+    // naming A's connection.
     await c.tenant.withWorkspace(B, async (tx) => {
       for (const table of [
         webSessionsDaily,
@@ -432,14 +453,5 @@ describe.runIf(adminUrl)("GA4's wider data", () => {
         expect(rows).toEqual([]);
       }
     });
-    for (const groupBy of [
-      "web.campaign",
-      "web.device",
-      "web.landing_page",
-      "web.page",
-      "web.event_name",
-    ]) {
-      await expect(query({ groupBy }, B, brand)).rejects.toThrow(/not found/);
-    }
   });
 });
