@@ -17,6 +17,7 @@ import {
   UsageGuard,
 } from "./client.ts";
 import { readInsights } from "./insights.ts";
+import { type ReachPeriod, type ReachRow, reachParams, reachRow, toReachRow } from "./reach.ts";
 import {
   type CampaignActionsRow,
   campaignActionsRow,
@@ -29,7 +30,8 @@ import {
 export { metaError, readUsage, UsageGuard } from "./client.ts";
 export { PAGE_SIZES, readInsights } from "./insights.ts";
 export { toCampaignActionsRows, toCampaignInsightsRow } from "./rows.ts";
-export type { CampaignActionsRow, CampaignInsightsRow, Credentials };
+export { reachParams, toReachRow } from "./reach.ts";
+export type { CampaignActionsRow, CampaignInsightsRow, Credentials, ReachRow };
 
 export const configSchema = z.object({
   /** The ad account, as Meta's `act_` id. */
@@ -53,6 +55,44 @@ const ACCOUNT_FIELDS = "account_id,name,currency,timezone_name,business{id}";
  */
 const RESTATEMENT_DAYS = 28;
 const QUICK_DAYS = 3;
+
+/**
+ * Reach once a day (ADR 0035), over a window the SDK starts on a period's first day: 14 days is
+ * the current and previous week, 62 the current and previous month, so the period that just closed
+ * is restated once more and the current one holds reach to date.
+ */
+const REACH_EVERY_HOURS = 24;
+const REACH_WINDOW_DAYS: Record<ReachPeriod, number> = { week: 14, month: 62 };
+
+function reachStream(period: ReachPeriod) {
+  return defineStream<Config, Credentials, ReachRow>({
+    name: period === "week" ? "reach_weekly" : "reach_monthly",
+    grain: period,
+    timeZone: "account",
+    restatementWindowDays: REACH_WINDOW_DAYS[period],
+    everyHours: REACH_EVERY_HOURS,
+    rowSchema: reachRow,
+    key: ["campaignId"],
+    measures: ["reach", "impressions"],
+    async read(ctx, { window }) {
+      const rows: ReachRow[] = [];
+      for (const level of ["campaign", "account"] as const) {
+        const records = await readInsights(
+          ctx,
+          new UsageGuard(ctx.config.adAccountId),
+          ctx.config.adAccountId,
+          reachParams(level, period, window),
+        );
+        for (const record of records) {
+          const row = toReachRow(record, level, period);
+          if (row) rows.push(row);
+        }
+      }
+      ctx.log("meta reach read", { period, window, rows: rows.length });
+      return { rows, cursor: null };
+    },
+  });
+}
 
 function insightParams(fields: string, window: { from: string; to: string }) {
   return {
@@ -178,5 +218,7 @@ export const connector = defineConnector<Config, Credentials>({
         return { rows, cursor: null };
       },
     }),
+    reachStream("week"),
+    reachStream("month"),
   ],
 });

@@ -9,6 +9,7 @@ import {
   adConversionActions,
 } from "@backcast/db";
 import { z } from "zod";
+import { reachMapping } from "./reach.ts";
 import { defineWhMapping } from "../wh.ts";
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
@@ -138,3 +139,7 @@ export const metaCampaignActions = defineWhMapping({
     ],
   },
 });
+
+/** reach_weekly and reach_monthly: Meta's reach per week and month, campaign and account. */
+export const metaReachWeekly = reachMapping("meta-ads", "week");
+export const metaReachMonthly = reachMapping("meta-ads", "month");

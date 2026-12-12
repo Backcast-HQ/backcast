@@ -14,7 +14,12 @@ import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
-import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
+import {
+  metaCampaignActions,
+  metaCampaignInsights,
+  metaReachMonthly,
+  metaReachWeekly,
+} from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
 import { choozleCampaignActions, choozleCampaignReport } from "./choozle.ts";
 import { linkedinCampaignActions, linkedinCampaignReport } from "./linkedin-ads.ts";
@@ -60,7 +65,10 @@ export {
   metaActionCategory,
   metaCampaignActions,
   metaCampaignInsights,
+  metaReachMonthly,
+  metaReachWeekly,
 } from "./meta-ads.ts";
+export { reachMapping, reachPeriodRow } from "./reach.ts";
 export {
   choozleActionCategory,
   choozleActionName,
@@ -118,6 +126,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(googleConversionActions),
   entry(metaCampaignInsights),
   entry(metaCampaignActions),
+  entry(metaReachWeekly),
+  entry(metaReachMonthly),
   entry(tiktokCampaignReport),
   entry(tiktokCampaignActions),
   entry(linkedinCampaignReport),

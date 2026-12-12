@@ -347,5 +347,221 @@
         }
       }
     }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Creach%2Cimpressions&time_increment=7&time_range=%7B%22since%22%3A%222026-10-19%22%2C%22until%22%3A%222026-11-22%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Creach%2Cimpressions&time_increment=7&time_range=%7B%22since%22%3A%222026-11-23%22%2C%22until%22%3A%222026-12-07%22%7D&limit=500",
+    "body": {
+      "data": [
+        {
+          "campaign_id": "23800000000000001",
+          "reach": "4000",
+          "impressions": "9000",
+          "date_start": "2026-11-23",
+          "date_stop": "2026-11-23"
+        },
+        {
+          "campaign_id": "23800000000000002",
+          "reach": "1500",
+          "impressions": "2600",
+          "date_start": "2026-11-23",
+          "date_stop": "2026-11-23"
+        },
+        {
+          "campaign_id": "23800000000000001",
+          "reach": "4100",
+          "impressions": "9300",
+          "date_start": "2026-11-30",
+          "date_stop": "2026-11-30"
+        },
+        {
+          "campaign_id": "23800000000000002",
+          "reach": "1550",
+          "impressions": "2690",
+          "date_start": "2026-11-30",
+          "date_stop": "2026-11-30"
+        },
+        {
+          "campaign_id": "23800000000000001",
+          "reach": "4200",
+          "impressions": "9600",
+          "date_start": "2026-12-07",
+          "date_stop": "2026-12-07"
+        },
+        {
+          "campaign_id": "23800000000000002",
+          "reach": "1600",
+          "impressions": "2780",
+          "date_start": "2026-12-07",
+          "date_stop": "2026-12-07"
+        }
+      ],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Creach%2Cimpressions&time_increment=monthly&time_range=%7B%22since%22%3A%222026-09-01%22%2C%22until%22%3A%222026-09-30%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Creach%2Cimpressions&time_increment=monthly&time_range=%7B%22since%22%3A%222026-10-01%22%2C%22until%22%3A%222026-12-07%22%7D&limit=500",
+    "body": {
+      "data": [
+        {
+          "campaign_id": "23800000000000001",
+          "reach": "4000",
+          "impressions": "9000",
+          "date_start": "2026-11-01",
+          "date_stop": "2026-11-01"
+        },
+        {
+          "campaign_id": "23800000000000002",
+          "reach": "1500",
+          "impressions": "2600",
+          "date_start": "2026-11-01",
+          "date_stop": "2026-11-01"
+        },
+        {
+          "campaign_id": "23800000000000001",
+          "reach": "4100",
+          "impressions": "9300",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01"
+        },
+        {
+          "campaign_id": "23800000000000002",
+          "reach": "1550",
+          "impressions": "2690",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01"
+        }
+      ],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=account&fields=reach%2Cimpressions&time_increment=7&time_range=%7B%22since%22%3A%222026-10-19%22%2C%22until%22%3A%222026-11-22%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=account&fields=reach%2Cimpressions&time_increment=7&time_range=%7B%22since%22%3A%222026-11-23%22%2C%22until%22%3A%222026-12-07%22%7D&limit=500",
+    "body": {
+      "data": [
+        {
+          "reach": "5100",
+          "impressions": "11600",
+          "date_start": "2026-11-23",
+          "date_stop": "2026-11-23"
+        },
+        {
+          "reach": "5220",
+          "impressions": "11990",
+          "date_start": "2026-11-30",
+          "date_stop": "2026-11-30"
+        },
+        {
+          "reach": "5340",
+          "impressions": "12380",
+          "date_start": "2026-12-07",
+          "date_stop": "2026-12-07"
+        }
+      ],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=account&fields=reach%2Cimpressions&time_increment=monthly&time_range=%7B%22since%22%3A%222026-09-01%22%2C%22until%22%3A%222026-09-30%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=account&fields=reach%2Cimpressions&time_increment=monthly&time_range=%7B%22since%22%3A%222026-10-01%22%2C%22until%22%3A%222026-12-07%22%7D&limit=500",
+    "body": {
+      "data": [
+        {
+          "reach": "5100",
+          "impressions": "11600",
+          "date_start": "2026-11-01",
+          "date_stop": "2026-11-01"
+        },
+        {
+          "reach": "5220",
+          "impressions": "11990",
+          "date_start": "2026-12-01",
+          "date_stop": "2026-12-01"
+        }
+      ],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Creach%2Cimpressions&time_increment=7&time_range=%7B%22since%22%3A%222026-09-14%22%2C%22until%22%3A%222026-10-18%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Creach%2Cimpressions&time_increment=monthly&time_range=%7B%22since%22%3A%222026-08-01%22%2C%22until%22%3A%222026-08-31%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=account&fields=reach%2Cimpressions&time_increment=7&time_range=%7B%22since%22%3A%222026-09-14%22%2C%22until%22%3A%222026-10-18%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=account&fields=reach%2Cimpressions&time_increment=monthly&time_range=%7B%22since%22%3A%222026-08-01%22%2C%22until%22%3A%222026-08-31%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Creach%2Cimpressions&time_increment=7&time_range=%7B%22since%22%3A%222026-08-10%22%2C%22until%22%3A%222026-09-13%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=campaign&fields=campaign_id%2Creach%2Cimpressions&time_increment=monthly&time_range=%7B%22since%22%3A%222026-07-01%22%2C%22until%22%3A%222026-07-31%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=account&fields=reach%2Cimpressions&time_increment=7&time_range=%7B%22since%22%3A%222026-08-10%22%2C%22until%22%3A%222026-09-13%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
+  },
+  {
+    "url": "https://graph.facebook.com/v26.0/act_1234567890/insights?level=account&fields=reach%2Cimpressions&time_increment=monthly&time_range=%7B%22since%22%3A%222026-07-01%22%2C%22until%22%3A%222026-07-31%22%7D&limit=500",
+    "body": {
+      "data": [],
+      "paging": {}
+    }
   }
 ]
