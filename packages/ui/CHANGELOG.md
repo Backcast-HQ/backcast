@@ -1,5 +1,18 @@
 # @backcast/ui
 
+## 0.13.0
+
+### Minor Changes
+
+- 480d422: A report's bars by platform, campaign or a field can show up to four metrics in one unit, side by side or stacked, across or as upright columns, and a breakdown can draw as a pie with each slice's share written on it.
+- 1479048: A report chart can be a combo: two to four metrics over time on one chart, some as bars and some as lines, like spend as bars with ROAS as a line. Metrics in one unit share an axis and a second unit gets the right axis, never more than two. Its colors come from the brand's chart palette, in light and dark.
+- 6929e9d: A report table can sort by any column, shade its cells by value, show the change in its own column as a percent or a difference, rename its columns, and write each metric short or with set decimals.
+- 8b187d5: Adds `Select` to `@backcast/ui`: a native select with the kit's chevron, clear of the right border, and the kit's focus, invalid and disabled states. Every select in the app uses it.
+
+### Patch Changes
+
+- 3781002: A host's `workspaceLinks` can give each link an `icon` from a fixed set (`HOST_LINK_ICONS`): account, billing, plan, help, support, docs, settings, chart, mail or external. The menu shows it before the link's label, in the style of its own items. A link without an icon, or with a name outside the set, shows as before.
+
 ## 0.12.0
 
 ### Minor Changes

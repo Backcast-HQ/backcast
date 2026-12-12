@@ -1,5 +1,14 @@
 # @backcast/docs
 
+## 0.13.0
+
+### Patch Changes
+
+- 19a46a5: A field's rule can match when any of its conditions is true, not only all of them, and can hold a group of conditions that combines its own way, such as "platform is Google Ads, and the name contains brand or search". Rules saved before keep matching as they did.
+- 08229ec: Google Ads no longer uses developer tokens, which Google retired on September 9, 2026. The connector never sends the `developer-token` header, even from a login saved with one, and drops `developerToken` from its credentials. A Google Cloud project with only Test access (`CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`) now fails with `CloudProjectNotApprovedError`, whose message says the project needs Explorer, Basic or Standard access and links Google's access levels page; connecting through such a project says so instead of listing no accounts. Migration 0069 deletes the developer tokens still stored under Apps and makes every platform app's client ID required; its down allows them again with a nullable client ID. The Apps page no longer lists retired developer tokens, and the Add a Google client dialog explains Google Ads access levels. The docs explain access levels per Cloud project.
+- 5e0337c: Owners and admins see when each member was last active on the Members page, for example "Active 3 days ago", or "Not active yet". It's kept in `memberships.last_active_at` (migration 0060), written at most once an hour per person and workspace by their own signed-in page loads, actions and assistant questions, in the background so it never slows or fails a request. API keys, share-link views and anyone acting as the member don't count. `lastActive(tx, workspaceId)` in `@backcast/db` lists each member's time, as the app role or as `backcast_system`, and is a stable contract.
+- 483bf48: The docs and the app are written in US English throughout ("organize", "color", "behavior"), and a lint check keeps British spellings out.
+
 ## 0.12.0
 
 No changes in this release.

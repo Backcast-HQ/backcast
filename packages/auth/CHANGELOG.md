@@ -1,5 +1,24 @@
 # @backcast/auth
 
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies [20f7b3a]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [08229ec]
+- Updated dependencies [a5d3994]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [3b04155]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [3c65b75]
+- Updated dependencies [3b44f04]
+- Updated dependencies [65aaf1a]
+  - @backcast/db@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

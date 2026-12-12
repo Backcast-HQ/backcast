@@ -1,5 +1,31 @@
 # @backcast/plugin-api
 
+## 0.13.0
+
+### Minor Changes
+
+- d57c9a2: Operate as (ADR 0030): a plugin can ask the core for a time-limited session as a workspace member, so a host's support staff, or an admin helping a colleague, see exactly what that member sees. Plugins get `core.sessions` (optional on `CoreServices`, so code that builds one still compiles) with `operateAs`, `endOperateAs` and `current`, and a new optional host service, `onOperateAs`, hears when each session starts and ends. The session opens from a one-use link valid for 2 minutes, lasts at most 30 minutes, never renews, needs https (except on localhost), and leaves the member's own sign-in alone. It's read only unless the plugin asks for `write`, and even then only a listed set of changes to a brand's setup and reports is allowed: members and roles, API keys, connection credentials, sharing, billing and adding brands, backfills, deletes and the member's own settings are refused on the server. Every page shows a banner that can't be closed, with End session, and the host's own links are hidden. Logs scrub a link's token from its path.
+
+### Patch Changes
+
+- 3781002: A host's `workspaceLinks` can give each link an `icon` from a fixed set (`HOST_LINK_ICONS`): account, billing, plan, help, support, docs, settings, chart, mail or external. The menu shows it before the link's label, in the style of its own items. A link without an icon, or with a name outside the set, shows as before.
+- d75bee8: The `reportTemplates` comment now says a locked host report template is offered, marked locked, as it has been since v0.11.0. Only a locked page is left out.
+- Updated dependencies [20f7b3a]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [08229ec]
+- Updated dependencies [a5d3994]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [3b04155]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [3c65b75]
+- Updated dependencies [3b44f04]
+- Updated dependencies [65aaf1a]
+  - @backcast/db@0.13.0
+  - @backcast/auth@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

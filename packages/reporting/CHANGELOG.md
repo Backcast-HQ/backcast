@@ -1,5 +1,27 @@
 # @backcast/reporting
 
+## 0.13.0
+
+### Minor Changes
+
+- 480d422: A report's bars by platform, campaign or a field can show up to four metrics in one unit, side by side or stacked, across or as upright columns, and a breakdown can draw as a pie with each slice's share written on it.
+- 1479048: A report chart can be a combo: two to four metrics over time on one chart, some as bars and some as lines, like spend as bars with ROAS as a line. Metrics in one unit share an axis and a second unit gets the right axis, never more than two. Its colors come from the brand's chart palette, in light and dark.
+- 3c65b75: A brand can have one Dashboard report (migration 0056): `ensureDashboard` makes it from the core's new
+  `dashboard` starter and publishes it as version 1; it lists first, and `deleteReport` won't delete
+  it on its own.
+- 265d003: A report can show a scorecard: one metric on its own tile, with its change, the days it covers, and optionally its trend line and target. Give each its width to lay out a block of headline numbers.
+- 6929e9d: A report table can sort by any column, shade its cells by value, show the change in its own column as a percent or a difference, rename its columns, and write each metric short or with set decimals.
+
+### Patch Changes
+
+- Updated dependencies [19a46a5]
+- Updated dependencies [39043f7]
+- Updated dependencies [bf88b41]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [65aaf1a]
+  - @backcast/core@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes
