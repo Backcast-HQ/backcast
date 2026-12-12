@@ -63,21 +63,23 @@ in the shape ADR 0031 set for geography. Users are the one measure stored at its
 
 ### The base report gains the funnel, new users and events
 
-`sessions_by_channel_daily`, keyed by channel group, source and medium, gains six measures, to
-twelve in all (two requests of up to ten metrics, joined on their keys as now):
+`sessions_by_channel_daily`, keyed by channel group, source and medium, gains seven measures, to
+thirteen in all (two requests of up to ten metrics, joined on their keys as now):
 
-| GA4 metric           | Column             | Notes                                                          |
-| -------------------- | ------------------ | -------------------------------------------------------------- |
-| `newUsers`           | `new_users`        | First visits: adds up across days and groups                   |
-| `eventCount`         | `event_count`      | Every event, automatic ones included                           |
-| `addToCarts`         | `add_to_carts`     | `add_to_cart` events                                           |
-| `checkouts`          | `checkouts`        | `begin_checkout` events                                        |
-| `ecommercePurchases` | `purchases`        | `purchase` events                                              |
-| `purchaseRevenue`    | `purchase_revenue` | Exact decimal in the property's currency; net of GA4's refunds |
+| GA4 metric           | Column             | Notes                                                                   |
+| -------------------- | ------------------ | ----------------------------------------------------------------------- |
+| `newUsers`           | `new_users`        | First visits: adds up across days and groups                            |
+| `eventCount`         | `event_count`      | Every event, automatic ones included                                    |
+| `addToCarts`         | `add_to_carts`     | `add_to_cart` events                                                    |
+| `checkouts`          | `checkouts`        | `begin_checkout` events                                                 |
+| `ecommercePurchases` | `purchases`        | `purchase` events                                                       |
+| `purchaseRevenue`    | `purchase_revenue` | Exact decimal in the property's currency; net of GA4's refunds          |
+| `eventValue`         | `event_value`      | The sum of every event's `value` parameter; base and events re-cut only |
 
-The six existing measures stay. The columns are added to `wh.web_sessions_daily` and to the
-geography re-cut `wh.web_geo_daily` (ADR 0031), so the re-cut keeps carrying exactly the base's
-measures. They're nullable: a row loaded before this ADR has none until its window is synced
+The six existing measures stay. The columns are added to `wh.web_sessions_daily`, and all but
+`event_value` to the geography re-cut `wh.web_geo_daily` (ADR 0031). Every re-cut's measures are
+the base's or a subset of them, as the connector SDK requires of a re-cut, so `eventValue` is on
+the base: the events re-cut splits it by name. They're nullable: a row loaded before this ADR has none until its window is synced
 again, and a null there is no data, never 0. The base's row key doesn't change, so no row's
 identity does.
 
@@ -120,7 +122,8 @@ month, with RLS (`workspace_isolation` and `system_all`), like every fact table.
 **Caps.** Landing pages and pages can run to tens of thousands a day. Like Search Console's query
 re-cut (ADR 0032), each keeps at most **2,000** rows per day, the most viewed (pages) or the most
 sessions (landing pages), and folds the rest into one row per day and channel group with
-`folded = true` and no path. A folded row counts toward no `web.page` or `web.landing_page`
+`folded = true` and the path `(other)`, which no real path can be (a path starts with a slash),
+so the key is the path and channel group. A folded row counts toward no `web.page` or `web.landing_page`
 group or filter, so a range's pages add up to less than its total, and the docs say so. The cap
 keeps the warehouse and the token cost bounded; a team ranking pages never needs the tail.
 GA4's own `(other)` row, which it folds past its cardinality limit, is stored the same way.
@@ -171,11 +174,11 @@ across days:
 
 Per property and daily run, with a seven-day restatement window:
 
-| Report                                          | Requests                               |
-| ----------------------------------------------- | -------------------------------------- |
-| Base, geography, campaign, device, landing page | 2 each (12 metrics in two groups) = 10 |
-| Page, events, key events, items                 | 1 each = 4                             |
-| Users by day, week and month                    | 4 each = 12                            |
+| Report                                          | Requests                                     |
+| ----------------------------------------------- | -------------------------------------------- |
+| Base, geography, campaign, device, landing page | 2 each (12 or 13 metrics in two groups) = 10 |
+| Page, events, key events, items                 | 1 each = 4                                   |
+| Users by day, week and month                    | 4 each = 12                                  |
 
 About 26 requests, a few hundred tokens a day against 200,000, and none more than one page
 unless a property has over 100,000 rows in a window. The 12 user requests are the only ones GA4
@@ -211,7 +214,7 @@ Every rate is a ratio of sums, never a stored rate, never an average of daily ra
 | `web_purchase_revenue` | Purchase revenue (GA4) | sum(`purchase_revenue`), in the property's currency | currency, up    |
 | `engagement_seconds`   | (internal)             | sum(`user_engagement_seconds`)                      | count, neutral  |
 | `bounced_sessions`     | Bounced sessions       | sum(`sessions` − `engaged_sessions`)                | count, down     |
-| `event_value`          | Event value (GA4)      | sum(`event_value`), events table only               | currency, up    |
+| `event_value`          | Event value (GA4)      | sum(`event_value`), base and events                 | currency, up    |
 
 **Items (items table only)**
 
@@ -297,7 +300,7 @@ names, and users that are fewer over a week than the sum of its days.
   optional ones.
 - Beats Signal on users: Signal sums daily users; Backcast stores GA4's own distinct count for
   each day, week and month, and says so instead of answering a sum where it can't.
-- Five new re-cut tables, an item table, three users tables, and six columns on two tables: migrations
+- Five new re-cut tables, an item table, three users tables, and seven columns on two tables: migrations
   0063 and 0066, with up and down tests and a tenant isolation test for each new query path.
 - A daily sync makes about 26 GA4 requests per property instead of 4. Still a small share of the
   quota, logged per response.
