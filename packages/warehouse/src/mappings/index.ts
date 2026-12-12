@@ -120,6 +120,8 @@ function entry<Payload, Table extends WhDailyTable>(
   };
 }
 
+export { reachMapping, reachPeriodRow } from "./reach.ts";
+
 /** The window mappings, checked together: one stream per provider and table. */
 export const windowMappings: readonly WindowEntry[] = [
   entry(googleCampaignPerformance),
