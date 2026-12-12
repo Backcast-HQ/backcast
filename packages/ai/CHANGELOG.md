@@ -1,5 +1,22 @@
 # @backcast/ai
 
+## 0.13.0
+
+### Minor Changes
+
+- 6d8300f: The assistant is a launcher on every brand page instead of a page of its own: a button at the bottom right opens the chat over the page, as a floating panel on wider screens and full screen on a phone, and it keeps the conversation as you move between the brand's pages. Each question carries the page it's asked from, so the assistant uses the Overview's range, the efforts' date filter or a saved report's name when a question names no period. The brand menu loses **Assistant**; its old address opens the launcher on the brand's Overview. `systemPrompt` takes an optional page (`PromptPage`), and `PROMPT_VERSION` is `2026-12-2`.
+
+### Patch Changes
+
+- Updated dependencies [19a46a5]
+- Updated dependencies [39043f7]
+- Updated dependencies [bf88b41]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [65aaf1a]
+  - @backcast/core@0.13.0
+  - @backcast/connector-csv@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

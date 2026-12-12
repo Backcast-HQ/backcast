@@ -1,5 +1,50 @@
 # @backcast/db
 
+## 0.13.0
+
+### Minor Changes
+
+- 20f7b3a: A brand can have its own accent color, a preset or a custom color, under Theme in its Settings. Its pages, menu, reports and share links take it, in light and dark mode, with text kept readable and chart colors derived from it. Migration 0057 adds the brand's accent, logo background and logo table.
+- 92cc6e7: A brand can have a logo, a PNG, JPEG or WebP up to 512 KB, uploaded under Logo in its Settings, with a background color for a logo drawn in white. It shows in the brand switcher, the Brands list and the brand's share links, is kept in the database (so it's in every backup), and is deleted with its brand.
+- 3b9cc7c: Connectors can pseudonymize a person's platform id with `ctx.pseudonymize(id)` (ADR 0034). It returns the lowercase hex HMAC-SHA256 of the id under a key for the workspace. The runner derives that key from the workspace's earliest data key, the same source the vault's fingerprints use. The connector never sees the key.
+
+  The same id gives the same pseudonym in every connection of a workspace, and one that can't be linked to another workspace's. It survives data key and master key rotation.
+
+  The SDK's `testContext` pseudonymizes under a fixed `TEST_PSEUDONYM_KEY`, or under `pseudonymKey` to stand in for another workspace. The vault gains `pseudonymizer(tx)`.
+
+  The change is additive: no existing connector changes.
+
+- 08229ec: Google Ads no longer uses developer tokens, which Google retired on September 9, 2026. The connector never sends the `developer-token` header, even from a login saved with one, and drops `developerToken` from its credentials. A Google Cloud project with only Test access (`CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`) now fails with `CloudProjectNotApprovedError`, whose message says the project needs Explorer, Basic or Standard access and links Google's access levels page; connecting through such a project says so instead of listing no accounts. Migration 0069 deletes the developer tokens still stored under Apps and makes every platform app's client ID required; its down allows them again with a nullable client ID. The Apps page no longer lists retired developer tokens, and the Add a Google client dialog explains Google Ads access levels. The docs explain access levels per Cloud project.
+- a5d3994: Klaviyo connects through one app for every account: add a Klaviyo OAuth app under Apps once, and each brand's Klaviyo account installs it when someone signs in with Klaviyo (with PKCE). Its tokens refresh hourly; a private API key still works. Migration 0054 adds the `klaviyo` platform app kind. Signing in again through the same app to the same account updates that login.
+- 796d129: A brand chooses which Google Ads conversion actions count as its **Ad leads**, on its **Conversions** page beside its purchase actions (ADR 0032). The choice is kept in `brand_lead_actions` (migration 0062, a sibling of `brand_purchase_actions`), and **Ad leads** and **Cost per ad lead** add Google's chosen actions to Meta's and LinkedIn's lead forms, with Google's spend. Until a brand chooses, Google adds no ad leads.
+- 5e0337c: Owners and admins see when each member was last active on the Members page, for example "Active 3 days ago", or "Not active yet". It's kept in `memberships.last_active_at` (migration 0060), written at most once an hour per person and workspace by their own signed-in page loads, actions and assistant questions, in the background so it never slows or fails a request. API keys, share-link views and anyone acting as the member don't count. `lastActive(tx, workspaceId)` in `@backcast/db` lists each member's time, as the app role or as `backcast_system`, and is a stable contract.
+- 3b04155: Adds the record of operate-as sessions (migration 0059, ADR 0030): a time-limited session as a workspace member, started by a plugin for its staff. The table stores only hashes of the link's and the cookie's tokens, caps a session at 30 minutes and never renews one. A link opens once, even under races. Nothing starts a session yet; the service, its enforcement and the banner follow.
+- d57c9a2: Operate as (ADR 0030): a plugin can ask the core for a time-limited session as a workspace member, so a host's support staff, or an admin helping a colleague, see exactly what that member sees. Plugins get `core.sessions` (optional on `CoreServices`, so code that builds one still compiles) with `operateAs`, `endOperateAs` and `current`, and a new optional host service, `onOperateAs`, hears when each session starts and ends. The session opens from a one-use link valid for 2 minutes, lasts at most 30 minutes, never renews, needs https (except on localhost), and leaves the member's own sign-in alone. It's read only unless the plugin asks for `write`, and even then only a listed set of changes to a brand's setup and reports is allowed: members and roles, API keys, connection credentials, sharing, billing and adding brands, backfills, deletes and the member's own settings are refused on the server. Every page shows a banner that can't be closed, with End session, and the host's own links are hidden. Logs scrub a link's token from its path.
+- 8e5fac0: Backcast now lands where sessions, orders and sales happened, at state or province level, never finer (ADR 0031). GA4 adds a `geo_daily` stream (sessions by country, region and channel group) into the new `wh.web_geo_daily` re-cut, and Shopify keeps each order's country and state or province, from its shipping address or else its billing address, on its order and every sale line (migration 0061). A shop that hasn't given the app access to addresses still loads its orders, without a place. The demo brand's sessions and orders are spread across every US state and a few places abroad.
+- 3c65b75: A brand can have one Dashboard report (migration 0056): `ensureDashboard` makes it from the core's new
+  `dashboard` starter and publishes it as version 1; it lists first, and `deleteReport` won't delete
+  it on its own.
+- 3b44f04: Share a saved report from its own page. The link shows the latest published version with all its pages and the controls the report makes interactive, shared targets only; the report page lists its links to copy or revoke, and deleting a report stops them.
+- 65aaf1a: The worker checks GitHub's public releases once a day for a new Backcast version, sending nothing about the install, and emails workspace owners once about a security release newer than the one running, when email is set up. Set `BACKCAST_UPDATE_CHECK=off` to turn it off (migration 0058).
+
+  Upgrade: none
+
+### Patch Changes
+
+- Updated dependencies [19a46a5]
+- Updated dependencies [39043f7]
+- Updated dependencies [bf88b41]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [480d422]
+- Updated dependencies [1479048]
+- Updated dependencies [3c65b75]
+- Updated dependencies [265d003]
+- Updated dependencies [6929e9d]
+- Updated dependencies [65aaf1a]
+  - @backcast/core@0.13.0
+  - @backcast/reporting@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

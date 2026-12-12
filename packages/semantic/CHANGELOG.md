@@ -1,5 +1,40 @@
 # @backcast/semantic
 
+## 0.13.0
+
+### Minor Changes
+
+- 19a46a5: A field's rule can match when any of its conditions is true, not only all of them, and can hold a group of conditions that combines its own way, such as "platform is Google Ads, and the name contains brand or search". Rules saved before keep matching as they did.
+- 39043f7: Queries can group and filter by `geo.country` and `geo.region` (ADR 0031): GA4 metrics (all but leads) read from GA4's place re-cut, and Shopify orders, sales and AOV by each order's country and state or province. Other metrics answer null with `not_by_dimension`. Reports show a country by its name, and the report builder offers both as breakdowns.
+- 69bef0d: The metric catalog gains the ad platforms' own numbers, with no setup (ADR 0032): **Ad conversions** and **Ad conversion value** (Google Ads' conversions plus Meta's and TikTok's purchases), **Cost per ad conversion**, **Ad conversion rate** and **Ad conversion ROAS**, **Ad leads** (Meta's and LinkedIn's lead form actions) and **Cost per ad lead**, and Meta's **Link clicks**, **Post engagements** and **Appointments scheduled**. A binding can name the `providers` it reads, and a rate paired on such an input reads only those platforms' spend and clicks. A breakdown group takes 0 on a reported day only from connections whose rows it holds, so a campaign on a platform that doesn't report a metric has no data for it, not 0. Ad conversions, their value and ad leads that add up more than one platform's claims in a row warn `attribution_overlap` (LinkedIn's own form fills never overlap). A breakdown or filter by campaign or custom dimension takes 0 on a day only from the accounts whose campaigns it holds, for every metric: a campaign on an account that didn't report a day has no data for it, not 0, and a campaign filter nothing matched in range is no data, where it was 0. A table read only on some platforms waits only for their streams.
+- bf88b41: Queries can group and filter by a source's own breakdowns (ADR 0032): `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium) and `search.query` and `search.device` (Search Console's query and device). A binding declares the columns it has for each, and may name a re-cut it reads only for one: Search Console's query table, with its folded tail left out. A metric whose source lacks the dimension answers null with `not_by_dimension`, never 0. `BUILT_IN_DIMENSIONS` gains the five keys, and `ColumnDimension` names them. A breakdown by one of them that would answer more than `MAX_QUERY_ROWS` (100,000) rows, periods times groups, is refused; campaign and custom breakdowns are unchanged. The MCP server's tool descriptions list the new dimensions.
+- 796d129: A brand chooses which Google Ads conversion actions count as its **Ad leads**, on its **Conversions** page beside its purchase actions (ADR 0032). The choice is kept in `brand_lead_actions` (migration 0062, a sibling of `brand_purchase_actions`), and **Ad leads** and **Cost per ad lead** add Google's chosen actions to Meta's and LinkedIn's lead forms, with Google's spend. Until a brand chooses, Google adds no ad leads.
+- d0187bf: The metric catalog gains GA4's **Engaged sessions**, **Site engagement rate**, **Key events** and **Site revenue (GA4)**, Search Console's **Average search position** (impression-weighted, lower is better), and Klaviyo's **Email recipients**, **Email bounces**, **Email bounce rate**, **Email conversions** and **Email conversion value**, all read from columns already landed (ADR 0032). `search_position_impressions` is an internal intermediate: the API answers it, but `LISTED_METRICS`, which the report builder, targets and the MCP server's metric list now read, leaves it out.
+- a0f085a: A platform's day counts as the brand's day of the same date, with no warning on every chart (ADR 0028). The query API no longer returns `time_zone_mismatch`. Instead, the connections list says under a connection when its days are counted in another zone than the brand's, and the account picker marks those accounts at connect time, and a GA4 connection's row says how to change the property's zone. A new docs page, Time zones, explains which sources are exact (Shopify, HubSpot) and why ad and analytics platforms' days can't be moved.
+
+### Patch Changes
+
+- Updated dependencies [20f7b3a]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [19a46a5]
+- Updated dependencies [39043f7]
+- Updated dependencies [08229ec]
+- Updated dependencies [a5d3994]
+- Updated dependencies [bf88b41]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [3b04155]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [3c65b75]
+- Updated dependencies [3b44f04]
+- Updated dependencies [65aaf1a]
+  - @backcast/db@0.13.0
+  - @backcast/core@0.13.0
+  - @backcast/warehouse@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

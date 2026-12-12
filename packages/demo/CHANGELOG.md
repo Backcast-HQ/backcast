@@ -1,5 +1,32 @@
 # @backcast/demo
 
+## 0.13.0
+
+### Minor Changes
+
+- 8e5fac0: Backcast now lands where sessions, orders and sales happened, at state or province level, never finer (ADR 0031). GA4 adds a `geo_daily` stream (sessions by country, region and channel group) into the new `wh.web_geo_daily` re-cut, and Shopify keeps each order's country and state or province, from its shipping address or else its billing address, on its order and every sale line (migration 0061). A shop that hasn't given the app access to addresses still loads its orders, without a place. The demo brand's sessions and orders are spread across every US state and a few places abroad.
+
+### Patch Changes
+
+- Updated dependencies [20f7b3a]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [08229ec]
+- Updated dependencies [a5d3994]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [3b04155]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [3c65b75]
+- Updated dependencies [74b724a]
+- Updated dependencies [3b44f04]
+- Updated dependencies [65aaf1a]
+  - @backcast/db@0.13.0
+  - @backcast/connectors-sdk@0.13.0
+  - @backcast/warehouse@0.13.0
+  - @backcast/goals@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

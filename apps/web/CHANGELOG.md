@@ -1,5 +1,128 @@
 # @backcast/web
 
+## 0.13.0
+
+### Minor Changes
+
+- 6d8300f: The assistant is a launcher on every brand page instead of a page of its own: a button at the bottom right opens the chat over the page, as a floating panel on wider screens and full screen on a phone, and it keeps the conversation as you move between the brand's pages. Each question carries the page it's asked from, so the assistant uses the Overview's range, the efforts' date filter or a saved report's name when a question names no period. The brand menu loses **Assistant**; its old address opens the launcher on the brand's Overview. `systemPrompt` takes an optional page (`PromptPage`), and `PROMPT_VERSION` is `2026-12-2`.
+- 20f7b3a: A brand can have its own accent color, a preset or a custom color, under Theme in its Settings. Its pages, menu, reports and share links take it, in light and dark mode, with text kept readable and chart colors derived from it. Migration 0057 adds the brand's accent, logo background and logo table.
+- 92cc6e7: A brand can have a logo, a PNG, JPEG or WebP up to 512 KB, uploaded under Logo in its Settings, with a background color for a logo drawn in white. It shows in the brand switcher, the Brands list and the brand's share links, is kept in the database (so it's in every backup), and is deleted with its brand.
+- 2168b9b: Share links are made from a saved report only. The brand Overview no longer has Share and the brand Sharing tab is gone (its address opens Reports). Brand links made before keep working until revoked, listed under **Older brand links** on the Reports page.
+- 4903331: The Apps page says how each connector connects: every connector's ways in (an app for every brand, an app per brand, a pasted token, a key or a link), the recommended one first, with a line of guidance each. Each platform card names the connectors its apps serve. The knowledge lives in one place, `lib/app-models.ts`.
+- 3b9cc7c: Connectors can pseudonymize a person's platform id with `ctx.pseudonymize(id)` (ADR 0034). It returns the lowercase hex HMAC-SHA256 of the id under a key for the workspace. The runner derives that key from the workspace's earliest data key, the same source the vault's fingerprints use. The connector never sees the key.
+
+  The same id gives the same pseudonym in every connection of a workspace, and one that can't be linked to another workspace's. It survives data key and master key rotation.
+
+  The SDK's `testContext` pseudonymizes under a fixed `TEST_PSEUDONYM_KEY`, or under `pseudonymKey` to stand in for another workspace. The vault gains `pseudonymizer(tx)`.
+
+  The change is additive: no existing connector changes.
+
+- d3ebc68: Anyone signed in can open the demo workspace, as a member, while the install has it loaded: home and the workspace list offer it to everyone not in it yet, not only to people with no workspace. The demo's members see only themselves on its Members page, and "Demo member" wherever a page names who saved something.
+- 19a46a5: A field's rule can match when any of its conditions is true, not only all of them, and can hold a group of conditions that combines its own way, such as "platform is Google Ads, and the name contains brand or search". Rules saved before keep matching as they did.
+- 39043f7: Queries can group and filter by `geo.country` and `geo.region` (ADR 0031): GA4 metrics (all but leads) read from GA4's place re-cut, and Shopify orders, sales and AOV by each order's country and state or province. Other metrics answer null with `not_by_dimension`. Reports show a country by its name, and the report builder offers both as breakdowns.
+- 08229ec: Google Ads no longer uses developer tokens, which Google retired on September 9, 2026. The connector never sends the `developer-token` header, even from a login saved with one, and drops `developerToken` from its credentials. A Google Cloud project with only Test access (`CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`) now fails with `CloudProjectNotApprovedError`, whose message says the project needs Explorer, Basic or Standard access and links Google's access levels page; connecting through such a project says so instead of listing no accounts. Migration 0069 deletes the developer tokens still stored under Apps and makes every platform app's client ID required; its down allows them again with a nullable client ID. The Apps page no longer lists retired developer tokens, and the Add a Google client dialog explains Google Ads access levels. The docs explain access levels per Cloud project.
+- a5d3994: Klaviyo connects through one app for every account: add a Klaviyo OAuth app under Apps once, and each brand's Klaviyo account installs it when someone signs in with Klaviyo (with PKCE). Its tokens refresh hourly; a private API key still works. Migration 0054 adds the `klaviyo` platform app kind. Signing in again through the same app to the same account updates that login.
+- d22257a: A report module's breakdown and filters offer **GA4 channel**, **GA4 source** and **GA4 medium** and Search Console's **Search query** and **Search device** beside platform, campaign and the brand's fields (ADR 0032). Devices read as Desktop, Mobile and Tablet, a filter picker lists at most 500 values, and a metric that can't split by one of these says its source doesn't report it.
+- 796d129: A brand chooses which Google Ads conversion actions count as its **Ad leads**, on its **Conversions** page beside its purchase actions (ADR 0032). The choice is kept in `brand_lead_actions` (migration 0062, a sibling of `brand_purchase_actions`), and **Ad leads** and **Cost per ad lead** add Google's chosen actions to Meta's and LinkedIn's lead forms, with Google's spend. Until a brand chooses, Google adds no ad leads.
+- d0187bf: The metric catalog gains GA4's **Engaged sessions**, **Site engagement rate**, **Key events** and **Site revenue (GA4)**, Search Console's **Average search position** (impression-weighted, lower is better), and Klaviyo's **Email recipients**, **Email bounces**, **Email bounce rate**, **Email conversions** and **Email conversion value**, all read from columns already landed (ADR 0032). `search_position_impressions` is an internal intermediate: the API answers it, but `LISTED_METRICS`, which the report builder, targets and the MCP server's metric list now read, leaves it out.
+- 5e0337c: Owners and admins see when each member was last active on the Members page, for example "Active 3 days ago", or "Not active yet". It's kept in `memberships.last_active_at` (migration 0060), written at most once an hour per person and workspace by their own signed-in page loads, actions and assistant questions, in the background so it never slows or fails a request. API keys, share-link views and anyone acting as the member don't count. `lastActive(tx, workspaceId)` in `@backcast/db` lists each member's time, as the app role or as `backcast_system`, and is a stable contract.
+- d57c9a2: Operate as (ADR 0030): a plugin can ask the core for a time-limited session as a workspace member, so a host's support staff, or an admin helping a colleague, see exactly what that member sees. Plugins get `core.sessions` (optional on `CoreServices`, so code that builds one still compiles) with `operateAs`, `endOperateAs` and `current`, and a new optional host service, `onOperateAs`, hears when each session starts and ends. The session opens from a one-use link valid for 2 minutes, lasts at most 30 minutes, never renews, needs https (except on localhost), and leaves the member's own sign-in alone. It's read only unless the plugin asks for `write`, and even then only a listed set of changes to a brand's setup and reports is allowed: members and roles, API keys, connection credentials, sharing, billing and adding brands, backfills, deletes and the member's own settings are refused on the server. Every page shows a banner that can't be closed, with End session, and the host's own links are hidden. Logs scrub a link's token from its path.
+- a0f085a: A platform's day counts as the brand's day of the same date, with no warning on every chart (ADR 0028). The query API no longer returns `time_zone_mismatch`. Instead, the connections list says under a connection when its days are counted in another zone than the brand's, and the account picker marks those accounts at connect time, and a GA4 connection's row says how to change the property's zone. A new docs page, Time zones, explains which sources are exact (Shopify, HubSpot) and why ad and analytics platforms' days can't be moved.
+- 1e6fe89: A saved report of several pages has an **All pages** view, on the team's page and on share links:
+  every page in order under its name, each printed on a new sheet.
+- 480d422: A report's bars by platform, campaign or a field can show up to four metrics in one unit, side by side or stacked, across or as upright columns, and a breakdown can draw as a pie with each slice's share written on it.
+- 8abe7c5: In the report builder, the selected module has handles on its right and bottom edges, from
+  1024 px, to set its width (snapping to the six widths) and height (one to four rows), by mouse,
+  touch or the arrow keys.
+- 1479048: A report chart can be a combo: two to four metrics over time on one chart, some as bars and some as lines, like spend as bars with ROAS as a line. Metrics in one unit share an axis and a second unit gets the right axis, never more than two. Its colors come from the brand's chart palette, in light and dark.
+- d88467e: A brand's Overview shows its Dashboard, a saved report made from the `dashboard` starter the first
+  time anyone opens the brand. Edit opens it in the builder; the Reports list pins it first with a
+  badge, it can't be deleted, and Reset to the starter puts the starter back into its draft.
+
+  The Overview's dates are the Dashboard's controls (its `c` query), so old Overview addresses with
+  `range`, `compare` or `metric` open on the Dashboard's defaults. The assistant reads the period
+  from the Dashboard too.
+
+- 861157b: The report builder is a live canvas: each module on the open tab is drawn as the report draws it, on the brand's real data, half a second after each edit. Select a module to edit it in a panel beside the page (a sheet from the bottom on a phone), where changes apply as you make them; move, duplicate or remove the selected module, or drag one into place. New modules start with the brand's headline metrics, so they draw straight away.
+- 265d003: A report can show a scorecard: one metric on its own tile, with its change, the days it covers, and optionally its trend line and target. Give each its width to lay out a block of headline numbers.
+- b2896b6: The report builder's panel offers a section heading: a heading with an optional subtitle, to start a section of a report.
+- e9b07ac: The report builder's tabs are a strip above the page, as readers see them, with the open tab's
+  actions under it. A tab can be duplicated: the copy has the same modules and goes right after it.
+- 6929e9d: A report table can sort by any column, shade its cells by value, show the change in its own column as a percent or a difference, rename its columns, and write each metric short or with set decimals.
+- 3318732: New report and Add tab show a gallery of cards, one for Blank, each starter and each saved or library template, each drawn as its first page: modules as blocks on the 12-column grid, marked with their kind. One click makes the report or adds the tab, and an empty name takes the card's.
+- 13884ad: Saved reports are always on, and they're the brand's reports: the brand menu has **Reports** and no separate **Report**. `BACKCAST_REPORT_BUILDER` is gone. The old monthly report page redirects to the brand's reports, where it's the **Monthly report** starter; share links already made to it keep working.
+- 3b44f04: Share a saved report from its own page. The link shows the latest published version with all its pages and the controls the report makes interactive, shared targets only; the report page lists its links to copy or revoke, and deleting a report stops them.
+- 5216a43: Owners and admins see a notice when a newer Backcast release is out, with links to its release notes and the upgrade guide. A release after a security fix shows as a warning that can only be put off until the next day. `BACKCAST_UPDATE_CHECK=off` turns it off.
+
+  Upgrade: none
+
+- fb486e1: The workspace's menu is now Brands, Health and Settings. Settings holds Members, Apps, API keys, AI and Notifications as tabs, at the same addresses as before.
+
+### Patch Changes
+
+- 7668e5d: The brand switcher's list no longer ends with an All brands link: the workspace's Brands link in the menu already opens the whole list.
+- 3781002: A host's `workspaceLinks` can give each link an `icon` from a fixed set (`HOST_LINK_ICONS`): account, billing, plan, help, support, docs, settings, chart, mail or external. The menu shows it before the link's label, in the style of its own items. A link without an icon, or with a name outside the set, shows as before.
+- bf88b41: Queries can group and filter by a source's own breakdowns (ADR 0032): `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium) and `search.query` and `search.device` (Search Console's query and device). A binding declares the columns it has for each, and may name a re-cut it reads only for one: Search Console's query table, with its folded tail left out. A metric whose source lacks the dimension answers null with `not_by_dimension`, never 0. `BUILT_IN_DIMENSIONS` gains the five keys, and `ColumnDimension` names them. A breakdown by one of them that would answer more than `MAX_QUERY_ROWS` (100,000) rows, periods times groups, is refused; campaign and custom breakdowns are unchanged. The MCP server's tool descriptions list the new dimensions.
+- 222b06a: Redirects to sign-in and back from connecting an account go to the install's public address (`BACKCAST_BASE_URL`), not the address the server binds, so the quick start no longer sends you to `http://0.0.0.0:3000` after connecting a Google account.
+- 8b187d5: Adds `Select` to `@backcast/ui`: a native select with the kit's chevron, clear of the right border, and the kit's focus, invalid and disabled states. Every select in the app uses it.
+- 483bf48: The docs and the app are written in US English throughout ("organize", "color", "behavior"), and a lint check keeps British spellings out.
+- dd365c0: The workspace card at the top of the menu puts the workspace's name first: larger, across the card's full width, wrapping to two lines and then ending in an ellipsis with the whole name in its title, so a long name never overflows. The card still opens the workspace list to switch.
+- Updated dependencies [6d8300f]
+- Updated dependencies [20f7b3a]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [8087124]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [19a46a5]
+- Updated dependencies [39043f7]
+- Updated dependencies [08229ec]
+- Updated dependencies [3781002]
+- Updated dependencies [a5d3994]
+- Updated dependencies [69bef0d]
+- Updated dependencies [bf88b41]
+- Updated dependencies [796d129]
+- Updated dependencies [d0187bf]
+- Updated dependencies [5e0337c]
+- Updated dependencies [3b04155]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [d75bee8]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [480d422]
+- Updated dependencies [1479048]
+- Updated dependencies [3c65b75]
+- Updated dependencies [265d003]
+- Updated dependencies [6929e9d]
+- Updated dependencies [74b724a]
+- Updated dependencies [8b187d5]
+- Updated dependencies [3b44f04]
+- Updated dependencies [65aaf1a]
+  - @backcast/ai@0.13.0
+  - @backcast/db@0.13.0
+  - @backcast/branding@0.13.0
+  - @backcast/connectors-sdk@0.13.0
+  - @backcast/core@0.13.0
+  - @backcast/semantic@0.13.0
+  - @backcast/connector-google-ads@0.13.0
+  - @backcast/plugin-api@0.13.0
+  - @backcast/ui@0.13.0
+  - @backcast/connector-klaviyo@0.13.0
+  - @backcast/connector-ga4@0.13.0
+  - @backcast/connector-shopify@0.13.0
+  - @backcast/demo@0.13.0
+  - @backcast/reporting@0.13.0
+  - @backcast/auth@0.13.0
+  - @backcast/goals@0.13.0
+  - @backcast/connector-choozle@0.13.0
+  - @backcast/connector-csv@0.13.0
+  - @backcast/connector-gsc@0.13.0
+  - @backcast/connector-hubspot@0.13.0
+  - @backcast/connector-linkedin-ads@0.13.0
+  - @backcast/connector-merchant-center@0.13.0
+  - @backcast/connector-meta-ads@0.13.0
+  - @backcast/connector-sheets@0.13.0
+  - @backcast/connector-tiktok-ads@0.13.0
+  - @backcast/plugins@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

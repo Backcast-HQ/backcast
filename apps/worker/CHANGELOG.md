@@ -1,5 +1,66 @@
 # @backcast/worker
 
+## 0.13.0
+
+### Minor Changes
+
+- 3b9cc7c: Connectors can pseudonymize a person's platform id with `ctx.pseudonymize(id)` (ADR 0034). It returns the lowercase hex HMAC-SHA256 of the id under a key for the workspace. The runner derives that key from the workspace's earliest data key, the same source the vault's fingerprints use. The connector never sees the key.
+
+  The same id gives the same pseudonym in every connection of a workspace, and one that can't be linked to another workspace's. It survives data key and master key rotation.
+
+  The SDK's `testContext` pseudonymizes under a fixed `TEST_PSEUDONYM_KEY`, or under `pseudonymKey` to stand in for another workspace. The vault gains `pseudonymizer(tx)`.
+
+  The change is additive: no existing connector changes.
+
+- d57c9a2: Operate as (ADR 0030): a plugin can ask the core for a time-limited session as a workspace member, so a host's support staff, or an admin helping a colleague, see exactly what that member sees. Plugins get `core.sessions` (optional on `CoreServices`, so code that builds one still compiles) with `operateAs`, `endOperateAs` and `current`, and a new optional host service, `onOperateAs`, hears when each session starts and ends. The session opens from a one-use link valid for 2 minutes, lasts at most 30 minutes, never renews, needs https (except on localhost), and leaves the member's own sign-in alone. It's read only unless the plugin asks for `write`, and even then only a listed set of changes to a brand's setup and reports is allowed: members and roles, API keys, connection credentials, sharing, billing and adding brands, backfills, deletes and the member's own settings are refused on the server. Every page shows a banner that can't be closed, with End session, and the host's own links are hidden. Logs scrub a link's token from its path.
+- 65aaf1a: The worker checks GitHub's public releases once a day for a new Backcast version, sending nothing about the install, and emails workspace owners once about a security release newer than the one running, when email is set up. Set `BACKCAST_UPDATE_CHECK=off` to turn it off (migration 0058).
+
+  Upgrade: none
+
+### Patch Changes
+
+- Updated dependencies [20f7b3a]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [19a46a5]
+- Updated dependencies [39043f7]
+- Updated dependencies [08229ec]
+- Updated dependencies [3781002]
+- Updated dependencies [a5d3994]
+- Updated dependencies [bf88b41]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [3b04155]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [d75bee8]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [3c65b75]
+- Updated dependencies [74b724a]
+- Updated dependencies [3b44f04]
+- Updated dependencies [65aaf1a]
+  - @backcast/db@0.13.0
+  - @backcast/connectors-sdk@0.13.0
+  - @backcast/core@0.13.0
+  - @backcast/connector-google-ads@0.13.0
+  - @backcast/plugin-api@0.13.0
+  - @backcast/connector-klaviyo@0.13.0
+  - @backcast/warehouse@0.13.0
+  - @backcast/connector-ga4@0.13.0
+  - @backcast/connector-shopify@0.13.0
+  - @backcast/demo@0.13.0
+  - @backcast/goals@0.13.0
+  - @backcast/connector-choozle@0.13.0
+  - @backcast/connector-csv@0.13.0
+  - @backcast/connector-gsc@0.13.0
+  - @backcast/connector-hubspot@0.13.0
+  - @backcast/connector-linkedin-ads@0.13.0
+  - @backcast/connector-merchant-center@0.13.0
+  - @backcast/connector-meta-ads@0.13.0
+  - @backcast/connector-sheets@0.13.0
+  - @backcast/connector-tiktok-ads@0.13.0
+  - @backcast/plugins@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

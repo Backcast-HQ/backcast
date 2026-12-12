@@ -1,5 +1,17 @@
 # @backcast/connector-klaviyo
 
+## 0.13.0
+
+### Minor Changes
+
+- a5d3994: Klaviyo connects through one app for every account: add a Klaviyo OAuth app under Apps once, and each brand's Klaviyo account installs it when someone signs in with Klaviyo (with PKCE). Its tokens refresh hourly; a private API key still works. Migration 0054 adds the `klaviyo` platform app kind. Signing in again through the same app to the same account updates that login.
+
+### Patch Changes
+
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [74b724a]
+  - @backcast/connectors-sdk@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes
