@@ -16,6 +16,7 @@ import {
   isBuiltInDimension,
   donutSlices,
   funnelSteps,
+  mapPlaces,
   metricInfo,
   paragraphs,
   pivotGrid,
@@ -138,6 +139,36 @@ describe("labels", () => {
     expect(valueLabel("search.device", "DESKTOP")).toBe("Desktop");
     expect(valueLabel("web.medium", "(none)")).toBe("(none)");
     expect(valueLabel("search.query", "MOBILE")).toBe("MOBILE");
+  });
+});
+
+describe("mapPlaces", () => {
+  const row = (country: string | null, sessions: string | null) => ({
+    from: "2026-11-01",
+    to: "2026-11-30",
+    dimensions: { "geo.country": country },
+    values: { sessions },
+  });
+  const byCountry: QueryResponse = {
+    rows: [row("US", "120"), row(null, "15"), row("CA", "40"), row("GB", null)],
+    compare_rows: [row("US", "100"), row(null, "10"), row("CA", "50"), row("GB", null)],
+    meta: { ...meta, compare_range: { from: "2026-10-02", to: "2026-10-31" } },
+  };
+
+  it("shades places with a number, largest first, and says what it can't draw", () => {
+    const { places, unplaced, blank } = mapPlaces(byCountry, "geo.country", "sessions");
+    expect(places.map((p) => [p.value, p.label, p.amount, p.previous])).toEqual([
+      ["US", "United States", "120", "100"],
+      ["CA", "Canada", "40", "50"],
+    ]);
+    expect(unplaced).toMatchObject({ value: null, label: "(not set)", amount: "15" });
+    expect(blank).toBe(1);
+  });
+
+  it("has nothing to shade with no rows", () => {
+    expect(
+      mapPlaces({ ...byCountry, rows: [], compare_rows: [] }, "geo.country", "sessions"),
+    ).toEqual({ places: [], unplaced: undefined, blank: 0 });
   });
 });
 

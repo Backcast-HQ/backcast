@@ -20,7 +20,9 @@ export {
   tooltipStyle,
   type ChartColors,
   type ChartOption,
+  type MapOutline,
 } from "./echart.tsx";
+export { MapChart, US_STATES, WORLD, type MapArea } from "./map-chart.tsx";
 export {
   ComboChart,
   SeriesLegend,
