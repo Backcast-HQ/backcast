@@ -39,6 +39,28 @@ const definition = {
         },
       ],
     },
+    {
+      id: "products",
+      name: "Users and products",
+      modules: [
+        { id: "users-card", type: "scorecard", metrics: ["web_users"], width: "half" },
+        {
+          id: "returning-card",
+          type: "scorecard",
+          metrics: ["web_returning_users"],
+          width: "half",
+        },
+        {
+          id: "item-table",
+          type: "table",
+          title: "Products",
+          rows: { breakdown: "web.item_name" },
+          metrics: ["items_viewed", "items_purchased", "item_revenue", "item_purchase_rate"],
+          totals: true,
+          sort: { by: "item_revenue", direction: "desc" },
+        },
+      ],
+    },
   ],
 };
 
@@ -76,5 +98,21 @@ for (const theme of ["light", "dark"] as const) {
     await expect(table.getByRole("cell").filter({ hasText: DURATION }).first()).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-ga4-engagement-${theme}`);
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`GA4 users for a whole month, and items by product, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    // Last month is a whole calendar month, so GA4's distinct users for it are stored and shown.
+    await page.goto(`${REPORT}?tab=products`);
+    await expect(page.getByText("Returning users", { exact: true })).toBeVisible();
+    const table = page.getByRole("table").first();
+    await expect(table.getByRole("columnheader", { name: "Item", exact: true })).toBeVisible();
+    await expect(table.getByRole("rowheader").first()).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-ga4-users-items-${theme}`);
   });
 }

@@ -20,10 +20,14 @@ import {
   webDeviceDaily,
   webEventDaily,
   webGeoDaily,
+  webItemDaily,
   webKeyEventDaily,
   webLandingPageDaily,
   webPageDaily,
   webSessionsDaily,
+  webUsersDaily,
+  webUsersMonthly,
+  webUsersWeekly,
 } from "@backcast/db";
 import { and, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
@@ -84,7 +88,15 @@ export interface Binding {
    * part whose other input's bindings all name providers reads only theirs.
    */
   providers?: readonly string[];
+  /**
+   * For a measure stored at its own period (ADR 0002, 0033): each row is the whole day, ISO week
+   * or month dated on its first day, and a query reads it only for exactly that period.
+   */
+  period?: StoredPeriod;
 }
+
+/** The periods a distinct count is stored at. */
+export type StoredPeriod = "day" | "week" | "month";
 
 /** The built-in dimensions a fact column holds. */
 export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
@@ -97,10 +109,18 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "web.landing_page",
   "web.page",
   "web.event_name",
+  "web.item_name",
+  "web.item_brand",
+  "web.item_category",
   "search.query",
   "search.device",
   "geo.country",
   "geo.region",
+  "product.title",
+  "product.variant",
+  "product.vendor",
+  "product.type",
+  "product.sku",
 ]);
 
 /**
@@ -341,6 +361,57 @@ function webInput(
 }
 
 /**
+ * A GA4 item input (ADR 0033): every item's row for totals, the folded tail included, and the same
+ * table without it for a query by item name, brand or category.
+ */
+function itemInput(column: PgColumn, currency = false): Binding[] {
+  const base = {
+    table: webItemDaily,
+    connectionId: webItemDaily.connectionId,
+    date: webItemDaily.date,
+    measure: sql`${column}`,
+    ...(currency ? { currency: webItemDaily.currency } : {}),
+  };
+  const recut: Binding = {
+    ...base,
+    rows: sql`not ${webItemDaily.folded}`,
+    columns: {
+      "web.item_name": webItemDaily.itemName,
+      "web.item_brand": webItemDaily.itemBrand,
+      "web.item_category": webItemDaily.itemCategory,
+    },
+  };
+  return [{ ...base, recuts: [recut] }];
+}
+
+/**
+ * A GA4 users input (ADR 0033): one binding per stored period, each reading the whole property's
+ * row (a null channel group) for totals and the channel groups' rows for a query by channel group.
+ */
+function usersInput(measure: "activeUsers" | "totalUsers" | "returningUsers"): Binding[] {
+  const tables = [
+    ["day", webUsersDaily],
+    ["week", webUsersWeekly],
+    ["month", webUsersMonthly],
+  ] as const;
+  return tables.map(([period, t]) => {
+    const base = {
+      table: t,
+      connectionId: t.connectionId,
+      date: t.date,
+      measure: sql`${t[measure]}`,
+      period,
+    };
+    const byGroup: Binding = {
+      ...base,
+      rows: sql`${t.channelGroup} is not null`,
+      columns: { "web.channel_group": t.channelGroup },
+    };
+    return { ...base, rows: sql`${t.channelGroup} is null`, recuts: [byGroup] };
+  });
+}
+
+/**
  * Search Console: the device table for totals, and the query table, a capped re-cut, read only for
  * a query by `search.query`. Its folded tail past the cap is no query, so it's left out: a range's
  * queries add up to less than its total, as in Search Console's own report.
@@ -417,13 +488,25 @@ const WITH_AMOUNT = sql`${crmDeals.amount} is not null`;
 // brand's zone. Amounts are before tax. A return or cancellation is a negative sale on its own
 // day. Shipping, fee, duty, gift card and tip lines count nowhere. The three parts add up to net
 // sales exactly: gross + discounts + returns = net.
+/** What a sale line sold (ADR 0034): null on lines that aren't products. */
+const PRODUCT_COLUMNS = {
+  "product.title": shopifySales.productTitle,
+  "product.variant": shopifySales.variantTitle,
+  "product.vendor": shopifySales.vendor,
+  "product.type": shopifySales.productType,
+  "product.sku": shopifySales.sku,
+};
 const sales = {
   table: shopifySales,
   connectionId: shopifySales.connectionId,
   date: shopifySales.reportDate,
   currency: shopifySales.currency,
-  // Every sale line carries its order's place (ADR 0031).
-  columns: { "geo.country": shopifySales.countryCode, "geo.region": shopifySales.region },
+  // Every sale line carries its order's place (ADR 0031), and a product line what it sold.
+  columns: {
+    ...PRODUCT_COLUMNS,
+    "geo.country": shopifySales.countryCode,
+    "geo.region": shopifySales.region,
+  },
 };
 const NET = sql`${shopifySales.totalAmount} - ${shopifySales.totalTax}`;
 // What the customer bought: an order, or an edit to one. Every other action (a return, a refund
@@ -457,6 +540,7 @@ const units = (filter: SQL): Binding => ({
   date: shopifySales.reportDate,
   measure: sql`coalesce(${shopifySales.quantity}, 0)`,
   filter,
+  columns: PRODUCT_COLUMNS,
 });
 
 /**
@@ -549,6 +633,14 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
     combine: ([sessions, engaged]) => sql`${sessions} - ${engaged}`,
   }),
   event_value: webInput(["eventValue"], { currency: true }),
+  items_viewed: itemInput(webItemDaily.itemsViewed),
+  items_added_to_cart: itemInput(webItemDaily.itemsAddedToCart),
+  items_checked_out: itemInput(webItemDaily.itemsCheckedOut),
+  items_purchased: itemInput(webItemDaily.itemsPurchased),
+  item_revenue: itemInput(webItemDaily.itemRevenue, true),
+  web_users: usersInput("activeUsers"),
+  web_total_users: usersInput("totalUsers"),
+  web_returning_users: usersInput("returningUsers"),
   search_impressions: [search("impressions")],
   search_clicks: [search("clicks")],
   search_position_impressions: [search("positionImpressions")],

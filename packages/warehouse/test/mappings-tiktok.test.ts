@@ -63,6 +63,10 @@ describe("tiktok mappings", () => {
       // Watch depth (ADR 0035).
       videoViews2s: 610,
       videoViews6s: 320,
+      // Landed before the quartiles were read: they fill on the next backfill.
+      videoP25: null,
+      videoP50: null,
+      videoP75: null,
       videoP100: "95",
       runId: "run",
     });

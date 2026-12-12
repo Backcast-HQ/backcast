@@ -12,6 +12,9 @@ one URL, so `bodyIncludes` picks the answer by the request body.
 The `query OrderRows` responses (the orders stream) were added the same way: four made-up orders
 `gid://shopify/Order/600000000x` across two pages, and an empty page for older backfill windows.
 
+Product sales carry a made-up `lineItem` (ADR 0034): products `gid://shopify/Product/800000000x`,
+one with no SKU and an empty type, one deleted (`product: null`).
+
 `recordings.json` was written by a throwaway script, to keep the nested shapes consistent.
 
 **Before release, re-record every file here from a real development store**, strip tokens, ids

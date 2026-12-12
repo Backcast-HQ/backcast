@@ -23,11 +23,11 @@ import {
   ShopifyAccessDeniedError,
 } from "./client.ts";
 import {
-  AGREEMENT_SALES_QUERY,
+  agreementSalesQuery,
   type AgreementNode,
   agreementSalesPage,
   isTruncated,
-  ORDER_AGREEMENTS_QUERY,
+  orderAgreementsQuery,
   orderAgreementsPage,
   type OrderNode,
   ordersPage,
@@ -88,19 +88,27 @@ function shopOf(config: Config, credentials: Credentials): string {
 }
 
 /** The rest of an order whose agreements or sales ran past their page. */
-async function completeOrder(ctx: CallContext, shop: string, o: OrderNode): Promise<OrderNode> {
+async function completeOrder(
+  ctx: CallContext,
+  shop: string,
+  o: OrderNode,
+  withProduct: boolean,
+): Promise<OrderNode> {
   const nodes: AgreementNode[] = [];
   let after: string | null = null;
   do {
     const page = orderAgreementsPage.parse(
-      await graphql(ctx, shop, API_VERSION, ORDER_AGREEMENTS_QUERY, { id: o.id, after }),
+      await graphql(ctx, shop, API_VERSION, orderAgreementsQuery(withProduct), {
+        id: o.id,
+        after,
+      }),
     );
     if (page.order === null) throw new TransientError(`Shopify order ${o.id} vanished mid-read`);
     // Each agreement is found again later by the cursor before it: the page's own `after` for
     // the first, the previous edge's cursor for the rest.
     let before = after;
     for (const edge of page.order.agreements.edges) {
-      nodes.push(await completeAgreement(ctx, shop, o.id, before, edge.node));
+      nodes.push(await completeAgreement(ctx, shop, o.id, before, edge.node, withProduct));
       before = edge.cursor;
     }
     const info = page.order.agreements.pageInfo;
@@ -115,12 +123,13 @@ async function completeAgreement(
   orderId: string,
   before: string | null,
   a: AgreementNode,
+  withProduct: boolean,
 ): Promise<AgreementNode> {
   const sales = [...a.sales.nodes];
   let info = a.sales.pageInfo;
   while (info.hasNextPage) {
     const page = agreementSalesPage.parse(
-      await graphql(ctx, shop, API_VERSION, AGREEMENT_SALES_QUERY, {
+      await graphql(ctx, shop, API_VERSION, agreementSalesQuery(withProduct), {
         id: orderId,
         after: before,
         salesAfter: info.endCursor,
@@ -246,13 +255,16 @@ export const connector = defineConnector<Config, Credentials>({
         const byOrder = new Map<string, SaleRow[]>();
         const q = ordersSearch(window);
         const access = { place: true };
+        // A product's id and type need read_products, which Backcast doesn't require (ADR 0034):
+        // without it, product lines still keep their title, variant, vendor and SKU.
+        const granted = await accessScopes(ctx, shop);
+        const withProduct = granted.has("read_products") || granted.has("write_products");
+        const query = (withPlace: boolean) => ordersQuery(withPlace, withProduct);
         let after: string | null = null;
         do {
-          const page = ordersPage.parse(
-            await orderPage(ctx, shop, ordersQuery, { q, after }, access),
-          );
+          const page = ordersPage.parse(await orderPage(ctx, shop, query, { q, after }, access));
           for (const o of page.orders.nodes) {
-            const full = isTruncated(o) ? await completeOrder(ctx, shop, o) : o;
+            const full = isTruncated(o) ? await completeOrder(ctx, shop, o, withProduct) : o;
             byOrder.set(o.id, saleRows(full, ctx.accountTimeZone));
           }
           const info = page.orders.pageInfo;
