@@ -15,6 +15,8 @@ export interface ChartColors {
   muted: string;
   text: string;
   surface: string;
+  /** `--sunken`: a place a map has no data for. */
+  sunken: string;
   border: string;
   font: string;
   mono: string;
@@ -31,6 +33,7 @@ export function readChartColors(el: Element): ChartColors {
     muted: v("--muted"),
     text: v("--text"),
     surface: v("--surface"),
+    sunken: v("--sunken"),
     border: v("--border"),
     font: style.fontFamily,
     mono: v("--font-mono"),
@@ -65,22 +68,46 @@ export function tooltipLines(lines: readonly { text: string; faded?: boolean }[]
   return box;
 }
 
+/** A map outline a chart draws on: its name, and where the app serves its GeoJSON. */
+export interface MapOutline {
+  name: string;
+  url: string;
+}
+
+/** Outlines, fetched once per page and only by a chart that draws one. A failed fetch retries. */
+const outlines = new Map<string, Promise<unknown>>();
+function outline(map: MapOutline): Promise<unknown> {
+  let loading = outlines.get(map.url);
+  if (!loading) {
+    loading = fetch(map.url).then((r) => {
+      if (!r.ok) throw new Error(`The map outline ${map.name} couldn't be loaded (${r.status}).`);
+      return r.json() as Promise<unknown>;
+    });
+    loading.catch(() => outlines.delete(map.url));
+    outlines.set(map.url, loading);
+  }
+  return loading;
+}
+
 /**
  * One ECharts chart, loaded on first render (only the parts reports use, SVG renderer). `option`
  * should keep its identity between renders (`useCallback`): the chart redraws when it changes,
  * when the theme class on <html> changes, and resizes with its box. `label` says what it shows,
- * for screen readers; a table of the same numbers sits beside every chart.
+ * for screen readers; a table of the same numbers sits beside every chart. A map chart names its
+ * `map`, whose outline is fetched and registered before it draws.
  */
 export function EChart({
   option,
   label,
   className,
   style,
+  map,
 }: {
   option: ChartOption;
   label: string;
   className?: string | undefined;
   style?: CSSProperties | undefined;
+  map?: MapOutline | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -89,22 +116,27 @@ export function EChart({
     let disposed = false;
     let cleanup = () => {};
     void (async () => {
-      const [core, charts, components, renderers] = await Promise.all([
+      const [core, charts, components, renderers, geo] = await Promise.all([
         import("echarts/core"),
         import("echarts/charts"),
         import("echarts/components"),
         import("echarts/renderers"),
+        // A map that can't load its outline draws nothing; its table still has the numbers.
+        map ? outline(map).catch(() => null) : null,
       ]);
-      if (disposed) return;
+      if (disposed || (map && !geo)) return;
       core.use([
         charts.LineChart,
         charts.BarChart,
         charts.PieChart,
+        charts.MapChart,
         components.GridComponent,
         components.TooltipComponent,
         components.AriaComponent,
+        components.VisualMapComponent,
         renderers.SVGRenderer,
       ]);
+      if (map && geo) core.registerMap(map.name, geo as Parameters<typeof core.registerMap>[1]);
       const chart = core.init(el, undefined, { renderer: "svg" });
       const draw = () => {
         const c = readChartColors(el);
@@ -133,6 +165,6 @@ export function EChart({
       disposed = true;
       cleanup();
     };
-  }, [option, label]);
+  }, [option, label, map]);
   return <div ref={ref} role="img" aria-label={label} className={className} style={style} />;
 }

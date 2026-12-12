@@ -20,7 +20,10 @@ import {
   relativeChange,
   SeriesLegend,
   BreakdownBarChart,
+  MapChart,
   PieChart,
+  US_STATES,
+  WORLD,
 } from "@backcast/ui";
 import { Fragment, type ReactNode } from "react";
 import { changeTone, formatDay, formatDays } from "../../lib/overview.ts";
@@ -41,11 +44,13 @@ import {
   isBuiltInDimension,
   donutSlices,
   funnelSteps,
+  mapPlaces,
   metricInfo,
   paragraphs,
   pivotGrid,
   sparkPaths,
   tableLines,
+  type MapPlace,
   type MetricInfo,
   type Slice,
   type Step,
@@ -512,6 +517,22 @@ function Chart({
   if (module.breakdown) {
     const key = module.metrics[0] ?? "";
     const m = metricInfo(key, module.directions);
+    if (module.chart === "map") {
+      const { places, unplaced, blank } = mapPlaces(response, module.breakdown, key);
+      return (
+        <PlaceMap
+          byRegion={module.breakdown === "geo.region"}
+          places={places}
+          unplaced={unplaced}
+          blank={blank}
+          metric={m}
+          ctx={ctx}
+          title={title}
+          empty={removedFor(removedOf(response), range.to)}
+          noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
+        />
+      );
+    }
     if (module.chart === "pie" && canShare(key)) {
       const { slices, left } = donutSlices(response, module.breakdown, key, module.limit);
       return (
@@ -586,7 +607,10 @@ function Chart({
     return <Combo module={module} response={response} ctx={ctx} title={title} labels={labels} />;
   }
   // A donut is only by a breakdown; the schema refuses one over time.
-  const kind = module.chart === "donut" || module.chart === "pie" ? "bar" : module.chart;
+  const kind =
+    module.chart === "donut" || module.chart === "pie" || module.chart === "map"
+      ? "bar"
+      : module.chart;
   // The line stops where the data does, so the legend names the days drawn, as its compared days
   // are those days shifted.
   const complete = response.meta.complete_through;
@@ -908,6 +932,108 @@ function BreakdownBars({
  * A full pie of shares by a breakdown on ECharts, each slice in its `--viz-N` color with its share
  * written on it, and a legend beside it (below on a phone) with each value, its change and share.
  */
+/** How many of a map's places it lists under the map, largest first; the table has them all. */
+const MAP_LISTED = 5;
+
+/**
+ * Places shaded by one metric: US states by region, or the world by country. The largest few are
+ * listed under the map with their numbers, and every place is in the table, for screen readers and
+ * print. An unknown place can't be drawn, so it's said in words.
+ */
+function PlaceMap({
+  byRegion,
+  places,
+  unplaced,
+  blank,
+  metric,
+  ctx,
+  title,
+  empty,
+  noChange,
+}: {
+  byRegion: boolean;
+  places: MapPlace[];
+  unplaced: ReturnType<typeof mapPlaces>["unplaced"];
+  blank: number;
+  metric: MetricInfo;
+  ctx: ViewContext;
+  title: string;
+  empty: string | undefined;
+  noChange: string | undefined;
+}) {
+  if (places.length === 0 && !unplaced) {
+    return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
+  }
+  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  const changes = noChange === undefined;
+  const change = (b: { amount: string | null; previous?: string | null | undefined }) =>
+    b.previous !== undefined && changes
+      ? describeChange(b.amount, b.previous ?? null, ctx.locale)
+      : undefined;
+  const top = places.slice(0, MAP_LISTED);
+  const where = byRegion ? "US states" : "countries";
+  return (
+    <div className="flex flex-col gap-3">
+      <MapChart
+        className="aspect-[8/5] w-full max-h-96"
+        map={byRegion ? US_STATES : WORLD}
+        label={`${title}: ${metric.label} by ${byRegion ? "US state" : "country"}. ${
+          top.length > 0
+            ? `Most: ${top.map((p) => `${p.label} ${formatValue(p.amount, opts) ?? ""}`).join(", ")}.`
+            : ""
+        }`}
+        areas={places.map((p) => ({
+          key: p.value,
+          label: p.label,
+          amount: p.amount,
+          change: change(p),
+        }))}
+        unit={metric.unit}
+        currency={ctx.currency}
+        locale={ctx.locale}
+      />
+      {top.length > 0 ? (
+        <ol className="flex flex-col gap-1.5" aria-label={`${title}, top ${where}`}>
+          {top.map((p, i) => (
+            <li key={p.value} className="flex items-baseline gap-2 text-sm">
+              <span className="tabular w-4 shrink-0 font-mono text-xs text-muted">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate">{p.label}</span>
+              {p.previous !== undefined && changes ? (
+                <span className="shrink-0 text-xs text-text-2">
+                  {changeWords(p.amount, p.previous ?? null, metric, ctx.locale)}
+                </span>
+              ) : null}
+              <span className="tabular shrink-0 font-mono">{formatValue(p.amount, opts)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {unplaced ? (
+        <p className="text-xs text-text-2">
+          {formatValue(unplaced.amount, opts)} with no known {byRegion ? "state" : "country"}{" "}
+          isn&rsquo;t on the map.
+        </p>
+      ) : null}
+      {blank > 0 ? (
+        <p className="text-xs text-muted">
+          {blank} {blank === 1 ? "place has" : "places have"} no data for {metric.label}.
+        </p>
+      ) : null}
+      {noChange !== undefined && places.some((p) => p.previous !== undefined) ? (
+        <p className="text-xs text-muted">{noChange}</p>
+      ) : null}
+      <DataTable
+        caption={`${title}, as a table`}
+        head={[byRegion ? "State" : "Country", metric.label]}
+        rows={[...places, ...(unplaced ? [unplaced] : [])].map((p) => [
+          p.label,
+          formatValue(p.amount, opts) ?? "",
+        ])}
+      />
+    </div>
+  );
+}
+
 function Pie({
   slices,
   left,

@@ -50,12 +50,33 @@ export type Direction = (typeof DIRECTIONS)[number];
 /**
  * How a chart draws: over time as a line, bars or an area, or as a combo of bars and lines on up
  * to two axes; by a breakdown as bars (up to four metrics, side by side or stacked, across or
- * upright), a donut or a pie; or its metrics as the steps of a funnel, each a total for the days.
+ * upright), a donut or a pie; by a place as a map; or its metrics as the steps of a funnel, each a
+ * total for the days.
  */
-export const CHART_KINDS = ["line", "bar", "area", "combo", "donut", "pie", "funnel"] as const;
+export const CHART_KINDS = [
+  "line",
+  "bar",
+  "area",
+  "combo",
+  "donut",
+  "pie",
+  "map",
+  "funnel",
+] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
 /** The kinds a chart over time can be. */
 export const OVER_TIME_KINDS = ["line", "bar", "area"] as const;
+/**
+ * What a map can be drawn by (ADR 0031): the world by country, or US states by region. A map by
+ * region reads only the United States, since the map has no other country's regions.
+ */
+export const MAP_BREAKDOWNS = ["geo.country", "geo.region"] as const;
+export type MapBreakdown = (typeof MAP_BREAKDOWNS)[number];
+export function isMapBreakdown(key: string | undefined): key is MapBreakdown {
+  return key === "geo.country" || key === "geo.region";
+}
+/** The country a map by region draws. */
+export const MAP_REGION_COUNTRY = "US";
 /** The most slices a donut or pie draws before the rest are one "Other" slice. */
 export const MAX_DONUT_SLICES = 6;
 
@@ -184,12 +205,25 @@ export const ChartModule = z
     path: ["lines"],
   })
   .refine((m) => !m.breakdown || m.chart === "bar" || m.metrics.length === 1, {
-    message: "a donut or pie shows one metric",
+    message: "a donut, pie or map shows one metric",
     path: ["metrics"],
   })
-  .refine((m) => !m.breakdown || m.chart === "bar" || m.chart === "donut" || m.chart === "pie", {
-    message: "a chart by a breakdown is bars, a donut or a pie",
+  .refine(
+    (m) =>
+      !m.breakdown ||
+      m.chart === "bar" ||
+      m.chart === "donut" ||
+      m.chart === "pie" ||
+      m.chart === "map",
+    { message: "a chart by a breakdown is bars, a donut, a pie or a map", path: ["chart"] },
+  )
+  .refine((m) => m.chart !== "map" || isMapBreakdown(m.breakdown), {
+    message: "a map is by country or by state or region",
     path: ["chart"],
+  })
+  .refine((m) => m.chart !== "map" || m.limit === undefined, {
+    message: "a map shows every place, with no limit",
+    path: ["limit"],
   })
   .refine((m) => (m.chart !== "donut" && m.chart !== "pie") || m.breakdown !== undefined, {
     message: "a donut or pie shows shares by a breakdown",

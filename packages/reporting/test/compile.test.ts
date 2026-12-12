@@ -367,6 +367,29 @@ describe("compileModule", () => {
       expect(queries[0]?.request.filter).toEqual({ dimension: "funnel", values: ["Top"] });
     });
 
+    it("a map by region reads only the United States, whose states it draws", () => {
+      const map: Module = {
+        id: "m",
+        type: "chart",
+        chart: "map",
+        metrics: ["sessions"],
+        breakdown: "geo.region",
+      };
+      const states = compile(map).queries[0]?.request;
+      expect(states).toMatchObject({ group_by: "geo.region" });
+      expect(states?.filter).toEqual({ dimension: "geo.country", values: ["US"] });
+      // The world by country keeps every country.
+      const world = compile({ ...map, breakdown: "geo.country" }).queries[0]?.request;
+      expect(world?.filter).toBeUndefined();
+      // A country filter that leaves out the US leaves the map of states nothing to read.
+      const { queries, notes } = compile(
+        map,
+        filters({ id: "c", dimension: "geo.country", values: ["CA"] }),
+      );
+      expect(queries).toEqual([]);
+      expect(notes).toEqual([{ code: "filter_excludes_all", dimension: "geo.country" }]);
+    });
+
     it("never changes the module's own filter", () => {
       const filter = { dimension: "channel", values: ["Search"] };
       compile(
