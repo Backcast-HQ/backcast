@@ -78,6 +78,9 @@ describe.runIf(adminUrl)("wh ad reach", () => {
           externalAccountId: `${slug}-meta`,
           name: slug,
         });
+        await tx.execute(
+          sql`select ensure_month_partitions('wh.ad_reach'::regclass, '2026-02-01', '2026-06-30')`,
+        );
         await tx
           .insert(adReach)
           .values([

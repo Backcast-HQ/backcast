@@ -196,6 +196,8 @@ interface WindowEntry {
   provider: string;
   stream: string;
   table: WhDailyTable;
+  /** A period table's period: its streams share the table, one per period. */
+  period?: "week" | "month" | undefined;
   load: WindowLoader;
 }
 
@@ -206,6 +208,7 @@ function entry<Payload, Table extends WhDailyTable>(
     provider: mapping.provider,
     stream: mapping.stream,
     table: mapping.table,
+    period: mapping.period,
     load: (opts) => loadWh({ ...opts, mapping }),
   };
 }

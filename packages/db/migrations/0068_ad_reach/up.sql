@@ -4,7 +4,9 @@
 -- the whole account, with the same period's impressions so frequency is a ratio within one row.
 -- Never summed across periods, campaigns, connections or platforms. Restated by delete and
 -- insert per connection and period kind; the current period holds reach to date until it closes.
--- A few rows per campaign a month, so not partitioned.
+-- Partitioned by month on period_start like every fact table, though it holds only a few rows per
+-- campaign a month, so retention drops its old months as it does theirs (ADR 0025): call
+-- ensure_month_partitions before writing a window.
 create table wh.ad_reach (
   workspace_id uuid not null,
   connection_id uuid not null,
@@ -24,7 +26,7 @@ create table wh.ad_reach (
     (workspace_id, connection_id, period, period_start, campaign_id),
   foreign key (workspace_id, connection_id)
     references connections (workspace_id, id) on delete cascade
-);
+) partition by range (period_start);
 
 -- The workspace's own rows, and every row to the system role (ADR 0001, 0018).
 alter table wh.ad_reach enable row level security;
