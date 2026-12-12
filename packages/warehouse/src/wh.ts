@@ -56,6 +56,12 @@ export interface WhMapping<Payload = unknown, Table extends WhDailyTable = WhDai
   map: (row: Payload, ctx: MapContext) => Table["$inferInsert"][];
   /** Names the stream carries, upserted in the same transaction as the facts. */
   dimension?: WhDimension<Payload>;
+  /**
+   * For a period table (wh.ad_reach): the period this stream lands, which its rows carry in the
+   * table's `period` column. A load restates only that period's rows, so a platform's week stream
+   * and month stream share the table without clearing each other's.
+   */
+  period?: "week" | "month";
 }
 
 /**
@@ -65,12 +71,18 @@ export interface WhMapping<Payload = unknown, Table extends WhDailyTable = WhDai
  * startup, and each mapping file's test does).
  */
 export function checkWhMappings(
-  mappings: readonly { provider: string; stream: string; table: PgTable }[],
+  mappings: readonly {
+    provider: string;
+    stream: string;
+    table: PgTable;
+    period?: string | undefined;
+  }[],
 ): void {
   const seen = new Map<string, string>();
   for (const m of mappings) {
     const { schema, name } = getTableConfig(m.table);
-    const key = `${m.provider}\u0000${schema ?? "public"}.${name}`;
+    // A period table takes one stream per provider and period.
+    const key = `${m.provider}\u0000${schema ?? "public"}.${name}\u0000${m.period ?? ""}`;
     const other = seen.get(key);
     if (other !== undefined) {
       throw new Error(
@@ -138,6 +150,13 @@ export async function loadWh<Payload, Table extends WhDailyTable>(
   }
   const { schema, name } = getTableConfig(mapping.table);
   const qualified = `${schema ?? "public"}.${name}`;
+  const periodColumn = mapping.period
+    ? (mapping.table as unknown as { period?: PgColumn }).period
+    : undefined;
+  if (mapping.period && !periodColumn) {
+    throw new PermanentError(`${qualified} has no period column for ${mapping.stream}`);
+  }
+  const samePeriod = periodColumn && mapping.period ? eq(periodColumn, mapping.period) : undefined;
   const ctx: MapContext = {
     workspaceId: opts.workspaceId,
     connectionId: opts.connectionId,
@@ -173,6 +192,7 @@ export async function loadWh<Payload, Table extends WhDailyTable>(
           and(
             eq(mapping.table.connectionId, opts.connectionId),
             between(mapping.table.date, opts.window.from, opts.window.to),
+            samePeriod,
           ),
         );
       let loaded = 0;
@@ -185,6 +205,7 @@ export async function loadWh<Payload, Table extends WhDailyTable>(
           and(
             eq(mapping.table.connectionId, opts.connectionId),
             gt(mapping.table.date, opts.window.to),
+            samePeriod,
           ),
         )
         .limit(1);
@@ -275,6 +296,11 @@ function mapRow<Payload, Table extends WhDailyTable>(
     if (r.workspaceId !== ctx.workspaceId || r.connectionId !== ctx.connectionId) {
       throw new ContractViolationError(
         `the ${mapping.provider} ${opts.stream} mapping returned a row for another workspace or connection`,
+      );
+    }
+    if (mapping.period && r.period !== mapping.period) {
+      throw new ContractViolationError(
+        `the ${mapping.provider} ${opts.stream} mapping returned a ${String(r.period)} row for its ${mapping.period} stream`,
       );
     }
     if (typeof r.date !== "string" || r.date < opts.window.from || r.date > opts.window.to) {

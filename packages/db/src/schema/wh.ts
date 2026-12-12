@@ -895,7 +895,7 @@ export const adSearchShareDaily = whSchema.table(
  * Reach at the platform's own period (migration 0068, ADR 0035): one row per connection, period
  * kind, period start and campaign (null for the whole account). `date` is the period's first day,
  * column `period_start`, named so the window load restates it as it does a daily fact; a period
- * row is never summed with another. Not partitioned.
+ * row is never summed with another. Partitioned by month on period_start, as the facts are.
  */
 export const adReach = whSchema.table(
   "ad_reach",
