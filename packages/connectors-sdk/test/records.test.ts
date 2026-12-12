@@ -294,7 +294,8 @@ describe("every few hours", () => {
     expect(first.state.lastFullAt).toBe("2026-12-10T01:00:00Z");
     const skipped = await run(first.state, "2026-12-10T05:00:00Z", "incremental");
     expect(skipped.windows).toEqual([]);
-    expect(skipped.state).toEqual(first.state);
+    // Only its last success moves, so the dispatcher doesn't take the connection for overdue.
+    expect(skipped.state).toEqual({ ...first.state, lastSuccessAt: "2026-12-10T05:00:00Z" });
     // A backfill chunk still runs while incremental waits.
     const backfill = await run(first.state, "2026-12-10T05:00:00Z", "backfill");
     expect(backfill.windows.length).toBeGreaterThan(0);
