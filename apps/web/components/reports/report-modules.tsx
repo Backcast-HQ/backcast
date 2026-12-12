@@ -19,13 +19,21 @@ import {
   LineChart,
   relativeChange,
   SeriesLegend,
+  BreakdownBarChart,
+  PieChart,
 } from "@backcast/ui";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { changeTone, formatDay, formatDays } from "../../lib/overview.ts";
 import { describeChange } from "../../lib/report.ts";
 import type { Answer, ModuleRun } from "../../lib/report-run.ts";
 import {
+  barParts,
   breakdownBars,
+  breakdownRows,
+  columnMax,
+  differenceWords,
+  shade,
+  tableNumbers,
   canShare,
   comboParts,
   dimensionLabel,
@@ -504,6 +512,33 @@ function Chart({
   if (module.breakdown) {
     const key = module.metrics[0] ?? "";
     const m = metricInfo(key, module.directions);
+    if (module.chart === "pie" && canShare(key)) {
+      const { slices, left } = donutSlices(response, module.breakdown, key, module.limit);
+      return (
+        <Pie
+          slices={slices}
+          left={left}
+          metric={m}
+          ctx={ctx}
+          title={title}
+          empty={removedFor(removedOf(response), range.to)}
+          noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
+        />
+      );
+    }
+    if (module.chart === "bar" && (module.metrics.length > 1 || module.vertical)) {
+      return (
+        <BreakdownBars
+          module={module}
+          breakdown={module.breakdown}
+          response={response}
+          ctx={ctx}
+          title={title}
+          empty={removedFor(removedOf(response), range.to)}
+          noChange={changeCaveat(removedOf(response), range, response.meta.compare_range)}
+        />
+      );
+    }
     if (module.chart === "donut") {
       const shares = canShare(key);
       if (shares) {
@@ -551,7 +586,7 @@ function Chart({
     return <Combo module={module} response={response} ctx={ctx} title={title} labels={labels} />;
   }
   // A donut is only by a breakdown; the schema refuses one over time.
-  const kind = module.chart === "donut" ? "bar" : module.chart;
+  const kind = module.chart === "donut" || module.chart === "pie" ? "bar" : module.chart;
   // The line stops where the data does, so the legend names the days drawn, as its compared days
   // are those days shifted.
   const complete = response.meta.complete_through;
@@ -765,6 +800,193 @@ function DataTable({ caption, head, rows }: { caption: string; head: string[]; r
 const SLICE_OPACITY = [1, 0.62, 0.4, 0.28, 0.2, 0.14];
 
 /** Shares of a whole by a breakdown: a server-drawn ring, and a legend with each value and share. */
+/**
+ * Bars by a breakdown on ECharts: several metrics in one unit side by side or stacked, or one
+ * metric as upright columns, each metric in its `--viz-N` color, largest first by the first metric.
+ */
+function BreakdownBars({
+  module,
+  breakdown,
+  response,
+  ctx,
+  title,
+  empty,
+  noChange,
+}: {
+  module: ChartModule;
+  breakdown: string;
+  response: QueryResponse;
+  ctx: ViewContext;
+  title: string;
+  empty: string | undefined;
+  /** Why there's no change to show, when data retention removed the compared days. */
+  noChange: string | undefined;
+}) {
+  const { parts, left, stacked } = barParts(module);
+  // Every metric's rows, so the table shows the ones not drawn; the chart draws `parts`.
+  const { rows, more } = breakdownRows(response, breakdown, module.metrics, module.limit);
+  const compared = response.compare_rows !== undefined && noChange === undefined;
+  const change = (k: string, r: (typeof rows)[number]) =>
+    compared && r.previous && relativeChange(r.values[k] ?? null, r.previous[k] ?? null) !== null
+      ? describeChange(r.values[k], r.previous[k], ctx.locale)
+      : null;
+  if (rows.length === 0) {
+    return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
+  }
+  const unit = parts[0]?.unit ?? "count";
+  const by = dimensionLabel(breakdown, ctx.dimensions);
+  const tall = (module.height ?? 1) > 1;
+  const fmt = (k: string, v: string | null | undefined) =>
+    formatValue(v ?? null, {
+      unit: metricInfo(k).unit,
+      currency: ctx.currency,
+      locale: ctx.locale,
+    });
+  return (
+    <div className={cn("flex flex-col gap-3", tall && "sm:flex-1")}>
+      {parts.length > 1 ? (
+        <SeriesLegend items={parts.map((p) => ({ name: p.label, draw: "bar" as const }))} />
+      ) : null}
+      <BreakdownBarChart
+        className={cn(
+          // Across, a bar per value sets the height; upright, the chart's own.
+          module.vertical ? "h-64 w-full" : "w-full",
+          tall && "sm:h-auto sm:min-h-64 sm:flex-1 sm:[contain:size]",
+        )}
+        style={
+          module.vertical || tall
+            ? undefined
+            : {
+                height: `${Math.max(160, rows.length * (parts.length > 1 && !stacked ? 30 : 24) + 40)}px`,
+              }
+        }
+        label={`${title}: ${parts.map((p) => p.label).join(" and ")} by ${by.toLowerCase()}${stacked ? ", stacked" : ""}, largest first.`}
+        categories={rows.map((r) => r.label)}
+        series={parts.map((p) => ({
+          name: p.label,
+          values: rows.map((r) => r.values[p.key] ?? null),
+          changes: rows.map((r) => change(p.key, r)),
+        }))}
+        unit={unit}
+        stacked={stacked}
+        vertical={module.vertical}
+        currency={ctx.currency}
+        locale={ctx.locale}
+      />
+      {module.stacked && !stacked && parts.length > 1 ? (
+        <p className="text-xs text-text-2">
+          Side by side, not stacked: a rate or a measure that doesn&apos;t add up can&apos;t be
+          stacked.
+        </p>
+      ) : null}
+      {left.length > 0 ? (
+        <p className="text-xs text-text-2">
+          {left.map((m) => m.label).join(", ")} {left.length > 1 ? "aren't" : "isn't"} drawn: bars
+          share one axis, in the first metric&apos;s unit. The table has every metric.
+        </p>
+      ) : null}
+      {more > 0 ? <p className="text-xs text-muted">{more} more not shown.</p> : null}
+      {noChange !== undefined && response.compare_rows !== undefined ? (
+        <p className="text-xs text-muted">{noChange}</p>
+      ) : null}
+      <DataTable
+        caption={`${title}, as a table`}
+        head={[by, ...module.metrics.map((k) => metricInfo(k).label)]}
+        rows={rows.map((r) => [
+          r.label,
+          ...module.metrics.map((k) => {
+            const words = change(k, r);
+            return `${fmt(k, r.values[k]) ?? "No data"}${words ? `, ${words}` : ""}`;
+          }),
+        ])}
+      />
+    </div>
+  );
+}
+
+/**
+ * A full pie of shares by a breakdown on ECharts, each slice in its `--viz-N` color with its share
+ * written on it, and a legend beside it (below on a phone) with each value, its change and share.
+ */
+function Pie({
+  slices,
+  left,
+  metric,
+  ctx,
+  title,
+  empty,
+  noChange,
+}: {
+  slices: Slice[];
+  left: number;
+  metric: MetricInfo;
+  ctx: ViewContext;
+  title: string;
+  empty: string | undefined;
+  noChange: string | undefined;
+}) {
+  if (slices.length === 0) {
+    return <p className="text-sm text-text-2">{empty ?? "No data in these days."}</p>;
+  }
+  const opts = { unit: metric.unit, currency: ctx.currency, locale: ctx.locale };
+  const percent = (share: number) =>
+    new Intl.NumberFormat(ctx.locale, {
+      style: "percent",
+      maximumFractionDigits: share < 0.1 ? 1 : 0,
+    }).format(share);
+  return (
+    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+      <PieChart
+        className="size-48 shrink-0"
+        label={`${title}: ${slices.map((s) => `${s.label} ${percent(s.share)}`).join(", ")}.`}
+        slices={slices}
+        unit={metric.unit}
+        currency={ctx.currency}
+        locale={ctx.locale}
+      />
+      <div className="flex w-full max-w-md min-w-0 flex-col gap-2">
+        <ul className="flex flex-col gap-2" aria-label={`${title}, shares`}>
+          {slices.map((s, i) => (
+            <li
+              key={`${s.other ? "__other" : s.label}-${i}`}
+              className="flex items-baseline gap-2 text-sm"
+            >
+              <span
+                className="size-2.5 shrink-0 translate-y-px rounded-sm [print-color-adjust:exact]"
+                style={{ background: s.other ? "var(--muted)" : `var(--viz-${(i % 6) + 1})` }}
+                aria-hidden="true"
+              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{s.label}</span>
+                {s.previous !== undefined && noChange === undefined ? (
+                  <span className="text-xs text-text-2">
+                    {changeWords(s.amount, s.previous, metric, ctx.locale)}
+                  </span>
+                ) : null}
+              </span>
+              <span className="tabular shrink-0 font-mono text-text-2">
+                {formatValue(s.amount, opts)}
+              </span>
+              <span className="tabular w-12 shrink-0 text-right font-mono font-medium">
+                {percent(s.share)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {noChange !== undefined && slices.some((s) => s.previous !== undefined) ? (
+          <p className="text-xs text-muted">{noChange}</p>
+        ) : null}
+        {left > 0 ? (
+          <p className="text-xs text-muted">
+            {left === 1 ? "1 value" : `${left} values`} at zero or below, or with no data, not
+            shown.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function Donut({
   slices,
   left,
@@ -1084,15 +1306,28 @@ function Pivot({
   });
   const m = metricInfo(module.metrics[0] ?? "", module.directions);
   const cell = (v: string | null) =>
-    formatValue(v, { unit: m.unit, currency: ctx.currency, locale: ctx.locale }) ?? "–";
+    formatValue(v, {
+      unit: m.unit,
+      currency: ctx.currency,
+      locale: ctx.locale,
+      ...tableNumbers(module, m.key),
+    }) ?? "–";
   const first =
-    "breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "";
+    module.labels?.label ??
+    ("breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "");
+  // Shaded against the largest cell shown, in the metric's color; the totals aren't shaded.
+  const max = module.shading
+    ? (columnMax(
+        grid.rows.flatMap((r) => r.cells.map((v) => ({ values: { v } }))),
+        ["v"],
+      ).v ?? 0)
+    : 0;
   // Printed, nothing scrolls: cells may wrap and the type is smaller, so the grid fits the page.
   const num = "tabular py-2 pl-3 text-right font-mono whitespace-nowrap print:whitespace-normal";
   const sticky = "sticky left-0 z-10 bg-surface pr-3 print:static";
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-text-2">{m.label}</p>
+      <p className="text-xs text-text-2">{module.labels?.[m.key] ?? m.label}</p>
       {/* Focusable so it can scroll sideways from the keyboard on a phone. */}
       <div
         className="overflow-x-auto print:overflow-visible"
@@ -1134,7 +1369,11 @@ function Pivot({
                     {row.label}
                   </th>
                   {row.cells.map((v, i) => (
-                    <td key={grid.columns[i]?.from ?? i} className={num}>
+                    <td
+                      key={grid.columns[i]?.from ?? i}
+                      className={num}
+                      style={module.shading ? { background: shade(v, max, 0) } : undefined}
+                    >
                       {cell(v)}
                     </td>
                   ))}
@@ -1187,15 +1426,33 @@ function Table({
   const { lines, more } = tableLines(module, response, (r) => periodLabel(r, ctx.locale));
   const metrics = module.metrics.map((k) => metricInfo(k, module.directions));
   const compared = response.compare_rows !== undefined;
+  // The change in its own column after each metric, or under each value.
+  const changeColumns = compared && module.change_columns === true;
   const total = totals?.ok ? totals.response : null;
   const first =
-    "breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "Period";
+    module.labels?.label ??
+    ("breakdown" in module.rows ? dimensionLabel(module.rows.breakdown, ctx.dimensions) : "Period");
+  const name = (m: MetricInfo) => module.labels?.[m.key] ?? m.label;
+  const opts = (m: MetricInfo) => ({
+    unit: m.unit,
+    currency: ctx.currency,
+    locale: ctx.locale,
+    ...tableNumbers(module, m.key),
+  });
   const cell = (m: MetricInfo, v: string | null | undefined) =>
-    formatValue(v ?? null, { unit: m.unit, currency: ctx.currency, locale: ctx.locale }) ?? "–";
+    formatValue(v ?? null, opts(m)) ?? "–";
+  const change = (m: MetricInfo, v: string | null | undefined, then: string | null | undefined) =>
+    (module.change_as === "difference"
+      ? differenceWords(v, then, opts(m))
+      : relativeChange(v ?? null, then ?? null) === null
+        ? null
+        : describeChange(v, then, ctx.locale)) ?? "–";
+  const max = module.shading ? columnMax(lines, module.metrics) : {};
+  const columns = metrics.length * (changeColumns ? 2 : 1);
   return (
     <div className="flex flex-col gap-2">
-      {/* Focusable so it can scroll sideways from the keyboard on a phone. */}
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
+      {/* Focusable so it can scroll sideways from the keyboard on a phone; relative, so a column's screen-reader-only text stays inside it. */}
+      <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={title}>
         <table className="w-full text-left text-[13px] sm:text-sm">
           <thead className="text-xs text-muted">
             <tr>
@@ -1203,20 +1460,24 @@ function Table({
                 {first}
               </th>
               {metrics.map((m) => (
-                <th
-                  key={m.key}
-                  scope="col"
-                  className="py-2 pl-3 text-right font-medium whitespace-nowrap"
-                >
-                  {m.label}
-                </th>
+                <Fragment key={m.key}>
+                  <th scope="col" className="py-2 pl-3 text-right font-medium whitespace-nowrap">
+                    {name(m)}
+                  </th>
+                  {changeColumns ? (
+                    <th scope="col" className="py-2 pl-3 text-right font-medium whitespace-nowrap">
+                      <span className="sr-only">{name(m)} </span>
+                      {module.change_as === "difference" ? "Change" : "% change"}
+                    </th>
+                  ) : null}
+                </Fragment>
               ))}
             </tr>
           </thead>
           <tbody>
             {lines.length === 0 ? (
               <tr>
-                <td colSpan={metrics.length + 1} className="py-3 text-text-2">
+                <td colSpan={columns + 1} className="py-3 text-text-2">
                   {removedFor(removed, to) ?? "No data in these days."}
                 </td>
               </tr>
@@ -1236,26 +1497,39 @@ function Table({
                       {caveat ? <span className="block text-xs text-muted">{caveat}</span> : null}
                     </th>
                     {gone ? (
-                      <td colSpan={metrics.length} className="py-2 pl-3 text-right">
+                      <td colSpan={columns} className="py-2 pl-3 text-right">
                         <EmptyValue removed={removed} to={line.to} />
                       </td>
                     ) : (
-                      metrics.map((m) => (
-                        <td
-                          key={m.key}
-                          className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
-                        >
-                          {cell(m, line.values[m.key])}
-                          {compared && caveat === undefined ? (
-                            <span className="block text-xs text-text-2">
-                              {describeChange(
-                                line.values[m.key],
-                                line.previous?.[m.key],
-                                ctx.locale,
-                              )}
-                            </span>
+                      metrics.map((m, i) => (
+                        <Fragment key={m.key}>
+                          <td
+                            className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
+                            style={
+                              module.shading
+                                ? { background: shade(line.values[m.key], max[m.key] ?? 0, i) }
+                                : undefined
+                            }
+                          >
+                            {cell(m, line.values[m.key])}
+                            {compared && !changeColumns && caveat === undefined ? (
+                              <span className="block text-xs text-text-2">
+                                {describeChange(
+                                  line.values[m.key],
+                                  line.previous?.[m.key],
+                                  ctx.locale,
+                                )}
+                              </span>
+                            ) : null}
+                          </td>
+                          {changeColumns ? (
+                            <td className="tabular py-2 pl-3 text-right text-xs whitespace-nowrap text-text-2">
+                              {caveat === undefined
+                                ? change(m, line.values[m.key], line.previous?.[m.key])
+                                : "–"}
+                            </td>
                           ) : null}
-                        </td>
+                        </Fragment>
                       ))
                     )}
                   </tr>
@@ -1270,12 +1544,20 @@ function Table({
                   Total
                 </th>
                 {metrics.map((m) => (
-                  <td
-                    key={m.key}
-                    className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap"
-                  >
-                    {cell(m, total.rows[0]?.values[m.key])}
-                  </td>
+                  <Fragment key={m.key}>
+                    <td className="tabular py-2 pl-3 text-right font-mono whitespace-nowrap">
+                      {cell(m, total.rows[0]?.values[m.key])}
+                    </td>
+                    {changeColumns ? (
+                      <td className="tabular py-2 pl-3 text-right text-xs whitespace-nowrap text-text-2">
+                        {change(
+                          m,
+                          total.rows[0]?.values[m.key],
+                          total.compare_rows?.[0]?.values[m.key],
+                        )}
+                      </td>
+                    ) : null}
+                  </Fragment>
                 ))}
               </tr>
             </tfoot>

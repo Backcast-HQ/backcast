@@ -2,11 +2,15 @@ import { BUILT_IN_DIMENSIONS, type QueryResponse } from "@backcast/core";
 import { pickChoices } from "../lib/report-run.ts";
 import { describe, expect, it } from "vitest";
 import {
+  barParts,
   breakdownBars,
+  breakdownRows,
   canShare,
+  columnMax,
   comboParts,
   comparedDays,
   BUILT_IN_BREAKDOWNS,
+  differenceWords,
   dimensionLabel,
   dimensionPhrase,
   isBuiltInDimension,
@@ -15,8 +19,10 @@ import {
   metricInfo,
   paragraphs,
   pivotGrid,
+  shade,
   sparkPaths,
   tableLines,
+  tableNumbers,
   valueLabel,
 } from "../lib/report-view.ts";
 
@@ -195,6 +201,65 @@ describe("donutSlices", () => {
   });
 });
 
+describe("breakdownRows", () => {
+  it("keeps every metric per value, ordered and cut by the first", () => {
+    const { rows, more } = breakdownRows(byPlatform, "platform", ["spend", "ctr"], 2);
+    expect(rows.map((r) => [r.value, r.values])).toEqual([
+      ["google-ads", { spend: "60", ctr: null }],
+      ["meta-ads", { spend: "40", ctr: "0.01" }],
+    ]);
+    expect(rows[1]?.previous).toEqual({ spend: "20", ctr: null });
+    expect(more).toBe(2);
+    // No data goes last.
+    expect(breakdownRows(byPlatform, "platform", ["spend"], undefined).rows.at(-1)?.value).toBe(
+      null,
+    );
+  });
+});
+
+describe("table extras", () => {
+  it("shades a cell by its column's largest shown value, in the column's color", () => {
+    const rows = [{ values: { spend: "-80", clicks: null } }, { values: { spend: "40" } }];
+    expect(columnMax(rows, ["spend", "clicks"])).toEqual({ spend: 80, clicks: 0 });
+    expect(shade("80", 80, 0)).toBe("color-mix(in oklab, var(--viz-1) 36%, transparent)");
+    expect(shade("40", 80, 7)).toBe("color-mix(in oklab, var(--viz-2) 21%, transparent)");
+    // No data and zero get no shade.
+    expect(shade(null, 80, 0)).toBeUndefined();
+    expect(shade("0", 80, 0)).toBeUndefined();
+    expect(shade("5", 0, 0)).toBeUndefined();
+  });
+
+  it("writes a difference in the metric's unit, a percentage's in points", () => {
+    const usd = { unit: "currency" as const, currency: "USD", locale: "en-US" };
+    expect(differenceWords("1500", "300", usd)).toBe("up $1,200");
+    expect(differenceWords("2.5", "3", { ...usd, unit: "percent" })).toBe("down 0.50 points");
+    expect(differenceWords("3", "3", usd)).toBe("no change");
+    expect(differenceWords("3", null, usd)).toBeNull();
+    // Too small to write is no change; one point is singular.
+    expect(differenceWords("3.001", "3", usd)).toBe("no change");
+    expect(differenceWords("4", "3", { ...usd, unit: "percent", decimals: 0 })).toBe("up 1 point");
+  });
+
+  it("reads a metric's number style and decimals", () => {
+    const table = { number_style: { spend: "compact" as const }, decimals: { clicks: 1 } };
+    expect(tableNumbers(table, "spend")).toEqual({ compact: true, decimals: undefined });
+    expect(tableNumbers(table, "clicks")).toEqual({ compact: undefined, decimals: 1 });
+  });
+});
+
+describe("barParts", () => {
+  it("draws the metrics in the first metric's unit, stacked only when they add up", () => {
+    const sums = barParts({ metrics: ["spend", "cost_per_click", "clicks"], stacked: true });
+    // Cost per click shares spend's unit but is a rate, so nothing stacks.
+    expect(sums.parts.map((p) => p.key)).toEqual(["spend", "cost_per_click"]);
+    expect(sums.left.map((p) => p.key)).toEqual(["clicks"]);
+    expect(sums.stacked).toBe(false);
+    expect(barParts({ metrics: ["clicks", "orders"], stacked: true }).stacked).toBe(true);
+    expect(barParts({ metrics: ["clicks", "orders"] }).stacked).toBe(false);
+    expect(barParts({ metrics: ["clicks"], stacked: true }).stacked).toBe(false);
+  });
+});
+
 describe("comboParts", () => {
   it("draws the last metric as a line by default, the rest as bars", () => {
     const { parts, left } = comboParts({ metrics: ["spend", "roas"] });
@@ -207,13 +272,13 @@ describe("comboParts", () => {
 
   it("keeps two units, one per axis, and leaves a third unit out", () => {
     const { parts, left, axes } = comboParts({
-      metrics: ["spend", "cpc", "clicks", "roas"],
+      metrics: ["spend", "cost_per_click", "clicks", "roas"],
       lines: ["roas"],
     });
     // Spend and cost per click share the currency axis; clicks are a second unit.
     expect(parts.map((p) => [p.key, p.draw])).toEqual([
       ["spend", "bar"],
-      ["cpc", "bar"],
+      ["cost_per_click", "bar"],
       ["clicks", "bar"],
     ]);
     expect(left.map((m) => m.key)).toEqual(["roas"]);

@@ -469,6 +469,8 @@ export interface BrandChoices {
   leadEvents?: readonly string[];
   /** The ad platform conversion actions that count as its purchases, each by its connection. */
   purchaseActions?: readonly { connectionId: string; actionId: string }[];
+  /** The Google Ads conversion actions that count as its ad leads, each by its connection. */
+  leadActions?: readonly { connectionId: string; actionId: string }[];
 }
 
 /**
@@ -499,6 +501,33 @@ function purchaseBindings(
       )})`,
     },
     { ...adDay, measure: sql`0`, connectionIds },
+  ];
+}
+
+/**
+ * Google Ads' ad leads are the brand's chosen lead actions (ADR 0032), from the conversion re-cut,
+ * each action of each account once, as chosen purchases are read. The same accounts' campaign
+ * totals, counted as 0, mark the days they reported.
+ */
+function googleLeads(actions: readonly { connectionId: string; actionId: string }[]): Binding[] {
+  const a = adConversionActionDaily;
+  const connectionIds = [...new Set(actions.map((p) => p.connectionId))];
+  const providers = ["google-ads"];
+  return [
+    {
+      table: a,
+      connectionId: a.connectionId,
+      date: a.date,
+      campaignId: a.campaignId,
+      measure: sql`${a.conversions}`,
+      connectionIds,
+      providers,
+      filter: sql`(${a.connectionId}, ${a.actionId}) in (${sql.join(
+        actions.map((p) => sql`(${p.connectionId}::uuid, ${p.actionId})`),
+        sql`, `,
+      )})`,
+    },
+    { ...adDay, measure: sql`0`, connectionIds, providers },
   ];
 }
 
@@ -551,6 +580,9 @@ export function resolveInput(
   if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
     return { bindings: leadBindings(brand.leadEvents) };
   }
+  if (input === "ad_leads" && brand.leadActions && brand.leadActions.length > 0) {
+    return { bindings: [...(BINDINGS.ad_leads ?? []), ...googleLeads(brand.leadActions)] };
+  }
   if (
     (input === "orders" || input === "revenue") &&
     scope === "attributed" &&
@@ -596,15 +628,32 @@ function resolvePaired(
   if ("unbound" in own) return own;
   if ("unbound" in other) return other;
   // Paired by platform (ADR 0032): the other input names the platforms it reads, on whichever
-  // tables, so this part reads only those platforms' connections.
+  // tables, so this part reads only those platforms' connections; and where the other reads only
+  // some of a platform's connections (Google's chosen lead actions), only those.
   const named = other.bindings.map((o) => o.providers);
   if (named.every((p) => p !== undefined)) {
-    const union = [...new Set(named.flat())];
+    const limits = new Map<string, Set<string> | null>(); // provider -> connections, null: all
+    for (const o of other.bindings) {
+      for (const p of o.providers ?? []) {
+        const seen = limits.get(p);
+        if (seen === null) continue;
+        limits.set(p, o.connectionIds ? new Set([...(seen ?? []), ...o.connectionIds]) : null);
+      }
+    }
     return {
-      bindings: own.bindings.map((b) => ({
-        ...b,
-        providers: b.providers ? b.providers.filter((p) => union.includes(p)) : union,
-      })),
+      bindings: own.bindings.flatMap((b) => {
+        const reads = b.providers ? b.providers.filter((p) => limits.has(p)) : [...limits.keys()];
+        const free = reads.filter((p) => limits.get(p) === null);
+        const limited = reads.filter((p) => limits.get(p) !== null);
+        const ids = limited.flatMap((p) => [...(limits.get(p) ?? [])]);
+        const out: Binding[] = [];
+        if (free.length > 0 || limited.length === 0) out.push({ ...b, providers: free });
+        if (limited.length > 0) {
+          const only = b.connectionIds ? ids.filter((id) => b.connectionIds?.includes(id)) : ids;
+          out.push({ ...b, providers: limited, connectionIds: only });
+        }
+        return out;
+      }),
     };
   }
   const bindings = own.bindings.flatMap((b) => {

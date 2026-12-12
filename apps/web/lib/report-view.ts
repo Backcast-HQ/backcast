@@ -16,7 +16,7 @@ import {
   type TableModule,
 } from "@backcast/reporting";
 import { getMetric, type MetricDirection } from "@backcast/semantic";
-import type { ValueUnit } from "@backcast/ui";
+import { formatValue, type FormatOptions, type ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
 import { inSentence } from "./labels.ts";
 import type { TabRun } from "./report-run.ts";
@@ -148,6 +148,62 @@ export function breakdownBars(
   });
   const shown = limit === undefined ? all : all.slice(0, limit);
   return { bars: shown, more: all.length - shown.length };
+}
+
+export interface BreakdownRow {
+  value: string | null;
+  label: string;
+  values: Record<string, string | null>;
+  previous?: Record<string, string | null> | undefined;
+}
+
+/**
+ * Bars by a breakdown for several metrics: one row per value with every metric's amount, in the
+ * order of the first metric's bars (largest first, at most `limit`), `more` left out.
+ */
+export function breakdownRows(
+  response: QueryResponse,
+  dimension: string,
+  metrics: readonly string[],
+  limit: number | undefined,
+): { rows: BreakdownRow[]; more: number } {
+  const compare = response.compare_rows;
+  const first = metrics[0] ?? "";
+  const all = response.rows.map((row, i) => ({
+    value: groupOf(row, dimension),
+    label: valueLabel(dimension, groupOf(row, dimension)),
+    values: Object.fromEntries(metrics.map((k) => [k, row.values[k] ?? null])),
+    previous: compare
+      ? Object.fromEntries(metrics.map((k) => [k, compare[i]?.values[k] ?? null]))
+      : undefined,
+  }));
+  all.sort((a, b) => {
+    const x = num(a.values[first]);
+    const y = num(b.values[first]);
+    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+    return y - x;
+  });
+  const shown = limit === undefined ? all : all.slice(0, limit);
+  return { rows: shown, more: all.length - shown.length };
+}
+
+/**
+ * The metrics bars by a breakdown draw: those in the first metric's unit, so one value axis holds
+ * them all; the rest are `left`. Stacked only when asked and every metric drawn adds up.
+ */
+export function barParts(module: Pick<ChartModule, "metrics" | "directions" | "stacked">): {
+  parts: MetricInfo[];
+  left: MetricInfo[];
+  stacked: boolean;
+} {
+  const all = module.metrics.map((k) => metricInfo(k, module.directions));
+  const unit = all[0]?.unit;
+  const parts = all.filter((m) => m.unit === unit);
+  return {
+    parts,
+    left: all.filter((m) => m.unit !== unit),
+    stacked: module.stacked === true && parts.length > 1 && parts.every((m) => canShare(m.key)),
+  };
 }
 
 /**
@@ -484,4 +540,77 @@ export function comparedDays(run: Pick<TabRun, "resolved" | "modules">): DayRang
   }
   const [only, ...more] = found.values();
   return only && more.length === 0 ? only : null;
+}
+
+/** How a table writes one metric's numbers: its number style and decimals, when it set them. */
+export function tableNumbers(
+  module: Pick<TableModule, "number_style" | "decimals">,
+  key: string,
+): Pick<FormatOptions, "compact" | "decimals"> {
+  return {
+    compact: module.number_style?.[key] === "compact" || undefined,
+    decimals: module.decimals?.[key],
+  };
+}
+
+/**
+ * Each metric's largest value (by size) among the rows shown, for shading: never the totals row,
+ * which would be the largest in every column and wash the rest out.
+ */
+export function columnMax(
+  rows: readonly { values: Record<string, string | null | undefined> }[],
+  keys: readonly string[],
+): Record<string, number> {
+  return Object.fromEntries(
+    keys.map((k) => [
+      k,
+      Math.max(0, ...rows.map((r) => Math.abs(num(r.values[k]) ?? 0)).filter(Number.isFinite)),
+    ]),
+  );
+}
+
+/** Lightest and deepest shade, as a share of the column's color, short of solid so text reads. */
+const SHADE_MIN = 6;
+const SHADE_MAX = 36;
+
+/**
+ * A cell's shading: its column's `--viz-N` color, deeper the closer it is to the column's largest.
+ * None for no data or zero.
+ */
+export function shade(
+  value: string | null | undefined,
+  max: number,
+  column: number,
+): string | undefined {
+  const n = num(value);
+  if (n === null || !Number.isFinite(n) || n === 0 || max <= 0) return undefined;
+  const share = Math.round(SHADE_MIN + (SHADE_MAX - SHADE_MIN) * Math.min(Math.abs(n) / max, 1));
+  return `color-mix(in oklab, var(--viz-${(column % 6) + 1}) ${share}%, transparent)`;
+}
+
+/**
+ * A change column's difference, in words and the metric's unit ("up $1,204", "down 0.40 points"),
+ * or null without both values. A percentage's difference is in points, not a percent of a percent.
+ */
+export function differenceWords(
+  value: string | null | undefined,
+  previous: string | null | undefined,
+  opts: FormatOptions,
+): string | null {
+  const now = num(value);
+  const then = num(previous);
+  if (now === null || then === null) return null;
+  const d = now - then;
+  const write = (n: number) =>
+    opts.unit === "percent"
+      ? new Intl.NumberFormat(opts.locale, {
+          minimumFractionDigits: opts.decimals ?? 2,
+          maximumFractionDigits: opts.decimals ?? 2,
+        }).format(n)
+      : (formatValue(n, opts) ?? "");
+  const size = write(Math.abs(d));
+  // A change too small to write ("up $0") is no change, as written.
+  if (size === write(0)) return "no change";
+  if (opts.unit !== "percent") return `${d > 0 ? "up" : "down"} ${size}`;
+  return `${d > 0 ? "up" : "down"} ${size} ${size === write(1) ? "point" : "points"}`;
 }

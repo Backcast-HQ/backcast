@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 
 /**
  * The theme's colors as a chart takes them, read from CSS variables on the chart's own element, so
@@ -75,10 +75,12 @@ export function EChart({
   option,
   label,
   className,
+  style,
 }: {
   option: ChartOption;
   label: string;
   className?: string | undefined;
+  style?: CSSProperties | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -132,5 +134,5 @@ export function EChart({
       cleanup();
     };
   }, [option, label]);
-  return <div ref={ref} role="img" aria-label={label} className={className} />;
+  return <div ref={ref} role="img" aria-label={label} className={className} style={style} />;
 }

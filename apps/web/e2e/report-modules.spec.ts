@@ -51,6 +51,61 @@ const definition = {
         },
       ],
     },
+    {
+      id: "shares",
+      name: "Shares",
+      modules: [
+        {
+          id: "reach-bars",
+          type: "chart",
+          chart: "bar",
+          title: "Clicks and impressions by platform",
+          metrics: ["clicks", "impressions"],
+          breakdown: "platform",
+          stacked: true,
+        },
+        {
+          id: "spend-columns",
+          type: "chart",
+          chart: "bar",
+          title: "Spend by platform",
+          metrics: ["spend"],
+          breakdown: "platform",
+          vertical: true,
+          width: "half",
+        },
+        {
+          id: "spend-pie",
+          type: "chart",
+          chart: "pie",
+          title: "Share of spend",
+          metrics: ["spend"],
+          breakdown: "platform",
+          width: "half",
+        },
+      ],
+    },
+    {
+      id: "tables",
+      name: "Tables",
+      modules: [
+        {
+          id: "platform-table",
+          type: "table",
+          title: "Paid by platform",
+          rows: { breakdown: "platform" },
+          metrics: ["spend", "clicks", "ctr"],
+          totals: true,
+          shading: true,
+          change_columns: true,
+          change_as: "difference",
+          sort: { by: "clicks", direction: "desc" },
+          labels: { label: "Channel", spend: "Cost" },
+          number_style: { clicks: "compact" },
+          decimals: { spend: 2 },
+        },
+      ],
+    },
   ],
 };
 
@@ -166,6 +221,94 @@ test("a section heading is a text module with a heading and a subtitle", async (
   await expect.poll(() => saves).toBeGreaterThan(0);
 });
 
+test("bars by a breakdown stack two metrics, stand upright, and a pie shows shares", async ({
+  page,
+}, info) => {
+  await page.goto(`${REPORT}?tab=shares`);
+  const stacked = page.getByRole("img", {
+    name: "Clicks and impressions by platform: Clicks and Impressions by platform, stacked, largest first.",
+  });
+  await expect(stacked.locator("svg")).toBeVisible();
+  const columns = page.getByRole("img", { name: /^Spend by platform: Spend by platform/ });
+  await expect(columns.locator("svg")).toBeVisible();
+  // The pie names each slice's share; the list beside it gives each value and share.
+  const pie = page.getByRole("img", { name: /^Share of spend: .+ \d+%/ });
+  await expect(pie.locator("svg")).toBeVisible();
+  const shares = page.getByRole("list", { name: "Share of spend, shares" }).getByRole("listitem");
+  await expect(shares.first()).toContainText(/\$[\d,.]+.*\d+%/);
+  await page.getByText("Show as a table").first().click();
+  const table = page.getByRole("region", {
+    name: "Clicks and impressions by platform, as a table",
+  });
+  await expect(table.getByRole("columnheader", { name: "Impressions" })).toBeVisible();
+  // Bars by a breakdown share one axis: the editor refuses a second unit. The refused edit never
+  // reaches the report, and selecting a module saves nothing, so the report stays as written.
+  await page.goto(`${REPORT}/edit`);
+  await page.getByRole("group", { name: "Tabs" }).getByRole("button", { name: "Shares" }).click();
+  await page
+    .getByRole("button", { name: "Edit Clicks and impressions by platform", exact: true })
+    .click();
+  const form = page.getByRole("form", { name: "Chart settings" });
+  await expect(form.getByLabel(/^Stacked/)).toBeChecked();
+  await form.getByRole("group", { name: "Bars" }).scrollIntoViewIfNeeded();
+  await expectAccessible(page);
+  await screenshot(page, info, "report-bars-editor", { fullPage: false });
+  await form.getByLabel("Metric to add").selectOption({ label: "Spend" });
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(form).toContainText("in one unit");
+});
+
+test("a table shades its cells, names its columns and puts the change beside each", async ({
+  page,
+}, info) => {
+  await page.goto(`${REPORT}?tab=tables`);
+  const table = page.getByRole("region", { name: "Paid by platform" });
+  const head = table.getByRole("columnheader");
+  await expect(head.nth(0)).toHaveText("Channel");
+  await expect(head.nth(1)).toHaveText("Cost");
+  // The change column is named for its metric, for a screen reader.
+  await expect(head.nth(2)).toHaveText("Cost Change");
+  await expect(head.nth(4)).toHaveText("Clicks Change");
+  const first = table.getByRole("row").nth(1);
+  // Cost with two decimals, its change in the same unit and style, clicks short.
+  await expect(first.getByRole("cell").nth(0)).toHaveText(/^\$[\d,]+\.\d\d$/);
+  await expect(first.getByRole("cell").nth(1)).toHaveText(/^(up|down) \$[\d,]+\.\d\d$|^no change$/);
+  await expect(first.getByRole("cell").nth(2)).toHaveText(/^[\d.]+K$/);
+  await expect(first.getByRole("cell").nth(0)).toHaveAttribute("style", /--viz-1/);
+  // The totals row isn't shaded.
+  const total = table.getByRole("row", { name: /^Total/ });
+  await expect(total.getByRole("cell").nth(0)).not.toHaveAttribute("style", /viz/);
+  // The builder saves a draft as it goes; this test's edits mustn't change the report other runs
+  // read, so its saves (posts that carry `loadedAt`) are stopped. Previews, which only read, go on.
+  await page.route(`**${REPORT}/edit**`, (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && (req.postData() ?? "").includes("loadedAt")) {
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await page.goto(`${REPORT}/edit`);
+  await page.getByRole("group", { name: "Tabs" }).getByRole("button", { name: "Tables" }).click();
+  await page.getByRole("button", { name: "Edit Paid by platform", exact: true }).click();
+  const form = page.getByRole("form", { name: "Table settings" });
+  await expect(form.getByLabel("Shade each metric's cells by value")).toBeChecked();
+  await expect(form.getByLabel("Change as")).toHaveValue("difference");
+  await form.getByText("Column names and numbers").click();
+  await expect(form.getByLabel("Name for Platform")).toHaveValue("Channel");
+  await form.getByLabel("Sort by").scrollIntoViewIfNeeded();
+  await expectAccessible(page);
+  await screenshot(page, info, "report-table-editor", { fullPage: false });
+  // Sorting by the first column reads A to Z.
+  await form.getByLabel("Sort by").selectOption({ label: "Channel" });
+  await expect(form.getByLabel("Order")).toHaveValue("asc");
+  await expect(form.getByLabel("Order").locator("option:checked")).toHaveText("A to Z");
+  // A pivot isn't compared: turning the table into one drops its change columns, so it's a valid
+  // module at once, and the canvas draws it as a pivot.
+  await form.getByLabel("Columns").selectOption({ label: "A column per month" });
+  await expect(form.getByLabel("Change as")).toHaveCount(0);
+  await expect(form).not.toContainText("Not on the report until");
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`the module types are accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
@@ -177,5 +320,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("region", { name: "Revenue" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-scorecard-${theme}`);
+    await page.goto(`${REPORT}?tab=shares`);
+    await expect(page.getByRole("img", { name: /^Share of spend/ }).locator("svg")).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-bars-pie-${theme}`);
+    await page.goto(`${REPORT}?tab=tables`);
+    await expect(page.getByRole("region", { name: "Paid by platform" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-table-${theme}`);
   });
 }
