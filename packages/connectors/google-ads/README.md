@@ -28,6 +28,17 @@ the manager that works for the rest of the process.
 
 Both re-read the last 30 days on every run, because Google keeps revising conversions that long.
 
+| Stream          | Grain | Key          | Notes                                                                                           |
+| --------------- | ----- | ------------ | ----------------------------------------------------------------------------------------------- |
+| `reach_weekly`  | week  | `campaignId` | `metrics.unique_users` and impressions per Monday-to-Sunday week. Once a day, the last 14 days. |
+| `reach_monthly` | month | `campaignId` | The same per calendar month. Once a day, the last 62 days.                                      |
+
+One query per period, filtering on `segments.date` without selecting it, so each campaign is one
+row over the period (unique users can't be summed from days; Google allows them over at most 92
+days). Only `DISPLAY`, `VIDEO`, `DEMAND_GEN` (and `DISCOVERY`) and `MULTI_CHANNEL` campaigns keep a
+row: Google measures people on no other type, and a missing count is no data, not 0. There is no
+account row: Google gives no deduplicated reach for a whole account.
+
 ## Errors
 
 - A login Google no longer accepts (revoked, expired grant) asks for a reconnect.

@@ -8,7 +8,12 @@ import {
 import type { WhDailyTable, LoadWhOptions, WhMapping } from "../wh.ts";
 import { loadWh } from "../wh.ts";
 import { ga4Geo, ga4KeyEvents, ga4Sessions } from "./ga4.ts";
-import { googleCampaignPerformance, googleConversionActions } from "./google-ads.ts";
+import {
+  googleCampaignPerformance,
+  googleConversionActions,
+  googleReachMonthly,
+  googleReachWeekly,
+} from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
@@ -47,6 +52,8 @@ export {
   conversionActionDaily,
   googleCampaignPerformance,
   googleConversionActions,
+  googleReachMonthly,
+  googleReachWeekly,
 } from "./google-ads.ts";
 export {
   merchantPerformance,
@@ -112,10 +119,14 @@ function entry<Payload, Table extends WhDailyTable>(
   };
 }
 
+export { reachMapping, reachPeriodRow } from "./reach.ts";
+
 /** The window mappings, checked together: one stream per provider and table. */
 export const windowMappings: readonly WindowEntry[] = [
   entry(googleCampaignPerformance),
   entry(googleConversionActions),
+  entry(googleReachWeekly),
+  entry(googleReachMonthly),
   entry(metaCampaignInsights),
   entry(metaCampaignActions),
   entry(tiktokCampaignReport),

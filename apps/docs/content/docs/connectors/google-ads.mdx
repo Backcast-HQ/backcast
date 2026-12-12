@@ -8,10 +8,17 @@ Search, Shopping, Performance Max, Demand Gen, Video and every other campaign ty
 
 ## What it loads
 
-| Stream                       | What it holds                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `campaign_performance_daily` | Each campaign's impressions, clicks, cost, conversions and conversion value per day, with its name.                |
-| `conversion_action_daily`    | The same campaigns' conversions split by conversion action, secondary actions included. Never added to the totals. |
+| Stream                       | What it holds                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `campaign_performance_daily` | Each campaign's impressions, clicks, cost, conversions and conversion value per day, with its name.                 |
+| `conversion_action_daily`    | The same campaigns' conversions split by conversion action, secondary actions included. Never added to the totals.  |
+| `reach_weekly`               | People reached each Monday-to-Sunday week by each video, display, Demand Gen or app campaign, with its impressions. |
+| `reach_monthly`              | The same per calendar month.                                                                                        |
+
+Reach counts people, so it can't be added up across days, weeks or campaigns. Google measures it
+only on video, display, Demand Gen and app campaigns, so a search or Shopping campaign has no reach,
+and there's no reach for the whole account (Google doesn't give one, and campaigns can't be added).
+It's read once a day; the current week and month hold reach so far.
 
 - **Metrics.** Cost, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them, beside Meta and TikTok. Which conversion actions count as the brand's

@@ -8,6 +8,7 @@ import {
   adConversionActions,
 } from "@backcast/db";
 import { z } from "zod";
+import { reachMapping } from "./reach.ts";
 import { defineWhMapping } from "../wh.ts";
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
@@ -126,3 +127,7 @@ export const googleConversionActions = defineWhMapping({
     ],
   },
 });
+
+/** reach_weekly and reach_monthly: reach per week and month, campaign and account (ADR 0035). */
+export const googleReachWeekly = reachMapping("google-ads", "week");
+export const googleReachMonthly = reachMapping("google-ads", "month");

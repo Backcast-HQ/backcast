@@ -46,7 +46,7 @@ export const conversionActionRow = z.object({
 });
 export type ConversionActionRow = z.infer<typeof conversionActionRow>;
 
-function text(row: unknown, field: string): string {
+export function text(row: unknown, field: string): string {
   const value = readField(row, field);
   if (value === undefined || value === null) return "";
   if (typeof value === "string" || typeof value === "number") return String(value);
