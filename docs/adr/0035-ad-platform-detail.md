@@ -367,13 +367,24 @@ the report builder's breakdown labels, demo data and docs.
 
 ## Open questions
 
+Each has a recommendation, which this ADR follows unless the maintainer overrides it at
+acceptance.
+
 1. **Google reach.** Google's `unique_users` covers video, Demand Gen and display campaigns, by
-   range only. Add it to `wh.ad_reach` now, or wait until a brand asks? This ADR waits.
+   range only. **Recommendation: leave it out for now.** It covers only some campaign types, so an
+   account's reach would be partial without saying so. Add it when a brand that runs video on
+   Google asks, as more rows in `wh.ad_reach`.
 2. **Google search impression share** (`search_impression_share`, lost to budget and to rank) is a
    rate. Storing eligible impressions (impressions ÷ share) would let it be a ratio of sums, but
-   Google rounds the share and caps it ("< 10%"), so the sum would be approximate. Leave it out, as
-   this ADR does, or store it with a note?
-3. **Meta conversions by device.** Meta allows actions with the device breakdown; this ADR keeps
-   device to delivery and Google's conversions, to spare the Insights budget. Add them?
-4. **Conversion actions by Google ad group**, which Signal has, would be one more request and an
-   ad group column on the action re-cut. Later, or in this stack?
+   Google rounds the share and caps it ("< 10%"), so the sum would be approximate.
+   **Recommendation: leave it out of this ADR.** Every other number here is exact; impression
+   share needs its own decision on how an approximate measure is labeled.
+3. **Meta conversions by device.** Meta allows actions with the device breakdown.
+   **Recommendation: leave them out for now.** It would need a device column on the ad-level action
+   re-cut and a heavier Insights request on every sync. Device stays delivery (spend, impressions,
+   clicks, video) for Meta and adds Google's own conversions.
+4. **Conversion actions by Google ad group**, which Signal has. **Recommendation: build it, as the
+   last PR of this stack.** Google's rows land in `wh.ad_detail_action_daily` at ad group level
+   (null `ad_id`, the key unique with nulls not distinct), from one more `searchStream` per sync.
+   A brand's chosen purchase actions (ADR 0016) and lead actions then split by ad group on Google
+   too, as they do on Meta and TikTok.
