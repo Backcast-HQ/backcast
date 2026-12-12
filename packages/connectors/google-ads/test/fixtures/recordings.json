@@ -124,8 +124,8 @@
             },
             "metrics": {
               "impressions": "1000",
-              "searchImpressionShare": 0.9001,
-              "searchRankLostImpressionShare": 0.0999
+              "searchImpressionShare": 0.0999,
+              "searchRankLostImpressionShare": 0.9001
             },
             "segments": {
               "date": "2026-12-06",

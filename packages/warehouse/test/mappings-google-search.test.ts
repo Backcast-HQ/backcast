@@ -107,14 +107,20 @@ describe("Google Ads search mappings", () => {
   it("flags a day Google sent a bound instead of a share", () => {
     const [over] = mapAll(
       mappings.googleSearchShare,
-      share({ searchImpressionShare: "0.9001", budgetLostShare: "0", rankLostShare: "0.0999" }),
+      share({ searchImpressionShare: "0.08", budgetLostShare: "0", rankLostShare: "0.9001" }),
     );
-    expect(over).toMatchObject({ capped: true, eligibleImpressions: "1222.086435" });
+    expect(over).toMatchObject({ capped: true, eligibleImpressions: "13750" });
     const [under] = mapAll(
       mappings.googleSearchShare,
       share({ searchImpressionShare: "0.0999", adGroupId: "401" }),
     );
     expect(under).toMatchObject({ capped: true, adGroupId: "401" });
+    // Each bound belongs to one kind of share: a real share of 90.01%, or 9.99% lost, is a value.
+    const [real] = mapAll(
+      mappings.googleSearchShare,
+      share({ searchImpressionShare: "0.9001", budgetLostShare: "0", rankLostShare: "0.0999" }),
+    );
+    expect(real).toMatchObject({ capped: false, eligibleImpressions: "1222.086435" });
   });
 
   it("stores no row for a share of 0: there's nothing to divide by", () => {

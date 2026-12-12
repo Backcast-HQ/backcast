@@ -108,8 +108,15 @@ export function toPmaxSearchTerm(result: unknown) {
 
 type Term = ReturnType<typeof termOf>;
 
+/** The most UTF-8 bytes a kept term may take, so its raw row key stays under the 2,000 allowed. */
+export const MAX_TERM_BYTES = 1500;
+const encoder = new TextEncoder();
+
 const storable = (t: Term) =>
-  t.searchTerm.length > 0 && t.searchTerm.length <= MAX_TERM_LENGTH && t.searchTerm !== OTHER;
+  t.searchTerm.length > 0 &&
+  t.searchTerm.length <= MAX_TERM_LENGTH &&
+  encoder.encode(t.searchTerm).length <= MAX_TERM_BYTES &&
+  t.searchTerm !== OTHER;
 
 /**
  * Keeps each ad group's day's top `limit` search terms by spend and its top `limit` by
@@ -216,10 +223,11 @@ export function toAdGroupActionRow(result: unknown): AdGroupActionRow {
 }
 
 /**
- * The bounds Google reports instead of a share it won't state: 0.0999 for "under 10%" and 0.9001
- * for "over 90%". A row with either is a bound, not a value.
+ * The bounds Google reports instead of a value: a search impression share under 10% comes back as
+ * 0.0999, and a share lost to budget or rank over 90% as 0.9001. Landed as sent; the warehouse
+ * marks such a day.
  */
-export const SHARE_BOUNDS = ["0.0999", "0.9001"] as const;
+export const SHARE_BOUNDS = { share: "0.0999", lost: "0.9001" } as const;
 
 export const searchShareRow = z.object({
   date: z.iso.date(),

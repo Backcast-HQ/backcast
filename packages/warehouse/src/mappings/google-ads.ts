@@ -400,7 +400,12 @@ export const searchShareDailyRow = z.object({
 });
 
 /** The bounds Google sends instead of a share under 10% or over 90%. */
-const SHARE_BOUNDS = new Set(["0.0999", "0.9001"]);
+/**
+ * The bounds Google sends instead of a value: a search impression share under 10% comes back as
+ * 0.0999, and a share lost to budget or rank over 90% as 0.9001.
+ */
+const SHARE_UNDER_10 = "0.0999";
+const LOST_OVER_90 = "0.9001";
 
 export const googleKeywords = defineWhMapping({
   provider: "google-ads",
@@ -523,9 +528,10 @@ export const googleSearchShare = defineWhMapping({
               row.rankLostShare,
               row.searchImpressionShare,
             ),
-            capped: [row.searchImpressionShare, row.budgetLostShare, row.rankLostShare].some((s) =>
-              SHARE_BOUNDS.has(s),
-            ),
+            capped:
+              row.searchImpressionShare === SHARE_UNDER_10 ||
+              row.budgetLostShare === LOST_OVER_90 ||
+              row.rankLostShare === LOST_OVER_90,
             runId: ctx.runId,
           },
         ],

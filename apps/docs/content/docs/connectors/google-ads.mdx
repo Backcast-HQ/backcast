@@ -49,8 +49,9 @@ shows less spend by ad than in total, as Google Ads' own ads report does.
 - **Search impression share.** Stored as the impressions behind it: the impressions the ads were
   eligible for, and those lost to budget and to rank. So the share over any range is worked out
   from the counts, never averaged. Eligible impressions are Google's estimate, so the share is
-  approximate. Where Google says only "under 10%" or "over 90%", the day is stored at that bound
-  and marked as one. Only Search and Shopping campaigns have it.
+  approximate. Where Google says only that the share was under 10%, or that over 90% was lost,
+  the day is stored at that bound and marked as one. Only Search and Shopping campaigns have it,
+  and only on days they had Search impressions: a day with none adds no eligible impressions.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
 - **How often.** Campaign totals and conversions about once an hour; ad groups, ads, devices,
