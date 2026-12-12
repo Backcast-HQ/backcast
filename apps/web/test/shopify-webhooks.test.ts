@@ -27,6 +27,7 @@ describe("parsePrivacyRequest", () => {
     const body = JSON.stringify({
       shop_domain: "store.myshopify.com",
       customer: { id: 6543210987654, email: "not-kept@example.com" },
+      data_request: { id: 9999 },
     });
     expect(parsePrivacyRequest("shop/redact", body)).toEqual({
       topic: "shop/redact",
@@ -38,6 +39,7 @@ describe("parsePrivacyRequest", () => {
         topic,
         shop: "store.myshopify.com",
         customer: "gid://shopify/Customer/6543210987654",
+        request: "9999",
       });
     }
   });
@@ -49,7 +51,12 @@ describe("parsePrivacyRequest", () => {
           "customers/redact",
           JSON.stringify({ shop_domain: "store.myshopify.com", customer }),
         ),
-      ).toEqual({ topic: "customers/redact", shop: "store.myshopify.com", customer: null });
+      ).toEqual({
+        topic: "customers/redact",
+        shop: "store.myshopify.com",
+        customer: null,
+        request: null,
+      });
     }
   });
 

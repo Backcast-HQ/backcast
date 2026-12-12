@@ -13,6 +13,11 @@ create index shopify_orders_workspace_customer_idx
   on wh.shopify_orders (workspace_id, customer_key, customer_order_index)
   where customer_key is not null;
 
+-- Raw Shopify rows by the pseudonym in their payload, so an erasure finds every one, including rows
+-- the warehouse never loaded (mid-sync, a failed load, past its retention).
+create index records_customer_key_idx on raw.records (workspace_id, (payload ->> 'customerKey'))
+  where stream in ('orders', 'sales') and payload ? 'customerKey';
+
 -- Pseudonyms erased at a person's request (Shopify's customers/redact). Only the pseudonym is kept,
 -- itself a keyed hash, so a later sync or reload that reads the person again lands them as nobody:
 -- raw rows are scrubbed of an erased pseudonym as they land, and the warehouse loads from raw.

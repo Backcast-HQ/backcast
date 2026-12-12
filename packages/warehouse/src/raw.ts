@@ -6,23 +6,17 @@ import {
   type Destination,
   type StreamDefinition,
 } from "@backcast/connectors-sdk";
-import { erasedPseudonyms, postgresError, rawRecords, rowKey, type Connection } from "@backcast/db";
+import {
+  erasedPseudonyms,
+  postgresError,
+  rawRecords,
+  rowKey,
+  scrubErased,
+  type Connection,
+} from "@backcast/db";
 import { MISSING_CONNECTION, OUT_OF_RANGE, ROW_ERRORS } from "./errors.ts";
 import { and, between, count, eq, gte, inArray, sql } from "drizzle-orm";
 import { floorsNow } from "./retention.ts";
-
-/** A record with every top-level value that is an erased pseudonym set to null. */
-function scrubbed<T extends { payload: Record<string, unknown> }>(
-  record: T,
-  erased: ReadonlySet<string>,
-): T {
-  const entries = Object.entries(record.payload);
-  if (!entries.some(([, v]) => typeof v === "string" && erased.has(v))) return record;
-  const payload = Object.fromEntries(
-    entries.map(([k, v]) => [k, typeof v === "string" && erased.has(v) ? null : v]),
-  );
-  return { ...record, payload };
-}
 
 /** What the raw load needs to know about a stream: its key, and its group if it restates by one. */
 export type RawStream = Pick<StreamDefinition, "name" | "key" | "restateBy">;
@@ -176,7 +170,10 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
   ) => {
     // A person erased at their request (ADR 0034) lands as nobody: the warehouse loads from here.
     const erased = await erasedPseudonyms(tx);
-    const landed = erased.size === 0 ? values : values.map((v) => scrubbed(v, erased));
+    const landed =
+      erased.size === 0
+        ? values
+        : values.map((v) => ({ ...v, payload: scrubErased(v.payload, erased) }));
     for (let i = 0; i < landed.length; i += INSERT_BATCH) {
       await tx.insert(rawRecords).values(landed.slice(i, i + INSERT_BATCH));
     }

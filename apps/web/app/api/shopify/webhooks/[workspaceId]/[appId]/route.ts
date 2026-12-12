@@ -5,6 +5,7 @@
 import { createLogger } from "@backcast/core";
 import {
   eraseShopifyCustomer,
+  postgresError,
   openPlatformApp,
   recordShopRedaction,
   sendShopRedaction,
@@ -124,14 +125,17 @@ export async function POST(
         );
         log.info("shopify customers/data_request: only a pseudonym held, on these orders", {
           shop: req.shop,
+          request: req.request,
           orders,
         });
       }
     } catch (error) {
+      // Not the error itself: a failed query's message carries its parameters, the pseudonym.
       log.error("shopify privacy request failed; Shopify will retry", {
         topic: req.topic,
         shop: req.shop,
-        error,
+        error: error instanceof Error ? error.name : "unknown",
+        code: postgresError(error)?.code ?? null,
       });
       return new Response(null, { status: 500 });
     }
