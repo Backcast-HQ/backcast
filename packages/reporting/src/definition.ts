@@ -3,6 +3,7 @@
 // only be stored on a module that uses it. Nothing here touches a database.
 import {
   DimensionKey,
+  MAX_FILTER_VALUE_LENGTH,
   MAX_QUERY_FILTERS,
   MetricKey,
   QUERY_REVENUE_BASES,
@@ -68,7 +69,10 @@ export type Period = (typeof PERIODS)[number];
 export const ModuleFilter = z
   .object({
     dimension: DimensionKey,
-    values: z.array(z.string().max(200).nullable()).min(1).max(MAX_FILTER_VALUES),
+    values: z
+      .array(z.string().max(MAX_FILTER_VALUE_LENGTH).nullable())
+      .min(1)
+      .max(MAX_FILTER_VALUES),
   })
   .strict();
 export type ModuleFilter = z.infer<typeof ModuleFilter>;

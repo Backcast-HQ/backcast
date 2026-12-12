@@ -3,7 +3,7 @@
 // assumed. Display only: never compute with what these return.
 
 /** The catalog's units (`MetricUnit` in @backcast/semantic). */
-export type ValueUnit = "count" | "currency" | "percent" | "ratio";
+export type ValueUnit = "count" | "currency" | "percent" | "ratio" | "seconds";
 
 export interface FormatOptions {
   unit: ValueUnit;
@@ -56,7 +56,20 @@ export function formatValue(value: string | number | null, opts: FormatOptions):
       }).format(n)}×`;
     case "count":
       return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n);
+    case "seconds":
+      return formatDuration(n, locale);
   }
+}
+
+/** A duration in seconds as minutes and seconds ("1m 05s"), or seconds alone under a minute. */
+export function formatDuration(seconds: number, locale?: string): string {
+  const whole = Math.round(Math.abs(seconds));
+  const sign = seconds < 0 && whole > 0 ? "-" : "";
+  const m = Math.floor(whole / 60);
+  const s = whole % 60;
+  if (m === 0) return `${sign}${s}s`;
+  const minutes = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(m);
+  return `${sign}${minutes}m ${String(s).padStart(2, "0")}s`;
 }
 
 /** The relative change from `previous` to `current`, as a fraction; null without both or from 0. */

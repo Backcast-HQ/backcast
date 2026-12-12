@@ -50,7 +50,7 @@ export type ListMetricsInput = z.infer<typeof ListMetricsInput>;
 export const ToolMetric = z.object({
   key: z.string(),
   label: z.string(),
-  unit: z.enum(["count", "currency", "percent", "ratio"]),
+  unit: z.enum(["count", "currency", "percent", "ratio", "seconds"]),
   direction: z.enum(["up", "down", "neutral"]).meta({
     description: "Which way is good news by default; neutral when it depends on the brand.",
   }),

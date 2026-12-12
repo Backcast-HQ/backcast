@@ -38,8 +38,10 @@ describe("catalog integrity", () => {
   it("lists every metric but internal intermediates", () => {
     const listed = LISTED_METRICS.map((m) => m.key);
     expect(listed).not.toContain("search_position_impressions");
+    expect(listed).not.toContain("engagement_seconds");
     expect(listed).toContain("search_average_position");
-    expect(METRICS.length - listed.length).toBe(1);
+    expect(listed).toContain("average_engagement_time");
+    expect(METRICS.length - listed.length).toBe(2);
   });
 
   it("marks costs, bounces, unsubscribes, search position and lost deals down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
@@ -55,6 +57,8 @@ describe("catalog integrity", () => {
         "deals_lost",
         "email_bounce_rate",
         "email_bounces",
+        "bounced_sessions",
+        "web_bounce_rate",
         "search_average_position",
         "unsubscribe_rate",
       ].sort(),
@@ -63,8 +67,12 @@ describe("catalog integrity", () => {
       "spend",
       "discounts",
       "returns",
+      "event_count",
+      "engagement_seconds",
       "search_position_impressions",
       "deals_closed",
+      "events_per_session",
+      "new_user_share",
     ]);
   });
 
@@ -123,6 +131,21 @@ const twoDays = [
     search_position_impressions: "2000",
     email_recipients: "1000",
     email_bounces: "10",
+    page_views: "400",
+    bounced_sessions: "180",
+    engagement_seconds: "10000",
+    event_count: "1000",
+    add_to_carts: "20",
+    checkouts: "10",
+    web_purchases: "2",
+    web_purchase_revenue: "100",
+    new_users: "100",
+    "sessions~event_count": "200",
+    "sessions~add_to_carts": "200",
+    "sessions~checkouts": "200",
+    "sessions~web_purchases": "200",
+    "sessions~web_purchase_revenue": "200",
+    "sessions~new_users": "200",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -158,6 +181,21 @@ const twoDays = [
     search_position_impressions: "40000",
     email_recipients: "3000",
     email_bounces: "90",
+    page_views: "2600",
+    bounced_sessions: "320",
+    engagement_seconds: "50000",
+    event_count: "3000",
+    add_to_carts: "60",
+    checkouts: "30",
+    web_purchases: "18",
+    web_purchase_revenue: "1100",
+    new_users: "300",
+    "sessions~event_count": "800",
+    "sessions~add_to_carts": "800",
+    "sessions~checkouts": "800",
+    "sessions~web_purchases": "800",
+    "sessions~web_purchase_revenue": "800",
+    "sessions~new_users": "800",
   }),
 ];
 
@@ -187,6 +225,18 @@ describe("derived rates are a ratio of sums", () => {
     ["web_engagement_rate", "50"], // 500 / 1000 * 100, not the 35 the days' rates average
     ["search_average_position", "4.2"], // 42000 / 10000, not the days' mean of 3
     ["email_bounce_rate", "2.5"], // 100 / 4000 * 100
+    // GA4's wider data (ADR 0033), over 1000 sessions.
+    ["web_bounce_rate", "50"], // 500 / 1000 * 100
+    ["average_engagement_time", "60"], // 60000 seconds / 1000
+    ["views_per_session", "3"], // 3000 / 1000
+    ["events_per_session", "4"], // 4000 / 1000, not the days' mean of 4.375
+    ["web_add_to_cart_rate", "8"], // 80 / 1000 * 100, not the days' mean of 8.75
+    ["web_checkout_rate", "4"], // 40 / 1000 * 100
+    ["web_purchase_rate", "2"], // 20 / 1000 * 100
+    ["cart_to_purchase_rate", "25"], // 20 / 80 * 100
+    ["web_aov", "60"], // 1200 / 20
+    ["web_revenue_per_session", "1.2"], // 1200 / 1000
+    ["new_user_share", "40"], // 400 / 1000 * 100
   ];
 
   it("covers every rate in the catalog", () => {
