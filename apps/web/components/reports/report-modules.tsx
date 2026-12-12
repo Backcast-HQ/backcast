@@ -928,10 +928,6 @@ function BreakdownBars({
   );
 }
 
-/**
- * A full pie of shares by a breakdown on ECharts, each slice in its `--viz-N` color with its share
- * written on it, and a legend beside it (below on a phone) with each value, its change and share.
- */
 /** How many of a map's places it lists under the map, largest first; the table has them all. */
 const MAP_LISTED = 5;
 
@@ -1034,6 +1030,10 @@ function PlaceMap({
   );
 }
 
+/**
+ * A full pie of shares by a breakdown on ECharts, each slice in its `--viz-N` color with its share
+ * written on it, and a legend beside it (below on a phone) with each value, its change and share.
+ */
 function Pie({
   slices,
   left,

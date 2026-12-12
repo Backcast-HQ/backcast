@@ -76,7 +76,7 @@ export interface MapOutline {
 
 /** Outlines, fetched once per page and only by a chart that draws one. A failed fetch retries. */
 const outlines = new Map<string, Promise<unknown>>();
-function outline(map: MapOutline): Promise<unknown> {
+export function loadOutline(map: MapOutline): Promise<unknown> {
   let loading = outlines.get(map.url);
   if (!loading) {
     loading = fetch(map.url).then((r) => {
@@ -122,7 +122,7 @@ export function EChart({
         import("echarts/components"),
         import("echarts/renderers"),
         // A map that can't load its outline draws nothing; its table still has the numbers.
-        map ? outline(map).catch(() => null) : null,
+        map ? loadOutline(map).catch(() => null) : null,
       ]);
       if (disposed || (map && !geo)) return;
       core.use([

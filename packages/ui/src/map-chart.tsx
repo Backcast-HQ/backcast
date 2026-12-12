@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   EChart,
+  loadOutline,
   tooltipLines,
   tooltipStyle,
   type ChartColors,
@@ -29,7 +30,10 @@ export interface MapArea {
   change?: string | undefined;
 }
 
-/** A hex color `share` of the way from `from` to `to`, for the palest step of the scale. */
+/** The palest step of the scale: this share of the way from `--surface` to `--viz-1`. */
+const PALEST = 0.35;
+
+/** A hex color `share` of the way from `from` to `to`; `to` if either isn't a hex color. */
 function mix(from: string, to: string, share: number): string {
   const rgb = (hex: string) => {
     const h = hex.replace("#", "");
@@ -45,11 +49,42 @@ function mix(from: string, to: string, share: number): string {
     .join("")}`;
 }
 
+/** The names an outline's features carry, once it has loaded; null while loading or on failure. */
+function useOutlineNames(map: MapOutline): { names: Set<string> | null; failed: boolean } {
+  const [state, setState] = useState<{ names: Set<string> | null; failed: boolean }>({
+    names: null,
+    failed: false,
+  });
+  useEffect(() => {
+    let live = true;
+    loadOutline(map).then(
+      (geo) => {
+        const features = (geo as { features?: { properties?: { name?: unknown } }[] }).features;
+        const names = new Set(
+          (features ?? []).flatMap((f) =>
+            typeof f.properties?.name === "string" ? [f.properties.name] : [],
+          ),
+        );
+        if (live) setState({ names, failed: false });
+      },
+      () => {
+        if (live) setState({ names: null, failed: true });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [map]);
+  return state;
+}
+
 /**
- * Places shaded by one metric, from a pale tint of `--viz-1` at the least to `--viz-1` at the
- * most, as Signal's and Looker's filled maps are. A place with no data is `--sunken`, never 0.
- * The US map is already projected (Albers, Alaska and Hawaii inset); the world is longitude and
- * latitude.
+ * Places shaded by one metric on a scale from zero (a pale tint of `--viz-1`) to the most drawn
+ * (`--viz-1`), as Signal's and Looker's filled maps are. A place with no data is `--sunken`, never
+ * 0, and a hovered one keeps its color under a darker border. The key is HTML under the map. A
+ * place the outline has no shape for (a small country at 1:110m) is named under the map and left
+ * out of the scale. The US map is already projected (Albers, Alaska and Hawaii inset); the world
+ * is longitude and latitude.
  */
 export function MapChart({
   map,
@@ -68,23 +103,45 @@ export function MapChart({
   label: string;
   className?: string | undefined;
 }) {
+  const { names, failed } = useOutlineNames(map);
+  const drawn = useMemo(
+    () => (names ? areas.filter((a) => names.has(a.key)) : areas),
+    [areas, names],
+  );
+  const missing = names ? areas.filter((a) => !names.has(a.key)) : [];
+  const values = drawn.map((a) => Number(a.amount)).filter((n) => Number.isFinite(n));
+  // From zero, or from the least when a value is below it; the most drawn at the top.
+  const low = Math.min(0, ...values);
+  const most = Math.max(low, ...values);
+  const high = most > low ? most : low + 1;
+  const fmt = (v: number) => formatValue(v, { unit, currency, locale, compact: true }) ?? "";
   const option = useCallback(
     (c: ChartColors) => {
-      const byKey = new Map(areas.map((a) => [a.key, a]));
-      const values = areas.map((a) => Number(a.amount)).filter((n) => Number.isFinite(n));
-      const min = Math.min(0, ...values);
-      const max = Math.max(1, ...values);
-      const fmt = (v: number | string) =>
-        formatValue(v, { unit, currency, locale, compact: true }) ?? "";
-      const high = c.series[0] ?? c.line;
-      const projected = map.name === US_STATES.name;
+      const top = c.series[0] ?? c.line;
+      const bottom = mix(c.surface, top, PALEST);
+      const shade = (v: number) =>
+        mix(bottom, top, Math.min(1, Math.max(0, (v - low) / (high - low))));
+      const byKey = new Map(drawn.map((a) => [a.key, a]));
+      const countries =
+        map.name === WORLD.name
+          ? new Intl.DisplayNames([locale ?? "en-US"], { type: "region", fallback: "code" })
+          : null;
+      const placeName = (key: string) => {
+        try {
+          return countries?.of(key) ?? key;
+        } catch {
+          return key;
+        }
+      };
       return {
         tooltip: {
           trigger: "item",
           ...tooltipStyle(c),
           formatter: (p: { name: string }) => {
             const a = byKey.get(p.name);
-            if (!a) return tooltipLines([{ text: p.name }, { text: "No data", faded: true }]);
+            if (!a) {
+              return tooltipLines([{ text: placeName(p.name) }, { text: "No data", faded: true }]);
+            }
             const value = formatValue(a.amount, { unit, currency, locale }) ?? "";
             return tooltipLines([
               { text: a.label },
@@ -92,48 +149,72 @@ export function MapChart({
             ]);
           },
         },
-        visualMap: {
-          type: "continuous",
-          min,
-          max,
-          orient: "horizontal",
-          left: 0,
-          bottom: 0,
-          itemWidth: 10,
-          itemHeight: 96,
-          calculable: false,
-          text: [fmt(max), fmt(min)],
-          textGap: 6,
-          textStyle: { color: c.muted, fontSize: 11, fontFamily: c.mono },
-          inRange: { color: [mix(c.surface, high, 0.15), high] },
-          seriesIndex: 0,
-        },
         series: [
           {
             type: "map",
             map: map.name,
             // Projected outlines draw as they are; ECharts' 0.75 squeezes them as if they were
             // latitude and longitude.
-            aspectScale: projected ? 1 : 0.75,
+            aspectScale: map.name === US_STATES.name ? 1 : 0.75,
             // Fit inside the box without stretching to its shape.
             preserveAspect: "contain",
             roam: false,
             top: 4,
-            bottom: 32,
+            bottom: 4,
             left: 4,
             right: 4,
             itemStyle: { areaColor: c.sunken, borderColor: c.surface, borderWidth: 0.6 },
+            // A hovered place keeps its color, data or none, under a border in the text color.
             emphasis: {
               label: { show: false },
-              itemStyle: { areaColor: c.series[1] ?? high, borderColor: c.text, borderWidth: 1 },
+              itemStyle: { areaColor: c.sunken, borderColor: c.text, borderWidth: 1.2 },
             },
             select: { disabled: true },
-            data: areas.map((a) => ({ name: a.key, value: Number(a.amount) })),
+            data: drawn.map((a) => {
+              const color = shade(Number(a.amount));
+              return {
+                name: a.key,
+                value: Number(a.amount),
+                itemStyle: { areaColor: color },
+                emphasis: { itemStyle: { areaColor: color } },
+              };
+            }),
           },
         ],
       };
     },
-    [map, areas, unit, currency, locale],
+    [map, drawn, low, high, unit, currency, locale],
   );
-  return <EChart option={option} label={label} className={className} map={map} />;
+  if (failed) {
+    return (
+      <p className="text-sm text-text-2">The map couldn&rsquo;t load. The table has every place.</p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <EChart option={option} label={label} className={className} map={map} />
+      <div className="flex items-center gap-2 font-mono text-[11px] text-muted" aria-hidden="true">
+        <span className="tabular">{fmt(low)}</span>
+        <span
+          className="h-2 w-24 rounded-sm [print-color-adjust:exact]"
+          style={{
+            background: `linear-gradient(to right, color-mix(in srgb, var(--viz-1) ${PALEST * 100}%, var(--surface)), var(--viz-1))`,
+          }}
+        />
+        <span className="tabular">{fmt(high)}</span>
+        <span
+          className="ml-2 size-2 rounded-sm bg-sunken [print-color-adjust:exact]"
+          aria-hidden="true"
+        />
+        <span className="font-sans">No data</span>
+      </div>
+      {missing.length > 0 ? (
+        <p className="text-xs text-text-2">
+          Not on this map, which has no outline for them at its scale:{" "}
+          {missing.map((a) => a.label).join(", ")}. They&rsquo;re in the table, and left out of the
+          shading.
+        </p>
+      ) : null}
+    </div>
+  );
 }

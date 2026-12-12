@@ -158,7 +158,7 @@ export interface MapPlace extends Bar {
 
 /**
  * A map's places, largest first: those with a place and a number. `unplaced` is the row for an
- * unknown place (null), which the map can't draw but its table lists; `blank` counts places with
+ * unknown place (null, or blank), which the map can't draw but its table lists; `blank` counts places with
  * no data for the metric.
  */
 export function mapPlaces(
@@ -172,8 +172,8 @@ export function mapPlaces(
   );
   return {
     places,
-    unplaced: bars.find((b) => b.value === null && b.amount !== null),
-    blank: bars.filter((b) => b.value !== null && b.amount === null).length,
+    unplaced: bars.find((b) => (b.value === null || b.value === "") && b.amount !== null),
+    blank: bars.filter((b) => b.value !== null && b.value !== "" && b.amount === null).length,
   };
 }
 

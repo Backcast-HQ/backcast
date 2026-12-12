@@ -49,15 +49,17 @@ report has one or more tabs of modules:
   that, and a legend with each value, its change and its share; it's for a metric that adds up, like spend or
   orders, so a rate (CTR, ROAS) still draws as bars. Values at zero or below, or with no data, have
   no slice, and a line under the legend counts them. A **map** (Draw as: Map, by country or by
-  state or region) shades one metric on the world by country or on US states, palest at the
-  least and darkest at the most, with the five largest places listed under it with their numbers
+  state or region) shades one metric on the world by country or on US states, palest at zero
+  and darkest at the most, a place with no data in gray, with the five largest places listed under it with their numbers
   and changes. A map by state or region reads the United States only, as its outline has no
   other country's regions. Sessions, page views and other GA4 metrics come from where GA4 placed
   each visit; orders and sales from each order's shipping address, else its billing address
   (Shopify's **Address** access; see [Shopify](../connectors/shopify.mdx)). A place that isn't
   known can't be drawn, so a line under the map says how much had none, and **Show as a table**
-  lists every place. A rate such as ROAS can be mapped too, since a map shows each place on its
-  own. A **funnel** (Chart: Funnel) takes two to four
+  lists every place. A rate made from metrics that have a place, such as average order value, can be
+  mapped too, since a map shows each place on its own; one that divides by ad spend, such as
+  ROAS, can't, as ad platforms don't report by place. A small country with no outline at the
+  map's scale (Singapore, say) is named under the map and stays in the table. A **funnel** (Chart: Funnel) takes two to four
   metrics as steps, in the order added, and shows each step's total for the days with its share of
   the step before, like clicks as a share of impressions. A share is only shown between two counts,
   so there's none from spend to clicks. A **combo** (Chart: Combo) draws two to four metrics over
