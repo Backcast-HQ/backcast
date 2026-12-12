@@ -3,9 +3,11 @@
 - Status: Accepted
 - Amends: [0002](0002-warehouse.md) (more columns on the Shopify facts),
   [0009](0009-semantic-layer-and-query-api.md) and [0032](0032-breakdowns-and-landed-metrics.md)
-  (`order.` and `product.` dimensions). Adds to the metric catalog
-  ([0004](0004-core-data-model.md)). Changes the connector SDK (`pseudonymize`, below).
+  (`order.`, `product.` and `customer.` dimensions, and a `distinct` aggregation). Adds to the
+  metric catalog ([0004](0004-core-data-model.md)). Changes the connector SDK (`pseudonymize`,
+  below).
 - Date: 2026-12-11; accepted 2026-12-12
+- Amended: distinct customers and cohorts (Proposed, 2026-12-12)
 - Issue: [#185](https://github.com/Backcast-HQ/backcast/issues/185)
 
 ## Context
@@ -235,13 +237,60 @@ existing connector changes:
 - **Why keyed, and why per workspace.** A plain hash of a Shopify customer id can be reversed by
   hashing every id in order. A key per workspace means the same customer has the same key across a
   workspace's connections (a brand with two stores), and the keys can't be linked across workspaces.
-- With it, the connector reads `Order.customer { id }`, which is level 1. A shop that refuses it
-  loads orders with a null key, logged on the run, as ADR 0031 does for addresses. And the privacy
+- With it, the connector reads `Order.customer { id }`, which needs the `read_customers` scope and
+  level 1 access. Backcast asks for neither: the connector reads the customer only when the shop
+  granted `read_customers`, as it reads products only with `read_products`, and a shop that refuses
+  level 1 loads orders with a null key, logged on the run, as ADR 0031 does for addresses (level 2
+  includes level 1, so a refusal drops the place and customer first, then the customer alone). The
+  key goes on `wh.shopify_orders` and, so sales split by customer, on `wh.shopify_sales` (migration
+  0070). Guest checkouts have no customer, so a null key. And the privacy
   webhooks change: `customers/redact` sets `customer_key` to null on the rows whose key is the
   redacted customer's, in `wh` and in `raw.records`; `customers/data_request` reports that Backcast
   holds only a keyed hash and the orders' report data.
 
 The Shopify customer key is a separate change, stacked on the SDK change.
+
+### Distinct customers and cohorts (amendment, 2026-12-12)
+
+The catalog sums every input by day and then over the period (ADR 0009). A count of distinct
+customers can't be summed: a customer who orders on Monday and Friday is one customer in the week,
+not two. So the semantic layer gains one aggregation:
+
+- **`distinct` inputs.** An input with `aggregation: "distinct"` names a binding whose `distinct`
+  column is counted once per period, not summed. The engine reads it with one query that joins the
+  result's periods (each day, week or month, the whole range for `total`, or the periods asked) to
+  the rows by date: `count(distinct <column>)` per period, and per group when the query splits by a
+  dimension, under the binding's filter, with column filters applied in the query so a customer under
+  two filtered values is one. Keys never leave the database. Rows with a null key count in no distinct input. The day rows the engine reads for which
+  days have data are unchanged, so no rows still means no data, and a reported period where no row
+  matches is 0. A distinct input is never summed across periods, connections or groups: a total row
+  is its own query. A rate over a distinct input is still a ratio of the period's values.
+- **Catalog.** Inputs, each over Shopify orders with a customer key:
+  - `customers`, Customers: distinct customers with an order in the period.
+  - `returning_customers`, Returning customers: distinct customers with a returning order in the
+    period (customer type `returning`).
+  - `keyed_orders` (internal): orders with a customer key, summed as usual.
+  - `keyed_revenue` (internal): net sales on sale lines with a customer key.
+
+  And rates: `orders_per_customer` (`keyed_orders` over `customers`), `revenue_per_customer`
+  (`keyed_revenue` over `customers`, currency) and `returning_customer_share` (`returning_customers`
+  over `customers`, percent). Each counts only keyed orders on both sides, so guest checkouts and
+  shops without `read_customers` don't drag them down: they have no data rather than zero.
+
+- **Cohorts.** A dimension, `customer.cohort`: the month (`YYYY-MM`, in the brand's reporting zone)
+  of the customer's first order, the earliest report date of their orders with customer order index
+  1 in the brand's stores in reports. A workspace holds many brands, and someone's first order with
+  one brand says nothing about when they joined another, so the lookup never leaves the brand. It
+  isn't stored: a binding column can be an SQL expression, with a join it needs, and this one joins
+  each query once to the brand's first-order months by customer key, so a restated or backfilled
+  first order moves the customer to the right cohort with no rewrite. A customer whose
+  first order isn't loaded (before the backfill window, or with no journey) falls under null. Split
+  by it with a monthly granularity, customers, orders and revenue make the cohort table: each cohort
+  month's customers, and what they bought in each later month. Every Shopify orders and sales binding
+  with a customer key declares it; any other input answers `not_by_dimension`.
+- Distinct counts by `order.*` and `product.*` dimensions work the same way, per group: customers by
+  channel, by UTM campaign, or who bought a product. By product, customers are read from the product
+  lines they bought (a re-cut over `wh.shopify_sales`), so a customer counts under each product.
 
 ### Cost and quota
 
@@ -261,7 +310,7 @@ The Shopify customer key is a separate change, stacked on the SDK change.
 - Shopify's own attribution (the last visit) sits beside GA4's and the ad platforms'. The three
   will disagree, and the docs say which is which.
 - More, smaller pages per sync.
-- Distinct customers and cohorts come with the customer key, after the SDK change.
+- Distinct customers, customers per order and revenue per customer, and monthly cohorts come with the customer key, through one new aggregation (`distinct`) in the semantic layer.
 - Changing the warehouse schemas and catalog is a shared contract change, made here and nowhere
   else.
 
