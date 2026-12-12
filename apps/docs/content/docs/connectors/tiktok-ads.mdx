@@ -31,7 +31,9 @@ day. It only reads: it never changes a campaign, a budget or an ad.
   groups and ads.
 - **Ad groups and ads.** Each ad's format is TikTok's own (single video, single image, carousel
   and so on), and its landing page is kept without the query string, which carries tracking
-  parameters. An ad group or ad TikTok can't name (deleted) is shown by its ID.
+  parameters. An ad group or ad TikTok can't name (deleted) is shown by its ID. An image or carousel ad has no video plays,
+  rather than zero; an ad group or campaign that mixes them with video ads counts its video plays
+  over all its impressions. Smart+ ads may have no format or landing page.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its first
   sync, ready to assign to an engagement.
 - **History.** A new connection loads the last year, newest first, a few months per sync.

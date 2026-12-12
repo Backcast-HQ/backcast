@@ -31,13 +31,14 @@ const delivery = {
   impressions: count,
   clicks: count,
   spend: decimalString,
-  videoPlays: count,
-  videoWatched2s: count,
-  videoWatched6s: count,
-  videoViewsP25: count,
-  videoViewsP50: count,
-  videoViewsP75: count,
-  videoViewsP100: count,
+  /** Absent where TikTok sends "-": the metric doesn't apply. */
+  videoPlays: count.optional(),
+  videoWatched2s: count.optional(),
+  videoWatched6s: count.optional(),
+  videoViewsP25: count.optional(),
+  videoViewsP50: count.optional(),
+  videoViewsP75: count.optional(),
+  videoViewsP100: count.optional(),
 };
 
 const metricValue = z.union([z.string(), z.number()]).nullable().optional();
@@ -54,7 +55,9 @@ type LevelRecord = z.infer<typeof levelRecord>;
 function deliveryOf(m: LevelRecord["metrics"]) {
   const out: Record<string, number | string> = {};
   for (const [field, metric] of Object.entries(DELIVERY_METRICS)) {
-    out[field] = field === "spend" ? amount(m[metric], metric) : wholeCount(m[metric], metric);
+    if (field === "spend") out[field] = amount(m[metric], metric);
+    else if (field.startsWith("video") && attribute(m[metric]) === null) continue;
+    else out[field] = wholeCount(m[metric], metric);
   }
   return out;
 }
@@ -64,6 +67,17 @@ function idOf(m: LevelRecord["metrics"], field: string): string {
   const value = attribute(m[field]);
   if (value === null || !/^\d+$/.test(value)) throw new Error(`TikTok ${field} is not an id`);
   return value;
+}
+
+/**
+ * Whether a record names the ids above its level. One TikTok can't resolve (a parent deleted for
+ * good) can't be filed under its campaign; the stream leaves it out and logs it, so the re-cut
+ * holds a little less than the totals rather than failing every run (ADR 0035).
+ */
+export function namesParents(raw: unknown, fields: readonly string[]): boolean {
+  const parsed = levelRecord.safeParse(raw);
+  if (!parsed.success) return true; // Let the row's own parse say what's wrong.
+  return fields.every((f) => /^\d+$/.test(attribute(parsed.data.metrics[f]) ?? ""));
 }
 
 export const adGroupReportRow = z.object({
@@ -98,12 +112,12 @@ export const adReportRow = z.object({
   adGroupId: id,
   adId: id,
   adName: z.string().min(1),
-  /** The ad's operation_status (ENABLE, DISABLE), when ad/get returned it. */
+  /** The ad's secondary_status (AD_STATUS_DELETE and so on), else its operation_status. */
   adStatus: z.string().optional(),
   /** ad_format: SINGLE_VIDEO, SINGLE_IMAGE, CAROUSEL_ADS and so on. */
   adType: z
     .string()
-    .regex(/^[A-Z][A-Z0-9_]*$/)
+    .regex(/^[A-Z][A-Z0-9_]{0,60}$/)
     .optional(),
   /** landing_page_url without its query string or fragment, with a lowercase host. */
   finalUrl: z
@@ -171,26 +185,33 @@ export const AD_INFO_FIELDS = [
   "ad_id",
   "ad_format",
   "landing_page_url",
+  "landing_page_urls",
   "operation_status",
+  "secondary_status",
 ] as const;
 
 export const adInfoRecord = z.object({
   ad_id: z.union([id, z.number().refine(Number.isSafeInteger).transform(String)]),
   ad_format: z.string().nullable().optional(),
   landing_page_url: z.string().nullable().optional(),
+  /** Several pages, for ads that rotate them: the first stands for the ad. */
+  landing_page_urls: z.array(z.unknown()).nullable().optional(),
   operation_status: z.string().nullable().optional(),
+  secondary_status: z.string().nullable().optional(),
 });
 
 export function toAdInfo(raw: unknown): [string, AdInfo] {
   const ad = adInfoRecord.parse(raw);
   const format = attribute(ad.ad_format);
-  const status = attribute(ad.operation_status);
-  const finalUrl = landingPage(ad.landing_page_url);
+  const status = attribute(ad.secondary_status) ?? attribute(ad.operation_status);
+  const finalUrl =
+    landingPage(ad.landing_page_url) ??
+    landingPage(ad.landing_page_urls?.find((u) => typeof u === "string"));
   return [
     ad.ad_id,
     {
       ...(status ? { status } : {}),
-      ...(format && /^[A-Z][A-Z0-9_]*$/.test(format) ? { adType: format } : {}),
+      ...(format && /^[A-Z][A-Z0-9_]{0,60}$/.test(format) ? { adType: format } : {}),
       ...(finalUrl ? { finalUrl } : {}),
     },
   ];

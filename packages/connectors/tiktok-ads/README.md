@@ -31,7 +31,11 @@ The campaign streams re-read the last 28 days every run, TikTok's longest click 
 window; the detail streams (ADR 0035) do so every 6 hours (`everyHours`). Every level reads video
 plays and the 2s, 6s, 25%, 50%, 75% and 100% watch counts. A landing page is kept without its
 query string or fragment, with a lowercase host; an ad `ad/get` doesn't return has no format or
-landing page.
+landing page. Video metrics TikTok answers with "-" are left out, and the warehouse keeps an image or carousel ad's
+video null even where TikTok sends 0. A row whose `campaign_id` or `adgroup_id` TikTok can't
+resolve is left out and logged (`unfiled`). The stored status is `secondary_status` (which shows a
+deleted ad), else `operation_status`; the landing page is `landing_page_url`, else the first of
+`landing_page_urls`. Smart+ ads may not be returned by `ad/get`.
 
 Ratios (`ctr`, `cpc`, `cpm`, `cost_per_conversion`, `complete_payment_roas`), averages
 (`value_per_complete_payment`) and reach are never requested: they can't be summed over days.

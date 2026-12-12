@@ -35,6 +35,7 @@ import {
   adReportRow,
   DELIVERY_MEASURES,
   DELIVERY_METRICS,
+  namesParents,
   toAdActionsRows,
   toAdGroupReportRow,
   toAdInfo,
@@ -60,6 +61,7 @@ export {
 } from "./rows.ts";
 export {
   landingPage,
+  namesParents,
   toAdActionsRows,
   toAdGroupReportRow,
   toAdInfo,
@@ -403,8 +405,10 @@ export const connector = defineConnector<Config, Credentials>({
         const currency = await currencyOf(ctx, ctx.config.advertiserId);
         const metrics = [...AD_GROUP_ATTRIBUTES, ...DELIVERY_FIELDS];
         const records = await readReport(ctx, ctx.config.advertiserId, window, metrics, "adGroup");
-        const rows = records.map((r) => toAdGroupReportRow(r, currency));
-        ctx.log("tiktok ad groups read", { window, rows: rows.length });
+        const usable = records.filter((r) => namesParents(r, ["campaign_id"]));
+        const rows = usable.map((r) => toAdGroupReportRow(r, currency));
+        const unfiled = records.length - usable.length;
+        ctx.log("tiktok ad groups read", { window, rows: rows.length, unfiled });
         return { rows, cursor: null };
       },
     }),
@@ -422,7 +426,8 @@ export const connector = defineConnector<Config, Credentials>({
         const advertiserId = ctx.config.advertiserId;
         const currency = await currencyOf(ctx, advertiserId);
         const metrics = [...AD_ATTRIBUTES, ...DELIVERY_FIELDS];
-        const records = await readReport(ctx, advertiserId, window, metrics, "ad");
+        const all = await readReport(ctx, advertiserId, window, metrics, "ad");
+        const records = all.filter((r) => namesParents(r, ["campaign_id", "adgroup_id"]));
         const ids = new Set<string>();
         for (const r of records) {
           const adId = z.object({ dimensions: z.object({ ad_id: z.string() }) }).parse(r)
@@ -431,7 +436,8 @@ export const connector = defineConnector<Config, Credentials>({
         }
         const ads = await readAds(ctx, advertiserId, [...ids]);
         const rows = records.map((r) => toAdReportRow(r, currency, ads));
-        ctx.log("tiktok ads read", { window, rows: rows.length, described: ads.size });
+        const unfiled = all.length - records.length;
+        ctx.log("tiktok ads read", { window, rows: rows.length, described: ads.size, unfiled });
         return { rows, cursor: null };
       },
     }),
@@ -449,8 +455,10 @@ export const connector = defineConnector<Config, Credentials>({
         const currency = await currencyOf(ctx, ctx.config.advertiserId);
         const metrics = ["campaign_id", "adgroup_id", ...ACTION_FIELDS];
         const records = await readReport(ctx, ctx.config.advertiserId, window, metrics, "ad");
-        const rows = records.flatMap((r) => toAdActionsRows(r, currency));
-        ctx.log("tiktok ad actions read", { window, rows: rows.length });
+        const usable = records.filter((r) => namesParents(r, ["campaign_id", "adgroup_id"]));
+        const rows = usable.flatMap((r) => toAdActionsRows(r, currency));
+        const unfiled = records.length - usable.length;
+        ctx.log("tiktok ad actions read", { window, rows: rows.length, unfiled });
         return { rows, cursor: null };
       },
     }),

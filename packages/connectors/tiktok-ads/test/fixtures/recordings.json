@@ -1147,13 +1147,13 @@
               "impressions": "1000",
               "clicks": "15",
               "spend": "10",
-              "video_play_actions": "0",
-              "video_watched_2s": "0",
-              "video_watched_6s": "0",
-              "video_views_p25": "0",
-              "video_views_p50": "0",
-              "video_views_p75": "0",
-              "video_views_p100": "0"
+              "video_play_actions": "-",
+              "video_watched_2s": "-",
+              "video_watched_6s": "-",
+              "video_views_p25": "-",
+              "video_views_p50": "-",
+              "video_views_p75": "-",
+              "video_views_p100": "-"
             }
           },
           {
@@ -1188,7 +1188,7 @@
     }
   },
   {
-    "url": "https://business-api.tiktok.com/open_api/v1.3/ad/get/?advertiser_id=7000000000000000001&filtering=%7B%22ad_ids%22%3A%5B%221820000000000000001%22%2C%221820000000000000002%22%2C%221820000000000000003%22%5D%2C%22primary_status%22%3A%22STATUS_ALL%22%7D&fields=%5B%22ad_id%22%2C%22ad_format%22%2C%22landing_page_url%22%2C%22operation_status%22%5D&page=1&page_size=100",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/ad/get/?advertiser_id=7000000000000000001&filtering=%7B%22ad_ids%22%3A%5B%221820000000000000001%22%2C%221820000000000000002%22%2C%221820000000000000003%22%5D%2C%22primary_status%22%3A%22STATUS_ALL%22%7D&fields=%5B%22ad_id%22%2C%22ad_format%22%2C%22landing_page_url%22%2C%22landing_page_urls%22%2C%22operation_status%22%2C%22secondary_status%22%5D&page=1&page_size=100",
     "body": {
       "code": 0,
       "message": "OK",
@@ -1199,18 +1199,20 @@
             "ad_id": "1820000000000000001",
             "ad_format": "SINGLE_VIDEO",
             "operation_status": "ENABLE",
-            "landing_page_url": "https://Shop.Example.com/products/demo?utm_source=tiktok&ttclid=demo"
+            "landing_page_url": "https://Shop.Example.com/products/demo?utm_source=tiktok&ttclid=demo",
+            "secondary_status": "AD_STATUS_DELIVERY_OK"
           },
           {
             "ad_id": "1820000000000000002",
             "ad_format": "SINGLE_IMAGE",
             "operation_status": "DISABLE",
-            "landing_page_url": "https://shop.example.com/collections/demo#top"
+            "secondary_status": "AD_STATUS_DELETE",
+            "landing_page_urls": ["https://shop.example.com/collections/demo#top"]
           }
         ],
         "page_info": {
           "page": 1,
-          "page_size": 1000,
+          "page_size": 100,
           "total_number": 2,
           "total_page": 1
         }
