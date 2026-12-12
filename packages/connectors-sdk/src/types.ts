@@ -216,6 +216,14 @@ export interface ConnectorContext<Config = unknown, Credentials = unknown> {
   /** Structured log. Never pass credentials; values under secret-looking keys are redacted. */
   log: (message: string, fields?: Record<string, unknown>) => void;
   signal: AbortSignal;
+  /**
+   * A person's id from the platform as a stable pseudonym (ADR 0034): the lowercase hex
+   * HMAC-SHA256 of `value` under a key for the workspace, which the connector never sees. The same
+   * value gives the same pseudonym in every connection of the workspace, and one that can't be
+   * linked to any other workspace's. Emit it in place of the id, never beside it. Pass the platform's
+   * full id (a Shopify GID, say) so ids from different platforms don't meet.
+   */
+  pseudonymize: (value: string) => string;
 }
 
 /** Stored per connection and stream by the runner. */
