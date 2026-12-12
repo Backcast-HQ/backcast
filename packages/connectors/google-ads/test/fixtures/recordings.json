@@ -2,12 +2,19 @@
   {
     "method": "POST",
     "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
-    "bodyIncludes": ["campaign.advertising_channel_type", "BETWEEN '2026-11-08' AND '2026-12-07'"],
+    "bodyIncludes": [
+      "campaign.name",
+      "FROM campaign WHERE",
+      "BETWEEN '2026-11-08' AND '2026-12-07'"
+    ],
     "body": [
       {
         "results": [
           {
-            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
             "campaign": {
               "resourceName": "customers/1234567890/campaigns/20000000001",
               "status": "ENABLED",
@@ -20,12 +27,21 @@
               "conversionsValue": 315.5,
               "conversions": 3.5,
               "costMicros": "18750000",
-              "impressions": "1204"
+              "impressions": "1204",
+              "allConversions": 5.5,
+              "allConversionsValue": 340.5,
+              "viewThroughConversions": "2",
+              "revenueMicros": "300000000"
             },
-            "segments": { "date": "2026-12-05" }
+            "segments": {
+              "date": "2026-12-05"
+            }
           },
           {
-            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
             "campaign": {
               "resourceName": "customers/1234567890/campaigns/20000000002",
               "status": "ENABLED",
@@ -38,18 +54,25 @@
               "conversionsValue": 120.25,
               "conversions": 1.333333,
               "costMicros": "9990000",
-              "impressions": "2310"
+              "impressions": "2310",
+              "allConversions": 1.333333,
+              "allConversionsValue": 120.25
             },
-            "segments": { "date": "2026-12-05" }
+            "segments": {
+              "date": "2026-12-05"
+            }
           }
         ],
-        "fieldMask": "segments.date,campaign.id,campaign.name,campaign.status,campaign.advertisingChannelType,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue,customer.currencyCode",
+        "fieldMask": "segments.date,campaign.id,campaign.name,campaign.status,campaign.advertisingChannelType,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue,metrics.allConversions,metrics.allConversionsValue,metrics.viewThroughConversions,metrics.revenueMicros,metrics.engagements,metrics.videoTrueviewViews,metrics.videoQuartileP25Rate,metrics.videoQuartileP50Rate,metrics.videoQuartileP75Rate,metrics.videoQuartileP100Rate,customer.currencyCode",
         "requestId": "demo-request-0001"
       },
       {
         "results": [
           {
-            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
             "campaign": {
               "resourceName": "customers/1234567890/campaigns/20000000001",
               "status": "ENABLED",
@@ -64,10 +87,15 @@
               "costMicros": "16020000",
               "impressions": "1150"
             },
-            "segments": { "date": "2026-12-06" }
+            "segments": {
+              "date": "2026-12-06"
+            }
           },
           {
-            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
             "campaign": {
               "resourceName": "customers/1234567890/campaigns/20000000003",
               "status": "PAUSED",
@@ -75,12 +103,503 @@
               "name": "Demo Campaign 3",
               "id": "20000000003"
             },
-            "metrics": { "impressions": "57" },
-            "segments": { "date": "2026-12-06" }
+            "metrics": {
+              "impressions": "57"
+            },
+            "segments": {
+              "date": "2026-12-06"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000004",
+              "status": "ENABLED",
+              "advertisingChannelType": "VIDEO",
+              "name": "Demo Campaign 4",
+              "id": "20000000004"
+            },
+            "metrics": {
+              "clicks": "12",
+              "costMicros": "25000000",
+              "impressions": "4000",
+              "engagements": "31",
+              "videoTrueviewViews": "900",
+              "videoQuartileP25Rate": 0.6,
+              "videoQuartileP50Rate": 0.4125,
+              "videoQuartileP75Rate": 0.3,
+              "videoQuartileP100Rate": 0.2134
+            },
+            "segments": {
+              "date": "2026-12-06"
+            }
           }
         ],
-        "fieldMask": "segments.date,campaign.id,campaign.name,campaign.status,campaign.advertisingChannelType,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue,customer.currencyCode",
+        "fieldMask": "segments.date,campaign.id,campaign.name,campaign.status,campaign.advertisingChannelType,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue,metrics.allConversions,metrics.allConversionsValue,metrics.viewThroughConversions,metrics.revenueMicros,metrics.engagements,metrics.videoTrueviewViews,metrics.videoQuartileP25Rate,metrics.videoQuartileP50Rate,metrics.videoQuartileP75Rate,metrics.videoQuartileP100Rate,customer.currencyCode",
         "requestId": "demo-request-0001"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": [
+      "segments.device",
+      "FROM campaign WHERE",
+      "BETWEEN '2026-11-08' AND '2026-12-07'"
+    ],
+    "body": [
+      {
+        "results": [
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "advertisingChannelType": "SEARCH",
+              "id": "20000000001"
+            },
+            "metrics": {
+              "clicks": "28",
+              "conversionsValue": 200,
+              "conversions": 2.5,
+              "costMicros": "11000000",
+              "impressions": "900",
+              "allConversions": 4,
+              "allConversionsValue": 225
+            },
+            "segments": {
+              "date": "2026-12-05",
+              "device": "MOBILE"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "advertisingChannelType": "SEARCH",
+              "id": "20000000001"
+            },
+            "metrics": {
+              "clicks": "12",
+              "conversionsValue": 115.5,
+              "conversions": 1,
+              "costMicros": "7000000",
+              "impressions": "250",
+              "allConversions": 1,
+              "allConversionsValue": 115.5
+            },
+            "segments": {
+              "date": "2026-12-05",
+              "device": "DESKTOP"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "advertisingChannelType": "SEARCH",
+              "id": "20000000001"
+            },
+            "metrics": {
+              "clicks": "1",
+              "costMicros": "500000",
+              "impressions": "30",
+              "allConversions": 0.25,
+              "allConversionsValue": 0.1
+            },
+            "segments": {
+              "date": "2026-12-05",
+              "device": "OTHER"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "advertisingChannelType": "SEARCH",
+              "id": "20000000001"
+            },
+            "metrics": {
+              "clicks": "1",
+              "costMicros": "250000",
+              "impressions": "24",
+              "allConversions": 0.25,
+              "allConversionsValue": 0.2
+            },
+            "segments": {
+              "date": "2026-12-05",
+              "device": "UNKNOWN"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000004",
+              "advertisingChannelType": "VIDEO",
+              "id": "20000000004"
+            },
+            "metrics": {
+              "clicks": "2",
+              "costMicros": "15000000",
+              "impressions": "3000",
+              "videoTrueviewViews": "700"
+            },
+            "segments": {
+              "date": "2026-12-06",
+              "device": "CONNECTED_TV"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000004",
+              "advertisingChannelType": "VIDEO",
+              "id": "20000000004"
+            },
+            "metrics": {
+              "clicks": "10",
+              "costMicros": "10000000",
+              "impressions": "1000",
+              "videoTrueviewViews": "200"
+            },
+            "segments": {
+              "date": "2026-12-06",
+              "device": "MOBILE"
+            }
+          }
+        ],
+        "fieldMask": "segments.date,campaign.id,campaign.advertisingChannelType,segments.device,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue,metrics.allConversions,metrics.allConversionsValue,metrics.videoTrueviewViews,customer.currencyCode",
+        "requestId": "demo-request-0013"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["FROM ad_group WHERE", "BETWEEN '2026-11-08' AND '2026-12-07'"],
+    "body": [
+      {
+        "results": [
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "advertisingChannelType": "SEARCH",
+              "id": "20000000001"
+            },
+            "adGroup": {
+              "resourceName": "customers/1234567890/adGroups/40000000001",
+              "id": "40000000001",
+              "name": "Demo Ad Group 1",
+              "status": "ENABLED",
+              "type": "SEARCH_STANDARD"
+            },
+            "metrics": {
+              "clicks": "30",
+              "conversionsValue": 315.5,
+              "conversions": 3.5,
+              "costMicros": "12750000",
+              "impressions": "800",
+              "allConversions": 4.5,
+              "allConversionsValue": 330.5
+            },
+            "segments": {
+              "date": "2026-12-05"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "advertisingChannelType": "SEARCH",
+              "id": "20000000001"
+            },
+            "adGroup": {
+              "resourceName": "customers/1234567890/adGroups/40000000002",
+              "id": "40000000002",
+              "name": "Demo Ad Group 2",
+              "status": "PAUSED",
+              "type": "SEARCH_STANDARD"
+            },
+            "metrics": {
+              "clicks": "12",
+              "costMicros": "6000000",
+              "impressions": "404",
+              "allConversions": 1,
+              "allConversionsValue": 10
+            },
+            "segments": {
+              "date": "2026-12-05"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000004",
+              "advertisingChannelType": "VIDEO",
+              "id": "20000000004"
+            },
+            "adGroup": {
+              "resourceName": "customers/1234567890/adGroups/40000000004",
+              "id": "40000000004",
+              "name": "Demo Video Ad Group",
+              "status": "ENABLED",
+              "type": "VIDEO_RESPONSIVE"
+            },
+            "metrics": {
+              "clicks": "12",
+              "costMicros": "25000000",
+              "impressions": "4000",
+              "videoTrueviewViews": "900",
+              "videoQuartileP25Rate": 0.6,
+              "videoQuartileP50Rate": 0.4125,
+              "videoQuartileP75Rate": 0.3,
+              "videoQuartileP100Rate": 0.2134
+            },
+            "segments": {
+              "date": "2026-12-06"
+            }
+          }
+        ],
+        "fieldMask": "segments.date,campaign.id,campaign.advertisingChannelType,adGroup.id,adGroup.name,adGroup.status,adGroup.type,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue,metrics.allConversions,metrics.allConversionsValue,metrics.videoTrueviewViews,metrics.videoQuartileP25Rate,metrics.videoQuartileP50Rate,metrics.videoQuartileP75Rate,metrics.videoQuartileP100Rate,customer.currencyCode",
+        "requestId": "demo-request-0010"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["FROM asset_group WHERE", "BETWEEN '2026-11-08' AND '2026-12-07'"],
+    "body": [
+      {
+        "results": [
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000002",
+              "advertisingChannelType": "PERFORMANCE_MAX",
+              "id": "20000000002"
+            },
+            "assetGroup": {
+              "resourceName": "customers/1234567890/assetGroups/50000000001",
+              "id": "50000000001",
+              "name": "Demo Asset Group",
+              "status": "ENABLED"
+            },
+            "metrics": {
+              "clicks": "17",
+              "conversionsValue": 120.25,
+              "conversions": 1.333333,
+              "costMicros": "9990000",
+              "impressions": "2310",
+              "allConversions": 1.333333,
+              "allConversionsValue": 120.25
+            },
+            "segments": {
+              "date": "2026-12-05"
+            }
+          }
+        ],
+        "fieldMask": "segments.date,campaign.id,campaign.advertisingChannelType,assetGroup.id,assetGroup.name,assetGroup.status,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue,metrics.allConversions,metrics.allConversionsValue,customer.currencyCode",
+        "requestId": "demo-request-0011"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["FROM ad_group_ad WHERE", "BETWEEN '2026-11-08' AND '2026-12-07'"],
+    "body": [
+      {
+        "results": [
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "advertisingChannelType": "SEARCH",
+              "id": "20000000001"
+            },
+            "adGroup": {
+              "resourceName": "customers/1234567890/adGroups/40000000001",
+              "id": "40000000001"
+            },
+            "adGroupAd": {
+              "resourceName": "customers/1234567890/adGroupAds/40000000001~60000000001",
+              "status": "ENABLED",
+              "ad": {
+                "resourceName": "customers/1234567890/ads/60000000001",
+                "id": "60000000001",
+                "type": "RESPONSIVE_SEARCH_AD",
+                "finalUrls": [
+                  "https://Shop.Example.com/collections/demo?utm_source=google&gclid=demo#top"
+                ],
+                "responsiveSearchAd": {
+                  "headlines": [
+                    {
+                      "text": "Demo Headline One",
+                      "pinnedField": "HEADLINE_1"
+                    },
+                    {
+                      "text": "Demo Headline Two"
+                    }
+                  ]
+                }
+              }
+            },
+            "metrics": {
+              "clicks": "30",
+              "conversionsValue": 315.5,
+              "conversions": 3.5,
+              "costMicros": "12750000",
+              "impressions": "800",
+              "allConversions": 4.5,
+              "allConversionsValue": 330.5
+            },
+            "segments": {
+              "date": "2026-12-05"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000004",
+              "advertisingChannelType": "VIDEO",
+              "id": "20000000004"
+            },
+            "adGroup": {
+              "resourceName": "customers/1234567890/adGroups/40000000004",
+              "id": "40000000004"
+            },
+            "adGroupAd": {
+              "resourceName": "customers/1234567890/adGroupAds/40000000004~60000000004",
+              "status": "ENABLED",
+              "ad": {
+                "resourceName": "customers/1234567890/ads/60000000004",
+                "id": "60000000004",
+                "type": "VIDEO_RESPONSIVE_AD",
+                "name": "Demo Video Ad",
+                "finalUrls": ["https://shop.example.com/"]
+              }
+            },
+            "metrics": {
+              "clicks": "12",
+              "costMicros": "25000000",
+              "impressions": "4000",
+              "videoTrueviewViews": "900",
+              "videoQuartileP25Rate": 0.6,
+              "videoQuartileP50Rate": 0.4125,
+              "videoQuartileP75Rate": 0.3,
+              "videoQuartileP100Rate": 0.2134
+            },
+            "segments": {
+              "date": "2026-12-06"
+            }
+          },
+          {
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000003",
+              "advertisingChannelType": "DISPLAY",
+              "id": "20000000003"
+            },
+            "adGroup": {
+              "resourceName": "customers/1234567890/adGroups/40000000003",
+              "id": "40000000003"
+            },
+            "adGroupAd": {
+              "resourceName": "customers/1234567890/adGroupAds/40000000003~60000000003",
+              "status": "PAUSED",
+              "ad": {
+                "resourceName": "customers/1234567890/ads/60000000003",
+                "id": "60000000003",
+                "type": "IMAGE_AD"
+              }
+            },
+            "metrics": {
+              "impressions": "57"
+            },
+            "segments": {
+              "date": "2026-12-06"
+            }
+          }
+        ],
+        "fieldMask": "segments.date,campaign.id,campaign.advertisingChannelType,adGroup.id,adGroupAd.status,adGroupAd.ad.id,adGroupAd.ad.name,adGroupAd.ad.type,adGroupAd.ad.finalUrls,adGroupAd.ad.responsiveSearchAd.headlines,adGroupAd.ad.responsiveDisplayAd.headlines,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue,metrics.allConversions,metrics.allConversionsValue,metrics.videoTrueviewViews,metrics.videoQuartileP25Rate,metrics.videoQuartileP50Rate,metrics.videoQuartileP75Rate,metrics.videoQuartileP100Rate,customer.currencyCode",
+        "requestId": "demo-request-0012"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["FROM ad_group WHERE segments.date BETWEEN"],
+    "body": [
+      {
+        "fieldMask": "segments.date,campaign.id",
+        "requestId": "demo-request-0014"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["FROM asset_group WHERE segments.date BETWEEN"],
+    "body": [
+      {
+        "fieldMask": "segments.date,campaign.id",
+        "requestId": "demo-request-0015"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["FROM ad_group_ad WHERE segments.date BETWEEN"],
+    "body": [
+      {
+        "fieldMask": "segments.date,campaign.id",
+        "requestId": "demo-request-0016"
       }
     ]
   },
@@ -92,7 +611,10 @@
       {
         "results": [
           {
-            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
             "campaign": {
               "resourceName": "customers/1234567890/campaigns/20000000001",
               "id": "20000000001"
@@ -111,12 +633,18 @@
             }
           },
           {
-            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
             "campaign": {
               "resourceName": "customers/1234567890/campaigns/20000000001",
               "id": "20000000001"
             },
-            "metrics": { "allConversions": 12, "allConversionsValue": 0 },
+            "metrics": {
+              "allConversions": 12,
+              "allConversionsValue": 0
+            },
             "segments": {
               "date": "2026-12-05",
               "conversionAction": "customers/1234567890/conversionActions/300000002",
@@ -125,7 +653,10 @@
             }
           },
           {
-            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
             "campaign": {
               "resourceName": "customers/1234567890/campaigns/20000000002",
               "id": "20000000002"
@@ -144,7 +675,10 @@
             }
           },
           {
-            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
             "campaign": {
               "resourceName": "customers/1234567890/campaigns/20000000001",
               "id": "20000000001"
@@ -172,7 +706,12 @@
     "method": "POST",
     "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
     "bodyIncludes": ["FROM campaign WHERE segments.date BETWEEN"],
-    "body": [{ "fieldMask": "segments.date,campaign.id", "requestId": "demo-request-0003" }]
+    "body": [
+      {
+        "fieldMask": "segments.date,campaign.id",
+        "requestId": "demo-request-0003"
+      }
+    ]
   },
   {
     "method": "POST",
@@ -197,7 +736,9 @@
   {
     "method": "GET",
     "url": "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers",
-    "body": { "resourceNames": ["customers/9876543210", "customers/1112223334"] }
+    "body": {
+      "resourceNames": ["customers/9876543210", "customers/1112223334"]
+    }
   },
   {
     "method": "POST",
@@ -277,6 +818,8 @@
   {
     "method": "GET",
     "url": "https://openidconnect.googleapis.com/v1/userinfo",
-    "body": { "sub": "100000000000000000001" }
+    "body": {
+      "sub": "100000000000000000001"
+    }
   }
 ]

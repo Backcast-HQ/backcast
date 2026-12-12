@@ -1,6 +1,6 @@
 ---
 title: Google Ads
-description: Campaign spend, delivery and conversions from the Google Ads API, and how to get the Cloud project's API access and connect accounts under a manager account.
+description: Spend, delivery and conversions from the Google Ads API by campaign, ad group, ad and device, and how to get the Cloud project's API access and connect accounts under a manager account.
 ---
 
 The Google Ads connector reads each account's campaigns from the Google Ads API (v26), per day:
@@ -8,19 +8,39 @@ Search, Shopping, Performance Max, Demand Gen, Video and every other campaign ty
 
 ## What it loads
 
-| Stream                       | What it holds                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `campaign_performance_daily` | Each campaign's impressions, clicks, cost, conversions and conversion value per day, with its name.                |
-| `conversion_action_daily`    | The same campaigns' conversions split by conversion action, secondary actions included. Never added to the totals. |
+| Stream                       | What it holds                                                                                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_performance_daily` | Each campaign's impressions, clicks, cost, conversions and conversion value per day, with its name. Also all and view-through conversions, cart data revenue, engagements and video views and watch depth. |
+| `conversion_action_daily`    | The same campaigns' conversions split by conversion action, secondary actions included. Never added to the totals.                                                                                         |
+| `ad_group_daily`             | The same split by ad group, and by asset group for Performance Max, with each group's name, status and type.                                                                                               |
+| `ad_daily`                   | The same split by ad, with each ad's name, type (such as **Responsive search ad**) and landing page.                                                                                                       |
+| `device_daily`               | Each campaign split by device: mobile, desktop, tablet, connected TV and other.                                                                                                                            |
+
+The ad group, ad and device splits are each the campaign totals cut finer, never added to them.
+Performance Max, Smart and Hotel campaigns have no ads of their own, so an account that runs them
+shows less spend by ad than in total, as Google Ads' own ads report does.
 
 - **Metrics.** Cost, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them, beside Meta and TikTok. Which conversion actions count as the brand's
   purchases is your choice, on the brand's **Conversions**: see
   [Check conversions](../how-to/conversions.mdx).
+- **All conversions.** Google's **All conv.**: primary and secondary conversion actions together,
+  beside **Conversions**, which counts only the primary ones. **View-through conversions** and
+  **cart data revenue** (revenue from conversions that carry cart data) come with them. Cart data
+  revenue is never added to the brand's sales: Shopify's are the sales.
+- **Video.** TrueView views and how far people watched (25%, 50%, 75% and 100% of the video), on
+  the campaign types that serve video: Video, Demand Gen, Display and Performance Max. On Search,
+  Shopping and the rest Google reports 0 rather than nothing, so Backcast leaves them empty there,
+  and a view rate over Search and Video together counts only the Video impressions.
+- **Names.** An ad with no name of its own, as most search ads have, is named by its first
+  headline, or else by its type and ID. A rename shows on all of its history.
+- **Landing pages.** An ad's first final URL, kept without its query string and fragment, so
+  tracking parameters don't split a page into many.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
-- **How often.** About once an hour. Google keeps revising conversions for up to 30 days, so every
-  sync reads the last 30 days again.
+- **How often.** Campaign totals and conversions about once an hour; ad groups, ads and devices
+  every 6 hours. Google keeps revising conversions for up to 30 days, so every read covers the last
+  30 days again.
 - **Time zone and currency.** The account's own, as set in Google Ads. Each of its days counts as
   [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the brand's currency when Backcast reports.
 
@@ -58,8 +78,8 @@ consent screen. Then give its Cloud project access to real accounts:
    | **Basic**    | Real and test accounts | 15,000                 | Explorer, plus brand verification of the Cloud project; minutes after that |
    | **Standard** | Real and test accounts | No daily limit         | Basic, plus Google's manual review; about 10 business days                 |
 
-   Backcast makes a handful of calls per account per sync, so **Explorer** covers a few accounts
-   and **Basic** covers most agencies. Every connection made through the client shares the
+   Backcast makes about 64 calls a day per account (two an hour for campaigns, four every 6 hours
+   for ad groups, ads and devices), so **Explorer** covers about 40 accounts and **Basic** about 230. Every connection made through the client shares the
    project's daily calls.
 
 If your project had a developer token's access level before September 9, 2026, Google moved it to
@@ -108,8 +128,10 @@ Each account becomes its own connection, and its first sync starts within a few 
 
 ## Privacy
 
-Backcast stores, per campaign and day, the campaign's ID and name, its counts and cost, and its
-conversions by conversion action. It reads no search terms, keywords, audiences or ads. The OAuth
+Backcast stores, per day, each campaign's, ad group's and ad's ID and name, their counts and cost,
+each ad's type and landing page without its query string, the campaigns' counts by device, and
+their conversions by conversion action. It reads no search terms, keywords or audiences. Nothing it
+stores identifies a person. The OAuth
 client's secret and the refresh token are stored encrypted with the workspace's key and only ever
 sent to Google. To cut off access at Google, remove Backcast's app from the Google account's
 [third-party connections](https://myaccount.google.com/connections).

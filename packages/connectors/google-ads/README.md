@@ -1,7 +1,8 @@
 # Google Ads connector
 
-Reads daily campaign performance and conversions per conversion action from the Google Ads API
-(REST, v26), in the account's own time zone and currency.
+Reads daily campaign performance, conversions per conversion action, and the same performance by
+ad group (and Performance Max asset group), ad and device from the Google Ads API (REST, v26), in
+the account's own time zone and currency (ADR 0035).
 
 ## Connecting
 
@@ -26,7 +27,18 @@ the manager that works for the rest of the process.
 | `campaign_performance_daily` | day   | `campaignId`                       | Impressions, clicks, cost (micros) and primary conversions with their value, matching the Google Ads UI.                                                                                        |
 | `conversion_action_daily`    | day   | `campaignId`, `conversionActionId` | A re-cut of the campaign rows by conversion action. `conversions` include secondary actions; `primaryConversions` are the campaign's own conversions split by action. Never summed with totals. |
 
-Both re-read the last 30 days on every run, because Google keeps revising conversions that long.
+| `ad_group_daily` | day | `campaignId`, `adGroupId` | A re-cut of the campaign rows by ad group, and by asset group (`adGroupType` `ASSET_GROUP`) for Performance Max. Asset groups have no video counts. |
+| `ad_daily` | day | `campaignId`, `adGroupId`, `adId` | A re-cut by ad, with its name (else first headline, else type and id), type and first final URL without query string or fragment. |
+| `device_daily` | day | `campaignId`, `device` | A re-cut by `segments.device`; Google's `UNKNOWN` and `UNSPECIFIED` are summed into `OTHER`. |
+
+Every stream re-reads the last 30 days, because Google keeps revising conversions that long. The
+campaign streams run on every sync; `ad_group_daily`, `ad_daily` and `device_daily` set
+`everyHours: 6`.
+
+Video counts and engagements come back as 0 on campaign types that can't serve video. The
+connector lands them as Google sent them, with each row's `channelType`, and the warehouse mapping
+keeps them only for Video, Demand Gen, Display and Performance Max. Quartiles are landed as
+Google's rates (shares of impressions); the mapping stores rate times impressions.
 
 ## Errors
 

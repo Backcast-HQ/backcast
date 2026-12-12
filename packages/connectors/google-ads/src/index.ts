@@ -4,6 +4,8 @@
 import {
   AccessDeniedError,
   type AccountInfo,
+  type ConnectorContext,
+  type DateWindow,
   defineConnector,
   defineStream,
   PermanentError,
@@ -21,26 +23,53 @@ import {
   searchStream,
 } from "./client.ts";
 import {
+  AD_FIELDS,
+  AD_GROUP_FIELDS,
+  ASSET_GROUP_FIELDS,
   buildGaql,
   CAMPAIGN_FIELDS,
   CONVERSION_ACTION_FIELDS,
   CUSTOMER_CLIENT_QUERY,
   CUSTOMER_QUERY,
+  DEVICE_FIELDS,
   readField,
 } from "./gaql.ts";
 import {
+  type AdGroupRow,
+  adGroupRow,
+  type AdRow,
+  adRow,
   type CampaignRow,
   campaignRow,
   type ConversionActionRow,
   conversionActionRow,
+  CORE_MEASURES,
+  type DeviceRow,
+  deviceRow,
+  toAdGroupRow,
+  toAdRow,
+  toAssetGroupRow,
   toCampaignRow,
   toConversionActionRow,
+  toDeviceRows,
+  VIDEO_MEASURES,
 } from "./rows.ts";
 
 export { buildGaql, responsePath } from "./gaql.ts";
 export { googleAdsError } from "./client.ts";
-export { toCampaignRow, toConversionActionRow, toDecimal } from "./rows.ts";
-export type { CampaignRow, ConversionActionRow, Credentials };
+export {
+  addDecimal,
+  landingPage,
+  toAdGroupRow,
+  toAdRow,
+  toAssetGroupRow,
+  toCampaignRow,
+  toConversionActionRow,
+  toDecimal,
+  toDeviceRows,
+  typeWords,
+} from "./rows.ts";
+export type { AdGroupRow, AdRow, CampaignRow, ConversionActionRow, Credentials, DeviceRow };
 
 const customerId = z
   .string()
@@ -58,6 +87,24 @@ export type Config = z.infer<typeof configSchema>;
  * settles; restatements were measured inside that window and none beyond it.
  */
 const RESTATEMENT_DAYS = 30;
+
+/**
+ * Detail below the campaign is read every 6 hours, not hourly (ADR 0035): each pass reads the whole
+ * restatement window, so it's revised as the totals are, at a quarter of the requests.
+ */
+const DETAIL_EVERY_HOURS = 6;
+
+/** Runs one GAQL query over a window as the configured account. */
+async function query(
+  ctx: ConnectorContext<Config, Credentials>,
+  resource: string,
+  fields: readonly string[],
+  window: DateWindow,
+): Promise<unknown[]> {
+  const { customerId: id, loginCustomerId } = ctx.config;
+  const gaql = buildGaql({ resource, fields, window });
+  return asAccount(ctx, id, loginCustomerId, (login) => searchStream(ctx, id, gaql, login));
+}
 
 function text(row: unknown, field: string): string {
   const value = readField(row, field);
@@ -157,7 +204,13 @@ export const connector = defineConnector<Config, Credentials>({
       restatementWindowDays: RESTATEMENT_DAYS,
       rowSchema: campaignRow,
       key: ["campaignId"],
-      measures: ["impressions", "clicks", "costMicros", "conversions", "conversionsValue"],
+      measures: [
+        ...CORE_MEASURES,
+        "viewThroughConversions",
+        "cartRevenueMicros",
+        "engagements",
+        ...VIDEO_MEASURES,
+      ],
       async read(ctx, { window }) {
         const { customerId: id, loginCustomerId } = ctx.config;
         const query = buildGaql({ resource: "campaign", fields: CAMPAIGN_FIELDS, window });
@@ -190,6 +243,60 @@ export const connector = defineConnector<Config, Credentials>({
         );
         const rows = results.map(toConversionActionRow);
         ctx.log("google-ads conversion actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdGroupRow>({
+      name: "ad_group_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      // Ad groups, and Performance Max's asset groups (it has no ad groups), in one stream: the
+      // two never overlap, so together they are the campaigns' spend by group.
+      cutOf: "campaign_performance_daily",
+      rowSchema: adGroupRow,
+      key: ["campaignId", "adGroupId"],
+      measures: [...CORE_MEASURES, ...VIDEO_MEASURES],
+      async read(ctx, { window }) {
+        const groups = await query(ctx, "ad_group", AD_GROUP_FIELDS, window);
+        const assetGroups = await query(ctx, "asset_group", ASSET_GROUP_FIELDS, window);
+        const rows = [...groups.map(toAdGroupRow), ...assetGroups.map(toAssetGroupRow)];
+        ctx.log("google-ads ad groups read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdRow>({
+      name: "ad_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      // Performance Max, Smart and Hotel campaigns have no ad group ads, so this holds less spend
+      // than the totals for an account that runs them, as Google's own ads report does.
+      cutOf: "campaign_performance_daily",
+      rowSchema: adRow,
+      key: ["campaignId", "adGroupId", "adId"],
+      measures: [...CORE_MEASURES, ...VIDEO_MEASURES],
+      async read(ctx, { window }) {
+        const rows = (await query(ctx, "ad_group_ad", AD_FIELDS, window)).map(toAdRow);
+        ctx.log("google-ads ads read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, DeviceRow>({
+      name: "device_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_performance_daily",
+      rowSchema: deviceRow,
+      key: ["campaignId", "device"],
+      measures: [...CORE_MEASURES, "videoViews"],
+      async read(ctx, { window }) {
+        const rows = toDeviceRows(await query(ctx, "campaign", DEVICE_FIELDS, window));
+        ctx.log("google-ads devices read", { window, rows: rows.length });
         return { rows, cursor: null };
       },
     }),

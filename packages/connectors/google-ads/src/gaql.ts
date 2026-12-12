@@ -7,7 +7,7 @@
 import type { DateWindow } from "@backcast/connectors-sdk";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const FIELD = /^[a-z_]+(\.[a-z_]+)+$/;
+const FIELD = /^[a-z_]+(\.[a-z][a-z0-9_]*)+$/;
 
 /**
  * Builds one daily query. `segments.date` is always selected first: the warehouse's grain is the
@@ -53,19 +53,99 @@ export function readField(row: unknown, field: string): unknown {
 }
 
 /**
- * Campaign totals per day. `metrics.conversions` counts only the actions marked primary (the ones
- * that "include in conversions"), so these totals match the Google Ads UI's Conversions column.
+ * The measures every level reports. `metrics.conversions` counts only the actions marked primary
+ * (the ones that "include in conversions"), so it matches the Google Ads UI's Conversions column;
+ * `all_conversions` adds the secondary ones, as the UI's "All conv." does.
  */
-export const CAMPAIGN_FIELDS = [
-  "campaign.id",
-  "campaign.name",
-  "campaign.status",
-  "campaign.advertising_channel_type",
+const CORE_METRICS = [
   "metrics.impressions",
   "metrics.clicks",
   "metrics.cost_micros",
   "metrics.conversions",
   "metrics.conversions_value",
+  "metrics.all_conversions",
+  "metrics.all_conversions_value",
+] as const;
+
+/**
+ * Video views and watch depth. The quartiles are Google's shares of impressions, not counts.
+ * Google answers 0, not "not reported", on campaign types that can't serve video; the warehouse
+ * mapping decides by channel type which to keep.
+ */
+const VIDEO_METRICS = [
+  "metrics.video_trueview_views",
+  "metrics.video_quartile_p25_rate",
+  "metrics.video_quartile_p50_rate",
+  "metrics.video_quartile_p75_rate",
+  "metrics.video_quartile_p100_rate",
+] as const;
+
+/** Campaign totals per day, with the campaign-level counts only it reports. */
+export const CAMPAIGN_FIELDS = [
+  "campaign.id",
+  "campaign.name",
+  "campaign.status",
+  "campaign.advertising_channel_type",
+  ...CORE_METRICS,
+  "metrics.view_through_conversions",
+  /** Revenue from conversions with cart data, never added to sales. */
+  "metrics.revenue_micros",
+  "metrics.engagements",
+  ...VIDEO_METRICS,
+  "customer.currency_code",
+] as const;
+
+/** Ad groups per day. Performance Max has asset groups instead (ASSET_GROUP_FIELDS). */
+export const AD_GROUP_FIELDS = [
+  "campaign.id",
+  "campaign.advertising_channel_type",
+  "ad_group.id",
+  "ad_group.name",
+  "ad_group.status",
+  "ad_group.type",
+  ...CORE_METRICS,
+  ...VIDEO_METRICS,
+  "customer.currency_code",
+] as const;
+
+/** Performance Max asset groups per day. Google reports no video counts on them. */
+export const ASSET_GROUP_FIELDS = [
+  "campaign.id",
+  "campaign.advertising_channel_type",
+  "asset_group.id",
+  "asset_group.name",
+  "asset_group.status",
+  ...CORE_METRICS,
+  "customer.currency_code",
+] as const;
+
+/**
+ * Ads per day, with what names one (its own name, else a responsive ad's first headline) and
+ * where it sends people (its first final URL).
+ */
+export const AD_FIELDS = [
+  "campaign.id",
+  "campaign.advertising_channel_type",
+  "ad_group.id",
+  "ad_group_ad.status",
+  "ad_group_ad.ad.id",
+  "ad_group_ad.ad.name",
+  "ad_group_ad.ad.type",
+  "ad_group_ad.ad.final_urls",
+  "ad_group_ad.ad.responsive_search_ad.headlines",
+  "ad_group_ad.ad.responsive_display_ad.headlines",
+  ...CORE_METRICS,
+  ...VIDEO_METRICS,
+  "customer.currency_code",
+] as const;
+
+/** Campaigns per day and device. Watch depth isn't kept by device, only video views. */
+export const DEVICE_FIELDS = [
+  "campaign.id",
+  "campaign.advertising_channel_type",
+  "segments.device",
+  ...CORE_METRICS,
+  "metrics.video_trueview_views",
   "customer.currency_code",
 ] as const;
 

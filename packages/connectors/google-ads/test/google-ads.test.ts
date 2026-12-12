@@ -160,7 +160,7 @@ describe("streams", () => {
         state: null,
       },
     );
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(5);
     expect(rows[1]).toMatchObject({
       campaignId: "20000000002",
       channelType: "PERFORMANCE_MAX",
