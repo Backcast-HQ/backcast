@@ -168,6 +168,66 @@ export const CONVERSION_ACTION_FIELDS = [
   "customer.currency_code",
 ] as const;
 
+/** The same conversion actions per ad group, from the ad group resource. */
+export const AD_GROUP_ACTION_FIELDS = [
+  "campaign.id",
+  "ad_group.id",
+  ...CONVERSION_ACTION_FIELDS.filter((f) => f !== "campaign.id"),
+] as const;
+
+/** Keyword criteria per day with their text and match type. Search campaigns only. */
+export const KEYWORD_FIELDS = [
+  "campaign.id",
+  "ad_group.id",
+  "ad_group_criterion.criterion_id",
+  "ad_group_criterion.keyword.text",
+  "ad_group_criterion.keyword.match_type",
+  "ad_group_criterion.status",
+  ...CORE_METRICS,
+  "customer.currency_code",
+] as const;
+
+/**
+ * What people searched, per ad group and day, with the match type of the keyword that matched.
+ * Google leaves out terms too rare to show.
+ */
+export const SEARCH_TERM_FIELDS = [
+  "campaign.id",
+  "ad_group.id",
+  "search_term_view.search_term",
+  "segments.search_term_match_type",
+  ...CORE_METRICS,
+  "customer.currency_code",
+] as const;
+
+/**
+ * Performance Max's search terms, which `search_term_view` doesn't cover: per campaign and day,
+ * with no ad group. Only Performance Max campaigns are asked for, so no term is read twice.
+ */
+export const PMAX_SEARCH_TERM_FIELDS = [
+  "campaign.id",
+  "campaign_search_term_view.search_term",
+  ...CORE_METRICS,
+  "customer.currency_code",
+] as const;
+export const PMAX_ONLY = "campaign.advertising_channel_type = 'PERFORMANCE_MAX'";
+
+/**
+ * Search impression share and the shares lost to budget and to rank, over the impressions Google
+ * computes them on: the Google Search network's, not search partners'. A segment in WHERE has to
+ * be selected too.
+ */
+const SHARE_METRICS = [
+  "segments.ad_network_type",
+  "metrics.impressions",
+  "metrics.search_impression_share",
+  "metrics.search_budget_lost_impression_share",
+  "metrics.search_rank_lost_impression_share",
+] as const;
+export const CAMPAIGN_SHARE_FIELDS = ["campaign.id", ...SHARE_METRICS] as const;
+export const AD_GROUP_SHARE_FIELDS = ["campaign.id", "ad_group.id", ...SHARE_METRICS] as const;
+export const SEARCH_NETWORK_ONLY = "segments.ad_network_type = 'SEARCH'";
+
 /** The account's own details: name, currency and IANA time zone. */
 export const CUSTOMER_QUERY =
   "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone " +
