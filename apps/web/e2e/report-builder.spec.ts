@@ -648,6 +648,87 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 for (const theme of ["light", "dark"] as const) {
+  test(`a module dragged from the library lands where it's let go, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} library drag ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    const library = page.getByRole("list", { name: "Module types" });
+    const tile = (label: string) => library.getByRole("button", { name: `Add ${label}` });
+    if (info.project.name !== "desktop") {
+      // On a phone a tile is chosen, by a tap or from the keyboard, as before.
+      await tile("Text").focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("form", { name: "Text settings" })).toBeVisible();
+      await closePanel(page);
+      await expectAccessible(page);
+      await screenshot(page, info, `report-library-drag-${theme}`, { fullPage: false });
+      return;
+    }
+    // Tall enough that the page and the library are both in view.
+    await page.setViewportSize({ width: 1280, height: 1800 });
+    const list = page.getByRole("list", { name: "Modules on Overview" });
+    const order = (where = list) =>
+      where
+        .locator(":scope > [data-cell]")
+        .evaluateAll((cells) => cells.map((c) => c.getAttribute("data-cell")));
+    const cell = (id: string) => page.locator(`[data-cell="${id}"]`);
+
+    // Onto an empty tab, and its settings open, as when it's chosen.
+    await tile("Key numbers").dragTo(page.getByText("Nothing on this tab yet."));
+    await expect(page.getByRole("form", { name: "Key numbers settings" })).toBeVisible();
+    await closePanel(page);
+    await expect.poll(() => order()).toEqual(["kpis"]);
+
+    // On the top half of a full-width module: before it.
+    await tile("Text").dragTo(cell("kpis"), { targetPosition: { x: 80, y: 6 } });
+    await expect(page.getByRole("form", { name: "Text settings" })).toBeVisible();
+    await closePanel(page);
+    await expect.poll(() => order()).toEqual(["text", "kpis"]);
+
+    // Held over the strip under the page, which says it goes last, and let go there.
+    // Every module drawn first, for the picture.
+    await expect(list.getByText("Drawing it on the brand's data…")).toHaveCount(0);
+    await expect(page.getByText("· updating…")).toHaveCount(0);
+    await tile("Column").hover();
+    await page.mouse.down();
+    const strip = page.getByText("Drop here to put it last on the page");
+    await page.mouse.move(640, 400, { steps: 4 });
+    await strip.hover();
+    // Marked, so it is clear where the module will go.
+    await expect(strip).toHaveClass(/border-action/);
+    await screenshot(page, info, `report-library-drag-${theme}`, { fullPage: false });
+    await page.mouse.up();
+    await expect(page.getByRole("form", { name: "Column settings" })).toBeVisible();
+    await expect(strip).toHaveCount(0);
+    await closePanel(page);
+    await expect.poll(() => order()).toEqual(["text", "kpis", "column"]);
+
+    // On the column itself: into it.
+    await tile("Scorecard").dragTo(cell("column"), { targetPosition: { x: 20, y: 12 } });
+    await expect(page.getByRole("form", { name: "Scorecard settings" })).toBeVisible();
+    await closePanel(page);
+    // Columns are named by their place on the page, so this one is found by its id.
+    const inside = cell("column").getByRole("list");
+    await expect.poll(() => order(inside)).toEqual(["scorecard"]);
+    // And a column dropped on a module in a column lands by that column, never in it.
+    await tile("Column").dragTo(cell("scorecard"), { targetPosition: { x: 20, y: 6 } });
+    await expect(page.getByRole("form", { name: "Column settings" })).toBeVisible();
+    await closePanel(page);
+    await expect.poll(() => order()).toEqual(["text", "kpis", "column-2", "column"]);
+    await expect.poll(() => order(inside)).toEqual(["scorecard"]);
+
+    // Each drop saves as any add does.
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.reload();
+    await expect.poll(() => order()).toEqual(["text", "kpis", "column-2", "column"]);
+    await expect.poll(() => order(inside)).toEqual(["scorecard"]);
+    await expectAccessible(page);
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
   test(`a column stacks modules beside a tall one, in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
     const name = `${PREFIX} column ${theme} ${info.project.name} ${Date.now()}`;

@@ -386,6 +386,21 @@ export function insertModule(
 }
 
 /**
+ * Puts a new module where a drag from the library let it go: just before the module now at
+ * `before` (the length puts it last), in a column's id or on the page (null). A column always goes
+ * on the page.
+ */
+export function dropModule(
+  d: ReportDefinition,
+  tabId: string,
+  module: Module,
+  before: number,
+  into: string | null,
+): ReportDefinition {
+  return placeModule(insertModule(d, tabId, module, null), tabId, module.id, before, into);
+}
+
+/**
  * Why a module can't be copied on its tab, for a note by its Duplicate button: the copy, and a
  * column's copies of what it holds, would take the tab past its modules. Null when it fits.
  */
