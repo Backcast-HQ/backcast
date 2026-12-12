@@ -222,8 +222,12 @@ describe("themeCss", () => {
 });
 
 describe("tileColors", () => {
-  it("gives a letter that reads on its tile, and a tile seen on the page, in both modes", () => {
-    for (const theme of [null, ...SEEDS.map(themeOf)]) {
+  // One test per seed, as above: deriving every seed in one test can outrun the timeout on a
+  // slow runner.
+  it.each([null, ...SEEDS])(
+    "gives a letter that reads on its tile, and a tile seen on the page, in both modes, from %s",
+    (seed) => {
+      const theme = seed === null ? null : themeOf(seed);
       const tile = tileColors(theme);
       const light = theme?.light;
       const dark = theme?.dark;
@@ -241,8 +245,8 @@ describe("tileColors", () => {
       for (const page of ["#ffffff", "#f4f6f3"]) {
         expect(contrast(tile.light.background, page)).toBeGreaterThanOrEqual(GRAPHIC_CONTRAST);
       }
-    }
-  });
+    },
+  );
 });
 
 describe("accentNotes", () => {
