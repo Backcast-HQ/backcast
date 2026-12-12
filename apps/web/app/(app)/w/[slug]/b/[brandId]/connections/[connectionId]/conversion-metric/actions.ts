@@ -72,4 +72,5 @@ export const setConversionMetricAction = workspaceAction(
     if (!saved) return { error: NOT_FOUND };
     redirect(workspacePath(slug, `/b/${brandId}/connections#connection-${connectionId}`));
   },
+  { operateAs: "write" },
 );

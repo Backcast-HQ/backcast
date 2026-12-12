@@ -12,6 +12,9 @@ const PATTERNS: [RegExp, string][] = [
   // A share link's token in its page's path, /r/<id>_<secret> (ADR 0020): the link works for
   // anyone who has it.
   [/(\/r\/)[a-z0-9]{16}_[A-Za-z0-9_-]{20,}/g, `$1${REDACTED}`],
+  // A session-as-a-member link's token in its path, /operate-as/<token> (ADR 0030): until it's
+  // opened, it signs in as the member.
+  [/(\/operate-as\/)[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, `$1${REDACTED}`],
   // Credentials passed in query strings.
   [
     /([?&](?:access_token|refresh_token|id_token|token|code|api_key|apikey|key|client_secret|secret|password|signature|sig)=)[^&#\s]+/gi,
