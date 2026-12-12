@@ -220,9 +220,13 @@ accepted this contract change with the ADR (2026-12-12); it ships as its own cha
 existing connector changes:
 
 - `ConnectorContext.pseudonymize(value: string): string` returns the lowercase hex HMAC-SHA256 of
-  the value under a key for the workspace. The runner derives the key with HKDF-SHA256 from the
-  master key, salted with the workspace id, info `backcast:pseudonym:v1`. The connector never sees
-  the key. The SDK's test context uses a fixed test key.
+  the value under a key for the workspace. The runner derives the key with HKDF-SHA256, info
+  `backcast:pseudonym:v1`, from the workspace's earliest data key, the one the vault's fingerprints
+  already use (ADR 0010). That key is wrapped by the master key, so the pseudonym key is as secret
+  as the master key, but unlike a key derived from the master key itself it survives master key
+  rotation (which would otherwise change every customer's key) and works with a keyring that never
+  hands out its key (a KMS). The connector never sees the key. The SDK's test context uses a fixed
+  test key.
 - **Why in the connector.** The connector's rows land in `raw` as they are, kept for replay. If the
   warehouse hashed the id instead, raw Shopify customer ids would sit in `raw.records`.
 - **Why keyed, and why per workspace.** A plain hash of a Shopify customer id can be reversed by
