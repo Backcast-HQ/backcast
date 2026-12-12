@@ -2,13 +2,16 @@
 // LinkedIn. Field names follow the connector's rows: campaign-days summed from Choozle's ad
 // groups, in UTC and US dollars. Campaign rows carry no conversions (null, not zero): conversions
 // come from the actions stream, one action per conversion pixel and attribution. Auctions bid on
-// stay in raw.
+// stay in raw. Ad groups (line items) and their conversions land as re-cuts (ADR 0035).
 import { decimalString } from "@backcast/connectors-sdk";
 import {
   adCampaignDaily,
   adCampaigns,
   adConversionActionDaily,
   adConversionActions,
+  adDetailActionDaily,
+  adGroupDaily,
+  adGroups,
 } from "@backcast/db";
 import { z } from "zod";
 import { defineWhMapping } from "../wh.ts";
@@ -104,6 +107,101 @@ export const choozleCampaignActions = defineWhMapping({
       connectionId: ctx.connectionId,
       date: row.date,
       campaignId: row.campaignId,
+      actionId: row.actionType,
+      actionCategory: choozleActionCategory(row.actionType),
+      sourceTz: ctx.sourceTz,
+      currency: row.currency,
+      conversions: row.conversions,
+      conversionsValue: row.conversionsValue,
+      runId: ctx.runId,
+    },
+  ],
+  dimension: {
+    table: adConversionActions,
+    key: [
+      adConversionActions.workspaceId,
+      adConversionActions.connectionId,
+      adConversionActions.actionId,
+    ],
+    map: (row, ctx) => [
+      {
+        workspaceId: ctx.workspaceId,
+        connectionId: ctx.connectionId,
+        actionId: row.actionType,
+        name: choozleActionName(row.actionType),
+      },
+    ],
+  },
+});
+
+/** ad_group_report_daily: one line item per day (UTC), keyed [campaignId, adGroupId]. */
+export const choozleAdGroupReportDaily = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  adGroupId: z.string().min(1),
+  /** Empty when Choozle sends none. */
+  adGroupName: z.string(),
+  impressions: count,
+  clicks: count,
+  spend: decimalString,
+  currency,
+});
+
+/** ad_group_actions_daily: pixel conversions per line item, keyed [campaignId, adGroupId, actionType]. */
+export const choozleAdGroupActionsDaily = choozleCampaignActionsDaily.extend({
+  adGroupId: z.string().min(1),
+});
+
+export const choozleAdGroups = defineWhMapping({
+  provider: "choozle",
+  stream: "ad_group_report_daily",
+  table: adGroupDaily,
+  payload: choozleAdGroupReportDaily,
+  map: (row, ctx) => [
+    {
+      workspaceId: ctx.workspaceId,
+      connectionId: ctx.connectionId,
+      date: row.date,
+      campaignId: row.campaignId,
+      adGroupId: row.adGroupId,
+      sourceTz: ctx.sourceTz,
+      currency: row.currency,
+      impressions: row.impressions,
+      clicks: row.clicks,
+      spend: row.spend,
+      conversions: null,
+      conversionsValue: null,
+      runId: ctx.runId,
+    },
+  ],
+  dimension: {
+    table: adGroups,
+    key: [adGroups.workspaceId, adGroups.connectionId, adGroups.adGroupId],
+    map: (row, ctx) => [
+      {
+        workspaceId: ctx.workspaceId,
+        connectionId: ctx.connectionId,
+        adGroupId: row.adGroupId,
+        campaignId: row.campaignId,
+        name: row.adGroupName || `Choozle ad group ${row.adGroupId}`,
+      },
+    ],
+  },
+});
+
+export const choozleAdGroupActions = defineWhMapping({
+  provider: "choozle",
+  stream: "ad_group_actions_daily",
+  table: adDetailActionDaily,
+  payload: choozleAdGroupActionsDaily,
+  map: (row, ctx) => [
+    {
+      workspaceId: ctx.workspaceId,
+      connectionId: ctx.connectionId,
+      date: row.date,
+      campaignId: row.campaignId,
+      adGroupId: row.adGroupId,
+      adId: null,
       actionId: row.actionType,
       actionCategory: choozleActionCategory(row.actionType),
       sourceTz: ctx.sourceTz,
