@@ -110,6 +110,34 @@ describe("sales", () => {
     }
   });
 
+  it("asks for a product's id and type only where the shop granted read_products", async () => {
+    const asked = async (handles: string[]) => {
+      const scoped = all.map((r) =>
+        r.bodyIncludes?.includes("query Scopes")
+          ? {
+              ...r,
+              body: {
+                data: {
+                  currentAppInstallation: { accessScopes: handles.map((handle) => ({ handle })) },
+                },
+              },
+            }
+          : r,
+      );
+      const r = replay(scoped);
+      await read(r.http);
+      return r.requests.filter((q) => q.body.includes("query Orders")).map((q) => q.body);
+    };
+    const withProducts = await asked(["read_orders", "read_all_orders", "read_products"]);
+    expect(withProducts.length).toBeGreaterThan(0);
+    for (const body of withProducts) expect(body).toContain("product { id productType }");
+    // Without it the line item's own fields still come, under read_orders alone.
+    for (const body of await asked(["read_orders", "read_all_orders"])) {
+      expect(body).toContain("lineItem { title variantTitle vendor sku }");
+      expect(body).not.toContain("productType");
+    }
+  });
+
   it("reads a deleted product's line by its title alone", () => {
     expect(
       productOf({ title: " Gift Wrap ", vendor: "Demo Shop", sku: "", product: null }),
@@ -155,6 +183,7 @@ describe("sales", () => {
           },
         },
       },
+      only(all.find((r) => r.bodyIncludes?.includes("query Scopes"))),
     ];
     const rows = await read(replay(twice).http);
     const ids = rows.map((r) => r.saleId);

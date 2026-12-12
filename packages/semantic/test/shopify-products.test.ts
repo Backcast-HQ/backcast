@@ -166,13 +166,14 @@ describe.runIf(adminUrl)("Shopify sales by product", () => {
     expect(rows.map((r) => r.values)).toEqual([{ revenue: "12", taxes: "0", units_sold: "1" }]);
   });
 
-  it("leaves orders and AOV out of a product split, with a warning, never 0", async () => {
+  it("leaves orders, AOV and units per order out of a product split, with a warning, never 0", async () => {
     const { rows, warnings } = await query({
-      metrics: ["orders", "aov", "revenue"],
+      metrics: ["orders", "aov", "units_per_order", "revenue"],
       groupBy: "product.title",
     });
     expect(rows.map((r) => r.values.orders)).toEqual([null, null, null]);
     expect(rows.map((r) => r.values.aov)).toEqual([null, null, null]);
+    expect(rows.map((r) => r.values.units_per_order)).toEqual([null, null, null]);
     expect(warnings).toContainEqual({
       code: "not_by_dimension",
       metric: "orders",
