@@ -7,6 +7,7 @@
 import {
   adCampaigns,
   adReach,
+  adSearchShareDaily,
   brands,
   connections,
   fxRates,
@@ -25,7 +26,7 @@ import {
   type ColumnDimension,
 } from "@backcast/core";
 import Decimal from "decimal.js";
-import { and, between, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, between, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
 import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
@@ -34,6 +35,7 @@ import { coveredPeriod, isPeriodInput, readPeriodValues, type StoredPeriod } fro
 import {
   inputsOf,
   isCustomMetricKey,
+  isRate,
   metricDefinition,
   REVENUE_BASES,
   REVENUE_SCOPES,
@@ -109,6 +111,11 @@ export type QueryWarning =
    * week or month, or more than one account, campaign or platform. `periods` are the ones stored.
    */
   | { code: "not_by_period"; metric: string; input: string; periods: StoredPeriod[] }
+  /**
+   * An approximate metric (Google's search impression share, ADR 0035) read a day Google reported
+   * only a bound for: a share under 10%, or one lost over 90%. Its value is a bound, not a value.
+   */
+  | { code: "approximate_bound"; metric: string }
   | { code: "missing_fx_rate"; currency: string; date: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
   | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
@@ -439,6 +446,26 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   }
   for (const [currency, date] of missing) {
     warnings.push({ code: "missing_fx_rate", currency, date });
+  }
+  const approximate = query.metrics.filter((key) => {
+    const metric = metricOf(key);
+    return isRate(metric) && metric.approximate && inputsOf(metric).every((i) => bound.has(i));
+  });
+  if (approximate.length > 0 && ids.length > 0) {
+    const [capped] = await tx
+      .select({ one: sql<number>`1` })
+      .from(adSearchShareDaily)
+      .where(
+        and(
+          inArray(adSearchShareDaily.connectionId, ids),
+          between(adSearchShareDaily.date, query.from, to),
+          eq(adSearchShareDaily.capped, true),
+          isNull(adSearchShareDaily.adGroupId),
+        ),
+      )
+      .limit(1);
+    if (capped)
+      for (const metric of approximate) warnings.push({ code: "approximate_bound", metric });
   }
 
   const groupKeys = [...dailyByGroup.keys()].sort(compareGroups);

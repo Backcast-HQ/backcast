@@ -202,6 +202,12 @@ export const QueryWarning = z.discriminatedUnion("code", [
     input: z.string(),
     periods: z.array(z.enum(["week", "month"])),
   }),
+  /**
+   * The metric is approximate (Google's search impression share and the shares lost, over
+   * impressions Google estimates), and on at least one day in range Google reported only a bound:
+   * a share under 10%, or a share lost over 90%. The value is a bound, not the share.
+   */
+  z.object({ code: z.literal("approximate_bound"), metric: z.string() }),
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
   /**

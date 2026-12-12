@@ -64,6 +64,11 @@ export const ToolMetric = z.object({
   numerator: z.string().optional(),
   denominator: z.string().optional(),
   multiplier: z.number().optional(),
+  /**
+   * The platform estimates what it divides by (Google's eligible impressions), so the value is
+   * approximate: never state it as exact.
+   */
+  approximate: z.boolean().optional(),
 });
 export type ToolMetric = z.infer<typeof ToolMetric>;
 

@@ -56,6 +56,11 @@ export function warningNotices(
         );
         break;
       }
+      case "approximate_bound":
+        add(
+          `${label(w.metric)} is approximate: Google estimates the impressions it's out of, and on at least one day reported only that the share was under 10% (or the share lost over 90%), so this is a bound, not the share.`,
+        );
+        break;
       case "data_retention":
         add(
           `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,

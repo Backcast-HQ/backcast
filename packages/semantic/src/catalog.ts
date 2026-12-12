@@ -60,6 +60,11 @@ export interface RateMetric extends BaseMetric {
    * spend of rows with video views, not Meta's spend over LinkedIn's views.
    */
   pairedOn?: string;
+  /**
+   * The platform estimates the denominator (ADR 0035: Google's eligible impressions), so the value
+   * is approximate: people see it marked so, and the AI never states it as exact.
+   */
+  approximate?: true;
 }
 
 export type MetricDefinition = InputMetric | RateMetric;
@@ -94,6 +99,7 @@ const rate = (
     direction?: MetricDirection;
     multiplier?: number;
     pairedOn?: string;
+    approximate?: true;
   } = {},
 ): RateMetric => {
   const unit = opts.unit ?? "percent";
@@ -107,6 +113,7 @@ const rate = (
     denominator,
     multiplier: opts.multiplier ?? (unit === "percent" ? 100 : 1),
     ...(opts.pairedOn ? { pairedOn: opts.pairedOn } : {}),
+    ...(opts.approximate ? { approximate: true as const } : {}),
   };
 };
 
@@ -189,6 +196,38 @@ export const METRICS: readonly MetricDefinition[] = [
   input("comments", "Comments"),
   input("shares", "Shares"),
   input("follows", "Follows"),
+  // Below the campaign (ADR 0035). Google's own conversion columns: all conversions count
+  // secondary actions, so they never add into `ad_conversions` or the brand's purchases.
+  input("all_conversions", "All conversions"),
+  input("all_conversion_value", "All conversion value", { unit: "currency" }),
+  input("view_through_conversions", "View-through conversions"),
+  input("cart_revenue", "Cart revenue (Google Ads)", { unit: "currency" }),
+  // Video watch depth. Each platform counts a view its own way; the docs say how.
+  input("video_views_2s", "2-second video views"),
+  input("video_views_6s", "6-second video views"),
+  input("thruplays", "ThruPlays"),
+  input("video_p25", "Video watched to 25%"),
+  input("video_p50", "Video watched to 50%"),
+  input("video_p75", "Video watched to 75%"),
+  input("video_completions", "Video completions"),
+  // Google's search impression share, as the counts behind it (ADR 0035): Search network
+  // impressions, and the eligible impressions Google estimates, lost to budget and to rank.
+  input("search_share_impressions", "Search network impressions", {
+    direction: "neutral",
+    internal: true,
+  }),
+  input("search_eligible_impressions", "Eligible search impressions", {
+    direction: "neutral",
+    internal: true,
+  }),
+  input("search_lost_budget_impressions", "Search impressions lost to budget", {
+    direction: "neutral",
+    internal: true,
+  }),
+  input("search_lost_rank_impressions", "Search impressions lost to rank", {
+    direction: "neutral",
+    internal: true,
+  }),
 
   // Rates: derived from the inputs above, never stored, never averaged.
   rate("ctr", "Click-through rate", "clicks", "impressions"),
@@ -253,6 +292,38 @@ export const METRICS: readonly MetricDefinition[] = [
     direction: "down",
     pairedOn: "video_views",
   }),
+  rate("video_view_rate", "Video view rate", "video_views", "impressions", {
+    pairedOn: "video_views",
+  }),
+  rate("video_completion_rate", "Video completion rate", "video_completions", "impressions", {
+    pairedOn: "video_completions",
+  }),
+  rate("cost_per_thruplay", "Cost per ThruPlay", "spend", "thruplays", {
+    unit: "currency",
+    direction: "down",
+    pairedOn: "thruplays",
+  }),
+  rate(
+    "search_impression_share",
+    "Search impression share",
+    "search_share_impressions",
+    "search_eligible_impressions",
+    { approximate: true },
+  ),
+  rate(
+    "search_lost_is_budget",
+    "Search lost IS (budget)",
+    "search_lost_budget_impressions",
+    "search_eligible_impressions",
+    { direction: "down", approximate: true },
+  ),
+  rate(
+    "search_lost_is_rank",
+    "Search lost IS (rank)",
+    "search_lost_rank_impressions",
+    "search_eligible_impressions",
+    { direction: "down", approximate: true },
+  ),
   rate("cost_per_paid_engagement", "Cost per paid engagement", "spend", "paid_engagements", {
     unit: "currency",
     direction: "down",

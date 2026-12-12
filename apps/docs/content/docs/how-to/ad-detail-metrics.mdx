@@ -1,0 +1,64 @@
+---
+title: Video, conversion and search share metrics
+description: Video watch depth, Google's own conversion columns and search impression share, and how each platform counts them.
+---
+
+Beside spend, impressions, clicks and [paid engagement](./paid-engagement.mdx), Backcast reads how
+far people watched video ads, the conversion columns Google Ads shows on its own, and Google's
+search impression share. Each reads only the platforms that report it: a day with only other
+platforms is no data, not zero.
+
+## Video
+
+| Metric                    | What it counts                                        | Google | Meta | TikTok | LinkedIn |
+| ------------------------- | ----------------------------------------------------- | ------ | ---- | ------ | -------- |
+| **2-second video views**  | Plays of at least two seconds.                        |        | Yes  | Yes    |          |
+| **6-second video views**  | Plays of at least six seconds.                        |        |      | Yes    |          |
+| **ThruPlays**             | Plays to the end, or of at least 15 seconds.          |        | Yes  |        |          |
+| **Video watched to 25%**  | Plays that reached a quarter of the video, and so on. | Yes    | Yes  | Yes    | Yes      |
+| **Video completions**     | Plays that reached the end.                           | Yes    | Yes  | Yes    | Yes      |
+| **Video view rate**       | Video views as a share of impressions.                |        |      |        |          |
+| **Video completion rate** | Video completions as a share of impressions.          |        |      |        |          |
+| **Cost per ThruPlay**     | Spend divided by ThruPlays. Lower is better.          |        |      |        |          |
+
+Platforms count a view differently: a Google view is 30 seconds (or the whole ad, if shorter) or
+an interaction, a Meta video play is 3 seconds, and a TikTok play is a start. A total that adds up
+two platforms adds up different things.
+
+Google reports how far people watched as shares of impressions, not counts. Backcast keeps each
+share times the impressions, so Google's watched-to figures can be fractions, and a share over any
+range is exactly what Google Ads shows.
+
+The rates count spend and impressions only on the rows that report their count: video view rate
+for a brand on Google and Shopify is Google's video views over the impressions of the campaigns
+that had them, not over every impression.
+
+## Google's conversion columns
+
+| Metric                        | What it counts                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| **All conversions**           | Google's "All conv.": every conversion action, primary and secondary.              |
+| **All conversion value**      | The value of all conversions.                                                      |
+| **View-through conversions**  | Conversions after someone saw an ad and didn't click.                              |
+| **Cart revenue (Google Ads)** | Revenue from conversions that carry cart data, from Merchant Center product feeds. |
+
+All conversions counts secondary actions, so it counts some conversions more than once by design.
+It never adds into the brand's conversions or purchases, which count the actions you chose on
+[Conversions](./conversions.mdx).
+
+## Search impression share
+
+| Metric                      | What it is                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------- |
+| **Search impression share** | The share of the Search impressions the ads were eligible for that they got. |
+| **Search lost IS (budget)** | The share lost because the budget ran out. Lower is better.                  |
+| **Search lost IS (rank)**   | The share lost to ad rank. Lower is better.                                  |
+
+Google Ads reports these on Search and Shopping campaigns. Backcast keeps the counts behind them,
+so the share over a week, a month or a custom range is the impressions won over the impressions
+Google says were eligible, not an average of daily shares.
+
+The eligible impressions are Google's own estimate, so these are approximate, and Backcast says
+so wherever it shows them. Below 10%, Google reports only that the share is under 10%, and above
+90% only that the share lost is over 90%. When a day in the range was reported that way, the
+answer carries an `approximate_bound` warning: the value is a bound, not the share.

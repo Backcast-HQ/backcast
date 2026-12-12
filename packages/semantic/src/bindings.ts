@@ -6,6 +6,7 @@
 import {
   adCampaignDaily,
   adConversionActionDaily,
+  adSearchShareDaily,
   customDaily,
   crmContactDaily,
   crmDeals,
@@ -236,6 +237,53 @@ const engagement = (
   },
 ];
 
+/**
+ * A count only some platforms report (ADR 0035), null elsewhere: only rows that carry it are
+ * read, so a day of another platform's rows alone is no data, not zero.
+ */
+const reported = (
+  column:
+    | "allConversions"
+    | "viewThroughConversions"
+    | "videoViews2s"
+    | "videoViews6s"
+    | "videoThruplays"
+    | "videoP25"
+    | "videoP50"
+    | "videoP75"
+    | "videoP100",
+): Binding[] => [
+  {
+    ...adDay,
+    measure: sql`${adCampaignDaily[column]}`,
+    rows: sql`${adCampaignDaily[column]} is not null`,
+  },
+];
+const reportedAmount = (column: "allConversionsValue" | "cartRevenue"): Binding[] => [
+  {
+    ...adDay,
+    currency: adCampaignDaily.currency,
+    measure: sql`${adCampaignDaily[column]}`,
+    rows: sql`${adCampaignDaily[column]} is not null`,
+  },
+];
+/**
+ * Google's search impression share counts (ADR 0035), from the campaigns' own rows: the ad group
+ * rows are a re-cut of them, never summed with them.
+ */
+const searchShare = (
+  column: "impressions" | "eligibleImpressions" | "lostBudgetImpressions" | "lostRankImpressions",
+): Binding[] => [
+  {
+    table: adSearchShareDaily,
+    connectionId: adSearchShareDaily.connectionId,
+    date: adSearchShareDaily.date,
+    campaignId: adSearchShareDaily.campaignId,
+    measure: sql`${adSearchShareDaily[column]}`,
+    rows: sql`${adSearchShareDaily.adGroupId} is null`,
+  },
+];
+
 /** Inputs whose meaning doesn't depend on a revenue scope. */
 const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   impressions: [{ ...adDay, measure: sql`${adCampaignDaily.impressions}` }],
@@ -247,6 +295,21 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   comments: engagement("comments"),
   shares: engagement("shares"),
   follows: engagement("follows"),
+  all_conversions: reported("allConversions"),
+  all_conversion_value: reportedAmount("allConversionsValue"),
+  view_through_conversions: reported("viewThroughConversions"),
+  cart_revenue: reportedAmount("cartRevenue"),
+  video_views_2s: reported("videoViews2s"),
+  video_views_6s: reported("videoViews6s"),
+  thruplays: reported("videoThruplays"),
+  video_p25: reported("videoP25"),
+  video_p50: reported("videoP50"),
+  video_p75: reported("videoP75"),
+  video_completions: reported("videoP100"),
+  search_share_impressions: searchShare("impressions"),
+  search_eligible_impressions: searchShare("eligibleImpressions"),
+  search_lost_budget_impressions: searchShare("lostBudgetImpressions"),
+  search_lost_rank_impressions: searchShare("lostRankImpressions"),
   sessions: [{ ...web, measure: sql`${webSessionsDaily.sessions}` }],
   page_views: [{ ...web, measure: sql`${webSessionsDaily.screenPageViews}` }],
   engaged_sessions: [{ ...web, measure: sql`${webSessionsDaily.engagedSessions}` }],

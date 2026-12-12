@@ -473,6 +473,14 @@
           {
             "type": "object",
             "properties": {
+              "code": { "type": "string", "const": "approximate_bound" },
+              "metric": { "type": "string" }
+            },
+            "required": ["code", "metric"]
+          },
+          {
+            "type": "object",
+            "properties": {
               "code": { "type": "string", "const": "missing_fx_rate" },
               "currency": { "type": "string" },
               "date": {
