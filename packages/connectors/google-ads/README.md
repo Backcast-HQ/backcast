@@ -26,10 +26,9 @@ the manager that works for the rest of the process.
 | ---------------------------- | ----- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `campaign_performance_daily` | day   | `campaignId`                       | Impressions, clicks, cost (micros) and primary conversions with their value, matching the Google Ads UI.                                                                                        |
 | `conversion_action_daily`    | day   | `campaignId`, `conversionActionId` | A re-cut of the campaign rows by conversion action. `conversions` include secondary actions; `primaryConversions` are the campaign's own conversions split by action. Never summed with totals. |
-
-| `ad_group_daily` | day | `campaignId`, `adGroupId` | A re-cut of the campaign rows by ad group, and by asset group (`adGroupType` `ASSET_GROUP`) for Performance Max. Asset groups have no video counts. |
-| `ad_daily` | day | `campaignId`, `adGroupId`, `adId` | A re-cut by ad, with its name (else first headline, else type and id), type and first final URL without query string or fragment. |
-| `device_daily` | day | `campaignId`, `device` | A re-cut by `segments.device`; Google's `UNKNOWN` and `UNSPECIFIED` are summed into `OTHER`. |
+| `ad_group_daily`             | day   | `campaignId`, `adGroupId`          | A re-cut of the campaign rows by ad group, and by asset group (`adGroupType` `ASSET_GROUP`) for Performance Max. Asset groups have no video counts.                                             |
+| `ad_daily`                   | day   | `campaignId`, `adGroupId`, `adId`  | A re-cut by ad, with its name (else first headline, else type and id), type and first final URL without query string or fragment.                                                               |
+| `device_daily`               | day   | `campaignId`, `device`             | A re-cut by `segments.device`; Google's `UNKNOWN` and `UNSPECIFIED` are summed into `OTHER`.                                                                                                    |
 
 Every stream re-reads the last 30 days, because Google keeps revising conversions that long. The
 campaign streams run on every sync; `ad_group_daily`, `ad_daily` and `device_daily` set
