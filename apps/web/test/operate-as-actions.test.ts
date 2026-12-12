@@ -46,6 +46,7 @@ const WRITES = [
   "editEngagement",
   "keepMineAction",
   "publishReportAction",
+  "resetDashboardToType",
   "restoreReportAction",
   "saveBrandSettings",
   "saveField",
