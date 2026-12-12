@@ -54,10 +54,13 @@ export const reportRow = z
     account_id: z.union([z.string(), z.number()]).transform(String).optional(),
     campaign_id: z.union([z.string().min(1), z.number()]).transform(String),
     campaign_name: z.string().nullish(),
-    /** The line item; absent on rows from before ad groups were read. */
+    /** The line item. Null or blank reads as none: the campaign streams don't need it. */
     ad_group_id: z
-      .union([z.string().min(1), z.number()])
-      .transform(String)
+      .union([z.string(), z.number()])
+      .nullish()
+      .transform((v) =>
+        v === null || v === undefined || String(v).trim() === "" ? undefined : String(v),
+      )
       .optional(),
     ad_group_name: z.string().nullish(),
   })
@@ -129,13 +132,21 @@ function byCampaignDay(rows: readonly ReportRow[]): ReportRow[][] {
   return grouped(rows, (row) => `${row.date.slice(0, 10)}|${row.campaign_id}`);
 }
 
-/** Report rows grouped by campaign, ad group and day: one each, unless Choozle repeats one. */
+/**
+ * Report rows grouped by campaign, ad group and day: one each, unless Choozle repeats one. A row
+ * with no ad group is left out (see `withoutAdGroup`): the re-cut holds a little less than the
+ * totals rather than failing the window (ADR 0035).
+ */
 function byAdGroupDay(rows: readonly ReportRow[]): ReportRow[][] {
-  return grouped(rows, (row) => {
-    if (row.ad_group_id === undefined)
-      throw new Error("Choozle sent a report row with no ad group");
-    return `${row.date.slice(0, 10)}|${row.campaign_id}|${row.ad_group_id}`;
-  });
+  return grouped(
+    rows.filter((row) => row.ad_group_id !== undefined),
+    (row) => `${row.date.slice(0, 10)}|${row.campaign_id}|${row.ad_group_id}`,
+  );
+}
+
+/** How many report rows name no ad group, for the ad group streams to log. */
+export function withoutAdGroup(rows: readonly ReportRow[]): number {
+  return rows.filter((row) => row.ad_group_id === undefined).length;
 }
 
 function grouped(rows: readonly ReportRow[], keyOf: (row: ReportRow) => string): ReportRow[][] {

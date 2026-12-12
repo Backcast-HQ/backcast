@@ -1,18 +1,17 @@
 // Ad groups (line items) and their conversions (ADR 0035), from the report the campaign streams
 // already read, with no request of their own.
 import { type Recording, recordedHttp, testContext } from "@backcast/connectors-sdk/testing";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   type AdGroupActionsRow,
   type AdGroupReportRow,
   connector,
-  forgetReports,
   toAdGroupReportRows,
   toCampaignReportRows,
+  withoutAdGroup,
 } from "../src/index.ts";
+import { reportRow } from "../src/rows.ts";
 import recordings from "./fixtures/recordings.json";
-
-beforeEach(() => forgetReports());
 
 const row = (over: Record<string, unknown>) => ({
   date: "2026-12-01",
@@ -40,8 +39,19 @@ describe("ad groups", () => {
     expect(toCampaignReportRows(rows)[0]).toMatchObject({ spend: "1.35", impressions: 107 });
   });
 
-  it("refuses a report row with no ad group rather than file it under none", () => {
-    expect(() => toAdGroupReportRows([row({ ad_group_id: undefined })])).toThrow(/no ad group/);
+  it("leaves out a row with no ad group, keeping it in the campaign totals", () => {
+    const rows = [row({}), row({ ad_group_id: null }), row({ ad_group_id: " " })].map((r) =>
+      reportRow.parse(r),
+    );
+    expect(toAdGroupReportRows(rows)).toHaveLength(1);
+    expect(withoutAdGroup(rows)).toBe(2);
+    expect(toCampaignReportRows(rows)[0]).toMatchObject({ impressions: 300 });
+  });
+
+  it("sums a line item Choozle repeats on one day", () => {
+    const [only, ...rest] = toAdGroupReportRows([row({}), row({ advertiser_cost: 0.05 })]);
+    expect(rest).toEqual([]);
+    expect(only).toMatchObject({ spend: "1.3", impressions: 200 });
   });
 
   it("shares one report read across every stream of a sync", async () => {
@@ -78,5 +88,37 @@ describe("ad groups", () => {
       expect.objectContaining({ actionType: "pixel_1_post_click", conversionsValue: "40" }),
       expect.objectContaining({ actionType: "pixel_2_post_view", conversions: "2" }),
     ]);
+  });
+
+  it("shares a read only within one run, and never a failed one", async () => {
+    let reports = 0;
+    let fail = true;
+    const http = recordedHttp(recordings as Recording[]);
+    const make = () =>
+      testContext({
+        config: { accountId: "4821" },
+        credentials: { email: "api+demo@example.com", apiKey: "demo-secret-key" },
+        http: async (req: Request) => {
+          if (req.url.includes("/reports?")) {
+            reports += 1;
+            if (fail) {
+              fail = false;
+              return new Response("", { status: 503 });
+            }
+          }
+          return http(req);
+        },
+        accountTimeZone: "UTC",
+      });
+    const window = { from: "2026-11-08", to: "2026-12-07" };
+    const stream = connector.streams.find((s) => s.name === "ad_group_report_daily");
+    const run = (ctx: ReturnType<typeof make>) =>
+      stream?.read(ctx, { window, mode: "incremental", state: null });
+    const first = make();
+    await expect(run(first)).rejects.toThrow();
+    await run(first);
+    await run(make());
+    // The failure, its retry in the same run, and a new run: three reads.
+    expect(reports).toBe(3);
   });
 });

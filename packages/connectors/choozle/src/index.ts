@@ -36,6 +36,7 @@ import {
   toAdGroupReportRows,
   toCampaignActionsRows,
   toCampaignReportRows,
+  withoutAdGroup,
 } from "./rows.ts";
 
 export { API_BASE, choozleError, signature, signIn, timestamp } from "./client.ts";
@@ -46,6 +47,7 @@ export {
   toAdGroupReportRows,
   toCampaignActionsRows,
   toCampaignReportRows,
+  withoutAdGroup,
 } from "./rows.ts";
 export type { AdGroupActionsRow, AdGroupReportRow } from "./rows.ts";
 export type { CampaignActionsRow, CampaignReportRow, Credentials, ReportRow };
@@ -177,34 +179,37 @@ export async function readReports(
 }
 
 /**
- * The report rows read in the last few minutes, by login, account and window. Every stream reads the same
- * report, so the streams of one sync share one read (ADR 0035: the ad groups cost no request).
+ * Each run's report reads, by window. The runner hands every stream of one connection's sync the
+ * same context, so its streams share one read of each window (ADR 0035: the ad groups cost no
+ * request), and nothing outlives the run or reaches another connection. A failed read is
+ * forgotten, so a retry reads again.
  */
-const recent = new Map<string, { at: number; rows: ReportRow[] }>();
-const SHARE_MS = 5 * 60_000;
-
-/** Forgets the shared reads; for tests. */
-export function forgetReports(): void {
-  recent.clear();
-}
+const reads = new WeakMap<object, Map<string, Promise<ReportRow[]>>>();
 
 /** Reads a window and shapes it; a value Choozle sent that can't be read fails without retrying. */
 async function windowRows<Row>(
-  ctx: CallContext & { config: Config },
+  ctx: CallContext & { config: Config; loginId: string },
   window: DateWindow,
   shape: (rows: ReportRow[]) => Row[],
 ): Promise<Row[]> {
-  // By login too: a read is shared only with streams the same Choozle user could run.
-  const key = JSON.stringify([ctx.credentials.email, ctx.config.accountId, window.from, window.to]);
-  const now = Date.now();
-  for (const [k, v] of recent) if (now - v.at > SHARE_MS) recent.delete(k);
-  let rows = recent.get(key)?.rows;
-  if (rows === undefined) {
-    const token = await signIn(ctx);
-    await theAccount(ctx, token, ctx.config.accountId);
-    rows = await readReports(ctx, token, ctx.config.accountId, window);
-    recent.set(key, { at: now, rows });
+  let mine = reads.get(ctx);
+  if (mine === undefined) {
+    mine = new Map();
+    reads.set(ctx, mine);
   }
+  // The login too: a run that moves to another login reads again as that login.
+  const key = JSON.stringify([ctx.loginId, ctx.config.accountId, window.from, window.to]);
+  let pending = mine.get(key);
+  if (pending === undefined) {
+    pending = (async () => {
+      const token = await signIn(ctx);
+      await theAccount(ctx, token, ctx.config.accountId);
+      return readReports(ctx, token, ctx.config.accountId, window);
+    })();
+    mine.set(key, pending);
+    pending.catch(() => mine?.delete(key));
+  }
+  const rows = await pending;
   try {
     return shape(rows);
   } catch (error) {
@@ -295,8 +300,12 @@ export const connector = defineConnector<Config, Credentials>({
       key: ["campaignId", "adGroupId"],
       measures: ["impressions", "clicks", "spend"],
       async read(ctx, { window }) {
-        const rows = await windowRows(ctx, window, toAdGroupReportRows);
-        ctx.log("choozle ad groups read", { window, rows: rows.length });
+        let unfiled = 0;
+        const rows = await windowRows(ctx, window, (report) => {
+          unfiled = withoutAdGroup(report);
+          return toAdGroupReportRows(report);
+        });
+        ctx.log("choozle ad groups read", { window, rows: rows.length, unfiled });
         return { rows, cursor: null };
       },
     }),
@@ -310,8 +319,12 @@ export const connector = defineConnector<Config, Credentials>({
       key: ["campaignId", "adGroupId", "actionType"],
       measures: ["conversions", "conversionsValue"],
       async read(ctx, { window }) {
-        const rows = await windowRows(ctx, window, toAdGroupActionsRows);
-        ctx.log("choozle ad group actions read", { window, rows: rows.length });
+        let unfiled = 0;
+        const rows = await windowRows(ctx, window, (report) => {
+          unfiled = withoutAdGroup(report);
+          return toAdGroupActionsRows(report);
+        });
+        ctx.log("choozle ad group actions read", { window, rows: rows.length, unfiled });
         return { rows, cursor: null };
       },
     }),
