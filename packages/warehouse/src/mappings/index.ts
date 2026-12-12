@@ -17,7 +17,13 @@ import {
   ga4Pages,
   ga4Sessions,
 } from "./ga4.ts";
-import { googleCampaignPerformance, googleConversionActions } from "./google-ads.ts";
+import {
+  googleAdGroups,
+  googleAds,
+  googleCampaignPerformance,
+  googleConversionActions,
+  googleDevices,
+} from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
@@ -67,10 +73,16 @@ export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopif
 export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 export { contactsDaily, dealRecord, hubspotContacts, hubspotDeals } from "./hubspot.ts";
 export {
+  adDailyRow,
+  adGroupDailyRow,
   campaignPerformanceDaily,
   conversionActionDaily,
+  deviceDailyRow,
+  googleAdGroups,
+  googleAds,
   googleCampaignPerformance,
   googleConversionActions,
+  googleDevices,
 } from "./google-ads.ts";
 export {
   merchantPerformance,
@@ -141,6 +153,9 @@ function entry<Payload, Table extends WhDailyTable>(
 export const windowMappings: readonly WindowEntry[] = [
   entry(googleCampaignPerformance),
   entry(googleConversionActions),
+  entry(googleAdGroups),
+  entry(googleAds),
+  entry(googleDevices),
   entry(metaCampaignInsights),
   entry(metaCampaignActions),
   entry(tiktokCampaignReport),

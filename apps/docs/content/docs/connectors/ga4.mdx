@@ -30,8 +30,19 @@ site.
   events** (every key event, GA4's own total) and **Site revenue (GA4)** (GA4's total revenue,
   never added into Shopify's **Revenue**), and **Leads** once you pick which key events count as
   leads in the brand's settings.
+- **Funnel and engagement.** **New users**, **Events**, **Add to carts**, **Checkouts**, **Site
+  purchases (GA4)**, **Purchase revenue (GA4)** and **Event value (GA4)**, with **Bounce rate**
+  (sessions that weren't engaged, over sessions), **Average engagement time per session**, **Views
+  per session**, **Events per session**, **Add-to-cart rate**, **Checkout rate**, **Site conversion
+  rate (GA4)** (purchases over sessions), **Cart-to-purchase rate**, **Average purchase value
+  (GA4)**, **Revenue per session (GA4)** and **New user share of sessions**. Every rate is worked
+  out from the totals of the range, never averaged by day. GA4's purchases and revenue are never
+  added into Shopify's **Orders** or **Revenue**. Average engagement time is per session, not
+  GA4's per active user, so it's right over any range.
 - **Breakdowns.** Every metric splits by channel group, source and medium, except **Leads**, which
-  splits by channel group only.
+  splits by channel group only. Session metrics also split by GA4 campaign (with source, medium
+  and channel group), by device and new or returning, and by landing page; page views, events, key
+  events and engagement time by page; and events, key events and event value by event name.
 - **History.** A new connection loads the last year, newest first, a few months per sync. A
   property connected before the funnel columns (new users, events, add-to-carts, checkouts,
   purchases, purchase revenue and event value) were added loads its last year again once, so they

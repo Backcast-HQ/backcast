@@ -9,6 +9,9 @@ import {
 } from "@backcast/core";
 import {
   comboLines,
+  isDataModule,
+  type ColumnModule,
+  type Module,
   MAX_DONUT_SLICES,
   type ChartModule,
   type DayRange,
@@ -52,6 +55,12 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "web.channel_group": "GA4 channel",
   "web.source": "GA4 source",
   "web.medium": "GA4 medium",
+  "web.campaign": "GA4 campaign",
+  "web.device": "Device",
+  "web.new_vs_returning": "New or returning",
+  "web.landing_page": "Landing page",
+  "web.page": "Page",
+  "web.event_name": "Event",
   "search.query": "Search query",
   "search.device": "Search device",
   "geo.country": "Country",
@@ -558,7 +567,7 @@ export function comparedDays(run: Pick<TabRun, "resolved" | "modules">): DayRang
   if (resolved.compare.value === "none") return null;
   const found = new Map<string, DayRange>();
   for (const m of run.modules) {
-    if (m.kind !== "ready" || m.module.type === "text" || m.module.type === "targets") continue;
+    if (m.kind !== "ready" || !isDataModule(m.module)) continue;
     const ignored = m.module.ignore_controls ?? [];
     if (ignored.includes(resolved.range.id) || ignored.includes(resolved.compare.id)) continue;
     const main = m.answers.main;
@@ -640,4 +649,26 @@ export function differenceWords(
   if (size === write(0)) return "no change";
   if (opts.unit !== "percent") return `${d > 0 ? "up" : "down"} ${size}`;
   return `${d > 0 ? "up" : "down"} ${size} ${size === write(1) ? "point" : "points"}`;
+}
+
+/** A tab's runs as the page lays them out: each column with the runs inside it, in order. */
+export function inColumns<R extends { kind: string; module?: Module }>(
+  runs: readonly R[],
+): ({ column: ColumnModule; inside: R[] } | { column: null; run: R })[] {
+  const columns = new Map<string, R[]>();
+  for (const r of runs) {
+    if (r.kind === "ready" && r.module?.type === "column") columns.set(r.module.id, []);
+  }
+  const out: ({ column: ColumnModule; inside: R[] } | { column: null; run: R })[] = [];
+  for (const r of runs) {
+    const m = r.kind === "ready" ? r.module : undefined;
+    if (m?.type === "column") {
+      out.push({ column: m, inside: columns.get(m.id) ?? [] });
+    } else if (m?.column !== undefined && columns.has(m.column)) {
+      columns.get(m.column)?.push(r);
+    } else {
+      out.push({ column: null, run: r });
+    }
+  }
+  return out;
 }
