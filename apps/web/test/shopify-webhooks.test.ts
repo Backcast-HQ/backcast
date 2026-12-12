@@ -23,11 +23,40 @@ describe("shopifyWebhookValid", () => {
 });
 
 describe("parsePrivacyRequest", () => {
-  it("reads the store from each privacy topic", () => {
-    for (const topic of ["customers/data_request", "customers/redact", "shop/redact"]) {
+  it("reads the store from each privacy topic, and the customer from a customer's", () => {
+    const body = JSON.stringify({
+      shop_domain: "store.myshopify.com",
+      customer: { id: 6543210987654, email: "not-kept@example.com" },
+      data_request: { id: 9999 },
+    });
+    expect(parsePrivacyRequest("shop/redact", body)).toEqual({
+      topic: "shop/redact",
+      shop: "store.myshopify.com",
+    });
+    for (const topic of ["customers/data_request", "customers/redact"]) {
+      // The customer's GID only, as the connector pseudonymizes it: never the email.
+      expect(parsePrivacyRequest(topic, body)).toEqual({
+        topic,
+        shop: "store.myshopify.com",
+        customer: "gid://shopify/Customer/6543210987654",
+        request: "9999",
+      });
+    }
+  });
+
+  it("reads a customer request with no usable customer as none, for handling by hand", () => {
+    for (const customer of [undefined, {}, { id: -1 }, { id: "x1" }, { id: 1.5 }]) {
       expect(
-        parsePrivacyRequest(topic, JSON.stringify({ shop_domain: "store.myshopify.com" })),
-      ).toEqual({ topic, shop: "store.myshopify.com" });
+        parsePrivacyRequest(
+          "customers/redact",
+          JSON.stringify({ shop_domain: "store.myshopify.com", customer }),
+        ),
+      ).toEqual({
+        topic: "customers/redact",
+        shop: "store.myshopify.com",
+        customer: null,
+        request: null,
+      });
     }
   });
 

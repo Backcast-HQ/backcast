@@ -197,6 +197,8 @@ export const shopifySales = whSchema.table(
     sku: text("sku"),
     productType: text("product_type"),
     ...shopifyAttribution(),
+    /** The order's customer as the workspace's keyed hash (ADR 0034), or null. */
+    customerKey: text("customer_key"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [

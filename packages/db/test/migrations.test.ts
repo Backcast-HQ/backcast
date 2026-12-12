@@ -327,6 +327,51 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0070 adds the customer key to Shopify sales, and its down takes it away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0070");
+    const state = async () => {
+      const column = await c.query(
+        `select 1 from information_schema.columns
+         where table_schema = 'wh' and table_name = 'shopify_sales' and column_name = 'customer_key'`,
+      );
+      const indexes = await c.query<{ name: string }>(
+        `select indexname as name from pg_indexes where schemaname in ('wh', 'raw')
+           and indexname in ('shopify_sales_customer_idx', 'shopify_orders_workspace_customer_idx',
+                             'records_customer_key_idx')
+         order by 1`,
+      );
+      const erasures = await publicTables(c);
+      return {
+        column: column.rowCount,
+        indexes: indexes.rows.map((r) => r.name),
+        erasures: erasures.includes("public.pseudonym_erasures"),
+      };
+    };
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await state()).toEqual({ column: 0, indexes: [], erasures: false });
+    expect(await migrateUp(c)).toContain("0070_shopify_customer_key");
+    expect(await state()).toEqual({
+      column: 1,
+      indexes: [
+        "records_customer_key_idx",
+        "shopify_orders_workspace_customer_idx",
+        "shopify_sales_customer_idx",
+      ],
+      erasures: true,
+    });
+    // Only a pseudonym fits: a raw Shopify id is refused.
+    const { rows: checks } = await c.query<{ def: string }>(
+      `select pg_get_constraintdef(oid) as def from pg_constraint
+       where conrelid = 'wh.shopify_sales'::regclass and pg_get_constraintdef(oid) like '%customer_key%'`,
+    );
+    expect(checks.map((r) => r.def)).toEqual([expect.stringContaining("[0-9a-f]{64}")]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await state()).toEqual({ column: 0, indexes: [], erasures: false });
+    await migrateUp(c);
+  });
+
   it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
