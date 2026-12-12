@@ -30,7 +30,8 @@ export const currentUser = cache(async (): Promise<SignedInUser | null> => {
   // (and never needs the auth secrets).
   const requestHeaders = await headers();
   const operating = await currentOperateAs();
-  if (operating) return { ...operating.user };
+  // Staff acting as the member: never the member's own activity (memberships.last_active_at).
+  if (operating) return { ...operating.user, own: false };
   // A session that ended leaves its cookie until it's cleared: until then, nobody, rather than
   // the staff member's own account where they think they're still the member.
   if (await staleOperateAs()) redirect(OPERATE_AS_CLEAR_PATH);

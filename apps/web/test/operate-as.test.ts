@@ -34,6 +34,8 @@ interface Row extends OperateAsRecord {
 const rows: Row[] = [];
 let clock = Date.parse("2026-12-11T12:00:00Z");
 let nonMember = false;
+/** What each withMember call and assistant question was told about the member being active. */
+const activeFlags: { where: string; active: boolean | undefined }[] = [];
 
 const toActive = (r: Row): ActiveOperateAs => ({
   sessionId: r.sessionId,
@@ -110,7 +112,9 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("../lib/auth.ts", () => ({
-  getAuth: () => ({ api: { getSession: async () => ownSession } }),
+  getAuth: () => ({
+    api: { getSession: async () => (ownSession ? { session: {}, ...ownSession } : null) },
+  }),
 }));
 vi.mock("../lib/db.ts", () => ({
   getDb: () => ({
@@ -119,6 +123,13 @@ vi.mock("../lib/db.ts", () => ({
     },
   }),
   getSystemDb: () => ({ operateAs: store }),
+  getVault: () => ({}),
+}));
+vi.mock("../lib/assistant/ask.ts", () => ({
+  ask: async (_deps: unknown, input: { active?: boolean }) => {
+    activeFlags.push({ where: "assistant", active: input.active });
+    return { ok: false, message: "not in this test" };
+  },
 }));
 vi.mock("@backcast/db", async (importActual) => {
   const actual = await importActual<typeof Db>();
@@ -152,6 +163,18 @@ vi.mock("@backcast/db", async (importActual) => {
       };
       rows.push(row);
       return { ...row, linkToken: link };
+    },
+    // The real one writes memberships.last_active_at only when told the member is active (#213's
+    // database tests); here it records what it was told and runs the read.
+    withMember: async (
+      _tenant: unknown,
+      _userId: string,
+      _workspaceId: string,
+      fn: (tx: unknown, role: string) => unknown,
+      opts?: { active?: boolean },
+    ) => {
+      activeFlags.push({ where: "page", active: opts?.active });
+      return fn({}, "owner");
     },
     workspacesForUser: async (_tenant: unknown, userId: string) =>
       userId === MEMBER.id || userId === STAFF_OWN.id
@@ -233,6 +256,7 @@ beforeEach(() => {
   ownSession = null;
   nonMember = false;
   hook = (e) => void events.push(e);
+  activeFlags.length = 0;
 });
 
 describe("starting a session", () => {
@@ -433,10 +457,43 @@ describe("in a read-only session", () => {
       id: MEMBER.id,
       email: MEMBER.email,
       name: "Mina Member",
+      own: false,
     });
     const { myWorkspaces, requireWorkspace } = await import("../lib/workspace.ts");
     expect((await myWorkspaces(MEMBER.id)).map((w) => w.slug)).toEqual(["acme"]);
     await expect(requireWorkspace("beta")).rejects.toThrow("not-found");
+  });
+
+  it("never counts as the member being active: not a page load, not a question", async () => {
+    testPlugin();
+    await signedInAs({ write: true });
+    const { currentUser } = await import("../lib/session.ts");
+    expect(await currentUser()).toMatchObject({ id: MEMBER.id, own: false });
+    // A page load reads through inWorkspace.
+    const { inWorkspace, requireWorkspace } = await import("../lib/workspace.ts");
+    await inWorkspace(await requireWorkspace("acme"), async () => null);
+    // A question to the assistant (a write session may ask).
+    const { POST } = await import("../app/api/assistant/route.ts");
+    const res = await POST(
+      new Request(`${BASE}/api/assistant`, {
+        method: "POST",
+        headers: {
+          origin: BASE,
+          host: "localhost:3000",
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          slug: "acme",
+          brandId: WS.id,
+          conversationId: null,
+          question: "How did we do?",
+        }),
+      }) as never,
+    );
+    expect(await res.text()).toContain("not in this test");
+    expect(activeFlags.map((f) => f.where).sort()).toEqual(["assistant", "page"]);
+    expect(activeFlags.every((f) => f.active === false)).toBe(true);
   });
 
   it("refuses a change in a server action, and lets a read through", async () => {
