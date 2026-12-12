@@ -15,12 +15,19 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
-import { BUILT_IN_DIMENSIONS, keptFrom, MAX_QUERY_DAYS, retentionSettings } from "@backcast/core";
+import {
+  BUILT_IN_DIMENSIONS,
+  keptFrom,
+  MAX_QUERY_DAYS,
+  MAX_QUERY_ROWS,
+  retentionSettings,
+  type ColumnDimension,
+} from "@backcast/core";
 import Decimal from "decimal.js";
 import { and, between, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
-import { resolveInput, type Binding } from "./bindings.ts";
+import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import {
   inputsOf,
@@ -55,6 +62,8 @@ export interface MetricQuery {
   now?: Date;
   /** How many months report data is kept (ADR 0025), for tests. Default: the install's setting. */
   whRetentionMonths?: number | null;
+  /** The most rows a source's own breakdown may answer, for tests. Default: MAX_QUERY_ROWS. */
+  maxRows?: number;
   /**
    * The rows to answer, in order, inside `from`..`to`, instead of splitting by `granularity`. A
    * comparison uses this to answer the main query's own periods, shifted, so its rows line up.
@@ -90,7 +99,7 @@ export type QueryWarning =
    * itself, so one purchase two platforms claim counts twice (ADR 0009). Read it by provider.
    */
   | { code: "attribution_overlap"; metric: string; providers: string[] }
-  /** A requested metric reads an input that can't be split by a custom dimension. */
+  /** A requested metric reads an input whose source lacks a dimension the query uses. */
   | { code: "not_by_dimension"; metric: string; input: string; dimension: string }
   | { code: "missing_fx_rate"; currency: string; date: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
@@ -213,13 +222,23 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     }
   }
 
-  // A campaign or custom dimension splits or filters only inputs read per campaign (ADR 0014).
-  // The others answer null rather than an unsplit total. Every row has a platform.
+  // A dimension splits or filters only inputs whose every binding has it, or a re-cut that does:
+  // a campaign or custom one needs a campaign (ADR 0014), a `web.` or `search.` one its column
+  // (ADR 0032). The others answer null rather than an unsplit total. Every row has a platform.
   const split = await campaignSplit(tx, query, accounts);
-  const dimension = split?.dimension;
-  if (dimension) {
+  const dimensions = split?.dimensions ?? [];
+  if (dimensions.length > 0) {
     for (const [input, bindings] of bound) {
-      if (bindings.every((b) => b.campaignId)) continue;
+      const read = bindings.map((b) => bindingFor(b, dimensions));
+      if (read.every((b) => b !== null)) {
+        bound.set(input, read);
+        continue;
+      }
+      // Named: the first dimension the input lacks on its own, or, when it has each but not
+      // together (Search Console's query and device), the first the query uses.
+      const lacking = bindings.find((_, i) => read[i] === null);
+      const dimension =
+        dimensions.find((d) => lacking && bindingFor(lacking, [d]) === null) ?? dimensions[0] ?? "";
       bound.delete(input);
       unbound.add(input);
       for (const metric of query.metrics) {
@@ -229,6 +248,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       }
     }
   }
+  const columns = dimensions.filter((d) => COLUMN_DIMENSIONS.has(d));
+  const perCampaign = dimensions.some((d) => !COLUMN_DIMENSIONS.has(d));
 
   // Complete periods only: through yesterday in the brand's zone, and no further than every
   // stream feeding the answer has synced.
@@ -267,7 +288,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
-      for (const row of await readBinding(tx, binding, ids, query.from, to, !!dimension)) {
+      const rows = await readBinding(tx, binding, ids, query.from, to, perCampaign, columns);
+      for (const row of rows) {
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
         }
@@ -277,7 +299,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         }
         let group = ALL;
         if (split) {
-          const placed = split.place(row.connection_id, row.campaign_id ?? "");
+          const placed = split.place(row.connection_id, row.campaign_id ?? "", row.dims);
           if (!placed.kept) continue;
           if (split.groupBy) group = groupKey(placed.group);
         }
@@ -289,6 +311,21 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value));
       }
     }
+  }
+  const asked = query.periods
+    ? query.periods
+        .filter((p) => p.from <= to)
+        .map((p) => ({ from: p.from, to: p.to < to ? p.to : to }))
+    : periods(query.from, to, query.granularity);
+  // A source's own breakdown can have many values (Search Console keeps hundreds of queries a
+  // day), and times many periods would answer millions of rows, mostly 0: refuse that answer
+  // before filling it in. The rows read are bounded by the range already. Campaign and custom
+  // breakdowns answer as they always have.
+  const limit = query.maxRows ?? MAX_QUERY_ROWS;
+  if (columns.length > 0 && asked.length * groups.size > limit) {
+    throw new QueryError(
+      `this would answer more than ${limit} rows (${groups.size} groups): filter it, or ask for fewer periods`,
+    );
   }
   // A day the source reported with no rows in a group (or none left by the filter) is 0 there,
   // not missing (ADR 0009).
@@ -342,11 +379,6 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     warnings.push({ code: "missing_fx_rate", currency, date });
   }
 
-  const asked = query.periods
-    ? query.periods
-        .filter((p) => p.from <= to)
-        .map((p) => ({ from: p.from, to: p.to < to ? p.to : to }))
-    : periods(query.from, to, query.granularity);
   const groupKeys = [...dailyByGroup.keys()].sort(compareGroups);
   const rows = asked.flatMap((period) =>
     groupKeys.map((group) => ({
@@ -376,13 +408,20 @@ export function compareGroups(a: string, b: string): number {
 
 interface Split {
   /**
-   * The first campaign or custom dimension the query groups or filters by, named in
-   * `not_by_dimension` warnings; null when it uses only `platform`, which every input has.
+   * The dimensions the query groups or filters by other than `platform`, which every input has:
+   * an input splits only when it has them all.
    */
-  dimension: string | null;
+  dimensions: string[];
   groupBy: string | undefined;
-  /** Where a row goes: its group, and whether every filter keeps it. */
-  place(connectionId: string, campaignId: string): { group: string | null; kept: boolean };
+  /**
+   * Where a row goes: its group, and whether every filter keeps it. `dims` are the row's own
+   * values of the column dimensions the query uses.
+   */
+  place(
+    connectionId: string,
+    campaignId: string,
+    dims: Readonly<Record<string, string | null>>,
+  ): { group: string | null; kept: boolean };
   /**
    * What a connection's reported days count toward: `kept` when its platform passes any platform
    * filter; `group`, when grouping by platform, the one group it feeds (undefined: every group).
@@ -417,6 +456,7 @@ async function campaignSplit(
   }
   const keys = [...(groupBy === undefined ? [] : [groupBy]), ...filters.map((f) => f.dimension)];
   const custom = keys.filter((k) => !BUILT_IN.has(k));
+  const dimensions = [...new Set(keys.filter((k) => k !== "platform"))];
   let fields: FieldSet = new Map();
   if (custom.length > 0) {
     const all = await listBrandFields(tx, query.brandId);
@@ -437,7 +477,7 @@ async function campaignSplit(
   const platformOf = (connectionId: string) => providers.get(connectionId) ?? null;
   const placed = new Map<string, { group: string | null; kept: boolean }>();
   return {
-    dimension: keys.find((k) => k !== "platform") ?? null,
+    dimensions,
     groupBy,
     source(connectionId) {
       const platform = platformOf(connectionId);
@@ -446,14 +486,15 @@ async function campaignSplit(
         group: groupBy === "platform" ? platform : undefined,
       };
     },
-    place(connectionId, campaignId) {
-      const id = `${connectionId}/${campaignId}`;
+    place(connectionId, campaignId, dims) {
+      const id = JSON.stringify([connectionId, campaignId, dims]);
       let p = placed.get(id);
       if (!p) {
         const campaign = campaigns(connectionId, campaignId);
         const values = fieldValues(fields, campaign);
         const valueOf = (key: string): string | null => {
           if (key === "platform") return platformOf(connectionId);
+          if (COLUMN_DIMENSIONS.has(key)) return columnValue(dims[key] ?? null);
           if (key === "campaign_name") {
             const name = campaign.campaign_name;
             return name === null || name.trim() === "" ? null : name;
@@ -469,6 +510,15 @@ async function campaignSplit(
       return p;
     },
   };
+}
+
+/**
+ * A column dimension's value as results give it: the source's own text, with GA4's `(not set)` and
+ * an empty value null, shown as "(not set)" like any dimension's missing value (ADR 0032).
+ */
+function columnValue(value: string | null): string | null {
+  if (value === null || value.trim() === "" || value === "(not set)") return null;
+  return value;
 }
 
 /** A lookup of each campaign's attributes on the brand's connections. */
@@ -707,13 +757,17 @@ function checkQuery(query: MetricQuery): void {
   }
 }
 
-interface BindingRow extends Record<string, unknown> {
+interface RawRow extends Record<string, unknown> {
   day: string;
   currency: string | null;
   connection_id: string;
   /** Set when the read is per campaign. */
   campaign_id: string | null;
   value: string;
+}
+interface BindingRow extends RawRow {
+  /** The row's values of the column dimensions read, by key. */
+  dims: Record<string, string | null>;
 }
 
 async function readBinding(
@@ -723,6 +777,7 @@ async function readBinding(
   from: string,
   to: string,
   perCampaign = false,
+  dimensions: readonly string[] = [],
 ): Promise<BindingRow[]> {
   // Every row of the table counts toward which days were reported; only filtered rows count
   // toward the value, so a reported day with no matching rows is 0.
@@ -734,16 +789,31 @@ async function readBinding(
     ? sql`coalesce(sum(${b.measure}) filter (where ${b.filter}), 0)`
     : sql`sum(${b.measure})`;
   const campaign = perCampaign && b.campaignId ? b.campaignId : null;
-  const result = await tx.execute<BindingRow>(sql`
+  // Each column dimension the binding has, as d0, d1, ...: the caller only asks for ones it has.
+  const columns = dimensions.flatMap((d) => {
+    const column = b.columns?.[d as ColumnDimension];
+    return column ? [{ key: d, column }] : [];
+  });
+  const picked = columns.map(
+    ({ column }, i) => sql`, ${column}::text as ${sql.identifier(`d${i}`)}`,
+  );
+  const grouped = columns.map((_, i) => sql`, ${sql.raw(String(i + 6))}`);
+  const result = await tx.execute<RawRow>(sql`
     select ${b.date}::text as day,
            ${b.currency ?? sql`null`}::text as currency,
            ${b.connectionId}::text as connection_id,
            ${campaign ?? sql`null`}::text as campaign_id,
            (${value})::text as value
+           ${sql.join(picked, sql``)}
       from ${b.table}
      where ${where}
-     group by 1, 2, 3, 4`);
-  return result.rows;
+     group by 1, 2, 3, 4${sql.join(grouped, sql``)}`);
+  return result.rows.map((row) => ({
+    ...row,
+    dims: Object.fromEntries(
+      columns.map(({ key }, i) => [key, (row[`d${i}`] as string | null) ?? null]),
+    ),
+  }));
 }
 
 /** Rates on each day into the brand's currency: direct, inverse, or across a shared base. */

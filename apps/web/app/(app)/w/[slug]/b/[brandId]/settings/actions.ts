@@ -51,6 +51,7 @@ export const saveBrandSettings = workspaceAction(
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
     return { saved: true, values };
   },
+  { operateAs: "write" },
 );
 
 export interface BrandThemeState {
@@ -184,4 +185,5 @@ export const changeBrandPart = workspaceAction(
     // The whole workspace's layout: the menu's switcher and brand section show the name too.
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
   },
+  { operateAs: "write" },
 );

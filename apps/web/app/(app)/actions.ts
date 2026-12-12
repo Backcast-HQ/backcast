@@ -3,6 +3,7 @@
 import { addMember } from "@backcast/db";
 import { redirect } from "next/navigation";
 import { getDb } from "../../lib/db.ts";
+import { isOperateAs } from "../../lib/operate-as.ts";
 import { DEMO_WORKSPACE, demoAvailable } from "../../lib/demo.ts";
 import { requireUser } from "../../lib/session.ts";
 import { workspaceUrl } from "../../lib/workspace-hosts.ts";
@@ -15,6 +16,8 @@ import { workspaceUrl } from "../../lib/workspace-hosts.ts";
  */
 export async function openDemo(): Promise<void> {
   const user = await requireUser();
+  // A session as a member (ADR 0030) never joins them to anything.
+  if (await isOperateAs()) redirect("/");
   if (!(await demoAvailable())) redirect("/");
   await getDb().tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
     addMember(tx, DEMO_WORKSPACE.id, user.id, "member"),

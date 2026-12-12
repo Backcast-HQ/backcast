@@ -83,7 +83,8 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
         <SavedReportBody
           brand={data.brand}
           definition={data.definition}
-          run={data.run}
+          pages={data.pages}
+          all={data.all}
           choices={data.choices}
           dimensions={data.dimensions}
           locale={locale}

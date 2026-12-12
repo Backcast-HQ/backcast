@@ -1,11 +1,15 @@
-import type { QueryResponse } from "@backcast/core";
+import { BUILT_IN_DIMENSIONS, type QueryResponse } from "@backcast/core";
+import { pickChoices } from "../lib/report-run.ts";
 import { describe, expect, it } from "vitest";
 import {
   breakdownBars,
   canShare,
   comboParts,
   comparedDays,
+  BUILT_IN_BREAKDOWNS,
   dimensionLabel,
+  dimensionPhrase,
+  isBuiltInDimension,
   donutSlices,
   funnelSteps,
   metricInfo,
@@ -100,6 +104,26 @@ describe("labels", () => {
     expect(valueLabel("platform", "tiktok")).toBe("tiktok");
     expect(valueLabel("channel", null)).toBe("(not set)");
     expect(valueLabel("campaign_name", "meta-ads")).toBe("meta-ads");
+  });
+
+  it("names a source's own breakdowns, and Search Console's devices", () => {
+    expect(dimensionLabel("web.channel_group")).toBe("GA4 channel");
+    expect(dimensionLabel("web.source")).toBe("GA4 source");
+    expect(dimensionLabel("web.medium")).toBe("GA4 medium");
+    expect(dimensionLabel("search.query")).toBe("Search query");
+    expect(dimensionLabel("search.device")).toBe("Search device");
+    // A custom key named like a built-in's label is still the brand's own.
+    expect(dimensionLabel("source", new Map([["source", "Lead source"]]))).toBe("Lead source");
+    expect(BUILT_IN_BREAKDOWNS).toEqual([...BUILT_IN_DIMENSIONS]);
+    expect(isBuiltInDimension("web.medium")).toBe(true);
+    expect(dimensionPhrase("web.channel_group")).toBe("GA4 channel");
+    expect(dimensionPhrase("search.query")).toBe("search query");
+    expect(dimensionPhrase("campaign_name")).toBe("campaign");
+    expect(isBuiltInDimension("medium")).toBe(false);
+    expect(valueLabel("search.device", "MOBILE")).toBe("Mobile");
+    expect(valueLabel("search.device", "DESKTOP")).toBe("Desktop");
+    expect(valueLabel("web.medium", "(none)")).toBe("(none)");
+    expect(valueLabel("search.query", "MOBILE")).toBe("MOBILE");
   });
 });
 
@@ -425,5 +449,32 @@ describe("comparedDays", () => {
         modules: [answered("a", oct)],
       }),
     ).toBeNull();
+  });
+});
+
+describe("pickChoices", () => {
+  const row = (query: string, spend: string | null, clicks: string | null) => ({
+    from: "2026-03-01",
+    to: "2026-03-31",
+    dimensions: { "search.query": query },
+    values: { spend, search_clicks: clicks },
+  });
+  it("sorts by the first metric with a value, biggest first, and caps the list", () => {
+    const rows = [
+      row("a", null, "2"),
+      row("b", null, "9"),
+      row("c", null, null),
+      row("d", null, "5"),
+    ];
+    expect(pickChoices(rows, ["spend", "search_clicks"], "search.query")).toEqual(["b", "d", "a"]);
+    expect(pickChoices(rows, ["spend", "search_clicks"], "search.query", 2)).toEqual(["b", "d"]);
+    // A row without the sorting metric but with another goes last.
+    const mixed = [row("e", "3", null), ...rows];
+    expect(pickChoices(mixed, ["search_clicks", "spend"], "search.query")).toEqual([
+      "b",
+      "d",
+      "a",
+      "e",
+    ]);
   });
 });

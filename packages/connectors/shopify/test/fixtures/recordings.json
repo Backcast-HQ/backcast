@@ -81,6 +81,16 @@
                     }
                   }
                 ]
+              },
+              "shippingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CA",
+                "province": "California"
+              },
+              "billingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CA",
+                "province": "California"
               }
             },
             {
@@ -129,7 +139,9 @@
                     }
                   }
                 ]
-              }
+              },
+              "shippingAddress": null,
+              "billingAddress": null
             }
           ]
         }
@@ -209,6 +221,12 @@
                     }
                   }
                 ]
+              },
+              "shippingAddress": null,
+              "billingAddress": {
+                "countryCodeV2": "CA",
+                "provinceCode": "ON",
+                "province": "Ontario"
               }
             }
           ]
@@ -517,7 +535,17 @@
               "processedAt": "2026-11-02T01:30:00Z",
               "cancelledAt": null,
               "sourceName": "web",
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CO",
+                "province": "Colorado"
+              },
+              "billingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "NY",
+                "province": "New York"
+              }
             },
             {
               "id": "gid://shopify/Order/6000000002",
@@ -525,7 +553,13 @@
               "processedAt": "2026-11-05T17:00:00Z",
               "cancelledAt": "2026-11-06T09:15:00Z",
               "sourceName": "pos",
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CO",
+                "province": "Colorado"
+              },
+              "billingAddress": null
             },
             {
               "id": "gid://shopify/Order/6000000003",
@@ -533,7 +567,13 @@
               "processedAt": "2026-11-10T12:00:00Z",
               "cancelledAt": null,
               "sourceName": "web",
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": {
+                "countryCodeV2": "GB",
+                "provinceCode": null,
+                "province": null
+              },
+              "billingAddress": null
             }
           ]
         }
@@ -569,7 +609,17 @@
               "processedAt": "2026-11-02T01:30:00Z",
               "cancelledAt": "2026-12-01T10:00:00Z",
               "sourceName": "web",
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CO",
+                "province": "Colorado"
+              },
+              "billingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "NY",
+                "province": "New York"
+              }
             },
             {
               "id": "gid://shopify/Order/6000000004",
@@ -577,7 +627,9 @@
               "processedAt": "2026-12-06T23:00:00Z",
               "cancelledAt": null,
               "sourceName": null,
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": null,
+              "billingAddress": null
             }
           ]
         }

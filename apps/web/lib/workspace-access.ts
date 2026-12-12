@@ -4,6 +4,7 @@
 import type { HostLink, HostWorkspace, WorkspaceAccess } from "@backcast/plugin-api";
 import { cache } from "react";
 import { safeLink } from "./host-links.ts";
+import { refusedInOperateAs } from "./operate-as.ts";
 import { hostServices } from "./plugins.ts";
 
 const FULL: WorkspaceAccess = { mode: "full" };
@@ -40,9 +41,12 @@ export async function askWorkspaceAccess(
 
 /**
  * For an API route that changes a workspace: the host's read-only answer, to refuse with, or null
- * when the route may go on. test/workspace-actions.test.ts fails if a route skips this.
+ * when the route may go on. test/workspace-actions.test.ts fails if a route skips this. In an
+ * operate-as session (ADR 0030) every such route is refused: none is a session's to call.
  */
 export async function readOnly(workspace: HostWorkspace): Promise<ReadOnly | null> {
+  const operating = await refusedInOperateAs();
+  if (operating !== null) return { mode: "read_only", message: operating };
   const access = await workspaceAccess(workspace.id, workspace.slug);
   return access.mode === "read_only" ? access : null;
 }

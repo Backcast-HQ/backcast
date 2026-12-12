@@ -92,6 +92,26 @@ describe("without workspace subdomains", () => {
     expect(forwardedPath(res)).toBe("/w/acme/b/1");
   });
 
+  it("serves a session's link pages signed out, uncached, unindexed and with no referrer to other sites", () => {
+    for (const path of ["/operate-as/abc", "/operate-as/abc/start", "/operate-as/ended"]) {
+      const res = proxy(
+        request(`${BASE}${path}`, { method: path.endsWith("start") ? "POST" : "GET" }),
+      );
+      expect(passed(res), path).toBe(true);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(res.headers.get("referrer-policy")).toBe("same-origin");
+    }
+  });
+
+  it("lets an operate-as session's cookie through, as signed in", () => {
+    const res = proxy(
+      new NextRequest(`${BASE}/w/acme`, {
+        headers: new Headers({ host: "localhost:3000", cookie: "backcast-operate-as=x" }),
+      }),
+    );
+    expect(passed(res)).toBe(true);
+  });
+
   it("ignores the Host header's subdomain", () => {
     const res = proxy(request("http://acme.example.com/w/acme", { session: true }));
     expect(passed(res)).toBe(true);
@@ -125,6 +145,14 @@ describe("with workspace subdomains", () => {
       }),
     );
     expect(location(home)).toMatch(/^http:\/\/app\.backcast\.test:3461\/sign-in\?next=/);
+  });
+
+  it("serves a session's link on the workspace's own host, without moving or rewriting it", () => {
+    on();
+    const res = proxy(request(`${ACME}/operate-as/abc`));
+    expect(passed(res)).toBe(true);
+    expect(rewrite(res)).toBeNull();
+    expect(location(res)).toBeNull();
   });
 
   it("keeps the query when it serves a workspace's root", () => {
@@ -189,9 +217,11 @@ describe("with workspace subdomains", () => {
   it("gives a plain 404 for a host no workspace could have", () => {
     on();
     for (const host of ["a.b.backcast.test:3461", "x_y.backcast.test:3461"]) {
-      const res = proxy(request(`http://${host}/`, { session: true }));
-      expect(res.status, host).toBe(404);
-      expect(res.headers.get("content-type")).toMatch(/text\/plain/);
+      for (const path of ["/", "/operate-as/abc"]) {
+        const res = proxy(request(`http://${host}${path}`, { session: true }));
+        expect(res.status, `${host}${path}`).toBe(404);
+        expect(res.headers.get("content-type")).toMatch(/text\/plain/);
+      }
     }
     const bad = proxy(request(`${SHARED}/w/Not_A_Slug/x`, { session: true }));
     expect(bad.status).toBe(404);

@@ -29,6 +29,8 @@ import {
   canShare,
   comboParts,
   dimensionLabel,
+  dimensionPhrase,
+  isBuiltInDimension,
   donutSlices,
   funnelSteps,
   metricInfo,
@@ -66,6 +68,8 @@ export interface ViewContext {
   dimensions: ReadonlyMap<string, string>;
   /** Where a data module's numbers download as CSV, when the view offers it. */
   csvHref?: ((moduleId: string) => string) | undefined;
+  /** Module titles' heading level, 3 when they sit under a page's own heading. Default 2. */
+  titleLevel?: 3 | undefined;
 }
 
 // On 12 columns. Between 640 and 1024 px a quarter is half the row and a sixth a third, so
@@ -135,7 +139,11 @@ function ModuleCard({
   if (module.type === "text") {
     return (
       <section className="flex h-full flex-col gap-2 py-1" aria-label={module.title ?? "Text"}>
-        {module.title ? <h2 className="font-display text-lg font-bold">{module.title}</h2> : null}
+        {module.title ? (
+          <h2 className="font-display text-lg font-bold" aria-level={ctx.titleLevel}>
+            {module.title}
+          </h2>
+        ) : null}
         {module.subtitle ? <p className="-mt-1 text-sm text-muted">{module.subtitle}</p> : null}
         {paragraphs(module.body).map((p, i) => (
           <p key={i} className="text-sm whitespace-pre-line text-text-2">
@@ -165,7 +173,7 @@ function ModuleCard({
     <Card className="flex h-full flex-col gap-3 break-inside-avoid">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <CardTitle>{title}</CardTitle>
+          <CardTitle aria-level={ctx.titleLevel}>{title}</CardTitle>
           {module.subtitle ? <p className="text-sm text-muted">{module.subtitle}</p> : null}
         </div>
         {ctx.csvHref &&
@@ -190,11 +198,11 @@ function ModuleCard({
 
 export function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewContext): string {
   if (module.type === "chart" && module.breakdown) {
-    return `${metricInfo(module.metrics[0] ?? "").label} by ${dimensionLabel(module.breakdown, ctx.dimensions).toLowerCase()}`;
+    return `${metricInfo(module.metrics[0] ?? "").label} by ${dimensionPhrase(module.breakdown, ctx.dimensions)}`;
   }
   if (module.type === "chart") return module.metrics.map((m) => metricInfo(m).label).join(", ");
   if (module.type === "table" && "breakdown" in module.rows) {
-    return `By ${dimensionLabel(module.rows.breakdown, ctx.dimensions).toLowerCase()}`;
+    return `By ${dimensionPhrase(module.rows.breakdown, ctx.dimensions)}`;
   }
   if (module.type === "table" && "period" in module.rows) return `By ${module.rows.period}`;
   if (module.type === "scorecard") return metricInfo(module.metrics[0] ?? "").label;
@@ -231,7 +239,7 @@ function ModuleBody({
     return (
       <p className="text-sm text-text-2">
         {note.code === "filter_excludes_all"
-          ? `Its own ${dimensionLabel(note.dimension, ctx.dimensions).toLowerCase()} filter and the report's have no value in common, so there's nothing to show.`
+          ? `Its own ${dimensionPhrase(note.dimension, ctx.dimensions)} filter and the report's have no value in common, so there's nothing to show.`
           : note.code === "too_many_columns"
             ? `A column per day would be ${note.days} columns, more than the ${MAX_PIVOT_DAYS} a table shows. Pick weeks or months in its settings for days this long.`
             : "It filters by more dimensions than one query can, so there's nothing to show."}
@@ -283,8 +291,8 @@ function ModuleBody({
 
 function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewContext; to: string }) {
   const label = (key: string) =>
-    key === "platform" || key === "campaign_name" || ctx.dimensions.has(key)
-      ? dimensionLabel(key, ctx.dimensions).toLowerCase()
+    isBuiltInDimension(key) || ctx.dimensions.has(key)
+      ? dimensionPhrase(key, ctx.dimensions)
       : metricInfo(key).label;
   // Days data retention removed from the compared period say so too (ADR 0025).
   const compared = (response.meta.compare_warnings ?? []).filter(

@@ -151,7 +151,7 @@ export const ChartModule = z
     metrics: metricList(1, 4),
     /** Over time. Ignored with a breakdown, which has one bar per value. */
     granularity: z.enum(GRANULARITIES).optional(),
-    /** `platform`, `campaign_name` or a custom dimension: a bar per value, for one metric. */
+    /** A built-in or custom dimension: a bar per value, for one metric. */
     breakdown: DimensionKey.optional(),
     /** With a breakdown: the largest this many values; the rest are one "Other" bar. */
     limit: z.number().int().min(1).max(50).optional(),

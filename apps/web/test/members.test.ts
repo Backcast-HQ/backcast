@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeAgo,
   canChangeRoles,
   canInvite,
   canRemove,
+  canSeeActivity,
   invitationLink,
   parseInvite,
 } from "../lib/members.ts";
@@ -54,5 +56,36 @@ describe("parseInvite", () => {
     expect(invitationLink("https://backcast.example.com/", "abc")).toBe(
       "https://backcast.example.com/invite/abc",
     );
+  });
+});
+
+describe("last active", () => {
+  const now = new Date("2026-12-11T12:00:00Z");
+  const ago = (ms: number) => activeAgo(new Date(now.getTime() - ms), now);
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+
+  it("shows only to owners and admins", () => {
+    expect([canSeeActivity("owner"), canSeeActivity("admin"), canSeeActivity("member")]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("says not yet, then how long ago, to the hour it's kept to", () => {
+    expect(activeAgo(null, now)).toBe("Not active yet");
+    expect(ago(0)).toBe("Active in the last hour");
+    expect(ago(59 * 60 * 1000)).toBe("Active in the last hour");
+    // A clock slightly ahead of this one is still the last hour, never "in the future".
+    expect(ago(-5000)).toBe("Active in the last hour");
+    expect(ago(HOUR)).toBe("Active 1 hour ago");
+    expect(ago(23 * HOUR + 59 * 60 * 1000)).toBe("Active 23 hours ago");
+    expect(ago(DAY)).toBe("Active 1 day ago");
+    expect(ago(3 * DAY + 5 * HOUR)).toBe("Active 3 days ago");
+    expect(ago(59 * DAY)).toBe("Active 59 days ago");
+    expect(ago(60 * DAY)).toBe("Active 2 months ago");
+    expect(ago(364 * DAY)).toBe("Active 12 months ago");
+    expect(ago(365 * DAY)).toBe("Active over a year ago");
   });
 });

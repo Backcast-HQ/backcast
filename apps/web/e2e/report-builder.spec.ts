@@ -29,8 +29,8 @@ async function newReport(page: Page, name: string, start = "Blank") {
   await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByRole("radio", { name: start }).check();
-  await dialog.getByRole("button", { name: "Make report" }).click();
+  // One click on a card makes the report.
+  await dialog.getByRole("button", { name: start, exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Edit ${name}`);
 }
@@ -495,7 +495,7 @@ test("a module can be edited and removed, and a tab added", async ({ page }, inf
   await page.getByRole("button", { name: "Add tab" }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
   await tab.getByLabel("Tab name").fill("Paid media");
-  await tab.getByRole("button", { name: "Done" }).click();
+  await tab.getByRole("button", { name: "Blank", exact: true }).click();
   await expect(page.getByRole("button", { name: "Paid media", pressed: true })).toBeVisible();
   await expect(page.getByText("Nothing on this tab yet.")).toBeVisible();
 
@@ -564,8 +564,11 @@ test("a report starts from the starters that suit the brand, and a tab from one"
 
   await page.getByRole("button", { name: "Add tab" }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
-  await tab.getByLabel("Start with").selectOption({ label: "Leads starter" });
-  await tab.getByRole("button", { name: "Done" }).click();
+  // A starter's card, drawn as its layout, adds its tab under its own name in one click.
+  await expect(
+    tab.getByRole("group", { name: "Start with" }).getByRole("button", { name: "Leads" }),
+  ).toBeVisible();
+  await tab.getByRole("button", { name: "Leads", exact: true }).click();
   await expect(page.getByRole("button", { name: "Leads", pressed: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Modules on Leads" })).toContainText("Targets");
 
@@ -646,8 +649,10 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   // Add tab offers it under Your templates.
   await page.getByRole("button", { name: "Add tab" }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
-  await tab.getByLabel("Start with").selectOption({ label: template });
-  await tab.getByRole("button", { name: "Done" }).click();
+  await tab
+    .getByRole("group", { name: "Your templates" })
+    .getByRole("button", { name: template })
+    .click();
   await expect(page.getByRole("button", { name: template, pressed: true })).toBeVisible();
   await expect(page.getByRole("list", { name: `Modules on ${template}` })).toContainText(
     "Headline",
@@ -657,11 +662,11 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   await page.goto(REPORTS);
   await page.getByRole("button", { name: "New report" }).click();
   const made = page.getByRole("dialog", { name: "New report" });
-  await made.getByLabel("Name", { exact: true }).fill(`${name} from template`);
+  // With no name typed, the report takes the template's.
   const yours = made.getByRole("group", { name: "Your templates" });
-  await yours.getByRole("radio", { name: template }).check();
-  await made.getByRole("button", { name: "Make report" }).click();
+  await yours.getByRole("button", { name: template }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Edit ${template}`);
   await expect(page.getByRole("list", { name: "Modules on Overview" })).toContainText("Headline");
 
   // Owners and admins edit and delete it on the reports page.
@@ -865,6 +870,11 @@ for (const theme of ["light", "dark"] as const) {
     await addKeyNumbers(page, ["Revenue", "Orders", "Spend"], "Headline");
     await expectAccessible(page);
     await screenshot(page, info, `report-builder-${theme}`);
+    await page.getByRole("button", { name: "Add tab" }).click();
+    await expect(page.getByRole("dialog", { name: "Add a tab" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-add-tab-${theme}`);
+    await page.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Edit Headline" }).click();
     const form = page.getByRole("dialog", { name: "Edit key numbers" });
     await expect(form).toBeVisible();
@@ -1041,3 +1051,33 @@ for (const theme of ["light", "dark"] as const) {
     await screenshot(page, info, `report-pivot-${theme}`);
   });
 }
+
+test("a chart splits by GA4's own channel, and spend says it can't", async ({ page }, info) => {
+  const name = `${PREFIX} ${info.project.name} ${Date.now()}`;
+  await newReport(page, name);
+  for (const metric of ["Sessions", "Spend"]) {
+    await page.getByRole("button", { name: "Add module" }).click();
+    await page
+      .getByRole("dialog", { name: "Add a module" })
+      .getByRole("button", { name: /^Chart/ })
+      .click();
+    const chart = page.getByRole("dialog", { name: "Add chart" });
+    await chart.getByLabel("Shows").selectOption({ label: "By GA4 channel" });
+    await chart.getByLabel("Metric to add").selectOption({ label: metric });
+    await chart.getByRole("button", { name: "Add", exact: true }).click();
+    await chart.getByRole("button", { name: "Done" }).click();
+  }
+  const modules = page.getByRole("list", { name: "Modules on Overview" });
+  await expect(modules).toContainText("Sessions by GA4 channel");
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Published as version 1.")).toBeVisible();
+
+  await page.getByRole("link", { name: "View report" }).click();
+  await expect(page.getByRole("list", { name: "Sessions by GA4 channel" })).toContainText(
+    "Organic Search",
+  );
+  await expect(page.getByText("can't be split or filtered by it").first()).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "report-ga4-channel");
+});

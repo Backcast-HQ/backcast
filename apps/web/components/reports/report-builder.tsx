@@ -54,8 +54,11 @@ import {
   type HistoryEntryView,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import { AUTOSAVE_MS, autosaveDue, historyLabel, historyWhen } from "../../lib/report-autosave.ts";
+import { inSentence } from "../../lib/labels.ts";
 import { proposalChanges } from "../../lib/report-proposal.ts";
 import { addTemplateTab } from "../../lib/report-templates.ts";
+import { definitionThumbnail, thumbnail } from "../../lib/report-thumbnail.ts";
+import { AddTabDialog } from "./add-tab-dialog.tsx";
 import { SaveTemplateButton } from "./template-dialogs.tsx";
 import {
   addFilterControl,
@@ -134,7 +137,7 @@ export function ReportBuilder({
   dimensions: readonly Choice[];
   engagements: readonly Choice[];
   /** Each starter's tab for this brand, for Add tab. */
-  starters?: readonly { key: string; name: string; tab: StarterTab }[];
+  starters?: readonly { key: string; name: string; description: string; tab: StarterTab }[];
   /**
    * Whether the report keeps to a locked host template: only its name and its controls' starting
    * values can change (ADR 0019, "Amendment: host templates").
@@ -152,6 +155,7 @@ export function ReportBuilder({
   templates?: readonly {
     key: string;
     name: string;
+    description: string;
     source: string;
     definition: ReportDefinition;
   }[];
@@ -710,11 +714,23 @@ export function ReportBuilder({
         </div>
         {locked ? null : (
           <div className="flex flex-wrap gap-2">
-            <TabNameDialog
-              title="Add a tab"
-              trigger="Add tab"
+            <AddTabDialog
               disabled={!canAddTab(definition)}
-              starters={[...starters, ...templates]}
+              choices={[
+                ...starters.map((st) => ({
+                  key: st.key,
+                  name: st.name,
+                  description: st.description,
+                  thumbnail: thumbnail(st.tab.modules),
+                })),
+                ...templates.map((t) => ({
+                  key: t.key,
+                  name: t.name,
+                  description: t.description,
+                  source: t.source,
+                  thumbnail: definitionThumbnail(t.definition),
+                })),
+              ]}
               onDone={(n, starterKey) => {
                 const starter = starters.find((st) => st.key === starterKey);
                 const template = templates.find((t) => t.key === starterKey);
@@ -1039,11 +1055,11 @@ export function moduleTitle(
     case "chart":
       return m.metrics.length === 0
         ? "Chart"
-        : `${m.metrics.map(metric).join(", ")}${m.breakdown ? ` by ${dimension(m.breakdown).toLowerCase()}` : ""}`;
+        : `${m.metrics.map(metric).join(", ")}${m.breakdown ? ` by ${inSentence(dimension(m.breakdown))}` : ""}`;
     case "table":
       return m.metrics.length === 0
         ? "Table"
-        : `${m.metrics.map(metric).join(", ")} by ${"breakdown" in m.rows ? dimension(m.rows.breakdown).toLowerCase() : m.rows.period}`;
+        : `${m.metrics.map(metric).join(", ")} by ${"breakdown" in m.rows ? inSentence(dimension(m.rows.breakdown)) : m.rows.period}`;
     case "targets":
       return "Targets";
     case "text":
@@ -1246,14 +1262,14 @@ function ControlsCard({
             return (
               <li key={f.id} className="flex min-h-11 items-center gap-2 py-1 text-sm">
                 <span className="mr-auto">
-                  Filter by {label.toLowerCase()}
+                  Filter by {inSentence(label)}
                   <span className="text-muted"> · readers pick values</span>
                 </span>
                 {locked ? null : (
                   <Button
                     size="sm"
                     variant="ghost"
-                    aria-label={`Remove the ${label.toLowerCase()} filter`}
+                    aria-label={`Remove the ${inSentence(label)} filter`}
                     onClick={() => edit(removeControl(definition, f.id))}
                   >
                     Remove
@@ -1328,31 +1344,19 @@ function TabNameDialog({
   title,
   trigger,
   initial = "",
-  disabled = false,
-  starters,
   onDone,
 }: {
   title: string;
   trigger: string;
   initial?: string;
-  disabled?: boolean;
-  /**
-   * Offered as what the tab starts with: built-in starters, then templates under their source.
-   * Absent, the dialog only names it.
-   */
-  starters?: readonly { key: string; name: string; source?: string }[];
-  onDone: (name: string, starterKey?: string) => void;
+  onDone: (name: string) => void;
 }) {
   const id = useId();
-  const offer = starters !== undefined && starters.length > 0;
-  // Blank needs a name; a starter can lend its own.
-  const [picked, setPicked] = useState("");
   return (
     <Modal
       title={title}
-      onClosed={() => setPicked("")}
       trigger={(open) => (
-        <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
+        <Button size="sm" variant="secondary" onClick={open}>
           {trigger}
         </Button>
       )}
@@ -1362,60 +1366,20 @@ function TabNameDialog({
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            const form = new FormData(e.currentTarget);
-            const starterKey = String(form.get("start") ?? "");
-            const picked = starters?.find((st) => st.key === starterKey);
-            const value = String(form.get("name") ?? "").trim() || picked?.name || "";
+            const value = String(new FormData(e.currentTarget).get("name") ?? "").trim();
             if (value === "") return;
-            onDone(value, picked?.key);
+            onDone(value);
             close();
           }}
         >
-          {offer ? (
-            <Field id={`${id}-start`} label="Start with">
-              <Select
-                id={`${id}-start`}
-                name="start"
-                value={picked}
-                onChange={(e) => setPicked(e.target.value)}
-              >
-                <option value="">Blank</option>
-                {starters
-                  .filter((st) => !st.source)
-                  .map((st) => (
-                    <option key={st.key} value={st.key}>
-                      {st.name} starter
-                    </option>
-                  ))}
-                {[...new Set(starters.flatMap((st) => (st.source ? [st.source] : [])))].map(
-                  (source) => (
-                    <optgroup key={source} label={source}>
-                      {starters
-                        .filter((st) => st.source === source)
-                        .map((st) => (
-                          <option key={st.key} value={st.key}>
-                            {st.name}
-                          </option>
-                        ))}
-                    </optgroup>
-                  ),
-                )}
-              </Select>
-            </Field>
-          ) : null}
-          <Field
-            id={`${id}-name`}
-            label="Tab name"
-            help={offer && picked !== "" ? "Leave it empty to use its name." : undefined}
-          >
+          <Field id={`${id}-name`} label="Tab name">
             <Input
               id={`${id}-name`}
               name="name"
-              required={!offer || picked === ""}
+              required
               maxLength={120}
               defaultValue={initial}
               autoComplete="off"
-              aria-describedby={offer && picked !== "" ? `${id}-name-help` : undefined}
             />
           </Field>
           <ModalButtons onCancel={close}>
@@ -1621,10 +1585,17 @@ function AddModuleDialog({
   taken: ReadonlySet<string>;
   editor: (module: Module, done: () => void, cancel: () => void) => React.ReactNode;
 }) {
-  const [type, setType] = useState<ModuleType | null>(null);
+  // "heading" is a preset, not a type: a text module with only a heading and a subtitle.
+  const [type, setType] = useState<ModuleType | "heading" | null>(null);
   return (
     <Modal
-      title={type ? `Add ${TYPE_LABELS[type].toLowerCase()}` : "Add a module"}
+      title={
+        type === "heading"
+          ? "Add section heading"
+          : type
+            ? `Add ${TYPE_LABELS[type].toLowerCase()}`
+            : "Add a module"
+      }
       onClosed={() => setType(null)}
       trigger={(open) => (
         <Button size="sm" onClick={open} disabled={disabled}>
@@ -1634,7 +1605,11 @@ function AddModuleDialog({
     >
       {(close) =>
         type ? (
-          editor(blankModule(type, mintId(type, taken)), close, close)
+          type === "heading" ? (
+            editor(blankModule("text", mintId("heading", taken)), close, close)
+          ) : (
+            editor(blankModule(type, mintId(type, taken)), close, close)
+          )
         ) : (
           <div className="flex flex-col gap-2">
             <ul className="flex flex-col gap-2" aria-label="Module types">
@@ -1650,6 +1625,18 @@ function AddModuleDialog({
                   </button>
                 </li>
               ))}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setType("heading")}
+                  className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover"
+                >
+                  <span className="text-sm font-semibold">Section heading</span>
+                  <span className="text-xs text-text-2">
+                    A heading with an optional subtitle, to start a section such as Paid search.
+                  </span>
+                </button>
+              </li>
             </ul>
             <ModalButtons onCancel={close}>{null}</ModalButtons>
           </div>

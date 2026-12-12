@@ -6,6 +6,7 @@ import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
 import { ReadOnlyBanner } from "../../../../components/read-only-banner.tsx";
 import { UpdateBanner } from "../../../../components/update-banner.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
+import { currentOperateAs } from "../../../../lib/operate-as.ts";
 import { currentUpdateNotice } from "../../../../lib/update-notice.ts";
 import { workspaceLinks } from "../../../../lib/plugins.ts";
 import { workspaceAccess } from "../../../../lib/workspace-access.ts";
@@ -18,14 +19,20 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   const ctx = await requireWorkspace(slug);
   const { workspace, workspaces } = ctx;
   const jar = await cookies();
+  const operating = await currentOperateAs();
   const [links, access, brands, update] = await Promise.all([
-    workspaceLinks(workspace, workspace.role),
+    // The host's links lead to its own pages (billing, for one), which a session as a member
+    // never reaches: none in a session, nor a read-only notice's link.
+    operating ? [] : workspaceLinks(workspace, workspace.role),
     workspaceAccess(workspace.id, workspace.slug),
     // The switcher lists the brands this person can open: listBrands reads under RLS, in the
     // workspace, after the membership check.
     inWorkspace(ctx, (tx) => listBrands(tx)),
     // Owners and admins hear about a newer release (issue #192); members never do.
-    currentUpdateNotice(workspace.role, { cookie: (name) => jar.get(name)?.value }),
+    // Not in a session as a member: the install's updates are for its own owners and admins.
+    operating
+      ? null
+      : currentUpdateNotice(workspace.role, { cookie: (name) => jar.get(name)?.value }),
   ]);
   return (
     <SignedInShell
@@ -49,7 +56,11 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
         />
       }
     >
-      {access.mode === "read_only" ? <ReadOnlyBanner access={access} /> : null}
+      {access.mode === "read_only" ? (
+        <ReadOnlyBanner
+          access={operating ? { mode: access.mode, message: access.message } : access}
+        />
+      ) : null}
       {update ? <UpdateBanner notice={update} cookieDomain={workspaceDomain()?.domain} /> : null}
       {children}
     </SignedInShell>

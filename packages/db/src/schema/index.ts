@@ -44,6 +44,7 @@ import {
   crmPipelines,
   searchDeviceDaily,
   searchQueryDaily,
+  webGeoDaily,
   webKeyEventDaily,
   webSessionsDaily,
 } from "./wh.ts";
@@ -103,6 +104,7 @@ export const allTables = {
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,
+  webGeoDaily,
   webSessionsDaily,
   searchDeviceDaily,
   searchQueryDaily,

@@ -8,7 +8,9 @@ import {
   resolveHostServices,
   startHostKeyring,
   startPlugins,
+  tellOperateAs,
   type CoreServices,
+  type OperateAsEvent,
   type HostServices,
   type HostTemplate,
 } from "../src/index.ts";
@@ -152,6 +154,47 @@ describe("askHostTemplates", () => {
     await expect(
       askHostTemplates(() => new Promise<HostTemplate[]>(() => {}), workspace, brand, 20),
     ).rejects.toThrow(/took longer than 20 ms/);
+  });
+});
+
+describe("tellOperateAs", () => {
+  const event: OperateAsEvent = {
+    sessionId: "s",
+    workspaceId: "w",
+    userId: "u",
+    staff: { name: "Sam", email: "sam@example.com" },
+    reason: "help",
+    write: false,
+    startedAt: new Date(0),
+    expiresAt: new Date(1_800_000),
+    endedAt: null,
+  };
+
+  it("passes the event and settles when the hook does", async () => {
+    const got: OperateAsEvent[] = [];
+    await tellOperateAs((e) => void got.push(e), event);
+    expect(got).toEqual([event]);
+  });
+
+  it("fails when the hook throws, rejects or takes too long", async () => {
+    await expect(
+      tellOperateAs(() => {
+        throw new Error("down");
+      }, event),
+    ).rejects.toThrow("down");
+    await expect(tellOperateAs(async () => Promise.reject(new Error("no")), event)).rejects.toThrow(
+      "no",
+    );
+    await expect(
+      tellOperateAs(() => new Promise<void>(() => undefined), event, 20),
+    ).rejects.toThrow(/took longer than 20 ms/);
+  });
+
+  it("gives the hook a copy of the staff, so it can't change the core's", async () => {
+    await tellOperateAs((e) => {
+      e.staff.name = "changed";
+    }, event);
+    expect(event.staff.name).toBe("Sam");
   });
 });
 

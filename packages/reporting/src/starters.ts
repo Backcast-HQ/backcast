@@ -462,10 +462,9 @@ export const DASHBOARD_KEY = "dashboard";
 export function dashboardDefinition(ctx: StarterContext): ReportDefinition {
   const t = ctx.brandType;
   const headline = sells(t) ? "revenue" : "leads";
-  // Only what ad platforms report campaign by campaign: store revenue isn't split by campaign.
-  const byCampaign = sells(t)
-    ? ["spend", "clicks", "ctr", "cost_per_click"]
-    : ["spend", "leads", "cost_per_lead"];
+  // Only what ad platforms report campaign by campaign: store revenue and GA4 leads aren't split by
+  // campaign, so the same columns serve every brand type.
+  const byCampaign = ["spend", "clicks", "ctr", "cost_per_click"];
   return {
     version: DEFINITION_VERSION,
     controls: starterControls(),

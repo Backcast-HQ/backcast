@@ -226,6 +226,44 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0061 adds places to GA4 sessions and Shopify orders, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0061");
+    const placeColumns = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select table_name || '.' || column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name in ('shopify_orders', 'shopify_sales')
+             and column_name in ('country_code', 'region_code', 'region') order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.web_geo_daily");
+    expect(await placeColumns()).toEqual([]);
+    expect(await migrateUp(c)).toContain("0061_region_and_country");
+    expect(await publicTables(c)).toContain("wh.web_geo_daily");
+    expect(await placeColumns()).toEqual([
+      "shopify_orders.country_code",
+      "shopify_orders.region",
+      "shopify_orders.region_code",
+      "shopify_sales.country_code",
+      "shopify_sales.region",
+      "shopify_sales.region_code",
+    ]);
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'web_geo_daily' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'wh.web_geo_daily'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.web_geo_daily");
+    await migrateUp(c);
+  });
+
   it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
@@ -658,6 +696,39 @@ describe.runIf(adminUrl)("migrations", () => {
     await add("klaviyo", "klaviyo-client-2");
     expect(await kinds()).toEqual(["hubspot", "klaviyo", "linkedin"]);
     await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
+  it("0060 adds each member's last active time, not yet for everyone, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0060");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000060";
+    const user = "00000000-0000-4000-8000-000000000061";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0060')", [ws]);
+    await c.query("insert into users (id, email) values ($1, 'm0060@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'member')",
+      [ws, user],
+    );
+    expect(await migrateUp(c)).toContain("0060_member_last_active");
+    const { rows } = await c.query<{ last_active_at: Date | null }>(
+      "select last_active_at from memberships where user_id = $1",
+      [user],
+    );
+    expect(rows).toEqual([{ last_active_at: null }]);
+    await c.query("update memberships set last_active_at = now() where user_id = $1", [user]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'memberships' and column_name = 'last_active_at'",
+    );
+    expect(columns).toEqual([]);
+    const { rows: kept } = await c.query("select role from memberships where user_id = $1", [user]);
+    expect(kept).toEqual([{ role: "member" }]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = $1", [user]);
+    await migrateUp(c);
   });
 
   it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {
