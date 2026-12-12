@@ -45,7 +45,7 @@
       }
     }
   },
-  "developerTokenNotApproved": {
+  "cloudProjectNotApproved": {
     "status": 403,
     "body": {
       "error": {
@@ -57,8 +57,8 @@
             "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
             "errors": [
               {
-                "errorCode": { "authorizationError": "DEVELOPER_TOKEN_NOT_APPROVED" },
-                "message": "The developer token is only approved for use with test accounts."
+                "errorCode": { "authorizationError": "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION" },
+                "message": "The Google Cloud project is not approved for use with production accounts."
               }
             ],
             "requestId": "demo-request-0103"

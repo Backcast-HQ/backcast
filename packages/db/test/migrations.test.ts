@@ -667,6 +667,63 @@ describe.runIf(adminUrl)("migrations", () => {
   });
 
   // Before 0037's test, whose down and up put back 0037's own list of kinds.
+  it("0069 drops Google Ads developer tokens and needs a client ID, and its down allows them again", async () => {
+    const ws = "00000000-0000-4000-8000-000000000069";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0069')", [ws]);
+    const migration = loadMigrations().find((m) => m.id === "0069_drop_developer_tokens");
+    if (!migration) throw new Error("0069_drop_developer_tokens is missing");
+    const add = (kind: string, clientId: string | null) =>
+      c.query(
+        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
+         values ($1, gen_random_uuid(), $2, 'app', $3, 'tv1.1.sealed')`,
+        [ws, kind, clientId],
+      );
+    const rows = async () =>
+      (
+        await c.query<{ kind: string; client_id: string | null; sealed: string }>(
+          "select kind, client_id, sealed from platform_apps where workspace_id = $1 order by kind",
+          [ws],
+        )
+      ).rows;
+    const nullable = async () =>
+      (
+        await c.query<{ is_nullable: string }>(
+          `select is_nullable from information_schema.columns
+           where table_schema = 'public' and table_name = 'platform_apps' and column_name = 'client_id'`,
+        )
+      ).rows[0]?.is_nullable;
+
+    // As an install before it: a retired developer token beside a Google client.
+    await c.query(migration.down);
+    expect(await nullable()).toBe("YES");
+    await add("google-ads", null);
+    await add("google", "google-client-1");
+    // Down keeps 0022's rule: a token has no client ID, and an app always has one.
+    await expect(add("google-ads", "x")).rejects.toThrow(/platform_apps_client_id_kind/);
+    await expect(add("meta", null)).rejects.toThrow(/platform_apps_client_id_kind/);
+
+    await c.query(migration.up);
+    // The token goes, sealed secret and all; the Google client stays.
+    expect(await rows()).toEqual([
+      { kind: "google", client_id: "google-client-1", sealed: "tv1.1.sealed" },
+    ]);
+    expect(await nullable()).toBe("NO");
+    await expect(add("google-ads", null)).rejects.toThrow(/null value in column "client_id"/);
+    await expect(add("google-ads", "x")).rejects.toThrow(/platform_apps_kind_check/);
+    await expect(add("meta", null)).rejects.toThrow(/null value in column "client_id"/);
+    // 0042's HubSpot apps stay allowed.
+    await add("hubspot", "hubspot-client-1");
+
+    // Down restores the column as nullable and takes tokens again; the dropped ones don't return.
+    await c.query(migration.down);
+    expect(await nullable()).toBe("YES");
+    expect((await rows()).map((r) => r.kind)).toEqual(["google", "hubspot"]);
+    await add("google-ads", null);
+    await c.query(migration.up);
+    expect((await rows()).map((r) => r.kind)).toEqual(["google", "hubspot"]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
   it("0054 takes Klaviyo apps, and its down removes them", async () => {
     const ws = "00000000-0000-4000-8000-000000000054";
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0054')", [ws]);
