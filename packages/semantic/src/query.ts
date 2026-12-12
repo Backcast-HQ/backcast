@@ -24,8 +24,8 @@ import {
   type ColumnDimension,
 } from "@backcast/core";
 import Decimal from "decimal.js";
-import { and, between, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
-import type { PgTable } from "drizzle-orm/pg-core";
+import { and, between, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
 import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
@@ -279,17 +279,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   };
   if (!split?.groupBy) groupOf(ALL);
   else for (const g of query.groups ?? []) groupOf(groupKey(g));
-  // group -> distinct input -> day -> what that day's rows named (ADR 0034).
-  const named = new Map<string, Map<string, Map<string, Set<string>>>>();
-  const namesOf = (group: string, input: string, day: string) => {
-    const inputs = named.get(group) ?? new Map<string, Map<string, Set<string>>>();
-    named.set(group, inputs);
-    const days = inputs.get(input) ?? new Map<string, Set<string>>();
-    inputs.set(input, days);
-    const seen = days.get(day) ?? new Set<string>();
-    days.set(day, seen);
-    return seen;
-  };
+  // group -> distinct input -> asked period's index -> its count (ADR 0034).
+  const counted = new Map<string, Map<string, Map<number, number>>>();
   // input -> connection -> days it reported. A day counts where its connection's rows can go: a
   // platform's group, or past a platform filter, only its own platform's.
   const reported = new Map<string, Map<string, Set<string>>>();
@@ -318,15 +309,11 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         const days = groupOf(group).get(input) ?? new Map<string, Map<string, Decimal>>();
         const byCurrency = days.get(row.day) ?? new Map<string, Decimal>();
         days.set(row.day, byCurrency);
-        if (binding.distinct) {
-          // Kept as the names themselves, counted once per period (ADR 0034); the day reads 0
-          // here, which only says it was reported.
-          if (row.value !== null) namesOf(group, input, row.day).add(row.value);
-          continue;
-        }
+        // A distinct input's day only says it was reported: it's counted per period below.
+        if (binding.distinct) continue;
         const currency = row.currency ?? brand.currency; // counts need no conversion
         currencies.add(currency);
-        byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value ?? 0));
+        byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value));
       }
     }
   }
@@ -344,6 +331,42 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     throw new QueryError(
       `this would answer more than ${limit} rows (${groups.size} groups): filter it, or ask for fewer periods`,
     );
+  }
+  // Distinct inputs (ADR 0034), counted in the database once per asked period and group, never
+  // added up from days or connections. Connections read together unless they feed different
+  // platform groups; a platform filter leaves out the connections it drops.
+  for (const [input, bindings] of bound) {
+    const binding = bindings[0];
+    if (!binding?.distinct || ids.length === 0 || asked.length === 0) continue;
+    if (bindings.length > 1) throw new Error(`${input} is distinct and reads more than one table`);
+    const parts = new Map<string, string[]>();
+    for (const id of ids) {
+      const source = split?.source(id);
+      if (source && !source.kept) continue;
+      const part = source?.group === undefined ? ALL : groupKey(source.group);
+      parts.set(part, [...(parts.get(part) ?? []), id]);
+    }
+    for (const [part, reading] of parts) {
+      const by = split?.groupBy;
+      const rows = await readDistinct(
+        tx,
+        binding,
+        ids,
+        reading,
+        asked,
+        by,
+        filtersOf(query.filter),
+      );
+      for (const row of rows) {
+        const group = by === undefined ? ALL : by === "platform" ? part : groupKey(row.value);
+        groupOf(group);
+        const inputs = counted.get(group) ?? new Map<string, Map<number, number>>();
+        counted.set(group, inputs);
+        const byPeriod = inputs.get(input) ?? new Map<number, number>();
+        inputs.set(input, byPeriod);
+        byPeriod.set(row.period, (byPeriod.get(row.period) ?? 0) + row.count);
+      }
+    }
   }
   // A day the source reported with no rows in a group (or none left by the filter) is 0 there,
   // not missing (ADR 0009).
@@ -398,14 +421,20 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   }
 
   const groupKeys = [...dailyByGroup.keys()].sort(compareGroups);
-  const rows = asked.flatMap((period) =>
+  const rows = asked.flatMap((period, index) =>
     groupKeys.map((group) => ({
       ...period,
       ...(split?.groupBy ? { dimensions: { [split.groupBy]: groupValue(group) } } : {}),
       values: Object.fromEntries(
         query.metrics.map((key) => [
           key,
-          valueFor(key, period, dailyByGroup.get(group) ?? new Map(), unbound, named.get(group)),
+          valueFor(
+            key,
+            period,
+            dailyByGroup.get(group) ?? new Map(),
+            unbound,
+            (input) => counted.get(group)?.get(input)?.get(index) ?? 0,
+          ),
         ]),
       ),
     })),
@@ -621,14 +650,14 @@ export async function campaignTotals(
       for (const row of await readBinding(tx, b, ids, from, to, true)) {
         const t = entry(`${row.connection_id}/${row.campaign_id ?? ""}`);
         if (input === "clicks") {
-          t.clicks = t.clicks.plus(row.value ?? 0);
+          t.clicks = t.clicks.plus(row.value);
           continue;
         }
         const currency = row.currency ?? brand.currency;
         currencies.add(currency);
         const day = t.spend.get(row.day) ?? new Map<string, Decimal>();
         t.spend.set(row.day, day);
-        day.set(currency, (day.get(currency) ?? new D(0)).plus(row.value ?? 0));
+        day.set(currency, (day.get(currency) ?? new D(0)).plus(row.value));
       }
     }
   }
@@ -717,29 +746,27 @@ function valueFor(
   period: { from: string; to: string },
   daily: Map<string, Map<string, DayValue>>,
   unbound: Set<string>,
-  named: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>> = new Map(),
+  countOf: (input: string) => number = () => 0,
 ): string | null {
   const metric = metricOf(key);
   const byDay = new Map<string, Record<string, string>>();
   for (const input of inputsOf(metric)) {
     if (unbound.has(input)) return null;
     const distinct = metricOf(baseInput(input)).aggregation === "distinct";
-    // A distinct input's period value is how many it named across the period's days, each once
-    // (ADR 0034): set on the period's first reported day, so the sum over days is that count.
-    const once = new Set<string>();
+    // A distinct input's period value is its own count (ADR 0034), set on the period's first
+    // reported day so the sum over days is that count; with no day reported, it has no data.
     let first: string | null = null;
     for (const [day, value] of daily.get(input) ?? []) {
       if (day < period.from || day > period.to) continue;
       // A partly converted sum is never returned (ADR 0009).
       if (value === "no_fx") return null;
       if (distinct) {
-        for (const name of named.get(input)?.get(day) ?? []) once.add(name);
         if (first === null || day < first) first = day;
         continue;
       }
       byDay.set(day, { ...byDay.get(day), [input]: value.toFixed() });
     }
-    if (first !== null) byDay.set(first, { ...byDay.get(first), [input]: String(once.size) });
+    if (first !== null) byDay.set(first, { ...byDay.get(first), [input]: String(countOf(input)) });
   }
   const days: DailyValues[] = [...byDay].map(([date, values]) => ({ date, values }));
   const value = aggregate(metric, days);
@@ -793,8 +820,7 @@ interface RawRow extends Record<string, unknown> {
   connection_id: string;
   /** Set when the read is per campaign. */
   campaign_id: string | null;
-  /** A sum; for a distinct binding, what the row names, or null. */
-  value: string | null;
+  value: string;
 }
 interface BindingRow extends RawRow {
   /** The row's values of the column dimensions read, by key. */
@@ -816,12 +842,9 @@ async function readBinding(
   const reading = only ? ids.filter((id) => only.includes(id)) : ids;
   if (reading.length === 0) return [];
   const where = and(inArray(b.connectionId, reading), between(b.date, from, to), b.rows);
-  // A distinct binding (ADR 0034) reads what each row names, one row per name a day, not a sum:
-  // a row the filter drops names nothing, and still says the day was reported.
+  // A distinct binding's days only say what was reported: it's counted per period (readDistinct).
   const value = b.distinct
-    ? b.filter
-      ? sql`case when ${b.filter} then ${b.distinct} end`
-      : sql`${b.distinct}`
+    ? sql`0`
     : b.filter
       ? sql`coalesce(sum(${b.measure}) filter (where ${b.filter}), 0)`
       : sql`sum(${b.measure})`;
@@ -842,15 +865,92 @@ async function readBinding(
            ${campaign ?? sql`null`}::text as campaign_id,
            (${value})::text as value
            ${sql.join(picked, sql``)}
-      from ${b.table}
+      from ${b.table} ${joinsFor(
+        b,
+        columns.map((c) => c.key),
+        ids,
+      )}
      where ${where}
-     group by 1, 2, 3, 4${b.distinct ? sql`, 5` : sql``}${sql.join(grouped, sql``)}`);
+     group by 1, 2, 3, 4${sql.join(grouped, sql``)}`);
   return result.rows.map((row) => ({
     ...row,
     dims: Object.fromEntries(
       columns.map(({ key }, i) => [key, (row[`d${i}`] as string | null) ?? null]),
     ),
   }));
+}
+
+/** The joins the column dimensions read need, given the brand's connections in reports. */
+function joinsFor(b: Binding, dimensions: readonly string[], ids: readonly string[]): SQL {
+  const joins = dimensions.flatMap((d) => b.joins?.[d as ColumnDimension]?.(ids) ?? []);
+  return sql.join(joins, sql` `);
+}
+
+/** A column's value as results give it (columnValue), in SQL: blank and `(not set)` are null. */
+const normalized = (column: PgColumn | SQL) =>
+  sql`(case when trim(${column}::text) = '' or ${column}::text = '(not set)' then null
+            else ${column}::text end)`;
+
+/**
+ * A distinct binding's count in each asked period (ADR 0034): `count(distinct)` over the
+ * connections read, by the group-by column if the query groups by one. Column filters apply in
+ * the query, so a customer under two filtered values is still one.
+ */
+async function readDistinct(
+  tx: ScopedTx,
+  b: Binding,
+  ids: readonly string[],
+  reading: readonly string[],
+  asked: readonly { from: string; to: string }[],
+  groupBy: string | undefined,
+  filters: readonly DimensionFilter[],
+): Promise<{ period: number; value: string | null; count: number }[]> {
+  if (!b.distinct || reading.length === 0 || asked.length === 0) return [];
+  const columnOf = (d: string) => {
+    const column = b.columns?.[d as ColumnDimension];
+    if (!column) throw new Error(`${d} isn't a column of this binding`);
+    return column;
+  };
+  const columnFilters = filters.filter((f) => COLUMN_DIMENSIONS.has(f.dimension));
+  const by = groupBy !== undefined && COLUMN_DIMENSIONS.has(groupBy) ? groupBy : undefined;
+  const used = [...new Set([...(by ? [by] : []), ...columnFilters.map((f) => f.dimension)])];
+  const kept = columnFilters.map((f) => {
+    const value = normalized(columnOf(f.dimension));
+    const named = f.values.filter((v): v is string => v !== null);
+    const either = [
+      ...(named.length > 0
+        ? [
+            sql`${value} in (${sql.join(
+              named.map((v) => sql`${v}`),
+              sql`, `,
+            )})`,
+          ]
+        : []),
+      ...(f.values.includes(null) ? [sql`${value} is null`] : []),
+    ];
+    return either.length > 0 ? sql`(${sql.join(either, sql` or `)})` : sql`false`;
+  });
+  const from = asked.reduce((a, p) => (p.from < a ? p.from : a), asked[0]?.from ?? "");
+  const to = asked.reduce((a, p) => (p.to > a ? p.to : a), asked[0]?.to ?? "");
+  const list = sql.join(
+    asked.map((p, i) => sql`(${i}::int, ${p.from}::date, ${p.to}::date)`),
+    sql`, `,
+  );
+  const where = and(
+    inArray(b.connectionId, [...reading]),
+    between(b.date, from, to),
+    b.rows,
+    b.filter,
+    ...kept,
+  );
+  const result = await tx.execute<{ period: number; value: string | null; count: number }>(sql`
+    select p.i as period, ${by ? normalized(columnOf(by)) : sql`null::text`} as value,
+           count(distinct ${b.distinct})::int as count
+      from ${b.table} ${joinsFor(b, used, ids)}
+      join (values ${list}) as p(i, from_day, to_day) on ${b.date} between p.from_day and p.to_day
+     where ${where}
+     group by 1, 2`);
+  return result.rows;
 }
 
 /** Rates on each day into the brand's currency: direct, inverse, or across a shared base. */

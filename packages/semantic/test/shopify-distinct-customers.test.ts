@@ -25,6 +25,9 @@ const brandB = randomUUID();
 const shop = randomUUID();
 const shop2 = randomUUID();
 const shopB = randomUUID();
+// Another of Alpha's brands: its own customers, even with the same key.
+const brand2 = randomUUID();
+const shop3 = randomUUID();
 const run = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
 const tz = "America/New_York";
@@ -40,6 +43,7 @@ interface Placed {
   date: string;
   key: string | null;
   index: number | null;
+  product?: string;
 }
 const typeOf = (index: number | null) =>
   index === null ? null : index === 1 ? ("new" as const) : ("returning" as const);
@@ -72,19 +76,23 @@ const sale = (p: Placed) => ({
   totalAmount: "10",
   totalDiscountBeforeTaxes: "0",
   totalTax: "0",
+  productTitle: p.product ?? "Sock",
   customerKey: p.key,
   customerType: typeOf(p.index),
 });
 
 const placed: Placed[] = [
-  { ws: A, conn: shop, id: "a1", date: "2026-02-10", key: K1, index: 1 },
-  { ws: A, conn: shop, id: "a2", date: "2026-03-02", key: K1, index: 2 },
+  { ws: A, conn: shop, id: "a1", date: "2026-02-10", key: K1, index: 1, product: "Boot" },
+  { ws: A, conn: shop, id: "a2", date: "2026-03-02", key: K1, index: 2, product: "Boot" },
   { ws: A, conn: shop2, id: "a3", date: "2026-03-05", key: K1, index: 3 },
-  { ws: A, conn: shop, id: "a4", date: "2026-03-02", key: K2, index: 1 },
+  { ws: A, conn: shop, id: "a4", date: "2026-03-02", key: K2, index: 1, product: "Boot" },
   { ws: A, conn: shop, id: "a5", date: "2026-03-09", key: K2, index: 2 },
   { ws: A, conn: shop, id: "a6", date: "2026-03-03", key: K3, index: 5 },
   // A guest checkout: an order, but no customer.
   { ws: A, conn: shop, id: "a7", date: "2026-03-04", key: null, index: null },
+  // K2 first bought from Alpha's other brand in January: Alpha's first brand still sees them new
+  // in March, and the other brand's numbers are its own.
+  { ws: A, conn: shop3, id: "c1", date: "2026-01-20", key: K2, index: 1 },
   // Bravo's K1 is another workspace's person, and its K3 first ordered in January: neither may
   // reach Alpha's counts or cohorts.
   { ws: B, conn: shopB, id: "b1", date: "2026-03-02", key: K1, index: 2 },
@@ -112,15 +120,18 @@ describe.runIf(adminUrl)("Shopify distinct customers and cohorts", () => {
     c = connect(db.appUrl, { max: 2 });
     for (const [ws, slug, brandId, conns] of [
       [A, "alpha", brand, [shop, shop2]],
+      [A, "alpha2", brand2, [shop3]],
       [B, "bravo", brandB, [shopB]],
     ] as const) {
       await c.tenant.withWorkspace(ws, async (tx) => {
-        for (const table of ["wh.shopify_sales", "wh.shopify_orders"]) {
-          await tx.execute(
-            sql`select ensure_month_partitions(${table}::regclass, '2026-01-01', '2026-03-31')`,
-          );
+        if (slug !== "alpha2") {
+          for (const table of ["wh.shopify_sales", "wh.shopify_orders"]) {
+            await tx.execute(
+              sql`select ensure_month_partitions(${table}::regclass, '2026-01-01', '2026-03-31')`,
+            );
+          }
+          await tx.insert(workspaces).values({ id: ws, name: slug, slug });
         }
-        await tx.insert(workspaces).values({ id: ws, name: slug, slug });
         await tx.insert(brands).values({
           workspaceId: ws,
           id: brandId,
@@ -138,7 +149,7 @@ describe.runIf(adminUrl)("Shopify distinct customers and cohorts", () => {
             name: `${slug} ${i}`,
           });
         }
-        const own = placed.filter((p) => p.ws === ws);
+        const own = placed.filter((p) => (conns as readonly string[]).includes(p.conn));
         await tx.insert(shopifyOrders).values(own.map(order));
         await tx.insert(shopifySales).values(own.map(sale));
       });
@@ -231,6 +242,45 @@ describe.runIf(adminUrl)("Shopify distinct customers and cohorts", () => {
       metrics: ["customers", "keyed_orders"],
     });
     expect(filtered.rows[0]?.values).toEqual({ customers: "1", keyed_orders: "2" });
+  });
+
+  it("counts customers once per product, from the product lines they bought", async () => {
+    const { rows } = await query({ groupBy: "product.title" });
+    expect(rows.map((r) => [r.dimensions?.["product.title"], r.values])).toEqual([
+      ["Boot", { customers: "2" }],
+      ["Sock", { customers: "3" }],
+    ]);
+  });
+
+  it("counts each period on its own, overlapping periods included", async () => {
+    const { rows } = await query({
+      metrics: ["customers", "returning_customers"],
+      periods: [
+        { from: "2026-03-02", to: "2026-03-05" },
+        { from: "2026-03-04", to: "2026-03-09" },
+      ],
+    });
+    expect(rows.map((r) => [r.from, r.values])).toEqual([
+      ["2026-03-02", { customers: "3", returning_customers: "2" }],
+      ["2026-03-04", { customers: "2", returning_customers: "2" }],
+    ]);
+  });
+
+  it("keeps each brand's customers and cohorts to itself, in one workspace", async () => {
+    const other = await query(
+      { groupBy: "customer.cohort", from: "2026-01-20", to: "2026-01-20" },
+      A,
+      brand2,
+    );
+    expect(other.rows.map((r) => [r.dimensions?.["customer.cohort"], r.values])).toEqual([
+      ["2026-01", { customers: "1" }],
+    ]);
+    const { rows } = await query({ groupBy: "customer.cohort", to: "2026-03-02" });
+    // K2's January order in the other brand doesn't move them out of March here.
+    expect(rows.map((r) => [r.dimensions?.["customer.cohort"], r.values])).toEqual([
+      ["2026-02", { customers: "1" }],
+      ["2026-03", { customers: "1" }],
+    ]);
   });
 
   it("keeps each workspace's customers to itself", async () => {

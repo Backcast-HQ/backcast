@@ -64,9 +64,15 @@ export interface Binding {
   /**
    * The column each built-in dimension of its own family reads (ADR 0032): GA4's channel group,
    * source and medium, Search Console's device. A query by one the binding lacks can't split it.
-   * An expression works too, for a dimension looked up rather than stored (a customer's cohort).
+   * An expression works too, for a dimension looked up rather than stored (a customer's cohort),
+   * with the join it reads from in `joins`.
    */
   columns?: Partial<Record<ColumnDimension, PgColumn | SQL>>;
+  /**
+   * A join a column dimension needs, added only when the query uses it: given the brand's
+   * connections in reports, so a lookup stays within the brand.
+   */
+  joins?: Partial<Record<ColumnDimension, (connectionIds: readonly string[]) => SQL>>;
   /**
    * For a `distinct` input (ADR 0034): what each row names, counted once per period and group
    * instead of summing `measure`. Rows the filter drops, or that name nothing, count toward which
@@ -227,14 +233,24 @@ const PRODUCT_COLUMNS = {
 };
 /**
  * The month of a customer's first order (ADR 0034), as `YYYY-MM` in the brand's zone: the report
- * date of their order with customer order index 1 in any of the workspace's stores. Looked up, not
- * stored, so a first order restated or backfilled later moves the customer with no rewrite; null
- * when that order isn't loaded, or the row has no customer.
+ * date of their order with customer order index 1 in any of the brand's stores in reports. Looked
+ * up once per query, not stored, so a first order restated or backfilled later moves the customer
+ * with no rewrite; null when that order isn't loaded, or the row has no customer.
  */
-const cohortOf = (t: typeof shopifyOrders | typeof shopifySales) =>
-  sql`(select to_char(min(f.report_date), 'YYYY-MM') from wh.shopify_orders f
-        where f.workspace_id = ${t.workspaceId} and f.customer_key = ${t.customerKey}
-          and f.customer_order_index = 1)`;
+const cohortJoin =
+  (t: typeof shopifyOrders | typeof shopifySales) => (connectionIds: readonly string[]) =>
+    sql`left join (
+          select f.customer_key, to_char(min(f.report_date), 'YYYY-MM') as cohort
+            from wh.shopify_orders f
+           where f.customer_order_index = 1 and f.customer_key is not null
+             and f.connection_id in (${sql.join(
+               connectionIds.map((id) => sql`${id}::uuid`),
+               sql`, `,
+             )})
+           group by 1) customer_cohorts on customer_cohorts.customer_key = ${t.customerKey}`;
+const orderJoins = (t: typeof shopifyOrders | typeof shopifySales) => ({
+  "customer.cohort": cohortJoin(t),
+});
 
 /** Where an order came from and whose it was (ADR 0034), on its row and each of its sale lines. */
 const orderColumns = (t: typeof shopifyOrders | typeof shopifySales) => ({
@@ -249,7 +265,7 @@ const orderColumns = (t: typeof shopifyOrders | typeof shopifySales) => ({
   "order.utm_campaign": t.utmCampaign,
   "order.utm_content": t.utmContent,
   "order.utm_term": t.utmTerm,
-  "customer.cohort": cohortOf(t),
+  "customer.cohort": sql`customer_cohorts.cohort`,
 });
 const SALE_COLUMNS = { ...PRODUCT_COLUMNS, ...orderColumns(shopifySales) };
 const sales = {
@@ -258,6 +274,7 @@ const sales = {
   date: shopifySales.reportDate,
   currency: shopifySales.currency,
   columns: SALE_COLUMNS,
+  joins: orderJoins(shopifySales),
 };
 /** Shopify's orders, one row each: every loaded order counts, canceled and refunded included. */
 const orderRows = {
@@ -266,6 +283,7 @@ const orderRows = {
   date: shopifyOrders.reportDate,
   measure: sql`1`,
   columns: orderColumns(shopifyOrders),
+  joins: orderJoins(shopifyOrders),
 };
 const NET = sql`${shopifySales.totalAmount} - ${shopifySales.totalTax}`;
 // What the customer bought: an order, or an edit to one. Every other action (a return, a refund
@@ -300,7 +318,28 @@ const units = (filter: SQL): Binding => ({
   measure: sql`coalesce(${shopifySales.quantity}, 0)`,
   filter,
   columns: SALE_COLUMNS,
+  joins: orderJoins(shopifySales),
 });
+
+/**
+ * Customers by key (ADR 0034), each counted once per period and group, never summed: from their
+ * orders, or, by a product, from the product lines they bought.
+ */
+const customersWhere = (orders: SQL, lines: SQL): Binding[] => [
+  {
+    ...orderRows,
+    distinct: shopifyOrders.customerKey,
+    filter: sql`${shopifyOrders.customerKey} is not null and ${orders}`,
+    recuts: [
+      {
+        ...sales,
+        measure: sql`1`,
+        distinct: shopifySales.customerKey,
+        filter: sql`${shopifySales.customerKey} is not null and ${SOLD} and ${lines}`,
+      },
+    ],
+  },
+];
 
 /**
  * An ad engagement count (ADR 0023). Null where the platform doesn't report it, so only rows that
@@ -427,21 +466,11 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       filter: sql`${shopifySales.lineType} in ('product', 'adjustment') and ${shopifySales.customerType} = 'new'`,
     },
   ],
-  // Customers by key (ADR 0034): each counted once per period, never summed.
-  customers: [
-    {
-      ...orderRows,
-      distinct: shopifyOrders.customerKey,
-      filter: sql`${shopifyOrders.customerKey} is not null`,
-    },
-  ],
-  returning_customers: [
-    {
-      ...orderRows,
-      distinct: shopifyOrders.customerKey,
-      filter: sql`${shopifyOrders.customerKey} is not null and ${shopifyOrders.customerType} = 'returning'`,
-    },
-  ],
+  customers: customersWhere(sql`true`, sql`true`),
+  returning_customers: customersWhere(
+    sql`${shopifyOrders.customerType} = 'returning'`,
+    sql`${shopifySales.customerType} = 'returning'`,
+  ),
   keyed_orders: [{ ...orderRows, filter: sql`${shopifyOrders.customerKey} is not null` }],
   keyed_revenue: [
     {
