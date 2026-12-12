@@ -3,7 +3,7 @@
 // ad groups, so campaign rows carry none (null, not zero), as Meta's don't; conversions come from
 // the actions stream, classified into Google's category names. Video plays, likes, comments,
 // shares and follows load as the ad engagement counts (ADR 0023); TikTok has no engagement total,
-// so that stays null. Watch-depth counts (2s, 6s, 100%) stay in raw.
+// so that stays null. Watch-depth counts (2s, 6s, 100%) load too (ADR 0035).
 import { decimalString } from "@backcast/connectors-sdk";
 import {
   adCampaignDaily,
@@ -36,6 +36,10 @@ export const tiktokCampaignReportDaily = z.object({
   comments: count.optional(),
   shares: count.optional(),
   follows: count.optional(),
+  /** video_watched_2s, video_watched_6s and video_views_p100: watch depth (ADR 0035). */
+  videoWatched2s: count.optional(),
+  videoWatched6s: count.optional(),
+  videoViewsP100: count.optional(),
 });
 
 /** campaign_actions_daily: conversions per campaign, day and type, keyed [campaignId, actionType]. */
@@ -96,6 +100,9 @@ export const tiktokCampaignReport = defineWhMapping({
       shares: row.shares ?? null,
       follows: row.follows ?? null,
       engagements: null,
+      videoViews2s: row.videoWatched2s ?? null,
+      videoViews6s: row.videoWatched6s ?? null,
+      videoP100: row.videoViewsP100 === undefined ? null : String(row.videoViewsP100),
       runId: ctx.runId,
     },
   ],
