@@ -20,14 +20,18 @@ as whole is one the load deletes stored rows against.
 
 ## Streams
 
-| Stream                   | Grain | Key                        | Notes                                                                                                                                           |
-| ------------------------ | ----- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `campaign_report_daily`  | day   | `campaignId`               | Spend (`advertiser_cost`), impressions (`impressions_won`), clicks and auctions bid on (`impressions_bid_on`), with the campaign's name.        |
-| `campaign_actions_daily` | day   | `campaignId`, `actionType` | `pixel_<1-5>_post_click` and `pixel_<1-5>_post_view`, from `conversions<n>_pc` and `_pv`, valued by their `_rev` fields. Zero rows are dropped. |
+| Stream                   | Grain | Key                                     | Notes                                                                                                                                           |
+| ------------------------ | ----- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | day   | `campaignId`                            | Spend (`advertiser_cost`), impressions (`impressions_won`), clicks and auctions bid on (`impressions_bid_on`), with the campaign's name.        |
+| `campaign_actions_daily` | day   | `campaignId`, `actionType`              | `pixel_<1-5>_post_click` and `pixel_<1-5>_post_view`, from `conversions<n>_pc` and `_pv`, valued by their `_rev` fields. Zero rows are dropped. |
+| `ad_group_report_daily`  | day   | `campaignId`, `adGroupId`               | Re-cut of the campaign report by `ad_group_id` (the line item), with `ad_group_name` (ADR 0035).                                                |
+| `ad_group_actions_daily` | day   | `campaignId`, `adGroupId`, `actionType` | Re-cut of the campaign actions by ad group.                                                                                                     |
 
-Both read `/api/reports` with `campaign_status=all`, so an archived campaign's history stays, in
-spans of at most 31 days. Choozle answers one row per ad group per day; each stream sums a
-campaign's ad groups per day. Amounts come as JSON numbers and counts now and then as strings, so
+All read `/api/reports` with `campaign_status=all`, so an archived campaign's history stays, in
+spans of at most 31 days. Choozle answers one row per ad group per day; the campaign streams sum a
+campaign's ad groups per day, and the ad group streams keep them. The streams of one sync share
+one read of each window (kept five minutes, by login, account and window), so the ad groups cost
+no request of their own. Amounts come as JSON numbers and counts now and then as strings, so
 each is read as the decimal it prints as and summed as whole numbers of its smallest digit, never
 through a float. An answer that isn't a list, a row for another account and a row outside the span
 asked for each fail the run rather than be read.

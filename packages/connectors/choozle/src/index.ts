@@ -21,6 +21,10 @@ import {
   signIn,
 } from "./client.ts";
 import {
+  type AdGroupActionsRow,
+  adGroupActionsRow,
+  type AdGroupReportRow,
+  adGroupReportRow,
   type CampaignActionsRow,
   campaignActionsRow,
   type CampaignReportRow,
@@ -28,12 +32,22 @@ import {
   CURRENCY,
   type ReportRow,
   reportRow,
+  toAdGroupActionsRows,
+  toAdGroupReportRows,
   toCampaignActionsRows,
   toCampaignReportRows,
 } from "./rows.ts";
 
 export { API_BASE, choozleError, signature, signIn, timestamp } from "./client.ts";
-export { addDecimals, amount, toCampaignActionsRows, toCampaignReportRows } from "./rows.ts";
+export {
+  addDecimals,
+  amount,
+  toAdGroupActionsRows,
+  toAdGroupReportRows,
+  toCampaignActionsRows,
+  toCampaignReportRows,
+} from "./rows.ts";
+export type { AdGroupActionsRow, AdGroupReportRow } from "./rows.ts";
 export type { CampaignActionsRow, CampaignReportRow, Credentials, ReportRow };
 
 export const configSchema = z.object({
@@ -162,15 +176,35 @@ export async function readReports(
   return out;
 }
 
+/**
+ * The report rows read in the last few minutes, by login, account and window. Every stream reads the same
+ * report, so the streams of one sync share one read (ADR 0035: the ad groups cost no request).
+ */
+const recent = new Map<string, { at: number; rows: ReportRow[] }>();
+const SHARE_MS = 5 * 60_000;
+
+/** Forgets the shared reads; for tests. */
+export function forgetReports(): void {
+  recent.clear();
+}
+
 /** Reads a window and shapes it; a value Choozle sent that can't be read fails without retrying. */
 async function windowRows<Row>(
   ctx: CallContext & { config: Config },
   window: DateWindow,
   shape: (rows: ReportRow[]) => Row[],
 ): Promise<Row[]> {
-  const token = await signIn(ctx);
-  await theAccount(ctx, token, ctx.config.accountId);
-  const rows = await readReports(ctx, token, ctx.config.accountId, window);
+  // By login too: a read is shared only with streams the same Choozle user could run.
+  const key = JSON.stringify([ctx.credentials.email, ctx.config.accountId, window.from, window.to]);
+  const now = Date.now();
+  for (const [k, v] of recent) if (now - v.at > SHARE_MS) recent.delete(k);
+  let rows = recent.get(key)?.rows;
+  if (rows === undefined) {
+    const token = await signIn(ctx);
+    await theAccount(ctx, token, ctx.config.accountId);
+    rows = await readReports(ctx, token, ctx.config.accountId, window);
+    recent.set(key, { at: now, rows });
+  }
   try {
     return shape(rows);
   } catch (error) {
@@ -248,6 +282,36 @@ export const connector = defineConnector<Config, Credentials>({
       async read(ctx, { window }) {
         const rows = await windowRows(ctx, window, toCampaignActionsRows);
         ctx.log("choozle campaign actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdGroupReportRow>({
+      name: "ad_group_report_daily",
+      grain: "day",
+      timeZone: "utc",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      cutOf: "campaign_report_daily",
+      rowSchema: adGroupReportRow,
+      key: ["campaignId", "adGroupId"],
+      measures: ["impressions", "clicks", "spend"],
+      async read(ctx, { window }) {
+        const rows = await windowRows(ctx, window, toAdGroupReportRows);
+        ctx.log("choozle ad groups read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdGroupActionsRow>({
+      name: "ad_group_actions_daily",
+      grain: "day",
+      timeZone: "utc",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      cutOf: "campaign_actions_daily",
+      rowSchema: adGroupActionsRow,
+      key: ["campaignId", "adGroupId", "actionType"],
+      measures: ["conversions", "conversionsValue"],
+      async read(ctx, { window }) {
+        const rows = await windowRows(ctx, window, toAdGroupActionsRows);
+        ctx.log("choozle ad group actions read", { window, rows: rows.length });
         return { rows, cursor: null };
       },
     }),

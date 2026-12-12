@@ -54,6 +54,12 @@ export const reportRow = z
     account_id: z.union([z.string(), z.number()]).transform(String).optional(),
     campaign_id: z.union([z.string().min(1), z.number()]).transform(String),
     campaign_name: z.string().nullish(),
+    /** The line item; absent on rows from before ad groups were read. */
+    ad_group_id: z
+      .union([z.string().min(1), z.number()])
+      .transform(String)
+      .optional(),
+    ad_group_name: z.string().nullish(),
   })
   .catchall(z.unknown());
 export type ReportRow = z.infer<typeof reportRow>;
@@ -120,9 +126,22 @@ export function addDecimals(values: readonly string[]): string {
 
 /** Report rows grouped by campaign and day, in the order each group first appears. */
 function byCampaignDay(rows: readonly ReportRow[]): ReportRow[][] {
+  return grouped(rows, (row) => `${row.date.slice(0, 10)}|${row.campaign_id}`);
+}
+
+/** Report rows grouped by campaign, ad group and day: one each, unless Choozle repeats one. */
+function byAdGroupDay(rows: readonly ReportRow[]): ReportRow[][] {
+  return grouped(rows, (row) => {
+    if (row.ad_group_id === undefined)
+      throw new Error("Choozle sent a report row with no ad group");
+    return `${row.date.slice(0, 10)}|${row.campaign_id}|${row.ad_group_id}`;
+  });
+}
+
+function grouped(rows: readonly ReportRow[], keyOf: (row: ReportRow) => string): ReportRow[][] {
   const groups = new Map<string, ReportRow[]>();
   for (const row of rows) {
-    const key = `${row.date.slice(0, 10)}|${row.campaign_id}`;
+    const key = keyOf(row);
     const group = groups.get(key);
     if (group) group.push(row);
     else groups.set(key, [row]);
@@ -178,4 +197,48 @@ export function toCampaignActionsRows(rows: readonly ReportRow[]): CampaignActio
     }
   }
   return out;
+}
+
+export const adGroupReportRow = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  adGroupId: z.string().min(1),
+  /** Empty when Choozle sends none. */
+  adGroupName: z.string(),
+  impressions: count,
+  clicks: count,
+  spend: decimalString,
+  currency: z.literal(CURRENCY),
+});
+export type AdGroupReportRow = z.infer<typeof adGroupReportRow>;
+
+/** One row per ad group (line item) and day, as the report sends it (ADR 0035). */
+export function toAdGroupReportRows(rows: readonly ReportRow[]): AdGroupReportRow[] {
+  return byAdGroupDay(rows).map((group) => {
+    const first = group[0] as ReportRow;
+    const sum = (field: string) => group.reduce((n, r) => n + wholeCount(r[field], field), 0);
+    return adGroupReportRow.parse({
+      date: first.date.slice(0, 10),
+      campaignId: first.campaign_id,
+      adGroupId: first.ad_group_id,
+      adGroupName: group.find((r) => r.ad_group_name)?.ad_group_name?.trim() ?? "",
+      impressions: sum("impressions_won"),
+      clicks: sum("clicks"),
+      spend: addDecimals(group.map((r) => amount(r.advertiser_cost, "advertiser_cost"))),
+      currency: CURRENCY,
+    });
+  });
+}
+
+export const adGroupActionsRow = campaignActionsRow.extend({ adGroupId: z.string().min(1) });
+export type AdGroupActionsRow = z.infer<typeof adGroupActionsRow>;
+
+/** Each ad group's pixel conversions per day, as the campaign's are read. */
+export function toAdGroupActionsRows(rows: readonly ReportRow[]): AdGroupActionsRow[] {
+  return byAdGroupDay(rows).flatMap((group) => {
+    const adGroupId = (group[0] as ReportRow).ad_group_id;
+    return toCampaignActionsRows(group).map((row) =>
+      adGroupActionsRow.parse({ ...row, adGroupId }),
+    );
+  });
 }
