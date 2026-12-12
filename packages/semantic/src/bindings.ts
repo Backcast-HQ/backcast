@@ -426,16 +426,32 @@ const reportedAmount = (column: "allConversionsValue" | "cartRevenue"): Binding[
  */
 const searchShare = (
   column: "impressions" | "eligibleImpressions" | "lostBudgetImpressions" | "lostRankImpressions",
-): Binding[] => [
-  {
-    table: adSearchShareDaily,
-    connectionId: adSearchShareDaily.connectionId,
-    date: adSearchShareDaily.date,
-    campaignId: adSearchShareDaily.campaignId,
-    measure: sql`${adSearchShareDaily[column]}`,
-    rows: sql`${adSearchShareDaily.adGroupId} is null`,
-  },
-];
+): Binding[] => {
+  const t = adSearchShareDaily;
+  const base = {
+    table: t,
+    connectionId: t.connectionId,
+    date: t.date,
+    campaignId: t.campaignId,
+    measure: sql`${t[column]}`,
+  };
+  return [
+    {
+      ...base,
+      rows: sql`${t.adGroupId} is null`,
+      columns: { "ad.campaign_group": campaignGroupOf(t) },
+      // The ad group rows, read only for a query by ad group: Google's only.
+      recuts: [
+        {
+          ...base,
+          rows: sql`${t.adGroupId} is not null`,
+          providers: ["google-ads"],
+          columns: { "ad.ad_group": adGroupNameOf(t), "ad.campaign_group": campaignGroupOf(t) },
+        },
+      ],
+    },
+  ];
+};
 
 /** Inputs whose meaning doesn't depend on a revenue scope. */
 const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {

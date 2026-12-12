@@ -260,10 +260,11 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     for (const [input, bindings] of bound) {
       const read = bindings.map((b) => bindingFor(b, dimensions));
       if (read.every((b) => b !== null)) {
-        bound.set(
-          input,
-          read.map((b) => coveredBy(b, input)),
-        );
+        const covered: Binding[] = [];
+        for (const [i, b] of read.entries()) {
+          covered.push(await coveredBy(b, bindings[i] as Binding, input));
+        }
+        bound.set(input, covered);
         continue;
       }
       // Named: the first dimension the input lacks on its own, or, when it has each but not
@@ -281,19 +282,36 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     }
   }
   /**
-   * A re-cut that names its platforms reads only their connections; each other ad platform in
-   * reports is left out of the input, with a warning naming it (ADR 0035).
+   * A re-cut that names its platforms reads only their connections; each other platform with
+   * rows of the input's totals in range is left out of the input, with a warning naming it (ADR
+   * 0035). A platform that never reports the input (Meta's search share) isn't named.
    */
-  function coveredBy(b: Binding, input: string): Binding {
+  async function coveredBy(b: Binding, totals: Binding, input: string): Promise<Binding> {
     const providers = b.providers;
     if (!providers) return b;
     const dimension = dimensions.find((d) => d.startsWith("ad.")) ?? dimensions[0] ?? "";
+    const others = accounts.filter(
+      (a) => AD_PROVIDERS.includes(a.provider) && !providers.includes(a.provider),
+    );
+    const withRows =
+      others.length === 0
+        ? []
+        : await tx
+            .selectDistinct({ id: sql<string>`${totals.connectionId}::text` })
+            .from(totals.table)
+            .where(
+              and(
+                inArray(
+                  totals.connectionId,
+                  others.map((a) => a.id),
+                ),
+                between(totals.date, query.from, query.to),
+                totals.rows,
+              ),
+            );
+    const reporting = new Set(withRows.map((r) => r.id));
     const left = [
-      ...new Set(
-        accounts
-          .filter((a) => AD_PROVIDERS.includes(a.provider) && !providers.includes(a.provider))
-          .map((a) => a.provider),
-      ),
+      ...new Set(others.filter((a) => reporting.has(a.id)).map((a) => a.provider)),
     ].sort();
     for (const platform of left) {
       for (const metric of query.metrics) {

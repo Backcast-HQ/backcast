@@ -13,6 +13,7 @@ import {
   adKeywordDaily,
   adKeywords,
   ads,
+  adSearchShareDaily,
   adSearchTermDaily,
   brands,
   connect,
@@ -101,6 +102,7 @@ describe.runIf(adminUrl)("queries by ad dimensions", () => {
         "ad_device_daily",
         "ad_keyword_daily",
         "ad_search_term_daily",
+        "ad_search_share_daily",
       ]) {
         await tx.execute(
           sql`select ensure_month_partitions(${`wh.${t}`}::regclass, '2026-03-01', '2026-03-31')`,
@@ -194,6 +196,40 @@ describe.runIf(adminUrl)("queries by ad dimensions", () => {
         },
       ]);
     });
+  });
+
+  it("splits search impression share by ad group from Google's ad group rows", async () => {
+    await inA((tx) =>
+      tx.insert(adSearchShareDaily).values(
+        [
+          [null, 500, "1000"],
+          ["ga", 300, "500"],
+          ["gb", 200, "500"],
+        ].map(([adGroupId, impressions, eligible]) => ({
+          workspaceId: A,
+          connectionId: google,
+          date: day,
+          campaignId: "g1",
+          adGroupId: adGroupId as string | null,
+          sourceTz: "America/New_York",
+          impressions: impressions as number,
+          eligibleImpressions: eligible as string,
+          lostBudgetImpressions: "0",
+          lostRankImpressions: "0",
+          capped: false,
+          runId: run,
+        })),
+      ),
+    );
+    const total = await query({ metrics: ["search_impression_share"] });
+    expect(total.rows[0]?.values.search_impression_share).toBe("50");
+    const r = await query({ metrics: ["search_impression_share"], groupBy: "ad.ad_group" });
+    expect(by(r, "ad.ad_group", "search_impression_share")).toEqual([
+      ["Boots", "40"],
+      ["Shoes", "60"],
+    ]);
+    // Meta and LinkedIn never report search share: nothing of theirs is left out.
+    expect(r.warnings).toEqual([]);
   });
 
   afterAll(async () => {
