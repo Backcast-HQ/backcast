@@ -183,4 +183,5 @@ export const allMappings: readonly {
   provider: string;
   stream: string;
   table: WhDailyTable | WhGroupTable;
+  period?: "week" | "month" | undefined;
 }[] = [...windowMappings, ...groupMappings];

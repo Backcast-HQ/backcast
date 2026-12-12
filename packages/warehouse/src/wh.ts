@@ -81,6 +81,16 @@ export function checkWhMappings(
   const seen = new Map<string, string>();
   for (const m of mappings) {
     const { schema, name } = getTableConfig(m.table);
+    // A period table's streams each name their period, and only a period table's do: a stream
+    // without one would clear every period's rows when it loads.
+    const periodTable = getTableConfig(m.table).columns.some((c) => c.name === "period");
+    if (periodTable !== (m.period !== undefined)) {
+      throw new Error(
+        periodTable
+          ? `${m.provider} ${m.stream} loads the period table ${schema ?? "public"}.${name} without naming its period`
+          : `${m.provider} ${m.stream} names a period, but ${schema ?? "public"}.${name} has none`,
+      );
+    }
     // A period table takes one stream per provider and period.
     const key = `${m.provider}\u0000${schema ?? "public"}.${name}\u0000${m.period ?? ""}`;
     const other = seen.get(key);
