@@ -38,6 +38,7 @@ import { proposalChanges } from "../../lib/report-proposal.ts";
 import { addTemplateTab } from "../../lib/report-templates.ts";
 import { definitionThumbnail, thumbnail } from "../../lib/report-thumbnail.ts";
 import { AddTabDialog } from "./add-tab-dialog.tsx";
+import { ModuleLibrary } from "./module-library.tsx";
 import { SaveTemplateButton } from "./template-dialogs.tsx";
 import {
   addFilterControl,
@@ -956,53 +957,22 @@ export function ReportBuilder({
                     The modules come from the template, so they can&apos;t change here.
                   </p>
                 ) : (
-                  <ul className="grid grid-cols-1 gap-2" aria-label="Module types">
-                    {MODULE_TYPES.map((t) => (
-                      <li key={t}>
-                        <button
-                          type="button"
-                          disabled={!canAddModule(definition, tab.id)}
-                          aria-describedby={`type-help-${t}`}
-                          onClick={() => add(t)}
-                          className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover disabled:opacity-50"
-                        >
-                          <span className="text-sm font-semibold">
-                            <span className="sr-only">Add </span>
-                            {TYPE_LABELS[t]}
-                          </span>
-                          <span
-                            id={`type-help-${t}`}
-                            aria-hidden="true"
-                            className="text-xs text-text-2"
-                          >
-                            {TYPE_HELP[t]}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                    <li>
-                      <button
-                        type="button"
-                        disabled={!canAddModule(definition, tab.id)}
-                        aria-describedby="type-help-heading"
-                        onClick={addHeading}
-                        className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover disabled:opacity-50"
-                      >
-                        <span className="text-sm font-semibold">
-                          <span className="sr-only">Add </span>
-                          Section heading
-                        </span>
-                        <span
-                          id="type-help-heading"
-                          aria-hidden="true"
-                          className="text-xs text-text-2"
-                        >
-                          A heading with an optional subtitle, to start a section such as Paid
-                          search.
-                        </span>
-                      </button>
-                    </li>
-                  </ul>
+                  <ModuleLibrary
+                    disabled={!canAddModule(definition, tab.id)}
+                    items={[
+                      ...MODULE_TYPES.map((t) => ({
+                        item: t,
+                        label: TYPE_LABELS[t],
+                        help: TYPE_HELP[t],
+                      })),
+                      {
+                        item: "section heading" as const,
+                        label: "Section heading",
+                        help: "A heading with an optional subtitle, to start a section such as Paid search.",
+                      },
+                    ]}
+                    onAdd={(item) => (item === "section heading" ? addHeading() : add(item))}
+                  />
                 )}
                 <ControlsCard
                   definition={definition}
