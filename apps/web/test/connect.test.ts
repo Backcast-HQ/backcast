@@ -37,10 +37,12 @@ import {
   loginAccounts,
   MAX_ACCOUNTS,
   readCredentials,
+  signInFailure,
   typedAccountId,
   type ConnectDeps,
   type ProviderSetup,
 } from "../lib/connect.ts";
+import { OAUTH_OUTCOMES } from "../lib/oauth-copy.ts";
 import { CloudProjectNotApprovedError } from "@backcast/connector-google-ads";
 import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
 import { providerSetup } from "../lib/connectors.ts";
@@ -736,6 +738,14 @@ describe.runIf(adminUrl)("connecting an account", () => {
         (e: unknown) => e,
       );
       expect(testOnly).toBeInstanceOf(CloudProjectNotApprovedError);
+      // A sign-in that ends here goes back saying so, with Google's page, not "didn't work".
+      expect(signInFailure(testOnly)).toBe("testaccess");
+      expect(OAUTH_OUTCOMES.testaccess).toMatch(/only Test access.*Explorer, Basic or Standard/);
+      expect(OAUTH_OUTCOMES.testaccess).toContain(
+        "https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
+      );
+      expect(signInFailure(new ConnectError("no accounts"))).toBe("noaccounts");
+      expect(signInFailure(new Error("boom"))).toBe("failed");
       listing = "refused";
       // A key that names no one proves nothing until it lists something.
       await expect(addLogin(deps, keyedSetup, { apiKey: `${KEY}-unproven` })).rejects.toThrow(

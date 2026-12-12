@@ -649,6 +649,18 @@ async function checkAndSave(
   return { id, name };
 }
 
+/**
+ * Which fixed outcome a sign-in that failed after the platform's grant goes back with (the words
+ * are OAUTH_OUTCOMES', in lib/oauth-copy.ts). Only "failed" is worth logging.
+ */
+export function signInFailure(error: unknown): "noaccounts" | "testaccess" | "failed" {
+  // The account reaches nothing Backcast can connect.
+  if (error instanceof ConnectError) return "noaccounts";
+  // The Google client's Cloud project can't read real Google Ads accounts yet.
+  if (error instanceof CloudProjectNotApprovedError) return "testaccess";
+  return "failed";
+}
+
 /** What to tell the person when a step fails. Platform details go to the log, not the page. */
 export function failureMessage(error: unknown, platform: string): string {
   if (error instanceof ConnectError) return error.message;

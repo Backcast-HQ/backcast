@@ -26,15 +26,14 @@ checkout to the release, so `docker/compose.yml` passes it on, and add it to `do
   longer has **Share** and the brand's **Sharing** tab is gone; links made from either before keep
   working until revoked, under **Older brand links** on the brand's **Reports** page. See
   [Share links](../how-to/share-links.mdx).
-- **Stored Google Ads developer tokens are deleted.** Migration 0069 deletes any developer tokens
-  still stored under **Apps**, and Backcast never sends one to Google again, even from logins saved
-  with one. Google retired developer tokens on September 9, 2026: its servers ignore them, and a
+- **Google Ads developer tokens stored under Apps are deleted.** Migration 0069 deletes them, and
+  Backcast never sends one to Google again, even from a login saved with one (a login's copy is
+  never read, and goes the next time its credentials are saved). Google retired developer tokens on September 9, 2026: its servers ignore them, and a
   later Google Ads API version will start refusing requests that send one. Google Ads access
   belongs to the Google Cloud project that owns your Google client, at that project's
   [access level](https://developers.google.com/google-ads/api/docs/api-policy/access-levels):
   **Test** reaches only test accounts, and real accounts need **Explorer**, **Basic** or
-  **Standard**. A connection through a project with only Test access now fails with a message
-  saying so. See [Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access).
+  **Standard**. Signing in or connecting through a project with only Test access now says so. See [Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access).
 
 ## 0.12.0
 
