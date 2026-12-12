@@ -253,10 +253,20 @@ describe("every few hours", () => {
 
   it("is due on its first run, then again only once its hours have passed", () => {
     const now = "2026-12-10T12:00:00Z";
-    const at = (lastFullAt: string) => ({ lastFullAt });
+    const at = (lastFullAt: string, status: StreamState["status"] = "ok") => ({
+      lastFullAt,
+      status,
+    });
     expect(incrementalDue({ everyHours: 6 }, null, now)).toBe(true);
     expect(incrementalDue({ everyHours: 6 }, at("2026-12-10T07:00:00Z"), now)).toBe(false);
     expect(incrementalDue({ everyHours: 6 }, at("2026-12-10T06:00:00Z"), now)).toBe(true);
+    // Up to half an hour early is due, so an hourly schedule doesn't slip an hour each cycle.
+    expect(incrementalDue({ everyHours: 6 }, at("2026-12-10T06:25:00Z"), now)).toBe(true);
+    expect(incrementalDue({ everyHours: 6 }, at("2026-12-10T06:35:00Z"), now)).toBe(false);
+    // A stream that isn't ok (a failed backfill chunk) is retried at once.
+    expect(incrementalDue({ everyHours: 6 }, at("2026-12-10T11:00:00Z", "failing"), now)).toBe(
+      true,
+    );
     // Stamped in the future (clock skew): never held back.
     expect(incrementalDue({ everyHours: 6 }, at("2027-01-01T00:00:00Z"), now)).toBe(true);
     // Without everyHours, every sync is due.
