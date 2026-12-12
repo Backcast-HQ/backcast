@@ -62,6 +62,13 @@ describe("ga4 rows", () => {
       keyEvents: "3",
       totalRevenue: "-35.25",
       userEngagementSeconds: 20112,
+      newUsers: 155,
+      eventCount: 2343,
+      addToCarts: 38,
+      checkouts: 19,
+      purchases: 9,
+      purchaseRevenue: "497.25",
+      eventValue: "0",
       currency: "USD",
     });
   });
@@ -90,6 +97,12 @@ describe("ga4 rows", () => {
       keyEvents: "3",
       totalRevenue: "310.25",
       userEngagementSeconds: 3900,
+      newUsers: 32,
+      eventCount: 489,
+      addToCarts: 8,
+      checkouts: 4,
+      purchases: 2,
+      purchaseRevenue: "110.5",
       currency: "USD",
     });
     // A region with no country names nothing: it's summed into the unknown place.
@@ -98,6 +111,83 @@ describe("ga4 rows", () => {
     );
     expect(rows).toContainEqual(
       expect.objectContaining({ countryId: "US", region: "(not set)", sessions: 2 }),
+    );
+  });
+
+  it("lands sessions by campaign, with its id, source, medium and channel group", async () => {
+    const { rows } = await sync("campaign_daily");
+    expect(rows).toHaveLength(3);
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        date: "2026-12-01",
+        campaignName: "spring_sale",
+        campaignId: "20001",
+        source: "google",
+        medium: "cpc",
+        channelGroup: "Paid Search",
+        sessions: 120,
+        purchases: 3,
+        purchaseRevenue: "165.75",
+      }),
+    );
+  });
+
+  it("lands sessions by device and new versus returning", async () => {
+    const rows = (await sync("device_daily")).rows.map((r) => mappings.deviceDaily.parse(r));
+    expect(rows.map((r) => [r.deviceCategory, r.newVsReturning, r.sessions])).toEqual(
+      expect.arrayContaining([
+        ["mobile", "new", 250],
+        ["desktop", "returning", 160],
+        ["tablet", "(not set)", 8],
+      ]),
+    );
+  });
+
+  it("lands landing pages without query strings, folding GA4's (other) row", async () => {
+    const rows = (await sync("landing_page_daily")).rows.map((r) =>
+      mappings.landingPageDaily.parse(r),
+    );
+    const day = rows.filter((r) => r.date === "2026-12-01");
+    expect(day.map((r) => [r.landingPage, r.folded, r.channelGroup, r.sessions])).toEqual(
+      expect.arrayContaining([
+        ["/", false, "Organic Search", 300],
+        // The path with a query string is the same page: its sessions are summed in.
+        ["/products/blue-mug", false, "Paid Search", 80],
+        ["(not set)", false, "Direct", 4],
+        ["(other)", true, "Organic Search", 12],
+      ]),
+    );
+    expect(day).toHaveLength(4);
+    expect(JSON.stringify(rows)).not.toContain("example.com");
+  });
+
+  it("lands page views by page path, without fragments", async () => {
+    const { rows } = await sync("page_daily");
+    expect(rows).toContainEqual({
+      date: "2026-12-01",
+      pagePath: "/cart",
+      folded: false,
+      channelGroup: "Organic Search",
+      screenPageViews: 35,
+      eventCount: 105,
+      keyEvents: "0",
+      userEngagementSeconds: 700,
+    });
+  });
+
+  it("lands every event by name with its count, key events and value", async () => {
+    const { rows } = await sync("events_daily");
+    expect(rows).toContainEqual({
+      date: "2026-12-01",
+      eventName: "purchase",
+      channelGroup: "Paid Search",
+      eventCount: 3,
+      keyEvents: "3",
+      eventValue: "165.75",
+      currency: "USD",
+    });
+    expect(rows).toContainEqual(
+      expect.objectContaining({ eventName: "page_view", eventCount: 1033, keyEvents: "0" }),
     );
   });
 
@@ -110,6 +200,18 @@ describe("ga4 rows", () => {
     }
     for (const row of (await sync("geo_daily")).rows) {
       expect(mappings.geoDaily.safeParse(row).success).toBe(true);
+    }
+    const recuts = {
+      campaign_daily: mappings.campaignDaily,
+      device_daily: mappings.deviceDaily,
+      landing_page_daily: mappings.landingPageDaily,
+      page_daily: mappings.pageDaily,
+      events_daily: mappings.eventsDaily,
+    };
+    for (const [stream, schema] of Object.entries(recuts)) {
+      const { rows } = await sync(stream);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(schema.safeParse(row).success).toBe(true);
     }
   });
 

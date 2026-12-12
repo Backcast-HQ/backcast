@@ -1,0 +1,20 @@
+drop table wh.web_event_daily;
+drop table wh.web_page_daily;
+drop table wh.web_landing_page_daily;
+drop table wh.web_device_daily;
+drop table wh.web_campaign_daily;
+alter table wh.web_geo_daily
+  drop column purchase_revenue,
+  drop column purchases,
+  drop column checkouts,
+  drop column add_to_carts,
+  drop column event_count,
+  drop column new_users;
+alter table wh.web_sessions_daily
+  drop column purchase_revenue,
+  drop column purchases,
+  drop column checkouts,
+  drop column add_to_carts,
+  drop column event_count,
+  drop column new_users;
+alter table wh.web_sessions_daily drop column event_value;

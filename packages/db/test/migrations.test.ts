@@ -226,6 +226,58 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0063 widens GA4's base report and adds its re-cuts, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0063");
+    const recuts = [
+      "wh.web_campaign_daily",
+      "wh.web_device_daily",
+      "wh.web_event_daily",
+      "wh.web_landing_page_daily",
+      "wh.web_page_daily",
+    ];
+    const funnel = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select table_name || '.' || column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name in ('web_sessions_daily', 'web_geo_daily')
+             and column_name in ('new_users', 'purchase_revenue', 'event_value') order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of recuts) expect(await publicTables(c)).not.toContain(t);
+    expect(await funnel()).toEqual([]);
+    expect(await migrateUp(c)).toContain("0063_ga4_wider_data");
+    for (const t of recuts) {
+      expect(await publicTables(c)).toContain(t);
+      const name = t.slice("wh.".length);
+      const { rows } = await c.query<{ policy: string }>(
+        "select policyname as policy from pg_policies where tablename = $1 order by 1",
+        [name],
+      );
+      expect(
+        rows.map((r) => r.policy),
+        t,
+      ).toEqual(["system_all", "workspace_isolation"]);
+      const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+        `select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = '${t}'::regclass`,
+      );
+      expect(rls, t).toEqual([{ on: true, forced: true }]);
+    }
+    expect(await funnel()).toEqual([
+      "web_geo_daily.new_users",
+      "web_geo_daily.purchase_revenue",
+      "web_sessions_daily.event_value",
+      "web_sessions_daily.new_users",
+      "web_sessions_daily.purchase_revenue",
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of recuts) expect(await publicTables(c)).not.toContain(t);
+    expect(await funnel()).toEqual([]);
+    await migrateUp(c);
+  });
+
   it("0061 adds places to GA4 sessions and Shopify orders, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

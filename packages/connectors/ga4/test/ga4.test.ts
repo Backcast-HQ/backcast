@@ -12,13 +12,18 @@ import {
   addDecimal,
   chunkMetrics,
   classifyGoogleError,
+  cleanPath,
   connector,
+  DAILY_CAP,
+  FOLDED,
+  foldTail,
   mergeGroups,
   nextPacificMidnight,
   retryAfterSeconds,
   toDecimal,
 } from "../src/index.ts";
 import type { GoogleCredentials } from "../src/google.ts";
+import { BASE_METRICS } from "../src/measures.ts";
 import { readReport } from "../src/report.ts";
 import errors from "./fixtures/errors.json" with { type: "json" };
 import { replay, type Exchange } from "./replay.ts";
@@ -238,11 +243,16 @@ describe("the sessions stream", () => {
   });
 
   it("reads a sampled window again one day at a time", async () => {
+    const rest = BASE_METRICS.slice(1, 10).map((name) => ({ name }));
     const day = (date: string) => ({
       request: {
         method: "POST",
         url: URL_,
-        body: { dateRanges: [{ startDate: date, endDate: date }] },
+        // The first of the two metric groups; the second has no rows.
+        body: {
+          dateRanges: [{ startDate: date, endDate: date }],
+          metrics: [{ name: "sessions" }, ...rest],
+        },
       },
       response: {
         body: {
@@ -285,13 +295,18 @@ describe("the sessions stream", () => {
       },
       day("2026-11-01"),
       day("2026-11-02"),
+      {
+        request: { method: "POST", url: URL_ },
+        response: { body: { rowCount: 0, metadata: meta } },
+      },
     ]);
     const result = await stream.read(c, {
       window: { from: "2026-11-01", to: "2026-11-02" },
       mode: "incremental",
       state: null,
     });
-    expect(requests).toHaveLength(3);
+    // Two metric groups each time: the window, then each day.
+    expect(requests).toHaveLength(6);
     expect(result.rows).toMatchObject([
       { date: "2026-11-01", medium: "(not set)", sessions: 10, keyEvents: "0" },
       { date: "2026-11-02", medium: "(not set)", sessions: 10, keyEvents: "0" },
@@ -460,5 +475,63 @@ describe("retryAfterSeconds", () => {
     expect(retryAfterSeconds(" ", now)).toBeUndefined();
     expect(retryAfterSeconds(null, now)).toBeUndefined();
     expect(retryAfterSeconds("soon", now)).toBeUndefined();
+  });
+});
+
+describe("cleanPath", () => {
+  it("drops a query string and a fragment, and names an empty path (not set)", () => {
+    expect(cleanPath("/products/mug?email=someone@example.com")).toBe("/products/mug");
+    expect(cleanPath("/cart#top")).toBe("/cart");
+    expect(cleanPath("  ")).toBe("(not set)");
+    expect(cleanPath("?utm_source=x")).toBe("(not set)");
+    expect(cleanPath(`/${"a".repeat(600)}`)).toHaveLength(500);
+  });
+});
+
+describe("foldTail", () => {
+  const row = (date: string, page: string, channel: string, views: string) => ({
+    date,
+    dimensions: { pagePath: page, sessionDefaultChannelGroup: channel },
+    metrics: { screenPageViews: views, keyEvents: "0.5" },
+  });
+
+  it("keeps each day's most viewed rows and folds the rest per channel group", () => {
+    const out = foldTail(
+      [
+        row("2026-12-01", "/a", "Direct", "10"),
+        row("2026-12-01", "/b", "Direct", "30"),
+        row("2026-12-01", "/c", "Direct", "20"),
+        row("2026-12-01", "/d", "Email", "1"),
+        row("2026-12-01", FOLDED, "Direct", "5"),
+        row("2026-12-02", "/a", "Direct", "7"),
+      ],
+      "pagePath",
+      "screenPageViews",
+      2,
+    );
+    expect(
+      out.map((r) => [
+        r.date,
+        r.dimensions.pagePath,
+        r.dimensions.sessionDefaultChannelGroup,
+        r.folded,
+        r.metrics.screenPageViews,
+        r.metrics.keyEvents,
+      ]),
+    ).toEqual([
+      ["2026-12-01", "/b", "Direct", false, "30", "0.5"],
+      ["2026-12-01", "/c", "Direct", false, "20", "0.5"],
+      // /a and GA4's own (other) row, summed exactly.
+      ["2026-12-01", FOLDED, "Direct", true, "15", "1"],
+      ["2026-12-01", FOLDED, "Email", true, "1", "0.5"],
+      ["2026-12-02", "/a", "Direct", false, "7", "0.5"],
+    ]);
+  });
+
+  it("keeps every row of a day under the cap", () => {
+    const rows = [row("2026-12-01", "/a", "Direct", "1")];
+    expect(foldTail(rows, "pagePath", "screenPageViews", DAILY_CAP)).toEqual([
+      { ...rows[0], folded: false },
+    ]);
   });
 });
