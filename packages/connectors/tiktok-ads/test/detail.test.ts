@@ -8,6 +8,7 @@ import {
   type AdReportRow,
   connector,
   landingPage,
+  readAds,
   toAdInfo,
   toAdReportRow,
 } from "../src/index.ts";
@@ -57,11 +58,83 @@ describe("ad groups and ads", () => {
     expect(described).toHaveLength(1);
     expect(decodeURIComponent(described[0] ?? "")).toContain('"primary_status":"STATUS_ALL"');
     expect(rows.map((r) => [r.adName, r.adType, r.finalUrl, r.adStatus])).toEqual([
-      ["Demo Video Ad", "SINGLE_VIDEO", "https://shop.example.com/products/demo", "ENABLE"],
-      ["Demo Image Ad", "SINGLE_IMAGE", "https://shop.example.com/collections/demo", "DISABLE"],
+      [
+        "Demo Video Ad",
+        "SINGLE_VIDEO",
+        "https://shop.example.com/products/demo",
+        "AD_STATUS_DELIVERY_OK",
+      ],
+      // Deleted, which secondary_status says; its page is the first of its several.
+      [
+        "Demo Image Ad",
+        "SINGLE_IMAGE",
+        "https://shop.example.com/collections/demo",
+        "AD_STATUS_DELETE",
+      ],
       // Not returned by ad/get, and unnamed: its id names it, with no format or page.
       ["Ad 1820000000000000003", undefined, undefined, undefined],
     ]);
+  });
+
+  it("leaves video out where TikTok says it doesn't apply", async () => {
+    const { rows } = await read<AdReportRow>("ad_report_daily");
+    const image = rows.find((r) => r.adType === "SINGLE_IMAGE");
+    expect(image?.videoPlays).toBeUndefined();
+    expect(image?.videoViewsP100).toBeUndefined();
+    expect(rows.find((r) => r.adType === "SINGLE_VIDEO")?.videoPlays).toBe(120);
+  });
+
+  it("leaves out, and logs, a row whose campaign TikTok can't resolve", async () => {
+    const stream = connector.streams.find((s) => s.name === "ad_group_report_daily");
+    const ctx = testContext({
+      config: { advertiserId: "7000000000000000001" },
+      credentials: { accessToken: "t", appId: "a", appSecret: "s" },
+      http: async (req: Request) => {
+        const url = new URL(req.url);
+        if (url.pathname.endsWith("/advertiser/info/")) {
+          return Response.json({
+            code: 0,
+            data: { list: [{ advertiser_id: "7000000000000000001", currency: "USD" }] },
+          });
+        }
+        const day = { stat_time_day: "2026-12-07 00:00:00" };
+        return Response.json({
+          code: 0,
+          data: {
+            list: [
+              { dimensions: { adgroup_id: "1", ...day }, metrics: { campaign_id: "-" } },
+              { dimensions: { adgroup_id: "2", ...day }, metrics: { campaign_id: "9" } },
+            ],
+            page_info: { total_page: 1 },
+          },
+        });
+      },
+      accountTimeZone: "UTC",
+    });
+    const { rows } = (await stream?.read(ctx, {
+      window: { from: "2026-12-07", to: "2026-12-07" },
+      mode: "incremental",
+      state: null,
+    })) ?? { rows: [] };
+    expect(rows.map((r) => (r as AdGroupReportRow).adGroupId)).toEqual(["2"]);
+    expect(ctx.logs.some((l) => JSON.stringify(l).includes('"unfiled":1'))).toBe(true);
+  });
+
+  it("asks ad/get for at most 100 ads a call", async () => {
+    const calls: string[][] = [];
+    const ids = Array.from({ length: 101 }, (_, i) => String(1000 + i));
+    const ctx = testContext({
+      config: { advertiserId: "7" },
+      credentials: { accessToken: "t", appId: "a", appSecret: "s" },
+      http: async (req: Request) => {
+        const filtering = JSON.parse(new URL(req.url).searchParams.get("filtering") ?? "{}");
+        calls.push(filtering.ad_ids);
+        return Response.json({ code: 0, data: { list: [] } });
+      },
+      accountTimeZone: "UTC",
+    });
+    await readAds(ctx, "7", ids);
+    expect(calls.map((c) => c.length)).toEqual([100, 1]);
   });
 
   it("refuses an ad row whose ids above it aren't ids", () => {

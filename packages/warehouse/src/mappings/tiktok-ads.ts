@@ -215,7 +215,7 @@ export const tiktokAdReportDaily = z.object({
   /** ad_format: SINGLE_VIDEO, SINGLE_IMAGE, CAROUSEL_ADS and so on. */
   adType: z
     .string()
-    .regex(/^[A-Z][A-Z0-9_]*$/)
+    .regex(/^[A-Z][A-Z0-9_]{0,60}$/)
     .optional(),
   finalUrl: z
     .string()
@@ -234,6 +234,12 @@ export const tiktokAdActionsDaily = tiktokCampaignActionsDaily.extend({
   adGroupId: z.string().min(1),
   adId: z.string().min(1),
 });
+
+/**
+ * Ad formats that carry no video. TikTok answers 0, not "doesn't apply", for some of them, and a
+ * 0 would drag down every video rate (ADR 0035), so their video columns stay null.
+ */
+const STILL_FORMATS = new Set(["SINGLE_IMAGE", "CAROUSEL_ADS", "CATALOG_CAROUSEL"]);
 
 const facts = (ctx: MapContext, row: { date: string; campaignId: string; currency: string }) => ({
   workspaceId: ctx.workspaceId,
@@ -287,7 +293,7 @@ export const tiktokAds = defineWhMapping({
       adGroupId: row.adGroupId,
       adId: row.adId,
       ...delivery(row),
-      ...videoColumns(row),
+      ...videoColumns(row.adType && STILL_FORMATS.has(row.adType) ? {} : row),
     },
   ],
   dimension: {

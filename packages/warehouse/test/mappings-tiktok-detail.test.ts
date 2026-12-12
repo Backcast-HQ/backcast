@@ -109,6 +109,18 @@ describe("TikTok Ads detail mappings", () => {
     });
   });
 
+  it("leaves video null on image and carousel ads, whatever TikTok sent", () => {
+    expect(mapOne(mappings.tiktokAds, ad({ adType: "SINGLE_IMAGE" }))).toMatchObject({
+      videoViews: null,
+      videoP25: null,
+      videoP100: null,
+    });
+    expect(mapOne(mappings.tiktokAds, ad({ adType: "CAROUSEL_ADS" }))).toMatchObject({
+      videoViews: null,
+    });
+    expect(mapOne(mappings.tiktokAds, ad())).toMatchObject({ videoViews: 120, videoP100: "12" });
+  });
+
   it("names an ad group TikTok can't resolve by its id", () => {
     const [name] =
       mappings.tiktokAdGroups.dimension?.map(
