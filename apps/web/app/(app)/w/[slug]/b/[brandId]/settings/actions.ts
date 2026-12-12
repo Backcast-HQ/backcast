@@ -208,14 +208,26 @@ export const changeBrandPart = workspaceAction(
  */
 export const resetDashboardToType = workspaceAction(
   nothing,
-  async function resetDashboardToType(slug: string, brandId: string): Promise<void> {
+  async function resetDashboardToType(
+    slug: string,
+    brandId: string,
+    shownAt: string,
+  ): Promise<void> {
+    const loadedAt = new Date(shownAt);
+    if (Number.isNaN(loadedAt.getTime())) return;
     const ctx = await requireWorkspace(slug);
-    await inWorkspace(ctx, async (tx, role) => {
-      if (!canAddBrands(role)) return;
-      await resetDashboard(tx, { brandId, userId: ctx.user.id });
+    const reset = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return false;
+      // Refused if the Dashboard was saved after the choice was shown: the person asks again.
+      return resetDashboard(tx, { brandId, userId: ctx.user.id, loadedAt });
     });
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
-    redirect(workspacePath(ctx.workspace.slug, `/b/${brandId}/settings?dashboard=reset`));
+    redirect(
+      workspacePath(
+        ctx.workspace.slug,
+        `/b/${brandId}/settings?dashboard=${reset ? "reset" : "changed"}`,
+      ),
+    );
   },
   { operateAs: "write" },
 );

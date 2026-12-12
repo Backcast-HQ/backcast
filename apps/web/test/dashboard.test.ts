@@ -10,6 +10,7 @@ import {
   getReport,
   listReports,
   memberships,
+  publishReport,
   saveReport,
   updateBrand,
   users,
@@ -190,6 +191,62 @@ describe.runIf(adminUrl)("loadDashboard", () => {
       const reset = await dashboardOf(A, edited);
       expect(reset.published?.version).toBe(2);
       expect(metricsOf(reset.published?.definition)).toContain("leads");
+    });
+
+    it("refuses a reset for a Dashboard saved after the choice was shown", async () => {
+      const { draft } = await dashboardOf(A, edited);
+      if (!draft) throw new Error("no draft");
+      const stale = new Date(draft.updatedAt.getTime() - 60_000);
+      expect(
+        await inWs(A, (tx) =>
+          resetDashboard(tx, { brandId: edited, userId: user, loadedAt: stale }),
+        ),
+      ).toBe(false);
+      expect((await dashboardOf(A, edited)).published?.version).toBe(2);
+    });
+
+    it("asks when the draft is the starter but the published version was edited", async () => {
+      const { draft } = await dashboardOf(A, typed);
+      if (!draft) throw new Error("no draft");
+      const shown = defOf(draft.definition);
+      const lessened = {
+        ...shown,
+        tabs: shown.tabs.map((t) => ({ ...t, modules: t.modules.slice(1) })),
+      };
+      await inWs(A, async (tx) => {
+        const saved = await saveReport(tx, {
+          brandId: typed,
+          id: draft.id,
+          name: draft.name,
+          definition: lessened,
+          loadedAt: draft.updatedAt,
+          userId: user,
+        });
+        if (!saved) throw new Error("not saved");
+        await publishReport(tx, {
+          brandId: typed,
+          id: draft.id,
+          loadedAt: saved.updatedAt,
+          userId: user,
+        });
+        // The draft goes back to the starter for both, unpublished.
+        const current = await getReport(tx, typed, draft.id);
+        if (!current) throw new Error("no draft");
+        await saveReport(tx, {
+          brandId: typed,
+          id: draft.id,
+          name: draft.name,
+          definition: shown,
+          loadedAt: current.updatedAt,
+          userId: user,
+        });
+      });
+      expect(
+        await inWs(A, async (tx) => {
+          await updateBrand(tx, typed, { businessType: "online_store" });
+          return dashboardAfterTypeChange(tx, { brandId: typed, from: "both", userId: user });
+        }),
+      ).toBe("ask");
     });
 
     it("can't reset or retype a Dashboard in another workspace", async () => {

@@ -1,4 +1,4 @@
-import { getBrand, getLeadEvents, type BusinessType } from "@backcast/db";
+import { getBrand, getLeadEvents, listReports, type BusinessType } from "@backcast/db";
 import { Alert, Button, Card, CardTitle } from "@backcast/ui";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -12,6 +12,7 @@ import { accentName, logoUrl } from "../../../../../../../lib/brand-theme.ts";
 import { hasLeads, hasSales } from "../../../../../../../lib/business-types.ts";
 import { canAddBrands, timeZoneLabel } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { readOnly } from "../../../../../../../lib/workspace-access.ts";
 import {
   changeBrandPart,
   removeLogo,
@@ -35,7 +36,8 @@ export default async function BrandSettingsPage({
   searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/settings">) {
   const { slug, brandId } = await params;
-  // After a change of type: "reset" when the Dashboard followed it, "ask" when it was edited.
+  // After a change of type: "reset" when the Dashboard followed it, "ask" when it was edited, and
+  // "changed" when a reset was refused because the Dashboard was saved after the choice was shown.
   const dashboard = (await searchParams).dashboard;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
@@ -43,11 +45,15 @@ export default async function BrandSettingsPage({
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     const chosen = (await getLeadEvents(tx, brandId)) ?? [];
-    return { brand, chosen };
+    const asking = dashboard === "ask" || dashboard === "changed";
+    const shown = asking ? (await listReports(tx, brandId)).find((r) => r.dashboard) : undefined;
+    return { brand, chosen, shown };
   });
   if (!found) notFound();
-  const { brand, chosen } = found;
+  const { brand, chosen, shown } = found;
   const editable = canAddBrands(ctx.workspace.role);
+  // A read-only workspace can't save, so it isn't offered a reset.
+  const canReset = editable && (await readOnly(ctx.workspace)) === null;
   const sales = hasSales(brand.businessType);
   const leads = hasLeads(brand.businessType);
   const part = (name: "sales" | "leads", on: boolean) =>
@@ -57,10 +63,16 @@ export default async function BrandSettingsPage({
   return (
     <>
       <PageHeader eyebrow={brand.name} title="Settings" />
-      {dashboard === "ask" && editable ? (
+      {shown && canReset ? (
         <DashboardChoice
           kind={STARTER_FOR[brand.businessType]}
-          reset={resetDashboardToType.bind(null, ctx.workspace.slug, brand.id)}
+          changed={dashboard === "changed"}
+          reset={resetDashboardToType.bind(
+            null,
+            ctx.workspace.slug,
+            brand.id,
+            shown.updatedAt.toISOString(),
+          )}
           keepHref={`${base}/settings`}
         />
       ) : null}
@@ -255,10 +267,12 @@ const STARTER_FOR: Record<BusinessType, string> = {
  */
 function DashboardChoice({
   kind,
+  changed,
   reset,
   keepHref,
 }: {
   kind: string;
+  changed: boolean;
   reset: () => Promise<void>;
   keepHref: string;
 }) {
@@ -270,6 +284,12 @@ function DashboardChoice({
       <h2 id="dashboard-choice" className="text-base font-semibold">
         Reset the Dashboard for {kind}?
       </h2>
+      {changed ? (
+        <Alert tone="warning" role="alert">
+          Nothing was reset: the Dashboard was saved after this choice was shown. Choose again for
+          the Dashboard as it is now.
+        </Alert>
+      ) : null}
       <p className="text-sm text-text-2">
         This brand&apos;s Dashboard was edited, so it still shows what it did before. Resetting it
         to the starter for {kind} replaces its modules, tabs and controls with the starter&apos;s

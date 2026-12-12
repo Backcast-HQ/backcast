@@ -9,6 +9,7 @@ import {
   listBrandFields,
   listReports,
   publishReport,
+  ReportConflictError,
   saveReport,
   type BusinessType,
   type ScopedTx,
@@ -150,7 +151,11 @@ function canonical(value: unknown): string {
   );
 }
 
-/** Whether `stored` is the Dashboard starter for `brandType` exactly, as it would be saved. */
+/**
+ * Whether `stored` is the Dashboard starter for `brandType` exactly, as this build would save it. A
+ * Dashboard made from an older starter compares as edited, so a change of type asks about it: the
+ * safe side, as nothing is reset without the person's say.
+ */
 function isStarter(stored: unknown, brandType: BrandType, dimensions: readonly string[]): boolean {
   const starter = checkDefinition(dashboardStarter(brandType, dimensions));
   return starter.ok && canonical(stored) === canonical(starter.definition);
@@ -179,18 +184,24 @@ export async function dashboardAfterTypeChange(
     isStarter(draft.definition, opts.from, dimensions) &&
     (published === null || isStarter(published.definition, opts.from, dimensions));
   if (!untouched) return "ask";
-  await resetDashboard(tx, { brandId: opts.brandId, userId: opts.userId });
-  return "reset";
+  // Saved only if the draft is still the one just compared: an edit landing in between is asked about.
+  const reset = await resetDashboard(tx, {
+    brandId: opts.brandId,
+    userId: opts.userId,
+    loadedAt: draft.updatedAt,
+  });
+  return reset ? "reset" : "ask";
 }
 
 /**
  * Puts the Dashboard starter for the brand's type as it is now into its Dashboard and publishes it,
- * so the Overview shows it at once. What it replaces stays in History. False when the brand has no
- * Dashboard.
+ * so the Overview shows it at once. What it replaces stays in History. False, and nothing changed,
+ * when the brand has no Dashboard or it was saved since `loadedAt` (when given): the person saw an
+ * older one.
  */
 export async function resetDashboard(
   tx: ScopedTx,
-  opts: { brandId: string; userId: string },
+  opts: { brandId: string; userId: string; loadedAt?: Date | undefined },
 ): Promise<boolean> {
   const [brand, found, fields] = await Promise.all([
     getBrand(tx, opts.brandId),
@@ -198,6 +209,7 @@ export async function resetDashboard(
     listBrandFields(tx, opts.brandId),
   ]);
   if (!brand || !found) return false;
+  // The save changes nothing when it conflicts (a conditional update), so the transaction goes on.
   const saved = await saveReport(tx, {
     brandId: brand.id,
     id: found.id,
@@ -206,8 +218,11 @@ export async function resetDashboard(
       brand.businessType,
       fields.map((f) => f.key),
     ),
-    loadedAt: found.updatedAt,
+    loadedAt: opts.loadedAt ?? found.updatedAt,
     userId: opts.userId,
+  }).catch((error: unknown) => {
+    if (error instanceof ReportConflictError) return null;
+    throw error;
   });
   if (!saved) return false;
   await publishReport(tx, {
