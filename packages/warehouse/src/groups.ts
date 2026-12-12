@@ -5,9 +5,11 @@ import {
   TransientError,
 } from "@backcast/connectors-sdk";
 import {
+  erasedPseudonyms,
   KEPT_WHOLE,
   postgresError,
   rawRecords,
+  scrubErased,
   type Connection,
   type ScopedTx,
 } from "@backcast/db";
@@ -238,6 +240,9 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`wh:${opts.connectionId}:${qualified}`}, 0))`,
       );
+      // A person erased at their request (ADR 0034) loads as nobody, even from raw read before the
+      // erasure committed: taken before any row, so an erasure waits for this load, or it for one.
+      const erased = await erasedPseudonyms(tx);
       let loaded = 0;
       for (const batch of batches(groups)) {
         const mapped = await mapBatch(tx, batch);
@@ -256,7 +261,9 @@ export async function loadWhGroups<Payload, Table extends WhGroupTable>(
               ),
             );
         }
-        const values = kept(mapped);
+        const values = kept(mapped).map((row) =>
+          erased.size === 0 ? row : scrubErased(row as Record<string, unknown>, erased),
+        ) as Table["$inferInsert"][];
         const outside = reportDates(values).find((d) => !covered(d));
         if (outside !== undefined) {
           // Raw changed between the passes (a sync landed a newer line): try again.

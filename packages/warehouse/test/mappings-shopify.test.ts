@@ -14,7 +14,7 @@ import {
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkWhMappings, mappings, rawDestination } from "../src/index.ts";
 
@@ -403,6 +403,31 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
       sales: [null],
       raw: [null, null, null],
     });
+    // A warehouse load that read raw before the erasure committed still loads them as nobody.
+    await c.tenant.withWorkspace(ws, (tx) =>
+      tx.execute(
+        sql`update raw.records set payload = payload || jsonb_build_object('customerKey', ${gone}::text)
+             where group_key = ${id(3)}`,
+      ),
+    );
+    const loadOrders = mappings.groupLoaderFor("shopify", "orders");
+    await loadOrders?.({
+      db: c,
+      workspaceId: ws,
+      connectionId: conn,
+      stream: "orders",
+      groups: [id(3)],
+      runId: randomUUID(),
+      sourceTz: "America/New_York",
+      reportTz: "America/New_York",
+    });
+    const late = await c.tenant.withWorkspace(ws, (tx) =>
+      tx
+        .select({ key: shopifyOrders.customerKey })
+        .from(shopifyOrders)
+        .where(eq(shopifyOrders.orderId, id(3))),
+    );
+    expect(late).toEqual([{ key: null }]);
     // Erasing twice is the same erasure; and only a pseudonym can be erased.
     await c.tenant.withWorkspace(ws, (tx) => eraseShopifyCustomer(tx, gone));
     await expect(
@@ -412,7 +437,7 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
     for (const workspace of [ws, other]) {
       await c.tenant.withWorkspace(workspace, async (tx) => {
         await tx.delete(shopifySales).where(eq(shopifySales.orderId, id(1)));
-        await tx.delete(shopifyOrders).where(inArray(shopifyOrders.orderId, [id(1), id(2)]));
+        await tx.delete(shopifyOrders).where(inArray(shopifyOrders.orderId, [id(1), id(2), id(3)]));
         await tx.delete(rawRecords).where(inArray(rawRecords.groupKey, [id(1), id(2), id(3)]));
       });
     }

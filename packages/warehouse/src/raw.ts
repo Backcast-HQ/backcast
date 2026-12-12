@@ -133,17 +133,19 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
    * connection and stream take turns on a transaction lock, so overlapping runs (a backfill and an
    * incremental sync) can't both delete and then collide on insert.
    */
+  type Tx = Parameters<Parameters<Connection["tenant"]["withWorkspace"]>[1]>[0];
   const load = async (
     connectionId: string,
     stream: string,
-    fn: Parameters<Connection["tenant"]["withWorkspace"]>[1],
+    fn: (tx: Tx, erased: ReadonlySet<string>) => Promise<void>,
   ) => {
     try {
       await inWorkspace(async (tx) => {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtextextended(${`raw:${connectionId}:${stream}`}, 0))`,
         );
-        await fn(tx);
+        // Before any row is touched, so an erasure (which locks first, then rows) can't deadlock.
+        await fn(tx, await erasedPseudonyms(tx));
       });
     } catch (e) {
       const pg = postgresError(e);
@@ -165,11 +167,11 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
   };
 
   const insert = async (
-    tx: Parameters<Parameters<Connection["tenant"]["withWorkspace"]>[1]>[0],
+    tx: Tx,
     values: ReturnType<typeof records>,
+    erased: ReadonlySet<string>,
   ) => {
     // A person erased at their request (ADR 0034) lands as nobody: the warehouse loads from here.
-    const erased = await erasedPseudonyms(tx);
     const landed =
       erased.size === 0
         ? values
@@ -206,7 +208,7 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
         (v) => keep === null || v.date >= keep,
       );
       await ensurePartitions([window.from, window.to, ...values.map((v) => v.date)]);
-      await load(connectionId, stream.name, async (tx) => {
+      await load(connectionId, stream.name, async (tx, erased) => {
         await tx
           .delete(rawRecords)
           .where(
@@ -216,7 +218,7 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
               between(rawRecords.date, window.from, window.to),
             ),
           );
-        await insert(tx, values);
+        await insert(tx, values, erased);
       });
     },
 
@@ -239,7 +241,7 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
       const keep = keepFrom();
       const values = keep === null ? all : all.filter((v) => v.date >= keep);
       await ensurePartitions(values.map((v) => v.date));
-      await load(connectionId, stream.name, async (tx) => {
+      await load(connectionId, stream.name, async (tx, erased) => {
         for (let i = 0; i < groups.length; i += GROUP_BATCH) {
           await tx
             .delete(rawRecords)
@@ -252,7 +254,7 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
               ),
             );
         }
-        await insert(tx, values);
+        await insert(tx, values, erased);
       });
     },
   };
