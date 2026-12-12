@@ -154,7 +154,10 @@ for (const theme of ["light", "dark"] as const) {
 
     // Someone edits the Dashboard: its targets go.
     await page.getByRole("link", { name: "Edit the Dashboard" }).click();
-    await page.getByRole("button", { name: "Remove Targets" }).click();
+    // On the canvas, a module's Remove shows once it's selected.
+    await page.getByRole("button", { name: "Edit Targets", exact: true }).click();
+    await page.getByRole("button", { name: "Remove Targets from the page" }).click();
+    await expect(page.getByRole("button", { name: "Edit Targets", exact: true })).toHaveCount(0);
     await expect(page.getByText("Draft saved.")).toBeVisible();
 
     // Adding leads asks, and says what a reset replaces and that nothing is lost.
@@ -170,7 +173,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(choice).toBeHidden();
     await page.goto(overview);
     await page.getByRole("link", { name: "Edit the Dashboard" }).click();
-    await expect(page.getByRole("button", { name: "Remove Targets" })).toHaveCount(0);
+    // The canvas is drawn (its modules each have Edit), and the targets aren't among them.
+    await expect(page.getByRole("button", { name: /^Edit / }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit Targets", exact: true })).toHaveCount(0);
 
     // Removing them asks again; a reset brings the starter back, targets and all.
     await page.goto(`${overview}/settings`);
