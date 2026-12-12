@@ -143,7 +143,8 @@ the SDK allows it), except Google's ad group actions, which are `cutOf`
 
 - **Core measures:** `impressions`, `clicks`, `spend`, and where the platform has them on that
   level, `conversions`, `conversions_value`, `all_conversions`, `all_conversions_value` (Google's
-  primary and all actions) and `video_views`. **Video:** the watch-depth columns below. A column
+  primary and all actions) and `video_views`, except on keywords and search terms, which are
+  Search only, where no platform reports video. **Video:** the watch-depth columns below. A column
   the platform doesn't report is null, never 0, as on the totals.
 - **Device** is one of `MOBILE`, `DESKTOP`, `TABLET`, `CONNECTED_TV`, `OTHER`, Google's
   `segments.device` names. Meta's `impression_device` maps into them: phones (`iphone`,
