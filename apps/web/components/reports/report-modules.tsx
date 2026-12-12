@@ -807,75 +807,78 @@ function Donut({
       ? { stroke: "var(--muted)", opacity: 0.5 }
       : { stroke: "var(--chart-line)", opacity: SLICE_OPACITY[i] ?? 0.14 };
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-      <svg
-        viewBox="0 0 100 100"
-        className="size-36 shrink-0 -rotate-90 [print-color-adjust:exact]"
-        role="img"
-        aria-label={`${title}: ${slices.map((s) => `${s.label} ${percent(s.share)}`).join(", ")}.`}
-      >
-        {slices.map((s, i) => {
-          const length = Math.max(0, s.share * round - gap);
-          const offset = -start;
-          start += s.share * round;
-          const { stroke, opacity } = color(s, i);
-          return (
-            <circle
-              key={`${s.other ? "__other" : s.label}-${i}`}
-              cx="50"
-              cy="50"
-              r={r}
-              fill="none"
-              stroke={stroke}
-              strokeOpacity={opacity}
-              strokeWidth="16"
-              strokeDasharray={`${length.toFixed(2)} ${(round - length).toFixed(2)}`}
-              strokeDashoffset={offset.toFixed(2)}
-            />
-          );
-        })}
-      </svg>
-      <div className="flex w-full min-w-0 flex-col gap-2 sm:max-w-md">
-        <ul className="flex flex-col gap-1.5" aria-label={`${title}, shares`}>
+    // Beside its ring only where its own card is wide enough (a donut in a third stacks).
+    <div className="@container">
+      <div className="flex flex-col items-center gap-4 @md:flex-row @md:items-start">
+        <svg
+          viewBox="0 0 100 100"
+          className="size-36 shrink-0 -rotate-90 [print-color-adjust:exact]"
+          role="img"
+          aria-label={`${title}: ${slices.map((s) => `${s.label} ${percent(s.share)}`).join(", ")}.`}
+        >
           {slices.map((s, i) => {
+            const length = Math.max(0, s.share * round - gap);
+            const offset = -start;
+            start += s.share * round;
             const { stroke, opacity } = color(s, i);
             return (
-              <li
+              <circle
                 key={`${s.other ? "__other" : s.label}-${i}`}
-                className="flex items-baseline gap-2 text-sm"
-              >
-                <span
-                  className="size-2.5 shrink-0 translate-y-px rounded-sm [print-color-adjust:exact]"
-                  style={{ background: stroke, opacity }}
-                  aria-hidden="true"
-                />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{s.label}</span>
-                  {s.previous !== undefined && noChange === undefined ? (
-                    <span className="text-xs text-text-2">
-                      {changeWords(s.amount, s.previous, metric, ctx.locale)}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="tabular shrink-0 font-mono text-text-2">
-                  {formatValue(s.amount, opts)}
-                </span>
-                <span className="tabular w-12 shrink-0 text-right font-mono font-medium">
-                  {percent(s.share)}
-                </span>
-              </li>
+                cx="50"
+                cy="50"
+                r={r}
+                fill="none"
+                stroke={stroke}
+                strokeOpacity={opacity}
+                strokeWidth="16"
+                strokeDasharray={`${length.toFixed(2)} ${(round - length).toFixed(2)}`}
+                strokeDashoffset={offset.toFixed(2)}
+              />
             );
           })}
-        </ul>
-        {noChange !== undefined && slices.some((s) => s.previous !== undefined) ? (
-          <p className="text-xs text-muted">{noChange}</p>
-        ) : null}
-        {left > 0 ? (
-          <p className="text-xs text-muted">
-            {left === 1 ? "1 value" : `${left} values`} at zero or below, or with no data, not
-            shown.
-          </p>
-        ) : null}
+        </svg>
+        <div className="flex w-full min-w-0 flex-col gap-2 @md:max-w-md">
+          <ul className="flex flex-col gap-1.5" aria-label={`${title}, shares`}>
+            {slices.map((s, i) => {
+              const { stroke, opacity } = color(s, i);
+              return (
+                <li
+                  key={`${s.other ? "__other" : s.label}-${i}`}
+                  className="flex items-baseline gap-2 text-sm"
+                >
+                  <span
+                    className="size-2.5 shrink-0 translate-y-px rounded-sm [print-color-adjust:exact]"
+                    style={{ background: stroke, opacity }}
+                    aria-hidden="true"
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{s.label}</span>
+                    {s.previous !== undefined && noChange === undefined ? (
+                      <span className="text-xs text-text-2">
+                        {changeWords(s.amount, s.previous, metric, ctx.locale)}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="tabular shrink-0 font-mono text-text-2">
+                    {formatValue(s.amount, opts)}
+                  </span>
+                  <span className="tabular w-12 shrink-0 text-right font-mono font-medium">
+                    {percent(s.share)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {noChange !== undefined && slices.some((s) => s.previous !== undefined) ? (
+            <p className="text-xs text-muted">{noChange}</p>
+          ) : null}
+          {left > 0 ? (
+            <p className="text-xs text-muted">
+              {left === 1 ? "1 value" : `${left} values`} at zero or below, or with no data, not
+              shown.
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   );
