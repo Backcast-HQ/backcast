@@ -4,8 +4,8 @@
  * up, across periods, campaigns, accounts or platforms: a result row answers only when it covers
  * exactly one stored row, and null otherwise.
  */
-import { adReach, type ScopedTx } from "@backcast/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { adCampaignDaily, adReach, type ScopedTx } from "@backcast/db";
+import { and, between, eq, inArray } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
 export type StoredPeriod = "week" | "month";
@@ -26,9 +26,46 @@ const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export function storedPeriod(range: { from: string; to: string }): StoredPeriod | null {
   const start = new Date(toMs(range.from));
   if (start.getUTCDay() === 1 && toMs(range.to) - toMs(range.from) === 6 * DAY_MS) return "week";
-  const monthEnd = toDay(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
-  if (start.getUTCDate() === 1 && range.to === monthEnd) return "month";
+  if (start.getUTCDate() === 1 && range.to === monthEnd(range.from)) return "month";
   return null;
+}
+
+function monthEnd(day: string): string {
+  const start = new Date(toMs(day));
+  return toDay(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
+}
+
+/** The stored periods starting on `from`, each with its last day. */
+function periodsFrom(from: string): { kind: StoredPeriod; to: string }[] {
+  const start = new Date(toMs(from));
+  return [
+    ...(start.getUTCDay() === 1
+      ? [{ kind: "week" as const, to: toDay(toMs(from) + 6 * DAY_MS) }]
+      : []),
+    ...(start.getUTCDate() === 1 ? [{ kind: "month" as const, to: monthEnd(from) }] : []),
+  ];
+}
+
+/**
+ * The stored period an asked row covers, with the range it stands for. A row is a whole stored
+ * period; or the current one, cut at `yesterday` because today isn't over, and asked for whole
+ * (`asked` reaches its end): that one answers with reach to date. Where a Monday the 1st starts
+ * both a week and a month, the granularity says which; in total, the month.
+ */
+export function coveredPeriod(
+  p: { from: string; to: string },
+  opts: { yesterday: string; asked: string; granularity: string },
+): { kind: StoredPeriod; to: string } | null {
+  const whole = storedPeriod(p);
+  if (whole) return { kind: whole, to: p.to };
+  if (p.to !== opts.yesterday) return null;
+  const current = periodsFrom(p.from).filter((c) => c.to > opts.yesterday && c.to <= opts.asked);
+  return (
+    current.find((c) => c.kind === opts.granularity) ??
+    current.find((c) => c.kind === "month") ??
+    current[0] ??
+    null
+  );
 }
 
 /** Where a stored row goes: its group's key, and whether the query's filters keep it. */
@@ -42,18 +79,23 @@ export interface PeriodValues {
   values: Map<string, Map<string, Record<string, string>>>;
   /** Groups that hold a stored row in some period, so a query only for reach still lists them. */
   groups: Set<string>;
-  /** Some result row held more than one stored row, or wasn't a stored period. */
+  /** Some result row didn't cover exactly one stored row. */
   refused: boolean;
   /** The periods the brand's connections have rows at, for the warning. */
   stored: StoredPeriod[];
+  /** Reach streams whose rows stop before a period they'd answer: those rows answer nothing. */
+  behind: { connectionId: string; stream: string; completeThrough: string }[];
 }
 
 /**
- * Each asked period's value from the one stored row it covers. `intended` is each asked period's
- * full range before the last complete day cut it: the current week or month, asked for whole,
- * answers with reach to date. `narrowed` says the query splits or filters by campaign: then only
- * campaign rows answer, since an account's reach covers campaigns a filter leaves out; otherwise
- * only account rows do, and an account with none (Google's) can't answer at all.
+ * Each asked period's value from the one stored row it covers. `narrowed` says the query splits
+ * or filters by campaign: then only campaign rows answer, since an account's reach covers
+ * campaigns a filter leaves out. Otherwise only account rows do, one per result row: an account
+ * with campaign rows but none of its own (Google's), or one that ran ads in the period with no
+ * reach (Choozle, or Google's search campaigns), leaves the row unanswered rather than read as
+ * the other account's alone. `synced` is how far each connection's reach stream for each period
+ * has run (`sync_state`): a row of a closed period it hasn't run past is still to date, not the
+ * period's.
  */
 export async function readPeriodValues(
   tx: ScopedTx,
@@ -61,12 +103,24 @@ export async function readPeriodValues(
     connectionIds: readonly string[];
     inputs: readonly string[];
     asked: readonly { from: string; to: string }[];
-    intended: ReadonlyMap<string, string>;
+    covered: (p: { from: string; to: string }) => { kind: StoredPeriod; to: string } | null;
     narrowed: boolean;
     place: PlaceRow;
+    synced: readonly {
+      connectionId: string;
+      stream: string;
+      period: StoredPeriod;
+      completeThrough: string;
+    }[];
   },
 ): Promise<PeriodValues> {
-  const out: PeriodValues = { values: new Map(), groups: new Set(), refused: false, stored: [] };
+  const out: PeriodValues = {
+    values: new Map(),
+    groups: new Set(),
+    refused: false,
+    stored: [],
+    behind: [],
+  };
   if (opts.connectionIds.length === 0 || opts.inputs.length === 0) return out;
   const ids = [...opts.connectionIds];
   const stored = await tx
@@ -76,17 +130,42 @@ export async function readPeriodValues(
   out.stored = stored.map((s) => s.period).sort() as StoredPeriod[];
   if (out.stored.length === 0) return out;
 
-  const wanted = new Map<StoredPeriod, string[]>();
-  const kindOf = new Map<string, StoredPeriod>();
+  // kind -> start -> the asked row's last day
+  const wanted = new Map<StoredPeriod, Map<string, string>>();
   for (const p of opts.asked) {
-    const kind = storedPeriod({ from: p.from, to: opts.intended.get(p.from) ?? p.to });
-    if (kind === null) {
+    const covered = opts.covered(p);
+    if (covered === null || !out.stored.includes(covered.kind)) {
       out.refused = true;
       continue;
     }
-    kindOf.set(p.from, kind);
-    wanted.set(kind, [...(wanted.get(kind) ?? []), p.from]);
+    const starts = wanted.get(covered.kind) ?? new Map<string, string>();
+    wanted.set(covered.kind, starts.set(p.from, p.to));
   }
+  if (wanted.size === 0) return out;
+  // The days each connection ran ads, so an account with ads and no reach row is seen.
+  const ran = new Map<string, Set<string>>();
+  if (!opts.narrowed) {
+    const all = [...wanted.values()].flatMap((m) => [...m]);
+    const from = all.map(([f]) => f).sort()[0] ?? "";
+    const to =
+      all
+        .map(([, t]) => t)
+        .sort()
+        .at(-1) ?? "";
+    const days = await tx
+      .selectDistinct({ connectionId: adCampaignDaily.connectionId, day: adCampaignDaily.date })
+      .from(adCampaignDaily)
+      .where(
+        and(inArray(adCampaignDaily.connectionId, ids), between(adCampaignDaily.date, from, to)),
+      );
+    for (const d of days)
+      ran.set(d.connectionId, (ran.get(d.connectionId) ?? new Set()).add(d.day));
+  }
+  const syncedThrough = new Map(
+    opts.synced.map((s) => [`${s.connectionId}/${s.period}`, s] as const),
+  );
+  const behind = new Map<string, PeriodValues["behind"][number]>();
+
   const columns = Object.fromEntries(opts.inputs.map((i) => [i, PERIOD_INPUTS[i] as PgColumn]));
   for (const [kind, starts] of wanted) {
     const rows = await tx
@@ -101,31 +180,50 @@ export async function readPeriodValues(
         and(
           inArray(adReach.connectionId, ids),
           eq(adReach.period, kind),
-          inArray(adReach.date, starts),
+          inArray(adReach.date, [...starts.keys()]),
         ),
       );
+    type Row = (typeof rows)[number];
     // start -> connections with an account row
     const accounts = new Map<string, Set<string>>();
     for (const r of rows) {
       if (r.campaignId !== null) continue;
       accounts.set(r.start, (accounts.get(r.start) ?? new Set<string>()).add(r.connectionId));
     }
-    // start -> group -> the rows it holds, or "blocked" where an account has no row of its own
-    const held = new Map<string, Map<string, (typeof rows)[number][] | "blocked">>();
+    // start -> group -> the rows it holds, or "blocked" where it can't answer
+    const held = new Map<string, Map<string, Row[] | "blocked">>();
+    const hold = (start: string, group: string, row: Row | "blocked") => {
+      out.groups.add(group);
+      const groups = held.get(start) ?? new Map<string, Row[] | "blocked">();
+      held.set(start, groups);
+      const list = groups.get(group);
+      if (list === "blocked") return;
+      groups.set(group, row === "blocked" ? "blocked" : [...(list ?? []), row]);
+    };
     for (const r of rows) {
       const isAccount = r.campaignId === null;
       if (opts.narrowed && isAccount) continue;
       if (!opts.narrowed && !isAccount && accounts.get(r.start)?.has(r.connectionId)) continue;
       const placed = opts.place(r.connectionId, r.campaignId);
       if (!placed.kept) continue;
-      out.groups.add(placed.group);
-      const groups = held.get(r.start) ?? new Map<string, (typeof rows)[number][] | "blocked">();
-      held.set(r.start, groups);
-      const list = groups.get(placed.group);
-      if (list === "blocked") continue;
+      const through = syncedThrough.get(`${r.connectionId}/${kind}`);
+      const end = starts.get(r.start) ?? r.start;
+      if (through && through.completeThrough < end) {
+        behind.set(`${r.connectionId}/${through.stream}`, through);
+        hold(r.start, placed.group, "blocked");
+        continue;
+      }
       // Campaign rows of an account without its own row: their sum isn't the account's reach.
-      if (!opts.narrowed && !isAccount) groups.set(placed.group, "blocked");
-      else groups.set(placed.group, [...(list ?? []), r]);
+      hold(r.start, placed.group, !opts.narrowed && !isAccount ? "blocked" : r);
+    }
+    // An account that ran ads in the period with no reach row of its own.
+    for (const [start, end] of starts) {
+      for (const [connectionId, days] of ran) {
+        if (accounts.get(start)?.has(connectionId)) continue;
+        if (![...days].some((d) => d >= start && d <= end)) continue;
+        const placed = opts.place(connectionId, null);
+        if (placed.kept) hold(start, placed.group, "blocked");
+      }
     }
     for (const [start, groups] of held) {
       for (const [group, list] of groups) {
@@ -133,7 +231,7 @@ export async function readPeriodValues(
           out.refused = true;
           continue;
         }
-        const [row] = list as [(typeof rows)[number]];
+        const [row] = list as [Row];
         const values = Object.fromEntries(
           opts.inputs.map((i) => [i, String((row as Record<string, unknown>)[i])]),
         );
@@ -142,5 +240,6 @@ export async function readPeriodValues(
       }
     }
   }
+  out.behind = [...behind.values()];
   return out;
 }

@@ -107,7 +107,10 @@ platforms. A row has a value only when it covers exactly one stored week or mont
 `month`, or for one such range in total) of one ad account, or of one campaign when you split or
 filter by campaign. Anything wider is `null` with a `not_by_period` warning that names the periods
 stored. The current week or month, asked whole, answers with reach so far. Google gives reach per
-campaign only, so it answers by campaign.
+campaign only, so it answers by campaign. An account total also needs every ad account in the row
+to report reach: one that ran ads with none (Choozle, or Google's search campaigns) leaves it
+`null`. A comparison answers reach only where its shifted rows are whole weeks or months too: compare
+whole past months, or whole past weeks with `previous_period`.
 
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data.
 Rows stop at the last complete day, `meta.complete_through`.

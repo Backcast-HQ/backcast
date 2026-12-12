@@ -3,6 +3,7 @@
 // campaign, null with not_by_period otherwise, never a sum; and tenant isolation.
 import { randomUUID } from "node:crypto";
 import {
+  adCampaignDaily,
   adCampaigns,
   adReach,
   brands,
@@ -16,12 +17,14 @@ import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { queryMetrics, storedPeriod, type MetricQuery } from "../src/index.ts";
+import { coveredPeriod, readPeriodValues } from "../src/period.ts";
 
 const A = randomUUID();
 const B = randomUUID();
 const brand = randomUUID();
 const meta = randomUUID();
 const google = randomUUID();
+const choozle = randomUUID();
 const run = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
 
@@ -90,6 +93,7 @@ describe.runIf(adminUrl)("reach at the platform's period", () => {
         [
           [meta, "meta-ads"],
           [google, "google-ads"],
+          [choozle, "choozle"],
         ].map(([id = "", provider = ""]) => ({
           workspaceId: A,
           id,
@@ -116,6 +120,22 @@ describe.runIf(adminUrl)("reach at the platform's period", () => {
         row(meta, "month", "2026-02-01", null, 4000, 12000),
         row(google, "week", "2026-03-09", "g1", 300, 600),
       ]);
+      // Choozle ran ads in February and reports no reach.
+      await tx.execute(
+        sql`select ensure_month_partitions('wh.ad_campaign_daily'::regclass, '2026-02-01', '2026-02-28')`,
+      );
+      await tx.insert(adCampaignDaily).values({
+        workspaceId: A,
+        connectionId: choozle,
+        date: "2026-02-10",
+        campaignId: "z1",
+        sourceTz: "America/New_York",
+        currency: "USD",
+        impressions: 100,
+        clicks: 1,
+        spend: "5",
+        runId: run,
+      });
     });
   });
 
@@ -140,8 +160,14 @@ describe.runIf(adminUrl)("reach at the platform's period", () => {
       input: "reach",
       periods: ["month", "week"],
     });
+    // February's brand total covers Choozle's ads too, which have no reach: only Meta's row answers.
     const months = await query({ from: "2026-02-01", to: "2026-02-28", granularity: "month" });
-    expect(months.rows[0]?.values.reach).toBe("4000");
+    expect(months.rows[0]?.values.reach).toBeNull();
+    const byPlatform = await query({ from: "2026-02-01", to: "2026-02-28", groupBy: "platform" });
+    expect(byPlatform.rows.map((x) => [x.dimensions?.platform, x.values.reach])).toEqual([
+      ["choozle", null],
+      ["meta-ads", "4000"],
+    ]);
     const twoWeeks = await query({ from: "2026-03-02", to: "2026-03-15" });
     expect(twoWeeks.rows[0]?.values.reach).toBeNull();
     expect(twoWeeks.warnings.map((w) => w.code)).toContain("not_by_period");
@@ -158,6 +184,63 @@ describe.runIf(adminUrl)("reach at the platform's period", () => {
     expect(current.rows).toEqual([
       { from: "2026-03-16", to: "2026-03-19", values: { reach: "500", frequency: "1.8" } },
     ]);
+  });
+
+  it("answers the current period only when it's asked whole, even as given periods", async () => {
+    // A comparison asks again with the periods it answered, already cut at yesterday.
+    const again = await query({
+      from: "2026-03-16",
+      to: "2026-03-22",
+      granularity: "week",
+      periods: [{ from: "2026-03-16", to: "2026-03-19" }],
+    });
+    expect(again.rows[0]?.values.reach).toBe("500");
+    // A range the user ended mid-week isn't the week.
+    const cut = await query({ from: "2026-03-16", to: "2026-03-18", granularity: "week" });
+    expect(cut.rows[0]?.values.reach).toBeNull();
+    expect(cut.warnings.map((w) => w.code)).toContain("not_by_period");
+  });
+
+  it("covers a past period only whole, the current one when asked to its end", () => {
+    const opts = { yesterday: "2026-03-19", asked: "2026-03-31", granularity: "week" };
+    expect(coveredPeriod({ from: "2026-03-09", to: "2026-03-12" }, opts)).toBeNull();
+    expect(coveredPeriod({ from: "2026-03-16", to: "2026-03-19" }, opts)).toEqual({
+      kind: "week",
+      to: "2026-03-22",
+    });
+    expect(
+      coveredPeriod({ from: "2026-03-01", to: "2026-03-19" }, { ...opts, granularity: "month" }),
+    ).toEqual({ kind: "month", to: "2026-03-31" });
+    // June 1st 2026 is a Monday: in total, the month.
+    expect(
+      coveredPeriod(
+        { from: "2026-06-01", to: "2026-06-03" },
+        { yesterday: "2026-06-03", asked: "2026-06-30", granularity: "total" },
+      ),
+    ).toEqual({ kind: "month", to: "2026-06-30" });
+  });
+
+  it("answers nothing from a reach stream that hasn't run past the period", async () => {
+    const read = (completeThrough: string) =>
+      inA((tx) =>
+        readPeriodValues(tx, {
+          connectionIds: [meta],
+          inputs: ["reach"],
+          asked: [{ from: "2026-03-09", to: "2026-03-15" }],
+          covered: () => ({ kind: "week", to: "2026-03-15" }),
+          narrowed: false,
+          place: () => ({ group: "all", kept: true }),
+          synced: [{ connectionId: meta, stream: "reach_weekly", period: "week", completeThrough }],
+        }),
+      );
+    const stale = await read("2026-03-12");
+    expect(stale.values.size).toBe(0);
+    expect(stale.refused).toBe(true);
+    expect(stale.behind).toEqual([
+      { connectionId: meta, stream: "reach_weekly", period: "week", completeThrough: "2026-03-12" },
+    ]);
+    const fresh = await read("2026-03-16");
+    expect(fresh.values.get("all")?.get("2026-03-09")).toEqual({ reach: "1100" });
   });
 
   it("answers per campaign only when a row holds one campaign", async () => {

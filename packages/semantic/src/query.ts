@@ -6,6 +6,7 @@
  */
 import {
   adCampaigns,
+  adReach,
   brands,
   connections,
   fxRates,
@@ -29,7 +30,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
 import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
-import { isPeriodInput, readPeriodValues, type StoredPeriod } from "./period.ts";
+import { coveredPeriod, isPeriodInput, readPeriodValues, type StoredPeriod } from "./period.ts";
 import {
   inputsOf,
   isCustomMetricKey,
@@ -337,18 +338,24 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         .filter((p) => p.from <= to)
         .map((p) => ({ from: p.from, to: p.to < to ? p.to : to }))
     : periods(query.from, to, query.granularity);
-  // Each period's whole range before the last complete day cut it, so the current week or month,
-  // asked for whole, reads its reach to date. Reach streams aren't waited for (sync_behind): they
-  // run once a day and store each period to date.
-  const intended = new Map(
-    (query.periods ?? periods(query.from, query.to, query.granularity)).map((p) => [p.from, p.to]),
-  );
+  // A row answers a period measure from the stored period it covers: the current one, cut at
+  // yesterday and asked for whole, with reach to date. Reach streams don't hold back `to` (they
+  // run once a day and store each period to date); a stored row of a period its stream hasn't run
+  // past answers nothing, with a sync_behind warning.
+  const synced = periodInputs.length
+    ? (await syncedThrough(tx, ids, new Set([adReach]))).flatMap((r) => {
+        const period = mappings.allMappings.find((m) => m.stream === r.stream && m.period)?.period;
+        return period ? [{ ...r, period }] : [];
+      })
+    : [];
   const byPeriod = await readPeriodValues(tx, {
     connectionIds: ids,
     inputs: periodInputs,
     asked,
-    intended,
+    covered: (p) =>
+      coveredPeriod(p, { yesterday, asked: query.to, granularity: query.granularity }),
     narrowed: perCampaign,
+    synced,
     place(connectionId, campaignId) {
       if (!split) return { group: ALL, kept: true };
       if (campaignId === null) {
@@ -359,9 +366,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       return { group: split.groupBy ? groupKey(placed.group) : ALL, kept: placed.kept };
     },
   });
+  for (const { connectionId, stream, completeThrough } of byPeriod.behind) {
+    warnings.push({ code: "sync_behind", connectionId, stream, completeThrough });
+  }
   for (const group of byPeriod.groups) groupOf(group);
   if (byPeriod.refused) {
     for (const metric of query.metrics) {
+      // A metric with an input that has no source at all answers null for that reason alone.
+      if (inputsOf(metricOf(metric)).some((i) => unbound.has(i))) continue;
       for (const input of inputsOf(metricOf(metric)).filter((i) => periodInputs.includes(i))) {
         warnings.push({ code: "not_by_period", metric, input, periods: byPeriod.stored });
       }
