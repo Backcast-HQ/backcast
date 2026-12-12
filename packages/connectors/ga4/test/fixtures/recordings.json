@@ -7992,5 +7992,4590 @@
         "kind": "analyticsData#runReport"
       }
     }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "itemId"
+          },
+          {
+            "name": "itemName"
+          },
+          {
+            "name": "itemBrand"
+          },
+          {
+            "name": "itemCategory"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "itemsViewed"
+          },
+          {
+            "name": "itemsAddedToCart"
+          },
+          {
+            "name": "itemsCheckedOut"
+          },
+          {
+            "name": "itemsPurchased"
+          },
+          {
+            "name": "itemRevenue"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "itemId"
+          },
+          {
+            "name": "itemName"
+          },
+          {
+            "name": "itemBrand"
+          },
+          {
+            "name": "itemCategory"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "itemsViewed",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsAddedToCart",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsCheckedOut",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsPurchased",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemRevenue",
+            "type": "TYPE_CURRENCY"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York",
+          "dataLossFromOtherRow": true
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "SKU-MUG-BLUE"
+              },
+              {
+                "value": "Blue mug"
+              },
+              {
+                "value": "Fixture Goods"
+              },
+              {
+                "value": "Kitchen"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "240"
+              },
+              {
+                "value": "30"
+              },
+              {
+                "value": "12"
+              },
+              {
+                "value": "9"
+              },
+              {
+                "value": "162"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "SKU-TEE-1"
+              },
+              {
+                "value": "Summer tee"
+              },
+              {
+                "value": ""
+              },
+              {
+                "value": "Apparel"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "120"
+              },
+              {
+                "value": "14"
+              },
+              {
+                "value": "6"
+              },
+              {
+                "value": "4"
+              },
+              {
+                "value": "100"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "(other)"
+              },
+              {
+                "value": "(other)"
+              },
+              {
+                "value": "(other)"
+              },
+              {
+                "value": "(other)"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "15"
+              },
+              {
+                "value": "2"
+              },
+              {
+                "value": "1"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              },
+              {
+                "value": "SKU-MUG-BLUE"
+              },
+              {
+                "value": "Blue mug"
+              },
+              {
+                "value": "Fixture Goods"
+              },
+              {
+                "value": "Kitchen"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "200"
+              },
+              {
+                "value": "25"
+              },
+              {
+                "value": "10"
+              },
+              {
+                "value": "8"
+              },
+              {
+                "value": "144"
+              }
+            ]
+          }
+        ],
+        "rowCount": 4
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "itemId"
+          },
+          {
+            "name": "itemName"
+          },
+          {
+            "name": "itemBrand"
+          },
+          {
+            "name": "itemCategory"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "itemsViewed"
+          },
+          {
+            "name": "itemsAddedToCart"
+          },
+          {
+            "name": "itemsCheckedOut"
+          },
+          {
+            "name": "itemsPurchased"
+          },
+          {
+            "name": "itemRevenue"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "itemId"
+          },
+          {
+            "name": "itemName"
+          },
+          {
+            "name": "itemBrand"
+          },
+          {
+            "name": "itemCategory"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "itemsViewed",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsAddedToCart",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsCheckedOut",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsPurchased",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemRevenue",
+            "type": "TYPE_CURRENCY"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261115"
+              },
+              {
+                "value": "SKU-MUG-BLUE"
+              },
+              {
+                "value": "Blue mug"
+              },
+              {
+                "value": "Fixture Goods"
+              },
+              {
+                "value": "Kitchen"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "90"
+              },
+              {
+                "value": "9"
+              },
+              {
+                "value": "4"
+              },
+              {
+                "value": "3"
+              },
+              {
+                "value": "54"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-02",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "itemId"
+          },
+          {
+            "name": "itemName"
+          },
+          {
+            "name": "itemBrand"
+          },
+          {
+            "name": "itemCategory"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "itemsViewed"
+          },
+          {
+            "name": "itemsAddedToCart"
+          },
+          {
+            "name": "itemsCheckedOut"
+          },
+          {
+            "name": "itemsPurchased"
+          },
+          {
+            "name": "itemRevenue"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "itemId"
+          },
+          {
+            "name": "itemName"
+          },
+          {
+            "name": "itemBrand"
+          },
+          {
+            "name": "itemCategory"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "itemsViewed",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsAddedToCart",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsCheckedOut",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsPurchased",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemRevenue",
+            "type": "TYPE_CURRENCY"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-02",
+            "endDate": "2026-10-01"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "itemId"
+          },
+          {
+            "name": "itemName"
+          },
+          {
+            "name": "itemBrand"
+          },
+          {
+            "name": "itemCategory"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "itemsViewed"
+          },
+          {
+            "name": "itemsAddedToCart"
+          },
+          {
+            "name": "itemsCheckedOut"
+          },
+          {
+            "name": "itemsPurchased"
+          },
+          {
+            "name": "itemRevenue"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "itemId"
+          },
+          {
+            "name": "itemName"
+          },
+          {
+            "name": "itemBrand"
+          },
+          {
+            "name": "itemCategory"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "itemsViewed",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsAddedToCart",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsCheckedOut",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemsPurchased",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "itemRevenue",
+            "type": "TYPE_CURRENCY"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "300"
+              },
+              {
+                "value": "310"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "Paid Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "90"
+              },
+              {
+                "value": "92"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "280"
+              },
+              {
+                "value": "285"
+              }
+            ]
+          }
+        ],
+        "rowCount": 3
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "370"
+              },
+              {
+                "value": "380"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "280"
+              },
+              {
+                "value": "285"
+              }
+            ]
+          }
+        ],
+        "rowCount": 2
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "120"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "Paid Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "20"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "110"
+              }
+            ]
+          }
+        ],
+        "rowCount": 3
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "132"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "110"
+              }
+            ]
+          }
+        ],
+        "rowCount": 2
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261115"
+              },
+              {
+                "value": "Direct"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "60"
+              },
+              {
+                "value": "61"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261115"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "60"
+              },
+              {
+                "value": "61"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-02",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-02",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-02",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-02",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-02",
+            "endDate": "2026-10-01"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-02",
+            "endDate": "2026-10-01"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-02",
+            "endDate": "2026-10-01"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-02",
+            "endDate": "2026-10-01"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "date"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-30",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202649"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "1500"
+              },
+              {
+                "value": "1540"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "202649"
+              },
+              {
+                "value": "Paid Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "400"
+              },
+              {
+                "value": "410"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "202650"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "260"
+              },
+              {
+                "value": "262"
+              }
+            ]
+          }
+        ],
+        "rowCount": 3
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-30",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202649"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "1800"
+              },
+              {
+                "value": "1850"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "202650"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "260"
+              },
+              {
+                "value": "262"
+              }
+            ]
+          }
+        ],
+        "rowCount": 2
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-30",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202649"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "600"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "202649"
+              },
+              {
+                "value": "Paid Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "90"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "202650"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "100"
+              }
+            ]
+          }
+        ],
+        "rowCount": 3
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-30",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202649"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "650"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "202650"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "100"
+              }
+            ]
+          }
+        ],
+        "rowCount": 2
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-26",
+            "endDate": "2026-11-29"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202645"
+              },
+              {
+                "value": "Direct"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "300"
+              },
+              {
+                "value": "305"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-26",
+            "endDate": "2026-11-29"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202645"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "300"
+              },
+              {
+                "value": "305"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-26",
+            "endDate": "2026-11-29"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202645"
+              },
+              {
+                "value": "Direct"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "80"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-26",
+            "endDate": "2026-11-29"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202645"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "80"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-21",
+            "endDate": "2026-10-25"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-21",
+            "endDate": "2026-10-25"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-21",
+            "endDate": "2026-10-25"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-21",
+            "endDate": "2026-10-25"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-08-17",
+            "endDate": "2026-09-20"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-08-17",
+            "endDate": "2026-09-20"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-08-17",
+            "endDate": "2026-09-20"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-08-17",
+            "endDate": "2026-09-20"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202612"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "1700"
+              },
+              {
+                "value": "1760"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "202612"
+              },
+              {
+                "value": "Paid Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "420"
+              },
+              {
+                "value": "430"
+              }
+            ]
+          }
+        ],
+        "rowCount": 2
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202612"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "2010"
+              },
+              {
+                "value": "2090"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202612"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "650"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "202612"
+              },
+              {
+                "value": "Paid Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "95"
+              }
+            ]
+          }
+        ],
+        "rowCount": 2
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-12-01",
+            "endDate": "2026-12-07"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202612"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "700"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202611"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "5200"
+              },
+              {
+                "value": "5400"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202611"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "5200"
+              },
+              {
+                "value": "5400"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202611"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "1500"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2026-11-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport",
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202611"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "1500"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-01",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-01",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-01",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-10-01",
+            "endDate": "2026-10-31"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-01",
+            "endDate": "2026-09-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-01",
+            "endDate": "2026-09-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          },
+          {
+            "name": "totalUsers"
+          }
+        ],
+        "offset": "0"
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "totalUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-01",
+            "endDate": "2026-09-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dateRanges": [
+          {
+            "startDate": "2026-09-01",
+            "endDate": "2026-09-30"
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "activeUsers"
+          }
+        ],
+        "offset": "0",
+        "dimensionFilter": {
+          "filter": {
+            "fieldName": "newVsReturning",
+            "stringFilter": {
+              "value": "returning"
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "activeUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 3,
+            "remaining": 198900
+          },
+          "tokensPerHour": {
+            "consumed": 3,
+            "remaining": 39000
+          },
+          "concurrentRequests": {
+            "consumed": 0,
+            "remaining": 10
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
   }
 ]
