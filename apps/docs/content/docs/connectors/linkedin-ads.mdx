@@ -15,7 +15,8 @@ ready to assign to an engagement.
 | `campaign_actions_daily` | Each campaign's conversions per day: website conversions from the Insight Tag, with their value, and Lead Gen Form leads.                                                           |
 
 Spend, impressions and clicks feed the paid media metrics beside Google Ads, Meta and TikTok.
-Clicks are LinkedIn's chargeable clicks, Campaign Manager's **Clicks**.
+Clicks are LinkedIn's chargeable clicks, Campaign Manager's **Clicks**. Landing page clicks feed
+**Link clicks**, beside Meta's.
 
 To see the conversion actions, open the brand, then **Conversions**. LinkedIn lists **Leads (Lead
 Gen Forms)**, classed as leads, and **Website conversions (Insight Tag)**. Website conversions add
@@ -140,8 +141,9 @@ itself lasts a year from sign-in, and refreshing doesn't extend it
 
 ## Limits
 
-- LinkedIn's Lead Gen Form leads are listed under the brand's **Conversions**; the **Leads** metric still
-  counts the GA4 key events chosen in the brand's settings.
+- LinkedIn's Lead Gen Form leads are listed under the brand's **Conversions** and count toward
+  **Ad leads**; the **Leads** metric still counts the GA4 key events chosen in the brand's
+  settings.
 - LinkedIn answers at most 15,000 rows per request, without paging. The connector asks for a month
   at a time and halves a request that comes back full.
 - Reach isn't read: it counts people, and can't be added up across days.
