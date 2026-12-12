@@ -30,6 +30,7 @@ const report = (over = {}) => ({
   videoViews: 900,
   likes: 12,
   engagements: 180,
+  landingPageClicks: 97,
   ...over,
 });
 
@@ -58,6 +59,8 @@ describe("linkedin mappings", () => {
       shares: null,
       follows: null,
       engagements: 180,
+      // Landing page clicks are LinkedIn's link clicks (ADR 0035).
+      linkClicks: 97,
       runId: "run",
     });
   });
@@ -68,13 +71,19 @@ describe("linkedin mappings", () => {
       videoPlays: _p,
       likes: _l,
       engagements: _e,
+      landingPageClicks: _c,
       ...older
     } = report() as Record<string, unknown>;
     const [row] = mappings.linkedinCampaignReport.map(
       mappings.linkedinCampaignReportDaily.parse(older),
       ctx,
     );
-    expect(row).toMatchObject({ videoViews: null, likes: null, engagements: null });
+    expect(row).toMatchObject({
+      videoViews: null,
+      likes: null,
+      engagements: null,
+      linkClicks: null,
+    });
   });
 
   it("refuses rows that drift from the LinkedIn shape", () => {
