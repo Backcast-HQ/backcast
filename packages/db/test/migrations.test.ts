@@ -226,6 +226,39 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0066 adds GA4's items and users tables, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0066");
+    const tables = [
+      "wh.web_item_daily",
+      "wh.web_users_daily",
+      "wh.web_users_monthly",
+      "wh.web_users_weekly",
+    ];
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0066_ga4_items_and_users");
+    for (const t of tables) {
+      expect(await publicTables(c)).toContain(t);
+      const { rows } = await c.query<{ policy: string }>(
+        "select policyname as policy from pg_policies where tablename = $1 order by 1",
+        [t.slice("wh.".length)],
+      );
+      expect(
+        rows.map((r) => r.policy),
+        t,
+      ).toEqual(["system_all", "workspace_isolation"]);
+      const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+        `select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = '${t}'::regclass`,
+      );
+      expect(rls, t).toEqual([{ on: true, forced: true }]);
+    }
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
   it("0063 widens GA4's base report and adds its re-cuts, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

@@ -12,10 +12,14 @@ import {
   ga4Devices,
   ga4Events,
   ga4Geo,
+  ga4Items,
   ga4KeyEvents,
   ga4LandingPages,
   ga4Pages,
   ga4Sessions,
+  ga4UsersDaily,
+  ga4UsersMonthly,
+  ga4UsersWeekly,
 } from "./ga4.ts";
 import {
   googleAdGroups,
@@ -35,7 +39,12 @@ import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
-import { choozleCampaignActions, choozleCampaignReport } from "./choozle.ts";
+import {
+  choozleAdGroupActions,
+  choozleAdGroups,
+  choozleCampaignActions,
+  choozleCampaignReport,
+} from "./choozle.ts";
 import { linkedinCampaignActions, linkedinCampaignReport } from "./linkedin-ads.ts";
 import { tiktokCampaignActions, tiktokCampaignReport } from "./tiktok-ads.ts";
 export { csvTableDaily } from "./csv.ts";
@@ -57,15 +66,21 @@ export {
   ga4Devices,
   ga4Events,
   ga4Geo,
+  ga4Items,
   ga4KeyEvents,
   ga4LandingPages,
   ga4Pages,
   ga4Sessions,
+  ga4UsersDaily,
+  ga4UsersMonthly,
+  ga4UsersWeekly,
   geoDaily,
+  itemsDaily,
   keyEventsDaily,
   landingPageDaily,
   pageDaily,
   sessionsByChannelDaily,
+  usersByPeriod,
 } from "./ga4.ts";
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
@@ -107,6 +122,10 @@ export {
 export {
   choozleActionCategory,
   choozleActionName,
+  choozleAdGroupActions,
+  choozleAdGroupActionsDaily,
+  choozleAdGroupReportDaily,
+  choozleAdGroups,
   choozleCampaignActions,
   choozleCampaignActionsDaily,
   choozleCampaignReport,
@@ -171,6 +190,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(linkedinCampaignActions),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
+  entry(choozleAdGroups),
+  entry(choozleAdGroupActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
   entry(ga4Geo),
@@ -179,6 +200,10 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(ga4LandingPages),
   entry(ga4Pages),
   entry(ga4Events),
+  entry(ga4Items),
+  entry(ga4UsersDaily),
+  entry(ga4UsersWeekly),
+  entry(ga4UsersMonthly),
   entry(gscDevices),
   entry(gscQueries),
   entry(klaviyoCampaigns),

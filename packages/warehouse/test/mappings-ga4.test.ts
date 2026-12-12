@@ -10,7 +10,11 @@ import {
   webEventDaily,
   webLandingPageDaily,
   webPageDaily,
+  webItemDaily,
   webSessionsDaily,
+  webUsersDaily,
+  webUsersMonthly,
+  webUsersWeekly,
   workspaces,
   type Connection,
 } from "@backcast/db";
@@ -80,6 +84,51 @@ describe("GA4 mappings", () => {
     ).toBe(false);
     expect(
       mappings.ga4Pages.payload.safeParse({ ...page, pagePath: "(other)", folded: false }).success,
+    ).toBe(false);
+  });
+});
+
+describe("GA4 item and users mappings", () => {
+  const item = {
+    date: "2026-03-01",
+    itemId: "SKU-1",
+    itemName: "Blue mug",
+    itemBrand: "Fixture Goods",
+    itemCategory: "Kitchen",
+    folded: false,
+    itemsViewed: 10,
+    itemsAddedToCart: 2,
+    itemsCheckedOut: 1,
+    itemsPurchased: 1,
+    itemRevenue: "18.00",
+    currency: "USD",
+  };
+
+  it("keeps (other) for the folded item alone", () => {
+    expect(mappings.ga4Items.payload.safeParse(item).success).toBe(true);
+    expect(mappings.ga4Items.payload.safeParse({ ...item, folded: true }).success).toBe(false);
+    expect(
+      mappings.ga4Items.payload.safeParse({ ...item, itemId: "(other)", folded: false }).success,
+    ).toBe(false);
+  });
+
+  it("maps the whole property's users to a null channel group, and refuses more returning than users", () => {
+    const users = {
+      date: "2026-03-02",
+      channelGroup: "(all)",
+      activeUsers: 10,
+      totalUsers: 11,
+      returningUsers: 4,
+    };
+    const [row] = mappings.ga4UsersWeekly.map(mappings.ga4UsersWeekly.payload.parse(users), ctx);
+    expect(row).toMatchObject({ date: "2026-03-02", channelGroup: null, activeUsers: 10 });
+    const [grouped] = mappings.ga4UsersDaily.map(
+      mappings.ga4UsersDaily.payload.parse({ ...users, channelGroup: "Direct" }),
+      ctx,
+    );
+    expect(grouped?.channelGroup).toBe("Direct");
+    expect(
+      mappings.ga4UsersMonthly.payload.safeParse({ ...users, returningUsers: 11 }).success,
     ).toBe(false);
   });
 });
@@ -303,5 +352,68 @@ describe.runIf(adminUrl)("GA4 mappings, loaded", () => {
       { name: "page_view", count: 900, value: "0.000000" },
       { name: "purchase", count: 3, value: "165.750000" },
     ]);
+  });
+
+  it("loads items, and users by day, week and month with the whole property's row apart", async () => {
+    expect(
+      await landAndLoad(
+        "items_daily",
+        ["itemId", "itemName", "itemBrand", "itemCategory"],
+        [
+          {
+            date: "2026-03-01",
+            itemId: "SKU-1",
+            itemName: "Blue mug",
+            itemBrand: "Fixture Goods",
+            itemCategory: "Kitchen",
+            folded: false,
+            itemsViewed: 10,
+            itemsAddedToCart: 2,
+            itemsCheckedOut: 1,
+            itemsPurchased: 1,
+            itemRevenue: "18.00",
+            currency: "USD",
+          },
+        ],
+      ),
+    ).toBe(1);
+    const users = (date: string, channelGroup: string, activeUsers: number) => ({
+      date,
+      channelGroup,
+      activeUsers,
+      totalUsers: activeUsers,
+      returningUsers: 0,
+    });
+    for (const [stream, date] of [
+      ["users_daily", "2026-03-01"],
+      ["users_weekly", "2026-03-02"],
+      ["users_monthly", "2026-03-01"],
+    ] as const) {
+      expect(
+        await landAndLoad(
+          stream,
+          ["channelGroup"],
+          [users(date, "Direct", 30), users(date, "Email", 20), users(date, "(all)", 45)],
+        ),
+        stream,
+      ).toBe(3);
+    }
+    const stored = await c.tenant.withWorkspace(ws, async (tx) => ({
+      items: await tx.select({ revenue: webItemDaily.itemRevenue }).from(webItemDaily),
+      day: await tx
+        .select({ group: webUsersDaily.channelGroup, users: webUsersDaily.activeUsers })
+        .from(webUsersDaily)
+        .orderBy(asc(webUsersDaily.channelGroup)),
+      week: await tx.select({ date: webUsersWeekly.date }).from(webUsersWeekly),
+      month: await tx.select({ date: webUsersMonthly.date }).from(webUsersMonthly),
+    }));
+    expect(stored.items).toEqual([{ revenue: "18.000000" }]);
+    expect(stored.day).toEqual([
+      { group: "Direct", users: 30 },
+      { group: "Email", users: 20 },
+      { group: null, users: 45 },
+    ]);
+    expect(stored.week.map((r) => r.date)).toEqual(["2026-03-02", "2026-03-02", "2026-03-02"]);
+    expect(stored.month).toHaveLength(3);
   });
 });
