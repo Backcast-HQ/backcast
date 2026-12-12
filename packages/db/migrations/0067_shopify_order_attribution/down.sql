@@ -1,0 +1,29 @@
+alter table wh.shopify_sales
+  drop constraint shopify_sales_customer_type,
+  drop column utm_term,
+  drop column utm_content,
+  drop column utm_campaign,
+  drop column utm_medium,
+  drop column utm_source,
+  drop column visit_source,
+  drop column referring_host,
+  drop column landing_path,
+  drop column discount_code,
+  drop column sales_channel,
+  drop column customer_type,
+  drop column customer_order_index;
+
+alter table wh.shopify_orders
+  drop constraint shopify_orders_customer_type,
+  drop column utm_term,
+  drop column utm_content,
+  drop column utm_campaign,
+  drop column utm_medium,
+  drop column utm_source,
+  drop column visit_source,
+  drop column referring_host,
+  drop column landing_path,
+  drop column discount_code,
+  drop column sales_channel,
+  drop column customer_type,
+  drop column customer_order_index;

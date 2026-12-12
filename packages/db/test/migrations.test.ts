@@ -293,6 +293,40 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0067 adds attribution to Shopify orders and sales, and its down takes it away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0067");
+    const count = async () =>
+      Number(
+        (
+          await c.query<{ n: string }>(
+            `select count(*) as n from information_schema.columns
+             where table_schema = 'wh' and table_name in ('shopify_orders', 'shopify_sales')
+               and column_name in ('customer_order_index', 'customer_type', 'sales_channel',
+                 'discount_code', 'landing_path', 'referring_host', 'visit_source', 'utm_source',
+                 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term')`,
+          )
+        ).rows[0]?.n,
+      );
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await count()).toBe(0);
+    expect(await migrateUp(c)).toContain("0067_shopify_order_attribution");
+    expect(await count()).toBe(24);
+    // A customer type always agrees with its order index.
+    const { rows } = await c.query<{ name: string }>(
+      `select conname as name from pg_constraint
+       where conname in ('shopify_orders_customer_type', 'shopify_sales_customer_type') order by 1`,
+    );
+    expect(rows.map((r) => r.name)).toEqual([
+      "shopify_orders_customer_type",
+      "shopify_sales_customer_type",
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await count()).toBe(0);
+    await migrateUp(c);
+  });
+
   it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

@@ -83,22 +83,32 @@ campaigns, so they split spend, impressions, clicks and the rates built from the
 
 A source's own breakdowns split only that source's metrics:
 
-| Dimension           | What it is                                                 | Splits                      |
-| ------------------- | ---------------------------------------------------------- | --------------------------- |
-| `web.channel_group` | GA4's session default channel group, such as `Paid Search` | GA4 metrics, leads included |
-| `web.source`        | GA4's session source, such as `google`                     | GA4 metrics but leads       |
-| `web.medium`        | GA4's session medium, such as `cpc` or `(none)`            | GA4 metrics but leads       |
-| `search.query`      | The Search Console query                                   | Search Console metrics      |
-| `search.device`     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`     | Search Console metrics      |
-| `product.title`     | The Shopify product line's title as sold                   | Shopify sales metrics       |
-| `product.variant`   | The variant's title, such as `12 oz / Ground`              | Shopify sales metrics       |
-| `product.vendor`    | The product's vendor                                       | Shopify sales metrics       |
-| `product.type`      | The product's type, as set on it now                       | Shopify sales metrics       |
-| `product.sku`       | The variant's SKU                                          | Shopify sales metrics       |
+| Dimension                                                                                           | What it is                                                   | Splits                      |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------- |
+| `web.channel_group`                                                                                 | GA4's session default channel group, such as `Paid Search`   | GA4 metrics, leads included |
+| `web.source`                                                                                        | GA4's session source, such as `google`                       | GA4 metrics but leads       |
+| `web.medium`                                                                                        | GA4's session medium, such as `cpc` or `(none)`              | GA4 metrics but leads       |
+| `search.query`                                                                                      | The Search Console query                                     | Search Console metrics      |
+| `search.device`                                                                                     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`       | Search Console metrics      |
+| `product.title`                                                                                     | The Shopify product line's title as sold                     | Shopify sales metrics       |
+| `product.variant`                                                                                   | The variant's title, such as `12 oz / Ground`                | Shopify sales metrics       |
+| `product.vendor`                                                                                    | The product's vendor                                         | Shopify sales metrics       |
+| `product.type`                                                                                      | The product's type, as set on it now                         | Shopify sales metrics       |
+| `product.sku`                                                                                       | The variant's SKU                                            | Shopify sales metrics       |
+| `order.customer_type`                                                                               | `new` on a customer's first order, `returning` after         | Shopify orders and sales    |
+| `order.sales_channel`                                                                               | The app the order came through, such as `Online Store`       | Shopify orders and sales    |
+| `order.discount_code`                                                                               | The order's first discount code                              | Shopify orders and sales    |
+| `order.landing_page`                                                                                | The last visit's landing page, path only                     | Shopify orders and sales    |
+| `order.referring_site`                                                                              | The last visit's referrer, host only                         | Shopify orders and sales    |
+| `order.visit_source`                                                                                | Shopify's name for the last visit's source, such as `google` | Shopify orders and sales    |
+| `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term` | The last visit's UTM tags                                    | Shopify orders and sales    |
 
 Shopify sales metrics are revenue, gross sales, discounts, returns, taxes, shipping, total sales and
 units. Orders, average order value and units per order don't split by product: an order can hold several. Shipping,
-tips and fees have no product, so they fall under `null`.
+tips and fees have no product, so they fall under `null`. `order.` dimensions split orders and every
+Shopify sales metric, and are Shopify's own view of the last visit before an order, which differs
+from GA4's and the ad platforms'. An order with no online visit (most point of sale) has no customer
+type or visit, and falls under `null`.
 
 Leads split by channel group but not by source or medium, because GA4's key events land by channel
 group only. Search Console's queries add up to less than its total: it leaves out anonymized

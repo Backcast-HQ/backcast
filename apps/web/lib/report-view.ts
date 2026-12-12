@@ -59,6 +59,17 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "product.vendor": "Vendor",
   "product.type": "Product type",
   "product.sku": "SKU",
+  "order.customer_type": "Customer type",
+  "order.sales_channel": "Sales channel",
+  "order.discount_code": "Discount code",
+  "order.landing_page": "Landing page",
+  "order.referring_site": "Referring site",
+  "order.visit_source": "Visit source",
+  "order.utm_source": "UTM source",
+  "order.utm_medium": "UTM medium",
+  "order.utm_campaign": "UTM campaign",
+  "order.utm_content": "UTM content",
+  "order.utm_term": "UTM term",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
@@ -73,6 +84,12 @@ export const BUILT_IN_BREAKDOWNS: readonly BuiltInDimension[] = BUILT_IN_DIMENSI
 export function dimensionLabel(key: string, names?: ReadonlyMap<string, string>): string {
   return (isBuiltInDimension(key) ? BUILT_IN_LABELS[key] : undefined) ?? names?.get(key) ?? key;
 }
+
+/** A Shopify order's customer type (ADR 0034), as Shopify's own reports name it. */
+const CUSTOMER_TYPES: Readonly<Record<string, string>> = {
+  new: "New",
+  returning: "Returning",
+};
 
 /** Search Console's devices, as it names them in its own reports. */
 const DEVICES: Readonly<Record<string, string>> = {
@@ -94,6 +111,7 @@ export function valueLabel(dimension: string, value: string | null): string {
   if (value === null) return "(not set)";
   if (dimension === "platform") return providerName(value);
   if (dimension === "search.device") return DEVICES[value] ?? value;
+  if (dimension === "order.customer_type") return CUSTOMER_TYPES[value] ?? value;
   return value;
 }
 

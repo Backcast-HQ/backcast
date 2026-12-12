@@ -144,6 +144,26 @@ export const adConversionActionDaily = whSchema.table(
 );
 
 /**
+ * Where a Shopify order came from and whose it was (ADR 0034), on the order and each of its sale
+ * lines: the customer's order index and type, the sales channel, the discount code, and the last
+ * visit's landing path, referring host, source and UTM tags. Null when unknown.
+ */
+const shopifyAttribution = () => ({
+  customerOrderIndex: integer("customer_order_index"),
+  customerType: text("customer_type").$type<"new" | "returning">(),
+  salesChannel: text("sales_channel"),
+  discountCode: text("discount_code"),
+  landingPath: text("landing_path"),
+  referringHost: text("referring_host"),
+  visitSource: text("visit_source"),
+  utmSource: text("utm_source"),
+  utmMedium: text("utm_medium"),
+  utmCampaign: text("utm_campaign"),
+  utmContent: text("utm_content"),
+  utmTerm: text("utm_term"),
+});
+
+/**
  * One row per Shopify sale line (ADR 0002). Each measure is one field of Shopify's Sale; the
  * semantic layer composes gross sales, returns and net sales from them with line and action type.
  */
@@ -176,6 +196,7 @@ export const shopifySales = whSchema.table(
     vendor: text("vendor"),
     sku: text("sku"),
     productType: text("product_type"),
+    ...shopifyAttribution(),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -206,6 +227,7 @@ export const shopifyOrders = whSchema.table(
     countryCode: char("country_code", { length: 2 }),
     regionCode: text("region_code"),
     region: text("region"),
+    ...shopifyAttribution(),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
