@@ -61,3 +61,27 @@ export function parseInvite(
 export function invitationLink(baseUrl: string, token: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/invite/${token}`;
 }
+
+/** Owners and admins see when each member was last active. */
+export const canSeeActivity = (role: MembershipRole) => role === "owner" || role === "admin";
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+
+/**
+ * When a member was last active, in words: "Active 3 days ago", or "Not active yet" when they haven't
+ * been since it was recorded. The time is kept to the hour, so anything under an hour (or a clock
+ * slightly ahead) reads "Active in the last hour".
+ */
+export function activeAgo(at: Date | null, now: Date): string {
+  if (!at) return "Not active yet";
+  const ms = now.getTime() - at.getTime();
+  if (ms < HOUR_MS) return "Active in the last hour";
+  if (ms < DAY_MS) return `Active ${plural(Math.floor(ms / HOUR_MS), "hour")} ago`;
+  const days = Math.floor(ms / DAY_MS);
+  if (days < 60) return `Active ${plural(days, "day")} ago`;
+  if (days < 365) return `Active ${plural(Math.floor(days / 30), "month")} ago`;
+  return "Active over a year ago";
+}

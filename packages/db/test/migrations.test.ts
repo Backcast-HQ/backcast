@@ -654,6 +654,39 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0060 adds each member's last active time, not yet for everyone, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0060");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000060";
+    const user = "00000000-0000-4000-8000-000000000061";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0060')", [ws]);
+    await c.query("insert into users (id, email) values ($1, 'm0060@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'member')",
+      [ws, user],
+    );
+    expect(await migrateUp(c)).toContain("0060_member_last_active");
+    const { rows } = await c.query<{ last_active_at: Date | null }>(
+      "select last_active_at from memberships where user_id = $1",
+      [user],
+    );
+    expect(rows).toEqual([{ last_active_at: null }]);
+    await c.query("update memberships set last_active_at = now() where user_id = $1", [user]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'memberships' and column_name = 'last_active_at'",
+    );
+    expect(columns).toEqual([]);
+    const { rows: kept } = await c.query("select role from memberships where user_id = $1", [user]);
+    expect(kept).toEqual([{ role: "member" }]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = $1", [user]);
+    await migrateUp(c);
+  });
+
   it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {
     const ws = "00000000-0000-4000-8000-000000000037";
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0037')", [ws]);
