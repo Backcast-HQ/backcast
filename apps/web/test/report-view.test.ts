@@ -24,6 +24,7 @@ import {
   tableLines,
   tableNumbers,
   valueLabel,
+  inColumns,
 } from "../lib/report-view.ts";
 
 const meta = { currency: "USD", time_zone: "UTC", complete_through: "2026-11-30", warnings: [] };
@@ -82,6 +83,29 @@ const byPlatform: QueryResponse = {
   ],
   meta,
 };
+
+describe("inColumns", () => {
+  it("lays a tab out as the page shows it: each column with what it holds, in order", () => {
+    const ready = (module: Record<string, unknown>) => ({ kind: "ready", module }) as never;
+    const runs = [
+      ready({ id: "a", type: "kpis", metrics: ["spend"] }),
+      ready({ id: "col", type: "column", width: "half" }),
+      ready({ id: "b", type: "text", body: "x", column: "col" }),
+      { kind: "broken", id: "x" } as never,
+      ready({ id: "c", type: "text", body: "y", column: "col" }),
+      // A column the tab doesn't have: it sits on the page.
+      ready({ id: "d", type: "text", body: "z", column: "gone" }),
+    ];
+    const placed = inColumns(runs as { kind: string; id?: string; module?: never }[]);
+    expect(
+      placed.map((p) =>
+        "inside" in p
+          ? `${p.column.id}[${p.inside.map((r) => (r.module as unknown as { id: string }).id).join(",")}]`
+          : ((p.run.module as unknown as { id: string } | undefined)?.id ?? p.run.id),
+      ),
+    ).toEqual(["a", "col[b,c]", "x", "d"]);
+  });
+});
 
 describe("labels", () => {
   it("names catalog metrics from the catalog, with a module's own direction", () => {

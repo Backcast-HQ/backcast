@@ -112,7 +112,7 @@ function moduleCompare(module: DataModule, ctx: CompileContext): Compare {
 const SPARK_DAILY_DAYS = 92;
 
 export function compileModule(module: Module, ctx: CompileContext): CompiledModule {
-  if (module.type === "text" || module.type === "targets") {
+  if (module.type === "text" || module.type === "targets" || module.type === "column") {
     return {
       range: ctx.resolved.range.days,
       compare: ctx.resolved.compare.value,

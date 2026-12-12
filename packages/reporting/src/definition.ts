@@ -89,6 +89,11 @@ const base = {
   width: z.enum(WIDTHS).optional(),
   /** Rows of the grid it spans on wide screens; below 640 px it's as tall as it needs. Default: 1. */
   height: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+  /**
+   * The column module on its tab it stacks inside, on that column's own twelve columns. Its width
+   * is of the column's, and the modules beside the column lay out on their own.
+   */
+  column: ModuleId.optional(),
 };
 
 /** Settings every module that reads metrics has. */
@@ -329,7 +334,29 @@ export const ScorecardModule = z
   .strict()
   .refine(directionsShown, directionsMessage);
 
-export const MODULE_TYPES = ["kpis", "scorecard", "chart", "table", "targets", "text"] as const;
+/**
+ * A column of its own: the modules that name it stack inside its width, so a half-width column of
+ * key numbers and a chart sits beside a tall table. It shows nothing itself, and has no height: it
+ * is as tall as what it holds.
+ */
+export const ColumnModule = z
+  .object({
+    ...base,
+    type: z.literal("column"),
+    /** A thin rule along its left edge on wide screens, to set it apart from what's beside it. */
+    divider: z.boolean().optional(),
+  })
+  .strict();
+
+export const MODULE_TYPES = [
+  "kpis",
+  "scorecard",
+  "chart",
+  "table",
+  "targets",
+  "text",
+  "column",
+] as const;
 export type ModuleType = (typeof MODULE_TYPES)[number];
 
 /** The module types that read metrics through the semantic layer. */
@@ -342,6 +369,7 @@ export const Module = z.discriminatedUnion("type", [
   TableModule,
   TargetsModule,
   TextModule,
+  ColumnModule,
 ]);
 export type Module = z.infer<typeof Module>;
 export type KpisModule = z.infer<typeof KpisModule>;
@@ -350,6 +378,7 @@ export type ChartModule = z.infer<typeof ChartModule>;
 export type TableModule = z.infer<typeof TableModule>;
 export type TargetsModule = z.infer<typeof TargetsModule>;
 export type TextModule = z.infer<typeof TextModule>;
+export type ColumnModule = z.infer<typeof ColumnModule>;
 
 /**
  * A combo's metrics drawn as lines: those it names, or its last metric, so spend then ROAS reads
@@ -393,6 +422,7 @@ const definitionShape = <M extends z.ZodType>(module: M, onSave: boolean) =>
       if (onSave) checkModuleControls(d.controls, d.tabs, ctx);
       const tabs = new Set<string>();
       const modules = new Set<string>();
+      d.tabs.forEach((tab, t) => checkColumns(tab.modules, t, ctx));
       d.tabs.forEach((tab, t) => {
         if (tabs.has(tab.id)) {
           ctx.addIssue({
@@ -416,6 +446,28 @@ const definitionShape = <M extends z.ZodType>(module: M, onSave: boolean) =>
         });
       });
     });
+
+/**
+ * A module's column is a column module on its own tab, and a column doesn't sit in another.
+ */
+function checkColumns(modules: readonly unknown[], t: number, ctx: z.RefinementCtx) {
+  const columns = new Set(
+    modules
+      .map((m) => m as { id?: unknown; type?: unknown })
+      .filter((m) => m.type === "column" && typeof m.id === "string")
+      .map((m) => m.id as string),
+  );
+  modules.forEach((raw, i) => {
+    const m = raw as { type?: unknown; column?: unknown };
+    if (m.column === undefined) return;
+    const path = ["tabs", t, "modules", i, "column"];
+    if (m.type === "column") {
+      ctx.addIssue({ code: "custom", message: "a column can't sit in another column", path });
+    } else if (typeof m.column !== "string" || !columns.has(m.column)) {
+      ctx.addIssue({ code: "custom", message: "no column on this tab has that id", path });
+    }
+  });
+}
 
 /**
  * What a module says about the report's controls must fit them: it ignores only controls the

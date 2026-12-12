@@ -1,9 +1,11 @@
 import {
   checkDefinition,
+  MAX_MODULES_PER_TAB,
   MAX_TABS,
   MAX_TITLE,
   STARTERS,
   type KpisModule,
+  type Module,
 } from "@backcast/reporting";
 import { metricDefinition } from "@backcast/semantic";
 import { describe, expect, it } from "vitest";
@@ -12,6 +14,8 @@ import {
   addStarterTab,
   addTab,
   canAddTab,
+  columnName,
+  containerOf,
   duplicateModule,
   duplicateTab,
   idsIn,
@@ -19,6 +23,8 @@ import {
   mintId,
   moveModule,
   moveTab,
+  modulesIn,
+  noRoomToCopy,
   newDefinition,
   placeModule,
   putControl,
@@ -103,6 +109,91 @@ describe("report edits", () => {
     expect(duplicateTab(d, "nope")).toBeNull();
     while (canAddTab(d)) d = addTab(d, "Tab").definition;
     expect(duplicateTab(d, "overview")).toBeNull();
+  });
+
+  it("stacks modules in a column: moved among their own, dragged in and out, freed when it goes", () => {
+    let d = newDefinition();
+    const column = { id: "col", type: "column", width: "half" } as const;
+    d = putModule(d, "overview", kpis("a"));
+    d = putModule(d, "overview", column);
+    d = putModule(d, "overview", { ...kpis("b"), column: "col" });
+    d = putModule(d, "overview", kpis("c"));
+    d = putModule(d, "overview", { ...kpis("d"), column: "col" });
+    const ids = (def: typeof d, where: string | null) =>
+      modulesIn(def.tabs[0]?.modules ?? [], where).map((m) => m.id);
+    expect(ids(d, null)).toEqual(["a", "col", "c"]);
+    expect(ids(d, "col")).toEqual(["b", "d"]);
+    expect(columnName(column, d.tabs[0]?.modules ?? [])).toBe("Column 1");
+    // Moving stays among its own: d goes before b, past c on the page.
+    const moved = moveModule(d, "overview", "d", -1);
+    expect(ids(moved, "col")).toEqual(["d", "b"]);
+    expect(ids(moved, null)).toEqual(["a", "col", "c"]);
+    // c moves earlier past the column, not into it.
+    expect(ids(moveModule(d, "overview", "c", -1), null)).toEqual(["a", "c", "col"]);
+    // Dragged into the column, and back out.
+    const into = placeModule(d, "overview", "a", 5, "col");
+    expect(ids(into, "col")).toEqual(["b", "d", "a"]);
+    const out = placeModule(into, "overview", "b", 0, null);
+    expect(ids(out, null)).toEqual(["b", "col", "c"]);
+    expect(containerOf(out.tabs[0]?.modules[0] as Module, out.tabs[0]?.modules ?? [])).toBeNull();
+    // A column never goes in a column.
+    expect(ids(placeModule(d, "overview", "col", 0, "col"), null)).toEqual(["col", "a", "c"]);
+    // Removing the column puts what it held back on the page, in place.
+    const gone = removeModule(d, "overview", "col");
+    expect(ids(gone, null)).toEqual(["a", "b", "d", "c"]);
+    expect(gone.tabs[0]?.modules.some((m) => "column" in m)).toBe(false);
+    expect(checkDefinition(gone).ok).toBe(true);
+    // A column's copy holds copies of what it holds, just after it.
+    const copied = duplicateModule(d, "overview", "col");
+    const cms = copied?.definition.tabs[0]?.modules ?? [];
+    expect(cms.map((m) => m.column ?? "")).toEqual([
+      "",
+      "",
+      "",
+      copied?.id,
+      copied?.id,
+      "col",
+      "",
+      "col",
+    ]);
+    expect(modulesIn(cms, copied?.id ?? null)).toHaveLength(2);
+    expect(copied && checkDefinition(copied.definition).ok).toBe(true);
+    // A copy of the tab keeps its modules in its own copy of the column.
+    const twin = duplicateTab(d, "overview");
+    const twinModules = twin?.definition.tabs[1]?.modules ?? [];
+    const twinColumn = twinModules.find((m) => m.type === "column")?.id;
+    expect(twinColumn).not.toBe("col");
+    expect(twinModules.filter((m) => m.column === twinColumn)).toHaveLength(2);
+    expect(twin && checkDefinition(twin.definition).ok).toBe(true);
+    // A tab added again from a starter keeps its modules in its own copy of the column.
+    const again = addStarterTab(d, {
+      id: "overview",
+      name: "Again",
+      modules: d.tabs[0]?.modules ?? [],
+    });
+    const copy = again.definition.tabs[1]?.modules ?? [];
+    const newColumn = copy.find((m) => m.type === "column")?.id;
+    expect(newColumn).not.toBe("col");
+    expect(copy.filter((m) => m.column === newColumn).map((m) => m.id)).toHaveLength(2);
+    expect(checkDefinition(again.definition).ok).toBe(true);
+  });
+
+  it("refuses a copy past a full tab, a column's counting what it holds, and says why", () => {
+    let d = newDefinition();
+    d = putModule(d, "overview", { id: "col", type: "column" });
+    d = putModule(d, "overview", { ...kpis("in"), column: "col" });
+    const room = MAX_MODULES_PER_TAB - (d.tabs[0]?.modules.length ?? 0);
+    // One short of full: a module still fits, a column and what it holds doesn't.
+    for (let i = 0; i < room - 1; i++) d = putModule(d, "overview", kpis(`k${i}`));
+    expect(noRoomToCopy(d, "overview", "in")).toBeNull();
+    expect(duplicateModule(d, "overview", "in")).not.toBeNull();
+    expect(noRoomToCopy(d, "overview", "col")).toBe(
+      `A tab holds ${MAX_MODULES_PER_TAB} modules, so there's no room for a copy of this column and the module in it.`,
+    );
+    expect(duplicateModule(d, "overview", "col")).toBeNull();
+    d = putModule(d, "overview", kpis("last"));
+    expect(noRoomToCopy(d, "overview", "in")).toMatch(/no room for a copy\. Remove one/);
+    expect(duplicateModule(d, "overview", "in")).toBeNull();
   });
 
   it("puts, moves and removes modules on one tab", () => {

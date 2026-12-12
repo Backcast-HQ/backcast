@@ -43,6 +43,7 @@ import {
   funnelSteps,
   metricInfo,
   paragraphs,
+  inColumns,
   pivotGrid,
   sparkPaths,
   tableLines,
@@ -83,24 +84,43 @@ export interface ViewContext {
 
 /** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
 export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: ViewContext }) {
+  const placed = inColumns(runs);
+  const cell = (run: ModuleRun) =>
+    run.kind === "broken" ? (
+      <div key={run.id} className="min-w-0 sm:col-span-12">
+        <ModuleView run={run} ctx={ctx} />
+      </div>
+    ) : (
+      <div
+        key={run.module.id}
+        className={cn(
+          "min-w-0",
+          WIDTH_CLASSES[run.module.width ?? "full"],
+          HEIGHT_CLASSES[run.module.height ?? 1],
+        )}
+      >
+        <ModuleView run={run} ctx={ctx} />
+      </div>
+    );
   return (
     <div className={GRID_CLASSES}>
-      {runs.map((run) =>
-        run.kind === "broken" ? (
-          <div key={run.id} className="min-w-0 sm:col-span-12">
-            <ModuleView run={run} ctx={ctx} />
-          </div>
+      {placed.map((p) =>
+        "inside" in p ? (
+          // A column with nothing in it shows nothing.
+          p.inside.length === 0 ? null : (
+            <div
+              key={p.column.id}
+              className={cn(
+                "min-w-0 self-start",
+                WIDTH_CLASSES[p.column.width ?? "full"],
+                p.column.divider && "sm:border-l sm:border-border sm:pl-4",
+              )}
+            >
+              <div className={GRID_CLASSES}>{p.inside.map(cell)}</div>
+            </div>
+          )
         ) : (
-          <div
-            key={run.module.id}
-            className={cn(
-              "min-w-0",
-              WIDTH_CLASSES[run.module.width ?? "full"],
-              HEIGHT_CLASSES[run.module.height ?? 1],
-            )}
-          >
-            <ModuleView run={run} ctx={ctx} />
-          </div>
+          cell(p.run)
         ),
       )}
     </div>
@@ -129,6 +149,7 @@ const DEFAULT_TITLES: Record<Module["type"], string> = {
   table: "Table",
   targets: "Targets",
   text: "",
+  column: "",
 };
 
 function ModuleCard({
@@ -139,6 +160,8 @@ function ModuleCard({
   ctx: ViewContext;
 }) {
   const { module } = run;
+  // A column shows only what it holds, which the grid lays out inside it.
+  if (module.type === "column") return null;
   if (module.type === "text") {
     return (
       <section className="flex h-full flex-col gap-2 py-1" aria-label={module.title ?? "Text"}>
@@ -236,7 +259,7 @@ function ModuleBody({
       />
     ) : null;
   }
-  if (module.type === "text") return null;
+  if (module.type === "text" || module.type === "column") return null;
   const note = compiled.notes[0];
   if (note) {
     return (

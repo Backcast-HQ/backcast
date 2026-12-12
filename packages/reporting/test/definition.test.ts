@@ -207,6 +207,32 @@ describe("checkDefinition", () => {
     expect(checkDefinition(report).ok).toBe(false);
   });
 
+  it("stacks modules in a column on their tab, never a column in a column", () => {
+    const tab = (modules: unknown[]) => ({ ...valid, tabs: [{ id: "t", name: "T", modules }] });
+    const column = { id: "c", type: "column", width: "half", divider: true };
+    const kpis = { id: "k", type: "kpis", metrics: ["revenue"] };
+    expect(Module.safeParse(column).success).toBe(true);
+    expect(Module.safeParse({ ...column, metrics: ["revenue"] }).success).toBe(false);
+    expect(isDataModule({ type: "column" })).toBe(false);
+    expect(checkDefinition(tab([column, { ...kpis, column: "c" }])).ok).toBe(true);
+    // An empty column is a valid page; readers just don't see it.
+    expect(checkDefinition(tab([column, kpis])).ok).toBe(true);
+    // The column must be one on its own tab.
+    expect(checkDefinition(tab([{ ...kpis, column: "nope" }])).ok).toBe(false);
+    expect(checkDefinition(tab([{ ...kpis, column: "k" }])).ok).toBe(false);
+    expect(
+      checkDefinition({
+        ...valid,
+        tabs: [
+          { id: "a", name: "A", modules: [column] },
+          { id: "b", name: "B", modules: [{ ...kpis, column: "c" }] },
+        ],
+      }).ok,
+    ).toBe(false);
+    // A column doesn't sit in another.
+    expect(checkDefinition(tab([column, { ...column, id: "d", column: "c" }])).ok).toBe(false);
+  });
+
   it("pivots a table by a breakdown into columns by period, for one metric", () => {
     const table = { id: "t", type: "table", columns: { period: "month" } };
     const by = { rows: { breakdown: "platform" } };

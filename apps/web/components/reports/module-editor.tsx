@@ -47,6 +47,7 @@ export const TYPE_LABELS: Record<ModuleType, string> = {
   table: "Table",
   targets: "Targets",
   text: "Text",
+  column: "Column",
 };
 export const TYPE_HELP: Record<ModuleType, string> = {
   kpis: "Up to 8 numbers, each with its change and target.",
@@ -55,6 +56,7 @@ export const TYPE_HELP: Record<ModuleType, string> = {
   table: "Metrics by platform, campaign, a field, or by day, week or month.",
   targets: "The targets of the engagements that ran in the dates shown.",
   text: "A heading and paragraphs you write.",
+  column: "A column of its own: modules stack inside its width, beside the rest of the page.",
 };
 const CHART_LABELS: Record<ChartKind, string> = {
   line: "Line",
@@ -193,6 +195,22 @@ export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
       </Field>
     ),
   },
+  column: {
+    After: ({ draft, set, id }) => (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-text-2">
+          Modules stack inside a column&apos;s width, so what&apos;s beside it lays out on its own.
+          Put a module in it from that module&apos;s settings, under <strong>In a column</strong>.
+        </p>
+        <Check
+          id={`${id}-divider`}
+          label="A rule along its left edge"
+          checked={draft.divider === true}
+          onChange={(v) => set({ divider: v || undefined })}
+        />
+      </div>
+    ),
+  },
   text: {
     After: ({ draft, set, id }) => (
       <Field id={`${id}-body`} label="Text" help="Plain text. A blank line starts a paragraph.">
@@ -283,6 +301,7 @@ export function ModuleEditor({
   metrics,
   dimensions,
   engagements,
+  columns = [],
   onChange,
 }: {
   module: Module;
@@ -290,16 +309,23 @@ export function ModuleEditor({
   metrics: readonly MetricOption[];
   dimensions: readonly Choice[];
   engagements: readonly Choice[];
+  /** The columns on its tab, which a module other than a column can sit in. */
+  columns?: readonly Choice[];
   onChange: (module: Module) => void;
 }) {
   // Kept as typed, untrimmed and maybe incomplete; the report gets the checked module.
   const [draft, setDraft] = useState<Draft>(module as Draft);
   const [problems, setProblems] = useState<string[]>([]);
   // A size changed on the canvas, not here.
-  const { width, height } = module;
+  // A size changed on the canvas, or a column a drag put it in or took it out of.
+  const { width, height, column } = module;
   useEffect(() => {
-    setDraft((d) => (d.width === width && d.height === height ? d : { ...d, width, height }));
-  }, [width, height]);
+    setDraft((d) =>
+      d.width === width && d.height === height && d.column === column
+        ? d
+        : { ...d, width, height, column },
+    );
+  }, [width, height, column]);
   const set: SetDraft = (patch) => {
     const next = { ...draft, ...patch };
     setDraft(next);
@@ -311,6 +337,8 @@ export function ModuleEditor({
   };
   const id = useId();
   const own = TYPE_SETTINGS[draft.type];
+  // A column shows nothing of its own: no title, and as tall as what it holds.
+  const isColumn = draft.type === "column";
   const props: TypeSettingsProps = { draft, set, id, dimensions, engagements, metrics };
   return (
     <form
@@ -341,38 +369,67 @@ export function ModuleEditor({
         />
       ) : null}
       {own.After ? <own.After {...props} /> : null}
-      <Field
-        id={`${id}-title`}
-        label={draft.type === "text" ? "Heading" : "Title"}
-        help={draft.type === "text" ? undefined : "Leave it empty to name it from its metrics."}
-      >
-        <Input
-          id={`${id}-title`}
-          value={typeof draft.title === "string" ? draft.title : ""}
-          maxLength={120}
-          autoComplete="off"
-          onChange={(e) => set({ title: e.target.value })}
-          aria-describedby={draft.type === "text" ? undefined : `${id}-title-help`}
-        />
-      </Field>
-      <Field
-        id={`${id}-subtitle`}
-        label="Subtitle"
-        help="Optional: a line under the title, such as where its numbers come from."
-      >
-        <Input
-          id={`${id}-subtitle`}
-          value={typeof draft.subtitle === "string" ? draft.subtitle : ""}
-          maxLength={MAX_SUBTITLE}
-          autoComplete="off"
-          onChange={(e) => set({ subtitle: e.target.value })}
-          aria-describedby={`${id}-subtitle-help`}
-        />
-      </Field>
+      {isColumn ? null : (
+        <>
+          <Field
+            id={`${id}-title`}
+            label={draft.type === "text" ? "Heading" : "Title"}
+            help={draft.type === "text" ? undefined : "Leave it empty to name it from its metrics."}
+          >
+            <Input
+              id={`${id}-title`}
+              value={typeof draft.title === "string" ? draft.title : ""}
+              maxLength={120}
+              autoComplete="off"
+              onChange={(e) => set({ title: e.target.value })}
+              aria-describedby={draft.type === "text" ? undefined : `${id}-title-help`}
+            />
+          </Field>
+          <Field
+            id={`${id}-subtitle`}
+            label="Subtitle"
+            help="Optional: a line under the title, such as where its numbers come from."
+          >
+            <Input
+              id={`${id}-subtitle`}
+              value={typeof draft.subtitle === "string" ? draft.subtitle : ""}
+              maxLength={MAX_SUBTITLE}
+              autoComplete="off"
+              onChange={(e) => set({ subtitle: e.target.value })}
+              aria-describedby={`${id}-subtitle-help`}
+            />
+          </Field>
+        </>
+      )}
+      {isColumn || columns.length === 0 ? null : (
+        <Field
+          id={`${id}-column`}
+          label="In a column"
+          help="A module in a column stacks inside its width, and its own width is of the column's."
+        >
+          <Select
+            id={`${id}-column`}
+            value={(draft.column as string | undefined) ?? ""}
+            onChange={(e) => set({ column: e.target.value || undefined })}
+            aria-describedby={`${id}-column-help`}
+          >
+            <option value="">Not in a column</option>
+            {columns.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       <Field
         id={`${id}-width`}
         label="Width on a wide screen"
-        help="On a phone, it's full width; on a tablet, a quarter is half and a sixth a third."
+        help={
+          draft.column
+            ? "Of its column's width. On a phone, it's full width."
+            : "On a phone, it's full width; on a tablet, a quarter is half and a sixth a third."
+        }
       >
         <Select
           id={`${id}-width`}
@@ -387,27 +444,29 @@ export function ModuleEditor({
           ))}
         </Select>
       </Field>
-      <Field
-        id={`${id}-height`}
-        label="Height on a wide screen"
-        help="Rows it spans, so shorter modules can sit beside it. On a phone, it's as tall as it needs."
-      >
-        <Select
+      {isColumn ? null : (
+        <Field
           id={`${id}-height`}
-          value={String((draft.height as Height | undefined) ?? 1)}
-          onChange={(e) => {
-            const height = Number(e.target.value);
-            set({ height: height === 1 ? undefined : height });
-          }}
-          aria-describedby={`${id}-height-help`}
+          label="Height on a wide screen"
+          help="Rows it spans, so shorter modules can sit beside it. On a phone, it's as tall as it needs."
         >
-          {HEIGHTS.map((h) => (
-            <option key={h} value={String(h)}>
-              {HEIGHT_LABELS[h]}
-            </option>
-          ))}
-        </Select>
-      </Field>
+          <Select
+            id={`${id}-height`}
+            value={String((draft.height as Height | undefined) ?? 1)}
+            onChange={(e) => {
+              const height = Number(e.target.value);
+              set({ height: height === 1 ? undefined : height });
+            }}
+            aria-describedby={`${id}-height-help`}
+          >
+            {HEIGHTS.map((h) => (
+              <option key={h} value={String(h)}>
+                {HEIGHT_LABELS[h]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       {own.maxMetrics ? (
         <ControlSettings draft={draft} set={set} id={id} controls={controls} dims={dimensions} />
       ) : null}
