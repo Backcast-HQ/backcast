@@ -76,6 +76,14 @@ export {
   type SetPurchaseActionsResult,
 } from "./purchase-actions.ts";
 export {
+  getLeadActions,
+  LEAD_ACTION_PROVIDERS,
+  MAX_LEAD_ACTIONS,
+  setLeadActions,
+  type LeadAction,
+  type SetLeadActionsResult,
+} from "./lead-actions.ts";
+export {
   listBrandConnections,
   listWorkspaceConnections,
   batches,

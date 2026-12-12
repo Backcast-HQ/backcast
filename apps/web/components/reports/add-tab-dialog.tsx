@@ -16,10 +16,13 @@ export const BLANK_TAB = "blank";
  */
 export function AddTabDialog({
   disabled,
+  describedBy,
   choices,
   onDone,
 }: {
   disabled: boolean;
+  /** The id of what says why it's off, if it is. */
+  describedBy?: string | undefined;
   /** The starters' tabs, then templates under their source. Blank is added first. */
   choices: readonly GalleryChoice[];
   /** The name typed, or the card's; and the card's key, or null for Blank. */
@@ -41,7 +44,13 @@ export function AddTabDialog({
       description="Pick what it starts with. Its modules are yours to change."
       className="w-[min(880px,calc(100vw-32px))]"
       trigger={(open) => (
-        <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={open}
+          disabled={disabled}
+          aria-describedby={describedBy}
+        >
           Add tab
         </Button>
       )}

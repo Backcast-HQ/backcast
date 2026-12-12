@@ -69,6 +69,12 @@ report has one or more tabs of modules:
   pivot of one metric, with each row's total in the last column and each period's total in the
   totals row. A pivot isn't compared with another period, as its columns already set the days side
   by side; a period with no data for a row is blank, not zero. A column per day goes up to 92 days, about a quarter; for longer, pick weeks or months.
+  A table can also **sort** by its first column or any metric, either way; **shade** each metric's
+  cells by value, deeper toward the column's largest (the totals row isn't shaded); put the
+  **change in its own column** after each metric, as a percent or as the difference in the
+  metric's unit (a percentage's difference is in points); and, under **Column names and
+  numbers**, rename any column and write a metric's numbers short (1.5K) or with a set number of
+  decimals. The CSV uses your column names and keeps every number exact.
 - **Targets**: the engagements that ran in the report's days, with each target's progress.
 - **Text**: a heading and paragraphs, shown as written. A text module with only a heading and a
   subtitle starts a section, such as "Paid search" over "Google Ads". **Section heading**, among
@@ -141,10 +147,12 @@ releases that change a starter don't change reports already made from it.
   readers can change it. Clear **Readers can change it** to fix it at the value you picked. Add a
   filter by platform, campaign, a source's own values or one of your fields with **Add a filter
   by…**; readers pick its values, and it starts at every value.
-- **Tabs**: **Add tab**, **Rename**, move a tab earlier or later, or remove it with its modules. A
-  report keeps at least one tab. **Add tab** shows the same cards as **New report**, one page each:
-  **Blank**, each starter's tab, and the pages under **Your templates** and any library. One click
-  adds the tab. Leave its name empty to use the card's ("New tab" for **Blank**).
+- **Tabs**: the tabs sit in a strip above the page, as readers see them, with **Add tab** at its
+  end. The open tab's actions are under it: **Rename**, move it earlier or later, **Duplicate** (a
+  copy with the same modules, right after it and named "… copy"), or **Remove tab** with its
+  modules. A report keeps at least one tab and has at most 12. **Add tab** shows the same cards as
+  **New report**, one page each: **Blank**, each starter's tab, and the pages under **Your
+  templates** and any library. One click adds the tab. Leave its name empty to use the card's ("New tab" for **Blank**).
 - **Modules**: the builder is the page itself. Each module on the open tab is drawn as the report
   draws it, on the brand's real data with the controls at their starting values, at its real width
   and height. About half a second after each change the page redraws, so you see a chart, a table

@@ -24,6 +24,8 @@ import { Alert, Button, Field, Input, Select, type ValueUnit } from "@backcast/u
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { inSentence } from "../../lib/labels.ts";
 import { HEIGHT_LABELS, WIDTH_LABELS } from "./module-layout.ts";
+import { Check } from "./editor-controls.tsx";
+import { TableOptions } from "./table-options.tsx";
 
 export interface MetricOption {
   key: string;
@@ -163,6 +165,15 @@ export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
     Before: ({ draft, set, id, dimensions }) => (
       <TableSettings draft={draft} set={set} id={id} dims={dimensions} />
     ),
+    After: ({ draft, set, id, dimensions, metrics }) => {
+      const rows = draft.rows as { breakdown?: string } | undefined;
+      const firstLabel = rows?.breakdown
+        ? (dimensions.find((d) => d.key === rows.breakdown)?.label ?? rows.breakdown)
+        : "Period";
+      return (
+        <TableOptions draft={draft} set={set} id={id} metrics={metrics} firstLabel={firstLabel} />
+      );
+    },
   },
   targets: {
     After: ({ draft, set, id, engagements }) => (
@@ -437,7 +448,22 @@ function forMetrics(draft: Draft, picked: readonly string[]): Record<string, unk
     stacked: draft.stacked === true && picked.length > 1 ? true : undefined,
     directions: kept && Object.keys(kept).length > 0 ? kept : undefined,
     sort: sort && (sort.by === "label" || picked.includes(sort.by)) ? sort : undefined,
+    // A table's column settings, for the metrics it still shows.
+    ...(draft.type === "table"
+      ? {
+          labels: keep(draft.labels, (k) => k === "label" || picked.includes(k)),
+          number_style: keep(draft.number_style, (k) => picked.includes(k)),
+          decimals: keep(draft.decimals, (k) => picked.includes(k)),
+        }
+      : {}),
   };
+}
+
+/** The entries of a settings map whose key passes, or undefined when none do. */
+function keep(map: unknown, ok: (key: string) => boolean): Record<string, unknown> | undefined {
+  if (!map || typeof map !== "object") return undefined;
+  const kept = Object.entries(map).filter(([k]) => ok(k));
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
 function ChartSettings({
@@ -651,9 +677,13 @@ function TableSettings({
           value={value}
           onChange={(e) => {
             const [kind, key] = e.target.value.split(":") as [string, string];
+            const labels = draft.labels as Record<string, string> | undefined;
+            const { label: _renamed, ...kept } = labels ?? {};
             set({
               rows: kind === "by" ? { breakdown: key } : { period: key },
               sort: undefined,
+              // The first column's name was for the rows it had.
+              labels: Object.keys(kept).length > 0 ? kept : undefined,
               // Columns by period need rows by a breakdown.
               ...(kind === "by" ? {} : { columns: undefined }),
             });
@@ -688,6 +718,9 @@ function TableSettings({
                 period
                   ? {
                       columns: { period },
+                      // A pivot isn't compared, so it has no change columns.
+                      change_columns: undefined,
+                      change_as: undefined,
                       metrics: metrics.slice(0, 1),
                       ...forMetrics(draft, metrics.slice(0, 1)),
                       ...(sort && sort.by !== "label" && sort.by !== metrics[0]
@@ -833,36 +866,6 @@ function ControlSettings({
         ) : null}
       </div>
     </details>
-  );
-}
-
-function Check({
-  id,
-  label,
-  checked,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  checked: boolean;
-  disabled?: boolean | undefined;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex min-h-10 items-center gap-2.5">
-      <input
-        type="checkbox"
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="size-4 shrink-0 accent-action"
-      />
-      <label htmlFor={id} className="text-sm">
-        {label}
-      </label>
-    </div>
   );
 }
 

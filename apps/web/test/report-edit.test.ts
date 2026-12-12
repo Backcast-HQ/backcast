@@ -1,4 +1,10 @@
-import { checkDefinition, MAX_TABS, STARTERS, type KpisModule } from "@backcast/reporting";
+import {
+  checkDefinition,
+  MAX_TABS,
+  MAX_TITLE,
+  STARTERS,
+  type KpisModule,
+} from "@backcast/reporting";
 import { metricDefinition } from "@backcast/semantic";
 import { describe, expect, it } from "vitest";
 import {
@@ -7,6 +13,7 @@ import {
   addTab,
   canAddTab,
   duplicateModule,
+  duplicateTab,
   idsIn,
   insertModule,
   mintId,
@@ -63,6 +70,39 @@ describe("report edits", () => {
     let d = newDefinition();
     while (canAddTab(d)) d = addTab(d, "Tab").definition;
     expect(d.tabs).toHaveLength(MAX_TABS);
+  });
+
+  it("duplicates a tab right after it, its modules under fresh ids, up to the most tabs", () => {
+    let d = newDefinition();
+    d = putModule(d, "overview", kpis("a"));
+    d = putModule(d, "overview", { ...kpis("b"), title: "Results" });
+    d = addTab(d, "Paid").definition;
+    const copied = duplicateTab(d, "overview");
+    if (!copied) throw new Error("not duplicated");
+    expect(copied.definition.tabs.map((t) => t.name)).toEqual([
+      "Overview",
+      "Overview copy",
+      "Paid",
+    ]);
+    const copy = copied.definition.tabs[1];
+    expect(copy?.id).toBe(copied.id);
+    expect(copy?.modules.map((m) => m.title)).toEqual([undefined, "Results"]);
+    // Every id in the report is still its own, and the copy is a valid report.
+    const ids = [...idsIn(copied.definition)];
+    expect(new Set(ids).size).toBe(
+      copied.definition.tabs.reduce((n, t) => n + 1 + t.modules.length, 0) +
+        copied.definition.controls.length,
+    );
+    expect(checkDefinition(copied.definition).ok).toBe(true);
+    // The original is unchanged.
+    expect(d.tabs).toHaveLength(2);
+    // A long name stays within a tab name's length.
+    const long = renameTab(d, "paid", "x".repeat(MAX_TITLE));
+    expect(duplicateTab(long, "paid")?.definition.tabs[2]?.name).toHaveLength(MAX_TITLE);
+    // Nothing to copy, or no room for another tab.
+    expect(duplicateTab(d, "nope")).toBeNull();
+    while (canAddTab(d)) d = addTab(d, "Tab").definition;
+    expect(duplicateTab(d, "overview")).toBeNull();
   });
 
   it("puts, moves and removes modules on one tab", () => {

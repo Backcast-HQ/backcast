@@ -518,7 +518,7 @@ async function connectOne(
   const c = { brandId, loginId, credentials, account, config: config.data };
   // Not `reauthOnRefusal`: a platform can word one account's refusal as the login's (Meta's
   // ads_read errors), and a mistyped ID mustn't stop every connection the login serves.
-  const described = await describeConnectedAccount(connector, connectContext(deps, c));
+  const described = await describeConnectedAccount(connector, await connectContext(deps, c));
   // A typed ID is only as good as the platform's word for it: with no description, refuse it.
   if (!described && opts.typed) {
     throw new ConnectError(`${setup.name} accounts can't be typed in.`);
@@ -593,13 +593,18 @@ interface Checkable {
   config: unknown;
 }
 
-function connectContext(deps: ConnectDeps, c: Checkable): ConnectorContext<unknown, unknown> {
+async function connectContext(
+  deps: ConnectDeps,
+  c: Checkable,
+): Promise<ConnectorContext<unknown, unknown>> {
   return {
     ...accountContext(deps, c.credentials),
     connectionId: "new",
     loginId: c.loginId,
     config: c.config,
     accountTimeZone: c.account.timeZone ?? "UTC",
+    // The workspace's own, as a sync gets (ADR 0034), so a check sees what a sync would.
+    pseudonymize: await deps.write((tx) => deps.vault.pseudonymizer(tx)),
   };
 }
 
@@ -614,7 +619,7 @@ async function checkAndSave(
 ): Promise<{ id: string; name: string }> {
   const { connector } = setup;
   const { brandId, loginId, account } = c;
-  const ctx = connectContext(deps, c);
+  const ctx = await connectContext(deps, c);
   const found =
     (c.described === undefined ? await describeConnectedAccount(connector, ctx) : c.described) ??
     account;

@@ -26,8 +26,8 @@ test.afterAll(async ({}, info) => {
 
 async function newReport(page: Page, name: string, start = "Blank") {
   await page.goto(REPORTS);
-  await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
+  await clickUntilShown(page.getByRole("button", { name: "New report" }), dialog);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   // One click on a card makes the report.
   await dialog.getByRole("button", { name: start, exact: true }).click();
@@ -392,10 +392,14 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByText("Published as version 1.")).toBeVisible();
     await page.getByRole("link", { name: "View report" }).click();
+    // The builder shows the same headings, so measure only once the report itself is open.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 
     const box = async (title: string) => {
       const heading = page.getByRole("heading", { name: title, exact: true });
       await expect(heading).toBeVisible();
+      // A redraw can swap the heading between finding and measuring it, so wait until it measures.
+      await expect.poll(() => heading.boundingBox()).not.toBeNull();
       const b = await heading.boundingBox();
       if (!b) throw new Error(`no box for ${title}`);
       return b;
@@ -426,8 +430,10 @@ for (const theme of ["light", "dark"] as const) {
             (ordersCell?.height ?? 0),
         ),
       ).toBeLessThan(2);
-      const drawn = await page.getByRole("img", { name: /^Spend, / }).boundingBox();
-      expect(drawn?.height ?? 0).toBeGreaterThan(224);
+      // The chart draws after the page settles, so wait for it to grow into the tall cell.
+      const chart = page.getByRole("img", { name: /^Spend, / });
+      await expect(chart).toBeVisible();
+      await expect.poll(async () => (await chart.boundingBox())?.height ?? 0).toBeGreaterThan(224);
     } else {
       // On a phone, one module to a row, in order.
       expect(Math.round(clicks.x)).toBe(Math.round(tall.x));
@@ -564,6 +570,51 @@ test("a module can be edited and removed, and a tab added", async ({ page }, inf
   await page.reload();
   await expect(page.getByRole("button", { name: "Paid media" })).toBeVisible();
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the tab strip duplicates, renames, moves and removes a tab, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} strip ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    await addKeyNumbers(page, ["Spend"], "Headline");
+    const strip = page.getByRole("group", { name: "Tabs" });
+    const actions = page.getByRole("group", { name: "The Overview tab" });
+
+    // A copy goes right after the tab, opens, and has the same modules.
+    await actions.getByRole("button", { name: "Duplicate Overview" }).click();
+    await expect(strip.getByRole("button")).toHaveText(["Overview", "Overview copy"]);
+    await expect(strip.getByRole("button", { name: "Overview copy", pressed: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Modules on Overview copy" })).toContainText(
+      "Headline",
+    );
+
+    // Its own actions rename it and move it first.
+    const copy = page.getByRole("group", { name: "The Overview copy tab" });
+    await copy.getByRole("button", { name: "Rename" }).click();
+    const rename = page.getByRole("dialog", { name: "Rename the tab" });
+    await rename.getByLabel("Tab name").fill("Paid media");
+    await rename.getByRole("button", { name: "Done" }).click();
+    await page
+      .getByRole("group", { name: "The Paid media tab" })
+      .getByRole("button", { name: "Move Paid media earlier" })
+      .click();
+    await expect(strip.getByRole("button")).toHaveText(["Paid media", "Overview"]);
+    await expect(page.getByText("Drawing the page on the brand's data…")).toHaveCount(0);
+    await expectAccessible(page);
+    await screenshot(page, info, `report-tab-strip-${theme}`, { fullPage: false });
+
+    // Removing it leaves the first tab open.
+    await page
+      .getByRole("group", { name: "The Paid media tab" })
+      .getByRole("button", { name: "Remove tab" })
+      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove tab" }).click();
+    await expect(strip.getByRole("button")).toHaveText(["Overview"]);
+    await expect(actions.getByRole("button", { name: "Remove tab" })).toBeDisabled();
+  });
+}
 
 test("a save made from a stale page is refused, and a report can be deleted", async ({
   browser,
@@ -717,8 +768,8 @@ test("a page saved as a template starts a report and a tab, and can be edited an
 
   // So does New report.
   await page.goto(REPORTS);
-  await page.getByRole("button", { name: "New report" }).click();
   const made = page.getByRole("dialog", { name: "New report" });
+  await clickUntilShown(page.getByRole("button", { name: "New report" }), made);
   // With no name typed, the report takes the template's.
   const yours = made.getByRole("group", { name: "Your templates" });
   await yours.getByRole("button", { name: template }).click();
@@ -965,8 +1016,10 @@ for (const theme of ["light", "dark"] as const) {
     );
     await expectAccessible(page);
     await screenshot(page, info, `report-templates-${theme}`);
-    await page.getByRole("button", { name: "New report" }).click();
-    await expect(page.getByRole("dialog", { name: "New report" })).toBeVisible();
+    await clickUntilShown(
+      page.getByRole("button", { name: "New report" }),
+      page.getByRole("dialog", { name: "New report" }),
+    );
     await expectAccessible(page);
     await screenshot(page, info, `report-new-${theme}`);
   });

@@ -85,6 +85,27 @@ const definition = {
         },
       ],
     },
+    {
+      id: "tables",
+      name: "Tables",
+      modules: [
+        {
+          id: "platform-table",
+          type: "table",
+          title: "Paid by platform",
+          rows: { breakdown: "platform" },
+          metrics: ["spend", "clicks", "ctr"],
+          totals: true,
+          shading: true,
+          change_columns: true,
+          change_as: "difference",
+          sort: { by: "clicks", direction: "desc" },
+          labels: { label: "Channel", spend: "Cost" },
+          number_style: { clicks: "compact" },
+          decimals: { spend: 2 },
+        },
+      ],
+    },
   ],
 };
 
@@ -237,6 +258,57 @@ test("bars by a breakdown stack two metrics, stand upright, and a pie shows shar
   await expect(form).toContainText("in one unit");
 });
 
+test("a table shades its cells, names its columns and puts the change beside each", async ({
+  page,
+}, info) => {
+  await page.goto(`${REPORT}?tab=tables`);
+  const table = page.getByRole("region", { name: "Paid by platform" });
+  const head = table.getByRole("columnheader");
+  await expect(head.nth(0)).toHaveText("Channel");
+  await expect(head.nth(1)).toHaveText("Cost");
+  // The change column is named for its metric, for a screen reader.
+  await expect(head.nth(2)).toHaveText("Cost Change");
+  await expect(head.nth(4)).toHaveText("Clicks Change");
+  const first = table.getByRole("row").nth(1);
+  // Cost with two decimals, its change in the same unit and style, clicks short.
+  await expect(first.getByRole("cell").nth(0)).toHaveText(/^\$[\d,]+\.\d\d$/);
+  await expect(first.getByRole("cell").nth(1)).toHaveText(/^(up|down) \$[\d,]+\.\d\d$|^no change$/);
+  await expect(first.getByRole("cell").nth(2)).toHaveText(/^[\d.]+K$/);
+  await expect(first.getByRole("cell").nth(0)).toHaveAttribute("style", /--viz-1/);
+  // The totals row isn't shaded.
+  const total = table.getByRole("row", { name: /^Total/ });
+  await expect(total.getByRole("cell").nth(0)).not.toHaveAttribute("style", /viz/);
+  // The builder saves a draft as it goes; this test's edits mustn't change the report other runs
+  // read, so its saves (posts that carry `loadedAt`) are stopped. Previews, which only read, go on.
+  await page.route(`**${REPORT}/edit**`, (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && (req.postData() ?? "").includes("loadedAt")) {
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await page.goto(`${REPORT}/edit`);
+  await page.getByRole("group", { name: "Tabs" }).getByRole("button", { name: "Tables" }).click();
+  await page.getByRole("button", { name: "Edit Paid by platform", exact: true }).click();
+  const form = page.getByRole("form", { name: "Table settings" });
+  await expect(form.getByLabel("Shade each metric's cells by value")).toBeChecked();
+  await expect(form.getByLabel("Change as")).toHaveValue("difference");
+  await form.getByText("Column names and numbers").click();
+  await expect(form.getByLabel("Name for Platform")).toHaveValue("Channel");
+  await form.getByLabel("Sort by").scrollIntoViewIfNeeded();
+  await expectAccessible(page);
+  await screenshot(page, info, "report-table-editor", { fullPage: false });
+  // Sorting by the first column reads A to Z.
+  await form.getByLabel("Sort by").selectOption({ label: "Channel" });
+  await expect(form.getByLabel("Order")).toHaveValue("asc");
+  await expect(form.getByLabel("Order").locator("option:checked")).toHaveText("A to Z");
+  // A pivot isn't compared: turning the table into one drops its change columns, so it's a valid
+  // module at once, and the canvas draws it as a pivot.
+  await form.getByLabel("Columns").selectOption({ label: "A column per month" });
+  await expect(form.getByLabel("Change as")).toHaveCount(0);
+  await expect(form).not.toContainText("Not on the report until");
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`the module types are accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
@@ -252,5 +324,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("img", { name: /^Share of spend/ }).locator("svg")).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-bars-pie-${theme}`);
+    await page.goto(`${REPORT}?tab=tables`);
+    await expect(page.getByRole("region", { name: "Paid by platform" })).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-table-${theme}`);
   });
 }
