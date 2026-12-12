@@ -278,10 +278,19 @@ test("a table shades its cells, names its columns and puts the change beside eac
   // The totals row isn't shaded.
   const total = table.getByRole("row", { name: /^Total/ });
   await expect(total.getByRole("cell").nth(0)).not.toHaveAttribute("style", /viz/);
+  // The builder saves a draft as it goes; this test's edits mustn't change the report other runs
+  // read, so its saves (posts that carry `loadedAt`) are stopped. Previews, which only read, go on.
+  await page.route(`**${REPORT}/edit**`, (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && (req.postData() ?? "").includes("loadedAt")) {
+      return route.abort();
+    }
+    return route.continue();
+  });
   await page.goto(`${REPORT}/edit`);
   await page.getByRole("group", { name: "Tabs" }).getByRole("button", { name: "Tables" }).click();
-  await page.getByRole("button", { name: "Edit Paid by platform" }).click();
-  const form = page.getByRole("dialog", { name: "Edit table" });
+  await page.getByRole("button", { name: "Edit Paid by platform", exact: true }).click();
+  const form = page.getByRole("form", { name: "Table settings" });
   await expect(form.getByLabel("Shade each metric's cells by value")).toBeChecked();
   await expect(form.getByLabel("Change as")).toHaveValue("difference");
   await form.getByText("Column names and numbers").click();
@@ -293,10 +302,11 @@ test("a table shades its cells, names its columns and puts the change beside eac
   await form.getByLabel("Sort by").selectOption({ label: "Channel" });
   await expect(form.getByLabel("Order")).toHaveValue("asc");
   await expect(form.getByLabel("Order").locator("option:checked")).toHaveText("A to Z");
-  // A pivot isn't compared: turning the table into one drops its change columns, so it saves.
+  // A pivot isn't compared: turning the table into one drops its change columns, so it's a valid
+  // module at once, and the canvas draws it as a pivot.
   await form.getByLabel("Columns").selectOption({ label: "A column per month" });
-  await form.getByRole("button", { name: "Done" }).click();
-  await expect(form).toBeHidden();
+  await expect(form.getByLabel("Change as")).toHaveCount(0);
+  await expect(form).not.toContainText("Not on the report until");
 });
 
 for (const theme of ["light", "dark"] as const) {
