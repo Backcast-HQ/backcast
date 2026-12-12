@@ -54,6 +54,13 @@ describe("reach", () => {
     expect(rows.filter((r) => r.campaignId === "600000002")).toHaveLength(3);
   });
 
+  it("backfills weeks only as far as LinkedIn keeps daily data", () => {
+    const week = connector.streams.find((s) => s.name === "reach_weekly");
+    const month = connector.streams.find((s) => s.name === "reach_monthly");
+    expect(week?.backfillDays).toBe(182);
+    expect(month?.backfillDays).toBeGreaterThan(182);
+  });
+
   it("leaves out a week LinkedIn rounded out to its month", () => {
     const span = { from: "2026-03-02", to: "2026-03-08" };
     const element = (dateRange: object) => ({

@@ -273,6 +273,9 @@ function reachStream(period: ReachPeriod) {
     grain: period,
     timeZone: "utc",
     restatementWindowDays: REACH_WINDOW_DAYS[period],
+    // LinkedIn keeps six months of daily data and rounds an older range out to whole months, which
+    // no week is: weeks are read back 26 weeks only, months as far as campaigns.
+    ...(period === "week" ? { backfillDays: 182 } : {}),
     everyHours: 24,
     rowSchema: reachRow,
     key: ["campaignId"],
