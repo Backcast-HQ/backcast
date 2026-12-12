@@ -257,10 +257,11 @@ customers can't be summed: a customer who orders on Monday and Friday is one cus
 not two. So the semantic layer gains one aggregation:
 
 - **`distinct` inputs.** An input with `aggregation: "distinct"` names a binding whose `distinct`
-  column is counted once per period, not summed. The engine reads it with one query per period of
-  the result (each day, week or month, or the whole range for `total`), and per group when the query
-  splits by a dimension: `count(distinct <column>)` over the period's days, under the binding's
-  filter. Rows with a null key count in no distinct input. The day rows the engine reads for which
+  column is counted once per period, not summed. The engine reads it with one query that joins the
+  result's periods (each day, week or month, the whole range for `total`, or the periods asked) to
+  the rows by date: `count(distinct <column>)` per period, and per group when the query splits by a
+  dimension, under the binding's filter, with column filters applied in the query so a customer under
+  two filtered values is one. Keys never leave the database. Rows with a null key count in no distinct input. The day rows the engine reads for which
   days have data are unchanged, so no rows still means no data, and a reported period where no row
   matches is 0. A distinct input is never summed across periods, connections or groups: a total row
   is its own query. A rate over a distinct input is still a ratio of the period's values.
@@ -277,16 +278,19 @@ not two. So the semantic layer gains one aggregation:
   shops without `read_customers` don't drag them down: they have no data rather than zero.
 
 - **Cohorts.** A dimension, `customer.cohort`: the month (`YYYY-MM`, in the brand's reporting zone)
-  of the customer's first order, the report date of their order with customer order index 1 in the
-  workspace. It isn't stored: a binding column can be an SQL expression as well as a column, and
-  this one is a lookup over `wh.shopify_orders` by workspace and customer key, so a restated or
-  backfilled first order moves the customer to the right cohort with no rewrite. A customer whose
+  of the customer's first order, the earliest report date of their orders with customer order index
+  1 in the brand's stores in reports. A workspace holds many brands, and someone's first order with
+  one brand says nothing about when they joined another, so the lookup never leaves the brand. It
+  isn't stored: a binding column can be an SQL expression, with a join it needs, and this one joins
+  each query once to the brand's first-order months by customer key, so a restated or backfilled
+  first order moves the customer to the right cohort with no rewrite. A customer whose
   first order isn't loaded (before the backfill window, or with no journey) falls under null. Split
   by it with a monthly granularity, customers, orders and revenue make the cohort table: each cohort
   month's customers, and what they bought in each later month. Every Shopify orders and sales binding
   with a customer key declares it; any other input answers `not_by_dimension`.
 - Distinct counts by `order.*` and `product.*` dimensions work the same way, per group: customers by
-  channel, by UTM campaign, or who bought a product.
+  channel, by UTM campaign, or who bought a product. By product, customers are read from the product
+  lines they bought (a re-cut over `wh.shopify_sales`), so a customer counts under each product.
 
 ### Cost and quota
 
