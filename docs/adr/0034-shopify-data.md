@@ -7,7 +7,7 @@
   metric catalog ([0004](0004-core-data-model.md)). Changes the connector SDK (`pseudonymize`,
   below).
 - Date: 2026-12-11; accepted 2026-12-12
-- Amended: distinct customers and cohorts (Proposed, 2026-12-12)
+- Amended: distinct customers and cohorts (accepted 2026-12-12)
 - Issue: [#185](https://github.com/Backcast-HQ/backcast/issues/185)
 
 ## Context
@@ -250,7 +250,7 @@ existing connector changes:
 
 The Shopify customer key is a separate change, stacked on the SDK change.
 
-### Distinct customers and cohorts (amendment, 2026-12-12)
+### Distinct customers and cohorts (amendment, accepted 2026-12-12)
 
 The catalog sums every input by day and then over the period (ADR 0009). A count of distinct
 customers can't be summed: a customer who orders on Monday and Friday is one customer in the week,
