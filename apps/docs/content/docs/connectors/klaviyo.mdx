@@ -21,8 +21,11 @@ It only reads. It connects one of two ways:
 
 - **Channels.** Email, SMS and mobile push, each kept apart. Archived campaigns and flows are read
   too, since they still have sends.
-- **Metrics.** Email's counts feed **Delivered**, **Opens**, **Email clicks** and **Unsubscribes**,
-  and the **Open rate**, **Click rate** and **Unsubscribe rate** worked out from them. Campaigns and
+- **Metrics.** Email's counts feed **Email recipients**, **Delivered**, **Email bounces**,
+  **Opens**, **Email clicks**, **Unsubscribes**, **Email conversions** and **Email conversion
+  value**, and the **Open rate**, **Click rate**, **Unsubscribe rate** and **Email bounce rate**
+  (bounces over recipients) worked out from them. Conversion value never adds into **Revenue**:
+  Klaviyo credits itself, and Shopify is the ground truth for sales. Campaigns and
   flows add up, since they never share a send. SMS and push are stored, ready for when reports can
   show them.
 - **Counts.** Opens and clicks are Klaviyo's totals, not unique people: a person who opens twice

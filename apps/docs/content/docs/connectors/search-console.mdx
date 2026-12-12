@@ -13,9 +13,10 @@ Search Console API's Search Analytics, per day. It only reads.
 | `search_by_device_daily` | Per day and device (desktop, mobile, tablet): clicks, impressions and average position. The site's complete totals.            |
 | `search_by_query_daily`  | The same by search query: the top 500 queries each day, with the rest folded into one `(other)` row. Never a source of totals. |
 
-- **Metrics.** **Search clicks**, **Search impressions** and **Search click-through rate**. Search
-  clicks are kept apart from paid
-  **Clicks** and from Merchant Center's free listing clicks.
+- **Metrics.** **Search clicks**, **Search impressions**, **Search click-through rate** and
+  **Average search position**, weighted by impressions as Search Console weights it (lower is
+  better). Every one splits by query and by device. Search clicks are kept apart
+  from paid **Clicks** and from Merchant Center's free listing clicks.
 - **Queries.** Search Console withholds rare queries to protect searchers' privacy (often half the
   clicks), so the query stream adds up to less than the device stream. Site totals always come from
   the device stream.

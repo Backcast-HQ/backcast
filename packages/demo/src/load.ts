@@ -75,6 +75,7 @@ const STREAMS = {
   "gsc/search_by_query_daily": { key: ["kind", "query"] },
   "ga4/sessions_by_channel_daily": { key: ["channelGroup", "source", "medium"] },
   "ga4/key_events_daily": { key: ["channelGroup", "eventName"] },
+  "ga4/geo_daily": { key: ["countryId", "region", "channelGroup"] },
   "klaviyo/campaign_performance_daily": { key: ["campaignId", "sendChannel"] },
   "klaviyo/flow_performance_daily": { key: ["flowId", "sendChannel"] },
   "shopify/orders": { key: ["orderId"], restateBy: "orderId" },

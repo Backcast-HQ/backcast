@@ -28,6 +28,7 @@ import {
   searchQueryDaily,
   shopifyOrders,
   shopifySales,
+  webGeoDaily,
   webKeyEventDaily,
   webSessionsDaily,
 } from "./schema/wh.ts";
@@ -63,6 +64,7 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     byDay(shopifyOrders, shopifyOrders.reportDate),
     byDay(webSessionsDaily, webSessionsDaily.date),
     byDay(webKeyEventDaily, webKeyEventDaily.date),
+    byDay(webGeoDaily, webGeoDaily.date),
     byDay(searchDeviceDaily, searchDeviceDaily.date),
     byDay(searchQueryDaily, searchQueryDaily.date),
     byDay(emailCampaignDaily, emailCampaignDaily.date),

@@ -15,6 +15,11 @@ const WORKSPACE = { id: "11111111-1111-4111-8111-111111111111", slug: "acme" };
 const TX = { tx: true };
 
 vi.mock("server-only", () => ({}));
+// No operate-as session in these requests (test/operate-as.test.ts covers one).
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
 vi.mock("@backcast/plugins", () => ({ plugins: registered }));
 vi.mock("@backcast/db", () => ({
   lockActiveBrandCount: async (tx: unknown, workspaceId: string) => {

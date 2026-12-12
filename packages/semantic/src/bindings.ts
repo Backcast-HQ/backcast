@@ -153,11 +153,22 @@ const listing = (
 });
 
 // Campaigns and flows are disjoint, so an email input is the sum of both tables.
-const email = (column: "delivered" | "opens" | "clicks" | "unsubscribes"): Binding[] =>
+const email = (
+  column:
+    | "delivered"
+    | "opens"
+    | "clicks"
+    | "unsubscribes"
+    | "recipients"
+    | "bounced"
+    | "conversions"
+    | "conversionValue",
+): Binding[] =>
   [emailCampaignDaily, emailFlowDaily].map((t) => ({
     table: t,
     connectionId: t.connectionId,
     date: t.date,
+    ...(column === "conversionValue" ? { currency: t.currency } : {}),
     measure: sql`${t[column]}`,
     filter: sql`${t.sendChannel} = 'email'`,
   }));
@@ -238,6 +249,11 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   follows: engagement("follows"),
   sessions: [{ ...web, measure: sql`${webSessionsDaily.sessions}` }],
   page_views: [{ ...web, measure: sql`${webSessionsDaily.screenPageViews}` }],
+  engaged_sessions: [{ ...web, measure: sql`${webSessionsDaily.engagedSessions}` }],
+  key_events: [{ ...web, measure: sql`${webSessionsDaily.keyEvents}` }],
+  web_total_revenue: [
+    { ...web, currency: webSessionsDaily.currency, measure: sql`${webSessionsDaily.totalRevenue}` },
+  ],
   organic_sessions: [
     {
       ...web,
@@ -247,10 +263,15 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   ],
   search_impressions: [search("impressions")],
   search_clicks: [search("clicks")],
+  search_position_impressions: [search("positionImpressions")],
   delivered: email("delivered"),
   opens: email("opens"),
   email_clicks: email("clicks"),
   unsubscribes: email("unsubscribes"),
+  email_recipients: email("recipients"),
+  email_bounces: email("bounced"),
+  email_conversions: email("conversions"),
+  email_conversion_value: email("conversionValue"),
   listing_impressions: [listing("impressions")],
   listing_clicks: [listing("clicks")],
   listing_conversions: [listing("conversions")],

@@ -56,4 +56,5 @@ export const savePurchaseActions = workspaceAction(
         return { saved: clear ? "cleared" : "chosen" };
     }
   },
+  { operateAs: "write" },
 );

@@ -40,6 +40,7 @@ export const changeEfforts = workspaceAction(
       },
     };
   },
+  { operateAs: "write" },
 );
 
 async function changeTicked(_: GoalFormState, form: FormData): Promise<GoalFormState> {
@@ -119,4 +120,5 @@ export const editEffort = workspaceAction(
     });
     return result.error ? { ...result, values: typed } : result;
   },
+  { operateAs: "write" },
 );

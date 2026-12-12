@@ -70,6 +70,9 @@ describe("sales", () => {
       totalTax: "5.40",
       test: false,
       currency: "USD",
+      countryCode: "US",
+      regionCode: "CA",
+      region: "California",
     });
     expect(rows.find((r) => r.lineType === "SHIPPING")?.quantity).toBeNull();
   });
@@ -635,6 +638,93 @@ describe("orders", () => {
       /Shopify order gid:\/\/shopify\/Order\/9 has fields we can't read: currency/,
     );
     expect(() => orderRowOf(bad, "America/Denver")).toThrow(PermanentError);
+  });
+
+  it("keeps each order's state and country: shipping first, else billing, else none", async () => {
+    const places = (await readOrders()).map((r) => [r.countryCode, r.regionCode, r.region]);
+    expect(places).toEqual([
+      ["US", "CO", "Colorado"],
+      ["US", "CO", "Colorado"],
+      ["GB", null, null],
+      [null, null, null],
+    ]);
+  });
+
+  it("asks for nothing of an address but its country and province", async () => {
+    const r = replay(all);
+    await readOrders(r.http);
+    await read(r.http);
+    expect(r.requests.some((q) => q.body.includes("query Orders"))).toBe(true);
+    for (const { body } of r.requests) {
+      if (!body.includes("query Orders") && !body.includes("query OrderRows")) continue;
+      const query = (JSON.parse(body) as { query: string }).query;
+      const fields = [...query.matchAll(/(?:shipping|billing)Address \{ ([^}]*) \}/g)];
+      expect(fields.map((m) => m[1]?.trim())).toEqual([
+        "countryCodeV2 provinceCode province",
+        "countryCodeV2 provinceCode province",
+      ]);
+      for (const finer of ["city", "zip", "address1", "address2", "phone", "name", "latitude"]) {
+        expect(query).not.toMatch(new RegExp(`\\b${finer}\\b`));
+      }
+    }
+  });
+
+  it("loads orders without a place when the shop won't share addresses", async () => {
+    const denied: BodyRecording = {
+      method: "POST",
+      url: `https://${shop}/admin/api/2026-10/graphql.json`,
+      bodyIncludes: ["shippingAddress"],
+      body: {
+        errors: [
+          {
+            message: "This app is not approved to access the MailingAddress object.",
+            extensions: { code: "ACCESS_DENIED" },
+          },
+        ],
+      },
+    };
+    // Without the fields, Shopify's answers carry no address.
+    const bare = JSON.parse(
+      JSON.stringify(all, (k, v: unknown) =>
+        k === "shippingAddress" || k === "billingAddress" ? undefined : v,
+      ),
+    ) as BodyRecording[];
+    const r = replay([denied, ...bare]);
+    const ctx = context(r.http);
+    const { rows } = await orders.read(ctx, { window, mode: "incremental", state: null });
+    expect(rows).toHaveLength(4);
+    for (const row of rows as unknown as OrderRow[]) expect(row.countryCode).toBeNull();
+    // One refusal, then every page without addresses.
+    expect(r.requests.filter((q) => q.body.includes("shippingAddress"))).toHaveLength(1);
+    expect(ctx.logs.map((l) => l.message)).toContain(
+      "shopify refused order addresses; loading orders without a place",
+    );
+    // Sales the same way.
+    const s = replay([denied, ...bare]);
+    const saleRowsRead = await read(s.http);
+    expect(saleRowsRead.length).toBeGreaterThan(0);
+    for (const row of saleRowsRead) expect(row.countryCode).toBeNull();
+    expect(s.requests.filter((q) => q.body.includes("shippingAddress"))).toHaveLength(1);
+  });
+
+  it("still fails the run when Shopify refuses the token itself", async () => {
+    const refused = async () => new Response("", { status: 401 });
+    const ctx = context(refused);
+    const error = await orders
+      .read(ctx, { window, mode: "incremental", state: null })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReauthRequiredError);
+    expect(ctx.logs.map((l) => l.message)).not.toContain(
+      "shopify refused order addresses; loading orders without a place",
+    );
+  });
+
+  it("gives every sale its order's place", async () => {
+    const rows = await read();
+    const returned = rows.filter((r) => r.orderId === "gid://shopify/Order/5000000003");
+    expect(new Set(returned.map((r) => `${r.countryCode}/${r.regionCode}/${r.region}`))).toEqual(
+      new Set(["CA/ON/Ontario"]),
+    );
   });
 
   it("asks only for order fields, a page of 250 at a time", async () => {

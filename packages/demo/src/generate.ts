@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { DEMO_TO, demand, eachDay, isPromoDay, localDate, zonedTimeToUtc } from "./calendar.ts";
 import type { mappings } from "@backcast/warehouse";
 import type { z } from "zod";
+import { drawPlace, PLACES, splitByPlace } from "./places.ts";
 import { money, rng } from "./random.ts";
 
 /**
@@ -28,6 +29,7 @@ export type SearchDeviceRow = z.infer<typeof mappings.searchByDeviceDaily>;
 export type SearchQueryRow = z.infer<typeof mappings.searchByQueryDaily>;
 export type SessionRow = z.infer<typeof mappings.sessionsByChannelDaily>;
 export type KeyEventRow = z.infer<typeof mappings.keyEventsDaily>;
+export type GeoRow = z.infer<typeof mappings.geoDaily>;
 
 export type EmailCampaignRow = z.infer<typeof mappings.campaignSendsDaily>;
 export type EmailFlowRow = z.infer<typeof mappings.flowSendsDaily>;
@@ -46,6 +48,7 @@ export interface DemoDataset {
     "gsc/search_by_query_daily": SearchQueryRow[];
     "ga4/sessions_by_channel_daily": SessionRow[];
     "ga4/key_events_daily": KeyEventRow[];
+    "ga4/geo_daily": GeoRow[];
     "klaviyo/campaign_performance_daily": EmailCampaignRow[];
     "klaviyo/flow_performance_daily": EmailFlowRow[];
     "shopify/orders": OrderRow[];
@@ -219,6 +222,7 @@ export function generateDemo(): DemoDataset {
     "gsc/search_by_query_daily": [],
     "ga4/sessions_by_channel_daily": [],
     "ga4/key_events_daily": [],
+    "ga4/geo_daily": [],
     "klaviyo/campaign_performance_daily": [],
     "klaviyo/flow_performance_daily": [],
     "shopify/orders": [],
@@ -354,6 +358,7 @@ export function generateDemo(): DemoDataset {
 
     const g = rng("ga4", date);
     const keyEventsByGroup = new Map<string, { purchase: number; sign_up: number }>();
+    const byGroup = new Map<string, number[]>(); // channel group -> measures, summed
     for (const [channelGroup, source, medium, sessions, rate] of CHANNELS) {
       const n = Math.round(g.jitter(sessions * f, 0.15));
       const engaged = Math.round(n * g.jitter(0.58, 0.1));
@@ -363,6 +368,9 @@ export function generateDemo(): DemoDataset {
       totals.purchase += purchases;
       totals.sign_up += signUps;
       keyEventsByGroup.set(channelGroup, totals);
+      const views = Math.round(n * g.jitter(3.2, 0.1));
+      const revenueCents = Math.round(purchases * g.jitter(AOV_CENTS, 0.12));
+      const seconds = Math.round(engaged * g.jitter(75, 0.15));
       streams["ga4/sessions_by_channel_daily"].push({
         date,
         channelGroup,
@@ -370,11 +378,41 @@ export function generateDemo(): DemoDataset {
         medium,
         sessions: n,
         engagedSessions: engaged,
-        screenPageViews: Math.round(n * g.jitter(3.2, 0.1)),
+        screenPageViews: views,
         keyEvents: String(purchases + signUps),
-        totalRevenue: money(Math.round(purchases * g.jitter(AOV_CENTS, 0.12))),
-        userEngagementSeconds: Math.round(engaged * g.jitter(75, 0.15)),
+        totalRevenue: money(revenueCents),
+        userEngagementSeconds: seconds,
         currency: CURRENCY,
+      });
+      const sums = byGroup.get(channelGroup) ?? [0, 0, 0, 0, 0, 0];
+      [n, engaged, views, purchases + signUps, revenueCents, seconds].forEach((v, i) => {
+        sums[i] = (sums[i] ?? 0) + v;
+      });
+      byGroup.set(channelGroup, sums);
+    }
+    // The same sessions by place: each channel group's day split across the places by weight,
+    // every measure on the same shares, so the re-cut adds up to the totals.
+    for (const [channelGroup, sums] of byGroup) {
+      const parts = sums.map((total) => splitByPlace(total, rng("ga4-geo", date, channelGroup)));
+      PLACES.forEach((p, i) => {
+        const [n = 0, engaged = 0, views = 0, events = 0, cents = 0, seconds = 0] = parts.map(
+          (split) => split[i] ?? 0,
+        );
+        if (n + engaged + views + events + cents + seconds === 0) return;
+        streams["ga4/geo_daily"].push({
+          date,
+          countryId: p.countryCode,
+          // GA4 names a UK visitor's nation, where Shopify has no province.
+          region: p.region ?? "England",
+          channelGroup,
+          sessions: n,
+          engagedSessions: engaged,
+          screenPageViews: views,
+          keyEvents: String(events),
+          totalRevenue: money(cents),
+          userEngagementSeconds: seconds,
+          currency: CURRENCY,
+        });
       });
     }
     for (const [channelGroup, totals] of keyEventsByGroup) {
@@ -456,6 +494,8 @@ export function generateDemo(): DemoDataset {
     for (const { instant, customer } of placed) {
       const orderId = `gid://shopify/Order/${++orderNumber}`;
       const processedAt = instant.toISOString();
+      const { countryCode, regionCode, region } = drawPlace(rng("shopify-place", orderId));
+      const place = { countryCode, regionCode, region };
       streams["shopify/orders"].push({
         date: localDate(instant, TZ),
         orderId,
@@ -465,6 +505,7 @@ export function generateDemo(): DemoDataset {
         customerKey: customerKey(customer),
         test: false,
         currency: CURRENCY,
+        ...place,
       });
       const sale = (
         at: Date,
@@ -486,6 +527,7 @@ export function generateDemo(): DemoDataset {
           totalTax: money(cents.tax),
           test: false,
           currency: CURRENCY,
+          ...place,
         });
       // Each product line: its price less any promotion discount, plus 6% tax.
       const lines = Array.from({ length: o.int(1, 4) }, () => {

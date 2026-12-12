@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   uuid,
+  unique,
   type PgColumn,
 } from "drizzle-orm/pg-core";
 import { connections } from "./connections.ts";
@@ -164,6 +165,10 @@ export const shopifySales = whSchema.table(
     totalAmount: money("total_amount").notNull(),
     totalDiscountBeforeTaxes: money("total_discount_before_taxes").notNull(),
     totalTax: money("total_tax").notNull(),
+    /** The order's place (ADR 0031): shipping address, else billing. Null when unknown. */
+    countryCode: char("country_code", { length: 2 }),
+    regionCode: text("region_code"),
+    region: text("region"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -190,6 +195,10 @@ export const shopifyOrders = whSchema.table(
     sourceName: text("source_name"),
     /** A keyed SHA-256 of the customer id; never the id or contact details. */
     customerKey: text("customer_key"),
+    /** The order's place (ADR 0031): shipping address, else billing. Null when unknown. */
+    countryCode: char("country_code", { length: 2 }),
+    regionCode: text("region_code"),
+    region: text("region"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -255,6 +264,38 @@ export const webKeyEventDaily = whSchema.table(
     primaryKey({
       columns: [t.workspaceId, t.connectionId, t.date, t.channelGroup, t.eventName],
     }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4 sessions by country, region and channel group (ADR 0031): a re-cut of web_sessions_daily,
+ * read only for a place query. An unknown place is null, so the key is a unique constraint with
+ * nulls equal, not a primary key.
+ */
+export const webGeoDaily = whSchema.table(
+  "web_geo_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    countryCode: char("country_code", { length: 2 }),
+    region: text("region"),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    currency: char("currency", { length: 3 }).notNull(),
+    sessions: count("sessions").notNull(),
+    engagedSessions: count("engaged_sessions").notNull(),
+    screenPageViews: count("screen_page_views").notNull(),
+    keyEvents: money("key_events").notNull(),
+    totalRevenue: money("total_revenue").notNull(),
+    userEngagementSeconds: count("user_engagement_seconds").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("web_geo_daily_key")
+      .on(t.workspaceId, t.connectionId, t.date, t.countryCode, t.region, t.channelGroup)
+      .nullsNotDistinct(),
     factKeys(t),
   ],
 );
