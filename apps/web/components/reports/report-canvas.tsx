@@ -368,10 +368,13 @@ export function ReportCanvas({
   /** Marks where a drag would land, as the pointer moves. */
   const track = (e: React.DragEvent) => {
     if (!active) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = dragging === null ? "copy" : "move";
     const last = toEnd(e);
     const next = last ? null : landing(e);
+    // Only where a drop lands: over a gap the pointer says it can't be let go.
+    if (last || next !== null) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = dragging === null ? "copy" : "move";
+    }
     if (last !== overEnd) setOverEnd(last);
     if (next?.id !== over?.id || next?.before !== over?.before || next?.into !== over?.into) {
       setOver(next);

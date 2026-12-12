@@ -918,7 +918,8 @@ export function ReportBuilder({
                 }}
                 className={cn(
                   "rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2",
-                  adding !== null && "border-2 border-action bg-action/10",
+                  // An outline, not a wider border, so nothing moves as the drag starts.
+                  adding !== null && "border-action bg-action/10 outline-1 outline-action",
                 )}
               >
                 Nothing on this tab yet. Add key numbers, a chart, a table, targets or text from{" "}
