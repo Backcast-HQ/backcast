@@ -20,6 +20,7 @@ import {
 import { z } from "zod";
 import { multiplyDecimal, scaledRatio } from "../decimal.ts";
 import { defineWhMapping, type MapContext } from "../wh.ts";
+import { reachMapping } from "./reach.ts";
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const count = z.int().nonnegative();
@@ -536,3 +537,7 @@ export const googleSearchShare = defineWhMapping({
           },
         ],
 });
+
+/** reach_weekly and reach_monthly: reach per week and month, campaign and account (ADR 0035). */
+export const googleReachWeekly = reachMapping("google-ads", "week");
+export const googleReachMonthly = reachMapping("google-ads", "month");

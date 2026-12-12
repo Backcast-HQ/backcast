@@ -19,11 +19,18 @@ Search, Shopping, Performance Max, Demand Gen, Video and every other campaign ty
 | `search_term_daily`          | What people searched, by ad group and the match type of the keyword that matched, read once a day. Performance Max's search terms come per campaign.                                                       |
 | `ad_group_action_daily`      | Each ad group's conversions by conversion action, secondary actions included.                                                                                                                              |
 | `search_share_daily`         | Search impression share, and the share lost to budget and to rank, by campaign and ad group.                                                                                                               |
+| `reach_weekly`               | People reached each Monday-to-Sunday week by each video, display, Demand Gen or app campaign, with its impressions.                                                                                        |
+| `reach_monthly`              | The same per calendar month.                                                                                                                                                                               |
 
 The ad group, ad, device, keyword and search term splits are each the campaign totals cut finer,
 never added to them.
 Performance Max, Smart and Hotel campaigns have no ads of their own, so an account that runs them
 shows less spend by ad than in total, as Google Ads' own ads report does.
+
+Reach counts people, so it can't be added up across days, weeks or campaigns. Google measures it
+only on video, display, Demand Gen and app campaigns, so a search or Shopping campaign has no reach,
+and there's no reach for the whole account (Google doesn't give one, and campaigns can't be added).
+It's read once a day; the current week and month hold reach so far.
 
 - **Metrics.** Cost, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them, beside Meta and TikTok. Which conversion actions count as the brand's
