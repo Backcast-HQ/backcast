@@ -35,9 +35,10 @@ const Id = z.guid();
  * `campaign_name` the platform's campaign, by name. Both are campaign field names, which a custom
  * dimension's key can never be. The rest are columns of one family of facts, named after it with a
  * dot (`web.` for site analytics, `search.` for organic search, `geo.` for place), which a custom
- * key never has: GA4's session channel group, source and medium, Search Console's query and
- * device, and the country (ISO 3166-1 alpha-2) and region (an English state or province name) of
- * GA4's sessions and Shopify's orders (ADR 0031).
+ * key never has: GA4's session channel group, source, medium and campaign, device, new or
+ * returning, landing page, page and event name (ADR 0033), Search Console's query and device, and
+ * the country (ISO 3166-1 alpha-2) and region (an English state or province name) of GA4's
+ * sessions and Shopify's orders (ADR 0031).
  */
 export const BUILT_IN_DIMENSIONS = [
   "platform",
@@ -45,6 +46,12 @@ export const BUILT_IN_DIMENSIONS = [
   "web.channel_group",
   "web.source",
   "web.medium",
+  "web.campaign",
+  "web.device",
+  "web.new_vs_returning",
+  "web.landing_page",
+  "web.page",
+  "web.event_name",
   "search.query",
   "search.device",
   "geo.country",
@@ -61,7 +68,8 @@ export const MAX_QUERY_FILTERS = 5;
 export const QueryFilter = z
   .object({
     dimension: DimensionKey,
-    values: z.array(z.string().max(200).nullable()).min(1).max(200),
+    // A page or landing page can be up to 500 characters (ADR 0033).
+    values: z.array(z.string().max(500).nullable()).min(1).max(200),
   })
   .strict();
 export type QueryFilter = z.infer<typeof QueryFilter>;
