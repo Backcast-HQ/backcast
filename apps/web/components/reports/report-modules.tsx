@@ -57,6 +57,7 @@ const removedOf = (response: QueryResponse) =>
   removedByRetention([...response.meta.warnings, ...(response.meta.compare_warnings ?? [])]);
 import { KpiTile } from "../kpi-tile.tsx";
 import { RunningTargetsList } from "../running-targets.tsx";
+import { GRID_CLASSES, HEIGHT_CLASSES, WIDTH_CLASSES } from "./module-layout.ts";
 
 export interface ViewContext {
   currency: string;
@@ -72,50 +73,44 @@ export interface ViewContext {
   titleLevel?: 3 | undefined;
 }
 
-// On 12 columns. Between 640 and 1024 px a quarter is half the row and a sixth a third, so
-// nothing is narrower than a third there; from 1024 px every width is its own.
-const WIDTH: Record<NonNullable<Module["width"]>, string> = {
-  full: "sm:col-span-12",
-  two_thirds: "sm:col-span-8",
-  half: "sm:col-span-6",
-  third: "sm:col-span-4",
-  quarter: "sm:col-span-6 lg:col-span-3",
-  sixth: "sm:col-span-4 lg:col-span-2",
-};
-// Rows it spans from 640 px, so shorter modules sit beside it, in tab order.
-const HEIGHT: Record<NonNullable<Module["height"]>, string> = {
-  1: "",
-  2: "sm:row-span-2",
-  3: "sm:row-span-3",
-  4: "sm:row-span-4",
-};
-
 /** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
 export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: ViewContext }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:gap-4">
-      {runs.map((run) => {
-        if (run.kind === "broken") {
-          return (
-            <Card key={run.id} className="flex flex-col gap-2 sm:col-span-12">
-              <CardTitle>This module can&apos;t be shown</CardTitle>
-              <ul className="list-disc pl-5 text-sm text-text-2">
-                {run.problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            </Card>
-          );
-        }
-        const width = WIDTH[run.module.width ?? "full"];
-        const height = HEIGHT[run.module.height ?? 1];
-        return (
-          <div key={run.module.id} className={cn("min-w-0", width, height)}>
-            <ModuleCard run={run} ctx={ctx} />
+    <div className={GRID_CLASSES}>
+      {runs.map((run) =>
+        run.kind === "broken" ? (
+          <div key={run.id} className="min-w-0 sm:col-span-12">
+            <ModuleView run={run} ctx={ctx} />
           </div>
-        );
-      })}
+        ) : (
+          <div
+            key={run.module.id}
+            className={cn(
+              "min-w-0",
+              WIDTH_CLASSES[run.module.width ?? "full"],
+              HEIGHT_CLASSES[run.module.height ?? 1],
+            )}
+          >
+            <ModuleView run={run} ctx={ctx} />
+          </div>
+        ),
+      )}
     </div>
+  );
+}
+
+/** One module as a report shows it, or why it can't be: the grid's cell, and the builder's. */
+export function ModuleView({ run, ctx }: { run: ModuleRun; ctx: ViewContext }) {
+  if (run.kind === "ready") return <ModuleCard run={run} ctx={ctx} />;
+  return (
+    <Card className="flex h-full flex-col gap-2">
+      <CardTitle>This module can&apos;t be shown</CardTitle>
+      <ul className="list-disc pl-5 text-sm text-text-2">
+        {run.problems.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -807,75 +802,78 @@ function Donut({
       ? { stroke: "var(--muted)", opacity: 0.5 }
       : { stroke: "var(--chart-line)", opacity: SLICE_OPACITY[i] ?? 0.14 };
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-      <svg
-        viewBox="0 0 100 100"
-        className="size-36 shrink-0 -rotate-90 [print-color-adjust:exact]"
-        role="img"
-        aria-label={`${title}: ${slices.map((s) => `${s.label} ${percent(s.share)}`).join(", ")}.`}
-      >
-        {slices.map((s, i) => {
-          const length = Math.max(0, s.share * round - gap);
-          const offset = -start;
-          start += s.share * round;
-          const { stroke, opacity } = color(s, i);
-          return (
-            <circle
-              key={`${s.other ? "__other" : s.label}-${i}`}
-              cx="50"
-              cy="50"
-              r={r}
-              fill="none"
-              stroke={stroke}
-              strokeOpacity={opacity}
-              strokeWidth="16"
-              strokeDasharray={`${length.toFixed(2)} ${(round - length).toFixed(2)}`}
-              strokeDashoffset={offset.toFixed(2)}
-            />
-          );
-        })}
-      </svg>
-      <div className="flex w-full min-w-0 flex-col gap-2 sm:max-w-md">
-        <ul className="flex flex-col gap-1.5" aria-label={`${title}, shares`}>
+    // Beside its ring only where its own card is wide enough (a donut in a third stacks).
+    <div className="@container">
+      <div className="flex flex-col items-center gap-4 @md:flex-row @md:items-start">
+        <svg
+          viewBox="0 0 100 100"
+          className="size-36 shrink-0 -rotate-90 [print-color-adjust:exact]"
+          role="img"
+          aria-label={`${title}: ${slices.map((s) => `${s.label} ${percent(s.share)}`).join(", ")}.`}
+        >
           {slices.map((s, i) => {
+            const length = Math.max(0, s.share * round - gap);
+            const offset = -start;
+            start += s.share * round;
             const { stroke, opacity } = color(s, i);
             return (
-              <li
+              <circle
                 key={`${s.other ? "__other" : s.label}-${i}`}
-                className="flex items-baseline gap-2 text-sm"
-              >
-                <span
-                  className="size-2.5 shrink-0 translate-y-px rounded-sm [print-color-adjust:exact]"
-                  style={{ background: stroke, opacity }}
-                  aria-hidden="true"
-                />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{s.label}</span>
-                  {s.previous !== undefined && noChange === undefined ? (
-                    <span className="text-xs text-text-2">
-                      {changeWords(s.amount, s.previous, metric, ctx.locale)}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="tabular shrink-0 font-mono text-text-2">
-                  {formatValue(s.amount, opts)}
-                </span>
-                <span className="tabular w-12 shrink-0 text-right font-mono font-medium">
-                  {percent(s.share)}
-                </span>
-              </li>
+                cx="50"
+                cy="50"
+                r={r}
+                fill="none"
+                stroke={stroke}
+                strokeOpacity={opacity}
+                strokeWidth="16"
+                strokeDasharray={`${length.toFixed(2)} ${(round - length).toFixed(2)}`}
+                strokeDashoffset={offset.toFixed(2)}
+              />
             );
           })}
-        </ul>
-        {noChange !== undefined && slices.some((s) => s.previous !== undefined) ? (
-          <p className="text-xs text-muted">{noChange}</p>
-        ) : null}
-        {left > 0 ? (
-          <p className="text-xs text-muted">
-            {left === 1 ? "1 value" : `${left} values`} at zero or below, or with no data, not
-            shown.
-          </p>
-        ) : null}
+        </svg>
+        <div className="flex w-full min-w-0 flex-col gap-2 @md:max-w-md">
+          <ul className="flex flex-col gap-1.5" aria-label={`${title}, shares`}>
+            {slices.map((s, i) => {
+              const { stroke, opacity } = color(s, i);
+              return (
+                <li
+                  key={`${s.other ? "__other" : s.label}-${i}`}
+                  className="flex items-baseline gap-2 text-sm"
+                >
+                  <span
+                    className="size-2.5 shrink-0 translate-y-px rounded-sm [print-color-adjust:exact]"
+                    style={{ background: stroke, opacity }}
+                    aria-hidden="true"
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{s.label}</span>
+                    {s.previous !== undefined && noChange === undefined ? (
+                      <span className="text-xs text-text-2">
+                        {changeWords(s.amount, s.previous, metric, ctx.locale)}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="tabular shrink-0 font-mono text-text-2">
+                    {formatValue(s.amount, opts)}
+                  </span>
+                  <span className="tabular w-12 shrink-0 text-right font-mono font-medium">
+                    {percent(s.share)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {noChange !== undefined && slices.some((s) => s.previous !== undefined) ? (
+            <p className="text-xs text-muted">{noChange}</p>
+          ) : null}
+          {left > 0 ? (
+            <p className="text-xs text-muted">
+              {left === 1 ? "1 value" : `${left} values`} at zero or below, or with no data, not
+              shown.
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   );

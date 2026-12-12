@@ -1,8 +1,8 @@
 // The page the person asks the assistant from (ADR 0024, amended): which brand page, and the period
 // it shows, read from the page's own address the way the page reads it. Pure, so it's tested
-// without a database; a saved report's name is looked up by the caller, under RLS.
+// without a database; a saved report's name, and the Overview's days (its Dashboard's), are looked
+// up by the caller, under RLS.
 import { parseEffortView } from "../goals.ts";
-import { parseView, rangeDays } from "../overview.ts";
 
 export interface PageContext {
   /** The page, in the menu's words. */
@@ -12,6 +12,11 @@ export interface PageContext {
   to?: string;
   /** On a saved report: its id, for the caller to look its name up. */
   reportId?: string;
+  /**
+   * On the Overview: its Dashboard's control picks (the `c` query), for the caller to read the
+   * days from the Dashboard under RLS. Empty for its defaults.
+   */
+  dashboard?: { picks?: string };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,11 +35,10 @@ const PAGES: Record<string, string> = {
 };
 
 /**
- * The page at `url` (a path with its query, as the browser shows it) on `brandId`'s pages, on
- * `today` in the brand's zone. Null for an address that isn't one of the brand's pages, so a page
+ * The page at `url` (a path with its query, as the browser shows it) on `brandId`'s pages. Null for an address that isn't one of the brand's pages, so a page
  * the person didn't open is never claimed.
  */
-export function readPage(url: string, brandId: string, today: string): PageContext | null {
+export function readPage(url: string, brandId: string): PageContext | null {
   let parsed: URL;
   try {
     parsed = new URL(url, "http://backcast.invalid");
@@ -48,7 +52,7 @@ export function readPage(url: string, brandId: string, today: string): PageConte
   const query: Record<string, string> = Object.fromEntries(parsed.searchParams);
 
   if (first === undefined) {
-    return { name: "Overview", ...rangeDays(parseView(query).range, today) };
+    return { name: "Overview", dashboard: query.c ? { picks: query.c } : {} };
   }
   if (first === "reports" && second !== undefined && UUID.test(second)) {
     return { name: "Saved report", reportId: second.toLowerCase() };

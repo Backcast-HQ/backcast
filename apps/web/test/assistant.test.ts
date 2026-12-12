@@ -11,6 +11,7 @@ import {
   connect,
   connections,
   createReport,
+  ensureDashboard,
   envMasterKeyring,
   getConversation,
   memberships,
@@ -283,9 +284,19 @@ describe.runIf(adminUrl)("ask", () => {
       expect(await ask(d, question({ page }))).toMatchObject({ ok: true });
       return (d.prompts[0] as { content: string }[])[0]?.content ?? "";
     };
-    // The Overview's range, as complete days in the brand's zone (today is 2026-03-20).
-    expect(await systemFor(`/w/x/b/${brand}?range=last-7`)).toContain(
+    // The Overview before the brand has a Dashboard: no period.
+    expect(await systemFor(`/w/x/b/${brand}`)).toContain('{"page":"Overview"}');
+    // Then its Dashboard's range, the reader's pick or its default, as complete days in the
+    // brand's zone (today is 2026-03-20).
+    await conn.tenant.withWorkspace(A, (tx) =>
+      ensureDashboard(tx, { brandId: brand, name: "Dashboard", definition, userId: ana }),
+    );
+    const c = encodeURIComponent(JSON.stringify({ range: "last_7_days" }));
+    expect(await systemFor(`/w/x/b/${brand}?c=${c}`)).toContain(
       '{"page":"Overview","period":{"from":"2026-03-13","to":"2026-03-19"}}',
+    );
+    expect(await systemFor(`/b/${brand}`)).toContain(
+      '{"page":"Overview","period":{"from":"2026-02-01","to":"2026-02-28"}}',
     );
     expect(await systemFor(`/b/${brand}/reports/${mine.id}`)).toContain(
       '{"page":"Saved report","report":"Weekly pulse"}',
