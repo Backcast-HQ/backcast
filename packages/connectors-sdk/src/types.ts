@@ -166,6 +166,13 @@ export interface StreamDefinition<
   /** How often the full window is re-read when `quickWindowDays` is set. Default 24 hours. */
   fullWindowEveryHours?: number;
   /**
+   * Run incrementally at most this often, for detail that needn't refresh with every hourly sync
+   * (ad groups, search terms, weekly reach). An incremental run skips the stream while its last
+   * full pass (`lastFullAt`) is younger than this; backfill chunks still run when due. Every pass
+   * of such a stream is full, so it can't have `quickWindowDays`. Absent: every sync.
+   */
+  everyHours?: number;
+  /**
    * Days re-read on every run because the platform keeps revising them. Default 60. Longer needs
    * evidence in a comment (Google Sheets was measured at 90).
    */

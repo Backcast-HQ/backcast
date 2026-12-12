@@ -4,6 +4,7 @@ import {
   ContractViolationError,
   defineConnector,
   defineStream,
+  incrementalDue,
   planIncremental,
   runSync,
   type ConnectorDefinition,
@@ -231,5 +232,72 @@ describe("quick window", () => {
       );
     expect(() => def(3)).not.toThrow();
     expect(() => def(28)).toThrow(/shorter/);
+  });
+});
+
+describe("every few hours", () => {
+  const stream = (over: Partial<StreamDefinition> = {}) =>
+    ({
+      ...defineStream({
+        name: "ad_groups",
+        grain: "day",
+        timeZone: "utc",
+        restatementWindowDays: 28,
+        rowSchema: z.object({ date: z.string(), id: z.string() }),
+        key: ["id"],
+        read: async (_c, { window }) => ({ rows: [{ date: window.to, id: "a" }], cursor: null }),
+      }),
+      everyHours: 6,
+      ...over,
+    }) as StreamDefinition;
+
+  it("is due on its first run, then again only once its hours have passed", () => {
+    const now = "2026-12-10T12:00:00Z";
+    const at = (lastFullAt: string) => ({ lastFullAt });
+    expect(incrementalDue({ everyHours: 6 }, null, now)).toBe(true);
+    expect(incrementalDue({ everyHours: 6 }, at("2026-12-10T07:00:00Z"), now)).toBe(false);
+    expect(incrementalDue({ everyHours: 6 }, at("2026-12-10T06:00:00Z"), now)).toBe(true);
+    // Stamped in the future (clock skew): never held back.
+    expect(incrementalDue({ everyHours: 6 }, at("2027-01-01T00:00:00Z"), now)).toBe(true);
+    // Without everyHours, every sync is due.
+    expect(incrementalDue({}, at("2026-12-10T11:59:00Z"), now)).toBe(true);
+  });
+
+  it("skips an incremental run that isn't due, without counting it a failure", async () => {
+    const dest = new MemoryDestination();
+    const reads: string[] = [];
+    const s = stream({
+      read: async (_c, { window }) => {
+        reads.push(window.from);
+        return { rows: [{ date: window.to, id: "a" }], cursor: null };
+      },
+    });
+    const run = (state: StreamState | null, now: string, mode: "incremental" | "backfill") =>
+      runSync(connectorWith([s]), "ad_groups", ctx(), dest, {
+        today: "2026-12-10",
+        mode,
+        state,
+        now: () => now,
+        sleep: async () => {},
+      });
+    const first = await run(null, "2026-12-10T01:00:00Z", "incremental");
+    expect(first.state.lastFullAt).toBe("2026-12-10T01:00:00Z");
+    const skipped = await run(first.state, "2026-12-10T05:00:00Z", "incremental");
+    expect(skipped.windows).toEqual([]);
+    expect(skipped.state).toEqual(first.state);
+    // A backfill chunk still runs while incremental waits.
+    const backfill = await run(first.state, "2026-12-10T05:00:00Z", "backfill");
+    expect(backfill.windows.length).toBeGreaterThan(0);
+    const due = await run(backfill.state, "2026-12-10T07:00:00Z", "incremental");
+    expect(due.windows).toHaveLength(1);
+    expect(due.state.lastFullAt).toBe("2026-12-10T07:00:00Z");
+    expect(reads.length).toBe(2 + backfill.windows.length);
+  });
+
+  it("rejects everyHours with a quick window", () => {
+    expect(() => defineConnector(connectorWith([stream()]))).not.toThrow();
+    expect(() => defineConnector(connectorWith([stream({ quickWindowDays: 3 })]))).toThrow(
+      /quickWindowDays/,
+    );
   });
 });

@@ -92,6 +92,10 @@ export const connector = defineConnector<Config, Credentials>({
 - If re-reading the whole restatement window every run costs too much quota, set
   `quickWindowDays` (and `fullWindowEveryHours`, default 24). Runs between full passes read only
   the quick window. Meta reads 3 days between 28-day passes.
+- If a stream's detail needn't refresh on every hourly sync (ad groups, search terms, weekly
+  reach), set `everyHours`: incremental runs read it at most that often, and backfill chunks still
+  run when due. Every pass of such a stream reads its whole window, so it can't also set
+  `quickWindowDays`.
 
 ## Expiring tokens
 
