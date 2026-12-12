@@ -26,6 +26,7 @@ import {
   searchQueryDaily,
   shopifyOrders,
   shopifySales,
+  webGeoDaily,
   webKeyEventDaily,
   webSessionsDaily,
 } from "@backcast/db";
@@ -99,6 +100,8 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "web.medium",
   "search.query",
   "search.device",
+  "geo.country",
+  "geo.region",
   "ad.ad_group",
   "ad.ad",
   "ad.ad_type",
@@ -275,6 +278,43 @@ const web = {
   },
 };
 /**
+ * GA4 sessions by place (ADR 0031): a re-cut of the web totals, read only for a query by
+ * `geo.country` or `geo.region`, never with them. It keeps the channel group too, so sessions by
+ * state can be narrowed to paid ones. The table carries every sessions measure, so a GA4 metric
+ * bound to wh.web_sessions_daily later gets a re-cut here too, or it answers not_by_dimension.
+ */
+const webGeo = {
+  table: webGeoDaily,
+  connectionId: webGeoDaily.connectionId,
+  date: webGeoDaily.date,
+  columns: {
+    "web.channel_group": webGeoDaily.channelGroup,
+    "geo.country": webGeoDaily.countryCode,
+    "geo.region": webGeoDaily.region,
+  },
+};
+/**
+ * A GA4 sessions measure: its totals, and the same measure by place as a re-cut. A revenue one
+ * takes its currency on both.
+ */
+function webMeasure(
+  key: "sessions" | "screenPageViews" | "engagedSessions" | "keyEvents" | "totalRevenue",
+): Binding {
+  const revenue = key === "totalRevenue";
+  return {
+    ...web,
+    ...(revenue ? { currency: webSessionsDaily.currency } : {}),
+    measure: sql`${webSessionsDaily[key]}`,
+    recuts: [
+      {
+        ...webGeo,
+        ...(revenue ? { currency: webGeoDaily.currency } : {}),
+        measure: sql`${webGeoDaily[key]}`,
+      },
+    ],
+  };
+}
+/**
  * Search Console: the device table for totals, and the query table, a capped re-cut, read only for
  * a query by `search.query`. Its folded tail past the cap is no query, so it's left out: a range's
  * queries add up to less than its total, as in Search Console's own report.
@@ -356,6 +396,8 @@ const sales = {
   connectionId: shopifySales.connectionId,
   date: shopifySales.reportDate,
   currency: shopifySales.currency,
+  // Every sale line carries its order's place (ADR 0031).
+  columns: { "geo.country": shopifySales.countryCode, "geo.region": shopifySales.region },
 };
 const NET = sql`${shopifySales.totalAmount} - ${shopifySales.totalTax}`;
 // What the customer bought: an order, or an edit to one. Every other action (a return, a refund
@@ -483,18 +525,23 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   search_eligible_impressions: searchShare("eligibleImpressions"),
   search_lost_budget_impressions: searchShare("lostBudgetImpressions"),
   search_lost_rank_impressions: searchShare("lostRankImpressions"),
-  sessions: [{ ...web, measure: sql`${webSessionsDaily.sessions}` }],
-  page_views: [{ ...web, measure: sql`${webSessionsDaily.screenPageViews}` }],
-  engaged_sessions: [{ ...web, measure: sql`${webSessionsDaily.engagedSessions}` }],
-  key_events: [{ ...web, measure: sql`${webSessionsDaily.keyEvents}` }],
-  web_total_revenue: [
-    { ...web, currency: webSessionsDaily.currency, measure: sql`${webSessionsDaily.totalRevenue}` },
-  ],
+  sessions: [webMeasure("sessions")],
+  page_views: [webMeasure("screenPageViews")],
+  engaged_sessions: [webMeasure("engagedSessions")],
+  key_events: [webMeasure("keyEvents")],
+  web_total_revenue: [webMeasure("totalRevenue")],
   organic_sessions: [
     {
       ...web,
       measure: sql`${webSessionsDaily.sessions}`,
       filter: sql`${webSessionsDaily.channelGroup} = 'Organic Search'`,
+      recuts: [
+        {
+          ...webGeo,
+          measure: sql`${webGeoDaily.sessions}`,
+          filter: sql`${webGeoDaily.channelGroup} = 'Organic Search'`,
+        },
+      ],
     },
   ],
   search_impressions: [search("impressions")],
@@ -565,6 +612,7 @@ const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Bind
         date: shopifyOrders.reportDate,
         // Every loaded order counts, canceled and refunded included (ADR 0002).
         measure: sql`1`,
+        columns: { "geo.country": shopifyOrders.countryCode, "geo.region": shopifyOrders.region },
       },
     ],
   },

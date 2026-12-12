@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
 
@@ -35,18 +35,60 @@ async function newReport(page: Page, name: string, start = "Blank") {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Edit ${name}`);
 }
 
-async function addKeyNumbers(page: Page, metrics: string[], title?: string) {
-  await page.getByRole("button", { name: "Add module" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a module" });
-  await dialog.getByRole("button", { name: /^Key numbers/ }).click();
-  const form = page.getByRole("dialog", { name: "Add key numbers" });
-  if (title) await form.getByLabel("Title", { exact: true }).fill(title);
+/** The builder's settings panel: the module library, or the selected module's settings. */
+const panel = (page: Page) =>
+  page.getByRole("complementary", { name: /settings$|^Add to the page$/ });
+
+const FORMS = {
+  "key numbers": "Key numbers settings",
+  chart: "Chart settings",
+  table: "Table settings",
+  targets: "Targets settings",
+  text: "Text settings",
+  "section heading": "Text settings",
+} as const;
+
+/** Adds a module from the panel. It goes on the canvas with suggested settings and opens. */
+async function addModule(page: Page, type: keyof typeof FORMS): Promise<Locator> {
+  await panel(page)
+    .getByRole("button", { name: new RegExp(`^Add ${type}$`, "i") })
+    .click();
+  const form = page.getByRole("form", { name: FORMS[type] });
+  await expect(form).toBeVisible();
+  return form;
+}
+
+/** Puts exactly these metrics on the module open in the panel, in this order. */
+async function setMetrics(form: Locator, metrics: string[]) {
+  const remove = form
+    .getByRole("list", { name: "Metrics picked" })
+    .getByRole("button", { name: /^Remove / });
+  while ((await remove.count()) > 0) await remove.first().click();
   for (const m of metrics) {
     await form.getByLabel("Metric to add").selectOption({ label: m });
     await form.getByRole("button", { name: "Add", exact: true }).click();
   }
-  await form.getByRole("button", { name: "Done" }).click();
-  await expect(form).toBeHidden();
+}
+
+/** Opens a module on the canvas in the panel. */
+async function editModule(page: Page, title: string, type: keyof typeof FORMS) {
+  await page.getByRole("button", { name: `Edit ${title}`, exact: true }).click();
+  const form = page.getByRole("form", { name: FORMS[type] });
+  await expect(form).toBeVisible();
+  return form;
+}
+
+/** Done: the panel goes back to the module library. */
+async function closePanel(page: Page) {
+  await panel(page).getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add to the page" })).toBeVisible();
+}
+
+async function addKeyNumbers(page: Page, metrics: string[], title?: string) {
+  const form = await addModule(page, "key numbers");
+  if (title) await form.getByLabel("Title", { exact: true }).fill(title);
+  await setMetrics(form, metrics);
+  await closePanel(page);
 }
 
 test("a member builds a report, saves it and sees it", async ({ page }, info) => {
@@ -55,22 +97,23 @@ test("a member builds a report, saves it and sees it", async ({ page }, info) =>
   await addKeyNumbers(page, ["Spend", "Clicks"], "Headline");
 
   // A chart by platform: one metric, as bars.
-  await page.getByRole("button", { name: "Add module" }).click();
-  await page
-    .getByRole("dialog", { name: "Add a module" })
-    .getByRole("button", { name: /^Chart/ })
-    .click();
-  const chart = page.getByRole("dialog", { name: "Add chart" });
+  const chart = await addModule(page, "chart");
   await chart.getByLabel("Shows").selectOption({ label: "By platform" });
-  await chart.getByLabel("Metric to add").selectOption({ label: "Spend" });
-  await chart.getByRole("button", { name: "Add", exact: true }).click();
+  await setMetrics(chart, ["Spend"]);
   await expect(chart.getByLabel("Metric to add")).toBeDisabled();
-  await chart.getByRole("button", { name: "Done" }).click();
 
+  // It's drawn on the canvas, on the brand's data, as the report will draw it.
+  // The canvas's own cards, not the lists drawn inside them (a breakdown's bars are a list too).
   const modules = page.getByRole("list", { name: "Modules on Overview" });
-  await expect(modules.getByRole("listitem")).toHaveCount(2);
-  await page.getByRole("button", { name: "Move Spend by platform up" }).click();
-  await expect(modules.getByRole("listitem").first()).toContainText("Spend by platform");
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
+  await expect(modules.getByRole("list", { name: "Spend by platform" })).toContainText(
+    "Google Ads",
+  );
+  await page.getByRole("button", { name: "Move Spend by platform earlier" }).click();
+  await expect(modules.locator(":scope > [role=listitem]").first()).toContainText(
+    "Spend by platform",
+  );
+  await closePanel(page);
 
   // Readers may pick a platform.
   await page.getByLabel("Filter to add").selectOption({ label: "Platform" });
@@ -110,31 +153,26 @@ for (const theme of ["light", "dark"] as const) {
     await newReport(page, name);
 
     // A text module with just a heading and a subtitle is a section heading.
-    await page.getByRole("button", { name: "Add module" }).click();
-    await page
-      .getByRole("dialog", { name: "Add a module" })
-      .getByRole("button", { name: /^Text/ })
-      .click();
-    const text = page.getByRole("dialog", { name: "Add text" });
+    const text = await addModule(page, "section heading");
     await text.getByLabel("Heading").fill("Paid media");
     await text.getByLabel("Subtitle").fill("Google Ads and Meta Ads");
-    await text.getByRole("button", { name: "Done" }).click();
-    await expect(text).toBeHidden();
+    await closePanel(page);
 
     await addKeyNumbers(page, ["Spend", "Clicks"], "Headline");
-    await page.getByRole("button", { name: "Edit Headline" }).click();
-    const form = page.getByRole("dialog", { name: "Edit key numbers" });
+    let form = await editModule(page, "Headline", "key numbers");
     // A blank subtitle is no subtitle; a written one is trimmed.
     await form.getByLabel("Subtitle").fill("   ");
-    await form.getByRole("button", { name: "Done" }).click();
-    await expect(form).toBeHidden();
-    await page.getByRole("button", { name: "Edit Headline" }).click();
+    await closePanel(page);
+    form = await editModule(page, "Headline", "key numbers");
     await expect(form.getByLabel("Subtitle")).toHaveValue("");
     await form.getByLabel("Subtitle").fill(" Every paid platform ");
+    // The canvas shows it as soon as the preview catches up.
+    await expect(
+      page.getByRole("list", { name: "Modules on Overview" }).getByText("Every paid platform"),
+    ).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-module-subtitle-${theme}`);
-    await form.getByRole("button", { name: "Done" }).click();
-    await expect(form).toBeHidden();
+    await closePanel(page);
 
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.getByRole("button", { name: "Publish" }).click();
@@ -185,17 +223,10 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     const name = `${PREFIX} dashed ${theme} ${info.project.name} ${Date.now()}`;
     await newReport(page, name);
-    await page.getByRole("button", { name: "Add module" }).click();
-    await page
-      .getByRole("dialog", { name: "Add a module" })
-      .getByRole("button", { name: /^Chart/ })
-      .click();
-    const chart = page.getByRole("dialog", { name: "Add chart" });
+    const chart = await addModule(page, "chart");
     await chart.getByLabel("Chart", { exact: true }).selectOption({ label: "Line" });
-    await chart.getByLabel("Metric to add").selectOption({ label: "Spend" });
-    await chart.getByRole("button", { name: "Add", exact: true }).click();
-    await chart.getByRole("button", { name: "Done" }).click();
-    await expect(chart).toBeHidden();
+    await setMetrics(chart, ["Spend"]);
+    await closePanel(page);
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByText("Published as version 1.")).toBeVisible();
@@ -229,11 +260,9 @@ for (const theme of ["light", "dark"] as const) {
     ] as const;
     for (const [metric, width] of widths) {
       await addKeyNumbers(page, [metric], metric);
-      await page.getByRole("button", { name: `Edit ${metric}` }).click();
-      const form = page.getByRole("dialog", { name: "Edit key numbers" });
+      const form = await editModule(page, metric, "key numbers");
       await form.getByLabel("Width on a wide screen").selectOption({ label: width });
-      await form.getByRole("button", { name: "Done" }).click();
-      await expect(form).toBeHidden();
+      await closePanel(page);
     }
     // A full-width module's two numbers share a row, on a 375 px phone too.
     await addKeyNumbers(page, ["Sessions", "Page views"], "Pair");
@@ -306,20 +335,11 @@ test("counts show as whole numbers, and a module's total agrees with the key num
   await newReport(page, name);
   const metrics = ["Clicks", "Orders"];
   await addKeyNumbers(page, metrics, "Counts");
-  await page.getByRole("button", { name: "Add module" }).click();
-  await page
-    .getByRole("dialog", { name: "Add a module" })
-    .getByRole("button", { name: /^Table/ })
-    .click();
-  const form = page.getByRole("dialog", { name: "Add table" });
+  const form = await addModule(page, "table");
   await form.getByLabel("Title", { exact: true }).fill("Weekly counts");
   await form.getByLabel("A row for each").selectOption({ label: "Week" });
-  for (const m of metrics) {
-    await form.getByLabel("Metric to add").selectOption({ label: m });
-    await form.getByRole("button", { name: "Add", exact: true }).click();
-  }
-  await form.getByRole("button", { name: "Done" }).click();
-  await expect(form).toBeHidden();
+  await setMetrics(form, metrics);
+  await closePanel(page);
   await expect(page.getByText("Draft saved.")).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("Published as version 1.")).toBeVisible();
@@ -356,27 +376,17 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     const name = `${PREFIX} height ${theme} ${info.project.name} ${Date.now()}`;
     await newReport(page, name);
-    await page.getByRole("button", { name: "Add module" }).click();
-    await page
-      .getByRole("dialog", { name: "Add a module" })
-      .getByRole("button", { name: /^Chart/ })
-      .click();
-    const chart = page.getByRole("dialog", { name: "Add chart" });
+    const chart = await addModule(page, "chart");
     await chart.getByLabel("Title", { exact: true }).fill("Tall");
-    await chart.getByLabel("Metric to add").selectOption({ label: "Spend" });
-    await chart.getByRole("button", { name: "Add", exact: true }).click();
+    await setMetrics(chart, ["Spend"]);
     await chart.getByLabel("Width on a wide screen").selectOption({ label: "Half" });
     await chart.getByLabel("Height on a wide screen").selectOption({ label: "Two rows" });
-    await chart.getByRole("button", { name: "Done" }).click();
-    await expect(chart).toBeHidden();
-    await expect(page.getByText("Chart · Half width · 2 rows tall")).toBeVisible();
+    await closePanel(page);
     for (const metric of ["Clicks", "Orders"]) {
       await addKeyNumbers(page, [metric], metric);
-      await page.getByRole("button", { name: `Edit ${metric}` }).click();
-      const form = page.getByRole("dialog", { name: "Edit key numbers" });
+      const form = await editModule(page, metric, "key numbers");
       await form.getByLabel("Width on a wide screen").selectOption({ label: "Half" });
-      await form.getByRole("button", { name: "Done" }).click();
-      await expect(form).toBeHidden();
+      await closePanel(page);
     }
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.getByRole("button", { name: "Publish" }).click();
@@ -430,7 +440,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`a module can be dragged into place by its grip, in ${theme} mode`, async ({
+  test(`a module can be dragged into place on the canvas, in ${theme} mode`, async ({
     page,
   }, info) => {
     await useTheme(page, theme);
@@ -439,41 +449,43 @@ for (const theme of ["light", "dark"] as const) {
     for (const metric of ["Spend", "Clicks", "Orders"]) await addKeyNumbers(page, [metric], metric);
     const list = page.getByRole("list", { name: "Modules on Overview" });
     const card = (title: string) =>
-      list.getByRole("listitem").filter({ has: page.getByText(title, { exact: true }) });
-    const grip = (title: string) => card(title).locator("[data-grip]");
-    await expect(list.getByRole("listitem")).toHaveCount(3);
+      list
+        .locator(":scope > [role=listitem]")
+        .filter({ has: page.getByRole("heading", { name: title }) });
+    await expect(list.locator(":scope > [role=listitem]")).toHaveCount(3);
+    await expect(card("Orders")).toBeVisible();
     await expect(page.getByText("Draft saved.")).toBeVisible();
+    // Every module drawn, so nothing moves under the pointer mid-drag.
+    await expect(list.getByText("Drawing it on the brand's data…")).toHaveCount(0);
+    await expect(page.getByText("· updating…")).toHaveCount(0);
     await expectAccessible(page);
     await screenshot(page, info, `report-drag-${theme}`);
-    if (info.project.name !== "desktop") {
-      // On a phone there's no grip: Up and Down reorder.
-      await expect(grip("Spend")).toBeHidden();
-      return;
-    }
-
     const order = () =>
       list
-        .getByRole("listitem")
-        .evaluateAll((items) =>
-          items.map((li) => li.querySelector("[data-module-title]")?.textContent ?? ""),
-        );
-    // Orders, dropped on the top half of Spend, goes first.
-    await grip("Orders").dragTo(card("Spend"), { targetPosition: { x: 40, y: 4 } });
-    await expect.poll(order).toEqual(["Orders", "Spend", "Clicks"]);
+        .locator(":scope > [data-cell]")
+        .evaluateAll((cells) => cells.map((c) => c.getAttribute("data-cell")));
+    const ids = await order();
+    if (info.project.name !== "desktop") {
+      // On a phone, the selected module's buttons move it.
+      await page.getByRole("button", { name: "Edit Orders", exact: true }).click();
+      await page.getByRole("button", { name: "Move Orders earlier" }).click();
+      await expect.poll(order).toEqual([ids[0], ids[2], ids[1]]);
+      return;
+    }
+    // Tall enough that all three are in view: a drag that has to scroll can be dropped short.
+    await page.setViewportSize({ width: 1280, height: 1800 });
+    // Orders, dropped on the top half of Spend, a full-width module, goes first.
+    await card("Orders").dragTo(card("Spend"), { targetPosition: { x: 80, y: 6 } });
+    await expect.poll(order).toEqual([ids[2], ids[0], ids[1]]);
     // Spend, dropped on the bottom half of Clicks, goes last.
     const box = await card("Clicks").boundingBox();
-    await grip("Spend").dragTo(card("Clicks"), {
-      targetPosition: { x: 40, y: (box?.height ?? 40) - 4 },
+    await card("Spend").dragTo(card("Clicks"), {
+      targetPosition: { x: 80, y: (box?.height ?? 40) - 6 },
     });
-    await expect.poll(order).toEqual(["Orders", "Clicks", "Spend"]);
-    // A card's text is no handle: dragging it moves nothing.
-    await card("Clicks")
-      .getByText("Clicks", { exact: true })
-      .dragTo(card("Orders"), { targetPosition: { x: 40, y: 4 } });
-    await expect.poll(order).toEqual(["Orders", "Clicks", "Spend"]);
+    await expect.poll(order).toEqual([ids[2], ids[1], ids[0]]);
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.reload();
-    await expect.poll(order).toEqual(["Orders", "Clicks", "Spend"]);
+    await expect.poll(order).toEqual([ids[2], ids[1], ids[0]]);
   });
 }
 
@@ -481,18 +493,18 @@ test("a module can be edited and removed, and a tab added", async ({ page }, inf
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
   await newReport(page, name);
   await addKeyNumbers(page, ["Spend"]);
-  await page.getByRole("button", { name: "Edit Spend" }).click();
-  const form = page.getByRole("dialog", { name: "Edit key numbers" });
+  const form = await editModule(page, "Spend", "key numbers");
   await form.getByRole("button", { name: "Remove Spend" }).click();
-  await form.getByRole("button", { name: "Done" }).click();
-  // A module needs a metric: the dialog says so and stays open.
-  await expect(form.getByRole("alert")).toContainText("Metrics: pick a metric");
+  // A module needs a metric: the panel says so, and the report keeps the module as it was.
+  await expect(form).toContainText("Metrics: pick a metric");
+  await expect(page.getByRole("button", { name: "Edit Spend", exact: true })).toBeVisible();
   await form.getByLabel("Metric to add").selectOption({ label: "Orders" });
   await form.getByRole("button", { name: "Add", exact: true }).click();
-  await form.getByRole("button", { name: "Done" }).click();
+  await expect(form).not.toContainText("Metrics: pick a metric");
+  await closePanel(page);
   await expect(page.getByRole("list", { name: "Modules on Overview" })).toContainText("Orders");
 
-  await page.getByRole("button", { name: "Add tab" }).click();
+  await page.getByRole("button", { name: "Add tab", exact: true }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
   await tab.getByLabel("Tab name").fill("Paid media");
   await tab.getByRole("button", { name: "Blank", exact: true }).click();
@@ -500,7 +512,8 @@ test("a module can be edited and removed, and a tab added", async ({ page }, inf
   await expect(page.getByText("Nothing on this tab yet.")).toBeVisible();
 
   await page.getByRole("button", { name: "Overview" }).click();
-  await page.getByRole("button", { name: "Remove Orders" }).click();
+  await page.getByRole("button", { name: "Edit Orders", exact: true }).click();
+  await page.getByRole("button", { name: "Remove Orders from the page" }).click();
   await expect(page.getByText("Nothing on this tab yet.")).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
@@ -562,7 +575,7 @@ test("a report starts from the starters that suit the brand, and a tab from one"
   await page.getByRole("button", { name: "Summary", exact: true }).click();
   await expect(page.getByRole("list", { name: "Modules on Summary" })).toContainText("Headline");
 
-  await page.getByRole("button", { name: "Add tab" }).click();
+  await page.getByRole("button", { name: "Add tab", exact: true }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
   // A starter's card, drawn as its layout, adds its tab under its own name in one click.
   await expect(
@@ -594,7 +607,7 @@ test("the draft saves itself, Discard goes back to what readers see, and History
   // Discard straight after an edit, before the autosave: the edit is saved first, so it's in
   // History, and the discard isn't refused as a conflict with that save.
   await addKeyNumbers(page, ["Clicks"], "Second");
-  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
 
   await page.getByRole("button", { name: "Discard draft" }).click();
   await page
@@ -602,7 +615,7 @@ test("the draft saves itself, Discard goes back to what readers see, and History
     .getByRole("button", { name: "Discard draft" })
     .click();
   await expect(page.getByText("Draft discarded: back to version 1.")).toBeVisible();
-  await expect(modules.getByRole("listitem")).toHaveCount(1);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(1);
 
   // The discarded draft is still in History.
   await page.getByRole("button", { name: "History" }).click();
@@ -615,11 +628,11 @@ test("the draft saves itself, Discard goes back to what readers see, and History
     .click();
   await expect(history).toBeHidden();
   await expect(page.getByText("Restored to the draft.")).toBeVisible();
-  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
 
   // The restore is the draft now; readers still see version 1.
   await page.reload();
-  await expect(modules.getByRole("listitem")).toHaveCount(2);
+  await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
@@ -647,7 +660,7 @@ test("a page saved as a template starts a report and a tab, and can be edited an
   await page.getByRole("button", { name: "Done" }).click();
 
   // Add tab offers it under Your templates.
-  await page.getByRole("button", { name: "Add tab" }).click();
+  await page.getByRole("button", { name: "Add tab", exact: true }).click();
   const tab = page.getByRole("dialog", { name: "Add a tab" });
   await tab
     .getByRole("group", { name: "Your templates" })
@@ -818,7 +831,7 @@ test("a report from a locked template changes only its name and starting values,
   await lockReport(page);
 
   await expect(page.getByText(/This report follows a locked template/)).toBeVisible();
-  for (const hidden of ["Add tab", "Add module", "Edit Headline", "Remove Headline"]) {
+  for (const hidden of ["Add tab", "Add key numbers", "Edit Headline", "Remove Headline"]) {
     await expect(page.getByRole("button", { name: hidden })).toHaveCount(0);
   }
   await expect(page.getByLabel("Readers can change the dates")).toHaveCount(0);
@@ -834,7 +847,7 @@ test("a report from a locked template changes only its name and starting values,
   await expect(
     page.getByText(/Detached: this report no longer follows its template/),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add module" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add key numbers" })).toBeVisible();
   await page.reload();
   await expect(page.getByText(/This report follows a locked template/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit Headline" })).toBeVisible();
@@ -870,17 +883,19 @@ for (const theme of ["light", "dark"] as const) {
     await addKeyNumbers(page, ["Revenue", "Orders", "Spend"], "Headline");
     await expectAccessible(page);
     await screenshot(page, info, `report-builder-${theme}`);
-    await page.getByRole("button", { name: "Add tab" }).click();
+    await page.getByRole("button", { name: "Add tab", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Add a tab" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-add-tab-${theme}`);
     await page.getByRole("button", { name: "Cancel" }).click();
-    await page.getByRole("button", { name: "Edit Headline" }).click();
-    const form = page.getByRole("dialog", { name: "Edit key numbers" });
-    await expect(form).toBeVisible();
+    // The canvas draws the module on the brand's data.
+    await expect(
+      page.getByRole("list", { name: "Modules on Overview" }).getByText("Revenue").first(),
+    ).toBeVisible();
+    await editModule(page, "Headline", "key numbers");
     await expectAccessible(page);
     await screenshot(page, info, `report-builder-module-${theme}`);
-    await page.getByRole("button", { name: "Cancel" }).click();
+    await closePanel(page);
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.getByRole("button", { name: "History" }).click();
     await expect(
@@ -914,18 +929,11 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 async function addDonut(page: Page, metric: string) {
-  await page.getByRole("button", { name: "Add module" }).click();
-  await page
-    .getByRole("dialog", { name: "Add a module" })
-    .getByRole("button", { name: /^Chart/ })
-    .click();
-  const chart = page.getByRole("dialog", { name: "Add chart" });
+  const chart = await addModule(page, "chart");
   await chart.getByLabel("Shows").selectOption({ label: "By platform" });
   await chart.getByLabel("Draw as").selectOption({ label: "Donut (shares)" });
-  await chart.getByLabel("Metric to add").selectOption({ label: metric });
-  await chart.getByRole("button", { name: "Add", exact: true }).click();
-  await chart.getByRole("button", { name: "Done" }).click();
-  await expect(chart).toBeHidden();
+  await setMetrics(chart, [metric]);
+  await closePanel(page);
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -976,21 +984,12 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     const name = `${PREFIX} funnel ${theme} ${info.project.name} ${Date.now()}`;
     await newReport(page, name);
-    await page.getByRole("button", { name: "Add module" }).click();
-    await page
-      .getByRole("dialog", { name: "Add a module" })
-      .getByRole("button", { name: /^Chart/ })
-      .click();
-    const chart = page.getByRole("dialog", { name: "Add chart" });
+    const chart = await addModule(page, "chart");
     await chart.getByLabel("Chart", { exact: true }).selectOption({ label: "Funnel (steps)" });
     await expect(chart.getByLabel("Points")).toHaveCount(0);
-    for (const metric of ["Impressions", "Clicks", "Orders"]) {
-      await chart.getByLabel("Metric to add").selectOption({ label: metric });
-      await chart.getByRole("button", { name: "Add", exact: true }).click();
-    }
+    await setMetrics(chart, ["Impressions", "Clicks", "Orders"]);
     await expectAccessible(page);
-    await chart.getByRole("button", { name: "Done" }).click();
-    await expect(chart).toBeHidden();
+    await closePanel(page);
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByText("Published as version 1.")).toBeVisible();
@@ -1016,21 +1015,14 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     const name = `${PREFIX} pivot ${theme} ${info.project.name} ${Date.now()}`;
     await newReport(page, name);
-    await page.getByRole("button", { name: "Add module" }).click();
-    await page
-      .getByRole("dialog", { name: "Add a module" })
-      .getByRole("button", { name: /^Table/ })
-      .click();
-    const table = page.getByRole("dialog", { name: "Add table" });
+    const table = await addModule(page, "table");
     await table.getByLabel("A row for each").selectOption({ label: "Platform" });
     await table.getByLabel("Columns").selectOption({ label: "A column per week" });
-    await table.getByLabel("Metric to add").selectOption({ label: "Spend" });
-    await table.getByRole("button", { name: "Add", exact: true }).click();
+    await setMetrics(table, ["Spend"]);
     // A pivot shows one metric.
     await expect(table.getByLabel("Metric to add")).toBeDisabled();
     await expectAccessible(page);
-    await table.getByRole("button", { name: "Done" }).click();
-    await expect(table).toBeHidden();
+    await closePanel(page);
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByText("Published as version 1.")).toBeVisible();
@@ -1056,16 +1048,10 @@ test("a chart splits by GA4's own channel, and spend says it can't", async ({ pa
   const name = `${PREFIX} ${info.project.name} ${Date.now()}`;
   await newReport(page, name);
   for (const metric of ["Sessions", "Spend"]) {
-    await page.getByRole("button", { name: "Add module" }).click();
-    await page
-      .getByRole("dialog", { name: "Add a module" })
-      .getByRole("button", { name: /^Chart/ })
-      .click();
-    const chart = page.getByRole("dialog", { name: "Add chart" });
+    const chart = await addModule(page, "chart");
     await chart.getByLabel("Shows").selectOption({ label: "By GA4 channel" });
-    await chart.getByLabel("Metric to add").selectOption({ label: metric });
-    await chart.getByRole("button", { name: "Add", exact: true }).click();
-    await chart.getByRole("button", { name: "Done" }).click();
+    await setMetrics(chart, [metric]);
+    await closePanel(page);
   }
   const modules = page.getByRole("list", { name: "Modules on Overview" });
   await expect(modules).toContainText("Sessions by GA4 channel");
