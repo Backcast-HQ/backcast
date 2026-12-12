@@ -9,11 +9,21 @@ or tagging. Universal Analytics properties are gone and can't be read.
 
 ## What it loads
 
-| Stream                      | What it holds                                                                                                                                       |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions_by_channel_daily` | Per day, by default channel group, source and medium: sessions, engaged sessions, page views, key events, total revenue and engagement time.        |
-| `key_events_daily`          | The same key events, by channel group and event name. Never added to the totals.                                                                    |
-| `geo_daily`                 | The same sessions and measures, by country, state or region, and channel group. Read only for a map or a split by place, never added to the totals. |
+| Stream                      | What it holds                                                                                                                                                                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions_by_channel_daily` | Per day, by default channel group, source and medium: sessions, engaged sessions, page views, key events, total revenue, engagement time, new users, events, add-to-carts, checkouts, purchases, purchase revenue and event value. |
+| `key_events_daily`          | The same key events, by channel group and event name. Never added to the totals.                                                                                                                                                   |
+| `geo_daily`                 | The same sessions and measures, by country, state or region, and channel group. Read only for a map or a split by place, never added to the totals.                                                                                |
+| `campaign_daily`            | The same sessions and measures, by the session's campaign (its UTM campaign, or the Google Ads campaign when auto-tagged) with its ID, source, medium and channel group.                                                           |
+| `device_daily`              | The same sessions and measures, by device category (desktop, mobile, tablet), new or returning, and channel group.                                                                                                                 |
+| `landing_page_daily`        | The same sessions and measures, by the page each session began on and channel group. The 2,000 landing pages with the most sessions each day; the rest are one "(other)" row.                                                      |
+| `page_daily`                | Page views, events, key events and engagement time, by page and channel group. The 2,000 most viewed pages each day; the rest are one "(other)" row.                                                                               |
+| `events_daily`              | Every event by name and channel group: how many, how many were key events, and the sum of their `value` parameter.                                                                                                                 |
+
+Each stream after the first splits the same sessions another way, and is read only when a report
+splits by what it holds, never added to the totals. A page's or landing page's daily "(other)" row
+counts toward the totals but toward no page, so a list of pages adds up to a little less than the
+site.
 
 - **Metrics.** **Sessions**, **Page views**, **Organic sessions**, **Engaged sessions**, **Site
   engagement rate** (engaged sessions over sessions, apart from social **Engagement rate**), **Key
@@ -22,7 +32,12 @@ or tagging. Universal Analytics properties are gone and can't be read.
   leads in the brand's settings.
 - **Breakdowns.** Every metric splits by channel group, source and medium, except **Leads**, which
   splits by channel group only.
-- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **History.** A new connection loads the last year, newest first, a few months per sync. A
+  property connected before the funnel columns (new users, events, add-to-carts, checkouts,
+  purchases, purchase revenue and event value) were added loads its last year again once, so they
+  have history too.
+- **Quota.** A sync makes 13 small report requests per property, a few hundred of GA4's
+  200,000 daily tokens. Each report says what it cost in Backcast's sync log.
 - **How often.** About once an hour. GA4 keeps processing a day for a few days after it ends, so
   every sync reads the last 7 days again.
 - **Time zone and currency.** The property's own, as set in GA4's property details. Each of its
@@ -90,8 +105,12 @@ Each property becomes its own connection, and its first sync starts within a few
 
 ## Privacy
 
-Backcast stores daily totals by channel group, source, medium, key event name, and country and
-region (never city). GA4 reports no
-individual visitors, and Backcast reads no user or client IDs, pages or events beyond key event
-names. The refresh token and the client's secret are stored encrypted with the workspace's key and
-only ever sent to Google.
+Backcast stores daily totals by channel group, source, medium, campaign, device category, new or
+returning, landing page and page, event name, and country and region (never city). GA4 reports no
+individual visitors, and Backcast reads no user or client IDs. Pages and landing pages are read
+without their query string or anything after `#`, which can carry an email address or a token:
+Backcast drops them before storing a path, and the warehouse refuses a path that has one. A
+part of the path that carries a token or a customer's id, such as a password reset link, an order
+status page or a checkout, is stored as `:id`, so those pages still group together. The
+refresh token and the client's secret are stored encrypted with the workspace's key and only ever
+sent to Google.
