@@ -300,7 +300,9 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         currency: "USD",
         actionType,
         lineType,
-        quantity: 1,
+        // Shopify signs a line taken back negative; shipping and tips have no quantity.
+        quantity:
+          lineType !== "product" ? null : ["order", "order_edit"].includes(actionType) ? 1 : -1,
         totalAmount,
         totalDiscountBeforeTaxes: discount,
         totalTax,
@@ -320,6 +322,8 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         // A refund with no return, and an edit that added an item: $10 back, $25 more sold.
         sale("s8", "o2", "2026-03-04", "product", "-12", "-2", "refund"),
         sale("s9", "o2", "2026-03-04", "product", "30", "5", "order_edit"),
+        // A price change on an earlier line: no money here, and never a unit returned.
+        sale("s10", "o1", "2026-03-04", "product", "0", "0", "update"),
       ]);
     });
     await c.tenant.withWorkspace(B, async (tx) => {
@@ -672,6 +676,49 @@ describe.runIf(adminUrl)("queryMetrics", () => {
       returns: "-95",
       revenue: "80",
     });
+  });
+
+  it("reads taxes, shipping, total sales and units from the same sales lines", async () => {
+    // Workspace B's sales, landed by the tests above on its own shops, never reach these.
+    const { rows } = await query({
+      metrics: [
+        "taxes",
+        "shipping",
+        "total_sales",
+        "revenue",
+        "units_sold",
+        "units_returned",
+        "net_units",
+        "units_per_order",
+      ],
+      to: "2026-03-04",
+    });
+    expect(rows[0]?.values).toEqual({
+      // 20 + 10 sold, -5 and -10 returned, -2 refunded, 5 on the edit.
+      taxes: "18",
+      shipping: "10",
+      // Net sales, shipping and taxes; the $5 tip counts nowhere.
+      total_sales: "108",
+      revenue: "80",
+      // Two lines sold and one added by an edit; two RETURN lines. Units leave only on a return:
+      // the price update, and the "refund" line standing in for any other action type, carry a
+      // quantity here and count as no unit returned. (On a real store a refund without a return
+      // is a RETURN, so its units do count.)
+      units_sold: "3",
+      units_returned: "-2",
+      net_units: "1",
+      units_per_order: "1.5",
+    });
+    const byDay = await query({
+      metrics: ["taxes", "units_sold"],
+      granularity: "day",
+      to: "2026-03-04",
+    });
+    expect(byDay.rows.map((r) => r.values)).toEqual([
+      { taxes: "30", units_sold: "2" },
+      { taxes: "-15", units_sold: "0" },
+      { taxes: "3", units_sold: "1" },
+    ]);
   });
 
   it("reports revenue and its rates on gross sales when asked", async () => {
