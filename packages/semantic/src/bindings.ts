@@ -222,6 +222,15 @@ const netSales: Binding = {
   filter: sql`${shopifySales.lineType} in ('product', 'adjustment')`,
 };
 
+/** Units on product lines (ADR 0034). Shopify signs a returned line's quantity negative. */
+const units = (filter: SQL): Binding => ({
+  table: shopifySales,
+  connectionId: shopifySales.connectionId,
+  date: shopifySales.reportDate,
+  measure: sql`coalesce(${shopifySales.quantity}, 0)`,
+  filter,
+});
+
 /**
  * An ad engagement count (ADR 0023). Null where the platform doesn't report it, so only rows that
  * carry it are read: a day of Meta rows alone is no data, not zero.
@@ -317,6 +326,23 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       filter: sql`${shopifySales.lineType} in ('product', 'adjustment') and not (${BOUGHT})`,
     },
   ],
+  // The rest of Shopify's sales report (ADR 0034), our reading of its sales records, to be checked
+  // against a live store's report like returns. Taxes on every line, returns netted.
+  taxes: [{ ...sales, measure: sql`${shopifySales.totalTax}` }],
+  // Shipping lines after their discounts and before tax, refunded shipping netted.
+  shipping: [{ ...sales, measure: NET, filter: sql`${shopifySales.lineType} = 'shipping'` }],
+  // What customers paid: every line but tips and gift cards (Shopify counts neither as a sale),
+  // tax included. Net sales + shipping + duties + fees + taxes.
+  total_sales: [
+    {
+      ...sales,
+      measure: sql`${shopifySales.totalAmount}`,
+      filter: sql`${shopifySales.lineType} not in ('tip', 'gift_card')`,
+    },
+  ],
+  units_sold: [units(SOLD)],
+  units_returned: [units(sql`${shopifySales.lineType} = 'product' and not (${BOUGHT})`)],
+  net_units: [units(sql`${shopifySales.lineType} = 'product'`)],
 };
 
 /** Revenue and orders, per scope: the whole store (Shopify) or what ad platforms attribute. */

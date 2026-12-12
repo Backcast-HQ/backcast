@@ -18,6 +18,11 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   **Returns**, and net sales as **Revenue**, with **Orders** and **Average order value**. Gross
   sales, discounts and returns always add up to net sales exactly. Amounts are before tax;
   shipping, fees, duties, gift cards and tips count in none of them.
+- **The rest of the sales report.** **Taxes** (returned taxes netted) and **Shipping** (after
+  shipping discounts, before tax, refunded shipping netted). **Total sales** is what customers
+  paid: net sales plus shipping, duties, fees and taxes, without tips or gift cards.
+- **Units.** **Units sold** on orders and edits, **Units returned** (negative, as Shopify shows
+  them), **Net units sold**, and **Units per order**, units sold over orders.
 - **Days.** Every sale and order is placed on the brand's reporting day exactly, from its own
   timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
 - **Place.** Each order's country and state or province, from its shipping address, or its billing

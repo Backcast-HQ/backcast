@@ -63,6 +63,9 @@ describe("catalog integrity", () => {
       "spend",
       "discounts",
       "returns",
+      "taxes",
+      "shipping",
+      "units_returned",
       "search_position_impressions",
       "deals_closed",
     ]);
@@ -123,6 +126,7 @@ const twoDays = [
     search_position_impressions: "2000",
     email_recipients: "1000",
     email_bounces: "10",
+    units_sold: "5",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -158,6 +162,7 @@ const twoDays = [
     search_position_impressions: "40000",
     email_recipients: "3000",
     email_bounces: "90",
+    units_sold: "7",
   }),
 ];
 
@@ -170,6 +175,7 @@ describe("derived rates are a ratio of sums", () => {
     ["cost_per_order", "100"], // 400 / 4
     ["roas", "3"], // 1200 / 400
     ["aov", "300"], // 1200 / 4
+    ["units_per_order", "3"], // 12 / 4
     ["open_rate", "25"], // 1000 / 4000 * 100
     ["click_rate", "5"], // 200 / 4000 * 100
     ["unsubscribe_rate", "0.2"], // 8 / 4000 * 100

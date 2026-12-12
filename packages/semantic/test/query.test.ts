@@ -300,7 +300,9 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         currency: "USD",
         actionType,
         lineType,
-        quantity: 1,
+        // Shopify signs a line taken back negative; shipping and tips have no quantity.
+        quantity:
+          lineType !== "product" ? null : ["order", "order_edit"].includes(actionType) ? 1 : -1,
         totalAmount,
         totalDiscountBeforeTaxes: discount,
         totalTax,
@@ -672,6 +674,46 @@ describe.runIf(adminUrl)("queryMetrics", () => {
       returns: "-95",
       revenue: "80",
     });
+  });
+
+  it("reads taxes, shipping, total sales and units from the same sales lines", async () => {
+    // Workspace B's sales, landed by the tests above on its own shops, never reach these.
+    const { rows } = await query({
+      metrics: [
+        "taxes",
+        "shipping",
+        "total_sales",
+        "revenue",
+        "units_sold",
+        "units_returned",
+        "net_units",
+        "units_per_order",
+      ],
+      to: "2026-03-04",
+    });
+    expect(rows[0]?.values).toEqual({
+      // 20 + 10 sold, -5 and -10 returned, -2 refunded, 5 on the edit.
+      taxes: "18",
+      shipping: "10",
+      // Net sales, shipping and taxes; the $5 tip counts nowhere.
+      total_sales: "108",
+      revenue: "80",
+      // Two lines sold and one added by an edit; three taken back.
+      units_sold: "3",
+      units_returned: "-3",
+      net_units: "0",
+      units_per_order: "1.5",
+    });
+    const byDay = await query({
+      metrics: ["taxes", "units_sold"],
+      granularity: "day",
+      to: "2026-03-04",
+    });
+    expect(byDay.rows.map((r) => r.values)).toEqual([
+      { taxes: "30", units_sold: "2" },
+      { taxes: "-15", units_sold: "0" },
+      { taxes: "3", units_sold: "1" },
+    ]);
   });
 
   it("reports revenue and its rates on gross sales when asked", async () => {

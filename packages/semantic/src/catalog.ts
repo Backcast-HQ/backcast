@@ -125,6 +125,15 @@ export const METRICS: readonly MetricDefinition[] = [
   // Neutral: both are negative, and more of either isn't simply good or bad news.
   input("discounts", "Discounts", { unit: "currency", direction: "neutral" }),
   input("returns", "Returns", { unit: "currency", direction: "neutral" }),
+  // The rest of Shopify's sales report (ADR 0034): taxes and shipping, each with returns netted,
+  // and total sales, what customers paid: net sales, shipping, duties, fees and taxes.
+  input("taxes", "Taxes", { unit: "currency", direction: "neutral" }),
+  input("shipping", "Shipping", { unit: "currency", direction: "neutral" }),
+  input("total_sales", "Total sales", { unit: "currency" }),
+  // Units on product lines: sold (orders and edits), taken back (negative), and the two netted.
+  input("units_sold", "Units sold"),
+  input("units_returned", "Units returned", { direction: "neutral" }),
+  input("net_units", "Net units sold"),
   input("delivered", "Delivered"),
   input("opens", "Opens"),
   input("email_clicks", "Email clicks"),
@@ -201,6 +210,7 @@ export const METRICS: readonly MetricDefinition[] = [
   }),
   rate("roas", "Return on ad spend", "revenue", "spend", { unit: "ratio" }),
   rate("aov", "Average order value", "revenue", "orders", { unit: "currency" }),
+  rate("units_per_order", "Units per order", "units_sold", "orders", { unit: "ratio" }),
   rate("open_rate", "Open rate", "opens", "delivered"),
   rate("click_rate", "Click rate", "email_clicks", "delivered"),
   rate("unsubscribe_rate", "Unsubscribe rate", "unsubscribes", "delivered", { direction: "down" }),
