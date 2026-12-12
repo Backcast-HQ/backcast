@@ -87,7 +87,7 @@ test("a combo draws spend as bars and ROAS as a line, on two axes", async ({ pag
 test("the editor picks a combo's lines, and refuses a third unit", async ({ page }, info) => {
   await page.goto(`${REPORT}/edit`);
   await page.getByRole("button", { name: "Edit Spend and ROAS" }).click();
-  const form = page.getByRole("dialog", { name: "Edit chart" });
+  const form = page.getByRole("form", { name: "Chart settings" });
   await expect(form.getByLabel("Chart", { exact: true })).toHaveValue("combo");
   const lines = form.getByRole("group", { name: "Drawn as lines" });
   // None ticked: the last metric is the line. Ticking one keeps the other as bars.
@@ -99,9 +99,21 @@ test("the editor picks a combo's lines, and refuses a third unit", async ({ page
   await screenshot(page, info, "report-combo-editor", { fullPage: false });
   await form.getByLabel("Metric to add").selectOption({ label: "Clicks" });
   await form.getByRole("button", { name: "Add", exact: true }).click();
-  await form.getByRole("button", { name: "Done" }).click();
-  await expect(form.getByRole("alert")).toContainText("at most two units");
-  await form.getByRole("button", { name: "Cancel" }).click();
+  // A third unit isn't put on the report: the panel says why and the chart stays as it was.
+  await expect(form).toContainText("at most two units");
+  await expect(
+    page.getByRole("img", { name: /^Spend and ROAS: Spend as bars, Return on ad spend as a line/ }),
+  ).toBeVisible();
+});
+
+test("the panel edits a scorecard: one metric, its trend and target", async ({ page }) => {
+  await page.goto(`${REPORT}/edit`);
+  await page.getByRole("group", { name: "Tabs" }).getByRole("button", { name: "Numbers" }).click();
+  await page.getByRole("button", { name: "Edit Revenue" }).click();
+  const form = page.getByRole("form", { name: "Scorecard settings" });
+  await expect(form.getByRole("group", { name: "Under the number" })).toBeVisible();
+  await expect(form.getByText("1 of up to 1")).toBeVisible();
+  await expect(form.getByLabel("A trend line")).toBeChecked();
 });
 
 test("a scorecard is one number on its own tile, with its trend and days", async ({ page }) => {
@@ -121,25 +133,32 @@ test("a scorecard is one number on its own tile, with its trend and days", async
 
 test("a section heading is a text module with a heading and a subtitle", async ({ page }, info) => {
   // The builder saves a draft as it goes; this test never does, so other runs read the report
-  // as written. Its saves (posts to the edit page) are stopped and counted.
+  // as written. Its saves (posts to the edit page that carry `loadedAt`) are stopped and counted;
+  // the canvas's previews, which only read, go through.
   let saves = 0;
   await page.route(`**${REPORT}/edit**`, (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+    const req = route.request();
+    if (req.method() !== "POST" || !(req.postData() ?? "").includes("loadedAt")) {
+      return route.continue();
+    }
     saves += 1;
     return route.abort();
   });
   await page.goto(`${REPORT}/edit`);
-  await page.getByRole("button", { name: "Add module" }).click();
+  // With nothing selected, the panel lists what can be added, the section heading among them.
   await page
     .getByRole("list", { name: "Module types" })
-    .getByRole("button", { name: /^Section heading/ })
+    .getByRole("button", { name: "Add Section heading" })
     .click();
-  const form = page.getByRole("dialog", { name: "Add section heading" });
+  const form = page.getByRole("form", { name: "Text settings" });
   await form.getByLabel("Heading").fill("Paid search");
   await form.getByLabel("Subtitle").fill("Google Ads");
   await expectAccessible(page);
   await screenshot(page, info, "report-heading-editor", { fullPage: false });
-  await form.getByRole("button", { name: "Done" }).click();
+  await page
+    .getByRole("complementary", { name: "Text settings" })
+    .getByRole("button", { name: "Done", exact: true })
+    .click();
   await expect(form).toBeHidden();
   // The builder lists it as text, its heading as its name.
   await expect(page.getByRole("button", { name: "Edit Paid search" })).toBeVisible();
