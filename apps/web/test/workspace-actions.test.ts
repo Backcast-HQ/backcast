@@ -19,6 +19,9 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
   "app/(auth)/invite/[token]/actions.ts": ["acceptInvite"],
   // Ending a session as a member (ADR 0030): the browser's own session, in no workspace.
   "app/(auth)/operate-as/actions.ts": ["endOperateAsAction"],
+  // The report builder's live preview: reads a page of the draft and saves nothing, which
+  // read-only workspaces keep, as they keep the report itself.
+  "app/(app)/w/[slug]/b/[brandId]/reports/preview-action.tsx": ["previewReportAction"],
 };
 
 /** API routes that make no change a member asks for in a workspace. Path: why. */
