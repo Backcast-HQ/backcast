@@ -59,6 +59,12 @@ export const connector = defineConnector<Config, Credentials>({
 - Return only rows inside the requested window, with no duplicate keys. The runner rejects anything
   else as a contract violation.
 - Never log credentials. The harness fails a connector whose logs contain a credential value.
+- Never emit a person's platform id (a customer or profile id). Pass it through
+  `ctx.pseudonymize(id)` and emit what comes back instead: a keyed hash, the same in every
+  connection of the workspace and unlinkable to any other workspace's. Pass the platform's full id
+  (a Shopify GID, say) so ids from two platforms never meet. The connector never sees the key.
+  `testContext` pseudonymizes under a fixed test key (`TEST_PSEUDONYM_KEY`), so recorded tests keep
+  their values; give it `pseudonymKey` to stand in for another workspace.
 - Pin the platform API version and record its sunset date. CI warns 90 days before it.
 
 ## Grains, re-cuts and money

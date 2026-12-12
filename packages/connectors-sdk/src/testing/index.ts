@@ -5,6 +5,7 @@ export {
   MemoryCredentialStore,
   MemoryDestination,
   recordedHttp,
+  TEST_PSEUDONYM_KEY,
   testContext,
   type LogLine,
   type Recording,
