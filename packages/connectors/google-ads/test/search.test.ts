@@ -136,13 +136,18 @@ describe("search terms", () => {
   });
 
   it("folds a term too long to keep, or one spelled like the fold, whatever it spent", () => {
-    const rows = capSearchTerms([term("x".repeat(1001), "5000000", 50), term(OTHER, "1", 1)]);
+    const rows = capSearchTerms([
+      term("x".repeat(1001), "5000000", 50),
+      term(OTHER, "1", 1),
+      // 700 characters, but 2,100 bytes: too long for a row key.
+      term("検".repeat(700), "4000000", 40),
+    ]);
     expect(rows).toEqual([
-      expect.objectContaining({ kind: "other", searchTerm: OTHER, impressions: 51 }),
+      expect.objectContaining({ kind: "other", searchTerm: OTHER, impressions: 91 }),
     ]);
   });
 
-  it("keeps every term of a day that's under the cap", () => {
+  it("folds terms that rank on neither spend nor impressions, losing nothing", () => {
     const rows = capSearchTerms([term("a", "0", 0), term("b", "0", 0)], 1);
     // Neither ranks on spend or impressions, so both fold: nothing is lost either way.
     expect(rows).toEqual([expect.objectContaining({ kind: "other", impressions: 0 })]);
@@ -184,9 +189,9 @@ describe("search impression share", () => {
         campaignId: "20000000001",
         adGroupId: "",
         impressions: 1000,
-        searchImpressionShare: "0.9001",
+        searchImpressionShare: "0.0999",
         budgetLostShare: "0",
-        rankLostShare: "0.0999",
+        rankLostShare: "0.9001",
       },
       {
         date: "2026-12-05",
