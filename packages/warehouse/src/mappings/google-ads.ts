@@ -114,7 +114,10 @@ export const campaignPerformanceDaily = z.object({
   ...core,
   viewThroughConversions: count.optional(),
   /** metrics.revenue_micros: revenue from conversions with cart data. Never added to sales. */
-  cartRevenueMicros: micros.optional(),
+  cartRevenueMicros: z
+    .string()
+    .regex(/^-?\d+$/)
+    .optional(),
   engagements: count.optional(),
   ...video,
   /** customer.currency_code */

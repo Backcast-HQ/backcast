@@ -38,7 +38,13 @@ campaign streams run on every sync; `ad_group_daily`, `ad_daily` and `device_dai
 Video counts and engagements come back as 0 on campaign types that can't serve video. The
 connector lands them as Google sent them, with each row's `channelType`, and the warehouse mapping
 keeps them only for Video, Demand Gen, Display and Performance Max. Quartiles are landed as
-Google's rates (shares of impressions); the mapping stores rate times impressions.
+Google's rates (shares of impressions); the mapping stores rate times impressions. A rate just
+past 0 or 1 is held to it, so one slip in Google's estimate can't fail the campaign read.
+
+`wh.ads` is keyed by ad id. An ad Google shares between ad groups keeps its facts per ad group in
+`wh.ad_daily`, but its names row holds the last ad group it was read under: join facts to their
+ad group through `wh.ad_daily`, never `wh.ads.ad_group_id`. A final URL an ad later loses stays on
+its names row, as every name does when the platform leaves it out.
 
 ## Errors
 

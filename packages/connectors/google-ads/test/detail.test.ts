@@ -10,6 +10,7 @@ import {
   landingPage,
   toAdRow,
   toCampaignRow,
+  toDeviceRows,
   typeWords,
   type AdGroupRow,
   type AdRow,
@@ -68,15 +69,24 @@ describe("campaign counts", () => {
     });
   });
 
-  it("refuses a quartile rate outside 0 to 1", () => {
-    expect(() =>
-      toCampaignRow({
-        campaign: { id: "1", name: "x" },
-        metrics: { videoQuartileP25Rate: 1.5 },
-        customer: { currencyCode: "USD" },
-        segments: { date: "2026-12-05" },
-      }),
-    ).toThrow();
+  it("holds a quartile rate past a bound to it, rather than failing the campaign read", () => {
+    const row = toCampaignRow({
+      campaign: { id: "1", name: "x" },
+      metrics: { videoQuartileP25Rate: 1.0000001, videoQuartileP50Rate: -0.0001 },
+      customer: { currencyCode: "USD" },
+      segments: { date: "2026-12-05" },
+    });
+    expect(row).toMatchObject({ videoP25Rate: "1", videoP50Rate: "0" });
+  });
+
+  it("keeps cart data revenue below zero on a day retractions outweigh", () => {
+    const row = toCampaignRow({
+      campaign: { id: "1", name: "x" },
+      metrics: { revenueMicros: "-0012500000" },
+      customer: { currencyCode: "USD" },
+      segments: { date: "2026-12-05" },
+    });
+    expect(row.cartRevenueMicros).toBe("-12500000");
   });
 });
 
@@ -175,6 +185,28 @@ describe("devices", () => {
     expect(addDecimal("1.333333", "2")).toBe("3.333333");
     expect(addDecimal("0", "0")).toBe("0");
     expect(addDecimal("0.5", "0.5")).toBe("1");
+  });
+
+  it("adds negative decimals, as retracted conversions are", () => {
+    expect(addDecimal("0.2", "-0.5")).toBe("-0.3");
+    expect(addDecimal("-0.25", "0")).toBe("-0.25");
+    expect(addDecimal("1", "-1.5")).toBe("-0.5");
+    expect(addDecimal("-2", "-3")).toBe("-5");
+    expect(addDecimal("-1.5", "1.5")).toBe("0");
+    expect(addDecimal("3", "-1.25")).toBe("1.75");
+  });
+
+  it("folds an unknown device with negative conversions into a valid OTHER row", () => {
+    const result = (device: string, conversions: number) => ({
+      campaign: { id: "1", advertisingChannelType: "SEARCH" },
+      metrics: { conversions, impressions: "1" },
+      customer: { currencyCode: "USD" },
+      segments: { date: "2026-12-05", device },
+    });
+    const rows = toDeviceRows([result("OTHER", 0.2), result("UNKNOWN", -0.5)]);
+    expect(rows).toEqual([
+      expect.objectContaining({ device: "OTHER", conversions: "-0.3", impressions: 2 }),
+    ]);
   });
 });
 

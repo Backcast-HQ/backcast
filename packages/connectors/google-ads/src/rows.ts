@@ -46,8 +46,11 @@ export const campaignRow = z.object({
   channelType: z.string().optional(),
   ...core,
   viewThroughConversions: count,
-  /** metrics.revenue_micros: revenue from conversions with cart data. */
-  cartRevenueMicros: micros,
+  /**
+   * metrics.revenue_micros: revenue from conversions with cart data. Signed: it comes from
+   * conversions, which retractions can take below zero on a day.
+   */
+  cartRevenueMicros: z.string().regex(/^-?\d+$/),
   engagements: count,
   ...video,
   currency,
@@ -184,6 +187,23 @@ export function doubleOf(row: unknown, field: string): string {
   return toDecimal(n);
 }
 
+/**
+ * A rate Google reports as a share of impressions, held to 0 to 1. One just past a bound (a
+ * rounding slip in Google's estimate) is held to it rather than failing the whole campaign read.
+ */
+export function rateOf(row: unknown, field: string): string {
+  const value = doubleOf(row, field);
+  if (value.startsWith("-")) return "0";
+  return Number(value) > 1 ? "1" : value;
+}
+
+/** An int64 micros amount that may be negative, as cart data revenue can be on a day. */
+export function signedMicrosOf(row: unknown, field: string): string {
+  const value = text(row, field) || "0";
+  if (!/^-?\d+$/.test(value)) throw new Error(`Google Ads field ${field} is not micros: ${value}`);
+  return value.replace(/^(-?)0+(?=\d)/, "$1");
+}
+
 export function toDecimal(n: number): string {
   const shortest = String(n);
   if (!/e/i.test(shortest)) return shortest;
@@ -209,10 +229,10 @@ function coreOf(result: unknown) {
 function videoOf(result: unknown) {
   return {
     videoViews: countOf(result, "metrics.video_trueview_views"),
-    videoP25Rate: doubleOf(result, "metrics.video_quartile_p25_rate"),
-    videoP50Rate: doubleOf(result, "metrics.video_quartile_p50_rate"),
-    videoP75Rate: doubleOf(result, "metrics.video_quartile_p75_rate"),
-    videoP100Rate: doubleOf(result, "metrics.video_quartile_p100_rate"),
+    videoP25Rate: rateOf(result, "metrics.video_quartile_p25_rate"),
+    videoP50Rate: rateOf(result, "metrics.video_quartile_p50_rate"),
+    videoP75Rate: rateOf(result, "metrics.video_quartile_p75_rate"),
+    videoP100Rate: rateOf(result, "metrics.video_quartile_p100_rate"),
   };
 }
 
@@ -238,7 +258,7 @@ export function toCampaignRow(result: unknown): CampaignRow {
     ...optional("campaignStatus", text(result, "campaign.status")),
     ...coreOf(result),
     viewThroughConversions: countOf(result, "metrics.view_through_conversions"),
-    cartRevenueMicros: microsOf(result, "metrics.revenue_micros"),
+    cartRevenueMicros: signedMicrosOf(result, "metrics.revenue_micros"),
     engagements: countOf(result, "metrics.engagements"),
     ...videoOf(result),
     currency: text(result, "customer.currency_code"),
@@ -329,18 +349,24 @@ export function toAdRow(result: unknown): AdRow {
   });
 }
 
-/** Two exact decimal strings added, through bigints, never a float. */
+/**
+ * Two exact decimal strings added, through bigints, never a float. Either may be negative: Google's
+ * conversions go below zero on a day that retractions outweigh.
+ */
 export function addDecimal(a: string, b: string): string {
   const scale = Math.max(a.split(".")[1]?.length ?? 0, b.split(".")[1]?.length ?? 0);
   const units = (v: string) => {
-    const [whole = "0", frac = ""] = v.split(".");
-    return BigInt(whole + frac.padEnd(scale, "0"));
+    const negative = v.startsWith("-");
+    const [whole = "0", frac = ""] = (negative ? v.slice(1) : v).split(".");
+    const n = BigInt(whole + frac.padEnd(scale, "0"));
+    return negative ? -n : n;
   };
-  const sum = (units(a) + units(b)).toString().padStart(scale + 1, "0");
-  if (scale === 0) return sum;
-  const whole = sum.slice(0, -scale);
-  const frac = sum.slice(-scale).replace(/0+$/, "");
-  return frac ? `${whole}.${frac}` : whole;
+  const sum = units(a) + units(b);
+  const digits = (sum < 0n ? -sum : sum).toString().padStart(scale + 1, "0");
+  const whole = scale === 0 ? digits : digits.slice(0, -scale);
+  const frac = scale === 0 ? "" : digits.slice(-scale).replace(/0+$/, "");
+  const value = frac ? `${whole}.${frac}` : whole;
+  return sum < 0n ? `-${value}` : value;
 }
 
 /**
@@ -378,7 +404,8 @@ export function toDeviceRows(results: readonly unknown[]): DeviceRow[] {
           },
     );
   }
-  return [...rows.values()];
+  // A merged row is checked again, so a bad sum fails here rather than in the warehouse load.
+  return [...rows.values()].map((row) => deviceRow.parse(row));
 }
 
 export function toConversionActionRow(result: unknown): ConversionActionRow {

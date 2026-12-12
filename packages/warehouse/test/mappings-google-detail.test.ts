@@ -126,6 +126,12 @@ describe("Google Ads detail mappings", () => {
     ).toMatchObject({ videoViews: 7 });
   });
 
+  it("keeps cart data revenue below zero", () => {
+    expect(
+      mapOne(mappings.googleCampaignPerformance, campaign({ cartRevenueMicros: "-12500000" })),
+    ).toMatchObject({ cartRevenue: "-12.5" });
+  });
+
   it("replays campaign rows landed before ADR 0035 with the new counts empty", () => {
     const old = {
       date: "2026-03-01",
@@ -296,12 +302,14 @@ describe.runIf(adminUrl)("Google Ads detail mappings, loaded", () => {
       connA,
       "device_daily",
       ["campaignId", "device"],
-      [device(), device({ device: "DESKTOP", impressions: 5 })],
+      [device(), device({ device: "DESKTOP", impressions: 5, costMicros: "1500000" })],
     );
     const rows = await c.tenant.withWorkspace(A, (tx) =>
       tx.select({ device: adDeviceDaily.device, spend: adDeviceDaily.spend }).from(adDeviceDaily),
     );
-    expect(rows.map((r) => r.device).sort()).toEqual(["DESKTOP", "MOBILE"]);
-    expect(rows[0]?.spend).toBe("25.000000");
+    expect(rows.sort((a, b) => a.device.localeCompare(b.device))).toEqual([
+      { device: "DESKTOP", spend: "1.500000" },
+      { device: "MOBILE", spend: "25.000000" },
+    ]);
   });
 });
