@@ -30,6 +30,8 @@ export const linkedinCampaignReportDaily = z.object({
   /** costInLocalCurrency, in the ad account's currency, as LinkedIn's decimal string. */
   spend: decimalString,
   currency,
+  /** landingPageClicks: clicks through to the advertiser's page (ADR 0035's link clicks). */
+  landingPageClicks: count.optional(),
   videoViews: count.optional(),
   likes: count.optional(),
   comments: count.optional(),
@@ -97,6 +99,7 @@ export const linkedinCampaignReport = defineWhMapping({
       shares: row.shares ?? null,
       follows: row.follows ?? null,
       engagements: row.engagements ?? null,
+      linkClicks: row.landingPageClicks ?? null,
       runId: ctx.runId,
     },
   ],

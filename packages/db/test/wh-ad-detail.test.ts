@@ -246,6 +246,38 @@ describe.runIf(adminUrl)("wh ad detail", () => {
     }
   });
 
+  it("keeps one campaign row of search share and one Performance Max term, with no ad group", async () => {
+    // The seeded share row is the campaign's own (no ad group): a second is a duplicate.
+    const share = {
+      ...key(A),
+      sourceTz: "UTC",
+      impressions: 1,
+      eligibleImpressions: "2",
+      lostBudgetImpressions: "0",
+      lostRankImpressions: "0",
+      capped: true,
+      runId: run,
+    };
+    expect((await asA((tx) => tx.insert(adSearchShareDaily).values(share)))?.code).toBe("23505");
+    const pmax = {
+      ...money(A),
+      adGroupId: null,
+      searchTerm: "trail shoes",
+      matchType: "PERFORMANCE_MAX",
+    };
+    expect(await asA((tx) => tx.insert(adSearchTermDaily).values(pmax))).toBeUndefined();
+    expect((await asA((tx) => tx.insert(adSearchTermDaily).values(pmax)))?.code).toBe("23505");
+  });
+
+  it("restates facts by delete and insert: the app can't update them", async () => {
+    for (const table of FACTS) {
+      expect(
+        (await asA((tx) => tx.execute(sql`update ${sql.raw(table)} set run_id = run_id`)))?.code,
+        table,
+      ).toBe("42501");
+    }
+  });
+
   it("refuses values the ADR doesn't allow", async () => {
     const bad = [
       // An unknown device.

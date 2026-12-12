@@ -84,7 +84,8 @@ create trigger ad_keywords_updated_at before update on wh.ad_keywords
   for each row execute function set_updated_at();
 
 -- Re-cuts of ad_campaign_daily (ADR 0002): the same spend cut finer, never summed with it.
--- Core measures on every one; ad groups and ads add the video counts.
+-- Core measures on every one; ad groups and ads add the video counts, and devices video views.
+-- Keywords and search terms are Search only, where no platform reports video, so they have none.
 
 -- Per campaign, ad group and day.
 create table wh.ad_group_daily (
@@ -323,12 +324,15 @@ grant select, insert, delete on wh.ad_group_daily, wh.ad_daily, wh.ad_device_dai
 
 -- History already loaded gets the counts raw has held all along, with no call to either platform:
 -- LinkedIn's landing page clicks and TikTok's 2-second, 6-second and 100% video counts. A sync's
--- restatement window would refill only its last weeks.
+-- restatement window would refill only its last weeks. The TikTok and LinkedIn mappings write the
+-- same columns from this release on, so a restatement keeps them.
 update wh.ad_campaign_daily d
 set link_clicks = (r.payload ->> 'landingPageClicks')::bigint
 from raw.records r
 join connections c on c.workspace_id = r.workspace_id and c.id = r.connection_id
 where c.provider = 'linkedin-ads'
+  -- Spelled out so the planner reads only these connections' raw rows, by the primary key's prefix.
+  and r.connection_id in (select id from connections where provider = 'linkedin-ads')
   and r.stream = 'campaign_report_daily'
   and r.payload ? 'landingPageClicks'
   and r.workspace_id = d.workspace_id
@@ -343,6 +347,7 @@ set video_views_2s = (r.payload ->> 'videoWatched2s')::bigint,
 from raw.records r
 join connections c on c.workspace_id = r.workspace_id and c.id = r.connection_id
 where c.provider = 'tiktok-ads'
+  and r.connection_id in (select id from connections where provider = 'tiktok-ads')
   and r.stream = 'campaign_report_daily'
   and r.payload ? 'videoWatched2s'
   and r.workspace_id = d.workspace_id

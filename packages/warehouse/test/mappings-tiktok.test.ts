@@ -29,6 +29,9 @@ const report = (over = {}) => ({
   currency: "USD",
   videoPlays: 900,
   likes: 12,
+  videoWatched2s: 610,
+  videoWatched6s: 320,
+  videoViewsP100: 95,
   ...over,
 });
 
@@ -57,6 +60,10 @@ describe("tiktok mappings", () => {
       shares: null,
       follows: null,
       engagements: null,
+      // Watch depth (ADR 0035).
+      videoViews2s: 610,
+      videoViews6s: 320,
+      videoP100: "95",
       runId: "run",
     });
   });
@@ -67,13 +74,22 @@ describe("tiktok mappings", () => {
       videoPlays: _p,
       likes: _l,
       engagements: _e,
+      videoWatched2s: _2,
+      videoWatched6s: _6,
+      videoViewsP100: _100,
       ...older
     } = report() as Record<string, unknown>;
     const [row] = mappings.tiktokCampaignReport.map(
       mappings.tiktokCampaignReportDaily.parse(older),
       ctx,
     );
-    expect(row).toMatchObject({ videoViews: null, likes: null, engagements: null });
+    expect(row).toMatchObject({
+      videoViews: null,
+      likes: null,
+      engagements: null,
+      videoViews2s: null,
+      videoP100: null,
+    });
   });
 
   it("refuses rows that drift from the TikTok shape", () => {
