@@ -430,13 +430,13 @@ function periodOf(date: string, grain: "week" | "month"): string {
 export function ga4UsersByPeriod(days: readonly UsersRow[], grain: "week" | "month"): UsersRow[] {
   const share = grain === "week" ? 0.72 : 0.55;
   const periods = new Map<string, UsersRow[]>();
-  for (const row of days) {
+  for (const row of days.filter((r) => r.channelGroup !== ALL_CHANNELS)) {
     const key = `${periodOf(row.date, grain)}\u0000${row.channelGroup}`;
     const list = periods.get(key);
     if (list) list.push(row);
     else periods.set(key, [row]);
   }
-  return [...periods.entries()].map(([key, rows]) => {
+  const groups = [...periods.entries()].map(([key, rows]): UsersRow => {
     const [date = "", channelGroup = ""] = key.split("\u0000");
     const r = rng("ga4-users", grain, key);
     const distinct = (k: "activeUsers" | "totalUsers" | "returningUsers") =>
@@ -453,4 +453,11 @@ export function ga4UsersByPeriod(days: readonly UsersRow[], grain: "week" | "mon
       returningUsers: Math.min(activeUsers, distinct("returningUsers")),
     };
   });
+  // The whole property's row for each period: a little under its groups' sum, as for a day.
+  const byPeriod = new Map<string, UsersRow[]>();
+  for (const row of groups) byPeriod.set(row.date, [...(byPeriod.get(row.date) ?? []), row]);
+  const wholes = [...byPeriod].map(([date, rows]) =>
+    whole(date, rows, rng("ga4-users", grain, date).jitter(0.96, 0.01)),
+  );
+  return [...groups, ...wholes];
 }

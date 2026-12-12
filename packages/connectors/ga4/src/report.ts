@@ -88,6 +88,11 @@ export interface ReportSpec {
   period?: Period;
   /** A Data API `dimensionFilter`, as GA4 takes it. */
   filter?: Record<string, unknown>;
+  /**
+   * The metrics count distinct people (users): two rows for one key ("" and "(not set)") keep
+   * the larger count, never the sum.
+   */
+  distinct?: boolean;
 }
 
 type Ctx = Pick<
@@ -244,7 +249,9 @@ export function mergeGroups(groups: readonly ReportRow[][], spec: ReportSpec): R
       }
       for (const [name, value] of Object.entries(row.metrics)) {
         const had = into.metrics[name];
-        into.metrics[name] = had === undefined ? value : addDecimal(had, value);
+        if (had === undefined) into.metrics[name] = value;
+        else if (spec.distinct) into.metrics[name] = Number(value) > Number(had) ? value : had;
+        else into.metrics[name] = addDecimal(had, value);
       }
     }
   }
