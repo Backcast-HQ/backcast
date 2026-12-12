@@ -22,18 +22,27 @@ export function incrementalWindow(stream: Windowed, today: DateString): DateWind
 export const DEFAULT_FULL_WINDOW_EVERY_HOURS = 24;
 
 /**
+ * Slack on `everyHours`: a run up to this much early still counts as due. The stamp is taken when
+ * the read finishes and syncs are dispatched on a fixed interval, so without it a 6-hour stream on
+ * an hourly schedule would wait for the seventh hour every time.
+ */
+export const EVERY_HOURS_SLACK_MS = 30 * 60_000;
+
+/**
  * Whether an incremental run reads this stream now. Only a stream with `everyHours` waits: its
- * every pass is full, so `lastFullAt` is its last successful run. A `lastFullAt` in the future
- * (clock skew, a restored state) doesn't hold it back.
+ * every pass is full, so `lastFullAt` is its last successful run. A stream that isn't `ok` (after a
+ * failed backfill chunk, say) is always due, so it's retried and its status cleared rather than
+ * held for hours. A `lastFullAt` in the future (clock skew, a restored state) doesn't hold it back
+ * either.
  */
 export function incrementalDue(
   stream: Partial<Pick<StreamDefinition, "everyHours">>,
-  state: Pick<StreamState, "lastFullAt"> | null,
+  state: Pick<StreamState, "lastFullAt" | "status"> | null,
   now: string,
 ): boolean {
-  if (stream.everyHours === undefined || !state?.lastFullAt) return true;
+  if (stream.everyHours === undefined || !state?.lastFullAt || state.status !== "ok") return true;
   const since = Date.parse(now) - Date.parse(state.lastFullAt);
-  return !(since >= 0 && since < stream.everyHours * 3_600_000);
+  return !(since >= 0 && since < stream.everyHours * 3_600_000 - EVERY_HOURS_SLACK_MS);
 }
 
 /**
