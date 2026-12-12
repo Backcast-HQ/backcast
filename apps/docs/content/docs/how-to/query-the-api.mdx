@@ -90,6 +90,15 @@ A source's own breakdowns split only that source's metrics:
 | `web.medium`        | GA4's session medium, such as `cpc` or `(none)`            | GA4 metrics but leads       |
 | `search.query`      | The Search Console query                                   | Search Console metrics      |
 | `search.device`     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`     | Search Console metrics      |
+| `product.title`     | The Shopify product line's title as sold                   | Shopify sales metrics       |
+| `product.variant`   | The variant's title, such as `12 oz / Ground`              | Shopify sales metrics       |
+| `product.vendor`    | The product's vendor                                       | Shopify sales metrics       |
+| `product.type`      | The product's type, as set on it now                       | Shopify sales metrics       |
+| `product.sku`       | The variant's SKU                                          | Shopify sales metrics       |
+
+Shopify sales metrics are revenue, gross sales, discounts, returns, taxes, shipping, total sales and
+units. Orders, average order value and units per order don't split by product: an order can hold several. Shipping,
+tips and fees have no product, so they fall under `null`.
 
 Leads split by channel group but not by source or medium, because GA4's key events land by channel
 group only. Search Console's queries add up to less than its total: it leaves out anonymized

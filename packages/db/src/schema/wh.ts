@@ -169,6 +169,13 @@ export const shopifySales = whSchema.table(
     countryCode: char("country_code", { length: 2 }),
     regionCode: text("region_code"),
     region: text("region"),
+    /** A product line's product (ADR 0034); null on other lines and when unknown. */
+    productId: text("product_id"),
+    productTitle: text("product_title"),
+    variantTitle: text("variant_title"),
+    vendor: text("vendor"),
+    sku: text("sku"),
+    productType: text("product_type"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [

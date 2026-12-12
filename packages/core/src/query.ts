@@ -34,8 +34,9 @@ const Id = z.guid();
  * Breakdowns every brand has (ADR 0019, 0032): `platform` is the connection's provider,
  * `campaign_name` the platform's campaign, by name. Both are campaign field names, which a custom
  * dimension's key can never be. The rest are columns of one family of facts, named after it with a
- * dot (`web.` for site analytics, `search.` for organic search), which a custom key never has: GA4's
- * session channel group, source and medium, and Search Console's query and device.
+ * dot (`web.` for site analytics, `search.` for organic search, `product.` for what a store sold),
+ * which a custom key never has: GA4's session channel group, source and medium, Search Console's
+ * query and device, and the product, variant, vendor, type and SKU of a store's sales (ADR 0034).
  */
 export const BUILT_IN_DIMENSIONS = [
   "platform",
@@ -45,6 +46,11 @@ export const BUILT_IN_DIMENSIONS = [
   "web.medium",
   "search.query",
   "search.device",
+  "product.title",
+  "product.variant",
+  "product.vendor",
+  "product.type",
+  "product.sku",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
@@ -108,7 +114,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, and only organic search metrics by a `search.` one; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
+        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source` and `web.medium` (GA4's session channel group, source and medium), `search.query` and `search.device` (Search Console's query and device), `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold). Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't); a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
     }),
     filter: z
       .union([
