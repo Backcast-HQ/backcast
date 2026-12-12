@@ -40,5 +40,5 @@ setup("sign in the e2e user", async ({ page }) => {
   // Open a brand once, so a cold `next dev` has compiled the Overview before a spec's timeouts
   // start counting.
   await page.getByRole("list", { name: "Brands" }).getByRole("link").first().click();
-  await expect(page.getByRole("region", { name: "Totals" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Key numbers" })).toBeVisible({ timeout: 60_000 });
 });
