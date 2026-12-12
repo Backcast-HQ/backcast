@@ -90,6 +90,16 @@ describe("linkedin creative mappings", () => {
     });
   });
 
+  it("keeps a video creative's zeros: video nobody watched", () => {
+    const [row] = mappings.linkedinCreativeReport.map(
+      mappings.linkedinCreativeReportDaily.parse(
+        creative({ videoViews: 0, videoP25: 0, videoP50: 0, videoP75: 0, videoP100: 0 }),
+      ),
+      ctx,
+    );
+    expect(row).toMatchObject({ videoViews: 0, videoP25: "0", videoP100: "0" });
+  });
+
   it("names the creative's ad with its format, status and landing page", () => {
     const [dim] =
       mappings.linkedinCreativeReport.dimension?.map(

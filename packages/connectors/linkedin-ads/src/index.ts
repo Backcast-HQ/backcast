@@ -149,7 +149,8 @@ async function currencyOf(ctx: CallContext, id: string): Promise<string> {
 
 const searchPage = z.object({
   elements: z.array(z.unknown()).default([]),
-  metadata: z.object({ nextPageToken: z.string().optional() }).optional(),
+  // LinkedIn may send the last page's token as null.
+  metadata: z.object({ nextPageToken: z.string().nullish() }).nullish(),
 });
 
 const CAMPAIGN_STATUSES = [

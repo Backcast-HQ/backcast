@@ -1,5 +1,6 @@
 // Creatives (ADR 0035): delivery and conversions per creative from the statistics finder, with
 // names, formats and landing pages from the creatives finder, and video quartiles.
+import { PermanentError } from "@backcast/connectors-sdk";
 import { type Recording, recordedHttp, testContext } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,6 +9,7 @@ import {
   type CreativeRow,
   readAnalytics,
   toCreativeInfo,
+  toCreativeRow,
 } from "../src/index.ts";
 import recordings from "./fixtures/recordings.json";
 
@@ -106,5 +108,16 @@ describe("creatives", () => {
     });
     expect(info({ reference: "urn:li:share:3" }, "JOBS")).toEqual({ adType: "OTHER" });
     expect(toCreativeInfo({ nope: true }, () => undefined)).toBeNull();
+  });
+
+  it("fails without retries on pivots that aren't a campaign and creative", () => {
+    const element = {
+      pivotValues: ["urn:li:sponsoredCampaign:1"],
+      dateRange: {
+        start: { year: 2026, month: 12, day: 1 },
+        end: { year: 2026, month: 12, day: 1 },
+      },
+    };
+    expect(() => toCreativeRow(element, new Map(), "USD")).toThrow(PermanentError);
   });
 });

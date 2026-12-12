@@ -2,7 +2,7 @@
 // statistics finder pivots by campaign and creative together, so each element names both; names,
 // formats and landing pages come from the creatives finder.
 
-import { decimalString } from "@backcast/connectors-sdk";
+import { decimalString, PermanentError } from "@backcast/connectors-sdk";
 import { z } from "zod";
 import { urnId } from "./client.ts";
 import { ACTION_FIELDS, amount, analyticsElement, pad, REPORT_FIELDS, wholeCount } from "./rows.ts";
@@ -94,7 +94,8 @@ function keyOf(raw: unknown): { date: string; campaignId: string; creativeId: st
   const campaignId = of("sponsoredCampaign");
   const creativeId = of("sponsoredCreative");
   if (!campaignId || !creativeId)
-    throw new Error("LinkedIn pivots are not a campaign and creative");
+    // A shape that will never parse fails the run without retries, rather than drop spend.
+    throw new PermanentError("LinkedIn pivots are not a campaign and creative");
   return { date: `${year}-${pad(month)}-${pad(day)}`, campaignId, creativeId };
 }
 

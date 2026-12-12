@@ -88,11 +88,12 @@ interface VideoCounts {
 
 /**
  * How far views played. LinkedIn sends zeros for a campaign or creative that showed no video, so a
- * row with no plays at all keeps the depths null (ADR 0035): no video, not video nobody watched.
+ * row with no plays at all keeps the depths null (ADR 0035): no video, not video nobody watched. A
+ * video creative keeps its zeros: video nobody watched.
  */
-function videoDepth(row: VideoCounts) {
+function videoDepth(row: VideoCounts, isVideo = false) {
   const depths = [row.videoP25, row.videoP50, row.videoP75, row.videoP100];
-  const played = (row.videoViews ?? 0) > 0 || depths.some((d) => (d ?? 0) > 0);
+  const played = isVideo || (row.videoViews ?? 0) > 0 || depths.some((d) => (d ?? 0) > 0);
   const at = (d: number | undefined) => (played && d !== undefined ? String(d) : null);
   return {
     videoP25: at(row.videoP25),
@@ -248,7 +249,7 @@ export const linkedinCreativeReport = defineWhMapping({
       allConversionsValue: null,
       // Views as LinkedIn counts them, as the campaign rows have them.
       videoViews: row.videoViews,
-      ...videoDepth(row),
+      ...videoDepth(row, row.adType === "VIDEO"),
       runId: ctx.runId,
     },
   ],
