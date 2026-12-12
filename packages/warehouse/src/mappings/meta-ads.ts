@@ -17,6 +17,7 @@ import {
 } from "@backcast/db";
 import { z } from "zod";
 import { defineWhMapping, type MapContext } from "../wh.ts";
+import { reachMapping } from "./reach.ts";
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const count = z.int().nonnegative();
@@ -381,3 +382,6 @@ export const metaDeviceActions = defineWhMapping({
   ],
   dimension: actionNames,
 });
+/** reach_weekly and reach_monthly: Meta's reach per week and month, campaign and account. */
+export const metaReachWeekly = reachMapping("meta-ads", "week");
+export const metaReachMonthly = reachMapping("meta-ads", "month");
