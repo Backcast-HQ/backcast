@@ -402,7 +402,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     if (!binding?.distinct || ids.length === 0 || asked.length === 0) continue;
     if (bindings.length > 1) throw new Error(`${input} is distinct and reads more than one table`);
     const parts = new Map<string, string[]>();
-    for (const id of ids) {
+    const platforms = binding.providers;
+    for (const { id, provider } of accounts) {
+      if (platforms && !platforms.includes(provider)) continue;
       const source = split?.source(id);
       if (source && !source.kept) continue;
       const part = source?.group === undefined ? ALL : groupKey(source.group);
@@ -991,7 +993,7 @@ async function readBinding(
       from ${b.table} ${joinsFor(
         b,
         columns.map((c) => c.key),
-        ids,
+        accounts.map((a) => a.id),
       )}
      where ${where}
      group by 1, 2, 3, 4${sql.join(grouped, sql``)}`);
