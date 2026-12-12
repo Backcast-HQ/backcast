@@ -6,6 +6,7 @@
 import {
   adCampaignDaily,
   adConversionActionDaily,
+  adSearchShareDaily,
   customDaily,
   crmContactDaily,
   crmDeals,
@@ -649,6 +650,52 @@ const engagement = (
 ];
 
 /**
+ * A count only some platforms report (ADR 0035), null elsewhere: only rows that carry it are
+ * read, so a day of another platform's rows alone is no data, not zero.
+ */
+const reported = (
+  column:
+    | "allConversions"
+    | "viewThroughConversions"
+    | "videoViews2s"
+    | "videoViews6s"
+    | "videoThruplays"
+    | "videoP25"
+    | "videoP50"
+    | "videoP75"
+    | "videoP100",
+): Binding[] => [
+  {
+    ...adDay,
+    measure: sql`${adCampaignDaily[column]}`,
+    rows: sql`${adCampaignDaily[column]} is not null`,
+  },
+];
+const reportedAmount = (column: "allConversionsValue" | "cartRevenue"): Binding[] => [
+  {
+    ...adDay,
+    currency: adCampaignDaily.currency,
+    measure: sql`${adCampaignDaily[column]}`,
+    rows: sql`${adCampaignDaily[column]} is not null`,
+  },
+];
+/**
+ * Google's search impression share counts (ADR 0035), from the campaigns' own rows: the ad group
+ * rows are a re-cut of them, never summed with them.
+ */
+const searchShare = (
+  column: "impressions" | "eligibleImpressions" | "lostBudgetImpressions" | "lostRankImpressions",
+): Binding[] => [
+  {
+    table: adSearchShareDaily,
+    connectionId: adSearchShareDaily.connectionId,
+    date: adSearchShareDaily.date,
+    campaignId: adSearchShareDaily.campaignId,
+    measure: sql`${adSearchShareDaily[column]}`,
+    rows: sql`${adSearchShareDaily.adGroupId} is null`,
+  },
+];
+/**
  * Rows of the conversion re-cut (ADR 0032), on the named platforms only: the actions Backcast
  * classifies the same way on each, or one action by its id. Their campaign totals, counted as 0,
  * mark the days each account reported, so a day with none of the action is 0, not no data.
@@ -703,6 +750,21 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   comments: engagement("comments"),
   shares: engagement("shares"),
   follows: engagement("follows"),
+  all_conversions: reported("allConversions"),
+  all_conversion_value: reportedAmount("allConversionsValue"),
+  view_through_conversions: reported("viewThroughConversions"),
+  cart_revenue: reportedAmount("cartRevenue"),
+  video_views_2s: reported("videoViews2s"),
+  video_views_6s: reported("videoViews6s"),
+  thruplays: reported("videoThruplays"),
+  video_p25: reported("videoP25"),
+  video_p50: reported("videoP50"),
+  video_p75: reported("videoP75"),
+  video_completions: reported("videoP100"),
+  search_share_impressions: searchShare("impressions"),
+  search_eligible_impressions: searchShare("eligibleImpressions"),
+  search_lost_budget_impressions: searchShare("lostBudgetImpressions"),
+  search_lost_rank_impressions: searchShare("lostRankImpressions"),
   sessions: webInput(["sessions"]),
   page_views: webInput(["screenPageViews"]),
   engaged_sessions: webInput(["engagedSessions"]),
@@ -744,7 +806,17 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   // Lead form actions on the platforms whose actions Backcast classifies: Meta's `lead` and
   // LinkedIn's Lead Gen Form leads. Google's lead actions are the brand's to choose (ADR 0032).
   ad_leads: actions(["meta-ads", "linkedin-ads"], CATEGORY("SUBMIT_LEAD_FORM")),
-  link_clicks: actions(["meta-ads"], ACTION("link_click")),
+  // Meta's `link_click` action, and LinkedIn's own column: the same act, a click through to the
+  // advertiser's page (ADR 0035). A LinkedIn day without the column is no data, not 0.
+  link_clicks: [
+    ...actions(["meta-ads"], ACTION("link_click")),
+    {
+      ...adDay,
+      measure: sql`${adCampaignDaily.linkClicks}`,
+      rows: sql`${adCampaignDaily.linkClicks} is not null`,
+      providers: ["linkedin-ads"],
+    },
+  ],
   post_engagements: actions(["meta-ads"], ACTION("post_engagement")),
   appointments: actions(["meta-ads"], ACTION("schedule_total")),
   email_recipients: email("recipients"),

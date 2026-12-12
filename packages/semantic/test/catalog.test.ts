@@ -45,7 +45,9 @@ describe("catalog integrity", () => {
     expect(listed).not.toContain("typed_orders");
     expect(listed).not.toContain("keyed_orders");
     expect(listed).not.toContain("reach_impressions");
-    expect(METRICS.length - listed.length).toBe(6);
+    expect(listed).not.toContain("search_eligible_impressions");
+    expect(listed).toContain("search_impression_share");
+    expect(METRICS.length - listed.length).toBe(10);
   });
 
   it("marks costs, bounces, unsubscribes, search position and lost deals down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
@@ -59,6 +61,7 @@ describe("catalog integrity", () => {
         "cost_per_new_customer",
         "cost_per_order",
         "cost_per_paid_engagement",
+        "cost_per_thruplay",
         "cost_per_video_view",
         "cpm",
         "deals_lost",
@@ -67,6 +70,8 @@ describe("catalog integrity", () => {
         "bounced_sessions",
         "web_bounce_rate",
         "search_average_position",
+        "search_lost_is_budget",
+        "search_lost_is_rank",
         "unsubscribe_rate",
       ].sort(),
     );
@@ -82,6 +87,10 @@ describe("catalog integrity", () => {
       "search_position_impressions",
       "reach_impressions",
       "deals_closed",
+      "search_share_impressions",
+      "search_eligible_impressions",
+      "search_lost_budget_impressions",
+      "search_lost_rank_impressions",
       "events_per_session",
       "new_user_share",
       "frequency",
@@ -148,6 +157,15 @@ const twoDays = [
     paid_engagements: "10",
     "spend~paid_engagements": "50.00",
     "impressions~paid_engagements": "500",
+    "impressions~video_views": "1000",
+    video_completions: "50",
+    "impressions~video_completions": "800",
+    thruplays: "40",
+    "spend~thruplays": "20.00",
+    search_share_impressions: "300",
+    search_eligible_impressions: "1000",
+    search_lost_budget_impressions: "200",
+    search_lost_rank_impressions: "500",
     // Paired by platform: spend and clicks of the platforms that report ad conversions or leads.
     ad_conversions: "2",
     ad_conversion_value: "100.00",
@@ -215,6 +233,15 @@ const twoDays = [
     paid_engagements: "30",
     "spend~paid_engagements": "150.00",
     "impressions~paid_engagements": "1500",
+    "impressions~video_views": "3000",
+    video_completions: "150",
+    "impressions~video_completions": "1200",
+    thruplays: "60",
+    "spend~thruplays": "80.00",
+    search_share_impressions: "700",
+    search_eligible_impressions: "3000",
+    search_lost_budget_impressions: "400",
+    search_lost_rank_impressions: "1100",
     ad_conversions: "18",
     ad_conversion_value: "700.00",
     "spend~ad_conversions": "120.00",
@@ -284,6 +311,12 @@ describe("derived rates are a ratio of sums", () => {
     ["cost_per_video_view", "0.2"], // 160 / 800
     ["cost_per_paid_engagement", "5"], // 200 / 40
     ["paid_engagement_rate", "2"], // 40 / 2000 * 100
+    ["video_view_rate", "20"], // 800 / 4000 * 100, impressions of rows with views only
+    ["video_completion_rate", "10"], // 200 / 2000 * 100
+    ["cost_per_thruplay", "1"], // 100 / 100
+    ["search_impression_share", "25"], // 1000 / 4000 * 100
+    ["search_lost_is_budget", "15"], // 600 / 4000 * 100
+    ["search_lost_is_rank", "40"], // 1600 / 4000 * 100
     ["web_engagement_rate", "50"], // 500 / 1000 * 100, not the 35 the days' rates average
     ["search_average_position", "4.2"], // 42000 / 10000, not the days' mean of 3
     ["email_bounce_rate", "2.5"], // 100 / 4000 * 100
