@@ -26,6 +26,8 @@ release, and a retired one fails every call with 426: bump it before then.
 | `campaign_actions_daily` | day   | `campaignId`, `actionType`               | `external_website_conversions` (Insight Tag conversions, valued by `conversionValueInLocalCurrency`) and `one_click_leads` (Lead Gen Form submissions). Zero rows dropped. |
 | `creative_report_daily`  | day   | `campaignId`, `creativeId`               | Re-cut of `campaign_report_daily`: spend, impressions, clicks, video views and quartiles per creative, with its name, format, status and landing page. Every 6 hours.      |
 | `creative_actions_daily` | day   | `campaignId`, `creativeId`, `actionType` | Re-cut of `campaign_actions_daily` per creative. Every 6 hours.                                                                                                            |
+| `reach_weekly`           | week  | `campaignId`                             | `approximateMemberReach` and impressions per Monday-to-Sunday week in UTC, per campaign and (`campaignId` empty) for the account. Once a day, the last 14 days.            |
+| `reach_monthly`          | month | `campaignId`                             | The same per calendar month. Once a day, the last 62 days.                                                                                                                 |
 
 Both read `adAnalytics` with `pivot=CAMPAIGN` and `timeGranularity=DAILY`, in spans of at most 31
 days. adAnalytics answers at most 15,000 elements and doesn't page, so a span that comes back at the
@@ -52,8 +54,12 @@ keeps what it has, and a 429 ends the reads for that run without failing it. The
 known landing page when a run has none, so a large account fills in over a few runs. The campaign report and creatives also ask for `videoFirstQuartileCompletions`,
 `videoMidpointCompletions`, `videoThirdQuartileCompletions` and `videoCompletions`.
 
-Ratios (CTR, CPC, CPM) and reach (`approximateMemberReach`) are never requested: they can't be
-summed over days.
+Ratios (CTR, CPC, CPM) are never requested: they can't be summed over days. Reach
+(`approximateMemberReach`) is read only by the reach streams, one request per period and level
+(`pivot=CAMPAIGN`, `pivot=ACCOUNT`) with `timeGranularity=ALL` over the period, the current one to
+date. With `ALL`, LinkedIn rounds a range that starts outside its six months of daily data out to
+whole months; an element whose `dateRange` isn't the period asked for is left out, so an old week
+is never stored with its month's reach.
 
 ## Errors
 
