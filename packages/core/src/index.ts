@@ -29,6 +29,7 @@ export {
   MAX_QUERY_DAYS,
   MAX_QUERY_FILTERS,
   MAX_QUERY_METRICS,
+  MAX_QUERY_ROWS,
   MetricKey,
   QUERY_COMPARES,
   QUERY_GRANULARITIES,
@@ -41,6 +42,7 @@ export {
   QueryTarget,
   QueryWarning,
   type BuiltInDimension,
+  type ColumnDimension,
 } from "./query.ts";
 export {
   CAMPAIGN_FIELDS,
