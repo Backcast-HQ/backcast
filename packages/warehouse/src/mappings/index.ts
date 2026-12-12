@@ -196,6 +196,8 @@ interface WindowEntry {
   provider: string;
   stream: string;
   table: WhDailyTable;
+  /** A period table's period: its streams share the table, one per period. */
+  period?: "week" | "month" | undefined;
   load: WindowLoader;
 }
 
@@ -206,9 +208,12 @@ function entry<Payload, Table extends WhDailyTable>(
     provider: mapping.provider,
     stream: mapping.stream,
     table: mapping.table,
+    period: mapping.period,
     load: (opts) => loadWh({ ...opts, mapping }),
   };
 }
+
+export { reachMapping, reachPeriodRow } from "./reach.ts";
 
 /** The window mappings, checked together: one stream per provider and table. */
 export const windowMappings: readonly WindowEntry[] = [
@@ -309,4 +314,5 @@ export const allMappings: readonly {
   provider: string;
   stream: string;
   table: WhDailyTable | WhGroupTable;
+  period?: "week" | "month" | undefined;
 }[] = [...windowMappings, ...groupMappings];
