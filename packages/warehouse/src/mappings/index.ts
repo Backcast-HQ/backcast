@@ -7,7 +7,7 @@ import {
 } from "../groups.ts";
 import type { WhDailyTable, LoadWhOptions, WhMapping } from "../wh.ts";
 import { loadWh } from "../wh.ts";
-import { ga4KeyEvents, ga4Sessions } from "./ga4.ts";
+import { ga4Geo, ga4KeyEvents, ga4Sessions } from "./ga4.ts";
 import { googleCampaignPerformance, googleConversionActions } from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
@@ -30,7 +30,14 @@ export {
   tableDaily,
 } from "./sheets.ts";
 
-export { ga4KeyEvents, ga4Sessions, keyEventsDaily, sessionsByChannelDaily } from "./ga4.ts";
+export {
+  ga4Geo,
+  ga4KeyEvents,
+  ga4Sessions,
+  geoDaily,
+  keyEventsDaily,
+  sessionsByChannelDaily,
+} from "./ga4.ts";
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
@@ -116,6 +123,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(choozleCampaignActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
+  entry(ga4Geo),
   entry(gscDevices),
   entry(gscQueries),
   entry(klaviyoCampaigns),
