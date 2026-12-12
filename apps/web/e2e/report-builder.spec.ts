@@ -46,6 +46,7 @@ const FORMS = {
   targets: "Targets settings",
   text: "Text settings",
   "section heading": "Text settings",
+  column: "Column settings",
 } as const;
 
 /** Adds a module from the panel. It goes on the canvas with suggested settings and opens. */
@@ -613,6 +614,96 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("dialog").getByRole("button", { name: "Remove tab" }).click();
     await expect(strip.getByRole("button")).toHaveText(["Overview"]);
     await expect(actions.getByRole("button", { name: "Remove tab" })).toBeDisabled();
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a column stacks modules beside a tall one, in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} column ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+
+    // A half-width column, set apart by a rule.
+    const column = await addModule(page, "column");
+    await column.getByLabel("A rule along its left edge").check();
+    await closePanel(page);
+    await expect(page.getByText("An empty column: readers don't see it.")).toBeVisible();
+
+    // Key numbers and a chart go in it, from their settings.
+    const numbers = await addModule(page, "key numbers");
+    await numbers.getByLabel("Title", { exact: true }).fill("Headline");
+    await numbers.getByLabel("In a column").selectOption({ label: "Column 1" });
+    await closePanel(page);
+    const chart = await addModule(page, "chart");
+    await chart.getByLabel("Title", { exact: true }).fill("Trend");
+    await chart.getByLabel("In a column").selectOption({ label: "Column 1" });
+    await expect(chart.getByText("Of its column's width.")).toBeVisible();
+    await closePanel(page);
+    const inside = page.getByRole("list", { name: "Modules in Column 1" });
+    await expect(inside.locator(":scope > [role=listitem]")).toHaveCount(2);
+    await expect(inside).toContainText("Headline");
+
+    // A half-width table sits beside the column.
+    const table = await addModule(page, "table");
+    await table.getByLabel("Title", { exact: true }).fill("By platform");
+    await table.getByLabel("Width on a wide screen").selectOption({ label: "Half" });
+    await table.getByLabel("Height on a wide screen").selectOption({ index: 1 });
+    await closePanel(page);
+    const page1 = page.getByRole("list", { name: "Modules on Overview" });
+    await expect(page1.locator(":scope > [role=listitem]")).toHaveCount(2);
+
+    // Moving stays inside the column: Trend goes first in it.
+    await page.getByRole("button", { name: "Edit Trend", exact: true }).click();
+    await page.getByRole("button", { name: "Move Trend earlier" }).click();
+    await expect(inside.locator(":scope > [role=listitem]").first()).toContainText("Trend");
+    await expect(page.getByRole("button", { name: "Move Trend earlier" })).toBeDisabled();
+    await closePanel(page);
+
+    // A click on a module in the column opens its settings, not the column's.
+    const inColumn = (text: string) =>
+      inside.locator(":scope > [role=listitem]").filter({ hasText: text });
+    await inColumn("Headline").getByRole("heading", { name: "Headline" }).click();
+    await expect(page.getByRole("form", { name: "Key numbers settings" })).toBeVisible();
+    await closePanel(page);
+    if (info.project.name === "desktop") {
+      // Dragged out of the column, beside the table, and back in by a drop on the column.
+      await page.setViewportSize({ width: 1280, height: 1800 });
+      const tableCell = page1
+        .locator(":scope > [role=listitem]")
+        .filter({ hasText: "By platform" });
+      await inColumn("Headline").dragTo(tableCell, { targetPosition: { x: 40, y: 80 } });
+      await expect(page1.locator(":scope > [role=listitem]")).toHaveCount(3);
+      await expect(inside.locator(":scope > [role=listitem]")).toHaveCount(1);
+      const columnCell = page1.locator(":scope > [role=listitem]").first();
+      await page1
+        .locator(":scope > [role=listitem]")
+        .filter({ hasText: "Headline" })
+        .dragTo(columnCell, { targetPosition: { x: 20, y: 12 } });
+      await expect(inside.locator(":scope > [role=listitem]")).toHaveCount(2);
+      await expect(inside.locator(":scope > [role=listitem]").last()).toContainText("Headline");
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await closePanel(page);
+    }
+    await expect(page.getByText("Drawing the page on the brand's data…")).toHaveCount(0);
+    await expectAccessible(page);
+    await screenshot(page, info, `report-column-builder-${theme}`, { fullPage: false });
+
+    // Readers see the column's modules stacked beside the table.
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText("Published as version 1.")).toBeVisible();
+    await page.getByRole("link", { name: "View report" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    const trend = page.getByRole("heading", { name: "Trend" });
+    const byPlatform = page.getByRole("heading", { name: "By platform" });
+    await expect(trend).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+    // On a wide screen the column's first module and the table start the same row.
+    if ((page.viewportSize()?.width ?? 0) >= 1024) {
+      const [c, t] = [await trend.boundingBox(), await byPlatform.boundingBox()];
+      expect(c && t && t.x > c.x + 200 && Math.abs(t.y - c.y) < 8).toBe(true);
+    }
+    await expectAccessible(page);
+    await screenshot(page, info, `report-column-${theme}`, { fullPage: false });
   });
 }
 

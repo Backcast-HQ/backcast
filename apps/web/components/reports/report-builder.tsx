@@ -45,6 +45,10 @@ import {
   addTab,
   canAddModule,
   canAddTab,
+  columnName,
+  containerOf,
+  modulesIn,
+  noRoomToCopy,
   duplicateModule,
   duplicateTab,
   idsIn,
@@ -237,8 +241,21 @@ export function ReportBuilder({
   const add = (type: ModuleType) => {
     if (!tab || !canAddModule(definition, tab.id)) return;
     const made = suggestedModule(type, mintId(type, idsIn(definition)), brandType);
-    edit(insertModule(definition, tab.id, made, chosen?.id ?? null));
+    const { module, after } = placeNew(made);
+    edit(insertModule(definition, tab.id, module, after));
     select(made.id);
+  };
+  /**
+   * Where a new module goes: after the selected one, in the same place (in its column, or last in
+   * a selected column), or last on the page. A column always goes on the page.
+   */
+  const placeNew = (made: Module): { module: Module; after: string | null } => {
+    if (!tab || !chosen) return { module: made, after: null };
+    const into = chosen.type === "column" ? chosen.id : containerOf(chosen, tab.modules);
+    if (made.type === "column" || into === null) return { module: made, after: chosen.id };
+    const after =
+      chosen.type === "column" ? (modulesIn(tab.modules, into).at(-1)?.id ?? chosen.id) : chosen.id;
+    return { module: { ...made, column: into }, after };
   };
   // A section heading is a preset, not a type: a text module with only a heading and a subtitle.
   const addHeading = () => {
@@ -248,7 +265,8 @@ export function ReportBuilder({
       type: "text",
       title: "New section",
     };
-    edit(insertModule(definition, tab.id, made, chosen?.id ?? null));
+    const { module, after } = placeNew(made);
+    edit(insertModule(definition, tab.id, module, after));
     select(made.id);
   };
   const metricLabel = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
@@ -892,12 +910,18 @@ export function ReportBuilder({
                   label={`Modules on ${tab.name}`}
                   modules={tab.modules}
                   preview={preview}
-                  title={(m) => moduleTitle(m, metricLabel, dimensionLabel)}
+                  title={(m) =>
+                    m.type === "column"
+                      ? columnName(m, tab.modules)
+                      : moduleTitle(m, metricLabel, dimensionLabel)
+                  }
                   selected={chosen?.id ?? null}
                   editable={!locked}
                   onSelect={select}
                   onMove={(id, by) => edit(moveModule(definition, tab.id, id, by))}
-                  onPlace={(id, before) => edit(placeModule(definition, tab.id, id, before))}
+                  onPlace={(id, before, into) =>
+                    edit(placeModule(definition, tab.id, id, before, into))
+                  }
                   onResize={(id, size) => edit(resizeModule(definition, tab.id, id, size))}
                   onDuplicate={(id) => {
                     const copy = duplicateModule(definition, tab.id, id);
@@ -905,6 +929,7 @@ export function ReportBuilder({
                     edit(copy.definition);
                     select(copy.id);
                   }}
+                  noRoomToCopy={(id) => noRoomToCopy(definition, tab.id, id)}
                   onRemove={(id) => {
                     edit(removeModule(definition, tab.id, id));
                     setSelected(null);
@@ -947,6 +972,9 @@ export function ReportBuilder({
                 metrics={metrics}
                 dimensions={dimensions}
                 engagements={engagements}
+                columns={tab.modules
+                  .filter((m) => m.type === "column")
+                  .map((m) => ({ key: m.id, label: columnName(m, tab.modules) }))}
                 onChange={(m) => edit(putModule(definition, tab.id, m))}
               />
             ) : (
@@ -1027,6 +1055,8 @@ export function moduleTitle(
 ): string {
   if (m.title) return m.title;
   switch (m.type) {
+    case "column":
+      return "Column";
     case "kpis":
       return m.metrics.map(metric).join(", ") || "Key numbers";
     case "scorecard":

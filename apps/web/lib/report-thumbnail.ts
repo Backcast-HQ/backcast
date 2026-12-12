@@ -66,11 +66,16 @@ export function thumbKind(m: Module): ThumbKind {
 export function thumbnail(modules: readonly Module[], pages = 1): Thumbnail {
   return {
     pages,
-    blocks: modules.slice(0, MAX_THUMB_BLOCKS).map((m) => ({
-      kind: thumbKind(m),
-      span: SPAN[m.width ?? "full"] ?? 12,
-      rows: m.height ?? 1,
-    })),
+    // A column draws nothing itself; what it holds is drawn in order at its own width, as a
+    // sketch of the page rather than its exact layout.
+    blocks: modules
+      .filter((m) => m.type !== "column")
+      .slice(0, MAX_THUMB_BLOCKS)
+      .map((m) => ({
+        kind: thumbKind(m),
+        span: SPAN[m.width ?? "full"] ?? 12,
+        rows: m.height ?? 1,
+      })),
   };
 }
 
