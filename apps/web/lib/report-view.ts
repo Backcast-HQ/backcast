@@ -54,6 +54,8 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "web.medium": "GA4 medium",
   "search.query": "Search query",
   "search.device": "Search device",
+  "geo.country": "Country",
+  "geo.region": "State or region",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
@@ -84,11 +86,25 @@ export function dimensionPhrase(key: string, names?: ReadonlyMap<string, string>
   return inSentence(dimensionLabel(key, names));
 }
 
-/** A dimension's value for people: a platform or device by name, and null as "(not set)". */
+const countries = new Intl.DisplayNames(["en-US"], { type: "region", fallback: "code" });
+
+/** An ISO 3166-1 alpha-2 code's English name ("US": "United States"); the code if unknown. */
+export function countryName(code: string): string {
+  try {
+    return countries.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * A dimension's value for people: a platform, device or country by name, and null as "(not set)".
+ */
 export function valueLabel(dimension: string, value: string | null): string {
   if (value === null) return "(not set)";
   if (dimension === "platform") return providerName(value);
   if (dimension === "search.device") return DEVICES[value] ?? value;
+  if (dimension === "geo.country") return countryName(value);
   return value;
 }
 

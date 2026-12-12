@@ -18,6 +18,7 @@ import {
   ReauthRequiredError,
   TransientError,
 } from "@backcast/connectors-sdk";
+import { ACCESS_LEVELS_URL, CloudProjectNotApprovedError } from "@backcast/connector-google-ads";
 import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
 import { ShopifyClientCredentialsError } from "@backcast/connector-shopify";
 import {
@@ -251,7 +252,11 @@ async function listOrTypeLater(
   try {
     return (await discoverAccounts(setup.connector, ctx)).accounts;
   } catch (error) {
-    const listingOnly = error instanceof AccessDeniedError || error instanceof PermanentError;
+    // A Google Cloud project with only Test access can't read any production account, typed or
+    // listed, so that's said now rather than after an ID is typed.
+    const listingOnly =
+      (error instanceof AccessDeniedError || error instanceof PermanentError) &&
+      !(error instanceof CloudProjectNotApprovedError);
     if (!setup.typedId || identity === null || !listingOnly) throw error;
     deps.log("listing accounts failed; the login is saved for typed IDs", {
       provider: setup.id,
@@ -644,6 +649,18 @@ async function checkAndSave(
   return { id, name };
 }
 
+/**
+ * Which fixed outcome a sign-in that failed after the platform's grant goes back with (the words
+ * are OAUTH_OUTCOMES', in lib/oauth-copy.ts). Only "failed" is worth logging.
+ */
+export function signInFailure(error: unknown): "noaccounts" | "testaccess" | "failed" {
+  // The account reaches nothing Backcast can connect.
+  if (error instanceof ConnectError) return "noaccounts";
+  // The Google client's Cloud project can't read real Google Ads accounts yet.
+  if (error instanceof CloudProjectNotApprovedError) return "testaccess";
+  return "failed";
+}
+
 /** What to tell the person when a step fails. Platform details go to the log, not the page. */
 export function failureMessage(error: unknown, platform: string): string {
   if (error instanceof ConnectError) return error.message;
@@ -668,6 +685,9 @@ export function failureMessage(error: unknown, platform: string): string {
   if (error instanceof TransientError) return `${platform} didn't answer. Try again in a minute.`;
   if (error instanceof UnregisteredProjectError) {
     return "This Google client's Cloud project isn't registered with the Merchant API yet. Register it once, as the Merchant Center connector's docs describe, then try again in five minutes.";
+  }
+  if (error instanceof CloudProjectNotApprovedError) {
+    return `The Google Cloud project that owns this Google client has only Test access to the Google Ads API, which can't read production accounts. Give the project Explorer, Basic or Standard access, then try again: ${ACCESS_LEVELS_URL}`;
   }
   if (error instanceof PermanentError) {
     return `${platform} turned the request down. Check the credentials and the app they belong to.`;

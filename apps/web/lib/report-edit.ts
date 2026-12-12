@@ -11,6 +11,8 @@ import {
   type Module,
   type ModuleType,
   type ReportDefinition,
+  type Width,
+  type Height,
 } from "@backcast/reporting";
 
 /** A new report: the last 30 days against the period before, both changeable, and one empty tab. */
@@ -125,6 +127,26 @@ export function putModule(d: ReportDefinition, tabId: string, module: Module): R
     modules.some((m) => m.id === module.id)
       ? modules.map((m) => (m.id === module.id ? module : m))
       : [...modules, module],
+  );
+}
+
+/** Sets a module's width and height, leaving out the defaults (full width, one row). */
+export function resizeModule(
+  d: ReportDefinition,
+  tabId: string,
+  moduleId: string,
+  size: { width: Width; height: Height },
+): ReportDefinition {
+  return onTab(d, tabId, (modules) =>
+    modules.map((m) => {
+      if (m.id !== moduleId) return m;
+      const { width: _w, height: _h, ...rest } = m;
+      return {
+        ...rest,
+        ...(size.width === "full" ? {} : { width: size.width }),
+        ...(size.height === 1 ? {} : { height: size.height }),
+      } as Module;
+    }),
   );
 }
 

@@ -489,6 +489,50 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+for (const theme of ["light", "dark"] as const) {
+  test(`a module is resized on the canvas, by its edges or the keys, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "desktop", "The handles are there from 1024 px.");
+    await useTheme(page, theme);
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    await newReport(page, `${PREFIX} resize ${theme} ${info.project.name} ${Date.now()}`);
+    await addKeyNumbers(page, ["Spend"], "Spend");
+    const form = await editModule(page, "Spend", "key numbers");
+    const width = page.getByRole("slider", { name: "Width of Spend" });
+    const height = page.getByRole("slider", { name: "Height of Spend" });
+    await expect(width).toHaveAttribute("aria-valuetext", "Full width");
+    // The keys step through the widths; the panel and the canvas follow.
+    await width.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(width).toHaveAttribute("aria-valuetext", "Two thirds");
+    await expect(form.getByLabel("Width on a wide screen")).toHaveValue("two_thirds");
+    await page.keyboard.press("Home");
+    await expect(width).toHaveAttribute("aria-valuetext", "A sixth");
+    await height.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(height).toHaveAttribute("aria-valuetext", "Two rows");
+    await expect(form.getByLabel("Height on a wide screen")).toHaveValue("2");
+    // Dragging the right edge to the middle of the grid snaps to half.
+    const grid = await page.getByRole("list", { name: "Modules on Overview" }).boundingBox();
+    const handle = await width.boundingBox();
+    if (!grid || !handle) throw new Error("no layout");
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grid.x + grid.width / 2, handle.y + handle.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(width).toHaveAttribute("aria-valuetext", "Half");
+    await expect(form.getByLabel("Width on a wide screen")).toHaveValue("half");
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-resize-${theme}`, { fullPage: false });
+    await page.reload();
+    await page.getByRole("button", { name: "Edit Spend", exact: true }).click();
+    await expect(width).toHaveAttribute("aria-valuetext", "Half");
+    await expect(height).toHaveAttribute("aria-valuetext", "Two rows");
+  });
+}
+
 test("a module can be edited and removed, and a tab added", async ({ page }, info) => {
   const name = `${PREFIX} edit ${info.project.name} ${Date.now()}`;
   await newReport(page, name);

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addRetiredToken, deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
+import { deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
 import {
   addPlatformApp,
   APPS_PAGE,
@@ -113,21 +113,34 @@ test("refuses the same app twice, renames one, and removes it", async ({ page },
   await expect(page.getByRole("heading", { name: "Meta", exact: true })).toBeFocused();
 });
 
-test("lists a retired developer token on the Google card, only to remove it", async ({
-  page,
-}, info) => {
-  const token = label(info.project.name, "retired token");
-  await addRetiredToken(token);
-  await page.goto(APPS_PAGE);
-  const retired = page.getByRole("list", { name: "Retired developer tokens" });
-  await expect(retired.getByText(token)).toBeVisible();
-  await expect(page.getByRole("button", { name: `Edit ${token}` })).toHaveCount(0);
-  await page.getByRole("button", { name: `Remove ${token}` }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
-  // Gone from the card (the "Removed" toast still names it).
-  await expect(page.getByRole("button", { name: `Remove ${token}` })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Google", exact: true })).toBeFocused();
-});
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`asks a Google client for no developer token and links access levels, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+    // No developer tokens listed: 0069 dropped them.
+    await expect(page.getByRole("list", { name: "Retired developer tokens" })).toHaveCount(0);
+    const google = page.getByRole("region", { name: "Google", exact: true });
+    await google.getByRole("button", { name: "Add a Google client" }).click();
+    const form = page.getByRole("dialog").getByRole("form", { name: "Add a Google client" });
+    await expect(form.getByText(/needs Explorer, Basic or Standard access/)).toBeVisible();
+    await expect(form.getByRole("link", { name: "Google Ads API access levels" })).toHaveAttribute(
+      "href",
+      "https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
+    );
+    // A name, the client's ID and its secret: nothing else.
+    await expect(form.getByLabel("Name")).toBeVisible();
+    await expect(form.getByLabel("Client ID")).toBeVisible();
+    await expect(form.getByLabel("Client secret")).toBeVisible();
+    await expect(form.locator("input:not([type=hidden])")).toHaveCount(3);
+    await expect(form.getByLabel(/developer token/i)).toHaveCount(0);
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-google-client-dialog-${theme}`, { fullPage: false });
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
   test(`says how each connector connects, the recommended way first, in ${theme} mode`, async ({

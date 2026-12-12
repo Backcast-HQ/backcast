@@ -23,6 +23,7 @@ import {
 import { Alert, Button, Field, Input, Select, type ValueUnit } from "@backcast/ui";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { inSentence } from "../../lib/labels.ts";
+import { HEIGHT_LABELS, WIDTH_LABELS } from "./module-layout.ts";
 
 export interface MetricOption {
   key: string;
@@ -52,20 +53,6 @@ export const TYPE_HELP: Record<ModuleType, string> = {
   table: "Metrics by platform, campaign, a field, or by day, week or month.",
   targets: "The targets of the engagements that ran in the dates shown.",
   text: "A heading and paragraphs you write.",
-};
-const WIDTH_LABELS: Record<Width, string> = {
-  full: "Full width",
-  two_thirds: "Two thirds",
-  half: "Half",
-  third: "A third",
-  quarter: "A quarter",
-  sixth: "A sixth",
-};
-const HEIGHT_LABELS: Record<Height, string> = {
-  1: "One row",
-  2: "Two rows",
-  3: "Three rows",
-  4: "Four rows",
 };
 const CHART_LABELS: Record<ChartKind, string> = {
   line: "Line",

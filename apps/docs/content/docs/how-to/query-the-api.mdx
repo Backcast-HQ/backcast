@@ -83,19 +83,29 @@ campaigns, so they split spend, impressions, clicks and the rates built from the
 
 A source's own breakdowns split only that source's metrics:
 
-| Dimension           | What it is                                                 | Splits                      |
-| ------------------- | ---------------------------------------------------------- | --------------------------- |
-| `web.channel_group` | GA4's session default channel group, such as `Paid Search` | GA4 metrics, leads included |
-| `web.source`        | GA4's session source, such as `google`                     | GA4 metrics but leads       |
-| `web.medium`        | GA4's session medium, such as `cpc` or `(none)`            | GA4 metrics but leads       |
-| `search.query`      | The Search Console query                                   | Search Console metrics      |
-| `search.device`     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`     | Search Console metrics      |
+| Dimension           | What it is                                                 | Splits                                               |
+| ------------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
+| `web.channel_group` | GA4's session default channel group, such as `Paid Search` | GA4 metrics, leads included                          |
+| `web.source`        | GA4's session source, such as `google`                     | GA4 metrics but leads                                |
+| `web.medium`        | GA4's session medium, such as `cpc` or `(none)`            | GA4 metrics but leads                                |
+| `search.query`      | The Search Console query                                   | Search Console metrics                               |
+| `search.device`     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`     | Search Console metrics                               |
+| `geo.country`       | The country, as an ISO 3166-1 code such as `US`            | GA4 metrics but leads; Shopify orders, sales and AOV |
+| `geo.region`        | The state or province, by name, such as `California`       | GA4 metrics but leads; Shopify orders, sales and AOV |
 
 Leads split by channel group but not by source or medium, because GA4's key events land by channel
 group only. Search Console's queries add up to less than its total: it leaves out anonymized
 queries, and Backcast keeps each day's top queries and folds the rest, which no query group
 includes. A query by `search.query` and `search.device` together has no data, since queries land
 without a device. A breakdown by one of these that would answer more than 100,000 rows (periods times groups) is refused: queries by day over a long range can reach that, so filter them or ask by week, month or in total.
+
+A place comes from GA4 (where its sessions were) and Shopify (each order's shipping address, or its
+billing address when there's none), and is never finer than a state or province. Filter
+`geo.region` by a `geo.country` too: two countries can have regions of the same name. An unknown
+place is `null`. GA4 metrics split by place and by `web.channel_group` together (paid sessions by
+state, say), but not by source or medium. Shopify orders loaded before Backcast read places have
+none, so they count as `null` until the store's next full reload (see
+[Shopify](../connectors/shopify.mdx)).
 
 Any metric whose source lacks a dimension the request groups or filters by comes back `null` with
 a `not_by_dimension` warning, never as an unsplit total or 0.

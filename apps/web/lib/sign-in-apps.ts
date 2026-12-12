@@ -1,8 +1,9 @@
 // Which apps a person can sign in to a platform through, and opening one to use. Every platform
 // signs in through one of the workspace's own apps: Google OAuth clients, Meta apps, Shopify apps.
 // A workspace can have any number of each, so one app can serve every brand or each brand its own.
-// Google Ads access belongs to the client's Cloud project (Google retired developer tokens on
-// 2026-09-09). The server's own Google client, if its environment sets one, is offered last.
+// Google Ads needs only a Google client: access belongs to the client's Cloud project, at its
+// access level (Google retired developer tokens on 2026-09-09). The server's own Google client, if
+// its environment sets one, is offered last.
 import { listPlatformApps, openPlatformApp, type ScopedTx, type Vault } from "@backcast/db";
 import { googleClient, OAUTH_PROVIDERS, type SignInApp } from "./oauth.ts";
 
@@ -63,7 +64,7 @@ export async function signInApp(
     client = spec.family === "google" ? googleClient(env) : null;
   } else {
     const app = await openPlatformApp(tx, vault, appId, spec.family);
-    client = app?.clientId ? { clientId: app.clientId, clientSecret: app.secret } : null;
+    client = app ? { clientId: app.clientId, clientSecret: app.secret } : null;
   }
   if (!client) return null;
   return { ...client, ...spec, appId: appId ?? null };

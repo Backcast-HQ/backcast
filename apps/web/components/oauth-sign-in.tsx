@@ -1,7 +1,7 @@
 import { Alert, Button, Field, Input, Select } from "@backcast/ui";
 import type { OAuthFamily } from "../lib/oauth.ts";
 import type { SignInChoice, SignInOptions } from "../lib/sign-in-apps.ts";
-import { signInNote } from "../lib/oauth-copy.ts";
+import { OAUTH_OUTCOMES, signInNote } from "../lib/oauth-copy.ts";
 
 const FAMILY_NAMES: Record<OAuthFamily, string> = {
   google: "Google",
@@ -10,17 +10,6 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   tiktok: "TikTok",
   linkedin: "LinkedIn",
   klaviyo: "Klaviyo",
-};
-
-/** What a sign-in that came back says, in fixed words: never anything the platform sent. */
-export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
-  denied: "Sign-in was canceled, so nothing was added.",
-  failed: "Signing in didn't work, so nothing was added. Try again, or paste credentials below.",
-  shop: "Enter the shop's myshopify.com domain to sign in.",
-  noaccounts:
-    "That sign-in worked, but it reaches no accounts Backcast can connect. Try signing in as someone else.",
-  forbidden: "Only owners and admins can add connections.",
-  read_only: "This workspace is read only, so nothing was added.",
 };
 
 /**
