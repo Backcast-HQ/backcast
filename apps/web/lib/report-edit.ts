@@ -79,8 +79,17 @@ export function addStarterTab(
     return next;
   };
   const id = fresh(tab.id);
-  const modules = tab.modules.map((m) => ({ ...m, id: fresh(m.id) }));
+  const modules = freshModules(tab.modules, fresh);
   return { definition: { ...d, tabs: [...d.tabs, { id, name: tab.name, modules }] }, id };
+}
+
+/** A tab's modules under fresh ids, a module in a column naming the column by its new id too. */
+function freshModules(modules: readonly Module[], fresh: (id: string) => string): Module[] {
+  const renamed = new Map(modules.map((m) => [m.id, fresh(m.id)] as const));
+  return modules.map((m) => {
+    const moved = { ...m, id: renamed.get(m.id) ?? m.id };
+    return m.column !== undefined ? { ...moved, column: renamed.get(m.column) ?? m.column } : moved;
+  });
 }
 
 /**
@@ -102,7 +111,7 @@ export function duplicateTab(
   };
   const id = fresh(found.id);
   const name = `${found.name.slice(0, MAX_TITLE - " copy".length)} copy`;
-  const modules = found.modules.map((m) => ({ ...m, id: fresh(m.id) }));
+  const modules = freshModules(found.modules, fresh);
   const tabs = [...d.tabs];
   tabs.splice(index + 1, 0, { ...found, id, name, modules });
   return { definition: { ...d, tabs }, id };
@@ -176,19 +185,60 @@ export function resizeModule(
   );
 }
 
+/**
+ * Where a module sits: the id of the column on its tab it's in, or null for the page itself. A
+ * column always sits on the page, and a module naming a column the tab lacks sits on the page.
+ */
+export function containerOf(m: Module, modules: readonly Module[]): string | null {
+  if (m.type === "column" || m.column === undefined) return null;
+  const column = m.column;
+  return modules.some((c) => c.type === "column" && c.id === column) ? column : null;
+}
+
+/** The modules of a tab that sit in a container: the page's own (null), or a column's. */
+export function modulesIn(modules: readonly Module[], container: string | null): Module[] {
+  return modules.filter((m) => containerOf(m, modules) === container);
+}
+
+/** Swaps a module with its neighbor in the same place: the page, or the column it's in. */
 export function moveModule(
   d: ReportDefinition,
   tabId: string,
   moduleId: string,
   by: -1 | 1,
 ): ReportDefinition {
-  return onTab(d, tabId, (modules) =>
-    move(
-      modules,
-      modules.findIndex((m) => m.id === moduleId),
-      by,
-    ),
-  );
+  return onTab(d, tabId, (modules) => {
+    const from = modules.findIndex((m) => m.id === moduleId);
+    const moving = modules[from];
+    if (!moving) return [...modules];
+    const where = containerOf(moving, modules);
+    let to = from + by;
+    while (
+      to >= 0 &&
+      to < modules.length &&
+      containerOf(modules[to] as Module, modules) !== where
+    ) {
+      to += by;
+    }
+    if (to < 0 || to >= modules.length) return [...modules];
+    const next = [...modules];
+    [next[from], next[to]] = [next[to] as Module, moving];
+    return next;
+  });
+}
+
+/** A column's name in the builder: its title, or "Column" and its place among the tab's columns. */
+export function columnName(column: Module, modules: readonly Module[]): string {
+  if (column.title) return column.title;
+  const n = modules.filter((m) => m.type === "column").findIndex((m) => m.id === column.id);
+  return `Column ${n + 1}`;
+}
+
+/** A module without its column, back on the page. */
+function onPage(m: Module): Module {
+  if (m.column === undefined) return m;
+  const { column: _column, ...rest } = m;
+  return rest as Module;
 }
 
 /**
@@ -200,11 +250,19 @@ export function placeModule(
   tabId: string,
   moduleId: string,
   before: number,
+  /** Where it lands, when a drag says: a column's id, or null for the page. A column stays put. */
+  into?: string | null,
 ): ReportDefinition {
   return onTab(d, tabId, (modules) => {
     const from = modules.findIndex((m) => m.id === moduleId);
-    const moving = modules[from];
-    if (!moving) return modules;
+    const found = modules[from];
+    if (!found) return modules;
+    const moving =
+      into === undefined || found.type === "column"
+        ? found
+        : into === null
+          ? onPage(found)
+          : { ...found, column: into };
     const rest = modules.filter((m) => m.id !== moduleId);
     const at = Math.max(0, Math.min(rest.length, before > from ? before - 1 : before));
     return [...rest.slice(0, at), moving, ...rest.slice(at)];
@@ -216,7 +274,17 @@ export function removeModule(
   tabId: string,
   moduleId: string,
 ): ReportDefinition {
-  return onTab(d, tabId, (modules) => modules.filter((m) => m.id !== moduleId));
+  // What was in a removed column goes back on the page, in order, where the column was.
+  return onTab(d, tabId, (modules) => {
+    const at = modules.findIndex((m) => m.id === moduleId);
+    const removed = modules[at];
+    if (!removed) return [...modules];
+    if (removed.type !== "column") return modules.filter((m) => m.id !== moduleId);
+    const held = modulesIn(modules, moduleId);
+    const rest = modules.filter((m) => m.id !== moduleId && !held.includes(m));
+    const before = modules.slice(0, at).filter((m) => !held.includes(m)).length;
+    return [...rest.slice(0, before), ...held.map(onPage), ...rest.slice(before)];
+  });
 }
 
 /** Puts a control in place of the one with its id, or adds it at the end. */
@@ -294,6 +362,8 @@ export function suggestedModule(type: ModuleType, id: string, brandType: BrandTy
       return { id, type };
     case "text":
       return { id, type, body: "Write here." };
+    case "column":
+      return { id, type, width: "half" };
   }
 }
 
@@ -315,14 +385,51 @@ export function insertModule(
   });
 }
 
+/**
+ * Why a module can't be copied on its tab, for a note by its Duplicate button: the copy, and a
+ * column's copies of what it holds, would take the tab past its modules. Null when it fits.
+ */
+export function noRoomToCopy(d: ReportDefinition, tabId: string, moduleId: string): string | null {
+  const modules = d.tabs.find((t) => t.id === tabId)?.modules ?? [];
+  const found = modules.find((m) => m.id === moduleId);
+  if (!found) return null;
+  const held = found.type === "column" ? modulesIn(modules, moduleId).length : 0;
+  if (modules.length + 1 + held <= MAX_MODULES_PER_TAB) return null;
+  return held > 0
+    ? `A tab holds ${MAX_MODULES_PER_TAB} modules, so there's no room for a copy of this column and the ${held === 1 ? "module" : `${held} modules`} in it.`
+    : `A tab holds ${MAX_MODULES_PER_TAB} modules, so there's no room for a copy. Remove one to make room.`;
+}
+
 /** A copy of a module, with an id of its own, just after it; null when the tab is full. */
 export function duplicateModule(
   d: ReportDefinition,
   tabId: string,
   moduleId: string,
 ): { definition: ReportDefinition; id: string } | null {
-  const found = d.tabs.find((t) => t.id === tabId)?.modules.find((m) => m.id === moduleId);
-  if (!found || !canAddModule(d, tabId)) return null;
-  const id = mintId(found.type, idsIn(d));
-  return { definition: insertModule(d, tabId, { ...found, id }, moduleId), id };
+  const modules = d.tabs.find((t) => t.id === tabId)?.modules ?? [];
+  const found = modules.find((m) => m.id === moduleId);
+  if (!found || noRoomToCopy(d, tabId, moduleId) !== null) return null;
+  const taken = idsIn(d);
+  const id = mintId(found.type, taken);
+  if (found.type !== "column") {
+    return { definition: insertModule(d, tabId, { ...found, id }, moduleId), id };
+  }
+  // A column's copy holds copies of what it holds, if the tab has room for them all.
+  taken.add(id);
+  const held = modulesIn(modules, moduleId);
+  const copies = held.map((m) => {
+    const copy = { ...m, id: mintId(m.type, taken), column: id };
+    taken.add(copy.id);
+    return copy;
+  });
+  const at = modules.findIndex((m) => m.id === moduleId);
+  return {
+    definition: onTab(d, tabId, (ms) => [
+      ...ms.slice(0, at + 1),
+      { ...found, id },
+      ...copies,
+      ...ms.slice(at + 1),
+    ]),
+    id,
+  };
 }
