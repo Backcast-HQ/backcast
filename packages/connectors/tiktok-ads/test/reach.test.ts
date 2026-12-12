@@ -74,7 +74,27 @@ describe("reach", () => {
       ),
     ).toEqual({ date: "2026-11-23", campaignId: "", reach: 5, impressions: 9 });
     expect(() =>
-      toReachRow({ dimensions: {}, metrics: { reach: "5" } }, "campaign", "2026-11-23"),
+      toReachRow(
+        { dimensions: {}, metrics: { reach: "5", impressions: "9" } },
+        "campaign",
+        "2026-11-23",
+      ),
     ).toThrow(/no campaign/);
+  });
+
+  it("leaves out an entity with no delivery, and TikTok's dashes, as no data", () => {
+    const at = (metrics: object) =>
+      toReachRow({ dimensions: { campaign_id: "1" }, metrics }, "campaign", "2026-11-23");
+    expect(at({ reach: "0", impressions: "0" })).toBeNull();
+    expect(at({ reach: "-", impressions: "40" })).toBeNull();
+    expect(at({ reach: null, impressions: "40" })).toBeNull();
+    expect(at({ reach: "12" })).toBeNull();
+    expect(at({ reach: 12, impressions: 40 })).toEqual({
+      date: "2026-11-23",
+      campaignId: "1",
+      reach: 12,
+      impressions: 40,
+    });
+    expect(() => at({ reach: "1.5", impressions: "4" })).toThrow(/not a count/);
   });
 });

@@ -42,26 +42,37 @@ export function periodSpans(window: DateWindow, period: ReachPeriod): DateWindow
   return out;
 }
 
-const count = z.union([z.string().regex(/^\d+$/), z.number().int().nonnegative()]);
+const metric = z.union([z.string(), z.number()]).nullable().optional();
 const reachRecord = z.object({
-  dimensions: z.object({ campaign_id: z.union([z.string(), z.number()]).optional() }).loose(),
-  metrics: z.object({ reach: count.optional(), impressions: count.optional() }).loose(),
+  // TikTok's ids run to 19 digits, past what a JS number holds exactly: only strings are taken.
+  dimensions: z.object({ campaign_id: z.string().min(1).optional() }).loose(),
+  metrics: z.object({ reach: metric, impressions: metric }).loose(),
 });
 
-/** One reach record for the period starting `start`; null when it carries no reach. */
+/** A whole count, or null for TikTok's "-", blanks and nulls: no data, never 0. */
+function countOf(value: unknown, field: string): number | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  if (text === "" || text === "-") return null;
+  if (!/^\d+$/.test(text)) throw new Error(`TikTok ${field} is not a count: ${text}`);
+  return Number(text);
+}
+
+/**
+ * One reach record for the period starting `start`; null when it carries no reach or had no
+ * delivery. Without a day dimension TikTok can list an entity that delivered nothing in the
+ * range, with 0s: that's no data for the period, not reach of 0.
+ */
 export function toReachRow(
   record: unknown,
   level: "campaign" | "advertiser",
   start: string,
 ): ReachRow | null {
   const r = reachRecord.parse(record);
-  if (r.metrics.reach === undefined) return null;
-  const campaignId = level === "campaign" ? String(r.dimensions.campaign_id ?? "") : "";
+  const reach = countOf(r.metrics.reach, "reach");
+  const impressions = countOf(r.metrics.impressions, "impressions");
+  if (reach === null || !impressions) return null;
+  const campaignId = level === "campaign" ? (r.dimensions.campaign_id ?? "") : "";
   if (level === "campaign" && !campaignId) throw new Error("TikTok campaign reach has no campaign");
-  return reachRow.parse({
-    date: start,
-    campaignId,
-    reach: Number(r.metrics.reach),
-    impressions: Number(r.metrics.impressions ?? 0),
-  });
+  return reachRow.parse({ date: start, campaignId, reach, impressions });
 }
