@@ -72,12 +72,15 @@ export default async function EditReportPage({
         }
         title={`Edit ${report.name}`}
         actions={
-          <DeleteReportButton
-            slug={ctx.workspace.slug}
-            brandId={brand.id}
-            reportId={report.id}
-            name={report.name}
-          />
+          // The Dashboard goes only with its brand.
+          report.dashboard ? undefined : (
+            <DeleteReportButton
+              slug={ctx.workspace.slug}
+              brandId={brand.id}
+              reportId={report.id}
+              name={report.name}
+            />
+          )
         }
       />
       {checked.ok ? (
@@ -100,8 +103,10 @@ export default async function EditReportPage({
               : null
           }
           canDetach={report.template !== null && canDetachReports(role)}
+          dashboard={report.dashboard}
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}
+          brandType={brand.businessType}
           metrics={[
             ...LISTED_METRICS.map((m) => ({
               key: m.key,

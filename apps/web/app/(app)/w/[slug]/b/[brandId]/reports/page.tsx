@@ -98,6 +98,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
               key={r.id}
               href={`${base}/reports/${r.id}`}
               name={r.name}
+              badge={r.dashboard ? "Dashboard" : undefined}
               detail={`Saved ${saved.format(r.updatedAt)}${r.updatedBy ? ` by ${personName(r.updatedBy, hide)}` : ""}`}
             />
           ))}
