@@ -65,11 +65,20 @@ campaign grain with the same or fewer measures:
   `video_play_actions`, `video_watched_2s`, `video_watched_6s` and `video_views_p25` to `p100`;
   `reach` for a range when the request has no day dimension. An ad's format and landing page come
   from `ad/get`.
-- **LinkedIn** (`adAnalytics`): `pivot=CREATIVE`; `approximateMemberReach` with
+- **LinkedIn** (`adAnalytics`): the statistics finder with `pivots=List(CAMPAIGN,CREATIVE)`, so
+  each element names its campaign as well as its creative; `approximateMemberReach` with
   `timeGranularity=ALL` over a range; `videoFirstQuartileCompletions`, `videoMidpointCompletions`,
   `videoThirdQuartileCompletions` and `videoCompletions`; `landingPageClicks`. Creatives' names
-  and types come from the creatives finder, campaign groups from `adCampaignGroups`. At most 20
-  fields a request.
+  and statuses come from the creatives finder, campaign groups from `adCampaignGroups`. At most 20
+  fields a request. A sponsored post (an image, video, carousel, article or document ad, most of
+  LinkedIn's spend) keeps its landing page on the post, not the creative, so the finder has none for
+  it. The creative's `metadata` gives the post's own landing page and ad format
+  (`GET /rest/adAccounts/{id}/creatives/{urn}?fields=id,metadata`, from API version 202610, a
+  single-creative read only), under the `r_ads` scope the connector already asks for. The Posts API
+  would need `r_organization_social` and a company page role on each advertiser's page
+  ([Posts API, Permissions](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-10#permissions)),
+  so it isn't used: no new scope, and no connection has to reconnect
+  ([Retrieve creative metadata](https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-10#retrieve-creative-metadata)).
 - **Choozle**: the report Backcast already reads is one row per ad group and day; the connector
   sums it to campaigns today and throws the ad group away.
 
@@ -99,9 +108,13 @@ and `system_all` policies (ADR 0001, 0018).
   name of its own (most Google search ads) is named by its first headline, else by its type and id
   ("Responsive search ad 123"), so it never shows blank.
 - **`ad_type`** is the platform's own word where it has one: Google's `ad.type`
-  (`RESPONSIVE_SEARCH_AD`) and TikTok's `ad_format` (`SINGLE_VIDEO`). LinkedIn's is derived from
-  which content its creative carries (`SINGLE_IMAGE`, `VIDEO`, `CAROUSEL`, `TEXT_AD`, `SPOTLIGHT`,
-  else `OTHER`). Meta's creative has no single type, so its format is derived from the
+  (`RESPONSIVE_SEARCH_AD`) and TikTok's `ad_format` (`SINGLE_VIDEO`). LinkedIn's is
+  `SINGLE_IMAGE`, `VIDEO`, `CAROUSEL`, `TEXT_AD`, `SPOTLIGHT` or `OTHER`, read off the post's own
+  format in the creative's metadata (`adFormat`, such as `SPONSORED_VIDEO`, by the word it carries,
+  since LinkedIn publishes no list); where a creative's metadata hasn't been read, off the content
+  the creative carries (`textAd`, `spotlight`, `videoAd`), else off its campaign's format. The
+  campaign fallback is the gap: a single image campaign can hold article or document posts, which
+  show as single image until their metadata is read. Meta's creative has no single type, so its format is derived from the
   creative, as Ads Manager shows it: `CAROUSEL` (child attachments), `COLLECTION`, `DYNAMIC` (an
   asset feed), `VIDEO`, `IMAGE`, else `OTHER`. Values are shown as words ("Responsive search
   ad"), stored as the code.
@@ -443,8 +456,12 @@ absent, a stream stays hourly as every existing one does.
 - **TikTok.** Every 6 hours, ad group, ad and ad actions reports, and `ad/get` for the ads that
   delivered, 100 a page; once a day, reach (four). TikTok's per-app limits are by the minute; its
   40100 answer is already a rate-limit error that the runner retries later.
-- **LinkedIn.** Every 6 hours, `adAnalytics` with `pivot=CREATIVE` for delivery and again for
-  conversions (each under the 20-field limit), the creatives finder and the campaign groups; once
+- **LinkedIn.** Every 6 hours, `adAnalytics` with `pivots=List(CAMPAIGN,CREATIVE)` for delivery and again for
+  conversions (each under the 20-field limit), the creatives finder and the campaign groups, and a
+  metadata read for each creative in the window still without a landing page, at most 300 a run,
+  busiest first: one request per creative, repeated each run, since the connector doesn't see what
+  the warehouse already holds. The warehouse keeps a known landing page when a run reads none, and
+  a 429 ends that run's metadata reads without failing the stream. Once
   a day, reach (four). `adAnalytics` answers at most 15,000 elements with no paging, and a
   creative-by-day answer over the 90-day window could pass that, so the creative streams read in
   chunks of days sized to stay under it, and halve a chunk whose answer comes back full rather than
@@ -492,7 +509,10 @@ the report builder's breakdown labels, demo data and docs.
 - The warehouse grows by twelve tables. The search term table is the biggest: at most about 400
   rows per ad group and day, plus one folded row.
 - Syncs make more requests, mostly every 6 hours: about 46 more a day per Google account, about
-  32 per Meta account, fewer for TikTok and LinkedIn, none for Choozle. A self-hosted install on
+  32 per Meta account, fewer for TikTok, none for Choozle. LinkedIn adds a few analytics requests
+  plus one creative metadata read per sponsored creative active in the 90-day window, up to 300 a
+  run (1,200 a day) for the busiest accounts, against quotas LinkedIn shows only in its developer
+  portal; a rate limit there costs landing pages for that run, never the data. A self-hosted install on
   Google Basic access tops out around 159 Google accounts per Cloud project (about 30 on
   Explorer); Cloud needs Standard access, which takes an application Google audits by hand, not
   yet made.
