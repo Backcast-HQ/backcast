@@ -10,13 +10,20 @@ import {
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "./db.ts";
+import { currentOperateAs } from "./operate-as.ts";
 import { requireUser, type SignedInUser } from "./session.ts";
 import { workspaceUrl } from "./workspace-hosts.ts";
 
-/** The signed-in user's workspaces. Read once per request. */
-export const myWorkspaces = cache((userId: string): Promise<MemberWorkspace[]> =>
-  workspacesForUser(getDb().tenant, userId),
-);
+/**
+ * The signed-in user's workspaces. Read once per request. In an operate-as session (ADR 0030),
+ * only the session's workspace: the member's others are as closed as to a non-member.
+ */
+export const myWorkspaces = cache(async (userId: string): Promise<MemberWorkspace[]> => {
+  const operating = await currentOperateAs();
+  if (operating && operating.user.id !== userId) return [];
+  const all = await workspacesForUser(getDb().tenant, userId);
+  return operating ? all.filter((w) => w.id === operating.workspaceId) : all;
+});
 
 export interface WorkspaceContext {
   user: SignedInUser;

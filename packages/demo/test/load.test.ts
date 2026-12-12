@@ -213,7 +213,7 @@ describe.runIf(adminUrl)("loadDemo", () => {
     const states = await c.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
       tx.select().from(syncState),
     );
-    expect(states).toHaveLength(12);
+    expect(states).toHaveLength(13);
     for (const s of states) {
       expect(s).toMatchObject({ status: "ok", backfilledFrom: FROM, lastFullAt: null });
     }

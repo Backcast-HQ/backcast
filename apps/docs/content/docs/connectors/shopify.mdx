@@ -12,7 +12,7 @@ truth for sales. It only reads: it never changes an order, a product or a settin
 | Stream   | What it holds                                                                                                                                                                                      |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sales`  | Every sale on every order, timed exactly: each product line, shipping line and fee, with its quantity, amount, discount and tax. An edit or a return is a sale of its own, on the day it happened. |
-| `orders` | One row per order: when it was placed, whether it was canceled, where it came from (online store, POS and so on), and whether it was a test order.                                                 |
+| `orders` | One row per order: when it was placed, whether it was canceled, where it came from (online store, POS and so on), whether it was a test order, and its country and state or province.              |
 
 - **Metrics.** **Gross sales** (Shopify's own: before discounts and returns), **Discounts**,
   **Returns**, and net sales as **Revenue**, with **Orders** and **Average order value**. Gross
@@ -20,6 +20,10 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   shipping, fees, duties, gift cards and tips count in none of them.
 - **Days.** Every sale and order is placed on the brand's reporting day exactly, from its own
   timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
+- **Place.** Each order's country and state or province, from its shipping address, or its billing
+  address when it has none, so reports can show orders and sales on a map. Nothing finer: no city,
+  postal code or street. Shopify shares it only once the app has access to addresses (step 3).
+  Orders loaded before Backcast read places have none until the next full reload.
 - **Currency.** The store's currency. Backcast converts to the brand's currency at each day's rate.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
 - **How often.** About once an hour. Every sync reads again each order updated in the last 60 days,
@@ -90,8 +94,9 @@ order query ([Shopify's changelog](https://shopify.dev/changelog/posts/new-custo
 
 1. In the app's **Settings → Access requests**, find **Protected customer data access** and select
    **Manage**.
-2. Select the customer data, the first level only: Backcast needs no names, emails, phones or
-   addresses.
+2. Select the customer data, the first level. For orders on a map, also select **Address**:
+   Backcast reads only the country and state or province from it. It needs no names, emails or
+   phones. Without **Address**, orders and sales load as usual, with no place.
 3. Select **Request access**.
 
 A custom app gets it at once. A public app's request is reviewed with the app
@@ -231,9 +236,10 @@ request at a time and waits when Shopify asks it to.
 
 ## Privacy
 
-Backcast never loads a Shopify customer's details: no names, emails, addresses, phone numbers or
-customer IDs. Each sale keeps its order ID, amounts, product line type and time; each order its
-ID, times, source and test flag. The token is stored encrypted with the workspace's key and only
+Backcast never loads a Shopify customer's details: no names, emails, street addresses, phone numbers
+or customer IDs. Each sale keeps its order ID, amounts, product line type and time; each order its
+ID, times, source and test flag. Both keep the order's country and state or province, and nothing
+finer: a state is shared by millions of people and can't be used to find or contact anyone. The token is stored encrypted with the workspace's key and only
 ever sent to the store.
 
 Backcast answers Shopify's three privacy webhooks:

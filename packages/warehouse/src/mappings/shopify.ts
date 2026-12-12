@@ -13,6 +13,38 @@ const enumValue = z.string().regex(/^[A-Z][A-Z_]{0,40}$/);
 const instant = z.iso.datetime({ offset: true });
 
 /**
+ * The order's place (ADR 0031): its shipping address, else its billing address, never finer than
+ * a state or province. Absent on rows landed before the connector read it, and null when Shopify
+ * has no address or the app may not read addresses.
+ */
+const place = {
+  /** MailingAddress.countryCodeV2, ISO 3166-1 alpha-2. */
+  countryCode: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable()
+    .default(null),
+  /** MailingAddress.provinceCode: "CA", "ON". */
+  regionCode: z
+    .string()
+    .regex(/^[A-Z0-9-]{1,10}$/)
+    .nullable()
+    .default(null),
+  /** MailingAddress.province, Shopify's English name for it: "California". */
+  region: z.string().min(1).max(200).nullable().default(null),
+};
+
+/** A place's columns, kept only with a country: a region names nothing on its own. */
+function placeOf(row: {
+  countryCode: string | null;
+  regionCode: string | null;
+  region: string | null;
+}) {
+  if (row.countryCode === null) return { countryCode: null, regionCode: null, region: null };
+  return { countryCode: row.countryCode, regionCode: row.regionCode, region: row.region };
+}
+
+/**
  * sales: every Sale on each order's sales agreements, keyed [saleId], restated by orderId. `date`
  * is the sale's day in the shop's zone; the mapping recomputes it in the brand's.
  */
@@ -35,6 +67,7 @@ export const saleLine = z.object({
   /** The order's Order.test: a test order's sales are never loaded, like the order itself. */
   test: z.boolean(),
   currency,
+  ...place,
 });
 
 /** orders: one row per order, keyed [orderId], restated by orderId. */
@@ -56,6 +89,7 @@ export const orderRow = z.object({
   /** Order.test: test orders are never loaded. */
   test: z.boolean(),
   currency,
+  ...place,
 });
 
 export const shopifySaleLines = defineWhGroupMapping({
@@ -82,6 +116,7 @@ export const shopifySaleLines = defineWhGroupMapping({
         totalAmount: row.totalAmount,
         totalDiscountBeforeTaxes: row.totalDiscountBeforeTaxes,
         totalTax: row.totalTax,
+        ...placeOf(row),
         runId: ctx.runId,
       },
     ];
@@ -109,6 +144,7 @@ export const shopifyOrderRows = defineWhGroupMapping({
             cancelledAt: row.cancelledAt === null ? null : new Date(row.cancelledAt),
             sourceName: row.sourceName,
             customerKey: row.customerKey,
+            ...placeOf(row),
             runId: ctx.runId,
           },
         ],

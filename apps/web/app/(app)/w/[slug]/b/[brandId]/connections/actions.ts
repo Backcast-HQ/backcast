@@ -61,6 +61,7 @@ export const setSwitch = workspaceAction(
     // The workspace's Health page has the same switch.
     revalidatePath(`/w/${slug}/health`);
   },
+  { operateAs: "write" },
 );
 
 export interface SyncNowState {
@@ -107,6 +108,7 @@ export const syncNow = workspaceAction(
       return { message: "Couldn't queue a sync. Try again shortly." };
     }
   },
+  { operateAs: "write" },
 );
 
 export interface BackfillState {

@@ -137,6 +137,11 @@ export const jobs = {
   updateCheck: defineJob("update.check", {}),
   /** Deletes query log rows past their keeping time. Runs on a schedule. */
   queryLogsSweep: defineJob("query_logs.sweep", {}),
+  /**
+   * Ends operate-as sessions whose time or link ran out, and tells the host of each end (ADR
+   * 0030). Runs on a schedule.
+   */
+  operateAsSweep: defineJob("operate_as.sweep", {}),
   /** Drops warehouse months past the retention settings (ADR 0025). Runs on a schedule. */
   warehouseRetention: defineJob("warehouse.retention", {}),
   /** Carries out one recorded Shopify shop/redact request. */

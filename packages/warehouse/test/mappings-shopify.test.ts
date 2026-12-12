@@ -88,6 +88,28 @@ describe("shopify mappings", () => {
     );
     expect(mappings.saleLine.safeParse(line({ actionType: "order" })).success).toBe(false);
   });
+
+  it("keeps an order's country and state on the order and each of its sales", () => {
+    const place = { countryCode: "US", regionCode: "CA", region: "California" };
+    expect(
+      mappings.shopifySaleLines.map(mappings.saleLine.parse(line(place)), ctx)[0],
+    ).toMatchObject(place);
+    expect(
+      mappings.shopifyOrderRows.map(mappings.orderRow.parse(order(place)), ctx)[0],
+    ).toMatchObject(place);
+  });
+
+  it("loads rows landed before places were read, and a region without a country, as no place", () => {
+    const none = { countryCode: null, regionCode: null, region: null };
+    expect(mappings.shopifyOrderRows.map(mappings.orderRow.parse(order()), ctx)[0]).toMatchObject(
+      none,
+    );
+    const orphan = order({ countryCode: null, regionCode: "CA", region: "California" });
+    expect(mappings.shopifyOrderRows.map(mappings.orderRow.parse(orphan), ctx)[0]).toMatchObject(
+      none,
+    );
+    expect(mappings.orderRow.safeParse(order({ countryCode: "usa" })).success).toBe(false);
+  });
 });
 
 describe.runIf(adminUrl)("shopify mappings, loaded", () => {

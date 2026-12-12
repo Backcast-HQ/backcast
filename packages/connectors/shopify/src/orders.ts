@@ -3,6 +3,7 @@
 
 import { dayIn, PermanentError } from "@backcast/connectors-sdk";
 import { z } from "zod";
+import { PLACE_FIELDS, placeNode, placeOf, placeRow } from "./place.ts";
 
 /**
  * Order fields only, no nested connections, so a page is cheap and can be large. This is a second
@@ -11,10 +12,13 @@ import { z } from "zod";
  */
 const ORDERS_PER_PAGE = 250;
 
-export const ORDER_ROWS_QUERY = `query OrderRows($q: String!, $after: String) {
+/** The orders query, with each order's place or, where the shop won't share addresses, without. */
+export const orderRowsQuery = (
+  withPlace: boolean,
+) => `query OrderRows($q: String!, $after: String) {
   orders(first: ${ORDERS_PER_PAGE}, after: $after, query: $q, sortKey: UPDATED_AT) {
     pageInfo { hasNextPage endCursor }
-    nodes { id test processedAt cancelledAt sourceName currencyCode }
+    nodes { id test processedAt cancelledAt sourceName currencyCode${withPlace ? ` ${PLACE_FIELDS}` : ""} }
   }
 }`;
 
@@ -26,6 +30,7 @@ const orderNode = z.object({
   sourceName: z.string().nullable().optional(),
   /** The shop's currency, which every amount on the order is in. */
   currencyCode: z.string(),
+  ...placeNode,
 });
 
 export const orderRowsPage = z.object({
@@ -51,6 +56,7 @@ export const orderRow = z.object({
   customerKey: z.null(),
   test: z.boolean(),
   currency: z.string().regex(/^[A-Z]{3}$/),
+  ...placeRow,
 });
 export type OrderRow = z.infer<typeof orderRow>;
 
@@ -74,6 +80,7 @@ export function orderRowOf(o: z.infer<typeof orderNode>, shopTimeZone: string): 
     customerKey: null,
     test: o.test,
     currency: o.currencyCode,
+    ...placeOf(o),
   });
   if (!row.success) {
     const fields = [...new Set(row.error.issues.map((i) => i.path.join(".")))].join(", ");

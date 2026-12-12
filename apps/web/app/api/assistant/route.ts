@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ask } from "../../../lib/assistant/ask.ts";
 import { fromThisSite, type ChatEvent } from "../../../lib/assistant/chat.ts";
 import { getDb, getVault } from "../../../lib/db.ts";
+import { currentOperateAs, operateAsRefusal } from "../../../lib/operate-as.ts";
 import { currentUser } from "../../../lib/session.ts";
 import { myWorkspaces } from "../../../lib/workspace.ts";
 
@@ -44,6 +45,11 @@ export async function POST(request: NextRequest) {
   if (!fromThisSite(request.headers)) return refuse(403, "Ask from the brand's page.");
   const user = await currentUser();
   if (!user) return refuse(401, "Sign in again to ask.");
+  // Asking writes the member's conversation and spends the workspace's allowance: a change, so a
+  // read-only session as a member (ADR 0030) can't.
+  const operating = await currentOperateAs();
+  const refusal = operating && operateAsRefusal(operating, "write");
+  if (refusal) return refuse(403, refusal);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return refuse(400, "That question couldn't be read. Reload the page.");
   const { slug, brandId, conversationId, question, page } = parsed.data;
