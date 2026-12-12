@@ -152,7 +152,6 @@ export {
   metaReachMonthly,
   metaReachWeekly,
 } from "./meta-ads.ts";
-export { reachMapping, reachPeriodRow } from "./reach.ts";
 export {
   choozleActionCategory,
   choozleActionName,
