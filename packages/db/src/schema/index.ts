@@ -17,6 +17,7 @@ import { brandPurchaseActions } from "./purchase-actions.ts";
 import { operateAsSessions } from "./operate-as.ts";
 import { shareLinks } from "./share-links.ts";
 import { shopifyRedactions } from "./shopify-redactions.ts";
+import { pseudonymErasures } from "./pseudonym-erasures.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
 import { rateLimits } from "./rate-limits.ts";
@@ -63,6 +64,7 @@ export * from "./purchase-actions.ts";
 export * from "./operate-as.ts";
 export * from "./share-links.ts";
 export * from "./shopify-redactions.ts";
+export * from "./pseudonym-erasures.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
 export * from "./rate-limits.ts";
@@ -130,6 +132,7 @@ export const allTables = {
   invitations,
   platformApps,
   shopifyRedactions,
+  pseudonymErasures,
   brandPurchaseActions,
   customDimensions,
   connectionAlerts,

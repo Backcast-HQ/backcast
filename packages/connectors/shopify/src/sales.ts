@@ -12,6 +12,13 @@ import {
   attributionOf,
   attributionRow,
 } from "./attribution.ts";
+import {
+  CUSTOMER_FIELDS,
+  customerKeyOf,
+  customerNode,
+  customerRow,
+  type OrderAccess,
+} from "./customer.ts";
 import { PLACE_FIELDS, placeNode, placeOf, placeRow } from "./place.ts";
 
 /**
@@ -48,17 +55,17 @@ const agreementFields = (sales: number, withProduct: boolean) =>
   `id happenedAt ${salesConnection(sales, withProduct)}`;
 
 /**
- * The orders query, with each order's place or, where the shop won't share addresses, without;
- * and with each product's id and type where the shop granted read_products.
+ * The orders query, with each order's place and customer where the shop shares them, and with each
+ * product's id and type where the shop granted read_products.
  */
 export const ordersQuery = (
-  withPlace: boolean,
+  access: OrderAccess,
   withProduct = false,
 ) => `query Orders($q: String!, $after: String, $salesAfter: String) {
   orders(first: ${ORDERS_PER_PAGE}, after: $after, query: $q, sortKey: UPDATED_AT) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id test ${ATTRIBUTION_FIELDS}${withPlace ? ` ${PLACE_FIELDS}` : ""}
+      id test ${ATTRIBUTION_FIELDS}${access.place ? ` ${PLACE_FIELDS}` : ""}${access.customer ? ` ${CUSTOMER_FIELDS}` : ""}
       agreements(first: ${AGREEMENTS_PER_ORDER}) {
         pageInfo { hasNextPage endCursor }
         nodes { ${agreementFields(SALES_PER_AGREEMENT, withProduct)} }
@@ -141,6 +148,7 @@ const order = z.object({
   agreements,
   ...placeNode,
   ...attributionNode,
+  ...customerNode,
 });
 
 export const ordersPage = z.object({
@@ -236,6 +244,7 @@ export const saleRow = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   ...placeRow,
   ...attributionRow,
+  ...customerRow,
   ...productRow,
 });
 export type SaleRow = z.infer<typeof saleRow>;
@@ -244,12 +253,18 @@ export type SaleRow = z.infer<typeof saleRow>;
  * Every sale on an order's agreements, as rows dated in the shop's zone. A test order's sales are
  * landed with `test` set, and the warehouse leaves them out, as Shopify's reports do.
  */
-export function saleRows(o: OrderNode, shopTimeZone: string): SaleRow[] {
+export function saleRows(
+  o: OrderNode,
+  shopTimeZone: string,
+  pseudonymize: (value: string) => string,
+): SaleRow[] {
   const rows: SaleRow[] = [];
   // Every sale of the order carries its place, so sales split by place without a join.
   const place = placeOf(o);
   // And its attribution (ADR 0034), so sales split by customer type, channel or UTM tag.
   const attribution = attributionOf(o);
+  // And its customer's pseudonym, so sales split and count by customer.
+  const customerKey = customerKeyOf(o, pseudonymize);
   for (const a of o.agreements.nodes) {
     const happenedAt = new Date(a.happenedAt);
     if (Number.isNaN(happenedAt.getTime())) {
@@ -273,6 +288,7 @@ export function saleRows(o: OrderNode, shopTimeZone: string): SaleRow[] {
           test: o.test,
           currency,
           ...place,
+          customerKey,
           ...attribution,
           ...productOf(s.lineItem),
         }),

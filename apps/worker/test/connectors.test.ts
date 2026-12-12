@@ -1,4 +1,5 @@
 // The registry runs every connector whose streams the warehouse can load, and the raw-only ones.
+import { createHmac } from "node:crypto";
 import { mappings } from "@backcast/warehouse";
 import { describe, expect, it } from "vitest";
 import { orderRowOf } from "@backcast/connector-shopify";
@@ -57,9 +58,15 @@ describe("the connector registry", () => {
         cancelledAt: null,
         sourceName: "web",
         currencyCode: "USD",
+        customer: { id: "gid://shopify/Customer/1" },
       },
       "America/Denver",
+      (id) => createHmac("sha256", "test").update(id).digest("hex"),
     );
-    expect(mappings.orderRow.parse(row)).toMatchObject({ orderId: "gid://shopify/Order/1" });
+    // The pseudonym the connector lands is one the warehouse takes.
+    expect(mappings.orderRow.parse(row)).toMatchObject({
+      orderId: "gid://shopify/Order/1",
+      customerKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
   });
 });

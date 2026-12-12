@@ -277,6 +277,12 @@ export {
   type ShopRedaction,
 } from "./shop-redact.ts";
 export {
+  eraseShopifyCustomer,
+  erasedPseudonyms,
+  shopifyCustomerOrders,
+  type ErasedCustomer,
+} from "./pseudonyms.ts";
+export {
   copyBrandFields,
   createField,
   deleteField,

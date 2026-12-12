@@ -692,6 +692,7 @@ export function generateDemo(): DemoDataset {
           currency: CURRENCY,
           ...place,
           ...visit,
+          customerKey: customerKey(customer),
           productId: product?.productId ?? null,
           productTitle: product?.productTitle ?? null,
           variantTitle: product?.variantTitle ?? null,
