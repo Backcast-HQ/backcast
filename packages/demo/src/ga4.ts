@@ -43,7 +43,7 @@ const MEASURES = [
   "purchases",
   "purchaseRevenueCents",
 ] as const;
-type Measures = Pick<Ga4Day, (typeof MEASURES)[number]>;
+export type Measures = Pick<Ga4Day, (typeof MEASURES)[number]>;
 
 /** Splits a whole number by weights, the largest remainders rounded up, so the parts add up. */
 export function splitBy(total: number, weights: readonly number[]): number[] {
@@ -59,17 +59,53 @@ export function splitBy(total: number, weights: readonly number[]): number[] {
   return parts;
 }
 
-/** Every measure split on one set of jittered weights. */
-function splitMeasures(m: Measures, weights: readonly number[], r: Rng): Measures[] {
-  const jittered = weights.map((w) => r.jitter(w, 0.25));
-  const columns = MEASURES.map((k) => splitBy(m[k], jittered));
+/**
+ * Every measure split on one set of weights, so each part adds up to the whole and each part makes
+ * sense on its own: engaged sessions within its sessions, a funnel that narrows (add-to-carts at
+ * least checkouts, checkouts at least purchases), and revenue only where there are purchases.
+ */
+export function splitConsistently(m: Measures, weights: readonly number[]): Measures[] {
+  const by = (total: number) => splitBy(total, weights);
+  const sessions = by(m.sessions);
+  const bounced = splitBy(m.sessions - m.engagedSessions, sessions);
+  const purchases = by(m.purchases);
+  const extraCheckouts = by(m.checkouts - m.purchases);
+  const extraCarts = by(m.addToCarts - m.checkouts);
+  // Revenue follows purchases; with none at all, it follows sessions (refunds, subscriptions).
+  const revenueWeights = m.purchases > 0 ? purchases : sessions;
+  const purchaseCents = splitBy(m.purchaseRevenueCents, revenueWeights);
+  const totalCents = splitBy(m.totalRevenueCents, revenueWeights);
+  const rest = (
+    ["screenPageViews", "keyEvents", "userEngagementSeconds", "newUsers", "eventCount"] as const
+  ).map((k) => [k, by(m[k])] as const);
   return weights.map((_, i) => {
-    const part = {} as Measures;
-    MEASURES.forEach((k, j) => {
-      part[k] = columns[j]?.[i] ?? 0;
-    });
+    const s = sessions[i] ?? 0;
+    const p = purchases[i] ?? 0;
+    const checkouts = p + (extraCheckouts[i] ?? 0);
+    const part: Measures = {
+      sessions: s,
+      engagedSessions: s - (bounced[i] ?? 0),
+      purchases: p,
+      checkouts,
+      addToCarts: checkouts + (extraCarts[i] ?? 0),
+      purchaseRevenueCents: purchaseCents[i] ?? 0,
+      totalRevenueCents: totalCents[i] ?? 0,
+      screenPageViews: 0,
+      keyEvents: 0,
+      userEngagementSeconds: 0,
+      newUsers: 0,
+      eventCount: 0,
+    };
+    for (const [k, parts] of rest) part[k] = parts[i] ?? 0;
     return part;
   });
+}
+
+function splitMeasures(m: Measures, weights: readonly number[], r: Rng): Measures[] {
+  return splitConsistently(
+    m,
+    weights.map((w) => r.jitter(w, 0.25)),
+  );
 }
 
 function measureFields(m: Measures, currency: string) {

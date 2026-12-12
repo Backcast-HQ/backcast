@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("f88e22affdf490fde4a7a1b2d91c610a359046da84539dafe5b10cc808c363e3");
+    expect(hash).toBe("e318c4f46fea27cb111ea528735f58bec04875b1a2be52626f131984457bbbba");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -123,6 +123,24 @@ describe("generateDemo", () => {
     expect(byDay(data.streams["ga4/campaign_daily"])).toEqual(totals);
     expect(byDay(data.streams["ga4/device_daily"])).toEqual(totals);
     expect(byDay(data.streams["ga4/landing_page_daily"])).toEqual(totals);
+  });
+
+  it("keeps every GA4 row's funnel whole: no revenue without purchases, and it narrows", () => {
+    for (const stream of [
+      "ga4/sessions_by_channel_daily",
+      "ga4/geo_daily",
+      "ga4/campaign_daily",
+      "ga4/device_daily",
+      "ga4/landing_page_daily",
+    ] as const) {
+      for (const r of data.streams[stream]) {
+        const purchases = r.purchases ?? 0;
+        expect(purchases > 0 || cents(r.purchaseRevenue ?? "0") === 0, stream).toBe(true);
+        expect(r.checkouts ?? 0, stream).toBeGreaterThanOrEqual(purchases);
+        expect(r.addToCarts ?? 0, stream).toBeGreaterThanOrEqual(r.checkouts ?? 0);
+        expect(r.engagedSessions, stream).toBeLessThanOrEqual(r.sessions);
+      }
+    }
   });
 
   it("keeps GA4's events by name equal to the event and key event totals", () => {

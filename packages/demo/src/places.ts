@@ -91,21 +91,3 @@ export function drawPlace(r: Rng): Place {
   }
   return PLACES[PLACES.length - 1] as Place;
 }
-
-/**
- * Splits a whole count across the places by weight, each share jittered, so the parts add up to
- * `total` exactly (largest remainder first).
- */
-export function splitByPlace(total: number, r: Rng): number[] {
-  const shares = PLACES.map((p) => r.jitter(p.weight, 0.3));
-  const sum = shares.reduce((n, s) => n + s, 0);
-  const exact = shares.map((s) => (total * s) / sum);
-  const parts = exact.map(Math.floor);
-  let left = total - parts.reduce((n, p) => n + p, 0);
-  const order = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0]);
-  for (const [, i] of order) {
-    if (left-- <= 0) break;
-    parts[i] = (parts[i] ?? 0) + 1;
-  }
-  return parts;
-}

@@ -5962,7 +5962,8 @@
         ],
         "metadata": {
           "currencyCode": "USD",
-          "timeZone": "America/New_York"
+          "timeZone": "America/New_York",
+          "dataLossFromOtherRow": true
         },
         "propertyQuota": {
           "tokensPerDay": {

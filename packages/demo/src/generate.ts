@@ -4,6 +4,7 @@ import type { mappings } from "@backcast/warehouse";
 import type { z } from "zod";
 import {
   ga4Recuts,
+  splitConsistently,
   type CampaignRow,
   type DeviceRow,
   type EventRow,
@@ -11,7 +12,7 @@ import {
   type LandingPageRow,
   type PageRow,
 } from "./ga4.ts";
-import { drawPlace, PLACES, splitByPlace } from "./places.ts";
+import { drawPlace, PLACES } from "./places.ts";
 import { money, rng } from "./random.ts";
 
 /**
@@ -466,42 +467,59 @@ export function generateDemo(): DemoDataset {
     // The same sessions by place: each channel group's day split across the places by weight,
     // every measure on the same shares, so the re-cut adds up to the totals.
     for (const [channelGroup, sums] of byGroup) {
-      const parts = sums.map((total) => splitByPlace(total, rng("ga4-geo", date, channelGroup)));
+      const [
+        sessions = 0,
+        engagedSessions = 0,
+        screenPageViews = 0,
+        keyEvents = 0,
+        totalRevenueCents = 0,
+        userEngagementSeconds = 0,
+        newUsers = 0,
+        eventCount = 0,
+        addToCarts = 0,
+        checkouts = 0,
+        purchases = 0,
+        purchaseRevenueCents = 0,
+      ] = sums;
+      const r = rng("ga4-geo", date, channelGroup);
+      const parts = splitConsistently(
+        {
+          sessions,
+          engagedSessions,
+          screenPageViews,
+          keyEvents,
+          totalRevenueCents,
+          userEngagementSeconds,
+          newUsers,
+          eventCount,
+          addToCarts,
+          checkouts,
+          purchases,
+          purchaseRevenueCents,
+        },
+        PLACES.map((p) => r.jitter(p.weight, 0.3)),
+      );
       PLACES.forEach((p, i) => {
-        const at = parts.map((split) => split[i] ?? 0);
-        const [
-          n = 0,
-          engaged = 0,
-          views = 0,
-          keyEvents = 0,
-          cents = 0,
-          seconds = 0,
-          newUsers = 0,
-          eventCount = 0,
-          addToCarts = 0,
-          checkouts = 0,
-          purchases = 0,
-          purchaseCents = 0,
-        ] = at;
-        if (at.every((v) => v === 0)) return;
+        const m = parts[i];
+        if (!m || Object.values(m).every((v) => v === 0)) return;
         streams["ga4/geo_daily"].push({
           date,
           countryId: p.countryCode,
           // GA4 names a UK visitor's nation, where Shopify has no province.
           region: p.region ?? "England",
           channelGroup,
-          sessions: n,
-          engagedSessions: engaged,
-          screenPageViews: views,
-          keyEvents: String(keyEvents),
-          totalRevenue: money(cents),
-          userEngagementSeconds: seconds,
-          newUsers,
-          eventCount,
-          addToCarts,
-          checkouts,
-          purchases,
-          purchaseRevenue: money(purchaseCents),
+          sessions: m.sessions,
+          engagedSessions: m.engagedSessions,
+          screenPageViews: m.screenPageViews,
+          keyEvents: String(m.keyEvents),
+          totalRevenue: money(m.totalRevenueCents),
+          userEngagementSeconds: m.userEngagementSeconds,
+          newUsers: m.newUsers,
+          eventCount: m.eventCount,
+          addToCarts: m.addToCarts,
+          checkouts: m.checkouts,
+          purchases: m.purchases,
+          purchaseRevenue: money(m.purchaseRevenueCents),
           currency: CURRENCY,
         });
       });

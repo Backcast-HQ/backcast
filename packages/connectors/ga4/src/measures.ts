@@ -71,12 +71,39 @@ export function measuresOf(r: ReportRow, currency: string): BaseMeasures {
 export const MAX_PATH = 500;
 
 /**
- * A page path as the warehouse keeps it: never a query string or fragment, which can carry an
- * email address or a token (ADR 0033), trimmed and at most MAX_PATH characters. Nothing left is
- * "(not set)".
+ * Path segments after which a store puts a secret or a customer's own id: Shopify's password reset
+ * and account activation links (`/account/reset/<customer id>/<token>`), order status pages
+ * (`/<shop id>/orders/<token>`) and checkouts (`/checkouts/cn/<token>`).
+ */
+const SECRET_AFTER = new Set(["reset", "activate", "orders", "checkouts", "cn", "c", "invoices"]);
+
+/** A segment that is an id or a token: a long run of digits, or long and digit-heavy (hex, base64). */
+function looksSecret(segment: string): boolean {
+  if (/^\d{5,}$/.test(segment)) return true;
+  if (segment.length < 16 || !/^[A-Za-z0-9_.~-]+$/.test(segment)) return false;
+  const digits = segment.replace(/\D/g, "").length;
+  return digits / segment.length >= 0.25;
+}
+
+/**
+ * A page path as the warehouse keeps it (ADR 0033): never a query string or fragment, which can
+ * carry an email address or a token, and never a secret or a customer's id in the path itself.
+ * Such a segment reads `:id`, so the pages it was on still group together ("/account/reset/:id/:id").
+ * Trimmed and at most MAX_PATH characters. Nothing left is "(not set)".
  */
 export function cleanPath(value: string | undefined): string {
-  const path = (value ?? "").split(/[?#]/, 1)[0]?.trim().slice(0, MAX_PATH) ?? "";
+  const bare = (value ?? "").split(/[?#]/, 1)[0]?.trim() ?? "";
+  const segments = bare.split("/");
+  const cleaned = segments.map((segment, i) => {
+    if (segment === "") return segment;
+    const after = SECRET_AFTER.has((segments[i - 1] ?? "").toLowerCase());
+    const afterTwo = SECRET_AFTER.has((segments[i - 2] ?? "").toLowerCase());
+    // A segment right after a secret-bearing one, or the second after it (reset/<id>/<token>),
+    // that has a digit in it is an id or token, never a page name.
+    if ((after || afterTwo) && /\d/.test(segment)) return ":id";
+    return looksSecret(segment) ? ":id" : segment;
+  });
+  const path = cleaned.join("/").slice(0, MAX_PATH);
   return path === "" ? "(not set)" : path;
 }
 

@@ -109,6 +109,8 @@ Backcast stores daily totals by channel group, source, medium, campaign, device 
 returning, landing page and page, event name, and country and region (never city). GA4 reports no
 individual visitors, and Backcast reads no user or client IDs. Pages and landing pages are read
 without their query string or anything after `#`, which can carry an email address or a token:
-Backcast drops them before storing a path, and the warehouse refuses a path that has one. The
+Backcast drops them before storing a path, and the warehouse refuses a path that has one. A
+part of the path that carries a token or a customer's id, such as a password reset link, an order
+status page or a checkout, is stored as `:id`, so those pages still group together. The
 refresh token and the client's secret are stored encrypted with the workspace's key and only ever
 sent to Google.

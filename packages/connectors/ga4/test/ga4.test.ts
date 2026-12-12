@@ -486,6 +486,26 @@ describe("cleanPath", () => {
     expect(cleanPath("?utm_source=x")).toBe("(not set)");
     expect(cleanPath(`/${"a".repeat(600)}`)).toHaveLength(500);
   });
+
+  it("never keeps a token or a customer's id from the path itself", () => {
+    expect(
+      cleanPath("/account/reset/7012345678901/0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d-1700000000"),
+    ).toBe("/account/reset/:id/:id");
+    expect(cleanPath("/account/activate/7012345678901/f00dbabe1234")).toBe(
+      "/account/activate/:id/:id",
+    );
+    expect(cleanPath("/60123456789/orders/9b2f0e4c1d7a8b3e5f6a7c8d9e0f1a2b")).toBe(
+      "/:id/orders/:id",
+    );
+    expect(cleanPath("/checkouts/cn/Z2NwLXVzLWNlbnRyYWwxOjAxSjk4/information")).toBe(
+      "/checkouts/cn/:id/information",
+    );
+    expect(cleanPath("/checkouts/c/a1b2c3d4e5/thank_you")).toBe("/checkouts/c/:id/thank_you");
+    // Page names stay, numbers in them included.
+    expect(cleanPath("/products/summer-tee-2026")).toBe("/products/summer-tee-2026");
+    expect(cleanPath("/account/orders")).toBe("/account/orders");
+    expect(cleanPath("/collections/all")).toBe("/collections/all");
+  });
 });
 
 describe("foldTail", () => {
