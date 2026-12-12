@@ -542,7 +542,7 @@
     }
   },
   {
-    "url": "https://graph.facebook.com/v26.0/?ids=23820000000000001%2C23820000000000002%2C23820000000000003&fields=id%2Ceffective_status%2Ccreative%7Bobject_type%2Cvideo_id%2Cobject_story_spec%2Casset_feed_spec%7D",
+    "url": "https://graph.facebook.com/v26.0/?ids=23820000000000001%2C23820000000000002%2C23820000000000003&fields=id%2Ceffective_status%2Ccreative%7Bobject_type%2Cobject_url%2Cvideo_id%2Cobject_story_spec%2Casset_feed_spec%7D",
     "headers": {
       "x-app-usage": "{\"call_count\":4,\"total_cputime\":2,\"total_time\":3}",
       "x-ad-account-usage": "{\"acc_id_util_pct\":1.25,\"reset_time_duration\":0,\"ads_api_access_tier\":\"standard_access\"}",
@@ -826,7 +826,18 @@
       "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
     },
     "body": {
-      "data": []
+      "data": [
+        {
+          "account_currency": "USD",
+          "date_start": "2026-10-11",
+          "date_stop": "2026-10-11",
+          "campaign_id": "23800000000000001",
+          "impression_device": "desktop",
+          "impressions": "10",
+          "clicks": "0",
+          "spend": "0.5"
+        }
+      ]
     }
   },
   {
@@ -848,7 +859,21 @@
       "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
     },
     "body": {
-      "data": []
+      "data": [
+        {
+          "account_currency": "USD",
+          "date_start": "2026-10-11",
+          "date_stop": "2026-10-11",
+          "campaign_id": "23800000000000001",
+          "impression_device": "desktop",
+          "actions": [
+            {
+              "action_type": "link_click",
+              "value": "1"
+            }
+          ]
+        }
+      ]
     }
   },
   {
@@ -881,7 +906,18 @@
       "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
     },
     "body": {
-      "data": []
+      "data": [
+        {
+          "account_currency": "USD",
+          "date_start": "2026-09-11",
+          "date_stop": "2026-09-11",
+          "campaign_id": "23800000000000001",
+          "impression_device": "desktop",
+          "impressions": "10",
+          "clicks": "0",
+          "spend": "0.5"
+        }
+      ]
     }
   },
   {
@@ -903,7 +939,21 @@
       "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
     },
     "body": {
-      "data": []
+      "data": [
+        {
+          "account_currency": "USD",
+          "date_start": "2026-09-11",
+          "date_stop": "2026-09-11",
+          "campaign_id": "23800000000000001",
+          "impression_device": "desktop",
+          "actions": [
+            {
+              "action_type": "link_click",
+              "value": "1"
+            }
+          ]
+        }
+      ]
     }
   },
   {
@@ -936,7 +986,18 @@
       "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
     },
     "body": {
-      "data": []
+      "data": [
+        {
+          "account_currency": "USD",
+          "date_start": "2026-08-12",
+          "date_stop": "2026-08-12",
+          "campaign_id": "23800000000000001",
+          "impression_device": "desktop",
+          "impressions": "10",
+          "clicks": "0",
+          "spend": "0.5"
+        }
+      ]
     }
   },
   {
@@ -958,7 +1019,21 @@
       "x-business-use-case-usage": "{\"1000000000001\":[{\"type\":\"ads_insights\",\"call_count\":3,\"total_cputime\":1,\"total_time\":2,\"estimated_time_to_regain_access\":0,\"ads_api_access_tier\":\"standard_access\"}]}"
     },
     "body": {
-      "data": []
+      "data": [
+        {
+          "account_currency": "USD",
+          "date_start": "2026-08-12",
+          "date_stop": "2026-08-12",
+          "campaign_id": "23800000000000001",
+          "impression_device": "desktop",
+          "actions": [
+            {
+              "action_type": "link_click",
+              "value": "1"
+            }
+          ]
+        }
+      ]
     }
   }
 ]

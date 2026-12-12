@@ -7,6 +7,8 @@ import {
   defineConnector,
   defineStream,
   PermanentError,
+  RateLimitedError,
+  TransientError,
 } from "@backcast/connectors-sdk";
 import { z } from "zod";
 import {
@@ -131,34 +133,61 @@ function insightParams(
 
 type Ctx = ConnectorContext<Config, Credentials>;
 
-/** One Insights report over the configured ad account. */
-function insights(ctx: Ctx, params: Record<string, string>): Promise<unknown[]> {
+/**
+ * One Insights report over the configured ad account. `asyncWhenEmpty` is for the device
+ * breakdown, which Meta may answer with nothing on a synchronous read for an account that hasn't
+ * opted in (since August 2026), though an async job has the data: an empty answer would otherwise
+ * delete the window's stored rows.
+ */
+function insights(
+  ctx: Ctx,
+  params: Record<string, string>,
+  asyncWhenEmpty = false,
+): Promise<unknown[]> {
   const account = ctx.config.adAccountId;
-  return readInsights(ctx, new UsageGuard(account), account, params);
+  return readInsights(ctx, new UsageGuard(account), account, params, undefined, {
+    asyncWhenEmpty,
+  });
 }
 
 /**
- * The creatives of the ads that delivered, from the `ads` edge, 50 a call. An ad Meta won't
- * return (deleted for good) just has no format or landing page.
+ * The creatives of the ads that delivered, looked up by id, 50 a call. Meta refuses the whole
+ * call when one id is gone or unreadable, so a refused batch is split in half until the ad it
+ * can't read is alone, and that ad just has no format or landing page. Only a throttle or an
+ * outage fails the read: a side lookup never moves the sync to another login.
  */
 async function creatives(ctx: Ctx, adIds: readonly string[]): Promise<Map<string, Creative>> {
   const out = new Map<string, Creative>();
   const guard = new UsageGuard(ctx.config.adAccountId);
-  for (let i = 0; i < adIds.length; i += ADS_PER_CALL) {
-    const batch = adIds.slice(i, i + ADS_PER_CALL);
+  const queue: string[][] = [];
+  for (let i = 0; i < adIds.length; i += ADS_PER_CALL) queue.push(adIds.slice(i, i + ADS_PER_CALL));
+  let skipped = 0;
+  let unread = 0;
+  while (queue.length > 0) {
+    const batch = queue.shift() as string[];
     let body: unknown;
     try {
       body = await graph(ctx, guard, "", { ids: batch.join(","), fields: AD_NODE_FIELDS });
     } catch (error) {
-      if (!(error instanceof PermanentError)) throw error;
-      ctx.log("meta ad creatives skipped", { ads: batch.length });
+      if (error instanceof RateLimitedError || error instanceof TransientError) throw error;
+      if (ctx.signal.aborted) throw error;
+      if (batch.length === 1) {
+        skipped += 1;
+      } else {
+        const half = Math.ceil(batch.length / 2);
+        queue.unshift(batch.slice(0, half), batch.slice(half));
+      }
       continue;
     }
-    for (const node of Object.values(z.record(z.string(), z.unknown()).parse(body))) {
+    const nodes = z.record(z.string(), z.unknown()).safeParse(body);
+    for (const node of nodes.success ? Object.values(nodes.data) : []) {
       const id = z.object({ id: z.string() }).safeParse(node);
-      if (id.success) out.set(id.data.id, toCreative(node));
+      const creative = toCreative(node);
+      if (id.success && creative) out.set(id.data.id, creative);
+      else unread += 1;
     }
   }
+  if (skipped > 0 || unread > 0) ctx.log("meta ad creatives not read", { skipped, unread });
   return out;
 }
 
@@ -339,7 +368,7 @@ export const connector = defineConnector<Config, Credentials>({
           "campaign",
           "impression_device",
         );
-        const rows = toDeviceRows(await insights(ctx, params));
+        const rows = toDeviceRows(await insights(ctx, params, true));
         ctx.log("meta devices read", { window, rows: rows.length });
         return { rows, cursor: null };
       },
@@ -382,7 +411,7 @@ export const connector = defineConnector<Config, Credentials>({
           "campaign",
           "impression_device",
         );
-        const rows = toDeviceActionsRows(await insights(ctx, params));
+        const rows = toDeviceActionsRows(await insights(ctx, params, true));
         ctx.log("meta device actions read", { window, rows: rows.length });
         return { rows, cursor: null };
       },

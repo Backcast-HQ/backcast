@@ -234,7 +234,8 @@ export const deviceInsightsDaily = z.object({
   impressions: count,
   clicks: count,
   spend: decimalString,
-  videoViews: count,
+  /** The `video_view` action; absent where the campaign served no video. */
+  videoViews: count.optional(),
   currency,
 });
 
@@ -335,7 +336,12 @@ export const metaDevices = defineWhMapping({
   table: adDeviceDaily,
   payload: deviceInsightsDaily,
   map: (row, ctx) => [
-    { ...facts(ctx, row), device: row.device, ...delivery(row), videoViews: row.videoViews },
+    {
+      ...facts(ctx, row),
+      device: row.device,
+      ...delivery(row),
+      videoViews: row.videoViews ?? null,
+    },
   ],
 });
 

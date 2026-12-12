@@ -58,15 +58,19 @@ export async function readInsights(
   account: string,
   params: Record<string, string>,
   sleep: Sleep = realSleep,
+  options: { asyncWhenEmpty?: boolean } = {},
 ): Promise<unknown[]> {
   const key = JSON.stringify([account, params]);
   if (!asyncOnly.has(key)) {
     for (const limit of PAGE_SIZES) {
       try {
-        return await graphPages(ctx, guard, `${account}/insights`, {
+        const rows = await graphPages(ctx, guard, `${account}/insights`, {
           ...params,
           limit: String(limit),
         });
+        if (rows.length > 0 || !options.asyncWhenEmpty) return rows;
+        ctx.log("meta insights empty, confirming with an async report", { account });
+        return await asyncReport(ctx, guard, key, account, params, sleep);
       } catch (error) {
         if (!(error instanceof TooMuchDataError)) throw error;
         ctx.log("meta insights page too large, halving", { limit });
