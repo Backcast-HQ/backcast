@@ -48,11 +48,19 @@ report has one or more tabs of modules:
   subtitle starts a section, such as "Paid search" over "Google Ads". **Section heading** in Add
   module starts one for you.
 
+Besides platform, campaign and your fields, a chart or table can split by, and a filter can filter
+by, a source's own values: **GA4 channel**, **GA4 source** and **GA4 medium**, and Search
+Console's **Search query** and **Search device**. Each splits only its source's metrics, so
+sessions by channel or search clicks by query, but not spend by channel: a metric whose source
+lacks the breakdown shows no data, with a note saying so. A filter picker lists at most 500
+values, the biggest first. See [Query the API](./query-the-api.mdx) for which metrics split by
+each.
+
 ### Controls
 
 Above the tabs are the report's controls: its dates, what it compares with, and filters by
-platform, campaign or any of your fields. Whoever builds a report decides each control's
-starting value and whether readers can change it:
+platform, campaign, a source's own values or any of your fields. Whoever builds a report decides
+each control's starting value and whether readers can change it:
 
 - A control readers can change is a picker. Change any of them and select **Apply**. What you
   picked is in the page's link, so you can share or bookmark that view.
@@ -105,8 +113,8 @@ releases that change a starter don't change reports already made from it.
 - **Report name**: shown at the top of the report and in the list.
 - **Controls**: the dates the report starts on and what it compares with, and for each, whether
   readers can change it. Clear **Readers can change it** to fix it at the value you picked. Add a
-  filter by platform, campaign or one of your fields with **Add a filter by…**; readers pick its
-  values, and it starts at every value.
+  filter by platform, campaign, a source's own values or one of your fields with **Add a filter
+  by…**; readers pick its values, and it starts at every value.
 - **Tabs**: **Add tab**, **Rename**, move a tab earlier or later, or remove it with its modules. A
   report keeps at least one tab. **Add tab** shows the same cards as **New report**, one page each:
   **Blank**, each starter's tab, and the pages under **Your templates** and any library. One click

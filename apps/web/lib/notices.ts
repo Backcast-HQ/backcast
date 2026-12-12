@@ -41,8 +41,11 @@ export function warningNotices(
         );
         break;
       case "not_by_dimension":
+        // A source's own breakdown (ADR 0032) is dotted; the others need campaigns (ADR 0014).
         add(
-          `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
+          w.dimension.includes(".")
+            ? `${label(w.metric)} comes from a source that doesn't report ${label(w.dimension)}, so it can't be split or filtered by it and shows no value here.`
+            : `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
         );
         break;
       case "data_retention":

@@ -17,7 +17,7 @@ import { PageHeader } from "../../../../../../../../../components/app-shell.tsx"
 import { DeleteReportButton } from "../../../../../../../../../components/reports/report-dialogs.tsx";
 import { ReportBuilder } from "../../../../../../../../../components/reports/report-builder.tsx";
 import { hostReportTemplates } from "../../../../../../../../../lib/plugins.ts";
-import { dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
+import { BUILT_IN_BREAKDOWNS, dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
 import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
@@ -116,8 +116,7 @@ export default async function EditReportPage({
             })),
           ]}
           dimensions={[
-            { key: "platform", label: dimensionLabel("platform") },
-            { key: "campaign_name", label: dimensionLabel("campaign_name") },
+            ...BUILT_IN_BREAKDOWNS.map((key) => ({ key, label: dimensionLabel(key) })),
             ...fields.map((f) => ({ key: f.key, label: dimensionLabel(f.key, names) })),
           ]}
           engagements={engagements.map((e) => ({ key: e.id, label: e.name }))}

@@ -60,6 +60,12 @@ describe("warningNotices", () => {
   });
 
   it("says a metric that isn't read by campaign can't be split by a campaign dimension", () => {
+    const own = { code: "not_by_dimension" as const, input: "spend", dimension: "web.medium" };
+    expect(
+      warningNotices([{ ...own, metric: "spend" }], (k) => (k === "web.medium" ? "GA4 medium" : k)),
+    ).toEqual([
+      "spend comes from a source that doesn't report GA4 medium, so it can't be split or filtered by it and shows no value here.",
+    ]);
     const w = { code: "not_by_dimension" as const, input: "revenue", dimension: "channel" };
     expect(
       warningNotices(
