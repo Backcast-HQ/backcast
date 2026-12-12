@@ -44,7 +44,8 @@ describe("catalog integrity", () => {
     expect(listed).toContain("average_engagement_time");
     expect(listed).not.toContain("typed_orders");
     expect(listed).not.toContain("keyed_orders");
-    expect(METRICS.length - listed.length).toBe(5);
+    expect(listed).not.toContain("reach_impressions");
+    expect(METRICS.length - listed.length).toBe(6);
   });
 
   it("marks costs, bounces, unsubscribes, search position and lost deals down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
@@ -79,9 +80,11 @@ describe("catalog integrity", () => {
       "event_count",
       "engagement_seconds",
       "search_position_impressions",
+      "reach_impressions",
       "deals_closed",
       "events_per_session",
       "new_user_share",
+      "frequency",
     ]);
   });
 
@@ -133,6 +136,7 @@ const twoDays = [
     listing_clicks: "5",
     listing_conversions: "1",
     reach: "500",
+    reach_impressions: "1000",
     engagements: "50",
     deals_won: "1",
     deals_closed: "4",
@@ -200,6 +204,7 @@ const twoDays = [
     listing_clicks: "95",
     listing_conversions: "3.5",
     reach: "1500",
+    reach_impressions: "5000",
     engagements: "250",
     deals_won: "2",
     deals_closed: "4",
@@ -271,6 +276,8 @@ describe("derived rates are a ratio of sums", () => {
     ["listing_ctr", "5"], // 100 / 2000 * 100
     ["listing_conversion_rate", "4.5"], // 4.5 / 100 * 100
     ["engagement_rate", "15"], // 300 / 2000 * 100
+    // Summed here only to test the rate; queries never sum reach across periods (ADR 0035).
+    ["frequency", "3"], // 6000 / 2000
     ["deal_win_rate", "37.5"], // 3 / 8 * 100
     ["average_deal_size", "500"], // 1500 / 3
     // Paired: spend and impressions of the rows reporting the count, not all of them.

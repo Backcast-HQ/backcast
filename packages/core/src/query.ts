@@ -227,11 +227,19 @@ export const QueryWarning = z.discriminatedUnion("code", [
     dimension: z.string(),
   }),
   /**
-   * The metric counts distinct people (users), stored for each whole day, ISO week and month
-   * (ADR 0033): a period that is none of those, such as a partial week or the last 30 days, can't
-   * add them up, so its value is null.
+   * The metric can't be added up across the result's periods. It counts distinct people
+   * (users), stored for each whole day, ISO week and month (ADR 0033), so a period that is none
+   * of those, such as a partial week or the last 30 days, is null. Or it reads reach, which
+   * platforms report only per week and per calendar month and which never adds up across
+   * periods, campaigns, accounts or platforms (ADR 0035): `periods` are the ones stored, and a
+   * row that doesn't cover exactly one of them, of one account or one campaign, is null.
    */
-  z.object({ code: z.literal("not_by_period"), metric: z.string(), input: z.string() }),
+  z.object({
+    code: z.literal("not_by_period"),
+    metric: z.string(),
+    input: z.string(),
+    periods: z.array(z.enum(["week", "month"])).optional(),
+  }),
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
   /**
