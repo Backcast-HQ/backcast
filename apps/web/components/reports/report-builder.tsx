@@ -12,8 +12,8 @@ import {
   type ModuleType,
   type RangePreset,
   type ReportDefinition,
+  type BrandType,
   type StarterTab,
-  type Width,
 } from "@backcast/reporting";
 import {
   Alert,
@@ -23,23 +23,13 @@ import {
   CardTitle,
   cn,
   Field,
-  Icon,
   Input,
   Modal,
   ModalButtons,
   Select,
 } from "@backcast/ui";
 import Link from "next/link";
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   detachReportAction,
   discardDraftAction,
@@ -64,10 +54,11 @@ import {
   addFilterControl,
   addStarterTab,
   addTab,
-  blankModule,
   canAddModule,
   canAddTab,
+  duplicateModule,
   idsIn,
+  insertModule,
   mintId,
   moveModule,
   moveTab,
@@ -78,7 +69,9 @@ import {
   removeModule,
   removeTab,
   renameTab,
+  suggestedModule,
 } from "../../lib/report-edit.ts";
+import { ReportCanvas, usePreview } from "./report-canvas.tsx";
 import {
   COMPARE_WORDS,
   ModuleEditor,
@@ -87,15 +80,6 @@ import {
   type Choice,
   type MetricOption,
 } from "./module-editor.tsx";
-
-const WIDTH_WORDS: Record<Width, string> = {
-  full: "Full width",
-  two_thirds: "Two thirds",
-  half: "Half width",
-  third: "A third",
-  quarter: "A quarter",
-  sixth: "A sixth",
-};
 
 /**
  * The report builder (ADR 0019): the report's name, its controls, its tabs and each tab's modules,
@@ -113,6 +97,7 @@ export function ReportBuilder({
   loadedAt: firstLoadedAt,
   publishedVersion: firstPublished,
   viewHref,
+  brandType,
   metrics,
   dimensions,
   engagements,
@@ -133,6 +118,8 @@ export function ReportBuilder({
   /** The version readers see; null until the first publish. */
   publishedVersion: number | null;
   viewHref: string;
+  /** The brand's type, which decides what a new module starts with. */
+  brandType: BrandType;
   metrics: readonly MetricOption[];
   dimensions: readonly Choice[];
   engagements: readonly Choice[];
@@ -223,6 +210,56 @@ export function ReportBuilder({
   }, [dirty]);
 
   const tab = definition.tabs.find((t) => t.id === tabId) ?? definition.tabs[0];
+  // The module the panel edits, on the open tab.
+  const [selected, setSelected] = useState<string | null>(null);
+  const chosen = (!locked && tab?.modules.find((m) => m.id === selected)) || null;
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const { preview, loading, error } = usePreview({
+    slug,
+    brandId,
+    tabId: tab?.id ?? "",
+    definition,
+  });
+  // Selecting shows the module's settings; focus goes to them, so the keyboard follows.
+  const select = (id: string) => {
+    if (id === selected) return;
+    setSelected(id);
+    requestAnimationFrame(() => {
+      panelHeading.current?.focus({ preventScroll: true });
+      // Below 1024 px the settings are a sheet over the foot of the screen: the module goes to the
+      // top, where the sheet doesn't cover it.
+      if (window.matchMedia("(max-width: 1023.98px)").matches) {
+        document
+          .querySelector(`[data-cell="${CSS.escape(id)}"]`)
+          ?.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    });
+  };
+  // Done: back to the module, so the keyboard carries on from where it was.
+  const deselect = (id: string) => {
+    setSelected(null);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`[data-cell="${CSS.escape(id)}"] button`)?.focus(),
+    );
+  };
+  // A new module goes after the selected one, or last, with suggested settings, and opens.
+  const add = (type: ModuleType) => {
+    if (!tab || !canAddModule(definition, tab.id)) return;
+    const made = suggestedModule(type, mintId(type, idsIn(definition)), brandType);
+    edit(insertModule(definition, tab.id, made, chosen?.id ?? null));
+    select(made.id);
+  };
+  // A section heading is a preset, not a type: a text module with only a heading and a subtitle.
+  const addHeading = () => {
+    if (!tab || !canAddModule(definition, tab.id)) return;
+    const made: Module = {
+      id: mintId("heading", idsIn(definition)),
+      type: "text",
+      title: "New section",
+    };
+    edit(insertModule(definition, tab.id, made, chosen?.id ?? null));
+    select(made.id);
+  };
   const metricLabel = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
   const dimensionLabel = (key: string) => dimensions.find((d) => d.key === key)?.label ?? key;
 
@@ -431,6 +468,8 @@ export function ReportBuilder({
     revision.current += 1;
     setName(answer.name);
     setDefinition(checked.definition);
+    // The panel's settings were for the replaced draft: close it, so they can't write over it.
+    setSelected(null);
     if (!checked.definition.tabs.some((t) => t.id === tabId)) {
       setTabId(checked.definition.tabs[0]?.id ?? "");
     }
@@ -690,8 +729,6 @@ export function ReportBuilder({
         />
       ) : null}
 
-      <ControlsCard definition={definition} dimensions={dimensions} edit={edit} locked={locked} />
-
       <Card className="flex flex-col gap-3">
         <CardTitle>Tabs</CardTitle>
         <div role="group" aria-label="Tabs" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
@@ -794,249 +831,170 @@ export function ReportBuilder({
       </Card>
 
       {tab ? (
-        <section aria-labelledby="modules-heading" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2
-              id="modules-heading"
-              ref={modulesHeading}
-              tabIndex={-1}
-              className="text-base font-semibold"
-            >
-              On {tab.name}
-            </h2>
-            {locked ? null : (
-              <AddModuleDialog
-                disabled={!canAddModule(definition, tab.id)}
-                taken={idsIn(definition)}
-                editor={(module, done, cancel) => (
-                  <ModuleEditor
-                    module={module}
-                    controls={definition.controls}
-                    metrics={metrics}
-                    dimensions={dimensions}
-                    engagements={engagements}
-                    onCancel={cancel}
-                    onDone={(m) => {
-                      edit(putModule(definition, tab.id, m));
-                      done();
-                    }}
-                  />
-                )}
-              />
-            )}
-          </div>
-          {tab.modules.length === 0 ? (
-            <p className="rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2">
-              Nothing on this tab yet. Add key numbers, a chart, a table, targets or text.
-            </p>
-          ) : (
-            <ModuleList
-              label={`Modules on ${tab.name}`}
-              ids={tab.modules.map((m) => m.id)}
-              draggable={!locked}
-              onPlace={(id, before) => edit(placeModule(definition, tab.id, id, before))}
-            >
-              {tab.modules.map((m, i) => {
-                const title = moduleTitle(m, metricLabel, dimensionLabel);
-                return (
-                  <li key={m.id} data-module={m.id}>
-                    <Card className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      {locked ? null : (
-                        <span
-                          className="hidden shrink-0 cursor-grab text-muted sm:block"
-                          title="Drag to reorder"
-                          aria-hidden="true"
-                          draggable
-                          data-grip
-                        >
-                          <Icon name="grip" strokeWidth={2.5} />
-                        </span>
-                      )}
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-sm font-semibold" data-module-title>
-                          {title}
-                        </span>
-                        <span className="text-xs text-muted">
-                          {TYPE_LABELS[m.type]} · {WIDTH_WORDS[m.width ?? "full"]}
-                          {m.height && m.height > 1 ? ` · ${m.height} rows tall` : null}
-                        </span>
-                      </div>
-                      {locked ? null : (
-                        <div className="flex flex-wrap gap-1">
-                          <Modal
-                            title={`Edit ${TYPE_LABELS[m.type].toLowerCase()}`}
-                            trigger={(open) => (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={open}
-                                aria-label={`Edit ${title}`}
-                              >
-                                Edit
-                              </Button>
-                            )}
-                          >
-                            {(close) => (
-                              <ModuleEditor
-                                module={m}
-                                controls={definition.controls}
-                                metrics={metrics}
-                                dimensions={dimensions}
-                                engagements={engagements}
-                                onCancel={close}
-                                onDone={(next) => {
-                                  edit(putModule(definition, tab.id, next));
-                                  close();
-                                }}
-                              />
-                            )}
-                          </Modal>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Move ${title} up`}
-                            disabled={i === 0}
-                            onClick={() => edit(moveModule(definition, tab.id, m.id, -1))}
-                          >
-                            Up
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Move ${title} down`}
-                            disabled={i === tab.modules.length - 1}
-                            onClick={() => edit(moveModule(definition, tab.id, m.id, 1))}
-                          >
-                            Down
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Remove ${title}`}
-                            onClick={() => {
-                              edit(removeModule(definition, tab.id, m.id));
-                              modulesHeading.current?.focus();
-                            }}
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      )}
-                    </Card>
-                  </li>
-                );
-              })}
-            </ModuleList>
+        <div
+          className={cn(
+            "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start",
+            // Room under the canvas for the phone's settings sheet.
+            chosen && "max-lg:pb-[65vh]",
           )}
-        </section>
+        >
+          <section
+            aria-labelledby="modules-heading"
+            aria-busy={loading}
+            className="flex min-w-0 flex-col gap-3"
+          >
+            <div className="flex flex-col gap-0.5">
+              <h2
+                id="modules-heading"
+                ref={modulesHeading}
+                tabIndex={-1}
+                className="text-base font-semibold"
+              >
+                On {tab.name}
+              </h2>
+              <p className="text-xs text-muted">
+                {preview
+                  ? `On the brand's data: ${preview.days}`
+                  : "Drawing the page on the brand's data…"}
+                {preview && loading ? <span aria-hidden="true"> · updating…</span> : null}
+              </p>
+            </div>
+            {error ? <Alert tone="warning">{error}</Alert> : null}
+            {tab.modules.length === 0 ? (
+              <p className="rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2">
+                Nothing on this tab yet. Add key numbers, a chart, a table, targets or text from{" "}
+                <span className="lg:hidden">the list below</span>
+                <span className="max-lg:hidden">the panel</span>.
+              </p>
+            ) : (
+              <div className={cn("transition-opacity", loading && preview && "opacity-70")}>
+                <ReportCanvas
+                  label={`Modules on ${tab.name}`}
+                  modules={tab.modules}
+                  preview={preview}
+                  title={(m) => moduleTitle(m, metricLabel, dimensionLabel)}
+                  selected={chosen?.id ?? null}
+                  editable={!locked}
+                  onSelect={select}
+                  onMove={(id, by) => edit(moveModule(definition, tab.id, id, by))}
+                  onPlace={(id, before) => edit(placeModule(definition, tab.id, id, before))}
+                  onDuplicate={(id) => {
+                    const copy = duplicateModule(definition, tab.id, id);
+                    if (!copy) return;
+                    edit(copy.definition);
+                    select(copy.id);
+                  }}
+                  onRemove={(id) => {
+                    edit(removeModule(definition, tab.id, id));
+                    setSelected(null);
+                    modulesHeading.current?.focus();
+                  }}
+                />
+              </div>
+            )}
+          </section>
+          <aside
+            aria-labelledby="panel-heading"
+            className={cn(
+              "flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4",
+              "lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto",
+              // On a phone the selected module's settings are a sheet over the foot of the screen.
+              chosen &&
+                "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[60vh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:shadow-[0_-8px_24px_rgb(0_0_0/0.18)]",
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="panel-heading"
+                ref={panelHeading}
+                tabIndex={-1}
+                className="text-base font-semibold"
+              >
+                {chosen ? `${TYPE_LABELS[chosen.type]} settings` : "Add to the page"}
+              </h2>
+              {chosen ? (
+                <Button size="sm" variant="secondary" onClick={() => deselect(chosen.id)}>
+                  Done
+                </Button>
+              ) : null}
+            </div>
+            {chosen ? (
+              <ModuleEditor
+                key={chosen.id}
+                module={chosen}
+                controls={definition.controls}
+                metrics={metrics}
+                dimensions={dimensions}
+                engagements={engagements}
+                onChange={(m) => edit(putModule(definition, tab.id, m))}
+              />
+            ) : (
+              <>
+                {locked ? (
+                  <p className="text-sm text-text-2">
+                    The modules come from the template, so they can&apos;t change here.
+                  </p>
+                ) : (
+                  <ul className="grid grid-cols-1 gap-2" aria-label="Module types">
+                    {MODULE_TYPES.map((t) => (
+                      <li key={t}>
+                        <button
+                          type="button"
+                          disabled={!canAddModule(definition, tab.id)}
+                          aria-describedby={`type-help-${t}`}
+                          onClick={() => add(t)}
+                          className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover disabled:opacity-50"
+                        >
+                          <span className="text-sm font-semibold">
+                            <span className="sr-only">Add </span>
+                            {TYPE_LABELS[t]}
+                          </span>
+                          <span
+                            id={`type-help-${t}`}
+                            aria-hidden="true"
+                            className="text-xs text-text-2"
+                          >
+                            {TYPE_HELP[t]}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                    <li>
+                      <button
+                        type="button"
+                        disabled={!canAddModule(definition, tab.id)}
+                        aria-describedby="type-help-heading"
+                        onClick={addHeading}
+                        className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover disabled:opacity-50"
+                      >
+                        <span className="text-sm font-semibold">
+                          <span className="sr-only">Add </span>
+                          Section heading
+                        </span>
+                        <span
+                          id="type-help-heading"
+                          aria-hidden="true"
+                          className="text-xs text-text-2"
+                        >
+                          A heading with an optional subtitle, to start a section such as Paid
+                          search.
+                        </span>
+                      </button>
+                    </li>
+                  </ul>
+                )}
+                <ControlsCard
+                  definition={definition}
+                  dimensions={dimensions}
+                  edit={edit}
+                  locked={locked}
+                />
+              </>
+            )}
+          </aside>
+        </div>
       ) : null}
     </div>
-  );
-}
-
-/** The drag's data type: private, so a module dropped on a text field never types its id there. */
-const MODULE_DRAG = "application/x-backcast-module";
-
-/**
- * The open tab's modules, as an ordered list a pointer can reorder by dragging a card's grip (from
- * 640 px, where the grip shows): a line shows where it will land, and a drop places it there. Only
- * the grip starts a drag, so text and fields in a card, and the Edit dialog inside it, behave as
- * usual. Up and Down do the same from the keyboard and on a phone, so dragging is only a shortcut.
- */
-function ModuleList({
-  label,
-  ids,
-  draggable,
-  onPlace,
-  children,
-}: {
-  label: string;
-  ids: string[];
-  draggable: boolean;
-  onPlace: (id: string, before: number) => void;
-  children: React.ReactNode;
-}) {
-  const list = useRef<HTMLOListElement>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  // The index the dragged module would land before; ids.length is after the last.
-  const [before, setBefore] = useState<number | null>(null);
-  /** Where a drop at this height lands: before the first card whose middle is below it. */
-  const landing = (y: number) => {
-    const items = list.current?.querySelectorAll<HTMLElement>(":scope > li[data-module]") ?? [];
-    for (const [i, li] of [...items].entries()) {
-      const box = li.getBoundingClientRect();
-      if (y < box.top + box.height / 2) return i;
-    }
-    return items.length;
-  };
-  const from = dragging === null ? -1 : ids.indexOf(dragging);
-  // Landing just before or after itself moves nothing, so no line says it would.
-  const shown = before !== null && before !== from && before !== from + 1 ? before : null;
-  const end = () => {
-    setDragging(null);
-    setBefore(null);
-  };
-  return (
-    <>
-      {draggable && ids.length > 1 ? (
-        <p className="hidden text-xs text-muted sm:block">
-          Drag a module by its grip to reorder it, or use Up and Down.
-        </p>
-      ) : null}
-      <ol
-        ref={list}
-        className="flex flex-col gap-2"
-        aria-label={label}
-        onDragStart={(e) => {
-          const grip = e.target instanceof Element ? e.target.closest("[data-grip]") : null;
-          const li = grip?.closest<HTMLElement>("li[data-module]");
-          const id = li?.dataset.module;
-          if (!draggable || !li || !id) return;
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData(MODULE_DRAG, id);
-          // The whole card follows the pointer, not just the grip.
-          const box = li.getBoundingClientRect();
-          e.dataTransfer.setDragImage(li, e.clientX - box.left, e.clientY - box.top);
-          setDragging(id);
-        }}
-        onDragOver={(e) => {
-          if (dragging === null) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          setBefore(landing(e.clientY));
-        }}
-        onDragLeave={(e) => {
-          // Only when it's known to have left: some browsers give no relatedTarget between
-          // children, and clearing then would flicker the line.
-          const to = e.relatedTarget;
-          if (to instanceof Node && !e.currentTarget.contains(to)) setBefore(null);
-        }}
-        onDrop={(e) => {
-          if (dragging === null) return;
-          e.preventDefault();
-          onPlace(dragging, landing(e.clientY));
-          end();
-        }}
-        onDragEnd={end}
-      >
-        {Children.map(children, (child, i) =>
-          isValidElement<{ className?: string }>(child)
-            ? cloneElement(child, {
-                className: cn(
-                  "relative",
-                  ids[i] === dragging && "opacity-50",
-                  // A line in the gap above, or below the last, where the module will land.
-                  shown === i &&
-                    "before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded-full before:bg-action",
-                  shown === ids.length &&
-                    i === ids.length - 1 &&
-                    "after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full after:bg-action",
-                ),
-              })
-            : child,
-        )}
-      </ol>
-    </>
   );
 }
 
@@ -1210,8 +1168,13 @@ function ControlsCard({
   const free = dimensions.filter((d) => !filters.some((f) => f.dimension === d.key));
   const put = (c: Control) => edit(putControl(definition, c));
   return (
-    <Card className="flex flex-col gap-4">
-      <CardTitle>Controls</CardTitle>
+    <section
+      aria-labelledby="controls-heading"
+      className="flex flex-col gap-4 border-t border-border pt-4"
+    >
+      <h3 id="controls-heading" className="text-sm font-semibold">
+        Controls
+      </h3>
       <p className="text-sm text-text-2">
         {locked
           ? "Where the report starts for readers. The template sets which controls they can change."
@@ -1310,7 +1273,7 @@ function ControlsCard({
           </Button>
         </div>
       ) : null}
-    </Card>
+    </section>
   );
 }
 
@@ -1572,76 +1535,5 @@ function HistoryList({
         {null}
       </ModalButtons>
     </div>
-  );
-}
-
-/** "Add module": pick a type, then fill in its settings, in one dialog. */
-function AddModuleDialog({
-  disabled,
-  taken,
-  editor,
-}: {
-  disabled: boolean;
-  taken: ReadonlySet<string>;
-  editor: (module: Module, done: () => void, cancel: () => void) => React.ReactNode;
-}) {
-  // "heading" is a preset, not a type: a text module with only a heading and a subtitle.
-  const [type, setType] = useState<ModuleType | "heading" | null>(null);
-  return (
-    <Modal
-      title={
-        type === "heading"
-          ? "Add section heading"
-          : type
-            ? `Add ${TYPE_LABELS[type].toLowerCase()}`
-            : "Add a module"
-      }
-      onClosed={() => setType(null)}
-      trigger={(open) => (
-        <Button size="sm" onClick={open} disabled={disabled}>
-          Add module
-        </Button>
-      )}
-    >
-      {(close) =>
-        type ? (
-          type === "heading" ? (
-            editor(blankModule("text", mintId("heading", taken)), close, close)
-          ) : (
-            editor(blankModule(type, mintId(type, taken)), close, close)
-          )
-        ) : (
-          <div className="flex flex-col gap-2">
-            <ul className="flex flex-col gap-2" aria-label="Module types">
-              {MODULE_TYPES.map((t) => (
-                <li key={t}>
-                  <button
-                    type="button"
-                    onClick={() => setType(t)}
-                    className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover"
-                  >
-                    <span className="text-sm font-semibold">{TYPE_LABELS[t]}</span>
-                    <span className="text-xs text-text-2">{TYPE_HELP[t]}</span>
-                  </button>
-                </li>
-              ))}
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setType("heading")}
-                  className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover"
-                >
-                  <span className="text-sm font-semibold">Section heading</span>
-                  <span className="text-xs text-text-2">
-                    A heading with an optional subtitle, to start a section such as Paid search.
-                  </span>
-                </button>
-              </li>
-            </ul>
-            <ModalButtons onCancel={close}>{null}</ModalButtons>
-          </div>
-        )
-      }
-    </Modal>
   );
 }

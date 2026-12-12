@@ -106,6 +106,7 @@ export default async function EditReportPage({
           dashboard={report.dashboard}
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}
+          brandType={brand.businessType}
           metrics={[
             ...LISTED_METRICS.map((m) => ({
               key: m.key,
