@@ -6,7 +6,8 @@
   dimensions, dimensions read through a names table, and period measures),
   [0023](0023-paid-ad-engagement.md) (Google and Meta fill the engagement and video counts) and
   [0032](0032-breakdowns-and-landed-metrics.md) (LinkedIn's landing page clicks count as link
-  clicks). Adds to the metric catalog ([0004](0004-core-data-model.md)).
+  clicks). Adds to the metric catalog ([0004](0004-core-data-model.md)) and one optional field to
+  the connector SDK's stream definition (`everyHours`).
 - Date: 2026-12-11
 - Issue: [#185](https://github.com/Backcast-HQ/backcast/issues/185)
 
@@ -97,9 +98,10 @@ and `system_all` policies (ADR 0001, 0018).
 - **An ad** is Google's ad group ad, Meta's ad, TikTok's ad and LinkedIn's creative. An ad with no
   name of its own (most Google search ads) is named by its first headline, else by its type and id
   ("Responsive search ad 123"), so it never shows blank.
-- **`ad_type`** is the platform's own word: Google's `ad.type` (`RESPONSIVE_SEARCH_AD`), TikTok's
-  `ad_format` (`SINGLE_VIDEO`), LinkedIn's creative content type (`SINGLE_IMAGE`, `VIDEO`,
-  `CAROUSEL`, `TEXT_AD`). Meta's creative has no single type, so its format is derived from the
+- **`ad_type`** is the platform's own word where it has one: Google's `ad.type`
+  (`RESPONSIVE_SEARCH_AD`) and TikTok's `ad_format` (`SINGLE_VIDEO`). LinkedIn's is derived from
+  which content its creative carries (`SINGLE_IMAGE`, `VIDEO`, `CAROUSEL`, `TEXT_AD`, `SPOTLIGHT`,
+  else `OTHER`). Meta's creative has no single type, so its format is derived from the
   creative, as Ads Manager shows it: `CAROUSEL` (child attachments), `COLLECTION`, `DYNAMIC` (an
   asset feed), `VIDEO`, `IMAGE`, else `OTHER`. Values are shown as words ("Responsive search
   ad"), stored as the code.
@@ -117,16 +119,27 @@ and `system_all` policies (ADR 0001, 0018).
 Each is a re-cut of `wh.ad_campaign_daily` (ADR 0002): the same spend cut finer, never summed
 with the totals, partitioned by month, restated over its stream's window, with `source_tz` and
 `currency` as on the totals. Every one carries `campaign_id`, so custom dimensions (ADR 0014) and
-`campaign_name` split them too.
+`campaign_name` split them too. A column that can be null (an ad's group on LinkedIn, Google's ad
+group actions with no ad) sits in a unique key with nulls not distinct, as `wh.web_geo_daily`'s
+does (ADR 0031), not a primary key.
 
-| Table                       | Grain (per day)                             | Measures                       | Platforms                                           |
-| --------------------------- | ------------------------------------------- | ------------------------------ | --------------------------------------------------- |
-| `wh.ad_group_daily`         | campaign, ad group                          | core, video                    | Google (ad and asset groups), Meta, TikTok, Choozle |
-| `wh.ad_daily`               | campaign, ad group, ad                      | core, video                    | Google, Meta, TikTok, LinkedIn                      |
-| `wh.ad_device_daily`        | campaign, device                            | core                           | Google, Meta                                        |
-| `wh.ad_keyword_daily`       | campaign, ad group, keyword                 | core                           | Google                                              |
-| `wh.ad_search_term_daily`   | campaign, ad group, search term, match type | core, `folded`                 | Google                                              |
-| `wh.ad_detail_action_daily` | campaign, ad group, ad, action              | conversions, conversions value | Meta, TikTok                                        |
+In the connector SDK each is a stream with `cutOf` its platform's campaign stream, and its
+measures a subset of the base's: so the campaign streams' `measures` first gain the new columns
+(video counts, all conversions) they carry. The action re-cuts are `cutOf` the platform's
+campaign actions stream (Meta's, TikTok's, LinkedIn's and Choozle's are not re-cuts themselves, so
+the SDK allows it), except Google's ad group actions, which are `cutOf`
+`campaign_performance_daily` with its `conversions` and `conversionsValue`, because Google's
+`conversion_action_daily` is already a re-cut.
+
+| Table                       | Grain (per day)                             | Measures                       | Platforms                                                     |
+| --------------------------- | ------------------------------------------- | ------------------------------ | ------------------------------------------------------------- |
+| `wh.ad_group_daily`         | campaign, ad group                          | core, video                    | Google (ad and asset groups), Meta, TikTok, Choozle           |
+| `wh.ad_daily`               | campaign, ad group, ad                      | core, video                    | Google, Meta, TikTok, LinkedIn                                |
+| `wh.ad_device_daily`        | campaign, device                            | core                           | Google, Meta                                                  |
+| `wh.ad_keyword_daily`       | campaign, ad group, keyword                 | core                           | Google                                                        |
+| `wh.ad_search_term_daily`   | campaign, ad group, search term, match type | core, `folded`                 | Google                                                        |
+| `wh.ad_detail_action_daily` | campaign, ad group, ad, action              | conversions, conversions value | Meta, TikTok, LinkedIn (by ad); Google, Choozle (by ad group) |
+| `wh.ad_device_action_daily` | campaign, device, action                    | conversions, conversions value | Meta                                                          |
 
 - **Core measures:** `impressions`, `clicks`, `spend`, and where the platform has them on that
   level, `conversions`, `conversions_value`, `all_conversions`, `all_conversions_value` (Google's
@@ -142,23 +155,33 @@ with the totals, partitioned by month, restated over its stream's window, with `
   stored.
 - **Search terms** are what people searched, with the match type of the keyword that matched
   (`segments.search_term_match_type`: `EXACT`, `NEAR_EXACT`, `PHRASE`, `NEAR_PHRASE`, `BROAD`,
-  `PERFORMANCE_MAX`). The report is large, so each ad group's day keeps its top 200 terms by
+  `PERFORMANCE_MAX`). Performance Max's search terms come from Google's campaign-level search
+  term report for it, at campaign grain (`ad_group_id` null) with match type `PERFORMANCE_MAX`;
+  the connector PR checks that report against v26 before relying on it, and if v26 lacks it,
+  lands none and the docs say so. The report is large, so each ad group's day keeps its top 200 terms by
   spend and its top 200 by impressions, and folds the rest into one `(other)` row (`folded`), as
   Search Console's queries do (ADR 0032). Google itself omits rare terms. So, as in Google Ads'
   own report, a range's search terms add up to less than its totals; the docs say so.
-- **Ad-level actions** hold Meta's and TikTok's conversion actions per ad, classified exactly as
-  the campaign actions are (ADR 0016, 0032). Google's ad groups and ads carry their own primary and
-  all conversions, so Google needs no action re-cut here; conversion actions by ad group stay a
-  later step.
+- **Detail actions** hold Meta's, TikTok's and LinkedIn's conversion actions per ad (LinkedIn's
+  conversion fields with `pivot=CREATIVE`), and Google's and Choozle's per ad group (Google's
+  `segments.conversion_action` on `ad_group`; Choozle's post-click and post-view pixels, already
+  in the report it reads), with `ad_id` null, classified exactly as the campaign actions are (ADR
+  0016, 0032). So a brand's chosen purchase and lead actions split by ad group on every platform
+  with ad groups, and by ad on Meta, TikTok and LinkedIn. Google's ad groups and ads also carry
+  their own primary and all conversions.
+- **Device actions** hold Meta's conversion actions per campaign, device and action, from the
+  device request itself (`actions` and `action_values` with the `impression_device` breakdown),
+  so Meta's purchases, leads and the other ADR 0032 actions split by device as Google's
+  conversions do.
 - **Landing page** has no table of its own. It is the ad's `final_url`, read off `wh.ads` for the
   ad re-cut's rows, so every platform with ads answers it the same way and it costs no request.
   Signal reads Google's `landing_page_view` instead; the two differ only where a keyword sets its
   own final URL, which is rare, and ours also covers Meta, TikTok and LinkedIn without a second
   report. An ad's URL is its current one: editing it moves the ad's history, as a rename does.
-- **Performance Max** has asset groups and no ads, and Google won't segment it by keyword or search
-  term (its search term insights are categories, not terms). So the ad, keyword and search term
-  re-cuts hold less spend than the totals for an account that runs it, as do smart and hotel
-  campaigns. That is what Google's own reports show, and the docs say so.
+- **Performance Max** has asset groups and no ads or keywords, and its search terms are reported
+  without ad groups and only in part. So the ad and keyword re-cuts hold less spend than the totals
+  for an account that runs it, as do smart and hotel campaigns, and the search term re-cut less
+  still. That is what Google's own reports show, and the docs say so.
 
 ### More on the campaign facts
 
@@ -178,10 +201,17 @@ New nullable columns on `wh.ad_campaign_daily`, null where the platform doesn't 
 
 Existing columns Google and Meta now fill (ADR 0023 left them null):
 
-- `video_views`: Google's `video_trueview_views`; Meta's `video_view` action (3-second plays, what
-  Ads Manager calls video plays).
+- `video_views`: Google's `video_trueview_views`; Meta's `video_view` entry of `actions` (3-second
+  plays, what Ads Manager calls video plays), read on the campaign insights request itself. The
+  same type also lands as a `DEFAULT` row in the campaign actions; no binding reads that row, so
+  it's never counted twice.
 - `engagements`: Google's `engagements`. Meta's stays null: its `post_engagement` is a different
   act and is ADR 0032's `post_engagements`.
+- Google answers 0, not "not reported", for video counts and engagements on campaigns that can't
+  serve video or engagement ads, and a 0 would drag down every paired rate. So Google's mapping
+  keeps them only for the campaign types that serve video (`VIDEO`, `DEMAND_GEN`, `DISPLAY`,
+  `PERFORMANCE_MAX`) and leaves them null on Search, Shopping and the rest, on the totals and on
+  every re-cut.
 
 Notes:
 
@@ -191,8 +221,9 @@ Notes:
   for that reason; every other platform's are whole counts.
 - Google's `metrics.revenue_micros` is cart data revenue, from conversions with cart data. It
   never adds into `revenue` (Shopify is the ground truth for sales) or `ad_conversion_value`.
-- LinkedIn's `landingPageClicks` has been landed in raw all along. The migration fills history from
-  raw, as ADR 0023's did, with no call to LinkedIn.
+- LinkedIn's `landingPageClicks` and TikTok's 2-second, 6-second and 100% counts have been landed
+  in raw all along. The migration fills their history from raw, as ADR 0023's did, with no call to
+  either platform. TikTok's 25%, 50% and 75% counts fill on its next backfill.
 
 ### Reach and frequency at the platform's period
 
@@ -204,15 +235,23 @@ Reach counts people, so a week's isn't the sum of its days nor a month's the sum
 period's, so frequency pairs on one row), `run_id`. One row per connection, period, start and
 campaign, nulls not distinct. Not partitioned: a few rows per campaign a month.
 
-- **Platforms:** Meta (`reach` with `time_increment` the period's days, at campaign and account
-  level), TikTok (`reach` for the period's range with no day dimension, campaign and advertiser),
+- **Streams.** A stream has one grain, so each platform has two reach streams, `reach_weekly`
+  (`grain: "week"`) and `reach_monthly` (`grain: "month"`), both landing in `wh.ad_reach`.
+- **Platforms:** Meta (`reach` with `time_increment=7` from a Monday for weeks and
+  `time_increment=monthly` for months, at campaign and account level), TikTok (`reach` for the period's range with no day dimension, campaign and advertiser),
   LinkedIn (`approximateMemberReach`, `timeGranularity=ALL` over the period, by campaign and by
-  account). Google Ads reports reach (`unique_users`) only for some campaign types and not by day;
-  it is left out until a brand asks (open question 1). Choozle reports none.
-- **Weeks** are Monday to Sunday in the account's zone, **months** calendar months. Both are
-  stored, because agencies report monthly and a month's reach can't be built from weeks.
-- **Restatement:** every sync re-reads the current and previous week and month, so a period still
-  filling is restated until it closes. Backfill goes back as far as the campaign stream's.
+  account), and Google Ads (`metrics.unique_users` with its `impressions`, queried per period with
+  no date segment, by campaign). Google reports reach only for the campaign types it measures
+  people on (video, Demand Gen, display); a campaign of another type has no reach row, which is no
+  data, never 0. Google gives no deduplicated account reach, so Google has no account row, rather
+  than a sum of campaigns. Choozle reports none.
+- **Weeks** are Monday to Sunday, **months** calendar months, in the account's zone, except
+  LinkedIn's, which reports in UTC, so its periods are UTC's. Both are stored, because agencies
+  report monthly and a month's reach can't be built from weeks.
+- **Restatement:** the weekly stream's window is 14 days and the monthly stream's 62, which the
+  SDK starts on a period's first day, so every run re-reads the current and previous week or month.
+  The current period is stored as it stands (reach to date) and restated each day until it closes.
+  Backfill goes back as far as the campaign stream's, in whole periods.
 - **Reading it.** The catalog's existing `reach` (input, not additive) binds here, and
   `frequency` is new: `reach_impressions` / `reach`, a ratio within one row. As ADR 0002 says, a
   query answers a period measure only where a result row covers exactly one stored row: the query's
@@ -221,7 +260,46 @@ campaign, nulls not distinct. Not partitioned: a few rows per campaign a month.
   summed, Meta and TikTok together, a custom date range) it's null with a new warning,
   `not_by_period`, naming the periods it has. Grouping by `platform` and `campaign_name` works;
   the `ad.` dimensions don't (no platform gives reach per ad by period without a request per ad).
+- **Filters and scope.** The account row answers only when nothing narrows the account's
+  campaigns: no campaign or custom dimension filter, and an engagement or effort scope (ADR 0011)
+  that covers every campaign of the account. Otherwise only campaign rows can answer, and a result
+  row answers only if the filter or scope leaves it exactly one campaign; with more it's null with
+  `not_by_period`, since campaigns' reach overlaps. Google has no account row, so its reach answers
+  only per campaign.
+- **Complete periods.** As every metric, reach reports complete periods by default (ADR 0002); a
+  query that asks for the current period gets reach to date, marked partial as other metrics are.
 - Two platforms' reach are never added: the same person can be reached by both.
+
+### Search impression share
+
+Google's search impression share, and the share lost to budget and to rank, are rates Google
+computes over impressions it estimates the ads were eligible for. Rates are never stored
+(AGENTS.md), so the warehouse stores the counts behind them, and the share over any range is a
+ratio of sums:
+
+`wh.ad_search_share_daily` (per connection and day): `campaign_id`, `ad_group_id` (null on the
+campaign's own row), `source_tz`, `impressions` (Google Search network impressions, the share's
+numerator), `eligible_impressions` (`impressions` / `search_impression_share`),
+`lost_budget_impressions` and `lost_rank_impressions` (`eligible_impressions` × each lost share),
+and `capped` (true when any of the three shares came back at a bound Google reports instead of the
+value: 0.0999 for "under 10%" or 0.9001 for "over 90%"). Unique per connection, day, campaign and
+ad group, nulls not distinct; partitioned by month; RLS as every `wh` table.
+
+- **Read** by one more `searchStream` for campaigns and one for ad groups, each with
+  `segments.ad_network_type = 'SEARCH'`, so the impressions are the ones Google computes the share
+  over, not the search partners' too. Search and Shopping campaigns report it; a row whose share
+  Google leaves out (no impressions, or a campaign type without it) isn't stored, so it's no data,
+  not 0.
+- **Its own facts, not a re-cut.** Its impressions are a subset of the campaign's, so they never
+  bind to `impressions`. Campaign rows answer totals, `campaign_name` and custom dimensions; ad
+  group rows answer `ad.ad_group`, as a re-cut of the campaign rows.
+- **Approximate, and shown so.** Eligible impressions are Google's estimate, and a capped share
+  makes them a bound, not a value. The three metrics carry a new catalog flag, `approximate: true`:
+  the UI prefixes their values with "≈" and its tooltip says Google estimates eligible
+  impressions. When any row behind a result was capped, the query also returns a new warning,
+  `approximate_bound`, and the UI adds that Google reported the share as "under 10%" or "over 90%"
+  on at least one day, as Google Ads itself shows "< 10%". The API, the MCP server and the
+  assistant pass the flag and the warning on, so the AI never states the share as exact.
 
 ### The `ad.` dimensions
 
@@ -245,18 +323,32 @@ New built-in dimensions, dotted after their family as ADR 0031 and 0032 name the
   A binding declares, per dimension, either a column or an id column and the attribute it resolves
   to.
 - **Each binding declares its dimensions** and re-cuts (ADR 0032). The ad inputs (`spend`,
-  `impressions`, `clicks`, Google's conversions and the video counts) gain the re-cuts above; a
-  query reads the first re-cut that has every dimension it asks for, never with the totals.
-  `ad.ad_group` with `ad.ad` reads `wh.ad_daily`; `ad.keyword` with `ad.match_type` reads
-  `wh.ad_keyword_daily`; `ad.search_term` with `ad.match_type` reads the search term table.
-- **A metric its source can't split has no data.** Spend by `ad.keyword` answers only Google's
-  rows; a brand's Meta spend is null with `not_by_dimension`, as ADR 0032 does for spend by
-  channel. Sessions, orders and email never split by an `ad.` dimension. `ad.device` and
-  `ad.search_term` together answer null: no table has both.
+  `impressions`, `clicks`, Google's conversions and the video counts) gain the re-cuts above, listed
+  coarsest first: ad group, ad, device, keyword, search term. A query reads the first that has every
+  dimension it asks for, never with the totals. So `ad.ad_group` alone reads `wh.ad_group_daily`
+  (which has Google's asset groups), and with `ad.ad` reads `wh.ad_daily`; `ad.keyword` with
+  `ad.match_type` reads `wh.ad_keyword_daily`; `ad.search_term` with `ad.match_type` reads the
+  search term table.
+- **Each re-cut names its platforms,** as ADR 0032's bindings may. A connection of a platform the
+  chosen re-cut doesn't cover is left out of that input, never folded in under "(not set)", and the
+  `not_by_dimension` warning names its platform. So spend by `ad.keyword` for a brand on Google and
+  Meta answers Google's keywords and warns that Meta has none; spend by `ad.ad_group` warns for
+  LinkedIn, which has no ad groups. Sessions, orders and email never split by an `ad.` dimension.
+  `ad.device` and `ad.search_term` together answer null: no table has both.
+- **Paired rates pair on the re-cut.** ADR 0023 pairs a rate's parts on one table's rows, and the
+  query layer today drops a paired part's re-cuts. Here a paired part reads the same re-cut as its
+  partner and pairs on that table's rows, so video view rate, completion rate, cost per video view
+  and cost per ThruPlay split by ad group, ad and device. The query layer changes to match.
+- **No data versus 0** (ADR 0032): an action input that reads campaign facts counted as 0 to mark
+  the days a platform reported gets the same marker on each re-cut, from `wh.ad_daily`,
+  `wh.ad_group_daily` and `wh.ad_device_daily`, so a Meta ad with spend and no purchases is 0
+  purchases, not missing.
 - **Meta's and TikTok's actions** (ADR 0032's `ad_conversions`, `ad_leads`, `link_clicks`,
   `post_engagements`, `appointments`, and attributed `orders` and `revenue`) split by `ad.ad_group`,
-  `ad.ad`, `ad.ad_type` and `ad.landing_page` through `wh.ad_detail_action_daily`, and not by
-  device. Google's split through its own columns on each re-cut.
+  `ad.ad`, `ad.ad_type` and `ad.landing_page` through `wh.ad_detail_action_daily`, and Meta's by
+  `ad.device` through `wh.ad_device_action_daily`; TikTok's have no device. Google's chosen
+  actions split by `ad.ad_group` through the detail actions, and its own conversions through its
+  columns on each re-cut.
 - **Reports** offer them as breakdowns labeled for people: Ad group, Ad, Ad format, Landing page,
   Device, Keyword, Match type, Search term, Campaign group.
 
@@ -264,22 +356,29 @@ New built-in dimensions, dotted after their family as ADR 0031 and 0032 name the
 
 Every rate is a ratio of sums over the range. Each input reads only its source's rows.
 
-| Key                         | Label                     | Definition                                                     | Unit, direction |
-| --------------------------- | ------------------------- | -------------------------------------------------------------- | --------------- |
-| `all_conversions`           | All conversions           | sum(`all_conversions`): Google's primary and secondary actions | count, up       |
-| `all_conversion_value`      | All conversion value      | sum(`all_conversions_value`)                                   | currency, up    |
-| `view_through_conversions`  | View-through conversions  | sum(`view_through_conversions`)                                | count, up       |
-| `cart_revenue`              | Cart revenue (Google Ads) | sum(`cart_revenue`)                                            | currency, up    |
-| `video_views_2s`            | 2-second video views      | sum(`video_views_2s`)                                          | count, up       |
-| `video_views_6s`            | 6-second video views      | sum(`video_views_6s`)                                          | count, up       |
-| `thruplays`                 | ThruPlays                 | sum(`video_thruplays`)                                         | count, up       |
-| `video_p25` ... `video_p75` | Video watched to 25% ...  | sum(`video_p25`) ...                                           | count, up       |
-| `video_completions`         | Video completions         | sum(`video_p100`)                                              | count, up       |
-| `video_view_rate`           | Video view rate           | `video_views` / `impressions` × 100, paired on `video_views`   | percent, up     |
-| `video_completion_rate`     | Video completion rate     | `video_completions` / `impressions` × 100, paired              | percent, up     |
-| `cost_per_thruplay`         | Cost per ThruPlay         | `spend` / `thruplays`, paired                                  | currency, down  |
-| `reach_impressions`         | (internal)                | sum(`wh.ad_reach.impressions`), one row                        | count, neutral  |
-| `frequency`                 | Frequency                 | `reach_impressions` / `reach`                                  | ratio, neutral  |
+| Key                              | Label                     | Definition                                                                          | Unit, direction |
+| -------------------------------- | ------------------------- | ----------------------------------------------------------------------------------- | --------------- |
+| `all_conversions`                | All conversions           | sum(`all_conversions`): Google's primary and secondary actions                      | count, up       |
+| `all_conversion_value`           | All conversion value      | sum(`all_conversions_value`)                                                        | currency, up    |
+| `view_through_conversions`       | View-through conversions  | sum(`view_through_conversions`)                                                     | count, up       |
+| `cart_revenue`                   | Cart revenue (Google Ads) | sum(`cart_revenue`)                                                                 | currency, up    |
+| `video_views_2s`                 | 2-second video views      | sum(`video_views_2s`)                                                               | count, up       |
+| `video_views_6s`                 | 6-second video views      | sum(`video_views_6s`)                                                               | count, up       |
+| `thruplays`                      | ThruPlays                 | sum(`video_thruplays`)                                                              | count, up       |
+| `video_p25` ... `video_p75`      | Video watched to 25% ...  | sum(`video_p25`) ...                                                                | count, up       |
+| `video_completions`              | Video completions         | sum(`video_p100`)                                                                   | count, up       |
+| `video_view_rate`                | Video view rate           | `video_views` / `impressions` × 100, paired on `video_views`                        | percent, up     |
+| `video_completion_rate`          | Video completion rate     | `video_completions` / `impressions` × 100, paired                                   | percent, up     |
+| `cost_per_thruplay`              | Cost per ThruPlay         | `spend` / `thruplays`, paired                                                       | currency, down  |
+| `reach_impressions`              | (internal)                | sum(`wh.ad_reach.impressions`), one row                                             | count, neutral  |
+| `frequency`                      | Frequency                 | `reach_impressions` / `reach`                                                       | ratio, neutral  |
+| `search_share_impressions`       | (internal)                | sum(`wh.ad_search_share_daily.impressions`)                                         | count, neutral  |
+| `search_eligible_impressions`    | (internal)                | sum(`eligible_impressions`)                                                         | count, neutral  |
+| `search_lost_budget_impressions` | (internal)                | sum(`lost_budget_impressions`)                                                      | count, neutral  |
+| `search_lost_rank_impressions`   | (internal)                | sum(`lost_rank_impressions`)                                                        | count, neutral  |
+| `search_impression_share`        | Search impression share   | `search_share_impressions` / `search_eligible_impressions` × 100, approximate       | percent, up     |
+| `search_lost_is_budget`          | Search lost IS (budget)   | `search_lost_budget_impressions` / `search_eligible_impressions` × 100, approximate | percent, down   |
+| `search_lost_is_rank`            | Search lost IS (rank)     | `search_lost_rank_impressions` / `search_eligible_impressions` × 100, approximate   | percent, down   |
 
 - `reach` (already in the catalog, unbound) binds to `wh.ad_reach.reach`.
 - `link_clicks` (ADR 0032, Meta's `link_click` action) also reads LinkedIn's `link_clicks`
@@ -293,28 +392,51 @@ Every rate is a ratio of sums over the range. Each input reads only its source's
 ### Rate limits and cost
 
 Every new request runs through each connector's existing client, which already backs off on the
-platform's throttle signals, and adds no concurrency (`rateLimit` stays as it is):
+platform's throttle signals, and adds no concurrency (`rateLimit` stays as it is).
 
-- **Google Ads.** Seven more `searchStream` requests per account and sync window (ad group, asset
-  group, ad, device, keyword, search term, and campaign columns ride the existing campaign query).
-  A `searchStream` is one operation however many rows it returns, against Basic access's 15,000 a
-  day per developer token; at the current schedule that is a few hundred accounts before a token
-  with Basic access runs short, and Standard access has no daily cap. The search term stream is the
-  heavy one: it reads its window in 7-day requests so no single answer is huge, re-reads 3 days on
-  most runs and the full 30 once a day (`quickWindowDays`), and its backfill stops at 13 months.
-- **Meta.** Five more Insights requests per account and window (ad set, ad with its actions and
-  video counts, device, weekly reach, monthly reach), each through `readInsights`, which halves the
-  page size and falls back to an async report for big accounts, and the `UsageGuard`, which waits
-  when any of Meta's usage headers (app, ad account, business use case, Insights throttle) runs
-  hot. Creatives are read from the `ads` edge only for ads that delivered in the window, 50 ids a
-  request. The ad-level request is the costly one under the `ads_insights` business use case, so
-  it uses the 3-day quick window like the campaign streams.
-- **TikTok.** Two more report requests per window (ad group, ad), two for reach, and `ad/get`
-  for the ads that delivered, 100 a page. TikTok's per-app limits are by the minute; its 40100
-  answer is already a rate-limit error that the runner retries later.
-- **LinkedIn.** One more `adAnalytics` request per window (`pivot=CREATIVE`), two for reach, the
-  creatives finder and the campaign groups. Each stays under the 20-field limit. LinkedIn's daily
-  per-app quotas are shown in its developer portal; a 429 is already a rate-limit error.
+**Stream cadence.** Syncs run every hour. Detail needn't: a report on ad groups or search terms
+reads complete days. The connector SDK's stream definition gains an optional `everyHours`: the
+runner skips the stream on a sync within that many hours of its last success, and a backfill chunk
+still runs when due. The detail streams here set 6 hours, and the reach streams 24. That is the
+only SDK change, additive; absent, a stream stays hourly as every existing one does.
+
+- **Google Ads.** Per account, on top of today's two `searchStream` requests an hour (48 a day):
+  every 6 hours, ad group, asset group, ad, device, keyword, ad group conversion actions and the two
+  impression share requests (eight, so 32 a day), and search terms, read in 7-day requests: five
+  for the full 30 days once a day and one for the quick 3 days otherwise (eight a day); once a day,
+  reach, one request per period in the windows (the current and previous week and month: four).
+  The new campaign columns ride the existing campaign query. So an account goes from 48 requests a
+  day to about 92. A `searchStream` is one operation however many rows it returns, and Basic
+  access allows 15,000 a day per developer token: about 160 accounts at this rate, across every
+  workspace the token serves. A self-hosted install uses its own token; the connector docs tell one
+  with more accounts than that to apply for Standard access, which has no daily cap. Backcast Cloud
+  shares one token across all its tenants, so Cloud runs on Standard access. The search term
+  backfill stops at 13 months. Google's per-customer throttle is already a rate-limit error the
+  runner retries later.
+- **Meta.** Per account, on top of today's two Insights requests an hour (48 a day): every 6 hours,
+  ad set, ad, ad actions, device and device actions (five Insights requests, 20 a day; each stream
+  reads on its own), and creatives from the `ads` edge for the ads that delivered in the window,
+  50 ids a request (one or two for most accounts, about 8 a day); once a day, reach (week and month,
+  each at campaign and account level: four). So an account goes from 48 Insights calls a day to
+  72, and makes about 8 `ads` edge calls, which count against the `ads_management` business use
+  case, not `ads_insights`. Meta's `ads_insights` budget allows each ad account a number of calls an
+  hour that grows with its active ads and is in the hundreds an hour even for a small account, so
+  three an hour stays a small fraction of it. Heavier calls cost more of it than light ones, which
+  is what the guard is for: every response's usage headers (app, ad account, business use case,
+  Insights throttle) are recorded, and the `UsageGuard` waits the time Meta names when any runs
+  hot, before Meta blocks anything. Big ad-level and device reports go through `readInsights`,
+  which halves the page size and falls back to an async report job. The 28-day restatement is read
+  in full once a day and 3 days otherwise, as the campaign streams are.
+- **TikTok.** Every 6 hours, ad group, ad and ad actions reports, and `ad/get` for the ads that
+  delivered, 100 a page; once a day, reach (four). TikTok's per-app limits are by the minute; its
+  40100 answer is already a rate-limit error that the runner retries later.
+- **LinkedIn.** Every 6 hours, `adAnalytics` with `pivot=CREATIVE` for delivery and again for
+  conversions (each under the 20-field limit), the creatives finder and the campaign groups; once
+  a day, reach (four). `adAnalytics` answers at most 15,000 elements with no paging, and a
+  creative-by-day answer over the 90-day window could pass that, so the creative streams read in
+  chunks of days sized to stay under it, and halve a chunk whose answer comes back full rather than
+  trust it. LinkedIn's daily per-app quotas are shown in its developer portal; a 429 is already a
+  rate-limit error.
 - **Choozle.** No new request: the ad group rows are already in the report it reads.
 
 ### Backfill
@@ -322,8 +444,8 @@ platform's throttle signals, and adds no concurrency (`rateLimit` stays as it is
 The new streams backfill to the depth of their platform's campaign stream, newest first in 30-day
 chunks (the SDK's default), except search terms (13 months). A connection's history fills in over
 its next syncs; no manual step. The new campaign columns fill for the restatement window on the
-next sync and back to the full history on the next backfill; LinkedIn's link clicks fill from raw
-in the migration.
+next sync and back to the full history on the next backfill; LinkedIn's link clicks and TikTok's
+2-second, 6-second and 100% counts fill from raw in the migration.
 
 ### Privacy
 
@@ -342,8 +464,9 @@ weekly and monthly reach, so every new breakdown and metric shows in the demo.
 
 ### Delivery
 
-Stacked PRs, each with its tests: migration 0065 (the dimension tables, re-cuts and campaign
-columns, with the LinkedIn backfill from raw) and the mappings; then each connector (Google, Meta,
+Stacked PRs, each with its tests: the SDK's `everyHours`; migration 0065 (the dimension tables,
+re-cuts, search impression share and campaign columns, with the LinkedIn and TikTok fills from
+raw) and the mappings; then each connector (Google, Meta,
 TikTok, LinkedIn, Choozle) with recorded-fixture contract tests; migration 0068 (`wh.ad_reach`)
 and the reach streams; then the semantic layer (dimensions through names tables, re-cut bindings,
 period measures) with tenant isolation tests for every new query path; then the catalog metrics,
@@ -353,11 +476,13 @@ the report builder's breakdown labels, demo data and docs.
 
 - Reports can show spend, results and creative performance by ad group, ad, ad format, landing
   page, device, keyword, match type and search term, and reach and frequency by week and month.
-- The warehouse grows by nine tables. The search term table is the biggest: at most about 400
+- The warehouse grows by twelve tables. The search term table is the biggest: at most about 400
   rows per ad group and day, plus one folded row.
-- Syncs make more requests: seven for Google, five or six for Meta, about five for TikTok and
-  LinkedIn, none for Choozle. Big Meta accounts spend more of their Insights budget on the ad-level
-  request.
+- Syncs make more requests, mostly every 6 hours: about 44 more a day per Google account, about
+  32 per Meta account, fewer for TikTok and LinkedIn, none for Choozle. A self-hosted install on
+  Google Basic access tops out around 160 Google accounts per developer token; Cloud needs
+  Standard access.
+- Search impression share is the first approximate metric, labeled so everywhere it shows.
 - Dimensions read through names tables generalize how `campaign_name` already works, so the query
   layer has one way to name things.
 - Period measures enter the semantic layer; ADR 0002 has always required them to answer only for a
@@ -367,24 +492,15 @@ the report builder's breakdown labels, demo data and docs.
 
 ## Open questions
 
-Each has a recommendation, which this ADR follows unless the maintainer overrides it at
-acceptance.
+The four questions raised while drafting are answered in the decision above, as recommendations
+the maintainer accepts or overrides with this ADR:
 
-1. **Google reach.** Google's `unique_users` covers video, Demand Gen and display campaigns, by
-   range only. **Recommendation: leave it out for now.** It covers only some campaign types, so an
-   account's reach would be partial without saying so. Add it when a brand that runs video on
-   Google asks, as more rows in `wh.ad_reach`.
-2. **Google search impression share** (`search_impression_share`, lost to budget and to rank) is a
-   rate. Storing eligible impressions (impressions ÷ share) would let it be a ratio of sums, but
-   Google rounds the share and caps it ("< 10%"), so the sum would be approximate.
-   **Recommendation: leave it out of this ADR.** Every other number here is exact; impression
-   share needs its own decision on how an approximate measure is labeled.
-3. **Meta conversions by device.** Meta allows actions with the device breakdown.
-   **Recommendation: leave them out for now.** It would need a device column on the ad-level action
-   re-cut and a heavier Insights request on every sync. Device stays delivery (spend, impressions,
-   clicks, video) for Meta and adds Google's own conversions.
-4. **Conversion actions by Google ad group**, which Signal has. **Recommendation: build it, as the
-   last PR of this stack.** Google's rows land in `wh.ad_detail_action_daily` at ad group level
-   (null `ad_id`, the key unique with nulls not distinct), from one more `searchStream` per sync.
-   A brand's chosen purchase actions (ADR 0016) and lead actions then split by ad group on Google
-   too, as they do on Meta and TikTok.
+1. **Google reach:** included, in `wh.ad_reach`, for the campaign types Google reports it on, with
+   no account row.
+2. **Search impression share and the share lost to budget and rank:** included, as eligible
+   impressions in `wh.ad_search_share_daily`, so the share is a ratio of sums; capped rows are
+   flagged and the share is shown as approximate.
+3. **Meta conversions by device:** included, in `wh.ad_device_action_daily`, from the device
+   request itself, so no extra call.
+4. **Conversion actions by Google ad group:** included, in `wh.ad_detail_action_daily`, as the last
+   PR of this stack.
