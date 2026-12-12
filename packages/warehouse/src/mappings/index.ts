@@ -54,7 +54,13 @@ import {
   choozleCampaignReport,
 } from "./choozle.ts";
 import { linkedinCampaignActions, linkedinCampaignReport } from "./linkedin-ads.ts";
-import { tiktokCampaignActions, tiktokCampaignReport } from "./tiktok-ads.ts";
+import {
+  tiktokAdActions,
+  tiktokAdGroups,
+  tiktokAds,
+  tiktokCampaignActions,
+  tiktokCampaignReport,
+} from "./tiktok-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
 
@@ -160,6 +166,12 @@ export {
 export {
   tiktokActionCategory,
   tiktokActionName,
+  tiktokAdActions,
+  tiktokAdActionsDaily,
+  tiktokAdGroupReportDaily,
+  tiktokAdGroups,
+  tiktokAdReportDaily,
+  tiktokAds,
   tiktokCampaignActions,
   tiktokCampaignActionsDaily,
   tiktokCampaignReport,
@@ -209,6 +221,9 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(metaDeviceActions),
   entry(tiktokCampaignReport),
   entry(tiktokCampaignActions),
+  entry(tiktokAdGroups),
+  entry(tiktokAds),
+  entry(tiktokAdActions),
   entry(linkedinCampaignReport),
   entry(linkedinCampaignActions),
   entry(choozleCampaignReport),
