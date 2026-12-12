@@ -101,6 +101,25 @@
                 "countryCodeV2": "US",
                 "provinceCode": "CA",
                 "province": "California"
+              },
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": "WELCOME10",
+              "customerJourneySummary": {
+                "customerOrderIndex": 1,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/products/trail-runner?utm_source=google&email=someone%40example.com#reviews",
+                  "referrerUrl": "https://www.Google.com/search?q=trail+runner",
+                  "source": "google",
+                  "utmParameters": {
+                    "source": "google",
+                    "medium": "cpc",
+                    "campaign": "Fall Shoes",
+                    "content": null,
+                    "term": "trail runner"
+                  }
+                }
               }
             },
             {
@@ -161,7 +180,20 @@
                 ]
               },
               "shippingAddress": null,
-              "billingAddress": null
+              "billingAddress": null,
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": null,
+              "customerJourneySummary": {
+                "customerOrderIndex": 3,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/account/reset/123456/8f14e45fceea167a5a36dedd4bea2543",
+                  "referrerUrl": null,
+                  "source": "direct",
+                  "utmParameters": null
+                }
+              }
             }
           ]
         }
@@ -257,7 +289,12 @@
                 "countryCodeV2": "CA",
                 "provinceCode": "ON",
                 "province": "Ontario"
-              }
+              },
+              "app": {
+                "name": "Point of Sale"
+              },
+              "discountCode": null,
+              "customerJourneySummary": null
             }
           ]
         }
@@ -389,7 +426,12 @@
                 }
               }
             ]
-          }
+          },
+          "app": {
+            "name": "Point of Sale"
+          },
+          "discountCode": null,
+          "customerJourneySummary": null
         }
       },
       "extensions": {
@@ -598,6 +640,25 @@
                 "countryCodeV2": "US",
                 "provinceCode": "NY",
                 "province": "New York"
+              },
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": "WELCOME10",
+              "customerJourneySummary": {
+                "customerOrderIndex": 1,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/products/trail-runner?utm_source=google&email=someone%40example.com#reviews",
+                  "referrerUrl": "https://www.Google.com/search?q=trail+runner",
+                  "source": "google",
+                  "utmParameters": {
+                    "source": "google",
+                    "medium": "cpc",
+                    "campaign": "Fall Shoes",
+                    "content": null,
+                    "term": "trail runner"
+                  }
+                }
               }
             },
             {
@@ -612,7 +673,20 @@
                 "provinceCode": "CO",
                 "province": "Colorado"
               },
-              "billingAddress": null
+              "billingAddress": null,
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": null,
+              "customerJourneySummary": {
+                "customerOrderIndex": 3,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/account/reset/123456/8f14e45fceea167a5a36dedd4bea2543",
+                  "referrerUrl": null,
+                  "source": "direct",
+                  "utmParameters": null
+                }
+              }
             },
             {
               "id": "gid://shopify/Order/6000000003",
@@ -626,7 +700,12 @@
                 "provinceCode": null,
                 "province": null
               },
-              "billingAddress": null
+              "billingAddress": null,
+              "app": {
+                "name": "Point of Sale"
+              },
+              "discountCode": null,
+              "customerJourneySummary": null
             }
           ]
         }
@@ -672,6 +751,25 @@
                 "countryCodeV2": "US",
                 "provinceCode": "NY",
                 "province": "New York"
+              },
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": "WELCOME10",
+              "customerJourneySummary": {
+                "customerOrderIndex": 1,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/products/trail-runner?utm_source=google&email=someone%40example.com#reviews",
+                  "referrerUrl": "https://www.Google.com/search?q=trail+runner",
+                  "source": "google",
+                  "utmParameters": {
+                    "source": "google",
+                    "medium": "cpc",
+                    "campaign": "Fall Shoes",
+                    "content": null,
+                    "term": "trail runner"
+                  }
+                }
               }
             },
             {
@@ -682,7 +780,13 @@
               "sourceName": null,
               "currencyCode": "USD",
               "shippingAddress": null,
-              "billingAddress": null
+              "billingAddress": null,
+              "app": null,
+              "discountCode": "  ",
+              "customerJourneySummary": {
+                "customerOrderIndex": null,
+                "lastVisit": null
+              }
             }
           ]
         }

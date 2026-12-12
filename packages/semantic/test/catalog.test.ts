@@ -41,7 +41,8 @@ describe("catalog integrity", () => {
     expect(listed).not.toContain("engagement_seconds");
     expect(listed).toContain("search_average_position");
     expect(listed).toContain("average_engagement_time");
-    expect(METRICS.length - listed.length).toBe(2);
+    expect(listed).not.toContain("typed_orders");
+    expect(METRICS.length - listed.length).toBe(3);
   });
 
   it("marks costs, bounces, unsubscribes, search position and lost deals down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
@@ -52,6 +53,7 @@ describe("catalog integrity", () => {
         "cost_per_ad_lead",
         "cost_per_click",
         "cost_per_lead",
+        "cost_per_new_customer",
         "cost_per_order",
         "cost_per_paid_engagement",
         "cost_per_video_view",
@@ -171,6 +173,9 @@ const twoDays = [
     "sessions~web_purchases": "200",
     "sessions~web_purchase_revenue": "200",
     "sessions~new_users": "200",
+    new_customer_orders: "1",
+    returning_customer_orders: "1",
+    typed_orders: "2",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -231,6 +236,9 @@ const twoDays = [
     "sessions~web_purchases": "800",
     "sessions~web_purchase_revenue": "800",
     "sessions~new_users": "800",
+    new_customer_orders: "3",
+    returning_customer_orders: "2",
+    typed_orders: "3",
   }),
 ];
 
@@ -244,6 +252,8 @@ describe("derived rates are a ratio of sums", () => {
     ["roas", "3"], // 1200 / 400
     ["aov", "300"], // 1200 / 4
     ["units_per_order", "3"], // 12 / 4
+    ["returning_customer_rate", "60"], // 3 / 5 * 100, not the days' mean of 58.3
+    ["cost_per_new_customer", "100"], // 400 / 4
     ["open_rate", "25"], // 1000 / 4000 * 100
     ["click_rate", "5"], // 200 / 4000 * 100
     ["unsubscribe_rate", "0.2"], // 8 / 4000 * 100

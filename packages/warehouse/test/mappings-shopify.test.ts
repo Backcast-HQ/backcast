@@ -116,6 +116,40 @@ describe("shopify mappings", () => {
     expect(mappings.saleLine.safeParse(line({ productTitle: "" })).success).toBe(false);
   });
 
+  it("keeps an order's attribution on the order and each of its sales, the type from the index", () => {
+    const visit = {
+      customerOrderIndex: 2,
+      // The connector's type is recomputed from the index, so the two always agree.
+      customerType: "new",
+      salesChannel: "Online Store",
+      discountCode: "WELCOME10",
+      landingPath: "/products/mug",
+      referringHost: "www.google.com",
+      visitSource: "google",
+      utmSource: "google",
+      utmMedium: "cpc",
+      utmCampaign: "Fall",
+      utmContent: null,
+      utmTerm: null,
+    };
+    const want = { ...visit, customerType: "returning" };
+    expect(
+      mappings.shopifySaleLines.map(mappings.saleLine.parse(line(visit)), ctx)[0],
+    ).toMatchObject(want);
+    expect(
+      mappings.shopifyOrderRows.map(mappings.orderRow.parse(order(visit)), ctx)[0],
+    ).toMatchObject(want);
+    // Rows landed before attribution was read have none.
+    expect(mappings.shopifyOrderRows.map(mappings.orderRow.parse(order()), ctx)[0]).toMatchObject({
+      customerOrderIndex: null,
+      customerType: null,
+      salesChannel: null,
+      utmSource: null,
+    });
+    expect(mappings.orderRow.safeParse(order({ customerOrderIndex: 0 })).success).toBe(false);
+    expect(mappings.orderRow.safeParse(order({ landingPath: "" })).success).toBe(false);
+  });
+
   it("keeps an order's country and state on the order and each of its sales", () => {
     const place = { countryCode: "US", regionCode: "CA", region: "California" };
     expect(

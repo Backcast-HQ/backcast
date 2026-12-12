@@ -3,14 +3,21 @@
 
 import { dayIn, PermanentError } from "@backcast/connectors-sdk";
 import { z } from "zod";
+import {
+  ATTRIBUTION_FIELDS,
+  attributionNode,
+  attributionOf,
+  attributionRow,
+} from "./attribution.ts";
 import { PLACE_FIELDS, placeNode, placeOf, placeRow } from "./place.ts";
 
 /**
- * Order fields only, no nested connections, so a page is cheap and can be large. This is a second
- * pass over the orders the sales stream also reads; it costs about a quarter of a sales page per
- * 250 orders, and keeps each stream's restatement and failures its own.
+ * Order fields only, no nested connections, so a page is cheap. This is a second pass over the
+ * orders the sales stream also reads, and keeps each stream's restatement and failures its own.
+ * Each order asks for up to seven small objects (two addresses, the app, the journey, its last visit
+ * and UTM tags; ADR 0034), so 100 orders stay under the 1,000 points one query may ask for.
  */
-const ORDERS_PER_PAGE = 250;
+const ORDERS_PER_PAGE = 100;
 
 /** The orders query, with each order's place or, where the shop won't share addresses, without. */
 export const orderRowsQuery = (
@@ -18,7 +25,7 @@ export const orderRowsQuery = (
 ) => `query OrderRows($q: String!, $after: String) {
   orders(first: ${ORDERS_PER_PAGE}, after: $after, query: $q, sortKey: UPDATED_AT) {
     pageInfo { hasNextPage endCursor }
-    nodes { id test processedAt cancelledAt sourceName currencyCode${withPlace ? ` ${PLACE_FIELDS}` : ""} }
+    nodes { id test processedAt cancelledAt sourceName currencyCode ${ATTRIBUTION_FIELDS}${withPlace ? ` ${PLACE_FIELDS}` : ""} }
   }
 }`;
 
@@ -31,6 +38,7 @@ const orderNode = z.object({
   /** The shop's currency, which every amount on the order is in. */
   currencyCode: z.string(),
   ...placeNode,
+  ...attributionNode,
 });
 
 export const orderRowsPage = z.object({
@@ -57,6 +65,7 @@ export const orderRow = z.object({
   test: z.boolean(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   ...placeRow,
+  ...attributionRow,
 });
 export type OrderRow = z.infer<typeof orderRow>;
 
@@ -81,6 +90,7 @@ export function orderRowOf(o: z.infer<typeof orderNode>, shopTimeZone: string): 
     test: o.test,
     currency: o.currencyCode,
     ...placeOf(o),
+    ...attributionOf(o),
   });
   if (!row.success) {
     const fields = [...new Set(row.error.issues.map((i) => i.path.join(".")))].join(", ");
