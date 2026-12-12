@@ -61,6 +61,11 @@ describe("linkedin mappings", () => {
       engagements: 180,
       // Landing page clicks are LinkedIn's link clicks (ADR 0035).
       linkClicks: 97,
+      // Read before the quartiles were: null, never zero.
+      videoP25: null,
+      videoP50: null,
+      videoP75: null,
+      videoP100: null,
       runId: "run",
     });
   });
