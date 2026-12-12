@@ -599,9 +599,7 @@ async function connectContext(
     config: c.config,
     accountTimeZone: c.account.timeZone ?? "UTC",
     // The workspace's own, as a sync gets (ADR 0034), so a check sees what a sync would.
-    pseudonymize: await deps.db.tenant.withWorkspace(deps.workspaceId, (tx) =>
-      deps.vault.pseudonymizer(tx),
-    ),
+    pseudonymize: await deps.write((tx) => deps.vault.pseudonymizer(tx)),
   };
 }
 
