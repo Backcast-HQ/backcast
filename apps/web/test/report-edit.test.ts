@@ -5,9 +5,10 @@ import {
   addFilterControl,
   addStarterTab,
   addTab,
-  blankModule,
   canAddTab,
+  duplicateModule,
   idsIn,
+  insertModule,
   mintId,
   moveModule,
   moveTab,
@@ -19,6 +20,7 @@ import {
   removeModule,
   removeTab,
   renameTab,
+  suggestedModule,
 } from "../lib/report-edit.ts";
 
 const kpis = (id: string): KpisModule => ({
@@ -95,12 +97,42 @@ describe("report edits", () => {
     expect(JSON.stringify(d)).toBe(before);
   });
 
-  it("gives each type a blank module the editor fills in", () => {
-    for (const type of ["kpis", "chart", "table", "targets", "text"] as const) {
-      expect(blankModule(type, "m").type).toBe(type);
+  it("starts each new module with settings that draw at once, from the brand's headline", () => {
+    for (const brandType of ["online_store", "lead_generation", "both"] as const) {
+      for (const type of ["kpis", "chart", "table", "targets", "text"] as const) {
+        const m = suggestedModule(type, "m", brandType);
+        expect(m.type).toBe(type);
+        // Valid as it is: it goes on the report the moment it's added.
+        expect(checkDefinition(putModule(newDefinition(), "overview", m)).ok).toBe(true);
+        if ("metrics" in m) {
+          for (const k of m.metrics) expect(metricDefinition(k)).toBeDefined();
+        }
+      }
     }
-    const d = putModule(newDefinition(), "overview", blankModule("targets", "t"));
-    expect(checkDefinition(d).ok).toBe(true);
+    expect(suggestedModule("kpis", "m", "lead_generation")).toMatchObject({
+      metrics: ["spend", "leads", "cost_per_lead", "clicks"],
+    });
+    expect(suggestedModule("chart", "m", "online_store")).toMatchObject({ metrics: ["revenue"] });
+  });
+
+  it("inserts a module after another, or last", () => {
+    let d = putModule(newDefinition(), "overview", kpis("a"));
+    d = putModule(d, "overview", kpis("b"));
+    d = insertModule(d, "overview", kpis("c"), "a");
+    expect(d.tabs[0]?.modules.map((m) => m.id)).toEqual(["a", "c", "b"]);
+    d = insertModule(d, "overview", kpis("d"), null);
+    d = insertModule(d, "overview", kpis("e"), "gone");
+    expect(d.tabs[0]?.modules.map((m) => m.id)).toEqual(["a", "c", "b", "d", "e"]);
+  });
+
+  it("duplicates a module just after it, with an id of its own", () => {
+    let d = putModule(newDefinition(), "overview", { ...kpis("kpis"), title: "Headline" });
+    d = putModule(d, "overview", kpis("other"));
+    const copy = duplicateModule(d, "overview", "kpis");
+    expect(copy?.id).toBe("kpis-2");
+    expect(copy?.definition.tabs[0]?.modules.map((m) => m.id)).toEqual(["kpis", "kpis-2", "other"]);
+    expect(copy?.definition.tabs[0]?.modules[1]).toMatchObject({ title: "Headline" });
+    expect(duplicateModule(d, "overview", "missing")).toBeNull();
   });
 
   it("adds a filter control, and removing it drops modules' mentions of it", () => {
