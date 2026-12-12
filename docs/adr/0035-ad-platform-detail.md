@@ -1,6 +1,6 @@
 # 0035. Ad platform detail below the campaign
 
-- Status: Proposed
+- Status: Accepted (2026-12-12)
 - Amends: [0002](0002-warehouse.md) (ad re-cuts below the campaign, more columns on the campaign
   facts, and the first period table for reach), [0009](0009-semantic-layer-and-query-api.md) (`ad.`
   dimensions, dimensions read through a names table, and period measures),
@@ -442,8 +442,8 @@ absent, a stream stays hourly as every existing one does.
   Standard access, which has no daily cap. Standard access still takes an application: Google's
   Compliance team audits it by hand, started from the Google Ads API Overview page of a project
   already at Basic. Backcast Cloud serves every tenant from one Cloud project, so Cloud needs
-  Standard access, and so needs that application to be made and approved; whether and when to
-  apply is EJ's decision, still open. The search term
+  Standard access, and so needs that application to be made and approved: the maintainer is
+  applying for it on hosted Backcast's Cloud project (2026-12-12). The search term
   backfill stops at 13 months. Google's per-customer throttle is already a rate-limit error the
   runner retries later.
 - **Meta.** Per account, on top of today's two Insights requests an hour (48 a day): every 6 hours,
@@ -522,8 +522,8 @@ the report builder's breakdown labels, demo data and docs.
   run (1,200 a day) for the busiest accounts, against quotas LinkedIn shows only in its developer
   portal; a rate limit there costs landing pages for that run, never the data. A self-hosted install on
   Google Basic access tops out around 159 Google accounts per Cloud project (about 30 on
-  Explorer); Cloud needs Standard access, which takes an application Google audits by hand, not
-  yet made.
+  Explorer); Cloud needs Standard access, which takes an application Google audits by hand, applied
+  for on hosted Backcast's Cloud project.
 - Search impression share is the first approximate metric, labeled so everywhere it shows.
 - Dimensions read through names tables generalize how `campaign_name` already works, so the query
   layer has one way to name things.
@@ -534,8 +534,8 @@ the report builder's breakdown labels, demo data and docs.
 
 ## Open questions
 
-The four questions raised while drafting are answered in the decision above, as recommendations
-the maintainer accepts or overrides with this ADR:
+The four questions raised while drafting are answered in the decision above, and the maintainer
+accepted each answer with this ADR:
 
 1. **Google reach:** included, in `wh.ad_reach`, for the campaign types Google reports it on, with
    no account row.
