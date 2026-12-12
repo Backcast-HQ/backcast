@@ -133,10 +133,14 @@ test("a scorecard is one number on its own tile, with its trend and days", async
 
 test("a section heading is a text module with a heading and a subtitle", async ({ page }, info) => {
   // The builder saves a draft as it goes; this test never does, so other runs read the report
-  // as written. Its saves (posts to the edit page) are stopped and counted.
+  // as written. Its saves (posts to the edit page that carry `loadedAt`) are stopped and counted;
+  // the canvas's previews, which only read, go through.
   let saves = 0;
   await page.route(`**${REPORT}/edit**`, (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+    const req = route.request();
+    if (req.method() !== "POST" || !(req.postData() ?? "").includes("loadedAt")) {
+      return route.continue();
+    }
     saves += 1;
     return route.abort();
   });
@@ -151,7 +155,10 @@ test("a section heading is a text module with a heading and a subtitle", async (
   await form.getByLabel("Subtitle").fill("Google Ads");
   await expectAccessible(page);
   await screenshot(page, info, "report-heading-editor", { fullPage: false });
-  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page
+    .getByRole("complementary", { name: "Text settings" })
+    .getByRole("button", { name: "Done", exact: true })
+    .click();
   await expect(form).toBeHidden();
   // The builder lists it as text, its heading as its name.
   await expect(page.getByRole("button", { name: "Edit Paid search" })).toBeVisible();

@@ -245,7 +245,7 @@ export function suggestedModule(type: ModuleType, id: string, brandType: BrandTy
     case "targets":
       return { id, type };
     case "text":
-      return { id, type, title: "New section" };
+      return { id, type, body: "Write here." };
   }
 }
 

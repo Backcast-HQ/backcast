@@ -247,7 +247,11 @@ export function ReportBuilder({
   // A section heading is a preset, not a type: a text module with only a heading and a subtitle.
   const addHeading = () => {
     if (!tab || !canAddModule(definition, tab.id)) return;
-    const made = suggestedModule("text", mintId("heading", idsIn(definition)), brandType);
+    const made: Module = {
+      id: mintId("heading", idsIn(definition)),
+      type: "text",
+      title: "New section",
+    };
     edit(insertModule(definition, tab.id, made, chosen?.id ?? null));
     select(made.id);
   };
