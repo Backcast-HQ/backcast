@@ -887,8 +887,10 @@ function joinsFor(b: Binding, dimensions: readonly string[], ids: readonly strin
 }
 
 /** A column's value as results give it (columnValue), in SQL: blank and `(not set)` are null. */
+/** Blank as JavaScript's trim() sees it: any whitespace, Unicode spaces and the BOM included. */
+const BLANK = String.raw`^[[:space:]\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$`;
 const normalized = (column: PgColumn | SQL) =>
-  sql`(case when trim(${column}::text) = '' or ${column}::text = '(not set)' then null
+  sql`(case when ${column}::text ~ ${BLANK} or ${column}::text = '(not set)' then null
             else ${column}::text end)`;
 
 /**
@@ -905,7 +907,9 @@ async function readDistinct(
   groupBy: string | undefined,
   filters: readonly DimensionFilter[],
 ): Promise<{ period: number; value: string | null; count: number }[]> {
-  if (!b.distinct || reading.length === 0 || asked.length === 0) return [];
+  const only = b.connectionIds;
+  const read = only ? reading.filter((id) => only.includes(id)) : reading;
+  if (!b.distinct || read.length === 0 || asked.length === 0) return [];
   const columnOf = (d: string) => {
     const column = b.columns?.[d as ColumnDimension];
     if (!column) throw new Error(`${d} isn't a column of this binding`);
@@ -937,7 +941,7 @@ async function readDistinct(
     sql`, `,
   );
   const where = and(
-    inArray(b.connectionId, [...reading]),
+    inArray(b.connectionId, [...read]),
     between(b.date, from, to),
     b.rows,
     b.filter,
