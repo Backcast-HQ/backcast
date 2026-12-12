@@ -108,7 +108,8 @@ none, so they count as `null` until the store's next full reload (see
 [Shopify](../connectors/shopify.mdx)).
 
 The ad platforms' own breakdowns split spend, impressions, clicks, video views and depth, Google's
-all conversions, and the rates built on them:
+conversions and all conversions, the conversion actions (ad conversions, ad leads, link clicks,
+post engagements, appointments, and attributed orders and revenue), and the rates built on them:
 
 | Dimension           | What it is                                                 | Platforms                          |
 | ------------------- | ---------------------------------------------------------- | ---------------------------------- |
@@ -129,8 +130,16 @@ and Meta is Google's keywords, with a warning that Meta's spend isn't in it. Sea
 to less than the total: Google leaves out rare ones, and Backcast keeps each ad group's top terms
 a day and folds the rest, which no term includes. `ad.device` and `ad.search_term` together have
 no data. `ad.campaign_group` is a campaign's own, like its name: other platforms' campaigns are
-"(not set)" rather than left out. Only the metrics above split by it: paid engagement, view-through
-conversions, cart revenue and conversion actions answer null by it.
+"(not set)" rather than left out. Only the metrics above split by these: paid engagement,
+view-through conversions and cart revenue answer null by them.
+
+Conversion actions split by ad group on Google Ads (the brand's chosen actions), Meta, TikTok and
+Choozle, by ad on Meta, TikTok and LinkedIn, and by device on Meta; Google's own conversions split
+by every breakdown above. An ad group, ad or device that spent and recorded none of an action is 0,
+not missing. Other platforms are left out with a warning naming them, as above: ad conversions by
+`ad.device` are Google's and Meta's, with a warning for TikTok, and by `ad.keyword` are Google's
+alone. LinkedIn's link clicks are its own column, with no breakdown, so they're left out of link
+clicks by any of these.
 
 Any metric whose source lacks a dimension the request groups or filters by comes back `null` with
 a `not_by_dimension` warning, never as an unsplit total or 0.

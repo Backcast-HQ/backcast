@@ -257,13 +257,21 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // (ADR 0032). The others answer null rather than an unsplit total. Every row has a platform.
   const split = await campaignSplit(tx, query, accounts);
   const dimensions = split?.dimensions ?? [];
+  const leftOut = new Set<string>();
   if (dimensions.length > 0) {
     for (const [input, bindings] of bound) {
       const read = bindings.map((b) => bindingFor(b, dimensions));
-      if (read.every((b) => b !== null)) {
+      // A binding of named platforms that can't split leaves them out, as a re-cut that doesn't
+      // cover them does (ADR 0035), when another binding of the input splits: Google's
+      // conversions by keyword, without Meta's purchases.
+      const splits =
+        read.some((b) => b !== null) &&
+        read.every((b, i) => b !== null || bindings[i]?.providers !== undefined);
+      if (splits) {
         const covered: Binding[] = [];
         for (const [i, b] of read.entries()) {
-          covered.push(await coveredBy(b, bindings[i] as Binding, input));
+          const kept = await coveredBy(b, bindings[i] as Binding, input);
+          if (kept) covered.push(kept);
         }
         bound.set(input, covered);
         continue;
@@ -285,17 +293,25 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   /**
    * A re-cut that names its platforms reads only their connections; each other platform with
    * rows of the input's totals in range is left out of the input, with a warning naming it (ADR
-   * 0035). A platform that never reports the input (Meta's search share) isn't named.
+   * 0035). A platform that never reports the input (Meta's search share) isn't named. With no
+   * re-cut (null), the binding's platforms are all left out; only those it reads are ever named,
+   * since the input's other bindings read the rest.
    */
-  async function coveredBy(b: Binding, totals: Binding, input: string): Promise<Binding> {
-    // Only a re-cut: a binding read whole names its platforms to pick its own (ADR 0032), and the
-    // input's other bindings read the rest.
-    if (!b.providers || b === totals) return b;
+  async function coveredBy(
+    b: Binding | null,
+    totals: Binding,
+    input: string,
+  ): Promise<Binding | null> {
+    // Only a re-cut: a binding read whole names its platforms to pick its own (ADR 0032).
+    if (b !== null && (!b.providers || b === totals)) return b;
     // A re-cut may cover a dimension on fewer platforms than it has (LinkedIn's ads have no group).
-    const providers = dimensions.reduce<readonly string[]>((ps, d) => {
-      const own = b.dimensionProviders?.[d as ColumnDimension];
-      return own ? ps.filter((p) => own.includes(p)) : ps;
-    }, b.providers);
+    const providers =
+      b === null
+        ? []
+        : dimensions.reduce<readonly string[]>((ps, d) => {
+            const own = b.dimensionProviders?.[d as ColumnDimension];
+            return own ? ps.filter((p) => own.includes(p)) : ps;
+          }, b.providers ?? []);
     const dimension = dimensions.find((d) => d.startsWith("ad.")) ?? dimensions[0] ?? "";
     const lastDay = addDays(dayIn(zone, query.now ?? new Date()), -1);
     const through = query.to < lastDay ? query.to : lastDay;
@@ -303,6 +319,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       (a) =>
         AD_PROVIDERS.includes(a.provider) &&
         !providers.includes(a.provider) &&
+        (totals.providers?.includes(a.provider) ?? true) &&
+        (totals.connectionIds?.includes(a.id) ?? true) &&
         (split?.source(a.id).kept ?? true),
     );
     const withRows =
@@ -326,12 +344,17 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       ...new Set(others.filter((a) => reporting.has(a.id)).map((a) => a.provider)),
     ].sort();
     for (const platform of left) {
+      // An action and the totals marking its days (ADR 0032) leave out the same platform: once.
+      const key = `${input}\u0000${platform}`;
+      if (leftOut.has(key)) continue;
+      leftOut.add(key);
       for (const metric of query.metrics) {
         if (inputsOf(metricOf(metric)).includes(input)) {
           warnings.push({ code: "not_by_dimension", metric, input, dimension, platform });
         }
       }
     }
+    if (b === null) return null;
     const kept = accounts.filter((a) => providers.includes(a.provider)).map((a) => a.id);
     return {
       ...b,
