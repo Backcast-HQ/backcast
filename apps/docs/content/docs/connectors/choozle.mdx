@@ -13,6 +13,8 @@ with data becomes an effort after its first sync, ready to assign to an engageme
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `campaign_report_daily`  | Each campaign's spend, impressions and clicks, with its name. Auctions bid on are kept in the raw data too.                 |
 | `campaign_actions_daily` | Each campaign's conversions per day, per conversion pixel, split into post-click and post-view, with the revenue each sent. |
+| `ad_group_report_daily`  | Each ad group's (line item's) spend, impressions and clicks per day, with its name.                                         |
+| `ad_group_actions_daily` | Each ad group's conversions per day, per pixel, post-click and post-view, with their revenue.                               |
 
 Choozle reports one row per ad group per day. Backcast adds each campaign's ad groups together, so
 a campaign's day is exactly the sum of its ad groups. Spend is what the advertiser is billed,
@@ -100,7 +102,8 @@ trades the signature for a token that lasts two hours.
 - **What's stored.** The profile's email and secret key, encrypted with the workspace's own key; the
   key is never shown again or sent to the browser. The email usually names the login too. Each
   account's ID and name. Per campaign and day: its name, spend, impressions, clicks, auctions bid
-  on, and conversions and revenue per pixel.
+  on, and conversions and revenue per pixel; the same per ad group, with its name, except auctions
+  bid on.
 - **What isn't.** Choozle's reports hold no people: no user IDs, no emails, nothing about who saw an
   ad or converted.
 - **Revoking access.** In Backcast, open the brand, then **Connections**, and select **Remove…** on

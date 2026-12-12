@@ -9,8 +9,9 @@ import {
   TransientError,
 } from "@backcast/connectors-sdk";
 import { type Recording, recordedHttp, testContext } from "@backcast/connectors-sdk/testing";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
+  forgetReports,
   addDecimals,
   amount,
   type CampaignReportRow,
@@ -26,6 +27,8 @@ import {
   toCampaignReportRows,
 } from "../src/index.ts";
 import recordings from "./fixtures/recordings.json";
+
+beforeEach(() => forgetReports());
 
 const all = recordings as Recording[];
 const credentials = { email: "api+demo@example.com", apiKey: "demo-secret-key" };
