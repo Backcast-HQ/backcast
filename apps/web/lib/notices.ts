@@ -48,6 +48,11 @@ export function warningNotices(
             : `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
         );
         break;
+      case "not_by_period":
+        add(
+          `${label(w.metric)} counts each person once per day, week or month, so it shows a value only for a whole day, a Monday-to-Sunday week or a calendar month.`,
+        );
+        break;
       case "data_retention":
         add(
           `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,
