@@ -89,6 +89,33 @@ describe("shopify mappings", () => {
     expect(mappings.saleLine.safeParse(line({ actionType: "order" })).success).toBe(false);
   });
 
+  it("keeps a product line's product, and loads lines landed before products as none", () => {
+    const product = {
+      productId: "8000000001",
+      productTitle: "Trail Runner",
+      variantTitle: "Blue / 9",
+      vendor: "Northpeak",
+      sku: "TR-BLU-9",
+      productType: "Shoes",
+    };
+    expect(
+      mappings.shopifySaleLines.map(mappings.saleLine.parse(line(product)), ctx)[0],
+    ).toMatchObject(product);
+    expect(mappings.shopifySaleLines.map(mappings.saleLine.parse(line()), ctx)[0]).toMatchObject({
+      productId: null,
+      productTitle: null,
+      variantTitle: null,
+      vendor: null,
+      sku: null,
+      productType: null,
+    });
+    // A product id is Shopify's number, never a gid or anything else; titles are never empty.
+    expect(
+      mappings.saleLine.safeParse(line({ productId: "gid://shopify/Product/1" })).success,
+    ).toBe(false);
+    expect(mappings.saleLine.safeParse(line({ productTitle: "" })).success).toBe(false);
+  });
+
   it("keeps an order's country and state on the order and each of its sales", () => {
     const place = { countryCode: "US", regionCode: "CA", region: "California" };
     expect(
@@ -181,8 +208,9 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
   });
 
   it("loads an order's lines, then replaces the order when a return lands months later", async () => {
+    const product = { productId: "8000000001", productTitle: "Trail Runner", sku: "TR-1" };
     const sold = [
-      line(),
+      line(product),
       line({
         saleId: "gid://shopify/Sale/2",
         lineType: "SHIPPING",
@@ -199,6 +227,7 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
         saleId: "gid://shopify/Sale/3",
         happenedAt: "2026-06-10T15:00:00Z",
         actionType: "RETURN",
+        ...product,
         quantity: -1,
         totalAmount: "-21.20",
         totalTax: "-1.20",
@@ -212,14 +241,24 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
           action: shopifySales.actionType,
           line: shopifySales.lineType,
           amount: shopifySales.totalAmount,
+          title: shopifySales.productTitle,
+          sku: shopifySales.sku,
         })
         .from(shopifySales)
         .orderBy(asc(shopifySales.reportDate), asc(shopifySales.saleId)),
     );
+    const trail = { title: "Trail Runner", sku: "TR-1" };
     expect(rows).toEqual([
-      { date: "2026-03-01", action: "order", line: "product", amount: "21.200000" },
-      { date: "2026-03-01", action: "order", line: "shipping", amount: "5.950000" },
-      { date: "2026-06-10", action: "return", line: "product", amount: "-21.200000" },
+      { date: "2026-03-01", action: "order", line: "product", amount: "21.200000", ...trail },
+      {
+        date: "2026-03-01",
+        action: "order",
+        line: "shipping",
+        amount: "5.950000",
+        title: null,
+        sku: null,
+      },
+      { date: "2026-06-10", action: "return", line: "product", amount: "-21.200000", ...trail },
     ]);
   });
 

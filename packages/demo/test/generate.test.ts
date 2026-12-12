@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("672c79e07e4c595f9e01a9ee9d7c69ed5b894d869b03dac2360faa583ead2fae");
+    expect(hash).toBe("39cfd4ef7a63d6a2ff363aeb02f32f108bda19c8bb44390ebd5c1220d0be5e5f");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -215,6 +215,26 @@ describe("generateDemo", () => {
     }
     expect(returning / orders.length).toBeGreaterThan(0.3);
     expect(returning / orders.length).toBeLessThan(0.42);
+  });
+
+  it("sells products from a small catalog, returns the product sold, and ships none", () => {
+    const sales = data.streams["shopify/sales"];
+    const products = sales.filter((s) => s.lineType === "PRODUCT");
+    expect(products.every((s) => s.productTitle && s.vendor && s.sku && s.productType)).toBe(true);
+    expect(new Set(products.map((s) => s.productTitle)).size).toBe(6);
+    expect(new Set(products.map((s) => s.vendor))).toEqual(new Set(["Demo Roasters", "Brewline"]));
+    expect(sales.filter((s) => s.lineType === "SHIPPING").every((s) => s.productId === null)).toBe(
+      true,
+    );
+    const firstLine = new Map<string, string | null>();
+    for (const s of products) {
+      if (s.actionType === "ORDER" && !firstLine.has(s.orderId)) {
+        firstLine.set(s.orderId, s.sku);
+      }
+    }
+    const returns = products.filter((s) => s.actionType === "RETURN");
+    expect(returns.length).toBeGreaterThan(0);
+    for (const r of returns) expect(r.sku).toBe(firstLine.get(r.orderId));
   });
 
   it("peaks on Black Friday and Cyber Monday", () => {

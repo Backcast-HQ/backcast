@@ -23,6 +23,11 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   paid: net sales plus shipping, duties, fees and taxes, without tips or gift cards.
 - **Units.** **Units sold**, units added by order edits included, **Units returned** (negative,
   as Shopify shows them), **Net units sold**, and **Units per order**, units sold over orders.
+- **Products.** Each product line keeps its product: the title and variant as sold, the vendor,
+  the SKU and the product's type. Sales, discounts, returns, taxes and units split by any of them
+  (**Product**, **Product variant**, **Vendor**, **Product type**, **SKU**); orders don't, since an
+  order can hold several products. Sales loaded before Backcast read products have none until the
+  next full reload.
 - **Days.** Every sale and order is placed on the brand's reporting day exactly, from its own
   timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
 - **Place.** Each order's country and state or province, from its shipping address, or its billing
@@ -242,7 +247,8 @@ request at a time and waits when Shopify asks it to.
 ## Privacy
 
 Backcast never loads a Shopify customer's details: no names, emails, street addresses, phone numbers
-or customer IDs. Each sale keeps its order ID, amounts, product line type and time; each order its
+or customer IDs. Each sale keeps its order ID, amounts, line type, time and, on a product line, the
+product it sold; each order its
 ID, times, source and test flag. Both keep the order's country and state or province, and nothing
 finer: a state is shared by millions of people and can't be used to find or contact anyone. The token is stored encrypted with the workspace's key and only
 ever sent to the store.

@@ -264,6 +264,35 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0064 adds products to Shopify sale lines, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0064");
+    const productColumns = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name = 'shopify_sales'
+             and column_name in ('product_id', 'product_title', 'variant_title', 'vendor', 'sku',
+               'product_type') order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await productColumns()).toEqual([]);
+    expect(await migrateUp(c)).toContain("0064_shopify_products");
+    expect(await productColumns()).toEqual([
+      "product_id",
+      "product_title",
+      "product_type",
+      "sku",
+      "variant_title",
+      "vendor",
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await productColumns()).toEqual([]);
+    await migrateUp(c);
+  });
+
   it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

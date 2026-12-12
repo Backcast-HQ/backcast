@@ -54,6 +54,11 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "web.medium": "GA4 medium",
   "search.query": "Search query",
   "search.device": "Search device",
+  "product.title": "Product",
+  "product.variant": "Product variant",
+  "product.vendor": "Vendor",
+  "product.type": "Product type",
+  "product.sku": "SKU",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */

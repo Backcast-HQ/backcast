@@ -199,6 +199,88 @@ const FLOWS: [id: string, name: string, channel: string, share: number, orderRat
   ["demo-flow-post-purchase", "Post-purchase", "email", 0.3, 0.003],
 ];
 
+// The shop's catalog (ADR 0034): each product line sells one of these, drawn by its share.
+const PRODUCTS: {
+  id: string;
+  title: string;
+  variants: string[];
+  vendor: string;
+  type: string;
+  sku: string;
+  share: number;
+}[] = [
+  {
+    id: "7100000001",
+    title: "House Blend",
+    variants: ["12 oz / Whole bean", "12 oz / Ground", "2 lb / Whole bean"],
+    vendor: "Demo Roasters",
+    type: "Coffee",
+    sku: "HB",
+    share: 0.34,
+  },
+  {
+    id: "7100000002",
+    title: "Single Origin Ethiopia",
+    variants: ["12 oz / Whole bean", "12 oz / Ground"],
+    vendor: "Demo Roasters",
+    type: "Coffee",
+    sku: "ETH",
+    share: 0.22,
+  },
+  {
+    id: "7100000003",
+    title: "Decaf Colombia",
+    variants: ["12 oz / Whole bean"],
+    vendor: "Demo Roasters",
+    type: "Coffee",
+    sku: "DEC",
+    share: 0.12,
+  },
+  {
+    id: "7100000004",
+    title: "Coffee Subscription",
+    variants: ["Monthly", "Every two weeks"],
+    vendor: "Demo Roasters",
+    type: "Subscription",
+    sku: "SUB",
+    share: 0.18,
+  },
+  {
+    id: "7100000005",
+    title: "Pour-Over Kettle",
+    variants: ["Matte black"],
+    vendor: "Brewline",
+    type: "Equipment",
+    sku: "KTL",
+    share: 0.08,
+  },
+  {
+    id: "7100000006",
+    title: "Ceramic Mug",
+    variants: ["White", "Slate"],
+    vendor: "Brewline",
+    type: "Merch",
+    sku: "MUG",
+    share: 0.06,
+  },
+];
+
+/** A product line's product, drawn on its own so the rest of the demo stays as it was. */
+function drawProduct(r: ReturnType<typeof rng>) {
+  let x = r.next();
+  const p = PRODUCTS.find((q) => (x -= q.share) < 0) ?? PRODUCTS[0];
+  if (!p) throw new Error("no products");
+  const v = Math.floor(r.next() * p.variants.length);
+  return {
+    productId: p.id,
+    productTitle: p.title,
+    variantTitle: p.variants[v] ?? null,
+    vendor: p.vendor,
+    sku: `${p.sku}-${v + 1}`,
+    productType: p.type,
+  };
+}
+
 const DEVICES: [device: "MOBILE" | "DESKTOP" | "TABLET", share: number, positionShift: number][] = [
   ["MOBILE", 0.62, 0.9],
   ["DESKTOP", 0.35, -1.1],
@@ -513,6 +595,7 @@ export function generateDemo(): DemoDataset {
         lineType: "PRODUCT" | "SHIPPING",
         quantity: number | null,
         cents: { amount: number; discount: number; tax: number },
+        product: ReturnType<typeof drawProduct> | null = null,
       ) =>
         streams["shopify/sales"].push({
           date: localDate(at, TZ),
@@ -528,6 +611,12 @@ export function generateDemo(): DemoDataset {
           test: false,
           currency: CURRENCY,
           ...place,
+          productId: product?.productId ?? null,
+          productTitle: product?.productTitle ?? null,
+          variantTitle: product?.variantTitle ?? null,
+          vendor: product?.vendor ?? null,
+          sku: product?.sku ?? null,
+          productType: product?.productType ?? null,
         });
       // Each product line: its price less any promotion discount, plus 6% tax.
       const lines = Array.from({ length: o.int(1, 4) }, () => {
@@ -536,7 +625,8 @@ export function generateDemo(): DemoDataset {
         const tax = Math.round((gross - discount) * 0.06);
         return { amount: gross - discount + tax, discount, tax };
       });
-      for (const line of lines) sale(instant, "ORDER", "PRODUCT", 1, line);
+      const products = lines.map((_, n) => drawProduct(rng("shopify-product", `${orderId}/${n}`)));
+      lines.forEach((line, n) => sale(instant, "ORDER", "PRODUCT", 1, line, products[n]));
       const merchandise = lines.reduce((n, l) => n + l.amount - l.tax, 0);
       sale(instant, "ORDER", "SHIPPING", null, {
         amount: merchandise >= 4000 ? 0 : 595,
@@ -549,11 +639,18 @@ export function generateDemo(): DemoDataset {
       if (first && o.next() < 0.04) {
         const at = new Date(instant.getTime() + o.int(7, 21) * 86_400_000);
         if (localDate(at, TZ) <= DEMO_TO) {
-          sale(at, "RETURN", "PRODUCT", -1, {
-            amount: -first.amount,
-            discount: -first.discount,
-            tax: -first.tax,
-          });
+          sale(
+            at,
+            "RETURN",
+            "PRODUCT",
+            -1,
+            {
+              amount: -first.amount,
+              discount: -first.discount,
+              tax: -first.tax,
+            },
+            products[0],
+          );
         }
       }
     }
