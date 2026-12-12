@@ -129,13 +129,22 @@ upgrade() {
   jq -e '.ok == true and (.version | type == "string")' "$WORK/health" > /dev/null ||
     fail "/api/health doesn't say ok with a version"
 
-  for _ in $(seq 1 30); do
-    compose "$REPO/docker" logs worker 2>&1 | grep -q "sync dispatcher started" && break
+  # Wait for both lines: the worker logs them in either order, and a cold start on a busy runner
+  # can take more than a minute.
+  local worker_logs=""
+  for _ in $(seq 1 90); do
+    worker_logs=$(compose "$REPO/docker" logs worker 2>&1)
+    grep -q "job runner started" <<< "$worker_logs" &&
+      grep -q "sync dispatcher started" <<< "$worker_logs" && break
     sleep 2
   done
-  compose "$REPO/docker" logs worker 2>&1 | grep -q "job runner started" ||
+  if ! grep -q "job runner started" <<< "$worker_logs" ||
+    ! grep -q "sync dispatcher started" <<< "$worker_logs"; then
+    echo "$worker_logs" | tail -40
+  fi
+  grep -q "job runner started" <<< "$worker_logs" ||
     fail "the worker's job runner didn't start"
-  compose "$REPO/docker" logs worker 2>&1 | grep -q "sync dispatcher started" ||
+  grep -q "sync dispatcher started" <<< "$worker_logs" ||
     fail "the worker's sync dispatcher didn't start"
 
   orders=$(read_orders)
