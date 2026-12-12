@@ -105,7 +105,8 @@ export function MapChart({
 }) {
   const { names, failed } = useOutlineNames(map);
   const drawn = useMemo(
-    () => (names ? areas.filter((a) => names.has(a.key)) : areas),
+    // Nothing until the outline's names are known, so the scale is set once, by places drawn.
+    () => (names ? areas.filter((a) => names.has(a.key)) : []),
     [areas, names],
   );
   const missing = names ? areas.filter((a) => !names.has(a.key)) : [];
@@ -117,7 +118,8 @@ export function MapChart({
   const fmt = (v: number) => formatValue(v, { unit, currency, locale, compact: true }) ?? "";
   const option = useCallback(
     (c: ChartColors) => {
-      const top = c.series[0] ?? c.line;
+      // A missing variable reads as "", so `||`, not `??`.
+      const top = c.series[0] || c.line;
       const bottom = mix(c.surface, top, PALEST);
       const shade = (v: number) =>
         mix(bottom, top, Math.min(1, Math.max(0, (v - low) / (high - low))));
@@ -192,7 +194,11 @@ export function MapChart({
   }
   return (
     <div className="flex flex-col gap-2">
-      <EChart option={option} label={label} className={className} map={map} />
+      {names ? (
+        <EChart option={option} label={label} className={className} map={map} />
+      ) : (
+        <div role="img" aria-label={label} className={className} />
+      )}
       <div className="flex items-center gap-2 font-mono text-[11px] text-muted" aria-hidden="true">
         <span className="tabular">{fmt(low)}</span>
         <span
@@ -201,7 +207,7 @@ export function MapChart({
             background: `linear-gradient(to right, color-mix(in srgb, var(--viz-1) ${PALEST * 100}%, var(--surface)), var(--viz-1))`,
           }}
         />
-        <span className="tabular">{fmt(high)}</span>
+        {most > low ? <span className="tabular">{fmt(high)}</span> : null}
         <span
           className="ml-2 size-2 rounded-sm bg-sunken [print-color-adjust:exact]"
           aria-hidden="true"
