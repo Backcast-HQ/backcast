@@ -23,6 +23,10 @@ import {
   googleCampaignPerformance,
   googleConversionActions,
   googleDevices,
+  googleAdGroupActions,
+  googleKeywords,
+  googleSearchShare,
+  googleSearchTerms,
 } from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
@@ -72,12 +76,20 @@ export {
   adGroupDailyRow,
   campaignPerformanceDaily,
   conversionActionDaily,
+  adGroupActionDailyRow,
   deviceDailyRow,
+  googleAdGroupActions,
   googleAdGroups,
   googleAds,
   googleCampaignPerformance,
   googleConversionActions,
   googleDevices,
+  googleKeywords,
+  googleSearchShare,
+  googleSearchTerms,
+  keywordDailyRow,
+  searchShareDailyRow,
+  searchTermDailyRow,
 } from "./google-ads.ts";
 export {
   merchantPerformance,
@@ -147,6 +159,10 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(googleAdGroups),
   entry(googleAds),
   entry(googleDevices),
+  entry(googleKeywords),
+  entry(googleSearchTerms),
+  entry(googleAdGroupActions),
+  entry(googleSearchShare),
   entry(metaCampaignInsights),
   entry(metaCampaignActions),
   entry(tiktokCampaignReport),
