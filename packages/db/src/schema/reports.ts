@@ -1,4 +1,5 @@
 import {
+  boolean,
   foreignKey,
   index,
   integer,
@@ -45,6 +46,11 @@ export const reports = pgTable(
     templateVersion: integer("template_version"),
     /** Set on a report locked to its template: the definition it keeps to. */
     lockedDefinition: jsonb("locked_definition").$type<unknown>(),
+    /**
+     * The brand's Dashboard: the report its Overview shows. One per brand at most; made for it
+     * from the core's `dashboard` starter, never deleted on its own.
+     */
+    dashboard: boolean("dashboard").notNull().default(false),
     /** Members of this workspace; each set null (only that column) when they leave. */
     createdBy: uuid("created_by"),
     updatedBy: uuid("updated_by"),
@@ -67,6 +73,9 @@ export const reports = pgTable(
       foreignColumns: [memberships.workspaceId, memberships.userId],
     }),
     index("reports_brand").on(t.workspaceId, t.brandId, t.updatedAt.desc()),
+    uniqueIndex("reports_one_dashboard")
+      .on(t.workspaceId, t.brandId)
+      .where(sql`dashboard`),
     index("reports_template")
       .on(t.workspaceId, t.templateSource, t.templateId)
       .where(sql`template_source is not null`),

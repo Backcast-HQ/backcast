@@ -393,8 +393,13 @@ describe.runIf(adminUrl)("migrations", () => {
     const migration = loadMigrations().find((m) => m.id === "0035_reports");
     const versions = loadMigrations().find((m) => m.id === "0044_report_versions");
     const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
-    if (!migration || !versions || !lock) throw new Error("0035, 0044 or 0047 is missing");
-    // 0044's history and 0047's columns hang off reports, so they come down first and go back up after.
+    const dashboard = loadMigrations().find((m) => m.id === "0056_dashboard");
+    if (!migration || !versions || !lock || !dashboard) {
+      throw new Error("0035, 0044, 0047 or 0056 is missing");
+    }
+    // 0044's history and 0047's and 0056's columns hang off reports, so they come down first and
+    // go back up after.
+    await c.query(dashboard.down);
     await c.query(lock.down);
     await c.query(versions.down);
     await c.query(migration.down);
@@ -402,6 +407,7 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query(migration.up);
     await c.query(versions.up);
     await c.query(lock.up);
+    await c.query(dashboard.up);
     await insert('{"version": 1}');
     await c.query("delete from brands where id = $1", [brand]);
     const { rows } = await c.query("select 1 from reports where workspace_id = $1", [ws]);
@@ -859,6 +865,48 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
     await c.query("delete from users where id = $1", [user]);
     await migrateUp(c);
+  });
+
+  it("0056 marks one Dashboard per brand at most, and its down unmarks it", async () => {
+    const ws = "00000000-0000-4000-8000-000000000561";
+    const brand = "00000000-0000-4000-8000-000000000562";
+    const other = "00000000-0000-4000-8000-000000000563";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0056')", [ws]);
+    for (const b of [brand, other]) {
+      await c.query(
+        `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+         values ($1, $2, 'b', 'UTC', 'USD')`,
+        [ws, b],
+      );
+    }
+    const report = (b: string, dashboard: boolean) =>
+      c.query(
+        `insert into reports (workspace_id, id, brand_id, name, definition, dashboard)
+         values ($1, gen_random_uuid(), $2, 'r', '{}'::jsonb, $3)`,
+        [ws, b, dashboard],
+      );
+    await report(brand, true);
+    await report(brand, false);
+    await report(brand, false);
+    // Each brand has its own; a second one for the same brand is refused.
+    await report(other, true);
+    await expect(report(brand, true)).rejects.toThrow(/reports_one_dashboard/);
+    const migration = loadMigrations().find((m) => m.id === "0056_dashboard");
+    if (!migration) throw new Error("0056_dashboard is missing");
+    await c.query(migration.down);
+    const { rows } = await c.query<{ n: string }>(
+      "select count(*) as n from reports where workspace_id = $1",
+      [ws],
+    );
+    expect(rows).toEqual([{ n: "4" }]);
+    await expect(report(brand, true)).rejects.toThrow(/column "dashboard"/);
+    await c.query(migration.up);
+    const { rows: after } = await c.query<{ dashboard: boolean }>(
+      "select distinct dashboard from reports where workspace_id = $1",
+      [ws],
+    );
+    expect(after).toEqual([{ dashboard: false }]);
+    await c.query("delete from workspaces where id = $1", [ws]);
   });
 
   it("0057 adds a brand's theme and logo, deletes the logo with its brand, and reverts", async () => {
