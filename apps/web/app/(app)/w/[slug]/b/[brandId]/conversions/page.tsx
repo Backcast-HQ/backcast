@@ -1,4 +1,4 @@
-import { getBrand, getPurchaseActions } from "@backcast/db";
+import { getBrand, getLeadActions, getPurchaseActions } from "@backcast/db";
 import {
   conversionBreakdown,
   queryMetrics,
@@ -14,6 +14,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import {
+  LEAD_FORM_ID,
   PURCHASE_FORM_ID,
   PurchaseActionsForm,
 } from "../../../../../../../components/purchase-actions-form.tsx";
@@ -43,7 +44,7 @@ import {
 } from "../../../../../../../lib/report.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { savePurchaseActions } from "./actions.ts";
+import { saveLeadActions, savePurchaseActions } from "./actions.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Conversions" };
@@ -89,6 +90,7 @@ export default async function ConversionsPage({
     const span = monthSpan(month);
     const breakdown = await conversionBreakdown(tx, { brandId, ...span, now });
     const chosen = await getPurchaseActions(tx, brandId);
+    const leadActions = await getLeadActions(tx, brandId);
     // What the choice adds up to, read the way reports, targets and the API read it.
     const attributed =
       chosen.length > 0
@@ -101,12 +103,16 @@ export default async function ConversionsPage({
             now,
           })
         : null;
-    return { brand, role, today, month, span, breakdown, chosen, attributed };
+    return { brand, role, today, month, span, breakdown, chosen, leadActions, attributed };
   });
   if (!data) notFound();
-  const { brand, today, month, span, breakdown, chosen, attributed } = data;
+  const { brand, today, month, span, breakdown, chosen, leadActions, attributed } = data;
   const editable = canAddBrands(data.role);
   const picked = new Set(chosen.map(actionKey));
+  const leads = new Set(leadActions.map(actionKey));
+  // Shown with saved choices too, so a month without Google's conversions can still clear them.
+  const google =
+    leadActions.length > 0 || breakdown.sources.some((s) => s.provider === "google-ads");
   const onPage = new Set(
     breakdown.sources.flatMap((s) =>
       s.actions.map((l) => actionKey({ connectionId: s.connectionId, actionId: l.actionId })),
@@ -272,6 +278,7 @@ export default async function ConversionsPage({
               currency={breakdown.currency}
               locale={locale}
               picked={picked}
+              leads={leads}
               editable={editable}
             />
           ))}
@@ -287,6 +294,31 @@ export default async function ConversionsPage({
               />
             </Card>
           ) : null}
+          {google ? (
+            <Card className="flex flex-col gap-3" role="region" aria-labelledby="leads-title">
+              <CardTitle id="leads-title">Google Ads leads</CardTitle>
+              <p className="text-sm text-text-2">
+                Ad leads count Meta&apos;s and LinkedIn&apos;s lead forms as they are. Google&apos;s
+                lead actions are yours to choose, since Google lists secondary actions beside
+                primary ones and a rule by category could count one lead twice.
+                {editable
+                  ? " Tick them under Count as a lead in the Google Ads tables, then save."
+                  : ""}
+              </p>
+              <p className="text-xs text-muted">
+                {leadActions.length === 0
+                  ? "No Google Ads lead actions chosen, so Google adds no ad leads."
+                  : `${leadActions.length} Google Ads ${leadActions.length === 1 ? "action counts" : "actions count"} as ad leads.`}
+              </p>
+              {editable ? (
+                <PurchaseActionsForm
+                  kind="lead"
+                  action={saveLeadActions.bind(null, ctx.workspace.slug, brand.id)}
+                  chosen={leadActions.length > 0}
+                />
+              ) : null}
+            </Card>
+          ) : null}
         </>
       )}
     </>
@@ -300,6 +332,7 @@ function SourceCard({
   currency,
   locale,
   picked,
+  leads,
   editable,
 }: {
   source: ConversionSource;
@@ -309,6 +342,7 @@ function SourceCard({
   currency: string;
   locale: string | undefined;
   picked: ReadonlySet<string>;
+  leads: ReadonlySet<string>;
   editable: boolean;
 }) {
   const money = (v: string | number | null) =>
@@ -368,6 +402,7 @@ function SourceCard({
             money={money}
             locale={locale}
             picked={picked}
+            leads={leads}
             editable={editable}
             footer={
               <tr className="border-t border-border font-medium">
@@ -410,6 +445,7 @@ function SourceCard({
               money={money}
               locale={locale}
               picked={picked}
+              leads={leads}
               editable={editable}
             />
           </div>
@@ -426,6 +462,7 @@ function ActionTable({
   money,
   locale,
   picked,
+  leads,
   editable,
   footer,
 }: {
@@ -435,6 +472,8 @@ function ActionTable({
   money: (v: string | null) => string;
   locale: string | undefined;
   picked: ReadonlySet<string>;
+  /** Google's actions chosen as ad leads (ADR 0032). */
+  leads: ReadonlySet<string>;
   editable: boolean;
   footer?: ReactNode;
 }) {
@@ -464,6 +503,8 @@ function ActionTable({
             const label = actionLabel(source, line);
             const key = actionKey({ connectionId: source.connectionId, actionId: line.actionId });
             const chosen = picked.has(key);
+            const lead = leads.has(key);
+            const google = source.provider === "google-ads";
             return (
               <tr key={line.actionId} className="border-t border-sunken">
                 <th scope="row" className="py-2 pr-2 align-top font-normal">
@@ -493,6 +534,23 @@ function ActionTable({
                       {line.actionId}
                     </span>
                   ) : null}
+                  {editable && google ? (
+                    <>
+                      <input type="hidden" form={LEAD_FORM_ID} name="leadShown" value={key} />
+                      <label className="mt-1.5 flex min-h-6 items-center gap-2.5 text-xs text-text-2">
+                        <input
+                          type="checkbox"
+                          form={LEAD_FORM_ID}
+                          name="lead"
+                          value={key}
+                          defaultChecked={lead}
+                          className="size-5 shrink-0 accent-(--action)"
+                        />
+                        <span aria-hidden="true">Count as a lead</span>
+                        <span className="sr-only">Count as a lead: {label}</span>
+                      </label>
+                    </>
+                  ) : null}
                   <span className="mt-1 flex flex-wrap gap-1.5">
                     {isUncategorised(line.category) ? (
                       <Badge tone="warning">Uncategorized</Badge>
@@ -500,6 +558,7 @@ function ActionTable({
                       <Badge>{categoryLabel(line.category)}</Badge>
                     )}
                     {chosen ? <Badge tone="success">Counts as a purchase</Badge> : null}
+                    {lead ? <Badge tone="success">Counts as a lead</Badge> : null}
                   </span>
                 </th>
                 <td className="tabular py-2 align-top pl-2 text-right font-mono whitespace-nowrap">

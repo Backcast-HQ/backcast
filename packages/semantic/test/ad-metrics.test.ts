@@ -7,6 +7,7 @@ import {
   adCampaignDaily,
   adCampaigns,
   adConversionActionDaily,
+  brandLeadActions,
   brands,
   connect,
   connections,
@@ -226,6 +227,54 @@ describe.runIf(adminUrl)("ad conversions, leads and Meta's actions", () => {
     ]);
     // LinkedIn's leads are its own form fills, which no other platform can claim.
     expect(result.warnings.filter((w) => w.code === "attribution_overlap")).toEqual([]);
+  });
+
+  it("adds the brand's chosen Google lead actions, paired with Google's spend", async () => {
+    const chosen = { workspaceId: A, brandId: brand, connectionId: google };
+    // A second Google account with no lead actions chosen: its spend is no part of the cost.
+    const google2 = randomUUID();
+    await c.tenant.withWorkspace(A, async (tx) => {
+      await tx.insert(connections).values({
+        workspaceId: A,
+        id: google2,
+        brandId: brand,
+        provider: "google-ads",
+        externalAccountId: google2,
+        name: "second google-ads account",
+      });
+      await tx.insert(adCampaignDaily).values(campaign(A, google2, "g2", "2026-03-02", "1000", 9));
+      await tx
+        .insert(brandLeadActions)
+        .values({ ...chosen, actionId: "customers/1/conversionActions/2" });
+    });
+    try {
+      const result = await query({ metrics: ["ad_leads", "cost_per_ad_lead"] });
+      expect(result.rows.map((r) => r.values)).toEqual([
+        // 7 + Google's 3, over Meta's, LinkedIn's and now Google's 150 of spend.
+        { ad_leads: "10", cost_per_ad_lead: "31" },
+      ]);
+      expect(result.warnings).toContainEqual({
+        code: "attribution_overlap",
+        metric: "ad_leads",
+        providers: ["google-ads", "meta-ads"],
+      });
+      // Google reported the 3rd without the chosen action: 0 there, not no data.
+      const search = await query({
+        metrics: ["ad_leads"],
+        filter: { dimension: "campaign_name", values: ["Search"] },
+        granularity: "day",
+      });
+      expect(search.rows.map((r) => r.values.ad_leads)).toEqual(["3", "0"]);
+      // Another workspace's brand reads none of it: its Meta account reported no leads, so 0.
+      const other = await query({ metrics: ["ad_leads"] }, B, brandB);
+      expect(other.rows.map((r) => r.values)).toEqual([{ ad_leads: "0" }]);
+    } finally {
+      await c.tenant.withWorkspace(A, async (tx) => {
+        await tx.delete(brandLeadActions);
+        await tx.delete(adCampaignDaily).where(inArray(adCampaignDaily.connectionId, [google2]));
+        await tx.delete(connections).where(inArray(connections.id, [google2]));
+      });
+    }
   });
 
   it("warns of overlap only where one row adds up more than one platform's claims", async () => {
