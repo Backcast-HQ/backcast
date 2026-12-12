@@ -1,5 +1,5 @@
-import { getBrand, getLeadEvents } from "@backcast/db";
-import { Button, Card, CardTitle } from "@backcast/ui";
+import { getBrand, getLeadEvents, type BusinessType } from "@backcast/db";
+import { Alert, Button, Card, CardTitle } from "@backcast/ui";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -15,6 +15,7 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 import {
   changeBrandPart,
   removeLogo,
+  resetDashboardToType,
   saveBrandLogo,
   saveBrandSettings,
   saveBrandTheme,
@@ -31,8 +32,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export default async function BrandSettingsPage({
   params,
+  searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/settings">) {
   const { slug, brandId } = await params;
+  // After a change of type: "reset" when the Dashboard followed it, "ask" when it was edited.
+  const dashboard = (await searchParams).dashboard;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const found = await inWorkspace(ctx, async (tx) => {
@@ -53,6 +57,19 @@ export default async function BrandSettingsPage({
   return (
     <>
       <PageHeader eyebrow={brand.name} title="Settings" />
+      {dashboard === "ask" && editable ? (
+        <DashboardChoice
+          kind={STARTER_FOR[brand.businessType]}
+          reset={resetDashboardToType.bind(null, ctx.workspace.slug, brand.id)}
+          keepHref={`${base}/settings`}
+        />
+      ) : null}
+      {dashboard === "reset" ? (
+        <Alert tone="info" role="status" className="max-w-xl">
+          The Dashboard is now the starter for {STARTER_FOR[brand.businessType]}, and the Overview
+          shows it.
+        </Alert>
+      ) : null}
       <Card className="flex max-w-xl flex-col gap-5 p-5 sm:p-6">
         {editable ? (
           <BrandSettingsForm
@@ -222,5 +239,51 @@ function AddPart({
         {label}
       </Button>
     </form>
+  );
+}
+
+/** What each type's Dashboard starter is for, in a sentence. */
+const STARTER_FOR: Record<BusinessType, string> = {
+  online_store: "an online store",
+  lead_generation: "lead generation",
+  both: "online sales and leads",
+};
+
+/**
+ * After a change of type, for a Dashboard someone edited: keep it, or reset it to the new type's
+ * starter. Resetting replaces what it shows and publishes at once; what it showed stays in History.
+ */
+function DashboardChoice({
+  kind,
+  reset,
+  keepHref,
+}: {
+  kind: string;
+  reset: () => Promise<void>;
+  keepHref: string;
+}) {
+  return (
+    <section
+      aria-labelledby="dashboard-choice"
+      className="flex max-w-xl flex-col gap-3 rounded-lg border border-border-strong bg-surface p-5 sm:p-6"
+    >
+      <h2 id="dashboard-choice" className="text-base font-semibold">
+        Reset the Dashboard for {kind}?
+      </h2>
+      <p className="text-sm text-text-2">
+        This brand&apos;s Dashboard was edited, so it still shows what it did before. Resetting it
+        to the starter for {kind} replaces its modules, tabs and controls with the starter&apos;s
+        and publishes it, so the Overview shows it at once. Your edits aren&apos;t deleted: the
+        Dashboard you have now stays in its History, where you can restore it.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <form action={reset}>
+          <Button type="submit">Reset to the starter</Button>
+        </form>
+        <Button variant="secondary" asChild>
+          <Link href={keepHref}>Keep my Dashboard</Link>
+        </Button>
+      </div>
+    </section>
   );
 }

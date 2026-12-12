@@ -93,20 +93,12 @@ test("a brand's kind of business picks its Dashboard's numbers, and its settings
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(toast(page)).toHaveText("Brand name saved.");
 
-  // The Dashboard is a saved report: it keeps its numbers until it's reset to the starter, which
-  // is made for the brand's kind of business as it is then.
+  // Nobody edited the Dashboard, so it followed the new type: the starter for both halves.
+  await expect(page.getByRole("status").filter({ hasText: "The Dashboard is now" })).toContainText(
+    "the starter for online sales and leads",
+  );
   await page.goto(overview);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BLKDG");
-  await expect(tiles(page)).not.toContainText("Revenue");
-  await page.getByRole("link", { name: "Edit the Dashboard" }).click();
-  await page.getByRole("button", { name: "Reset to the starter" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Reset" }).click();
-  await expect(
-    page.getByText("The starter is in the draft. Publish to show readers."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Published as version 2.")).toBeVisible();
-  await page.goto(overview);
   await expect(tiles(page)).toContainText("Revenue");
   await expect(tiles(page)).toContainText("Leads");
 
@@ -145,6 +137,55 @@ test("a brand's kind of business picks its Dashboard's numbers, and its settings
   await page.getByRole("button", { name: "Remove leads" }).click();
   await expect(page.getByRole("button", { name: "Remove online sales" })).toHaveCount(0);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a change of type asks before resetting an edited Dashboard, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const slug = freshSlug(info, `dash-${theme}`);
+    await createWorkspace(page, "Dashboard Type", slug);
+    await page.goto(`/w/${slug}/brands/new`);
+    await page.getByLabel("Brand name").fill("Harbor Tea");
+    await page.getByRole("radio", { name: /Online store/ }).check();
+    await page.getByRole("button", { name: "Add brand" }).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
+    const overview = page.url();
+
+    // Someone edits the Dashboard: its targets go.
+    await page.getByRole("link", { name: "Edit the Dashboard" }).click();
+    await page.getByRole("button", { name: "Remove Targets" }).click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+
+    // Adding leads asks, and says what a reset replaces and that nothing is lost.
+    await page.goto(`${overview}/settings`);
+    await page.getByRole("button", { name: "Add leads" }).click();
+    const choice = page.getByRole("region", {
+      name: "Reset the Dashboard for online sales and leads?",
+    });
+    await expect(choice).toContainText("stays in its History");
+    await expectAccessible(page);
+    await screenshot(page, info, `dashboard-type-choice-${theme}`, { fullPage: false });
+    await choice.getByRole("link", { name: "Keep my Dashboard" }).click();
+    await expect(choice).toBeHidden();
+    await page.goto(overview);
+    await page.getByRole("link", { name: "Edit the Dashboard" }).click();
+    await expect(page.getByRole("button", { name: "Remove Targets" })).toHaveCount(0);
+
+    // Removing them asks again; a reset brings the starter back, targets and all.
+    await page.goto(`${overview}/settings`);
+    await page.getByRole("button", { name: "Remove leads" }).click();
+    await page
+      .getByRole("region", { name: "Reset the Dashboard for an online store?" })
+      .getByRole("button", { name: "Reset to the starter" })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "The Dashboard is now" }),
+    ).toContainText("the starter for an online store");
+    await page.goto(overview);
+    await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
+  });
+}
 
 test("a member reads a brand's settings but can't change them", async ({ page }, info) => {
   const made = await makeMemberBrand(`kind-member-${info.project.name}-${Date.now().toString(36)}`);

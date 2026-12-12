@@ -3,6 +3,9 @@
 import { asError, nothing, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { getBrand, removeBrandLogo, setBrandLogo, updateBrand } from "@backcast/db";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { dashboardAfterTypeChange, resetDashboard } from "../../../../../../../lib/dashboard.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { parseLogoBackground, parseThemeChoice } from "../../../../../../../lib/brand-theme.ts";
 import { checkLogo } from "../../../../../../../lib/logo-file.ts";
 import { isBrandPart, withPart } from "../../../../../../../lib/business-types.ts";
@@ -175,15 +178,44 @@ export const changeBrandPart = workspaceAction(
   ): Promise<void> {
     if (!isBrandPart(part)) return;
     const ctx = await requireWorkspace(slug);
-    await inWorkspace(ctx, async (tx, role) => {
-      if (!canAddBrands(role)) return;
+    const dashboard = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return "none";
       const brand = await getBrand(tx, brandId);
       const next = brand ? withPart(brand.businessType, part, on) : null;
-      if (next && next !== brand?.businessType)
-        await updateBrand(tx, brandId, { businessType: next });
+      if (!brand || !next || next === brand.businessType) return "none";
+      await updateBrand(tx, brandId, { businessType: next });
+      // A Dashboard nobody edited follows the new type; an edited one is the person's to choose.
+      return dashboardAfterTypeChange(tx, {
+        brandId,
+        from: brand.businessType,
+        userId: ctx.user.id,
+      });
     });
     // The whole workspace's layout: the menu's switcher and brand section show the name too.
     revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
+    // Says what happened to the Dashboard, or asks about an edited one.
+    if (dashboard !== "none") {
+      redirect(workspacePath(ctx.workspace.slug, `/b/${brandId}/settings?dashboard=${dashboard}`));
+    }
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * The person's answer after a type change, for a Dashboard they'd edited: reset it to the starter
+ * for the brand's type now and publish it (what it replaces stays in History). Keeping it needs no
+ * action. Owners and admins only, as the type change is.
+ */
+export const resetDashboardToType = workspaceAction(
+  nothing,
+  async function resetDashboardToType(slug: string, brandId: string): Promise<void> {
+    const ctx = await requireWorkspace(slug);
+    await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return;
+      await resetDashboard(tx, { brandId, userId: ctx.user.id });
+    });
+    revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
+    redirect(workspacePath(ctx.workspace.slug, `/b/${brandId}/settings?dashboard=reset`));
   },
   { operateAs: "write" },
 );

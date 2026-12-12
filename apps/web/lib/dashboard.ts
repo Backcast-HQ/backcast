@@ -4,11 +4,17 @@
 import {
   ensureDashboard,
   getBrand,
+  getPublishedReport,
+  getReport,
   listBrandFields,
   listReports,
+  publishReport,
+  saveReport,
+  type BusinessType,
   type ScopedTx,
 } from "@backcast/db";
 import {
+  checkDefinition,
   dashboardDefinition,
   readControlValues,
   readDefinition,
@@ -133,4 +139,82 @@ export async function loadDashboard(
     choices,
     dimensions: new Map(fields.map((f) => [f.key, f.label] as const)),
   };
+}
+
+/** JSON with every object's keys sorted: a stored definition comes back from jsonb reordered. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}
+
+/** Whether `stored` is the Dashboard starter for `brandType` exactly, as it would be saved. */
+function isStarter(stored: unknown, brandType: BrandType, dimensions: readonly string[]): boolean {
+  const starter = checkDefinition(dashboardStarter(brandType, dimensions));
+  return starter.ok && canonical(stored) === canonical(starter.definition);
+}
+
+/**
+ * After a brand's type changed from `from`: a Dashboard nobody edited (its draft and its published
+ * version are still the old type's starter) is reset to the new type's starter and published, and
+ * "reset"; an edited one is left alone, and "ask": the person chooses. "none" when the brand has no
+ * Dashboard yet, which is made from the new type's starter when it's first opened.
+ */
+export async function dashboardAfterTypeChange(
+  tx: ScopedTx,
+  opts: { brandId: string; from: BusinessType; userId: string },
+): Promise<"none" | "reset" | "ask"> {
+  const found = (await listReports(tx, opts.brandId)).find((r) => r.dashboard);
+  if (!found) return "none";
+  const [draft, published, fields] = await Promise.all([
+    getReport(tx, opts.brandId, found.id),
+    getPublishedReport(tx, opts.brandId, found.id),
+    listBrandFields(tx, opts.brandId),
+  ]);
+  const dimensions = fields.map((f) => f.key);
+  const untouched =
+    draft !== null &&
+    isStarter(draft.definition, opts.from, dimensions) &&
+    (published === null || isStarter(published.definition, opts.from, dimensions));
+  if (!untouched) return "ask";
+  await resetDashboard(tx, { brandId: opts.brandId, userId: opts.userId });
+  return "reset";
+}
+
+/**
+ * Puts the Dashboard starter for the brand's type as it is now into its Dashboard and publishes it,
+ * so the Overview shows it at once. What it replaces stays in History. False when the brand has no
+ * Dashboard.
+ */
+export async function resetDashboard(
+  tx: ScopedTx,
+  opts: { brandId: string; userId: string },
+): Promise<boolean> {
+  const [brand, found, fields] = await Promise.all([
+    getBrand(tx, opts.brandId),
+    listReports(tx, opts.brandId).then((all) => all.find((r) => r.dashboard)),
+    listBrandFields(tx, opts.brandId),
+  ]);
+  if (!brand || !found) return false;
+  const saved = await saveReport(tx, {
+    brandId: brand.id,
+    id: found.id,
+    name: found.name,
+    definition: dashboardStarter(
+      brand.businessType,
+      fields.map((f) => f.key),
+    ),
+    loadedAt: found.updatedAt,
+    userId: opts.userId,
+  });
+  if (!saved) return false;
+  await publishReport(tx, {
+    brandId: brand.id,
+    id: found.id,
+    loadedAt: saved.updatedAt,
+    userId: opts.userId,
+  });
+  return true;
 }
