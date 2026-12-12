@@ -16,7 +16,7 @@ import {
   type TableModule,
 } from "@backcast/reporting";
 import { getMetric, type MetricDirection } from "@backcast/semantic";
-import type { ValueUnit } from "@backcast/ui";
+import { formatValue, type FormatOptions, type ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
 import { inSentence } from "./labels.ts";
 import type { TabRun } from "./report-run.ts";
@@ -540,4 +540,77 @@ export function comparedDays(run: Pick<TabRun, "resolved" | "modules">): DayRang
   }
   const [only, ...more] = found.values();
   return only && more.length === 0 ? only : null;
+}
+
+/** How a table writes one metric's numbers: its number style and decimals, when it set them. */
+export function tableNumbers(
+  module: Pick<TableModule, "number_style" | "decimals">,
+  key: string,
+): Pick<FormatOptions, "compact" | "decimals"> {
+  return {
+    compact: module.number_style?.[key] === "compact" || undefined,
+    decimals: module.decimals?.[key],
+  };
+}
+
+/**
+ * Each metric's largest value (by size) among the rows shown, for shading: never the totals row,
+ * which would be the largest in every column and wash the rest out.
+ */
+export function columnMax(
+  rows: readonly { values: Record<string, string | null | undefined> }[],
+  keys: readonly string[],
+): Record<string, number> {
+  return Object.fromEntries(
+    keys.map((k) => [
+      k,
+      Math.max(0, ...rows.map((r) => Math.abs(num(r.values[k]) ?? 0)).filter(Number.isFinite)),
+    ]),
+  );
+}
+
+/** Lightest and deepest shade, as a share of the column's color, short of solid so text reads. */
+const SHADE_MIN = 6;
+const SHADE_MAX = 36;
+
+/**
+ * A cell's shading: its column's `--viz-N` color, deeper the closer it is to the column's largest.
+ * None for no data or zero.
+ */
+export function shade(
+  value: string | null | undefined,
+  max: number,
+  column: number,
+): string | undefined {
+  const n = num(value);
+  if (n === null || !Number.isFinite(n) || n === 0 || max <= 0) return undefined;
+  const share = Math.round(SHADE_MIN + (SHADE_MAX - SHADE_MIN) * Math.min(Math.abs(n) / max, 1));
+  return `color-mix(in oklab, var(--viz-${(column % 6) + 1}) ${share}%, transparent)`;
+}
+
+/**
+ * A change column's difference, in words and the metric's unit ("up $1,204", "down 0.40 points"),
+ * or null without both values. A percentage's difference is in points, not a percent of a percent.
+ */
+export function differenceWords(
+  value: string | null | undefined,
+  previous: string | null | undefined,
+  opts: FormatOptions,
+): string | null {
+  const now = num(value);
+  const then = num(previous);
+  if (now === null || then === null) return null;
+  const d = now - then;
+  const write = (n: number) =>
+    opts.unit === "percent"
+      ? new Intl.NumberFormat(opts.locale, {
+          minimumFractionDigits: opts.decimals ?? 2,
+          maximumFractionDigits: opts.decimals ?? 2,
+        }).format(n)
+      : (formatValue(n, opts) ?? "");
+  const size = write(Math.abs(d));
+  // A change too small to write ("up $0") is no change, as written.
+  if (size === write(0)) return "no change";
+  if (opts.unit !== "percent") return `${d > 0 ? "up" : "down"} ${size}`;
+  return `${d > 0 ? "up" : "down"} ${size} ${size === write(1) ? "point" : "points"}`;
 }

@@ -149,6 +149,37 @@ describe("checkDefinition", () => {
     expect(Module.safeParse({ ...overTime, vertical: true }).success).toBe(false);
   });
 
+  it("shades a table, names its columns, writes its numbers and puts the change in a column", () => {
+    const table = {
+      id: "t",
+      type: "table",
+      rows: { breakdown: "platform" },
+      metrics: ["spend", "clicks"],
+    };
+    const ok = (m: object) => Module.safeParse({ ...table, ...m }).success;
+    expect(
+      ok({
+        shading: true,
+        change_columns: true,
+        change_as: "difference",
+        labels: { label: "Channel", spend: "Cost" },
+        number_style: { spend: "compact" },
+        decimals: { spend: 1, clicks: 0 },
+      }),
+    ).toBe(true);
+    // Only for what the table shows.
+    expect(ok({ labels: { orders: "Sales" } })).toBe(false);
+    expect(ok({ number_style: { orders: "compact" } })).toBe(false);
+    expect(ok({ decimals: { orders: 1 } })).toBe(false);
+    expect(ok({ decimals: { spend: 5 } })).toBe(false);
+    expect(ok({ labels: { spend: " " } })).toBe(false);
+    // How to write the change needs change columns; a pivot isn't compared.
+    expect(ok({ change_as: "percent" })).toBe(false);
+    expect(ok({ metrics: ["spend"], columns: { period: "month" }, change_columns: true })).toBe(
+      false,
+    );
+  });
+
   it("draws a pie of one metric, only by a breakdown", () => {
     const pie = { id: "p", type: "chart", chart: "pie", metrics: ["spend"] };
     expect(Module.safeParse({ ...pie, breakdown: "platform", limit: 4 }).success).toBe(true);

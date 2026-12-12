@@ -13,6 +13,8 @@ export interface FormatOptions {
   locale?: string | undefined;
   /** Short forms ($1.5K) for axis labels, so every tick on an axis reads the same way. */
   compact?: boolean | undefined;
+  /** Exactly this many decimals (0 to 4), in place of the unit's own. */
+  decimals?: number | undefined;
 }
 
 /** The value as text, or null when there's no value to show (no data). */
@@ -21,6 +23,11 @@ export function formatValue(value: string | number | null, opts: FormatOptions):
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return null;
   const { locale } = opts;
+  // A set number of decimals: both bounds, so 2.5 with two reads 2.50.
+  const fixed =
+    opts.decimals === undefined
+      ? undefined
+      : { minimumFractionDigits: opts.decimals, maximumFractionDigits: opts.decimals };
   if (opts.compact && (opts.unit === "currency" || opts.unit === "count")) {
     return new Intl.NumberFormat(locale, {
       notation: "compact",
@@ -29,6 +36,7 @@ export function formatValue(value: string | number | null, opts: FormatOptions):
       // past it the decimal belongs to the short form (1.5K).
       minimumFractionDigits: 0,
       maximumFractionDigits: opts.unit === "count" && Math.abs(n) < 1000 ? 0 : 1,
+      ...fixed,
       ...(opts.unit === "currency" ? { style: "currency", currency: opts.currency } : {}),
     }).format(n);
   }
@@ -40,6 +48,7 @@ export function formatValue(value: string | number | null, opts: FormatOptions):
         currency: opts.currency,
         minimumFractionDigits: whole ? 0 : 2,
         maximumFractionDigits: whole ? 0 : 2,
+        ...fixed,
       }).format(n);
     }
     case "percent":
@@ -48,14 +57,16 @@ export function formatValue(value: string | number | null, opts: FormatOptions):
         style: "percent",
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
+        ...fixed,
       }).format(n / 100);
     case "ratio":
       return `${new Intl.NumberFormat(locale, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
+        ...fixed,
       }).format(n)}×`;
     case "count":
-      return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n);
+      return new Intl.NumberFormat(locale, { maximumFractionDigits: 0, ...fixed }).format(n);
   }
 }
 

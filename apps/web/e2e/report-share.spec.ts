@@ -35,8 +35,8 @@ async function publishedReport(page: Page, what: string): Promise<{ name: string
   const name = `${PREFIX} ${what} ${test.info().project.name} ${Date.now()}`;
   mine.push(name);
   await page.goto(REPORTS);
-  await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
+  await clickUntilShown(page.getByRole("button", { name: "New report" }), dialog);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Monthly report", exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
@@ -104,8 +104,8 @@ test("a report never published asks to be published before it's shared", async (
   const name = `${PREFIX} draft ${test.info().project.name} ${Date.now()}`;
   mine.push(name);
   await page.goto(REPORTS);
-  await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
+  await clickUntilShown(page.getByRole("button", { name: "New report" }), dialog);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Blank", exact: true }).click();
   await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);

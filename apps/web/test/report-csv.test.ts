@@ -113,6 +113,24 @@ describe("moduleCsv", () => {
     expect(linesOf(csv)).toEqual(["Campaign,Spend", "A,9", "B,5", ""]);
   });
 
+  it("names a table's columns as the page does, its numbers exact whatever their style", () => {
+    const main: QueryResponse = { rows: [row({ campaign_name: "A" }, { spend: "1234.56" })], meta };
+    const csv = moduleCsv(
+      {
+        id: "t",
+        type: "table",
+        rows: { breakdown: "campaign_name" },
+        metrics: ["spend"],
+        labels: { label: "Ad set", spend: "Cost" },
+        number_style: { spend: "compact" },
+        decimals: { spend: 0 },
+      },
+      main,
+      labels,
+    );
+    expect(linesOf(csv)).toEqual(["Ad set,Cost", "A,1234.56", ""]);
+  });
+
   it("writes a breakdown chart's bars largest first, cut to its limit", () => {
     const main: QueryResponse = {
       rows: [

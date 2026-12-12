@@ -26,8 +26,8 @@ test.afterAll(async ({}, info) => {
 
 async function newReport(page: Page, name: string, start = "Blank") {
   await page.goto(REPORTS);
-  await page.getByRole("button", { name: "New report" }).click();
   const dialog = page.getByRole("dialog", { name: "New report" });
+  await clickUntilShown(page.getByRole("button", { name: "New report" }), dialog);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   // One click on a card makes the report.
   await dialog.getByRole("button", { name: start, exact: true }).click();
@@ -392,10 +392,14 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByText("Published as version 1.")).toBeVisible();
     await page.getByRole("link", { name: "View report" }).click();
+    // The builder shows the same headings, so measure only once the report itself is open.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 
     const box = async (title: string) => {
       const heading = page.getByRole("heading", { name: title, exact: true });
       await expect(heading).toBeVisible();
+      // A redraw can swap the heading between finding and measuring it, so wait until it measures.
+      await expect.poll(() => heading.boundingBox()).not.toBeNull();
       const b = await heading.boundingBox();
       if (!b) throw new Error(`no box for ${title}`);
       return b;
@@ -426,8 +430,10 @@ for (const theme of ["light", "dark"] as const) {
             (ordersCell?.height ?? 0),
         ),
       ).toBeLessThan(2);
-      const drawn = await page.getByRole("img", { name: /^Spend, / }).boundingBox();
-      expect(drawn?.height ?? 0).toBeGreaterThan(224);
+      // The chart draws after the page settles, so wait for it to grow into the tall cell.
+      const chart = page.getByRole("img", { name: /^Spend, / });
+      await expect(chart).toBeVisible();
+      await expect.poll(async () => (await chart.boundingBox())?.height ?? 0).toBeGreaterThan(224);
     } else {
       // On a phone, one module to a row, in order.
       expect(Math.round(clicks.x)).toBe(Math.round(tall.x));
@@ -717,8 +723,8 @@ test("a page saved as a template starts a report and a tab, and can be edited an
 
   // So does New report.
   await page.goto(REPORTS);
-  await page.getByRole("button", { name: "New report" }).click();
   const made = page.getByRole("dialog", { name: "New report" });
+  await clickUntilShown(page.getByRole("button", { name: "New report" }), made);
   // With no name typed, the report takes the template's.
   const yours = made.getByRole("group", { name: "Your templates" });
   await yours.getByRole("button", { name: template }).click();
@@ -965,8 +971,10 @@ for (const theme of ["light", "dark"] as const) {
     );
     await expectAccessible(page);
     await screenshot(page, info, `report-templates-${theme}`);
-    await page.getByRole("button", { name: "New report" }).click();
-    await expect(page.getByRole("dialog", { name: "New report" })).toBeVisible();
+    await clickUntilShown(
+      page.getByRole("button", { name: "New report" }),
+      page.getByRole("dialog", { name: "New report" }),
+    );
     await expectAccessible(page);
     await screenshot(page, info, `report-new-${theme}`);
   });
