@@ -247,7 +247,12 @@ Reach counts people, so a week's isn't the sum of its days nor a month's the sum
 `wh.ad_reach` (per connection): `period` (`week` or `month`), `period_start` (a Monday, or the
 1st), `campaign_id` (null for the whole account), `source_tz`, `reach`, `impressions` (the same
 period's, so frequency pairs on one row), `run_id`. One row per connection, period, start and
-campaign, nulls not distinct. Not partitioned: a few rows per campaign a month.
+campaign, nulls not distinct. It's partitioned by month on `period_start` like the fact tables,
+though a few rows per campaign a month don't need it for size: retention drops whole month
+partitions (`pg_inherits`), the load creates partitions as it does for facts, and a connection's
+purge works the same way. A week is stored in its start's month, so a week that straddles the
+retention floor goes when its start month does. In `raw`, an account row's `campaignId` is `""`
+(a key column can't be left out), which the mapping lands as null.
 
 - **Streams.** A stream has one grain, so each platform has two reach streams, `reach_weekly`
   (`grain: "week"`) and `reach_monthly` (`grain: "month"`), both landing in `wh.ad_reach`.
@@ -265,7 +270,10 @@ campaign, nulls not distinct. Not partitioned: a few rows per campaign a month.
 - **Restatement:** the weekly stream's window is 14 days and the monthly stream's 62, which the
   SDK starts on a period's first day, so every run re-reads the current and previous week or month.
   The current period is stored as it stands (reach to date) and restated each day until it closes.
-  Backfill goes back as far as the campaign stream's, in whole periods.
+  Backfill goes back as far as the campaign stream's, in whole periods. LinkedIn keeps daily
+  detail for six months and, with `timeGranularity=ALL`, rounds a range starting before that out
+  to whole months; an answer whose `dateRange` isn't the period asked for is left out, so its
+  weekly reach goes back about six months and its monthly reach as far as the campaigns do.
 - **Reading it.** The catalog's existing `reach` (input, not additive) binds here, and
   `frequency` is new: `reach_impressions` / `reach`, a ratio within one row. As ADR 0002 says, a
   query answers a period measure only where a result row covers exactly one stored row: the query's
