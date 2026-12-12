@@ -46,9 +46,12 @@ report has one or more tabs of modules:
   two sixths beside a chart.
 - **Charts**: metrics over time as a line, area or bar chart, one chart per metric so different
   units never share an axis, with the compared period drawn behind as a dashed line and a
-  legend naming both periods' days; or one metric by
-  platform, campaign or one of your fields, as bars, largest first, or as a donut of each value's
-  share of the whole (**Draw as**). A donut has up to six slices, the smallest summed as Other past
+  legend naming both periods' days; or metrics by
+  platform, campaign or one of your fields, as bars, largest first, or one metric as a donut or a
+  pie of each value's share of the whole (**Draw as**). Bars take up to four metrics in one unit,
+  side by side or **Stacked** into one bar per value (for metrics that add up), and can stand as
+  **Upright columns**; the editor refuses metrics in two units, since bars share one axis. A pie
+  writes each slice's share on it. A donut or pie has up to six slices, the smallest summed as Other past
   that, and a legend with each value, its change and its share; it's for a metric that adds up, like spend or
   orders, so a rate (CTR, ROAS) still draws as bars. Values at zero or below, or with no data, have
   no slice, and a line under the legend counts them. A **funnel** (Chart: Funnel) takes two to four
@@ -169,7 +172,11 @@ releases that change a starter don't change reports already made from it.
   Under **The report's controls**, a module can keep its own dates or comparison, or ignore a
   filter. The selected module has buttons to move it earlier or later, **Duplicate** it, or
   **Remove** it; on a wide screen you can also drag a module to a new place, and a bar shows where
-  it will land.
+  it will land. On a screen 1024 px wide or more, the selected module has a handle on its right
+  edge and one on its bottom edge: drag the right one to set its width, which snaps to full, two
+  thirds, half, a third, a quarter or a sixth, and the bottom one to set its height, one to four
+  rows. From the keyboard, focus a handle and use the arrow keys, or Home and End for the
+  narrowest and widest. The panel's **Width** and **Height** do the same on any screen.
 
 Your changes save to the report's draft as you go, about a second after each edit, and **Save**
 saves them at once. A report that can't be saved yet, such as one with no name or a module with

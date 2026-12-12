@@ -27,6 +27,13 @@ export {
   type ComboChartProps,
   type ComboSeries,
 } from "./combo-chart.tsx";
+export {
+  BreakdownBarChart,
+  PieChart,
+  type BarSeries,
+  type BreakdownBarChartProps,
+  type PieSlice,
+} from "./breakdown-charts.tsx";
 export { Modal, ModalButtons } from "./modal.tsx";
 export { ToastProvider, useToast } from "./toast.tsx";
 export { Logo, Mark, Wordmark, type LogoProps, type MarkProps } from "./logo.tsx";

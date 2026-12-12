@@ -38,9 +38,9 @@ You need:
   other Google connectors.
 
 You don't need a developer token. Google retired them on September 9, 2026: API access now belongs
-to the Cloud project the client is in
+to the Cloud project the client is in, at that project's access level
 ([Google's announcement](https://developers.google.com/ads/blog/posts/2026/09/new-onboarding-experience-for-google-ads-api)).
-Backcast no longer asks for one.
+Backcast doesn't ask for one or send one, and deleted the ones it stored before.
 
 ## Set up Google Ads API access
 
@@ -66,6 +66,13 @@ consent screen. Then give its Cloud project access to real accounts:
 
 If your project had a developer token's access level before September 9, 2026, Google moved it to
 the projects that used the token in the 90 days before.
+
+The level is the project's, not the workspace's or the login's: two workspaces using clients from
+the same project share its daily calls, and a workspace with clients in two projects has two
+levels. A Google client from a project with only **Test** access can sign in, but can't read a real
+account: signing in or connecting through one says the Google Cloud project that owns the client
+has only Test access to the Google Ads API, with a link to Google's access levels page. A connection
+that already exists and loses access shows **Failing** with "The platform refused the request."
 
 Google Ads has no read-only scope, so signing in asks for full access to Google Ads. Backcast
 never changes anything there.
@@ -103,7 +110,8 @@ Each account becomes its own connection, and its first sync starts within a few 
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | **Needs a login**                                                          | Google refused the refresh token: the person revoked access, or the client's consent screen is still in Testing (tokens last 7 days).          | Sign in with Google again as the same account. If it recurs weekly, publish the consent screen.    |
 | **Failing**, "The login no longer has access to this account."             | The Google account was removed from the account, or from the manager above it, or the manager link was removed.                                | Give the Google account access again in **Access and security**, or connect through another login. |
-| "The platform refused the request."                                        | The Google Ads API isn't enabled in the client's project, the project only has **Test** access, or the account is canceled or not yet enabled. | Enable the API, apply for Explorer or Basic access, or check the account in Google Ads.            |
+| "…has only Test access to the Google Ads API…"                             | The client's Cloud project has only **Test** access, which reaches test accounts only (Google's `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`).  | Apply for Explorer, Basic or Standard access for the project, then connect again.                  |
+| "The platform refused the request."                                        | The Google Ads API isn't enabled in the client's project, the project only has **Test** access, or the account is canceled or not yet enabled. | Enable the API, check the project's access level, or check the account in Google Ads.              |
 | **Waiting for quota**                                                      | The project's daily calls ran out (Explorer's 2,880 go quickly with many accounts).                                                            | Nothing: syncing resumes after the reset. For many accounts, apply for Basic access.               |
 | The login lists no accounts                                                | The Google account has no access to any Google Ads account, or only to manager accounts with nothing under them.                               | Add the Google account to the accounts or their manager in Google Ads, or type the customer ID.    |
 | "These credentials work, but Google Ads won't let them read that account." | The typed customer ID isn't reachable by this Google account, or the project can't reach real accounts yet.                                    | Check the ID and the Google account's access; check the project's access level.                    |

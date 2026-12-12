@@ -9,13 +9,14 @@ import {
 } from "drizzle-orm/pg-core";
 import { memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0022_platform_apps/up.sql, with 0025's Google clients, 0037's TikTok and LinkedIn apps, and 0054's Klaviyo apps. The drift test fails if the two disagree.
+// Mirrors migrations/0022_platform_apps/up.sql, with 0025's Google clients, 0037's TikTok and LinkedIn apps, 0054's Klaviyo apps, and 0069 dropping Google Ads developer tokens. The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /**
  * What a workspace can add: a Google OAuth client, a Meta app, a Shopify app, a TikTok app, a
- * LinkedIn app, a Klaviyo OAuth app, or a Google Ads developer token (which has no public id).
+ * LinkedIn app or a Klaviyo OAuth app. Google Ads needs none of its own: access belongs to the
+ * Google client's Cloud project (Google retired developer tokens; 0069 dropped them).
  */
 export const PLATFORM_APP_KINDS = [
   "google",
@@ -23,7 +24,6 @@ export const PLATFORM_APP_KINDS = [
   "shopify",
   "tiktok",
   "linkedin",
-  "google-ads",
   "klaviyo",
 ] as const;
 export type PlatformAppKind = (typeof PLATFORM_APP_KINDS)[number];
@@ -38,8 +38,8 @@ export const platformApps = pgTable(
     id: uuid("id").notNull().unique("platform_apps_id_key"),
     kind: text("kind", { enum: PLATFORM_APP_KINDS }).notNull(),
     label: text("label").notNull(),
-    /** The OAuth client ID (Meta calls it the app ID); null for a developer token. */
-    clientId: text("client_id"),
+    /** The OAuth client ID (Meta calls it the app ID). */
+    clientId: text("client_id").notNull(),
     /** Vault ciphertext. Never log it or send it to the browser. */
     sealed: text("sealed").notNull(),
     /** A member of this workspace; set null (only this column) when they leave. */

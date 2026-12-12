@@ -404,22 +404,6 @@ export async function deleteFixtureApps(spec: string, project: string): Promise<
 }
 
 /**
- * A Google Ads developer token added before Google retired them, as an old install would have it.
- * Its sealed value is a stand-in: nothing opens it.
- */
-export async function addRetiredToken(label: string): Promise<void> {
-  await inDemo((c) =>
-    c
-      .query(
-        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
-         values ($1, gen_random_uuid(), 'google-ads', $2, null, 'tv1.1.e2e-not-real')`,
-        [DEMO_WORKSPACE_ID, label],
-      )
-      .then(() => undefined),
-  );
-}
-
-/**
  * A connection for one project's spec to remove, with a row of synced data, out of reports so it
  * never moves a number another spec reads. Made again on each run.
  */

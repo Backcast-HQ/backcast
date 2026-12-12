@@ -223,6 +223,15 @@ Without any platform app, people connect accounts by pasting credentials (see
   is optional for connecting: when it's set, every workspace is offered it for GA4, Search Console,
   Google Sheets and Google Ads, after its own clients. Register
   `https://<your domain>/api/connect/callback/google` as a redirect URI.
+- **Google Ads access levels.** Google Ads takes no developer token: Google retired them on
+  September 9, 2026. Access belongs to the Google Cloud project that owns each Google client, the
+  server's and every workspace's alike, at that project's
+  [access level](https://developers.google.com/google-ads/api/docs/api-policy/access-levels).
+  **Test**, which a project gets by enabling the Google Ads API, reaches only test accounts; real
+  accounts need **Explorer** (2,880 calls a day on them), **Basic** (15,000, after brand
+  verification) or **Standard** (no daily limit, after Google's review). Each project's calls are
+  shared by every connection made through its clients. See
+  [Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access).
 - **Scopes.** Backcast asks for the narrowest access each platform offers, and only ever reads:
   `openid` plus `analytics.readonly`, `webmasters.readonly` or `spreadsheets.readonly` from
   Google; `ads_read` from Meta; `read_orders` and `read_all_orders` from Shopify. Google Ads has
@@ -232,10 +241,11 @@ Without any platform app, people connect accounts by pasting credentials (see
   sensitive scope: a client for people outside your own Google Workspace organization needs
   Google's verification before they can sign in without a warning.
 
-Before v0.5, Meta and Shopify apps and the developer token were set with `BACKCAST_META_APP_*`,
-`BACKCAST_SHOPIFY_CLIENT_*` and `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`. Those are no longer read: add
-them under **Apps** instead, and point your Shopify app's compliance webhooks at the address its
-card shows. Logins already made keep working.
+Before v0.5, Meta and Shopify apps and the Google Ads developer token were set with
+`BACKCAST_META_APP_*`, `BACKCAST_SHOPIFY_CLIENT_*` and `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`. Those
+are no longer read: add the Meta and Shopify apps under **Apps** instead, and point your Shopify
+app's compliance webhooks at the address its card shows. The developer token has no replacement;
+remove it. Logins already made keep working.
 
 ### Shopify's privacy webhooks
 
