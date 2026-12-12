@@ -44,6 +44,7 @@ interface Placed {
   key: string | null;
   index: number | null;
   product?: string;
+  utm?: string;
 }
 const typeOf = (index: number | null) =>
   index === null ? null : index === 1 ? ("new" as const) : ("returning" as const);
@@ -58,6 +59,7 @@ const order = (p: Placed) => ({
   processedAt: new Date(`${p.date}T15:00:00Z`),
   customerKey: p.key,
   customerOrderIndex: p.index,
+  utmSource: p.utm ?? null,
   customerType: typeOf(p.index),
 });
 const sale = (p: Placed) => ({
@@ -87,7 +89,7 @@ const placed: Placed[] = [
   { ws: A, conn: shop2, id: "a3", date: "2026-03-05", key: K1, index: 3 },
   { ws: A, conn: shop, id: "a4", date: "2026-03-02", key: K2, index: 1, product: "Boot" },
   { ws: A, conn: shop, id: "a5", date: "2026-03-09", key: K2, index: 2 },
-  { ws: A, conn: shop, id: "a6", date: "2026-03-03", key: K3, index: 5 },
+  { ws: A, conn: shop, id: "a6", date: "2026-03-03", key: K3, index: 5, utm: "\t" },
   // A guest checkout: an order, but no customer.
   { ws: A, conn: shop, id: "a7", date: "2026-03-04", key: null, index: null },
   // K2 first bought from Alpha's other brand in January: Alpha's first brand still sees them new
@@ -249,6 +251,13 @@ describe.runIf(adminUrl)("Shopify distinct customers and cohorts", () => {
     expect(rows.map((r) => [r.dimensions?.["product.title"], r.values])).toEqual([
       ["Boot", { customers: "2" }],
       ["Sock", { customers: "3" }],
+    ]);
+  });
+
+  it("reads a blank value as (not set) for customers, as for orders", async () => {
+    const { rows } = await query({ metrics: ["customers", "orders"], groupBy: "order.utm_source" });
+    expect(rows.map((r) => [r.dimensions?.["order.utm_source"], r.values])).toEqual([
+      [null, { customers: "3", orders: "6" }],
     ]);
   });
 
