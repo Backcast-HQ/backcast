@@ -1,11 +1,11 @@
 # 0034. Shopify data for marketing reports
 
-- Status: Proposed
+- Status: Accepted
 - Amends: [0002](0002-warehouse.md) (more columns on the Shopify facts),
   [0009](0009-semantic-layer-and-query-api.md) and [0032](0032-breakdowns-and-landed-metrics.md)
   (`order.` and `product.` dimensions). Adds to the metric catalog
-  ([0004](0004-core-data-model.md)). Proposes a connector SDK change (below).
-- Date: 2026-12-11
+  ([0004](0004-core-data-model.md)). Changes the connector SDK (`pseudonymize`, below).
+- Date: 2026-12-11; accepted 2026-12-12
 - Issue: [#185](https://github.com/Backcast-HQ/backcast/issues/185)
 
 ## Context
@@ -211,12 +211,13 @@ ad campaigns, and its sale lines a small catalog of products, vendors and types.
   `customers/data_request` and `customers/redact` still have nothing to return or erase, and
   `shop/redact` erases these columns with the rest of the store's rows.
 
-### The customer key (needs an SDK change)
+### The customer key (an SDK change)
 
 New and returning doesn't need a customer id. Counting distinct customers, cohorts and repeat
 purchase rates over a period do. AGENTS.md allows a hashed customer id for that, and the column
-exists. It stays null until the connector SDK gives a connector a way to hash, which is a contract
-change this ADR proposes and doesn't make:
+exists. It stays null until the connector SDK gives a connector a way to hash. The maintainer
+accepted this contract change with the ADR (2026-12-12); it ships as its own change, additive, so no
+existing connector changes:
 
 - `ConnectorContext.pseudonymize(value: string): string` returns the lowercase hex HMAC-SHA256 of
   the value under a key for the workspace. The runner derives the key with HKDF-SHA256 from the
@@ -233,7 +234,7 @@ change this ADR proposes and doesn't make:
   redacted customer's, in `wh` and in `raw.records`; `customers/data_request` reports that Backcast
   holds only a keyed hash and the orders' report data.
 
-That is a separate change, after the SDK change is accepted.
+The Shopify customer key is a separate change, stacked on the SDK change.
 
 ### Cost and quota
 
@@ -253,10 +254,10 @@ That is a separate change, after the SDK change is accepted.
 - Shopify's own attribution (the last visit) sits beside GA4's and the ad platforms'. The three
   will disagree, and the docs say which is which.
 - More, smaller pages per sync.
-- Distinct customers and cohorts wait on the SDK change.
+- Distinct customers and cohorts come with the customer key, after the SDK change.
 - Changing the warehouse schemas and catalog is a shared contract change, made here and nowhere
   else.
 
 ## Open questions
 
-- The connector SDK change (`pseudonymize`) above, for the maintainer.
+None. The maintainer accepted the connector SDK change (`pseudonymize`) above with this ADR.
