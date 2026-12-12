@@ -28,6 +28,17 @@ export interface MetricInfo {
   direction: MetricDirection;
 }
 
+/**
+ * Whether a metric's value is approximate: the platform estimates what it's out of (ADR 0035).
+ * Shown with "≈" and this note.
+ */
+export function isApproximate(key: string): boolean {
+  const m = getMetric(key);
+  return m !== undefined && m.aggregation === "ratio" && m.approximate === true;
+}
+export const APPROXIMATE_NOTE =
+  "Approximate: Google estimates the impressions the ads were eligible for, so this share is an estimate too.";
+
 /** A metric's name, unit and good direction; a `custom.` metric is a plain number (ADR 0015). */
 export function metricInfo(
   key: string,

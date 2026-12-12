@@ -9,6 +9,7 @@ import {
   BUILT_IN_BREAKDOWNS,
   dimensionLabel,
   dimensionPhrase,
+  isApproximate,
   isBuiltInDimension,
   donutSlices,
   funnelSteps,
@@ -484,5 +485,15 @@ describe("pickChoices", () => {
       "a",
       "e",
     ]);
+  });
+});
+
+describe("isApproximate", () => {
+  it("is true only for the rates Google estimates the base of", () => {
+    expect(isApproximate("search_impression_share")).toBe(true);
+    expect(isApproximate("search_lost_is_budget")).toBe(true);
+    expect(isApproximate("ctr")).toBe(false);
+    expect(isApproximate("spend")).toBe(false);
+    expect(isApproximate("custom.score")).toBe(false);
   });
 });

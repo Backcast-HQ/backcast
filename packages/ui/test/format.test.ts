@@ -62,6 +62,14 @@ describe("relativeChange", () => {
   });
 });
 
+describe("formatValue approximate", () => {
+  it("puts ≈ before an estimated value, and nothing before no data", () => {
+    expect(formatValue("42.13", { ...en, unit: "percent", approximate: true })).toBe("≈42.13%");
+    expect(formatValue(null, { ...en, unit: "percent", approximate: true })).toBeNull();
+    expect(formatValue("42.13", { ...en, unit: "percent" })).toBe("42.13%");
+  });
+});
+
 describe("formatChange", () => {
   it("shows the size of a change, one decimal below 10%", () => {
     expect(formatChange(0.0123, "en-US")).toBe("1.2%");

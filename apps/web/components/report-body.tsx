@@ -14,6 +14,7 @@ import {
 } from "../lib/report.ts";
 import type { ReportData } from "../lib/report-data.ts";
 import { RunningTargetsList } from "./running-targets.tsx";
+import { isApproximate } from "../lib/report-view.ts";
 
 function metric(key: string): MetricDefinition {
   const m = getMetric(key);
@@ -104,7 +105,7 @@ export function ReportBody({
             <tbody>
               {tiles.map((key) => {
                 const m = metric(key);
-                const opts = { unit: m.unit, currency, locale };
+                const opts = { unit: m.unit, currency, locale, approximate: isApproximate(key) };
                 return (
                   <tr key={key} className="border-t border-sunken">
                     <th scope="row" className="py-2 font-normal">
