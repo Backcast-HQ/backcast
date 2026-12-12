@@ -177,6 +177,15 @@ export async function withAiSettingsLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Clears the demo brand's purchase actions, so it starts with none chosen (ADR 0016). */
+/** Removes the demo brand's Google Ads lead actions (ADR 0032), so a spec starts from none. */
+export async function clearDemoLeadActions(): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from brand_lead_actions where brand_id = $1", [DEMO_BRAND_ID])
+      .then(() => undefined),
+  );
+}
+
 export async function clearDemoPurchaseActions(): Promise<void> {
   await inDemo((c) =>
     c
