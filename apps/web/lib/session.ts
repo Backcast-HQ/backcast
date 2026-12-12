@@ -11,6 +11,11 @@ export interface SignedInUser {
   id: string;
   email: string;
   name: string | null;
+  /**
+   * Signed in through their own session. Only their own requests count as them being active on
+   * the members page; anyone acting as them (an operate-as session) must be `false`.
+   */
+  own: boolean;
 }
 
 /** The signed-in user, or null. Read once per request. */
@@ -21,7 +26,9 @@ export const currentUser = cache(async (): Promise<SignedInUser | null> => {
   const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, email, name } = session.user;
-  return { id, email, name: name || null };
+  // A session someone else started as them (Better Auth's impersonation marks it) isn't their own.
+  const impersonated = (session.session as { impersonatedBy?: unknown }).impersonatedBy;
+  return { id, email, name: name || null, own: !impersonated };
 });
 
 /**

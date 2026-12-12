@@ -66,6 +66,11 @@ export interface AskInput {
    * which page, the period it shows, the saved report open. Anything else is ignored.
    */
   page?: string;
+  /**
+   * The member asking through their own session: asking counts as them being active. Leave it off
+   * for anyone acting as them.
+   */
+  active?: boolean;
   /** Told as each tool call starts: the chat shows what's being read while the model works. */
   onToolCall?: (tool: string) => void;
 }
@@ -163,27 +168,33 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
   // As a member: the brand check the brand's pages use, the settings, and the limits. Passing
   // them writes the usage row now, so concurrent questions count each other and a question whose
   // answer is lost on the way still counts.
-  const found = await withMember(deps.db.tenant, userId, workspaceId, async (tx) => {
-    const brand = await getBrand(tx, brandId);
-    if (!brand) return "not_found" as const;
-    const settings = await getAiSettings(tx, workspaceId);
-    if (!settings) return "not_set_up" as const;
-    const expected = { provider: settings.provider, baseUrl: settings.baseUrl };
-    const key = await openAiKey(tx, deps.vault, workspaceId, expected);
-    const reserved = await reserveAiUsage(
-      tx,
-      workspaceId,
-      { userId, brandId: brand.id, provider: settings.provider, model: settings.model },
-      {
-        perPerson: RATE_LIMIT,
-        windowMs: RATE_WINDOW_MS,
-        monthlyTokens: settings.monthlyTokenLimit,
-      },
-    );
-    if (!reserved.ok) return reserved.reason;
-    const page = await pageFor(tx, brand, input.page, now);
-    return { brand, settings, key, usageId: reserved.id, page };
-  });
+  const found = await withMember(
+    deps.db.tenant,
+    userId,
+    workspaceId,
+    async (tx) => {
+      const brand = await getBrand(tx, brandId);
+      if (!brand) return "not_found" as const;
+      const settings = await getAiSettings(tx, workspaceId);
+      if (!settings) return "not_set_up" as const;
+      const expected = { provider: settings.provider, baseUrl: settings.baseUrl };
+      const key = await openAiKey(tx, deps.vault, workspaceId, expected);
+      const reserved = await reserveAiUsage(
+        tx,
+        workspaceId,
+        { userId, brandId: brand.id, provider: settings.provider, model: settings.model },
+        {
+          perPerson: RATE_LIMIT,
+          windowMs: RATE_WINDOW_MS,
+          monthlyTokens: settings.monthlyTokenLimit,
+        },
+      );
+      if (!reserved.ok) return reserved.reason;
+      const page = await pageFor(tx, brand, input.page, now);
+      return { brand, settings, key, usageId: reserved.id, page };
+    },
+    { active: input.active === true },
+  );
   if (typeof found === "string") return refuse(found);
   const { brand, settings, key, usageId, page } = found;
 
