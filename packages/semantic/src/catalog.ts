@@ -23,9 +23,11 @@ export type MetricDirection = (typeof METRIC_DIRECTIONS)[number];
  * How a metric adds up over days:
  * - `sum`: add the days.
  * - `last`: the latest day's value (a level, such as keywords ranking in the top 10).
+ * - `distinct`: count what the period's rows name, each once (customers, ADR 0034): never summed
+ *   across days, connections or groups.
  * - `ratio`: recompute from the summed numerator and denominator.
  */
-export type MetricAggregation = "sum" | "last" | "ratio";
+export type MetricAggregation = "sum" | "last" | "distinct" | "ratio";
 
 interface BaseMetric {
   key: string;
@@ -35,7 +37,7 @@ interface BaseMetric {
 }
 
 export interface InputMetric extends BaseMetric {
-  aggregation: "sum" | "last";
+  aggregation: "sum" | "last" | "distinct";
   /**
    * False when summing across days or sources overcounts (reach, users): the sum is still
    * returned, with an additivity warning.
@@ -70,7 +72,7 @@ const input = (
   opts: {
     unit?: MetricUnit;
     direction?: MetricDirection;
-    aggregation?: "sum" | "last";
+    aggregation?: "sum" | "last" | "distinct";
     additive?: boolean;
     internal?: boolean;
   } = {},
@@ -80,7 +82,8 @@ const input = (
   unit: opts.unit ?? "count",
   direction: opts.direction ?? "up",
   aggregation: opts.aggregation ?? "sum",
-  additive: opts.additive ?? true,
+  // A distinct count over a period isn't the sum of its days'.
+  additive: opts.additive ?? opts.aggregation !== "distinct",
   ...(opts.internal ? { internal: true } : {}),
 });
 
@@ -144,6 +147,13 @@ export const METRICS: readonly MetricDefinition[] = [
   input("typed_orders", "Orders with a customer type", { internal: true }),
   input("new_customer_revenue", "New customer revenue", { unit: "currency" }),
   input("returning_customer_revenue", "Returning customer revenue", { unit: "currency" }),
+  // Customers by their pseudonymous key (ADR 0034), each counted once in a period.
+  input("customers", "Customers", { aggregation: "distinct" }),
+  input("returning_customers", "Returning customers", { aggregation: "distinct" }),
+  // Orders and net sales with a customer key: per-customer rates' numerators, so guest checkouts
+  // and shops without read_customers count on neither side.
+  input("keyed_orders", "Orders with a customer key", { internal: true }),
+  input("keyed_revenue", "Net sales with a customer key", { unit: "currency", internal: true }),
   input("delivered", "Delivered"),
   input("opens", "Opens"),
   input("email_clicks", "Email clicks"),
@@ -231,6 +241,13 @@ export const METRICS: readonly MetricDefinition[] = [
     unit: "currency",
     direction: "down",
   }),
+  rate("orders_per_customer", "Orders per customer", "keyed_orders", "customers", {
+    unit: "ratio",
+  }),
+  rate("revenue_per_customer", "Revenue per customer", "keyed_revenue", "customers", {
+    unit: "currency",
+  }),
+  rate("returning_customer_share", "Returning customer share", "returning_customers", "customers"),
   rate("open_rate", "Open rate", "opens", "delivered"),
   rate("click_rate", "Click rate", "email_clicks", "delivered"),
   rate("unsubscribe_rate", "Unsubscribe rate", "unsubscribes", "delivered", { direction: "down" }),

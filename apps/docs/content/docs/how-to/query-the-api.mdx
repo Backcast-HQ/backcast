@@ -102,13 +102,14 @@ A source's own breakdowns split only that source's metrics:
 | `order.referring_site`                                                                              | The last visit's referrer, host only                         | Shopify orders and sales    |
 | `order.visit_source`                                                                                | Shopify's name for the last visit's source, such as `google` | Shopify orders and sales    |
 | `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term` | The last visit's UTM tags                                    | Shopify orders and sales    |
+| `customer.cohort`                                                                                   | The month (`YYYY-MM`) of the customer's first order          | Shopify orders and sales    |
 
 Shopify sales metrics are revenue, gross sales, discounts, returns, taxes, shipping, total sales and
 units. Orders, average order value and units per order don't split by product: an order can hold several. Shipping,
 tips and fees have no product, so they fall under `null`. `order.` dimensions split orders and every
 Shopify sales metric, and are Shopify's own view of the last visit before an order, which differs
 from GA4's and the ad platforms'. An order with no online visit (most point of sale) has no customer
-type or visit, and falls under `null`.
+type or visit, and falls under `null`. `customer.cohort` is `null` for an order with no customer, or whose customer's first order isn't loaded. Customers and returning customers count each customer once per period and group, never as the days' counts added up.
 
 Leads split by channel group but not by source or medium, because GA4's key events land by channel
 group only. Search Console's queries add up to less than its total: it leaves out anonymized
