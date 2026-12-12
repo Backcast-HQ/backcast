@@ -81,17 +81,27 @@ const EMAIL = /[^\s@/?#]+@[^\s@/?#]+\.[^\s@/?#]+/;
 /** Trimmed and capped; empty, or anything holding an email address, is null. */
 function clean(value: string | null | undefined, max = 200): string | null {
   const v = value?.trim() ?? "";
-  if (v === "" || EMAIL.test(v)) return null;
+  if (v === "" || EMAIL.test(v) || EMAIL.test(decoded(v))) return null;
   return v.slice(0, max);
+}
+
+/** A value with its percent-encoding undone, so `%40` reads as `@`; as it was when malformed. */
+function decoded(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 /**
  * Pages whose path carries a token or an id of the customer's (an account reset link, a checkout,
- * an order status page): only their first segment is kept.
+ * an order status page): the path is cut after the first such segment, wherever it is, since a
+ * market's locale (`/en-ca/account/...`) or a shop id can come before it.
  */
 const PRIVATE_PATHS = new Set(["account", "checkout", "checkouts", "orders", "password", "tools"]);
-/** A path segment that looks like a token or an id: long, with a digit. */
-const TOKEN = /^(?=.*[0-9])[A-Za-z0-9_-]{16,}$/;
+/** A path segment that looks like a token or an id: long with a digit, or six digits or more. */
+const TOKEN = /^(?:(?=.*[0-9])[A-Za-z0-9_-]{16,}|[0-9]{6,})$/;
 
 /** A landing page's path, without its query string, fragment, tokens or ids. */
 export function landingPathOf(url: string | null | undefined): string | null {
@@ -102,9 +112,9 @@ export function landingPathOf(url: string | null | undefined): string | null {
   } catch {
     return null;
   }
-  const segments = path.split("/").filter((s) => s !== "");
-  const first = segments[0]?.toLowerCase();
-  if (first !== undefined && PRIVATE_PATHS.has(first)) return `/${first}`;
+  const all = path.split("/").filter((s) => s !== "");
+  const cut = all.findIndex((s) => PRIVATE_PATHS.has(s.toLowerCase()));
+  const segments = cut === -1 ? all : all.slice(0, cut + 1);
   return clean(`/${segments.map((s) => (TOKEN.test(s) ? ":id" : s)).join("/")}`, 500);
 }
 

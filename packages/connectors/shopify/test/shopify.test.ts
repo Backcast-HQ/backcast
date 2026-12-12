@@ -874,6 +874,13 @@ describe("attribution", () => {
     expect(landingPathOf("https://shop.example/checkouts/cn/abc123/information")).toBe(
       "/checkouts",
     );
+    // A market's locale before the private part doesn't let the customer's id through.
+    expect(landingPathOf("https://shop.example/en-ca/account/reset/6543210987654/abc")).toBe(
+      "/en-ca/account",
+    );
+    expect(landingPathOf("https://shop.example/12345678/orders/f00d")).toBe("/:id/orders");
+    // An email address in the path, percent-encoded or not, drops the whole path.
+    expect(landingPathOf("https://shop.example/pages/unsub/jane.doe%40example.com")).toBeNull();
     expect(landingPathOf("https://shop.example/")).toBe("/");
     expect(landingPathOf("/products/mug")).toBe("/products/mug");
     expect(landingPathOf(null)).toBeNull();
