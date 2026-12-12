@@ -15,13 +15,25 @@ connection's config is the `adAccountId`.
 
 ## Streams
 
-| Stream                    | Grain | Key                        | Notes                                                                                                                                        |
-| ------------------------- | ----- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `campaign_insights_daily` | day   | `campaignId`               | Impressions, clicks (all) and spend, with the campaign's name and objective.                                                                 |
-| `campaign_actions_daily`  | day   | `campaignId`, `actionType` | Every action type's count and value, under each ad set's attribution setting. The warehouse decides which types count as purchases or leads. |
+| Stream                    | Grain | Key                                           | Notes                                                                                                                                        |
+| ------------------------- | ----- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_insights_daily` | day   | `campaignId`                                  | Impressions, clicks (all) and spend, with the campaign's name and objective.                                                                 |
+| `campaign_actions_daily`  | day   | `campaignId`, `actionType`                    | Every action type's count and value, under each ad set's attribution setting. The warehouse decides which types count as purchases or leads. |
+| `ad_set_insights_daily`   | day   | `campaignId`, `adSetId`                       | Re-cut of the campaign insights by ad set, with its name.                                                                                    |
+| `ad_insights_daily`       | day   | `campaignId`, `adSetId`, `adId`               | Re-cut by ad, with its name, and its status, format and landing page from the `ads` edge (`?ids=`, 50 ads a call).                           |
+| `device_insights_daily`   | day   | `campaignId`, `device`                        | Re-cut by `impression_device`, summed into MOBILE, TABLET, DESKTOP and OTHER.                                                                |
+| `ad_actions_daily`        | day   | `campaignId`, `adSetId`, `adId`, `actionType` | Re-cut of the campaign actions by ad.                                                                                                        |
+| `device_actions_daily`    | day   | `campaignId`, `device`, `actionType`          | Re-cut of the campaign actions by device.                                                                                                    |
 
-Both re-read the last 28 days once a day, and the last 3 days on the runs in between, because Meta
-keeps attributing conversions to past days.
+The campaign streams re-read the last 28 days once a day, and the last 3 days on the runs in
+between, because Meta keeps attributing conversions to past days. The detail streams (ADR 0035)
+run every 6 hours (`everyHours`), each time over the whole 28 days: four Insights reports a day
+each, plus the creatives calls.
+
+Every level carries the video counts: `videoViews` is the `video_view` action (3-second plays),
+then 2-second continuous plays, ThruPlays and the four quartiles, each from the `video_view` entry
+of its field. A landing page is kept without its query string or fragment, with a lowercase host.
+An ad Meta won't return on the `ads` edge (deleted for good) has no format or landing page.
 
 ## Rate limits
 

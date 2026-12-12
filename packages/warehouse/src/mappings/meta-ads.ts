@@ -1,4 +1,4 @@
-// Meta Ads streams into wh (ADR 0002). Field names follow the Marketing API's Insights fields in
+// Meta Ads streams into wh (ADR 0002, 0035). Field names follow the Marketing API's Insights fields in
 // camelCase. Meta has no single conversions field, so campaign rows carry none (null, not zero);
 // conversions come from the actions breakdown, classified into Google's category names.
 import { decimalString } from "@backcast/connectors-sdk";
@@ -7,12 +7,58 @@ import {
   adCampaigns,
   adConversionActionDaily,
   adConversionActions,
+  adDaily,
+  adDetailActionDaily,
+  adDeviceActionDaily,
+  adDeviceDaily,
+  adGroupDaily,
+  adGroups,
+  ads,
 } from "@backcast/db";
 import { z } from "zod";
-import { defineWhMapping } from "../wh.ts";
+import { defineWhMapping, type MapContext } from "../wh.ts";
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const count = z.int().nonnegative();
+
+/**
+ * Video counts (ADR 0035): the `video_view` action (3-second plays), 2-second plays, ThruPlays and
+ * plays to 25%, 50%, 75% and 100%. Rows landed before them load with them empty.
+ */
+const video = {
+  videoViews: count.optional(),
+  videoViews2s: count.optional(),
+  videoThruplays: count.optional(),
+  videoP25: count.optional(),
+  videoP50: count.optional(),
+  videoP75: count.optional(),
+  videoP100: count.optional(),
+};
+
+function videoColumns(row: z.infer<z.ZodObject<typeof video>>) {
+  const depth = (n: number | undefined) => (n === undefined ? null : String(n));
+  return {
+    videoViews: row.videoViews ?? null,
+    videoViews2s: row.videoViews2s ?? null,
+    videoThruplays: row.videoThruplays ?? null,
+    videoP25: depth(row.videoP25),
+    videoP50: depth(row.videoP50),
+    videoP75: depth(row.videoP75),
+    videoP100: depth(row.videoP100),
+  };
+}
+
+const facts = (ctx: MapContext, row: { date: string; campaignId: string; currency: string }) => ({
+  workspaceId: ctx.workspaceId,
+  connectionId: ctx.connectionId,
+  date: row.date,
+  campaignId: row.campaignId,
+  sourceTz: ctx.sourceTz,
+  currency: row.currency,
+  runId: ctx.runId,
+});
+
+const DEVICES = ["MOBILE", "DESKTOP", "TABLET", "CONNECTED_TV", "OTHER"] as const;
 
 /** campaign_insights_daily: Insights at campaign level, time_increment 1, keyed [campaignId]. */
 export const campaignInsightsDaily = z.object({
@@ -26,6 +72,7 @@ export const campaignInsightsDaily = z.object({
   clicks: count,
   /** spend, in the ad account's currency, as Meta's decimal string. */
   spend: decimalString,
+  ...video,
   currency,
 });
 
@@ -83,6 +130,7 @@ export const metaCampaignInsights = defineWhMapping({
       spend: row.spend,
       conversions: null,
       conversionsValue: null,
+      ...videoColumns(row),
       runId: ctx.runId,
     },
   ],
@@ -137,4 +185,193 @@ export const metaCampaignActions = defineWhMapping({
       },
     ],
   },
+});
+
+/** ad_set_insights_daily: Insights at ad set level, keyed [campaignId, adSetId]. */
+export const adSetInsightsDaily = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  adSetId: z.string().min(1),
+  adSetName: z.string(),
+  impressions: count,
+  clicks: count,
+  spend: decimalString,
+  ...video,
+  currency,
+});
+
+/**
+ * ad_insights_daily: Insights at ad level, keyed [campaignId, adSetId, adId], with each ad's
+ * format and landing page from its creative.
+ */
+export const adInsightsDaily = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  adSetId: z.string().min(1),
+  adId: z.string().min(1),
+  adName: z.string().min(1),
+  adStatus: z.string().optional(),
+  /** CAROUSEL, COLLECTION, DYNAMIC, VIDEO, IMAGE or OTHER, read off the creative. */
+  adType: z.enum(["CAROUSEL", "COLLECTION", "DYNAMIC", "VIDEO", "IMAGE", "OTHER"]).optional(),
+  finalUrl: z
+    .string()
+    .max(2000)
+    .regex(/^[^?#]*$/)
+    .optional(),
+  impressions: count,
+  clicks: count,
+  spend: decimalString,
+  ...video,
+  currency,
+});
+
+/** device_insights_daily: campaign Insights by impression_device, keyed [campaignId, device]. */
+export const deviceInsightsDaily = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  /** Meta's impression_device in Google's segments.device names. */
+  device: z.enum(DEVICES),
+  impressions: count,
+  clicks: count,
+  spend: decimalString,
+  videoViews: count,
+  currency,
+});
+
+/** ad_actions_daily: each ad's actions per day, keyed [campaignId, adSetId, adId, actionType]. */
+export const adActionsDaily = campaignActionsDaily.extend({
+  adSetId: z.string().min(1),
+  adId: z.string().min(1),
+});
+
+/** device_actions_daily: campaign actions by device, keyed [campaignId, device, actionType]. */
+export const deviceActionsDaily = campaignActionsDaily.extend({ device: z.enum(DEVICES) });
+
+const delivery = (row: { impressions: number; clicks: number; spend: string }) => ({
+  impressions: row.impressions,
+  clicks: row.clicks,
+  spend: row.spend,
+  // Meta has no single conversions field: conversions come from the actions.
+  conversions: null,
+  conversionsValue: null,
+});
+
+const actionNames = {
+  table: adConversionActions,
+  key: [
+    adConversionActions.workspaceId,
+    adConversionActions.connectionId,
+    adConversionActions.actionId,
+  ],
+  map: (row: { actionType: string }, ctx: MapContext) => [
+    {
+      workspaceId: ctx.workspaceId,
+      connectionId: ctx.connectionId,
+      actionId: row.actionType,
+      name: row.actionType,
+    },
+  ],
+};
+
+export const metaAdSets = defineWhMapping({
+  provider: "meta-ads",
+  stream: "ad_set_insights_daily",
+  table: adGroupDaily,
+  payload: adSetInsightsDaily,
+  map: (row, ctx) => [
+    { ...facts(ctx, row), adGroupId: row.adSetId, ...delivery(row), ...videoColumns(row) },
+  ],
+  dimension: {
+    table: adGroups,
+    key: [adGroups.workspaceId, adGroups.connectionId, adGroups.adGroupId],
+    map: (row, ctx) => [
+      {
+        workspaceId: ctx.workspaceId,
+        connectionId: ctx.connectionId,
+        adGroupId: row.adSetId,
+        campaignId: row.campaignId,
+        name: row.adSetName,
+      },
+    ],
+  },
+});
+
+export const metaAds = defineWhMapping({
+  provider: "meta-ads",
+  stream: "ad_insights_daily",
+  table: adDaily,
+  payload: adInsightsDaily,
+  map: (row, ctx) => [
+    {
+      ...facts(ctx, row),
+      adGroupId: row.adSetId,
+      adId: row.adId,
+      ...delivery(row),
+      ...videoColumns(row),
+    },
+  ],
+  dimension: {
+    table: ads,
+    key: [ads.workspaceId, ads.connectionId, ads.adId],
+    map: (row, ctx) => [
+      {
+        workspaceId: ctx.workspaceId,
+        connectionId: ctx.connectionId,
+        adId: row.adId,
+        campaignId: row.campaignId,
+        adGroupId: row.adSetId,
+        name: row.adName,
+        status: row.adStatus ?? null,
+        adType: row.adType ?? null,
+        finalUrl: row.finalUrl ?? null,
+      },
+    ],
+  },
+});
+
+export const metaDevices = defineWhMapping({
+  provider: "meta-ads",
+  stream: "device_insights_daily",
+  table: adDeviceDaily,
+  payload: deviceInsightsDaily,
+  map: (row, ctx) => [
+    { ...facts(ctx, row), device: row.device, ...delivery(row), videoViews: row.videoViews },
+  ],
+});
+
+export const metaAdActions = defineWhMapping({
+  provider: "meta-ads",
+  stream: "ad_actions_daily",
+  table: adDetailActionDaily,
+  payload: adActionsDaily,
+  map: (row, ctx) => [
+    {
+      ...facts(ctx, row),
+      adGroupId: row.adSetId,
+      adId: row.adId,
+      actionId: row.actionType,
+      actionCategory: metaActionCategory(row.actionType),
+      conversions: row.conversions,
+      conversionsValue: row.conversionsValue,
+    },
+  ],
+  dimension: actionNames,
+});
+
+export const metaDeviceActions = defineWhMapping({
+  provider: "meta-ads",
+  stream: "device_actions_daily",
+  table: adDeviceActionDaily,
+  payload: deviceActionsDaily,
+  map: (row, ctx) => [
+    {
+      ...facts(ctx, row),
+      device: row.device,
+      actionId: row.actionType,
+      actionCategory: metaActionCategory(row.actionType),
+      conversions: row.conversions,
+      conversionsValue: row.conversionsValue,
+    },
+  ],
+  dimension: actionNames,
 });
