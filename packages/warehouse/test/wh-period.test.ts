@@ -2,7 +2,15 @@
 // table, each load restating only its own period's rows, and each workspace's rows stay its own.
 import { randomUUID } from "node:crypto";
 import { ContractViolationError } from "@backcast/connectors-sdk";
-import { adReach, brands, connect, connections, workspaces, type Connection } from "@backcast/db";
+import {
+  adCampaignDaily,
+  adReach,
+  brands,
+  connect,
+  connections,
+  workspaces,
+  type Connection,
+} from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -48,6 +56,14 @@ describe("period mappings", () => {
     expect(() => checkWhMappings([weekly, reachMapping("reach_again", "week")])).toThrow(
       /one stream per provider/,
     );
+    // A stream into a period table must name its period, and only one into a period table may.
+    const { period: _p, ...unnamed } = weekly;
+    expect(() => checkWhMappings([unnamed])).toThrow(/without naming its period/);
+    expect(() =>
+      checkWhMappings([
+        { provider: "fake-ads", stream: "x", table: adCampaignDaily, period: "week" },
+      ]),
+    ).toThrow(/names a period/);
   });
 });
 
