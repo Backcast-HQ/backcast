@@ -700,8 +700,10 @@ describe.runIf(adminUrl)("queryMetrics", () => {
       // Net sales, shipping and taxes; the $5 tip counts nowhere.
       total_sales: "108",
       revenue: "80",
-      // Two lines sold and one added by an edit; two returned. The refund and the price update
-      // carry a quantity here, and still count as no unit returned.
+      // Two lines sold and one added by an edit; two RETURN lines. Units leave only on a return:
+      // the price update, and the "refund" line standing in for any other action type, carry a
+      // quantity here and count as no unit returned. (On a real store a refund without a return
+      // is a RETURN, so its units do count.)
       units_sold: "3",
       units_returned: "-2",
       net_units: "1",
