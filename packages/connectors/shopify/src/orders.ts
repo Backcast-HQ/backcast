@@ -9,23 +9,31 @@ import {
   attributionOf,
   attributionRow,
 } from "./attribution.ts";
+import {
+  CUSTOMER_FIELDS,
+  customerKeyOf,
+  customerNode,
+  customerRow,
+  type OrderAccess,
+} from "./customer.ts";
 import { PLACE_FIELDS, placeNode, placeOf, placeRow } from "./place.ts";
 
 /**
  * Order fields only, no nested connections, so a page is cheap. This is a second pass over the
  * orders the sales stream also reads, and keeps each stream's restatement and failures its own.
- * Each order asks for up to seven small objects (two addresses, the app, the journey, its last visit
- * and UTM tags; ADR 0034), so 100 orders stay under the 1,000 points one query may ask for.
+ * Each order asks for up to eight small objects (two addresses, the customer, the app, the journey,
+ * its last visit and UTM tags; ADR 0034), so 100 orders stay under the 1,000 points one query may
+ * ask for.
  */
 const ORDERS_PER_PAGE = 100;
 
-/** The orders query, with each order's place or, where the shop won't share addresses, without. */
+/** The orders query, with each order's place and customer where the shop shares them. */
 export const orderRowsQuery = (
-  withPlace: boolean,
+  access: OrderAccess,
 ) => `query OrderRows($q: String!, $after: String) {
   orders(first: ${ORDERS_PER_PAGE}, after: $after, query: $q, sortKey: UPDATED_AT) {
     pageInfo { hasNextPage endCursor }
-    nodes { id test processedAt cancelledAt sourceName currencyCode ${ATTRIBUTION_FIELDS}${withPlace ? ` ${PLACE_FIELDS}` : ""} }
+    nodes { id test processedAt cancelledAt sourceName currencyCode ${ATTRIBUTION_FIELDS}${access.place ? ` ${PLACE_FIELDS}` : ""}${access.customer ? ` ${CUSTOMER_FIELDS}` : ""} }
   }
 }`;
 
@@ -39,6 +47,7 @@ const orderNode = z.object({
   currencyCode: z.string(),
   ...placeNode,
   ...attributionNode,
+  ...customerNode,
 });
 
 export const orderRowsPage = z.object({
@@ -56,12 +65,7 @@ export const orderRow = z.object({
   processedAt: instant,
   cancelledAt: instant.nullable(),
   sourceName: z.string().max(200).nullable(),
-  /**
-   * A keyed hash of the customer, for repeat-customer reporting. Always null for now: the connector
-   * has no workspace key to hash with until the SDK gives it one (an open contract change), and it
-   * never lands the raw customer id instead.
-   */
-  customerKey: z.null(),
+  ...customerRow,
   test: z.boolean(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   ...placeRow,
@@ -76,7 +80,11 @@ function iso(value: string, what: string): string {
 }
 
 /** One order as a row dated on the day it was placed in the shop's zone. */
-export function orderRowOf(o: z.infer<typeof orderNode>, shopTimeZone: string): OrderRow {
+export function orderRowOf(
+  o: z.infer<typeof orderNode>,
+  shopTimeZone: string,
+  pseudonymize: (value: string) => string,
+): OrderRow {
   const processedAt = iso(o.processedAt, `order ${o.id}`);
   // An order Shopify describes in a way we can't land fails the run, named, rather than being
   // dropped: a missing order would read as one fewer order.
@@ -86,7 +94,7 @@ export function orderRowOf(o: z.infer<typeof orderNode>, shopTimeZone: string): 
     processedAt,
     cancelledAt: o.cancelledAt === null ? null : iso(o.cancelledAt, `order ${o.id} cancellation`),
     sourceName: o.sourceName?.slice(0, 200) ?? null,
-    customerKey: null,
+    customerKey: customerKeyOf(o, pseudonymize),
     test: o.test,
     currency: o.currencyCode,
     ...placeOf(o),

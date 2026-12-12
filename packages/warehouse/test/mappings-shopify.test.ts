@@ -5,13 +5,16 @@ import {
   brands,
   connect,
   connections,
+  eraseShopifyCustomer,
+  rawRecords,
+  shopifyCustomerOrders,
   shopifyOrders,
   shopifySales,
   workspaces,
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkWhMappings, mappings, rawDestination } from "../src/index.ts";
 
@@ -87,6 +90,18 @@ describe("shopify mappings", () => {
       false,
     );
     expect(mappings.saleLine.safeParse(line({ actionType: "order" })).success).toBe(false);
+    expect(mappings.saleLine.safeParse(line({ customerKey: "7421339" })).success).toBe(false);
+  });
+
+  it("keeps a sale's customer key, and loads lines landed before keys as none", () => {
+    const key = "a".repeat(64);
+    const [keyed] = mappings.shopifySaleLines.map(
+      mappings.saleLine.parse(line({ customerKey: key })),
+      ctx,
+    );
+    expect(keyed?.customerKey).toBe(key);
+    const [old] = mappings.shopifySaleLines.map(mappings.saleLine.parse(line()), ctx);
+    expect(old?.customerKey).toBeNull();
   });
 
   it("keeps a product line's product, and loads lines landed before products as none", () => {
@@ -186,13 +201,7 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
     rows: { orderId: string }[],
     target = { ws, conn },
   ) => {
-    const groups = [...new Set(rows.map((r) => r.orderId))];
-    await rawDestination({
-      db: c,
-      workspaceId: target.ws,
-      runId: randomUUID(),
-      streams: [{ name: stream, key: [key], restateBy: "orderId" }],
-    }).replaceGroups(target.conn, stream, "orderId", groups, rows as never);
+    const groups = await land(stream, key, rows, target);
     const load = mappings.groupLoaderFor("shopify", stream);
     if (!load) throw new Error(stream);
     return load({
@@ -205,6 +214,22 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
       sourceTz: "America/New_York",
       reportTz: "America/New_York",
     });
+  };
+  /** Lands raw only, as a sync does before its warehouse load. */
+  const land = async (
+    stream: "sales" | "orders",
+    key: string,
+    rows: { orderId: string }[],
+    target = { ws, conn },
+  ) => {
+    const groups = [...new Set(rows.map((r) => r.orderId))];
+    await rawDestination({
+      db: c,
+      workspaceId: target.ws,
+      runId: randomUUID(),
+      streams: [{ name: stream, key: [key], restateBy: "orderId" }],
+    }).replaceGroups(target.conn, stream, "orderId", groups, rows as never);
+    return groups;
   };
 
   beforeAll(async () => {
@@ -317,6 +342,105 @@ describe.runIf(adminUrl)("shopify mappings, loaded", () => {
       tx.select().from(shopifyOrders).where(eq(shopifyOrders.orderId, "gid://shopify/Order/3")),
     );
     expect(test).toEqual([]);
+  });
+
+  it("erases a customer by pseudonym in raw and wh, lands them as nobody after, in one workspace only", async () => {
+    const gone = "e".repeat(64);
+    const kept = "f".repeat(64);
+    const id = (n: number) => `gid://shopify/Order/9${n}`;
+    const theirs = { orderId: id(1), customerKey: gone };
+    await landAndLoad("orders", "orderId", [
+      order(theirs),
+      order({ orderId: id(2), customerKey: kept }),
+    ]);
+    await landAndLoad("sales", "saleId", [line({ ...theirs, saleId: "gid://shopify/Sale/91" })]);
+    // The same pseudonym in another workspace is another workspace's person: untouched.
+    await landAndLoad("orders", "orderId", [order(theirs)], { ws: other, conn: otherConn });
+    // Landed in raw with no warehouse row yet (mid-sync, or its load failed): erased all the same.
+    await land("orders", "orderId", [order({ orderId: id(3), customerKey: gone })]);
+
+    const erased = await c.tenant.withWorkspace(ws, (tx) => eraseShopifyCustomer(tx, gone));
+    expect(erased).toEqual({ orders: 1, sales: 1, raw: 3 });
+    const keysIn = (workspace: string) =>
+      c.tenant.withWorkspace(workspace, async (tx) => ({
+        orders: (
+          await tx
+            .select({ key: shopifyOrders.customerKey })
+            .from(shopifyOrders)
+            .where(inArray(shopifyOrders.orderId, [id(1), id(2)]))
+            .orderBy(asc(shopifyOrders.orderId))
+        ).map((r) => r.key),
+        sales: (
+          await tx
+            .select({ key: shopifySales.customerKey })
+            .from(shopifySales)
+            .where(eq(shopifySales.orderId, id(1)))
+        ).map((r) => r.key),
+        raw: (
+          await tx
+            .select({ payload: rawRecords.payload })
+            .from(rawRecords)
+            .where(inArray(rawRecords.groupKey, [id(1), id(3)]))
+        ).map((r) => r.payload.customerKey),
+        orderCount: await shopifyCustomerOrders(tx, gone),
+      }));
+    expect(await keysIn(ws)).toEqual({
+      orders: [null, kept],
+      sales: [null],
+      raw: [null, null, null],
+      orderCount: 0,
+    });
+    expect(await keysIn(other)).toEqual({ orders: [gone], sales: [], raw: [gone], orderCount: 1 });
+    // Another workspace lands the same pseudonym as its own person: its erasures are its own.
+    await landAndLoad("orders", "orderId", [order(theirs)], { ws: other, conn: otherConn });
+    expect(await keysIn(other)).toEqual({ orders: [gone], sales: [], raw: [gone], orderCount: 1 });
+
+    // A later read of the same order, a reload say, lands the person as nobody.
+    await landAndLoad("orders", "orderId", [order(theirs)]);
+    await landAndLoad("sales", "saleId", [line({ ...theirs, saleId: "gid://shopify/Sale/91" })]);
+    expect(await keysIn(ws)).toMatchObject({
+      orders: [null, kept],
+      sales: [null],
+      raw: [null, null, null],
+    });
+    // A warehouse load that read raw before the erasure committed still loads them as nobody.
+    await c.tenant.withWorkspace(ws, (tx) =>
+      tx.execute(
+        sql`update raw.records set payload = payload || jsonb_build_object('customerKey', ${gone}::text)
+             where group_key = ${id(3)}`,
+      ),
+    );
+    const loadOrders = mappings.groupLoaderFor("shopify", "orders");
+    await loadOrders?.({
+      db: c,
+      workspaceId: ws,
+      connectionId: conn,
+      stream: "orders",
+      groups: [id(3)],
+      runId: randomUUID(),
+      sourceTz: "America/New_York",
+      reportTz: "America/New_York",
+    });
+    const late = await c.tenant.withWorkspace(ws, (tx) =>
+      tx
+        .select({ key: shopifyOrders.customerKey })
+        .from(shopifyOrders)
+        .where(eq(shopifyOrders.orderId, id(3))),
+    );
+    expect(late).toEqual([{ key: null }]);
+    // Erasing twice is the same erasure; and only a pseudonym can be erased.
+    await c.tenant.withWorkspace(ws, (tx) => eraseShopifyCustomer(tx, gone));
+    await expect(
+      c.tenant.withWorkspace(ws, (tx) => eraseShopifyCustomer(tx, "gid://shopify/Customer/1")),
+    ).rejects.toThrow(/not a pseudonym/);
+    // Out of the next test's totals.
+    for (const workspace of [ws, other]) {
+      await c.tenant.withWorkspace(workspace, async (tx) => {
+        await tx.delete(shopifySales).where(eq(shopifySales.orderId, id(1)));
+        await tx.delete(shopifyOrders).where(inArray(shopifyOrders.orderId, [id(1), id(2), id(3)]));
+        await tx.delete(rawRecords).where(inArray(rawRecords.groupKey, [id(1), id(2), id(3)]));
+      });
+    }
   });
 
   it("keeps each workspace's orders and sales to itself, with the same order ids", async () => {

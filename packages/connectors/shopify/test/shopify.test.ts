@@ -5,7 +5,8 @@ import {
   ReauthRequiredError,
   TransientError,
 } from "@backcast/connectors-sdk";
-import { testContext } from "@backcast/connectors-sdk/testing";
+import { TEST_PSEUDONYM_KEY, testContext } from "@backcast/connectors-sdk/testing";
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { credentialsSchema, EXCHANGE_OFFLINE_TOKEN, graphql, refreshToken } from "../src/client.ts";
 import { attributionOf, landingPathOf, referringHostOf } from "../src/attribution.ts";
@@ -48,6 +49,31 @@ async function read(http = replay(all).http) {
 
 const gql = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
+/** A fixture customer's pseudonym under the test context's fixed key (ADR 0034). */
+const keyOf = (n: number) =>
+  createHmac("sha256", TEST_PSEUDONYM_KEY).update(`gid://shopify/Customer/${n}`).digest("hex");
+
+/** The recordings with the Scopes answer granting only these scopes. */
+const scopedTo = (handles: string[], recorded = all) =>
+  recorded.map((r) =>
+    r.bodyIncludes?.includes("query Scopes")
+      ? {
+          ...r,
+          body: {
+            data: {
+              currentAppInstallation: { accessScopes: handles.map((handle) => ({ handle })) },
+            },
+          },
+        }
+      : r,
+  );
+
+/** The recordings as Shopify answers a query that doesn't ask for the customer. */
+const withoutCustomers = (recorded = all) =>
+  JSON.parse(
+    JSON.stringify(recorded, (k, v: unknown) => (k === "customer" ? undefined : v)),
+  ) as BodyRecording[];
+
 describe("orders search", () => {
   it("finds orders created by the window's end and touched since its start, a day wide each side", () => {
     expect(ordersSearch({ from: "2026-11-08", to: "2026-12-07" })).toBe(
@@ -88,6 +114,8 @@ describe("sales", () => {
       utmCampaign: "Fall Shoes",
       utmContent: null,
       utmTerm: "trail runner",
+      // The customer's pseudonym, never their id.
+      customerKey: keyOf(7000000001),
       productId: "8000000001",
       productTitle: "Trail Runner",
       variantTitle: "Blue / 9",
@@ -690,8 +718,104 @@ describe("orders", () => {
     expect(guest?.sourceName).toBeNull();
   });
 
-  it("never lands a customer id: the key stays null until the SDK can hash it", async () => {
-    for (const row of await readOrders()) expect(row.customerKey).toBeNull();
+  it("lands each customer as their pseudonym, never their id, and a guest as none", async () => {
+    const rows = await readOrders();
+    const by = (n: string) => rows.find((r) => r.orderId === `gid://shopify/Order/600000000${n}`);
+    expect(by("1")?.customerKey).toBe(keyOf(7000000001));
+    expect(by("2")?.customerKey).toBe(keyOf(7000000002));
+    // A guest checkout has no customer; an order Shopify sent without one, likewise.
+    expect(by("3")?.customerKey).toBeNull();
+    expect(by("4")?.customerKey).toBeNull();
+    expect(JSON.stringify(rows)).not.toContain("Customer/");
+    // Sales carry their order's key; a test order's carry none, though Shopify names a customer.
+    const sold = await read();
+    const keysOf = (n: string) =>
+      new Set(sold.filter((r) => r.orderId.endsWith(n)).map((r) => r.customerKey));
+    expect(keysOf("5000000001")).toEqual(new Set([keyOf(7000000001)]));
+    expect(keysOf("5000000002")).toEqual(new Set([null]));
+    expect(JSON.stringify(sold)).not.toContain("Customer/");
+  });
+
+  it("asks for the customer only where the shop granted read_customers", async () => {
+    const r = replay(withoutCustomers(scopedTo(["read_orders", "read_all_orders"])));
+    const rows = await readOrders(r.http);
+    for (const row of rows) expect(row.customerKey).toBeNull();
+    for (const q of r.requests) expect(q.body).not.toMatch(/\bcustomer\s*\{/);
+    const s = replay(withoutCustomers(scopedTo(["read_orders", "read_all_orders"])));
+    for (const row of await read(s.http)) expect(row.customerKey).toBeNull();
+    for (const q of s.requests) expect(q.body).not.toMatch(/\bcustomer\s*\{/);
+  });
+
+  it("loads orders without a customer key when the shop won't share level 1 data", async () => {
+    // Shopify refuses any query asking for the customer; addresses go first, then the customer.
+    const denied = (includes: string): BodyRecording => ({
+      method: "POST",
+      url: `https://${shop}/admin/api/2026-10/graphql.json`,
+      bodyIncludes: [includes],
+      body: {
+        errors: [
+          {
+            message: "This app is not approved to access the Customer object.",
+            extensions: { code: "ACCESS_DENIED" },
+          },
+        ],
+      },
+    });
+    const bare = withoutCustomers(
+      JSON.parse(
+        JSON.stringify(all, (k, v: unknown) =>
+          k === "shippingAddress" || k === "billingAddress" ? undefined : v,
+        ),
+      ) as BodyRecording[],
+    );
+    const r = replay([denied("customer { id }"), ...bare]);
+    const ctx = context(r.http);
+    const { rows } = await orders.read(ctx, { window, mode: "incremental", state: null });
+    expect(rows).toHaveLength(4);
+    for (const row of rows as unknown as OrderRow[]) {
+      expect(row.customerKey).toBeNull();
+      expect(row.countryCode).toBeNull();
+    }
+    expect(ctx.logs.map((l) => l.message)).toEqual(
+      expect.arrayContaining([
+        "shopify refused order addresses; loading orders without a place",
+        "shopify refused order customers; loading orders without a customer key",
+      ]),
+    );
+    // Two refusals, then every page without either.
+    expect(r.requests.filter((q) => q.body.includes("customer { id }"))).toHaveLength(2);
+  });
+
+  it("keeps the customer when only addresses are refused", async () => {
+    const denied: BodyRecording = {
+      method: "POST",
+      url: `https://${shop}/admin/api/2026-10/graphql.json`,
+      bodyIncludes: ["shippingAddress"],
+      body: { errors: [{ message: "Not approved.", extensions: { code: "ACCESS_DENIED" } }] },
+    };
+    const r = replay([denied, ...all]);
+    const ctx = context(r.http);
+    const { rows } = await orders.read(ctx, { window, mode: "incremental", state: null });
+    const first = (rows as unknown as OrderRow[]).find((o) => o.orderId.endsWith("6000000001"));
+    expect(first?.customerKey).toBe(keyOf(7000000001));
+    expect(ctx.logs.map((l) => l.message)).not.toContain(
+      "shopify refused order customers; loading orders without a customer key",
+    );
+  });
+
+  it("gives the same customer another key in another workspace", async () => {
+    const http = replay(all).http;
+    const elsewhere = testContext({
+      config: { shop },
+      credentials,
+      http,
+      accountTimeZone: "America/Denver",
+      pseudonymKey: "another workspace",
+    });
+    const { rows } = await orders.read(elsewhere, { window, mode: "incremental", state: null });
+    const first = (rows as unknown as OrderRow[]).find((o) => o.orderId.endsWith("6000000001"));
+    expect(first?.customerKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(first?.customerKey).not.toBe(keyOf(7000000001));
   });
 
   it("won't backfill orders past 60 days without read_all_orders", async () => {
@@ -724,10 +848,10 @@ describe("orders", () => {
       sourceName: "web",
       currencyCode: "dollars",
     };
-    expect(() => orderRowOf(bad, "America/Denver")).toThrow(
+    expect(() => orderRowOf(bad, "America/Denver", (v) => v)).toThrow(
       /Shopify order gid:\/\/shopify\/Order\/9 has fields we can't read: currency/,
     );
-    expect(() => orderRowOf(bad, "America/Denver")).toThrow(PermanentError);
+    expect(() => orderRowOf(bad, "America/Denver", (v) => v)).toThrow(PermanentError);
   });
 
   it("keeps each order's state and country: shipping first, else billing, else none", async () => {
@@ -818,15 +942,15 @@ describe("orders", () => {
     );
   });
 
-  it("asks only for order fields, a page of 100 at a time, and never the customer", async () => {
+  it("asks only for order fields, a page of 100 at a time, and of the customer only the id", async () => {
     const r = replay(all);
     await readOrders(r.http);
-    const bodies = r.requests.map((q) => q.body);
+    const bodies = r.requests.map((q) => q.body).filter((b) => b.includes("query OrderRows"));
     expect(bodies).toHaveLength(2);
     for (const body of bodies) {
       expect(body).toContain("orders(first: 100");
       expect(body).not.toContain("agreements");
-      expect(body).not.toMatch(/\bcustomer\s*\{/);
+      expect(body.match(/\bcustomer\s*\{[^}]*\}/g)).toEqual(["customer { id }"]);
     }
   });
 

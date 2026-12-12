@@ -131,6 +131,12 @@ export const saleLine = z.object({
   vendor: productText,
   sku: productText,
   productType: productText,
+  /** The order's customer as the workspace's keyed hash (ADR 0034); none on rows landed before. */
+  customerKey: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable()
+    .default(null),
 });
 
 /** orders: one row per order, keyed [orderId], restated by orderId. */
@@ -188,6 +194,7 @@ export const shopifySaleLines = defineWhGroupMapping({
         vendor: row.vendor,
         sku: row.sku,
         productType: row.productType,
+        customerKey: row.customerKey,
         runId: ctx.runId,
       },
     ];

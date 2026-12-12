@@ -120,6 +120,9 @@
                     "term": "trail runner"
                   }
                 }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000001"
               }
             },
             {
@@ -193,6 +196,9 @@
                   "source": "direct",
                   "utmParameters": null
                 }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000002"
               }
             }
           ]
@@ -294,7 +300,8 @@
                 "name": "Point of Sale"
               },
               "discountCode": null,
-              "customerJourneySummary": null
+              "customerJourneySummary": null,
+              "customer": null
             }
           ]
         }
@@ -431,7 +438,8 @@
             "name": "Point of Sale"
           },
           "discountCode": null,
-          "customerJourneySummary": null
+          "customerJourneySummary": null,
+          "customer": null
         }
       },
       "extensions": {
@@ -583,6 +591,9 @@
             },
             {
               "handle": "read_products"
+            },
+            {
+              "handle": "read_customers"
             }
           ]
         }
@@ -659,6 +670,9 @@
                     "term": "trail runner"
                   }
                 }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000001"
               }
             },
             {
@@ -686,6 +700,9 @@
                   "source": "direct",
                   "utmParameters": null
                 }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000002"
               }
             },
             {
@@ -705,7 +722,8 @@
                 "name": "Point of Sale"
               },
               "discountCode": null,
-              "customerJourneySummary": null
+              "customerJourneySummary": null,
+              "customer": null
             }
           ]
         }
@@ -770,6 +788,9 @@
                     "term": "trail runner"
                   }
                 }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000001"
               }
             },
             {
