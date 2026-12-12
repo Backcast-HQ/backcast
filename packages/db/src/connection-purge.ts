@@ -34,8 +34,12 @@ import {
   webGeoDaily,
   webLandingPageDaily,
   webPageDaily,
+  webItemDaily,
   webKeyEventDaily,
   webSessionsDaily,
+  webUsersDaily,
+  webUsersMonthly,
+  webUsersWeekly,
 } from "./schema/wh.ts";
 import type { ScopedTx } from "./tenant.ts";
 
@@ -75,6 +79,10 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     byDay(webLandingPageDaily, webLandingPageDaily.date),
     byDay(webPageDaily, webPageDaily.date),
     byDay(webEventDaily, webEventDaily.date),
+    byDay(webItemDaily, webItemDaily.date),
+    byDay(webUsersDaily, webUsersDaily.date),
+    byDay(webUsersWeekly, webUsersWeekly.date),
+    byDay(webUsersMonthly, webUsersMonthly.date),
     byDay(searchDeviceDaily, searchDeviceDaily.date),
     byDay(searchQueryDaily, searchQueryDaily.date),
     byDay(emailCampaignDaily, emailCampaignDaily.date),

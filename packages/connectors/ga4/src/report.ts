@@ -75,9 +75,19 @@ export interface Report {
   otherRow: boolean;
 }
 
+/**
+ * The time dimension a report is keyed by: the day, or GA4's own ISO week or calendar month, for
+ * measures (distinct users) that can't be summed from days (ADR 0033).
+ */
+export type Period = "date" | "isoYearIsoWeek" | "yearMonth";
+
 export interface ReportSpec {
   dimensions: readonly string[];
   metrics: readonly string[];
+  /** Default `date`. A week or month row is dated on its first day (Monday, or the 1st). */
+  period?: Period;
+  /** A Data API `dimensionFilter`, as GA4 takes it. */
+  filter?: Record<string, unknown>;
 }
 
 type Ctx = Pick<
@@ -91,16 +101,18 @@ export function runReportBody(
   window: DateWindow,
   offset: number,
 ) {
+  const period = spec.period ?? "date";
   return {
     dateRanges: [{ startDate: window.from, endDate: window.to }],
-    dimensions: ["date", ...spec.dimensions].map((name) => ({ name })),
+    dimensions: [period, ...spec.dimensions].map((name) => ({ name })),
     metrics: metrics.map((name) => ({ name })),
     limit: String(PAGE_SIZE),
     offset: String(offset),
     // A fixed order, so offset pages neither repeat nor skip rows.
-    orderBys: ["date", ...spec.dimensions].map((dimensionName) => ({
+    orderBys: [period, ...spec.dimensions].map((dimensionName) => ({
       dimension: { dimensionName },
     })),
+    ...(spec.filter ? { dimensionFilter: spec.filter } : {}),
     // A row whose metrics are all zero is left out; a missing row means zero.
     keepEmptyRows: false,
     // Free to ask for, and the only way to see what a report costs in property tokens.
@@ -149,7 +161,7 @@ export async function readReport(
       if (tokens)
         ctx.log("ga4 property tokens", { consumed: tokens.consumed, remaining: tokens.remaining });
 
-      const rows = mapResponse(page);
+      const rows = mapResponse(page, spec.period);
       group.push(...rows);
       offset += page.rows?.length ?? 0;
       if ((page.rows?.length ?? 0) === 0 || offset >= (page.rowCount ?? 0)) break;
@@ -160,18 +172,20 @@ export async function readReport(
   return report;
 }
 
-/** Turns one response page into rows, by header name. Dates come as YYYYMMDD. */
-export function mapResponse(page: RunReportResponse): ReportRow[] {
+/**
+ * Turns one response page into rows, by header name. Dates come as YYYYMMDD, ISO weeks as YYYYWW
+ * and months as YYYYMM; a week or month row is dated on its first day.
+ */
+export function mapResponse(page: RunReportResponse, period: Period = "date"): ReportRow[] {
   const dims = (page.dimensionHeaders ?? []).map((h) => h.name);
   const metrics = (page.metricHeaders ?? []).map((h) => h.name);
-  const dateAt = dims.indexOf("date");
+  const dateAt = dims.indexOf(period);
   if (dateAt < 0 && (page.rows?.length ?? 0) > 0)
-    throw new PermanentError("GA4 report has no date dimension");
+    throw new PermanentError(`GA4 report has no ${period} dimension`);
   return (page.rows ?? []).map((row) => {
     const raw = row.dimensionValues[dateAt]?.value ?? "";
-    if (!/^\d{8}$/.test(raw)) throw new PermanentError(`GA4 returned date "${raw}"`);
     const out: ReportRow = {
-      date: `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`,
+      date: periodDate(raw, period),
       dimensions: {},
       metrics: {},
     };
@@ -185,6 +199,25 @@ export function mapResponse(page: RunReportResponse): ReportRow[] {
     });
     return out;
   });
+}
+
+/** A GA4 period value as the first day of its period. */
+export function periodDate(raw: string, period: Period): string {
+  const shapes: Record<Period, RegExp> = {
+    date: /^\d{8}$/,
+    isoYearIsoWeek: /^\d{4}(0[1-9]|[1-4]\d|5[0-3])$/,
+    yearMonth: /^\d{4}(0[1-9]|1[0-2])$/,
+  };
+  if (!shapes[period].test(raw)) throw new PermanentError(`GA4 returned ${period} "${raw}"`);
+  const year = raw.slice(0, 4);
+  if (period === "date") return `${year}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
+  if (period === "yearMonth") return `${year}-${raw.slice(4, 6)}-01`;
+  // ISO week 1 is the week with January 4th in it; weeks start on Monday.
+  const jan4 = Date.UTC(Number(year), 0, 4);
+  const monday = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * 86_400_000;
+  return new Date(monday + (Number(raw.slice(4, 6)) - 1) * 7 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 }
 
 /**

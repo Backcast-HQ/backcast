@@ -48,10 +48,14 @@ import {
   webDeviceDaily,
   webEventDaily,
   webGeoDaily,
+  webItemDaily,
   webKeyEventDaily,
   webLandingPageDaily,
   webPageDaily,
   webSessionsDaily,
+  webUsersDaily,
+  webUsersMonthly,
+  webUsersWeekly,
 } from "./wh.ts";
 import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
@@ -115,6 +119,10 @@ export const allTables = {
   webLandingPageDaily,
   webPageDaily,
   webEventDaily,
+  webItemDaily,
+  webUsersDaily,
+  webUsersWeekly,
+  webUsersMonthly,
   webSessionsDaily,
   searchDeviceDaily,
   searchQueryDaily,

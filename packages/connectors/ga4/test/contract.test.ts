@@ -191,6 +191,78 @@ describe("ga4 rows", () => {
     );
   });
 
+  it("lands items by id, name, brand and category, GA4's (other) row folded", async () => {
+    const { rows } = await sync("items_daily");
+    expect(rows).toContainEqual({
+      date: "2026-12-01",
+      itemId: "SKU-MUG-BLUE",
+      itemName: "Blue mug",
+      itemBrand: "Fixture Goods",
+      itemCategory: "Kitchen",
+      folded: false,
+      itemsViewed: 240,
+      itemsAddedToCart: 30,
+      itemsCheckedOut: 12,
+      itemsPurchased: 9,
+      itemRevenue: "162",
+      currency: "USD",
+    });
+    // A blank brand is (not set); GA4's (other) row is the folded row, every key (other).
+    expect(rows).toContainEqual(
+      expect.objectContaining({ itemId: "SKU-TEE-1", itemBrand: "(not set)", folded: false }),
+    );
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        date: "2026-12-01",
+        itemId: "(other)",
+        itemName: "(other)",
+        itemBrand: "(other)",
+        itemCategory: "(other)",
+        folded: true,
+        itemsViewed: 15,
+      }),
+    );
+  });
+
+  it("lands users per day, week and month, the whole property's row apart from its groups", async () => {
+    const day = (await sync("users_daily")).rows;
+    expect(day).toContainEqual({
+      date: "2026-12-01",
+      channelGroup: "Organic Search",
+      activeUsers: 300,
+      totalUsers: 310,
+      returningUsers: 120,
+    });
+    // Fewer than the groups' 390: someone came through both.
+    expect(day).toContainEqual({
+      date: "2026-12-01",
+      channelGroup: "(all)",
+      activeUsers: 370,
+      totalUsers: 380,
+      returningUsers: 132,
+    });
+    const week = (await sync("users_weekly")).rows as unknown as {
+      date: string;
+      channelGroup: string;
+      activeUsers: number;
+    }[];
+    expect(week.map((r) => [r.date, r.channelGroup, r.activeUsers])).toEqual(
+      expect.arrayContaining([
+        ["2026-11-30", "(all)", 1800],
+        ["2026-12-07", "(all)", 260],
+        ["2026-11-30", "Paid Search", 400],
+      ]),
+    );
+    const month = (await sync("users_monthly")).rows;
+    expect(month).toContainEqual({
+      date: "2026-12-01",
+      channelGroup: "(all)",
+      activeUsers: 2010,
+      totalUsers: 2090,
+      returningUsers: 700,
+    });
+  });
+
   it("produces rows the warehouse mappings accept", async () => {
     for (const row of (await sync("sessions_by_channel_daily")).rows) {
       expect(mappings.sessionsByChannelDaily.safeParse(row).success).toBe(true);
@@ -207,6 +279,10 @@ describe("ga4 rows", () => {
       landing_page_daily: mappings.landingPageDaily,
       page_daily: mappings.pageDaily,
       events_daily: mappings.eventsDaily,
+      items_daily: mappings.ga4Items.payload,
+      users_daily: mappings.ga4UsersDaily.payload,
+      users_weekly: mappings.ga4UsersWeekly.payload,
+      users_monthly: mappings.ga4UsersMonthly.payload,
     };
     for (const [stream, schema] of Object.entries(recuts)) {
       const { rows } = await sync(stream);

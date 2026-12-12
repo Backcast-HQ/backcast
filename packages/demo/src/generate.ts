@@ -3,11 +3,16 @@ import { DEMO_TO, demand, eachDay, isPromoDay, localDate, zonedTimeToUtc } from 
 import type { mappings } from "@backcast/warehouse";
 import type { z } from "zod";
 import {
+  ga4Items,
   ga4Recuts,
+  ga4UsersByPeriod,
+  ga4UsersDay,
   splitConsistently,
   type CampaignRow,
   type DeviceRow,
   type EventRow,
+  type ItemRow,
+  type UsersRow,
   type Ga4Day,
   type LandingPageRow,
   type PageRow,
@@ -64,6 +69,10 @@ export interface DemoDataset {
     "ga4/landing_page_daily": LandingPageRow[];
     "ga4/page_daily": PageRow[];
     "ga4/events_daily": EventRow[];
+    "ga4/items_daily": ItemRow[];
+    "ga4/users_daily": UsersRow[];
+    "ga4/users_weekly": UsersRow[];
+    "ga4/users_monthly": UsersRow[];
     "klaviyo/campaign_performance_daily": EmailCampaignRow[];
     "klaviyo/flow_performance_daily": EmailFlowRow[];
     "shopify/orders": OrderRow[];
@@ -243,6 +252,10 @@ export function generateDemo(): DemoDataset {
     "ga4/landing_page_daily": [],
     "ga4/page_daily": [],
     "ga4/events_daily": [],
+    "ga4/items_daily": [],
+    "ga4/users_daily": [],
+    "ga4/users_weekly": [],
+    "ga4/users_monthly": [],
     "klaviyo/campaign_performance_daily": [],
     "klaviyo/flow_performance_daily": [],
     "shopify/orders": [],
@@ -530,6 +543,25 @@ export function generateDemo(): DemoDataset {
     streams["ga4/landing_page_daily"].push(...recuts.landing);
     streams["ga4/page_daily"].push(...recuts.page);
     streams["ga4/events_daily"].push(...recuts.events);
+    const site = { views: 0, addToCarts: 0, checkouts: 0, purchases: 0, revenueCents: 0 };
+    for (const { day } of base) {
+      site.views += day.events.view_item ?? 0;
+      site.addToCarts += day.addToCarts;
+      site.checkouts += day.checkouts;
+      site.purchases += day.purchases;
+      site.revenueCents += day.purchaseRevenueCents;
+    }
+    streams["ga4/items_daily"].push(...ga4Items(date, site, CURRENCY));
+    streams["ga4/users_daily"].push(
+      ...ga4UsersDay(
+        date,
+        [...byGroup].map(([channelGroup, sums]) => ({
+          channelGroup,
+          sessions: sums[0] ?? 0,
+          newUsers: sums[6] ?? 0,
+        })),
+      ),
+    );
     for (const [channelGroup, totals] of keyEventsByGroup) {
       for (const eventName of ["purchase", "sign_up"] as const) {
         if (totals[eventName] === 0) continue;
@@ -674,5 +706,7 @@ export function generateDemo(): DemoDataset {
     }
   }
   streams["shopify/sales"].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt));
+  streams["ga4/users_weekly"].push(...ga4UsersByPeriod(streams["ga4/users_daily"], "week"));
+  streams["ga4/users_monthly"].push(...ga4UsersByPeriod(streams["ga4/users_daily"], "month"));
   return { brand: DEMO_BRAND, streams };
 }

@@ -477,6 +477,76 @@ export const webEventDaily = whSchema.table(
   ],
 );
 
+/**
+ * GA4's item-scoped ecommerce per day, by item (migration 0066, ADR 0033): its own grain, never a
+ * re-cut of the sessions tables. The folded tail past the per-day cap has every key '(other)'.
+ */
+export const webItemDaily = whSchema.table(
+  "web_item_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    itemId: text("item_id").notNull(),
+    itemName: text("item_name").notNull(),
+    itemBrand: text("item_brand").notNull(),
+    itemCategory: text("item_category").notNull(),
+    folded: boolean("folded").notNull().default(false),
+    sourceTz: sourceTz(),
+    currency: char("currency", { length: 3 }).notNull(),
+    itemsViewed: count("items_viewed").notNull(),
+    itemsAddedToCart: count("items_added_to_cart").notNull(),
+    itemsCheckedOut: count("items_checked_out").notNull(),
+    itemsPurchased: count("items_purchased").notNull(),
+    itemRevenue: money("item_revenue").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.itemId,
+        t.itemName,
+        t.itemBrand,
+        t.itemCategory,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4's distinct users for a whole period (migration 0066, ADR 0033): a day, an ISO week dated its
+ * Monday, or a month dated the 1st. Never summed across periods or channel groups; the row with a
+ * null channel group is the whole property's.
+ */
+const webUsers = (name: string) =>
+  whSchema.table(
+    name,
+    {
+      workspaceId: uuid("workspace_id").notNull(),
+      connectionId: uuid("connection_id").notNull(),
+      date: date("date").notNull(),
+      channelGroup: text("channel_group"),
+      sourceTz: sourceTz(),
+      activeUsers: count("active_users").notNull(),
+      totalUsers: count("total_users").notNull(),
+      returningUsers: count("returning_users").notNull(),
+      runId: uuid("run_id").notNull(),
+    },
+    (t) => [
+      unique(`${name}_key`)
+        .on(t.workspaceId, t.connectionId, t.date, t.channelGroup)
+        .nullsNotDistinct(),
+      factKeys(t),
+    ],
+  );
+export const webUsersDaily = webUsers("web_users_daily");
+export const webUsersWeekly = webUsers("web_users_weekly");
+export const webUsersMonthly = webUsers("web_users_monthly");
+
 const searchMeasures = () => ({
   clicks: count("clicks").notNull(),
   impressions: count("impressions").notNull(),

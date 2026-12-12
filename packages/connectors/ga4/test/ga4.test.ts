@@ -19,6 +19,7 @@ import {
   foldTail,
   mergeGroups,
   nextPacificMidnight,
+  periodDate,
   retryAfterSeconds,
   toDecimal,
 } from "../src/index.ts";
@@ -554,10 +555,37 @@ describe("foldTail", () => {
     ]);
   });
 
+  it("folds several dimensions at once, as an item's id, name, brand and category", () => {
+    const item = (id: string, viewed: string) => ({
+      date: "2026-12-01",
+      dimensions: { itemId: id, itemName: `name ${id}`, itemBrand: "b", itemCategory: "c" },
+      metrics: { itemsViewed: viewed },
+    });
+    const dims = ["itemId", "itemName", "itemBrand", "itemCategory"];
+    const out = foldTail([item("a", "5"), item("b", "3"), item("c", "1")], dims, "itemsViewed", 1);
+    expect(out.map((r) => [r.dimensions, r.folded, r.metrics.itemsViewed])).toEqual([
+      [item("a", "5").dimensions, false, "5"],
+      [{ itemId: FOLDED, itemName: FOLDED, itemBrand: FOLDED, itemCategory: FOLDED }, true, "4"],
+    ]);
+  });
+
   it("keeps every row of a day under the cap", () => {
     const rows = [row("2026-12-01", "/a", "Direct", "1")];
     expect(foldTail(rows, "pagePath", "screenPageViews", DAILY_CAP)).toEqual([
       { ...rows[0], folded: false },
     ]);
+  });
+});
+
+describe("periodDate", () => {
+  it("dates a day, an ISO week on its Monday and a month on its 1st", () => {
+    expect(periodDate("20261207", "date")).toBe("2026-12-07");
+    expect(periodDate("202612", "yearMonth")).toBe("2026-12-01");
+    expect(periodDate("202649", "isoYearIsoWeek")).toBe("2026-11-30");
+    // ISO week 1 of 2026 starts on Monday 2025-12-29; 2020 had a week 53.
+    expect(periodDate("202601", "isoYearIsoWeek")).toBe("2025-12-29");
+    expect(periodDate("202053", "isoYearIsoWeek")).toBe("2020-12-28");
+    expect(() => periodDate("202613", "yearMonth")).toThrow(/yearMonth/);
+    expect(() => periodDate("2026-12", "yearMonth")).toThrow();
   });
 });

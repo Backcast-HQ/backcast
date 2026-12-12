@@ -10,6 +10,8 @@ export type DeviceRow = z.infer<typeof mappings.deviceDaily>;
 export type LandingPageRow = z.infer<typeof mappings.landingPageDaily>;
 export type PageRow = z.infer<typeof mappings.pageDaily>;
 export type EventRow = z.infer<typeof mappings.eventsDaily>;
+export type ItemRow = z.infer<typeof mappings.itemsDaily>;
+export type UsersRow = z.infer<typeof mappings.usersByPeriod>;
 
 /** One base row's measures as whole numbers, amounts in cents. */
 export interface Ga4Day {
@@ -307,4 +309,148 @@ export function ga4Recuts(
     }
   }
   return out;
+}
+
+/** Invented products: id, name, brand, category and share of the store's item activity. */
+const ITEMS: readonly (readonly [string, string, string, string, number])[] = [
+  ["DEMO-MUG-01", "Stoneware mug", "Demo Goods", "Kitchen", 0.22],
+  ["DEMO-MUG-02", "Travel tumbler", "Demo Goods", "Kitchen", 0.14],
+  ["DEMO-TEE-01", "Everyday tee", "Demo Apparel", "Apparel", 0.18],
+  ["DEMO-HOOD-01", "Fleece hoodie", "Demo Apparel", "Apparel", 0.1],
+  ["DEMO-CAN-01", "Cedar candle", "Demo Home", "Home", 0.12],
+  ["DEMO-THROW-01", "Wool throw", "Demo Home", "Home", 0.08],
+  ["DEMO-NOTE-01", "Linen notebook", "Demo Paper", "Stationery", 0.1],
+  ["DEMO-GIFT-01", "Gift card", "(not set)", "Gift cards", 0.06],
+];
+
+/**
+ * A day's items (ADR 0033): the site's item views, carts, checkouts and purchases split across the
+ * invented products. A purchase or a cart can hold more than one item, so item counts run a little
+ * above the event counts, and each product's funnel narrows like the site's.
+ */
+export function ga4Items(
+  date: string,
+  site: {
+    views: number;
+    addToCarts: number;
+    checkouts: number;
+    purchases: number;
+    revenueCents: number;
+  },
+  currency: string,
+): ItemRow[] {
+  const r = rng("ga4-items", date);
+  const weights = ITEMS.map((i) => r.jitter(i[4], 0.3));
+  const purchased = splitBy(Math.round(site.purchases * r.jitter(1.3, 0.1)), weights);
+  const checkedOut = Math.max(
+    Math.round(site.checkouts * r.jitter(1.3, 0.1)),
+    purchased.reduce((a, b) => a + b, 0),
+  );
+  const extraCheckouts = splitBy(checkedOut - purchased.reduce((a, b) => a + b, 0), weights);
+  const carted = Math.max(Math.round(site.addToCarts * r.jitter(1.2, 0.1)), checkedOut);
+  const extraCarts = splitBy(carted - checkedOut, weights);
+  const viewed = Math.max(site.views, carted);
+  const extraViews = splitBy(viewed - carted, weights);
+  const revenue = splitBy(site.revenueCents, site.purchases > 0 ? purchased : weights);
+  return ITEMS.flatMap(([itemId, itemName, itemBrand, itemCategory], i) => {
+    const itemsPurchased = purchased[i] ?? 0;
+    const itemsCheckedOut = itemsPurchased + (extraCheckouts[i] ?? 0);
+    const itemsAddedToCart = itemsCheckedOut + (extraCarts[i] ?? 0);
+    const itemsViewed = itemsAddedToCart + (extraViews[i] ?? 0);
+    if (itemsViewed === 0 && (revenue[i] ?? 0) === 0) return [];
+    return [
+      {
+        date,
+        itemId,
+        itemName,
+        itemBrand,
+        itemCategory,
+        folded: false,
+        itemsViewed,
+        itemsAddedToCart,
+        itemsCheckedOut,
+        itemsPurchased,
+        itemRevenue: money(revenue[i] ?? 0),
+        currency,
+      },
+    ];
+  });
+}
+
+/** The whole property's users row's channel group, as the connector lands it. */
+const ALL_CHANNELS = "(all)";
+
+/**
+ * A day's users by channel group and for the whole property: most sessions are a user's only one
+ * that day, and a few users arrive through two channels, so the property has fewer than its groups.
+ */
+export function ga4UsersDay(
+  date: string,
+  groups: readonly { channelGroup: string; sessions: number; newUsers: number }[],
+): UsersRow[] {
+  const r = rng("ga4-users", date);
+  const rows = groups.map(({ channelGroup, sessions, newUsers }): UsersRow => {
+    const activeUsers = Math.round(sessions * r.jitter(0.85, 0.05));
+    return {
+      date,
+      channelGroup,
+      activeUsers,
+      totalUsers: activeUsers + Math.round(activeUsers * r.jitter(0.02, 0.5)),
+      returningUsers: Math.max(0, Math.min(activeUsers, activeUsers - newUsers)),
+    };
+  });
+  return [...rows, whole(date, rows, r.jitter(0.96, 0.01))];
+}
+
+function whole(date: string, rows: readonly UsersRow[], overlap: number): UsersRow {
+  const sum = (k: "activeUsers" | "totalUsers" | "returningUsers") =>
+    rows.reduce((n, row) => n + row[k], 0);
+  const activeUsers = Math.round(sum("activeUsers") * overlap);
+  return {
+    date,
+    channelGroup: ALL_CHANNELS,
+    activeUsers,
+    totalUsers: Math.max(activeUsers, Math.round(sum("totalUsers") * overlap)),
+    returningUsers: Math.min(activeUsers, Math.round(sum("returningUsers") * overlap)),
+  };
+}
+
+/** The first day of a date's ISO week (Monday) or month. */
+function periodOf(date: string, grain: "week" | "month"): string {
+  if (grain === "month") return `${date.slice(0, 7)}-01`;
+  const at = Date.parse(`${date}T00:00:00Z`);
+  const back = (new Date(at).getUTCDay() + 6) % 7;
+  return new Date(at - back * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Users for each ISO week or month, from the days': many people come back within a period, so a
+ * period's users are well under the sum of its days', and never fewer than its busiest day's.
+ */
+export function ga4UsersByPeriod(days: readonly UsersRow[], grain: "week" | "month"): UsersRow[] {
+  const share = grain === "week" ? 0.72 : 0.55;
+  const periods = new Map<string, UsersRow[]>();
+  for (const row of days) {
+    const key = `${periodOf(row.date, grain)}\u0000${row.channelGroup}`;
+    const list = periods.get(key);
+    if (list) list.push(row);
+    else periods.set(key, [row]);
+  }
+  return [...periods.entries()].map(([key, rows]) => {
+    const [date = "", channelGroup = ""] = key.split("\u0000");
+    const r = rng("ga4-users", grain, key);
+    const distinct = (k: "activeUsers" | "totalUsers" | "returningUsers") =>
+      Math.max(
+        ...rows.map((row) => row[k]),
+        Math.round(rows.reduce((n, row) => n + row[k], 0) * r.jitter(share, 0.03)),
+      );
+    const activeUsers = distinct("activeUsers");
+    return {
+      date,
+      channelGroup,
+      activeUsers,
+      totalUsers: Math.max(activeUsers, distinct("totalUsers")),
+      returningUsers: Math.min(activeUsers, distinct("returningUsers")),
+    };
+  });
 }
