@@ -253,7 +253,7 @@ describe.runIf(adminUrl)("openShareLink", () => {
       ],
     });
     const visibilities = (data: SharedData | undefined) => {
-      const run = data?.kind === "saved_report" ? data.run : undefined;
+      const run = data?.kind === "saved_report" ? data.pages[0] : undefined;
       const goals = run?.modules[0];
       return goals?.kind === "ready"
         ? (goals.targets?.engagements.flatMap((e) => e.targets.map((t) => t.visibility)) ?? [])
@@ -294,13 +294,97 @@ describe.runIf(adminUrl)("openShareLink", () => {
       expect(opened?.data.kind).toBe("saved_report");
       const data = opened?.data.kind === "saved_report" ? opened.data : undefined;
       expect(data?.report).toMatchObject({ id: made.id, name: "Board pack", version: 1 });
-      expect(data?.run.tab.name).toBe("Goals");
-      expect(data?.run.resolved.range.days).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+      expect(data?.all).toBe(false);
+      expect(data?.pages.map((p) => p.tab.name)).toEqual(["Goals"]);
+      expect(data?.pages[0].resolved.range.days).toEqual({ from: "2026-11-01", to: "2026-11-30" });
       expect(visibilities(opened?.data)).toEqual(["shared"]);
 
       // The reader picks a page and, where the report lets them, the dates.
       const second = await openShareLink(deps(), token, NOW, { tab: "two" });
-      expect(second?.data.kind === "saved_report" && second.data.run.tab.id).toBe("two");
+      expect(second?.data.kind === "saved_report" && second.data.pages[0].tab.id).toBe("two");
+      // Or every page in order, to read or print the whole report, shared targets only still.
+      const every = await openShareLink(deps(), token, NOW, { pages: "all" });
+      const all = every?.data.kind === "saved_report" ? every.data : undefined;
+      expect(all?.all).toBe(true);
+      expect(all?.pages.map((p) => p.tab.id)).toEqual(["one", "two"]);
+      expect(visibilities(every?.data)).toEqual(["shared"]);
+    });
+
+    it("with every page, still shows only what the link already shares", async () => {
+      const shared = await inW((tx) =>
+        createReport(tx, {
+          brandId: brand,
+          userId: user,
+          name: "Shared pack",
+          definition: definition("Goals"),
+        }),
+      );
+      const published = await inW((tx) =>
+        publishReport(tx, {
+          brandId: brand,
+          id: shared.id,
+          loadedAt: shared.updatedAt,
+          userId: user,
+        }),
+      );
+      // Another report on the same brand, never linked, with a page of its own.
+      await inW((tx) =>
+        createReport(tx, {
+          brandId: brand,
+          userId: user,
+          name: "Team only",
+          definition: {
+            ...definition("Not linked"),
+            tabs: [{ id: "private", name: "Not linked", modules: [{ id: "g", type: "targets" }] }],
+          },
+        }),
+      );
+      const { token } = await inW((tx) =>
+        createShareLink(tx, vault, W, {
+          brandId: brand,
+          view: { kind: "saved_report", id: shared.id, controls: {} },
+        }),
+      );
+      // A later draft with a page of its own, not published.
+      await inW((tx) =>
+        saveReport(tx, {
+          brandId: brand,
+          id: shared.id,
+          loadedAt: published?.updatedAt ?? shared.updatedAt,
+          userId: user,
+          name: "Draft name",
+          definition: {
+            ...definition("Draft page"),
+            tabs: [
+              ...definition("Draft page").tabs,
+              { id: "draft", name: "Draft only", modules: [{ id: "x", type: "text", body: "No" }] },
+            ],
+          },
+        }),
+      );
+
+      // Asking for internal targets, or another report's page, changes nothing either.
+      const every = await openShareLink(deps(), token, NOW, {
+        pages: "all",
+        internal: "1",
+        report: "private",
+      });
+      const data = every?.data.kind === "saved_report" ? every.data : undefined;
+      expect(data?.report).toMatchObject({ id: shared.id, name: "Shared pack", version: 1 });
+      expect(data?.pages.map((p) => [p.tab.id, p.tab.name])).toEqual([
+        ["one", "Goals"],
+        ["two", "Second page"],
+      ]);
+      expect(visibilities(every?.data)).toEqual(["shared"]);
+      expect(
+        data?.pages.flatMap((p) =>
+          p.modules.flatMap((m) =>
+            m.kind === "ready" && m.targets
+              ? m.targets.engagements.flatMap((e) => e.targets.map((t) => t.visibility))
+              : [],
+          ),
+        ),
+      ).toEqual(["shared"]);
     });
 
     it("stops opening once its report is deleted", async () => {

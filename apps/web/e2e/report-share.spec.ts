@@ -160,4 +160,45 @@ for (const theme of ["light", "dark"] as const) {
     await expectAccessible(page);
     await screenshot(page, info, `report-share-links-${theme}`, { fullPage: false });
   });
+
+  test(`all pages show in order, each printing on a new sheet, in ${theme} mode`, async ({
+    page,
+    browser,
+  }, info) => {
+    await useTheme(page, theme);
+    const report = await publishedReport(page, `pages ${theme}`);
+    await page.goto(report.url);
+    await page.getByRole("link", { name: "All pages" }).click();
+    await expect(page).toHaveURL(/[?&]pages=all/);
+    await expect(page.getByRole("link", { name: "All pages" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const pages = page.locator("section[aria-labelledby^='page-']");
+    await expect(pages).toHaveCount(2);
+    await expect(pages.nth(1).locator("h2[id^='page-']")).toHaveText("Paid media");
+    // Printed, each page after the first starts a new sheet.
+    await page.emulateMedia({ media: "print" });
+    await expect(pages.nth(0)).not.toHaveCSS("break-before", "page");
+    await expect(pages.nth(1)).toHaveCSS("break-before", "page");
+    await page.emulateMedia({ media: "screen" });
+    await expectAccessible(page);
+    await screenshot(page, info, `report-all-pages-${theme}`);
+
+    // A share link shows every page too, as published, with shared targets only.
+    const dialog = await shareDialog(page);
+    await dialog.getByRole("button", { name: "Make link" }).click();
+    const link =
+      (await page
+        .getByRole("dialog", { name: "Your link is ready" })
+        .getByTestId("new-share-link")
+        .textContent()) ?? "";
+    await page.getByRole("button", { name: "Done" }).click();
+    const outside = await browser.newContext();
+    const reader = await outside.newPage();
+    await reader.goto(`${link}?pages=all`);
+    await expect(reader.locator("section[aria-labelledby^='page-']")).toHaveCount(2);
+    await expect(reader.getByText("Include internal targets")).toHaveCount(0);
+    await outside.close();
+  });
 }
