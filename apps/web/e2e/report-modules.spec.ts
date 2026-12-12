@@ -51,6 +51,40 @@ const definition = {
         },
       ],
     },
+    {
+      id: "shares",
+      name: "Shares",
+      modules: [
+        {
+          id: "reach-bars",
+          type: "chart",
+          chart: "bar",
+          title: "Clicks and impressions by platform",
+          metrics: ["clicks", "impressions"],
+          breakdown: "platform",
+          stacked: true,
+        },
+        {
+          id: "spend-columns",
+          type: "chart",
+          chart: "bar",
+          title: "Spend by platform",
+          metrics: ["spend"],
+          breakdown: "platform",
+          vertical: true,
+          width: "half",
+        },
+        {
+          id: "spend-pie",
+          type: "chart",
+          chart: "pie",
+          title: "Share of spend",
+          metrics: ["spend"],
+          breakdown: "platform",
+          width: "half",
+        },
+      ],
+    },
   ],
 };
 
@@ -166,6 +200,43 @@ test("a section heading is a text module with a heading and a subtitle", async (
   await expect.poll(() => saves).toBeGreaterThan(0);
 });
 
+test("bars by a breakdown stack two metrics, stand upright, and a pie shows shares", async ({
+  page,
+}, info) => {
+  await page.goto(`${REPORT}?tab=shares`);
+  const stacked = page.getByRole("img", {
+    name: "Clicks and impressions by platform: Clicks and Impressions by platform, stacked, largest first.",
+  });
+  await expect(stacked.locator("svg")).toBeVisible();
+  const columns = page.getByRole("img", { name: /^Spend by platform: Spend by platform/ });
+  await expect(columns.locator("svg")).toBeVisible();
+  // The pie names each slice's share; the list beside it gives each value and share.
+  const pie = page.getByRole("img", { name: /^Share of spend: .+ \d+%/ });
+  await expect(pie.locator("svg")).toBeVisible();
+  const shares = page.getByRole("list", { name: "Share of spend, shares" }).getByRole("listitem");
+  await expect(shares.first()).toContainText(/\$[\d,.]+.*\d+%/);
+  await page.getByText("Show as a table").first().click();
+  const table = page.getByRole("region", {
+    name: "Clicks and impressions by platform, as a table",
+  });
+  await expect(table.getByRole("columnheader", { name: "Impressions" })).toBeVisible();
+  // Bars by a breakdown share one axis: the editor refuses a second unit. The refused edit never
+  // reaches the report, and selecting a module saves nothing, so the report stays as written.
+  await page.goto(`${REPORT}/edit`);
+  await page.getByRole("group", { name: "Tabs" }).getByRole("button", { name: "Shares" }).click();
+  await page
+    .getByRole("button", { name: "Edit Clicks and impressions by platform", exact: true })
+    .click();
+  const form = page.getByRole("form", { name: "Chart settings" });
+  await expect(form.getByLabel(/^Stacked/)).toBeChecked();
+  await form.getByRole("group", { name: "Bars" }).scrollIntoViewIfNeeded();
+  await expectAccessible(page);
+  await screenshot(page, info, "report-bars-editor", { fullPage: false });
+  await form.getByLabel("Metric to add").selectOption({ label: "Spend" });
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(form).toContainText("in one unit");
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`the module types are accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
@@ -177,5 +248,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("region", { name: "Revenue" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `report-scorecard-${theme}`);
+    await page.goto(`${REPORT}?tab=shares`);
+    await expect(page.getByRole("img", { name: /^Share of spend/ }).locator("svg")).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-bars-pie-${theme}`);
   });
 }
