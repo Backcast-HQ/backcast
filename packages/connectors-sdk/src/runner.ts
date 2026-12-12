@@ -90,9 +90,12 @@ export async function runSync<C, K>(
   }
   const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
 
-  // A stream that runs every few hours, not on every sync: not yet due is not a failure.
-  if (opts.mode === "incremental" && !incrementalDue(stream, opts.state, now())) {
-    return { state: opts.state ?? initialStreamState(), windows: [] };
+  // A stream that runs every few hours, not on every sync: not yet due is a clean run that read
+  // nothing. It counts as a success, so the connection's last clean sync (which the dispatcher
+  // and the Health page go by) isn't held back to the stream's last read; its last full read
+  // stays, so it's due on time.
+  if (opts.mode === "incremental" && opts.state && !incrementalDue(stream, opts.state, now())) {
+    return { state: { ...opts.state, lastSuccessAt: now() }, windows: [] };
   }
 
   const incremental =
