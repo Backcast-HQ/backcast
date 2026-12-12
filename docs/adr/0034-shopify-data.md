@@ -44,13 +44,14 @@ Shopify sorts customer data into levels: level 0 is none, level 1 is customer da
 address, phone or email, and level 2 is those four. A public app needs Shopify's review for either
 level. A custom app or a pasted token gets both levels when the shop asks for them.
 
-| Field                                                                        | Scope         | Level |
-| ---------------------------------------------------------------------------- | ------------- | ----- |
-| `Order.customerJourneySummary` (order index, first and last visit, UTM tags) | `read_orders` | 0     |
-| `Order.app { name }`, `Order.discountCode`, `Order.sourceName`               | `read_orders` | 0     |
-| `ProductSale.lineItem` (title, variant title, vendor, SKU, product)          | `read_orders` | 0     |
-| `Order.customer { id }`                                                      | `read_orders` | 1     |
-| `Order.shippingAddress`, `Order.billingAddress` (ADR 0031)                   | `read_orders` | 2     |
+| Field                                                                        | Scope           | Level |
+| ---------------------------------------------------------------------------- | --------------- | ----- |
+| `Order.customerJourneySummary` (order index, first and last visit, UTM tags) | `read_orders`   | 0     |
+| `Order.app { name }`, `Order.discountCode`, `Order.sourceName`               | `read_orders`   | 0     |
+| `ProductSale.lineItem` (title, variant title, vendor, SKU)                   | `read_orders`   | 0     |
+| `LineItem.product { id productType }`                                        | `read_products` | 0     |
+| `Order.customer { id }`                                                      | `read_orders`   | 1     |
+| `Order.shippingAddress`, `Order.billingAddress` (ADR 0031)                   | `read_orders`   | 2     |
 
 `customerOrderIndex` is "the position of the current order within the customer's order history",
 test orders excluded. It answers new or returning for every order with a known customer, without
@@ -79,9 +80,12 @@ Both streams read, for each order:
   a "where did this order come from" report means. When it has no UTM tags, the visit source and
   referring host still say where it came from.
 - **Only the parts a report needs.** The landing page keeps its path and drops the query string and
-  fragment, which can carry an email address, a click id or a checkout token. The referrer keeps its
-  host. Each text value is trimmed and capped (paths at 500 characters, everything else at 200), and
-  an empty value is null.
+  fragment, which can carry an email address, a click id or a checkout token. A path segment that
+  looks like a token or id (16 or more letters, digits, `-` or `_`, with a digit) becomes `:id`, and
+  a page under `/account`, `/checkout(s)`, `/orders`, `/password` or `/tools` keeps only that first
+  segment, since those carry a customer's tokens. The referrer keeps its host. Each text value is
+  trimmed and capped (paths at 500 characters, hosts at 255, everything else at 200); an empty
+  value, or any value holding something shaped like an email address, is null.
 - **One discount code.** Shopify's `discountCode` is the first code on the order. An order with
   several codes is counted under its first, so codes add up to the orders that used one.
 - **A journey not ready yet** lands as null, like an order with no online visit. An order is read
@@ -102,6 +106,12 @@ The sales stream also reads, on each product sale:
 The title is the line's title as sold, so last year's sales keep last year's names. The type is
 the product's current type (lines don't keep one), and null when the product has since been
 deleted. Lines that aren't products (shipping, tips, fees) have null product columns.
+
+`Product` needs the `read_products` scope, which Backcast doesn't require. Each sales run reads the
+granted scopes (one small request) and asks for the product's id and type only when
+`read_products` (or `write_products`) is there. Without it, the title, variant, vendor and SKU still
+land, and `product_id` and `product_type` are null. The docs say to add the scope for sales by
+product type.
 
 ### Where it lands
 
@@ -189,8 +199,9 @@ ad campaigns, and its sale lines a small catalog of products, vendors and types.
 ### Protected customer data
 
 - Everything above is level 0: Shopify doesn't count it as customer data, and the connector needs
-  no access beyond `read_orders`. Nothing new can be refused for lack of protected data access, so
-  the address fallback (ADR 0031) stays the only one.
+  no access beyond `read_orders` (and `read_products`, optionally, for product types). Nothing new
+  can be refused for lack of protected data access, so the address fallback (ADR 0031) stays the
+  only one.
 - No name, email, phone, address, customer id, IP address, browser or session id is read. The
   landing page and referrer are cut to the path and host for that reason.
 - A discount code can be unique to one customer (a welcome code from an email flow). It is still
