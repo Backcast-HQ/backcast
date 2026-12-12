@@ -264,6 +264,137 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0065 adds ad detail tables and counts, fills counts from raw, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0065");
+    const detail = [
+      "wh.ad_daily",
+      "wh.ad_detail_action_daily",
+      "wh.ad_device_action_daily",
+      "wh.ad_device_daily",
+      "wh.ad_group_daily",
+      "wh.ad_groups",
+      "wh.ad_keyword_daily",
+      "wh.ad_keywords",
+      "wh.ad_search_share_daily",
+      "wh.ad_search_term_daily",
+      "wh.ads",
+    ];
+    const newColumns = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name = 'ad_campaign_daily'
+             and column_name in ('all_conversions', 'link_clicks', 'video_views_2s', 'video_p100')
+           order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of detail) expect(await publicTables(c)).not.toContain(t);
+    expect(await newColumns()).toEqual([]);
+
+    const ws = "00000000-0000-4000-8000-000000000065";
+    const brand = "00000000-0000-4000-8000-000000000165";
+    const conn = {
+      tiktok: "00000000-0000-4000-8000-000000000265",
+      linkedin: "00000000-0000-4000-8000-000000000365",
+      google: "00000000-0000-4000-8000-000000000465",
+    };
+    const run = "00000000-0000-4000-8000-000000000565";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0065')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    for (const [provider, id] of [
+      ["tiktok-ads", conn.tiktok],
+      ["linkedin-ads", conn.linkedin],
+      ["google-ads", conn.google],
+    ] as const) {
+      await c.query(
+        `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+         values ($1, $2, $3, $4, $5, 'c')`,
+        [ws, id, brand, provider, id],
+      );
+    }
+    for (const table of ["wh.ad_campaign_daily", "raw.records"]) {
+      await c.query(
+        `select ensure_month_partitions('${table}'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+    }
+    for (const id of Object.values(conn)) {
+      await c.query(
+        `insert into wh.ad_campaign_daily (workspace_id, connection_id, date, campaign_id, source_tz,
+           currency, impressions, clicks, spend, run_id)
+         values ($1, $2, '2026-03-02', 'c1', 'UTC', 'USD', 100, 5, 10, $3)`,
+        [ws, id, run],
+      );
+    }
+    const land = (id: string, payload: object) =>
+      c.query(
+        `insert into raw.records (workspace_id, connection_id, stream, date, row_key, payload, run_id)
+         values ($1, $2, 'campaign_report_daily', '2026-03-02', '["c1"]', $3, $4)`,
+        [ws, id, JSON.stringify({ date: "2026-03-02", campaignId: "c1", ...payload }), run],
+      );
+    await land(conn.tiktok, { videoWatched2s: 50, videoWatched6s: 20, videoViewsP100: 8 });
+    await land(conn.linkedin, { landingPageClicks: 4 });
+    // Google's rows aren't read: none of these fields is in its raw rows.
+    await land(conn.google, { landingPageClicks: 99 });
+
+    expect(await migrateUp(c)).toContain("0065_ad_detail");
+    for (const t of detail) expect(await publicTables(c)).toContain(t);
+    expect(await newColumns()).toEqual([
+      "all_conversions",
+      "link_clicks",
+      "video_p100",
+      "video_views_2s",
+    ]);
+    const { rows } = await c.query(
+      `select connection_id, link_clicks, video_views_2s, video_views_6s, video_p100
+       from wh.ad_campaign_daily where workspace_id = $1 order by connection_id`,
+      [ws],
+    );
+    expect(rows).toEqual([
+      {
+        connection_id: conn.tiktok,
+        link_clicks: null,
+        video_views_2s: "50",
+        video_views_6s: "20",
+        video_p100: "8.000000",
+      },
+      {
+        connection_id: conn.linkedin,
+        link_clicks: "4",
+        video_views_2s: null,
+        video_views_6s: null,
+        video_p100: null,
+      },
+      {
+        connection_id: conn.google,
+        link_clicks: null,
+        video_views_2s: null,
+        video_views_6s: null,
+        video_p100: null,
+      },
+    ]);
+    for (const t of detail) {
+      const { rows: policies } = await c.query<{ policy: string }>(
+        `select policyname as policy from pg_policies
+         where schemaname = 'wh' and tablename = $1 order by 1`,
+        [t.slice(3)],
+      );
+      expect(policies.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of detail) expect(await publicTables(c)).not.toContain(t);
+    expect(await newColumns()).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
