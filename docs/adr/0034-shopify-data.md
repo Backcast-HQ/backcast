@@ -228,7 +228,7 @@ existing connector changes:
   hands out its key (a KMS). The connector never sees the key. The SDK's test context uses a fixed
   test key. If that data key is ever destroyed (the workspace deleted, say), every pseudonym the
   workspace holds can no longer be recomputed or linked to a new one: a crypto-shred, as intended.
-  Keys and fingerprints read the same data key, and a test pins them to it so they can't drift
+  Pseudonyms and fingerprints read the same data key, and a test pins them to it so they can't drift
   apart.
 - **Why in the connector.** The connector's rows land in `raw` as they are, kept for replay. If the
   warehouse hashed the id instead, raw Shopify customer ids would sit in `raw.records`.
