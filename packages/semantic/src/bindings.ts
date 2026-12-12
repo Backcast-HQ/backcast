@@ -222,6 +222,8 @@ const netSales: Binding = {
   filter: sql`${shopifySales.lineType} in ('product', 'adjustment')`,
 };
 
+/** Product lines taken back by a return (Sale.actionType RETURN). */
+const RETURNED = sql`${shopifySales.lineType} = 'product' and ${shopifySales.actionType} = 'return'`;
 /** Units on product lines (ADR 0034). Shopify signs a returned line's quantity negative. */
 const units = (filter: SQL): Binding => ({
   table: shopifySales,
@@ -341,8 +343,9 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
     },
   ],
   units_sold: [units(SOLD)],
-  units_returned: [units(sql`${shopifySales.lineType} = 'product' and not (${BOUGHT})`)],
-  net_units: [units(sql`${shopifySales.lineType} = 'product'`)],
+  // Only a return takes units back: an update changes a price, tax or discount, not how many.
+  units_returned: [units(RETURNED)],
+  net_units: [units(sql`(${SOLD}) or (${RETURNED})`)],
 };
 
 /** Revenue and orders, per scope: the whole store (Shopify) or what ad platforms attribute. */
