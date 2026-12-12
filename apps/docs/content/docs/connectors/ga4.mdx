@@ -15,8 +15,13 @@ or tagging. Universal Analytics properties are gone and can't be read.
 | `key_events_daily`          | The same key events, by channel group and event name. Never added to the totals.                                                                    |
 | `geo_daily`                 | The same sessions and measures, by country, state or region, and channel group. Read only for a map or a split by place, never added to the totals. |
 
-- **Metrics.** **Sessions**, **Page views** and **Organic sessions**, and **Leads** once you pick
-  which key events count as leads in the brand's settings.
+- **Metrics.** **Sessions**, **Page views**, **Organic sessions**, **Engaged sessions**, **Site
+  engagement rate** (engaged sessions over sessions, apart from social **Engagement rate**), **Key
+  events** (every key event, GA4's own total) and **Site revenue (GA4)** (GA4's total revenue,
+  never added into Shopify's **Revenue**), and **Leads** once you pick which key events count as
+  leads in the brand's settings.
+- **Breakdowns.** Every metric splits by channel group, source and medium, except **Leads**, which
+  splits by channel group only.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
 - **How often.** About once an hour. GA4 keeps processing a day for a few days after it ends, so
   every sync reads the last 7 days again.

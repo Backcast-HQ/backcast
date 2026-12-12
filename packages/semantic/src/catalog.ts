@@ -41,6 +41,11 @@ export interface InputMetric extends BaseMetric {
    * returned, with an additivity warning.
    */
   additive: boolean;
+  /**
+   * An intermediate a rate is built from, never a number to show (ADR 0032): the API answers it,
+   * but metric pickers, the MCP server's list and the assistant never offer it.
+   */
+  internal?: boolean;
 }
 
 export interface RateMetric extends BaseMetric {
@@ -67,6 +72,7 @@ const input = (
     direction?: MetricDirection;
     aggregation?: "sum" | "last";
     additive?: boolean;
+    internal?: boolean;
   } = {},
 ): InputMetric => ({
   key,
@@ -75,6 +81,7 @@ const input = (
   direction: opts.direction ?? "up",
   aggregation: opts.aggregation ?? "sum",
   additive: opts.additive ?? true,
+  ...(opts.internal ? { internal: true } : {}),
 });
 
 const rate = (
@@ -122,12 +129,30 @@ export const METRICS: readonly MetricDefinition[] = [
   input("opens", "Opens"),
   input("email_clicks", "Email clicks"),
   input("unsubscribes", "Unsubscribes"),
+  // Klaviyo (ADR 0032). Each account counts conversions of the one metric it names, usually Placed
+  // Order; their value never adds into `revenue`, since Klaviyo credits itself.
+  input("email_recipients", "Email recipients"),
+  input("email_bounces", "Email bounces", { direction: "down" }),
+  input("email_conversions", "Email conversions"),
+  input("email_conversion_value", "Email conversion value", { unit: "currency" }),
   input("sessions", "Sessions"),
   input("page_views", "Page views"),
+  // GA4's own totals (ADR 0032). Key events are every key event, of every name: GA4's headline
+  // count, not leads, which are the brand's chosen ones (ADR 0013). Total revenue is GA4's
+  // (purchases, subscriptions and ad revenue) and never adds into `revenue`: Shopify is the ground
+  // truth for sales.
+  input("engaged_sessions", "Engaged sessions"),
+  input("key_events", "Key events"),
+  input("web_total_revenue", "Site revenue (GA4)", { unit: "currency" }),
   input("organic_sessions", "Organic sessions"),
   input("organic_conversions", "Organic conversions"),
   input("search_impressions", "Search impressions"),
   input("search_clicks", "Search clicks"),
+  // Search Console's position times impressions, so average position is a ratio of sums.
+  input("search_position_impressions", "Search position × impressions", {
+    direction: "neutral",
+    internal: true,
+  }),
   input("keywords_top_10", "Keywords in top 10", { aggregation: "last" }),
   input("keywords_top_3", "Keywords in top 3", { aggregation: "last" }),
   input("reach", "Reach", { additive: false }),
@@ -179,6 +204,11 @@ export const METRICS: readonly MetricDefinition[] = [
   rate("open_rate", "Open rate", "opens", "delivered"),
   rate("click_rate", "Click rate", "email_clicks", "delivered"),
   rate("unsubscribe_rate", "Unsubscribe rate", "unsubscribes", "delivered", { direction: "down" }),
+  rate("email_bounce_rate", "Email bounce rate", "email_bounces", "email_recipients", {
+    direction: "down",
+  }),
+  // GA4's engagement rate, apart from the social `engagement_rate` (engagements over reach).
+  rate("web_engagement_rate", "Site engagement rate", "engaged_sessions", "sessions"),
   rate(
     "organic_conversion_rate",
     "Organic conversion rate",
@@ -186,6 +216,14 @@ export const METRICS: readonly MetricDefinition[] = [
     "organic_sessions",
   ),
   rate("search_ctr", "Search click-through rate", "search_clicks", "search_impressions"),
+  // Impression-weighted, as Search Console weights it. Position 1 is the top, so down is good.
+  rate(
+    "search_average_position",
+    "Average search position",
+    "search_position_impressions",
+    "search_impressions",
+    { unit: "ratio", direction: "down" },
+  ),
   rate("engagement_rate", "Engagement rate", "engagements", "reach"),
   rate("listing_ctr", "Free listing click-through rate", "listing_clicks", "listing_impressions"),
   rate(
@@ -214,6 +252,11 @@ export const METRICS: readonly MetricDefinition[] = [
 ];
 
 const BY_KEY = new Map(METRICS.map((m) => [m.key, m]));
+
+/** The metrics people pick from: every catalog metric but internal intermediates (ADR 0032). */
+export const LISTED_METRICS: readonly MetricDefinition[] = METRICS.filter(
+  (m) => !("internal" in m && m.internal),
+);
 
 export function getMetric(key: string): MetricDefinition | undefined {
   return BY_KEY.get(key);

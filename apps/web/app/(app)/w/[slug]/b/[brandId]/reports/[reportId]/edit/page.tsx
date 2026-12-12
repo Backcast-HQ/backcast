@@ -8,7 +8,7 @@ import {
 import { canDetachReports } from "../../../../../../../../../lib/report-template-roles.ts";
 import { listEngagements } from "@backcast/goals";
 import { checkDefinition } from "@backcast/reporting";
-import { customMetricSources, METRICS } from "@backcast/semantic";
+import { customMetricSources, LISTED_METRICS } from "@backcast/semantic";
 import { Alert } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -104,7 +104,12 @@ export default async function EditReportPage({
           viewHref={viewHref}
           brandType={brand.businessType}
           metrics={[
-            ...METRICS.map((m) => ({ key: m.key, label: m.label, custom: false, unit: m.unit })),
+            ...LISTED_METRICS.map((m) => ({
+              key: m.key,
+              label: m.label,
+              custom: false,
+              unit: m.unit,
+            })),
             ...custom.map((c) => ({
               key: c.metric,
               label: c.connections[0]?.header ?? c.metric,
