@@ -19,6 +19,14 @@ import {
   type GoogleCredentials,
 } from "./google.ts";
 import {
+  BASE_METRICS,
+  baseMeasures,
+  cleanPath,
+  foldTail,
+  MAX_PATH,
+  measuresOf,
+} from "./measures.ts";
+import {
   DATA_API,
   mergeGroups,
   readReport,
@@ -30,6 +38,7 @@ import {
 
 export { classifyGoogleError, nextPacificMidnight, retryAfterSeconds } from "./google.ts";
 export { addDecimal, chunkMetrics, mergeGroups, toDecimal } from "./report.ts";
+export { cleanPath, DAILY_CAP, FOLDED, foldTail } from "./measures.ts";
 
 const ADMIN_API = "https://analyticsadmin.googleapis.com/v1beta";
 
@@ -49,16 +58,9 @@ const sessionsRow = z.object({
   channelGroup: label(100),
   source: label(300),
   medium: label(300),
-  sessions: count,
-  engagedSessions: count,
-  screenPageViews: count,
-  /** Every key event together; fractional when a key event counts by value. */
-  keyEvents: decimalString,
-  /** In the property's currency; negative on a day refunds outweigh sales. */
-  totalRevenue: decimalString,
-  /** userEngagementDuration, in seconds. */
-  userEngagementSeconds: count,
-  currency: z.string().regex(/^[A-Z]{3}$/),
+  ...baseMeasures,
+  /** The sum of every event's `value` parameter, in the property's currency. Base only. */
+  eventValue: decimalString,
 });
 type SessionsRow = z.infer<typeof sessionsRow>;
 
@@ -80,31 +82,22 @@ const geoRow = z.object({
   countryId: z.union([z.string().regex(/^[A-Z]{2}$/), z.literal("(not set)")]),
   region: label(200),
   channelGroup: label(100),
-  sessions: count,
-  engagedSessions: count,
-  screenPageViews: count,
-  keyEvents: decimalString,
-  totalRevenue: decimalString,
-  userEngagementSeconds: count,
-  currency: z.string().regex(/^[A-Z]{3}$/),
+  ...baseMeasures,
 });
 type GeoRow = z.infer<typeof geoRow>;
 
+/** Event value is on the base and the events re-cut only: the other re-cuts don't need it. */
 const SESSIONS: ReportSpec = {
   dimensions: ["sessionDefaultChannelGroup", "sessionSource", "sessionMedium"],
-  metrics: [
-    "sessions",
-    "engagedSessions",
-    "screenPageViews",
-    "keyEvents",
-    "totalRevenue",
-    "userEngagementDuration",
-  ],
+  metrics: [...BASE_METRICS, "eventValue"],
 };
+
+/** The measures every re-cut of the base carries in full. */
+const MEASURES = Object.keys(baseMeasures).filter((m) => m !== "currency");
 
 const GEO: ReportSpec = {
   dimensions: ["countryId", "region", "sessionDefaultChannelGroup"],
-  metrics: SESSIONS.metrics,
+  metrics: BASE_METRICS,
 };
 
 /**
@@ -130,6 +123,122 @@ const KEY_EVENTS: ReportSpec = {
   dimensions: ["sessionDefaultChannelGroup", "eventName"],
   metrics: ["keyEvents"],
 };
+
+/** Sessions by the session's campaign, with its source, medium and channel group (ADR 0033). */
+const campaignRow = z.object({
+  date: z.iso.date(),
+  campaignName: label(500),
+  campaignId: label(100),
+  source: label(300),
+  medium: label(300),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+type CampaignRow = z.infer<typeof campaignRow>;
+
+const CAMPAIGN: ReportSpec = {
+  dimensions: [
+    "sessionCampaignName",
+    "sessionCampaignId",
+    "sessionSource",
+    "sessionMedium",
+    "sessionDefaultChannelGroup",
+  ],
+  metrics: BASE_METRICS,
+};
+
+/** Sessions by device category and new versus returning, with channel group (ADR 0033). */
+const deviceRow = z.object({
+  date: z.iso.date(),
+  deviceCategory: label(50),
+  newVsReturning: label(50),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+type DeviceRow = z.infer<typeof deviceRow>;
+
+const DEVICE: ReportSpec = {
+  dimensions: ["deviceCategory", "newVsReturning", "sessionDefaultChannelGroup"],
+  metrics: BASE_METRICS,
+};
+
+/** A path with no query string, or the folded tail's "(other)". */
+const path = z
+  .string()
+  .min(1)
+  .max(MAX_PATH)
+  .regex(/^[^?#]*$/);
+
+/** Sessions by the page they began on, with channel group, capped per day (ADR 0033). */
+const landingPageRow = z.object({
+  date: z.iso.date(),
+  landingPage: path,
+  folded: z.boolean(),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+type LandingPageRow = z.infer<typeof landingPageRow>;
+
+const LANDING_PAGE: ReportSpec = {
+  dimensions: ["landingPage", "sessionDefaultChannelGroup"],
+  metrics: BASE_METRICS,
+};
+
+/** Page views and the events on each page, by page path and channel group, capped per day. */
+const pageRow = z.object({
+  date: z.iso.date(),
+  pagePath: path,
+  folded: z.boolean(),
+  channelGroup: label(100),
+  screenPageViews: count,
+  eventCount: count,
+  keyEvents: decimalString,
+  userEngagementSeconds: count,
+});
+type PageRow = z.infer<typeof pageRow>;
+
+const PAGE: ReportSpec = {
+  dimensions: ["pagePath", "sessionDefaultChannelGroup"],
+  metrics: ["screenPageViews", "eventCount", "keyEvents", "userEngagementDuration"],
+};
+
+/** Every event by name and channel group: count, key events and value (ADR 0033). */
+const eventRow = z.object({
+  date: z.iso.date(),
+  eventName: label(100),
+  channelGroup: label(100),
+  eventCount: count,
+  keyEvents: decimalString,
+  /** The sum of the events' `value` parameter, in the property's currency. */
+  eventValue: decimalString,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+type EventRow = z.infer<typeof eventRow>;
+
+const EVENTS: ReportSpec = {
+  dimensions: ["eventName", "sessionDefaultChannelGroup"],
+  metrics: ["eventCount", "keyEvents", "eventValue"],
+};
+
+/** The property's currency, required once a report has rows with amounts. */
+function currencyOf(report: Report): string {
+  if (report.rows.length > 0 && !report.currencyCode) {
+    throw new PermanentError("GA4 report has revenue but no currency");
+  }
+  return report.currencyCode ?? "";
+}
+
+/** A dimension GA4 left out of a row, as "(not set)". */
+const dim = (r: ReportRow, name: string) => r.dimensions[name] ?? "(not set)";
+
+/** The rows of a path re-cut: paths cleaned, rows they now share summed, the tail folded. */
+function pathRows(report: Report, spec: ReportSpec, dimension: string, rankBy: string) {
+  const cleaned = report.rows.map((r) => ({
+    ...r,
+    dimensions: { ...r.dimensions, [dimension]: cleanPath(r.dimensions[dimension]) },
+  }));
+  return foldTail(mergeGroups([cleaned], spec), dimension, rankBy);
+}
 
 const property = z.object({
   name: z.string(),
@@ -284,36 +393,19 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       // GA4 keeps processing for a few days, then settles (measured at 7).
       restatementWindowDays: 7,
       rowSchema: sessionsRow,
-      measures: [
-        "sessions",
-        "engagedSessions",
-        "screenPageViews",
-        "keyEvents",
-        "totalRevenue",
-        "userEngagementSeconds",
-      ],
+      measures: [...MEASURES, "eventValue"],
       key: ["channelGroup", "source", "medium"],
       async read(ctx, { window }) {
         const report = await read(ctx, SESSIONS, window);
         checkReport(ctx, report, window);
-        if (report.rows.length > 0 && !report.currencyCode) {
-          throw new PermanentError("GA4 report has revenue but no currency");
-        }
+        const currency = currencyOf(report);
         const rows = report.rows.map((r): SessionsRow => ({
           date: r.date,
-          channelGroup: r.dimensions.sessionDefaultChannelGroup ?? "(not set)",
-          source: r.dimensions.sessionSource ?? "(not set)",
-          medium: r.dimensions.sessionMedium ?? "(not set)",
-          sessions: toCount(r.metrics.sessions ?? "0", "sessions"),
-          engagedSessions: toCount(r.metrics.engagedSessions ?? "0", "engagedSessions"),
-          screenPageViews: toCount(r.metrics.screenPageViews ?? "0", "screenPageViews"),
-          keyEvents: r.metrics.keyEvents ?? "0",
-          totalRevenue: r.metrics.totalRevenue ?? "0",
-          userEngagementSeconds: toCount(
-            r.metrics.userEngagementDuration ?? "0",
-            "userEngagementDuration",
-          ),
-          currency: report.currencyCode ?? "",
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          source: dim(r, "sessionSource"),
+          medium: dim(r, "sessionMedium"),
+          ...measuresOf(r, currency),
+          eventValue: r.metrics.eventValue ?? "0",
         }));
         return { rows, cursor: null };
       },
@@ -348,39 +440,157 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       // The base stream's sessions split by place: never summed with it (ADR 0031).
       cutOf: "sessions_by_channel_daily",
       rowSchema: geoRow,
-      measures: [
-        "sessions",
-        "engagedSessions",
-        "screenPageViews",
-        "keyEvents",
-        "totalRevenue",
-        "userEngagementSeconds",
-      ],
+      measures: MEASURES,
       key: ["countryId", "region", "channelGroup"],
       async read(ctx, { window }) {
         const report = await read(ctx, GEO, window);
         checkReport(ctx, report, window);
-        if (report.rows.length > 0 && !report.currencyCode) {
-          throw new PermanentError("GA4 report has revenue but no currency");
-        }
-        const rows = mergeGroups([report.rows.map(place)], GEO).map((r): GeoRow => {
-          return {
+        const currency = currencyOf(report);
+        const rows = mergeGroups([report.rows.map(place)], GEO).map((r): GeoRow => ({
+          date: r.date,
+          countryId: r.dimensions.countryId ?? "(not set)",
+          region: r.dimensions.region ?? "(not set)",
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          ...measuresOf(r, currency),
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, CampaignRow>({
+      name: "campaign_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      // The base stream's sessions by campaign (ADR 0033): never summed with it.
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: campaignRow,
+      measures: MEASURES,
+      key: ["campaignName", "campaignId", "source", "medium", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, CAMPAIGN, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        // A name past the column's length is cut, and rows that then share a key are summed.
+        const cut = report.rows.map((r) => ({
+          ...r,
+          dimensions: {
+            ...r.dimensions,
+            sessionCampaignName: dim(r, "sessionCampaignName").slice(0, 500),
+            sessionCampaignId: dim(r, "sessionCampaignId").slice(0, 100),
+          },
+        }));
+        const rows = mergeGroups([cut], CAMPAIGN).map((r): CampaignRow => ({
+          date: r.date,
+          campaignName: dim(r, "sessionCampaignName"),
+          campaignId: dim(r, "sessionCampaignId"),
+          source: dim(r, "sessionSource"),
+          medium: dim(r, "sessionMedium"),
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          ...measuresOf(r, currency),
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, DeviceRow>({
+      name: "device_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: deviceRow,
+      measures: MEASURES,
+      key: ["deviceCategory", "newVsReturning", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, DEVICE, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        const rows = report.rows.map((r): DeviceRow => ({
+          date: r.date,
+          deviceCategory: dim(r, "deviceCategory"),
+          newVsReturning: dim(r, "newVsReturning"),
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          ...measuresOf(r, currency),
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, LandingPageRow>({
+      name: "landing_page_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: landingPageRow,
+      measures: MEASURES,
+      key: ["landingPage", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, LANDING_PAGE, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        const rows = pathRows(report, LANDING_PAGE, "landingPage", "sessions").map(
+          (r): LandingPageRow => ({
             date: r.date,
-            countryId: r.dimensions.countryId ?? "(not set)",
-            region: r.dimensions.region ?? "(not set)",
-            channelGroup: r.dimensions.sessionDefaultChannelGroup ?? "(not set)",
-            sessions: toCount(r.metrics.sessions ?? "0", "sessions"),
-            engagedSessions: toCount(r.metrics.engagedSessions ?? "0", "engagedSessions"),
-            screenPageViews: toCount(r.metrics.screenPageViews ?? "0", "screenPageViews"),
-            keyEvents: r.metrics.keyEvents ?? "0",
-            totalRevenue: r.metrics.totalRevenue ?? "0",
-            userEngagementSeconds: toCount(
-              r.metrics.userEngagementDuration ?? "0",
-              "userEngagementDuration",
-            ),
-            currency: report.currencyCode ?? "",
-          };
-        });
+            landingPage: dim(r, "landingPage"),
+            folded: r.folded,
+            channelGroup: dim(r, "sessionDefaultChannelGroup"),
+            ...measuresOf(r, currency),
+          }),
+        );
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, PageRow>({
+      name: "page_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      // Page views and events by page: a part of the base's, read only for a query by page.
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: pageRow,
+      measures: ["screenPageViews", "eventCount", "keyEvents", "userEngagementSeconds"],
+      key: ["pagePath", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, PAGE, window);
+        checkReport(ctx, report, window);
+        const rows = pathRows(report, PAGE, "pagePath", "screenPageViews").map((r): PageRow => ({
+          date: r.date,
+          pagePath: dim(r, "pagePath"),
+          folded: r.folded,
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          screenPageViews: toCount(r.metrics.screenPageViews ?? "0", "screenPageViews"),
+          eventCount: toCount(r.metrics.eventCount ?? "0", "eventCount"),
+          keyEvents: r.metrics.keyEvents ?? "0",
+          userEngagementSeconds: toCount(
+            r.metrics.userEngagementDuration ?? "0",
+            "userEngagementDuration",
+          ),
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, EventRow>({
+      name: "events_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      // Every event by name: event count and key events split by name, never summed with the base.
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: eventRow,
+      measures: ["eventCount", "keyEvents", "eventValue"],
+      key: ["eventName", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, EVENTS, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        const rows = report.rows.map((r): EventRow => ({
+          date: r.date,
+          eventName: dim(r, "eventName"),
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          eventCount: toCount(r.metrics.eventCount ?? "0", "eventCount"),
+          keyEvents: r.metrics.keyEvents ?? "0",
+          eventValue: r.metrics.eventValue ?? "0",
+          currency,
+        }));
         return { rows, cursor: null };
       },
     }),

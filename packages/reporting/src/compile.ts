@@ -5,7 +5,7 @@
 import { MAX_QUERY_FILTERS, type QueryRequest } from "@backcast/core/query";
 import { resolveRange, type Compare, type Controls, type ResolvedControls } from "./controls.ts";
 import { autoGranularity, daysIn, type DayRange } from "./dates.ts";
-import type { DataModule, Module } from "./definition.ts";
+import { MAP_REGION_COUNTRY, type DataModule, type Module } from "./definition.ts";
 
 /** What the view gives every module: the brand, its today, and the report's controls. */
 export interface CompileContext {
@@ -79,6 +79,10 @@ export function moduleFilters(
     );
   };
   for (const f of module.filters ?? []) add(f.dimension, f.values);
+  // A map by region draws US states, so it reads only the United States.
+  if (module.type === "chart" && module.chart === "map" && module.breakdown === "geo.region") {
+    add("geo.country", [MAP_REGION_COUNTRY]);
+  }
   for (const f of resolved.filters) {
     if (!ignored.has(f.id) && f.values.length > 0) add(f.dimension, f.values);
   }

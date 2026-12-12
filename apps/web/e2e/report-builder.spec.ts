@@ -616,6 +616,35 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+for (const theme of ["light", "dark"] as const) {
+  test(`the module library draws each kind of module, in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    const name = `${PREFIX} library ${theme} ${info.project.name} ${Date.now()}`;
+    await newReport(page, name);
+    const library = page.getByRole("list", { name: "Module types" });
+    await expect(library.getByRole("button")).toHaveText([
+      /Key numbers/,
+      /Scorecard/,
+      /Chart/,
+      /Table/,
+      /Targets/,
+      /Text/,
+      /Section heading/,
+    ]);
+    // Each tile is drawn, and says what it shows.
+    await expect(library.locator("svg")).toHaveCount(7);
+    await expect(library.getByRole("button", { name: "Add Chart" })).toHaveAccessibleDescription(
+      /over time/,
+    );
+    await library.scrollIntoViewIfNeeded();
+    await expectAccessible(page);
+    await screenshot(page, info, `report-library-${theme}`, { fullPage: false });
+    // A tile adds its module and opens its settings.
+    await library.getByRole("button", { name: "Add Scorecard" }).click();
+    await expect(page.getByRole("form", { name: "Scorecard settings" })).toBeVisible();
+  });
+}
+
 test("a save made from a stale page is refused, and a report can be deleted", async ({
   browser,
   page,
