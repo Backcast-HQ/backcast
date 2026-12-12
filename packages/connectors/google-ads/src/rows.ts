@@ -5,15 +5,18 @@ import { z } from "zod";
 import { decimalString } from "@backcast/connectors-sdk";
 import { readField } from "./gaql.ts";
 
-const currency = z.string().regex(/^[A-Z]{3}$/);
-const count = z.int().nonnegative();
+export const currency = z.string().regex(/^[A-Z]{3}$/);
+export const count = z.int().nonnegative();
 
 const micros = z.string().regex(/^\d+$/);
 /** A share Google reports as a fraction of impressions, 0 to 1. */
-const rate = decimalString.refine((v) => Number(v) >= 0 && Number(v) <= 1, "a rate from 0 to 1");
+export const rate = decimalString.refine(
+  (v) => Number(v) >= 0 && Number(v) <= 1,
+  "a rate from 0 to 1",
+);
 
 /** What every level reports. */
-const core = {
+export const core = {
   impressions: count,
   clicks: count,
   /** metrics.cost_micros as a whole-number string; the warehouse moves the point exactly. */
@@ -151,7 +154,7 @@ export const conversionActionRow = z.object({
 });
 export type ConversionActionRow = z.infer<typeof conversionActionRow>;
 
-function text(row: unknown, field: string): string {
+export function text(row: unknown, field: string): string {
   const value = readField(row, field);
   if (value === undefined || value === null) return "";
   if (typeof value === "string" || typeof value === "number") return String(value);
@@ -214,7 +217,7 @@ export function toDecimal(n: number): string {
   return fixed === "-0" ? "0" : fixed;
 }
 
-function coreOf(result: unknown) {
+export function coreOf(result: unknown) {
   return {
     impressions: countOf(result, "metrics.impressions"),
     clicks: countOf(result, "metrics.clicks"),

@@ -24,7 +24,15 @@ import {
 } from "./client.ts";
 import {
   AD_FIELDS,
+  AD_GROUP_ACTION_FIELDS,
   AD_GROUP_FIELDS,
+  AD_GROUP_SHARE_FIELDS,
+  CAMPAIGN_SHARE_FIELDS,
+  KEYWORD_FIELDS,
+  PMAX_ONLY,
+  PMAX_SEARCH_TERM_FIELDS,
+  SEARCH_NETWORK_ONLY,
+  SEARCH_TERM_FIELDS,
   ASSET_GROUP_FIELDS,
   buildGaql,
   CAMPAIGN_FIELDS,
@@ -54,7 +62,34 @@ import {
   toDeviceRows,
   VIDEO_MEASURES,
 } from "./rows.ts";
+import {
+  type AdGroupActionRow,
+  adGroupActionRow,
+  capSearchTerms,
+  chunkWindow,
+  type KeywordRow,
+  keywordRow,
+  type SearchShareRow,
+  searchShareRow,
+  type SearchTermRow,
+  searchTermRow,
+  toAdGroupActionRow,
+  toKeywordRow,
+  toPmaxSearchTerm,
+  toSearchShareRow,
+  toSearchTerm,
+} from "./search.ts";
 
+export {
+  capSearchTerms,
+  chunkWindow,
+  OTHER,
+  SHARE_BOUNDS,
+  toAdGroupActionRow,
+  toKeywordRow,
+  toSearchShareRow,
+} from "./search.ts";
+export type { AdGroupActionRow, KeywordRow, SearchShareRow, SearchTermRow };
 export { buildGaql, responsePath } from "./gaql.ts";
 export { googleAdsError } from "./client.ts";
 export {
@@ -94,15 +129,21 @@ const RESTATEMENT_DAYS = 30;
  */
 const DETAIL_EVERY_HOURS = 6;
 
+/** Search terms are the biggest report: read once a day, in weeks, and back 13 months. */
+const SEARCH_TERMS_EVERY_HOURS = 24;
+const SEARCH_TERM_CHUNK_DAYS = 7;
+const SEARCH_TERM_BACKFILL_DAYS = 396;
+
 /** Runs one GAQL query over a window as the configured account. */
 async function query(
   ctx: ConnectorContext<Config, Credentials>,
   resource: string,
   fields: readonly string[],
   window: DateWindow,
+  where: readonly string[] = [],
 ): Promise<unknown[]> {
   const { customerId: id, loginCustomerId } = ctx.config;
-  const gaql = buildGaql({ resource, fields, window });
+  const gaql = buildGaql({ resource, fields, window, where });
   return asAccount(ctx, id, loginCustomerId, (login) => searchStream(ctx, id, gaql, login));
 }
 
@@ -297,6 +338,95 @@ export const connector = defineConnector<Config, Credentials>({
       async read(ctx, { window }) {
         const rows = toDeviceRows(await query(ctx, "campaign", DEVICE_FIELDS, window));
         ctx.log("google-ads devices read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, KeywordRow>({
+      name: "keyword_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_performance_daily",
+      rowSchema: keywordRow,
+      key: ["campaignId", "adGroupId", "criterionId"],
+      measures: [...CORE_MEASURES],
+      async read(ctx, { window }) {
+        const rows = (await query(ctx, "keyword_view", KEYWORD_FIELDS, window)).map(toKeywordRow);
+        ctx.log("google-ads keywords read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, SearchTermRow>({
+      name: "search_term_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      backfillDays: SEARCH_TERM_BACKFILL_DAYS,
+      everyHours: SEARCH_TERMS_EVERY_HOURS,
+      cutOf: "campaign_performance_daily",
+      // Each ad group's day keeps its top terms and folds the rest into `(other)`.
+      capped: true,
+      rowSchema: searchTermRow,
+      key: ["campaignId", "adGroupId", "kind", "searchTerm", "matchType"],
+      measures: [...CORE_MEASURES],
+      async read(ctx, { window }) {
+        const terms = [];
+        // A week at a time: a month of a big account's terms is a very long answer.
+        for (const week of chunkWindow(window, SEARCH_TERM_CHUNK_DAYS)) {
+          const search = await query(ctx, "search_term_view", SEARCH_TERM_FIELDS, week);
+          const pmax = await query(
+            ctx,
+            "campaign_search_term_view",
+            PMAX_SEARCH_TERM_FIELDS,
+            week,
+            [PMAX_ONLY],
+          );
+          terms.push(...search.map(toSearchTerm), ...pmax.map(toPmaxSearchTerm));
+        }
+        const rows = capSearchTerms(terms);
+        ctx.log("google-ads search terms read", { window, terms: terms.length, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdGroupActionRow>({
+      name: "ad_group_action_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      // As conversion_action_daily, by ad group: `conversions` include secondary actions.
+      cutOf: "campaign_performance_daily",
+      rowSchema: adGroupActionRow,
+      key: ["campaignId", "adGroupId", "conversionActionId"],
+      measures: ["conversions", "conversionsValue"],
+      async read(ctx, { window }) {
+        const results = await query(ctx, "ad_group", AD_GROUP_ACTION_FIELDS, window);
+        const rows = results.map(toAdGroupActionRow);
+        ctx.log("google-ads ad group actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, SearchShareRow>({
+      name: "search_share_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      // Not a re-cut: its impressions are the Search network's only, and its own rows at two
+      // levels (a campaign's, with an empty adGroupId, and its ad groups') are never added up.
+      rowSchema: searchShareRow,
+      key: ["campaignId", "adGroupId"],
+      measures: ["impressions", "searchImpressionShare", "budgetLostShare", "rankLostShare"],
+      async read(ctx, { window }) {
+        const where = [SEARCH_NETWORK_ONLY];
+        const campaigns = await query(ctx, "campaign", CAMPAIGN_SHARE_FIELDS, window, where);
+        const groups = await query(ctx, "ad_group", AD_GROUP_SHARE_FIELDS, window, where);
+        const rows = [
+          ...campaigns.map((r) => toSearchShareRow(r, "campaign")),
+          ...groups.map((r) => toSearchShareRow(r, "ad_group")),
+        ].filter((r) => r !== null);
+        ctx.log("google-ads search impression share read", { window, rows: rows.length });
         return { rows, cursor: null };
       },
     }),

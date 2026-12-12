@@ -9,11 +9,16 @@ import {
   adDaily,
   adDeviceDaily,
   adGroupDaily,
+  adDetailActionDaily,
   adGroups,
+  adKeywordDaily,
+  adKeywords,
   ads,
+  adSearchShareDaily,
+  adSearchTermDaily,
 } from "@backcast/db";
 import { z } from "zod";
-import { multiplyDecimal } from "../decimal.ts";
+import { multiplyDecimal, scaledRatio } from "../decimal.ts";
 import { defineWhMapping, type MapContext } from "../wh.ts";
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
@@ -333,4 +338,195 @@ export const googleDevices = defineWhMapping({
       videoViews: servesVideo(row.channelType) ? (row.videoViews ?? null) : null,
     },
   ],
+});
+
+/** keyword_daily: keyword criteria per day, keyed [campaignId, adGroupId, criterionId]. */
+export const keywordDailyRow = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  adGroupId: z.string().min(1),
+  criterionId: z.string().min(1),
+  keywordText: z.string().min(1).max(500),
+  /** ad_group_criterion.keyword.match_type: EXACT, PHRASE, BROAD. */
+  matchType: z.string().regex(/^[A-Z][A-Z_]{0,30}$/),
+  keywordStatus: z.string().optional(),
+  ...core,
+  currency,
+});
+
+/**
+ * search_term_daily: search terms per ad group (empty for Performance Max, per campaign) and day,
+ * keyed [campaignId, adGroupId, kind, searchTerm, matchType]. Capped: each ad group's day folds
+ * its tail into one row of kind "other", "(other)", with no match type.
+ */
+export const searchTermDailyRow = z
+  .object({
+    date: z.iso.date(),
+    campaignId: z.string().min(1),
+    adGroupId: z.string(),
+    kind: z.enum(["term", "other"]),
+    searchTerm: z.string().min(1).max(1000),
+    matchType: z.string().regex(/^([A-Z][A-Z_]{0,30})?$/),
+    ...core,
+    currency,
+  })
+  .refine((r) => r.kind === "term" || (r.searchTerm === "(other)" && r.matchType === ""), {
+    message: 'the folded tail has search term "(other)" and no match type',
+    path: ["searchTerm"],
+  });
+
+/**
+ * ad_group_action_daily: conversions per ad group, day and conversion action, keyed [campaignId,
+ * adGroupId, conversionActionId]. As conversion_action_daily, `conversions` include secondary
+ * actions: filter by category, never sum with the totals.
+ */
+export const adGroupActionDailyRow = conversionActionDaily.extend({
+  adGroupId: z.string().min(1),
+});
+
+/**
+ * search_share_daily: search impression share per campaign (empty adGroupId) and per ad group,
+ * per day, keyed [campaignId, adGroupId]. The shares are Google's, over Search network
+ * impressions.
+ */
+export const searchShareDailyRow = z.object({
+  date: z.iso.date(),
+  campaignId: z.string().min(1),
+  adGroupId: z.string(),
+  impressions: count,
+  searchImpressionShare: rate,
+  budgetLostShare: rate,
+  rankLostShare: rate,
+});
+
+/** The bounds Google sends instead of a share under 10% or over 90%. */
+const SHARE_BOUNDS = new Set(["0.0999", "0.9001"]);
+
+export const googleKeywords = defineWhMapping({
+  provider: "google-ads",
+  stream: "keyword_daily",
+  table: adKeywordDaily,
+  payload: keywordDailyRow,
+  map: (row, ctx) => [
+    {
+      ...facts(ctx, row),
+      adGroupId: row.adGroupId,
+      criterionId: row.criterionId,
+      ...coreColumns(row),
+    },
+  ],
+  dimension: {
+    table: adKeywords,
+    key: [
+      adKeywords.workspaceId,
+      adKeywords.connectionId,
+      adKeywords.adGroupId,
+      adKeywords.criterionId,
+    ],
+    map: (row, ctx) => [
+      {
+        workspaceId: ctx.workspaceId,
+        connectionId: ctx.connectionId,
+        adGroupId: row.adGroupId,
+        criterionId: row.criterionId,
+        campaignId: row.campaignId,
+        text: row.keywordText,
+        matchType: row.matchType,
+        status: row.keywordStatus ?? null,
+      },
+    ],
+  },
+});
+
+export const googleSearchTerms = defineWhMapping({
+  provider: "google-ads",
+  stream: "search_term_daily",
+  table: adSearchTermDaily,
+  payload: searchTermDailyRow,
+  map: (row, ctx) => [
+    {
+      ...facts(ctx, row),
+      adGroupId: row.adGroupId || null,
+      searchTerm: row.searchTerm,
+      matchType: row.matchType || null,
+      folded: row.kind === "other",
+      ...coreColumns(row),
+    },
+  ],
+});
+
+export const googleAdGroupActions = defineWhMapping({
+  provider: "google-ads",
+  stream: "ad_group_action_daily",
+  table: adDetailActionDaily,
+  payload: adGroupActionDailyRow,
+  map: (row, ctx) => [
+    {
+      ...facts(ctx, row),
+      adGroupId: row.adGroupId,
+      adId: null,
+      actionId: row.conversionActionId,
+      actionCategory: row.conversionActionCategory,
+      conversions: row.conversions,
+      conversionsValue: row.conversionsValue,
+    },
+  ],
+  dimension: {
+    table: adConversionActions,
+    key: [
+      adConversionActions.workspaceId,
+      adConversionActions.connectionId,
+      adConversionActions.actionId,
+    ],
+    map: (row, ctx) => [
+      {
+        workspaceId: ctx.workspaceId,
+        connectionId: ctx.connectionId,
+        actionId: row.conversionActionId,
+        name: row.conversionActionName,
+      },
+    ],
+  },
+});
+
+/**
+ * Search impression share as the counts behind it, so the share over any range is a ratio of
+ * sums (ADR 0035): eligible impressions are impressions over the share, and each lost count is
+ * eligible impressions times its share. A row with a share of 0 has no eligible impressions to
+ * work out and isn't stored. `capped` marks a day Google sent a bound, not a share.
+ */
+export const googleSearchShare = defineWhMapping({
+  provider: "google-ads",
+  stream: "search_share_daily",
+  table: adSearchShareDaily,
+  payload: searchShareDailyRow,
+  map: (row, ctx) =>
+    Number(row.searchImpressionShare) === 0
+      ? []
+      : [
+          {
+            workspaceId: ctx.workspaceId,
+            connectionId: ctx.connectionId,
+            date: row.date,
+            campaignId: row.campaignId,
+            adGroupId: row.adGroupId || null,
+            sourceTz: ctx.sourceTz,
+            impressions: row.impressions,
+            eligibleImpressions: scaledRatio(row.impressions, "1", row.searchImpressionShare),
+            lostBudgetImpressions: scaledRatio(
+              row.impressions,
+              row.budgetLostShare,
+              row.searchImpressionShare,
+            ),
+            lostRankImpressions: scaledRatio(
+              row.impressions,
+              row.rankLostShare,
+              row.searchImpressionShare,
+            ),
+            capped: [row.searchImpressionShare, row.budgetLostShare, row.rankLostShare].some((s) =>
+              SHARE_BOUNDS.has(s),
+            ),
+            runId: ctx.runId,
+          },
+        ],
 });

@@ -1,8 +1,9 @@
 # Google Ads connector
 
-Reads daily campaign performance, conversions per conversion action, and the same performance by
-ad group (and Performance Max asset group), ad and device from the Google Ads API (REST, v26), in
-the account's own time zone and currency (ADR 0035).
+Reads daily campaign performance, conversions per conversion action, the same performance by ad
+group (and Performance Max asset group), ad, device, keyword and search term, and search
+impression share from the Google Ads API (REST, v26), in the account's own time zone and currency
+(ADR 0035).
 
 ## Connecting
 
@@ -22,17 +23,23 @@ the manager that works for the rest of the process.
 
 ## Streams
 
-| Stream                       | Grain | Key                                | Notes                                                                                                                                                                                           |
-| ---------------------------- | ----- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `campaign_performance_daily` | day   | `campaignId`                       | Impressions, clicks, cost (micros) and primary conversions with their value, matching the Google Ads UI.                                                                                        |
-| `conversion_action_daily`    | day   | `campaignId`, `conversionActionId` | A re-cut of the campaign rows by conversion action. `conversions` include secondary actions; `primaryConversions` are the campaign's own conversions split by action. Never summed with totals. |
-| `ad_group_daily`             | day   | `campaignId`, `adGroupId`          | A re-cut of the campaign rows by ad group, and by asset group (`adGroupType` `ASSET_GROUP`) for Performance Max. Asset groups have no video counts.                                             |
-| `ad_daily`                   | day   | `campaignId`, `adGroupId`, `adId`  | A re-cut by ad, with its name (else first headline, else type and id), type and first final URL without query string or fragment.                                                               |
-| `device_daily`               | day   | `campaignId`, `device`             | A re-cut by `segments.device`; Google's `UNKNOWN` and `UNSPECIFIED` are summed into `OTHER`.                                                                                                    |
+| Stream                       | Grain | Key                                                          | Notes                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------- | ----- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_performance_daily` | day   | `campaignId`                                                 | Impressions, clicks, cost (micros) and primary conversions with their value, matching the Google Ads UI.                                                                                                                                                                                                                                                                    |
+| `conversion_action_daily`    | day   | `campaignId`, `conversionActionId`                           | A re-cut of the campaign rows by conversion action. `conversions` include secondary actions; `primaryConversions` are the campaign's own conversions split by action. Never summed with totals.                                                                                                                                                                             |
+| `ad_group_daily`             | day   | `campaignId`, `adGroupId`                                    | A re-cut of the campaign rows by ad group, and by asset group (`adGroupType` `ASSET_GROUP`) for Performance Max. Asset groups have no video counts.                                                                                                                                                                                                                         |
+| `ad_daily`                   | day   | `campaignId`, `adGroupId`, `adId`                            | A re-cut by ad, with its name (else first headline, else type and id), type and first final URL without query string or fragment.                                                                                                                                                                                                                                           |
+| `device_daily`               | day   | `campaignId`, `device`                                       | A re-cut by `segments.device`; Google's `UNKNOWN` and `UNSPECIFIED` are summed into `OTHER`.                                                                                                                                                                                                                                                                                |
+| `keyword_daily`              | day   | `campaignId`, `adGroupId`, `criterionId`                     | A re-cut by keyword criterion (`keyword_view`), with its text, match type and status.                                                                                                                                                                                                                                                                                       |
+| `search_term_daily`          | day   | `campaignId`, `adGroupId`, `kind`, `searchTerm`, `matchType` | A capped re-cut by search term (`search_term_view`) and `segments.search_term_match_type`, plus Performance Max's from `campaign_search_term_view` with an empty `adGroupId` and match type `PERFORMANCE_MAX`. Each ad group's day keeps its top 200 terms by cost and by impressions and folds the rest into one `kind: "other"` row, `(other)`, with an empty match type. |
+| `ad_group_action_daily`      | day   | `campaignId`, `adGroupId`, `conversionActionId`              | `conversion_action_daily` by ad group.                                                                                                                                                                                                                                                                                                                                      |
+| `search_share_daily`         | day   | `campaignId`, `adGroupId`                                    | Search impression share and the shares lost to budget and rank, Google Search network only, per campaign (empty `adGroupId`) and per ad group. Not a re-cut: its impressions are a subset of the totals'. Rows Google reports no share for are left out.                                                                                                                    |
 
 Every stream re-reads the last 30 days, because Google keeps revising conversions that long. The
-campaign streams run on every sync; `ad_group_daily`, `ad_daily` and `device_daily` set
-`everyHours: 6`.
+campaign streams run on every sync; the detail streams set `everyHours: 6`, except
+`search_term_daily`, which runs every 24 hours, reads in 7-day requests and backfills 13 months.
+An empty `adGroupId` stands for "no ad group", since a raw key can't be null; the warehouse stores
+null.
 
 Video counts and engagements come back as 0 on campaign types that can't serve video. The
 connector lands them as Google sent them, with each row's `channelType`, and the warehouse mapping
