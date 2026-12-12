@@ -20,10 +20,12 @@ release, and a retired one fails every call with 426: bump it before then.
 
 ## Streams
 
-| Stream                   | Grain | Key                        | Notes                                                                                                                                                                      |
-| ------------------------ | ----- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `campaign_report_daily`  | day   | `campaignId`               | Spend, impressions, clicks and landing page clicks, with the campaign's name, objective and group, plus likes, comments, shares, follows, video views and engagements.     |
-| `campaign_actions_daily` | day   | `campaignId`, `actionType` | `external_website_conversions` (Insight Tag conversions, valued by `conversionValueInLocalCurrency`) and `one_click_leads` (Lead Gen Form submissions). Zero rows dropped. |
+| Stream                   | Grain | Key                                      | Notes                                                                                                                                                                      |
+| ------------------------ | ----- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | day   | `campaignId`                             | Spend, impressions, clicks and landing page clicks, with the campaign's name, objective and group, plus likes, comments, shares, follows, video views and engagements.     |
+| `campaign_actions_daily` | day   | `campaignId`, `actionType`               | `external_website_conversions` (Insight Tag conversions, valued by `conversionValueInLocalCurrency`) and `one_click_leads` (Lead Gen Form submissions). Zero rows dropped. |
+| `creative_report_daily`  | day   | `campaignId`, `creativeId`               | Re-cut of `campaign_report_daily`: spend, impressions, clicks, video views and quartiles per creative, with its name, format, status and landing page. Every 6 hours.      |
+| `creative_actions_daily` | day   | `campaignId`, `creativeId`, `actionType` | Re-cut of `campaign_actions_daily` per creative. Every 6 hours.                                                                                                            |
 
 Both read `adAnalytics` with `pivot=CAMPAIGN` and `timeGranularity=DAILY`, in spans of at most 31
 days. adAnalytics answers at most 15,000 elements and doesn't page, so a span that comes back at the
@@ -33,6 +35,17 @@ of it. Campaign names, objectives and groups come from `adCampaigns` and `adCamp
 
 LinkedIn reports days in UTC, whatever the account's own time zone, so both streams are UTC. Both
 re-read the last 90 days once a day (LinkedIn's longest conversion window) and the last 7 between.
+
+The creative streams use the statistics finder, `q=statistics&pivots=List(CAMPAIGN,CREATIVE)`, so
+each element names its campaign and creative; each pivot value is read by its URN type, as the order
+isn't documented. They ask a week at a time, so creatives times days stays under the cap, and split
+a full answer the same way. Names, statuses and landing pages come from
+`adAccounts/{id}/creatives?q=criteria` (every intended status, 100 a page). The format is read off
+the creative's content (`textAd`, `spotlight`, `videoAd`), else off its campaign's `format`
+(`STANDARD_UPDATE` is a single image, `SINGLE_VIDEO` a video, `CAROUSEL` a carousel, anything else
+OTHER). The landing page is the content's own, without query string or fragment; a sponsored post's
+link isn't read. The campaign report and creatives also ask for `videoFirstQuartileCompletions`,
+`videoMidpointCompletions`, `videoThirdQuartileCompletions` and `videoCompletions`.
 
 Ratios (CTR, CPC, CPM) and reach (`approximateMemberReach`) are never requested: they can't be
 summed over days.

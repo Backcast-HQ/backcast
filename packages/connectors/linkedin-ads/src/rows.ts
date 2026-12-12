@@ -27,6 +27,11 @@ export const REPORT_FIELDS = {
   videoViews: "videoViews",
   /** Campaign Manager's "Engagements": clicks, reactions, comments, shares and follows. */
   engagements: "totalEngagements",
+  /** Plays to 25%, 50%, 75% and the end (ADR 0035). */
+  videoP25: "videoFirstQuartileCompletions",
+  videoP50: "videoMidpointCompletions",
+  videoP75: "videoThirdQuartileCompletions",
+  videoP100: "videoCompletions",
 } as const;
 
 /**
@@ -65,6 +70,10 @@ export const campaignReportRow = z.object({
   follows: count,
   videoViews: count,
   engagements: count,
+  videoP25: count,
+  videoP50: count,
+  videoP75: count,
+  videoP100: count,
 });
 export type CampaignReportRow = z.infer<typeof campaignReportRow>;
 
@@ -99,9 +108,11 @@ export interface CampaignInfo {
   name: string;
   objective?: string;
   group?: string;
+  /** STANDARD_UPDATE, SINGLE_VIDEO, CAROUSEL, TEXT_AD and so on: its creatives' format. */
+  format?: string;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
+export const pad = (n: number) => String(n).padStart(2, "0");
 
 function keyOf(element: AnalyticsElement): { date: string; campaignId: string } {
   const { year, month, day } = element.dateRange.start;
@@ -110,7 +121,7 @@ function keyOf(element: AnalyticsElement): { date: string; campaignId: string } 
   return { date: `${year}-${pad(month)}-${pad(day)}`, campaignId };
 }
 
-function amount(value: unknown, field: string): string {
+export function amount(value: unknown, field: string): string {
   if (value === undefined || value === null) return "0";
   const text = typeof value === "number" ? String(value) : value;
   const parsed = decimalString.safeParse(text);
@@ -118,7 +129,7 @@ function amount(value: unknown, field: string): string {
   return parsed.data;
 }
 
-function wholeCount(value: unknown, field: string): number {
+export function wholeCount(value: unknown, field: string): number {
   if (value === undefined || value === null) return 0;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new Error(`LinkedIn ${field} is not a count: ${String(value)}`);
@@ -144,6 +155,10 @@ export function toCampaignReportRow(
     follows: 0,
     videoViews: 0,
     engagements: 0,
+    videoP25: 0,
+    videoP50: 0,
+    videoP75: 0,
+    videoP100: 0,
   };
   for (const key of Object.keys(counts) as (keyof typeof counts)[]) {
     counts[key] = wholeCount(element[REPORT_FIELDS[key]], REPORT_FIELDS[key]);

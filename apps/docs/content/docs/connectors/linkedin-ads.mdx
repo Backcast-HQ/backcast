@@ -13,6 +13,8 @@ ready to assign to an engagement.
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `campaign_report_daily`  | Each campaign's spend, impressions, clicks and landing page clicks, with its name, objective and campaign group. Likes, comments, shares, follows, video views and engagements too. |
 | `campaign_actions_daily` | Each campaign's conversions per day: website conversions from the Insight Tag, with their value, and Lead Gen Form leads.                                                           |
+| `creative_report_daily`  | Each ad (creative) per day: spend, impressions, clicks and video views, with its name, format, status and landing page.                                                             |
+| `creative_actions_daily` | Each ad's conversions per day, as the campaign's are counted.                                                                                                                       |
 
 Spend, impressions and clicks feed the paid media metrics beside Google Ads, Meta and TikTok.
 Clicks are LinkedIn's chargeable clicks, Campaign Manager's **Clicks**.
@@ -21,6 +23,14 @@ To see the conversion actions, open the brand, then **Conversions**. LinkedIn li
 Gen Forms)**, classed as leads, and **Website conversions (Insight Tag)**. Website conversions add
 up every conversion the campaign tracks, whatever its kind (a purchase, a sign-up, a download), so
 neither counts as a purchase unless you tick it there.
+
+LinkedIn has no ad groups: its ads sit straight under the campaign. Each ad's format is single
+image, video, carousel, text or spotlight, and its landing page is kept without its query string. A
+sponsored post's link lives on the post, which Backcast doesn't read, so those ads show no landing
+page. An ad with no name of its own is named by its format and ID, such as **Video ad 70002**.
+
+Video plays to 25%, 50%, 75% and the end are read for campaigns and ads. They stay empty, not zero,
+for one that showed no video.
 
 Video views, likes, comments, shares, follows and LinkedIn's own **Engagements** total feed the
 paid engagement metrics: **Video views**, **Likes**, **Comments**, **Shares**, **Follows**,
@@ -31,7 +41,7 @@ they stay right over any range.
 **How often:** hourly. LinkedIn reports days in UTC, whatever time zone the ad account is set to, so
 each day here is a UTC day, counted as [the brand's day of the same date](../how-to/time-zones.mdx). LinkedIn credits conversions up to 90 days after the click or view, so
 once a day a sync re-reads the last 90 days, and the hourly syncs between re-read the last week. A
-new connection loads the last year.
+new connection loads the last year. Ads are read every 6 hours, the whole 90 days each time.
 
 ## Before you start
 
@@ -126,7 +136,8 @@ itself lasts a year from sign-in, and refreshing doesn't extend it
 - **What's stored.** The app's client secret and each login's refresh token, encrypted with the
   workspace's own key, and never shown again or sent to the browser. The signed-in member's LinkedIn
   ID, to tell one login from another. Each ad account's ID, name and currency. Per campaign and day:
-  its name, objective, campaign group and the counts in the table above.
+  its name, objective, campaign group and the counts in the table above. Per ad: its name, format,
+  status and landing page without its query string, which can carry tracking IDs.
 - **What isn't.** Lead Gen Form leads are only counted: Backcast never reads who filled in a form or
   what they entered, and doesn't ask for the scope that would let it. Nothing is read about who saw
   or clicked an ad. Backcast never changes anything in Campaign Manager.
@@ -143,7 +154,7 @@ itself lasts a year from sign-in, and refreshing doesn't extend it
 - LinkedIn's Lead Gen Form leads are listed under the brand's **Conversions**; the **Leads** metric still
   counts the GA4 key events chosen in the brand's settings.
 - LinkedIn answers at most 15,000 rows per request, without paging. The connector asks for a month
-  at a time and halves a request that comes back full.
+  of campaigns or a week of ads at a time, and halves a request that comes back full.
 - Reach isn't read: it counts people, and can't be added up across days.
 - Company page followers and post statistics aren't read here: they're organic, not ads.
 - A campaign LinkedIn no longer lists, such as a deleted one, is named **LinkedIn campaign** and its

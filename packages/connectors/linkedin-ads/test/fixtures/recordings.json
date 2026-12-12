@@ -50,13 +50,15 @@
           "id": 600000001,
           "name": "Demo Campaign 1",
           "campaignGroup": "urn:li:sponsoredCampaignGroup:700000001",
-          "objectiveType": "WEBSITE_CONVERSION"
+          "objectiveType": "WEBSITE_CONVERSION",
+          "format": "TEXT_AD"
         },
         {
           "id": 600000002,
           "name": "Demo Campaign 2",
           "campaignGroup": "urn:li:sponsoredCampaignGroup:700000001",
-          "objectiveType": "LEAD_GENERATION"
+          "objectiveType": "LEAD_GENERATION",
+          "format": "SINGLE_VIDEO"
         }
       ],
       "metadata": {
@@ -72,7 +74,8 @@
           "id": 600000003,
           "name": "Demo Campaign 3",
           "campaignGroup": "urn:li:sponsoredCampaignGroup:700000002",
-          "objectiveType": "BRAND_AWARENESS"
+          "objectiveType": "BRAND_AWARENESS",
+          "format": "STANDARD_UPDATE"
         }
       ],
       "metadata": {}
@@ -89,7 +92,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:10),end:(year:2026,month:11,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:10),end:(year:2026,month:11,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
     "body": {
       "paging": {
         "start": 0,
@@ -111,7 +114,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:10),end:(year:2026,month:12,day:7))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:10),end:(year:2026,month:12,day:7))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
     "body": {
       "paging": {
         "start": 0,
@@ -2070,7 +2073,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:11),end:(year:2026,month:7,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:11),end:(year:2026,month:7,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
     "body": {
       "paging": {
         "start": 0,
@@ -2092,7 +2095,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:11),end:(year:2026,month:8,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:11),end:(year:2026,month:8,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
     "body": {
       "paging": {
         "start": 0,
@@ -2114,7 +2117,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:10),end:(year:2026,month:9,day:8))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:10),end:(year:2026,month:9,day:8))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
     "body": {
       "paging": {
         "start": 0,
@@ -2136,7 +2139,7 @@
     }
   },
   {
-    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:9),end:(year:2026,month:10,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:9),end:(year:2026,month:10,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,landingPageClicks,likes,comments,shares,follows,videoViews,totalEngagements,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
     "body": {
       "paging": {
         "start": 0,
@@ -2163,6 +2166,472 @@
       "id": "demoMember1",
       "localizedFirstName": "Demo",
       "localizedLastName": "Member"
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAccounts/512345678/creatives?q=criteria&intendedStatuses=List(ACTIVE,PAUSED,DRAFT,ARCHIVED,CANCELED,PENDING_DELETION,REMOVED)&pageSize=100",
+    "body": {
+      "metadata": {},
+      "elements": [
+        {
+          "id": "urn:li:sponsoredCreative:70001",
+          "campaign": "urn:li:sponsoredCampaign:600000001",
+          "name": "Demo Text Ad",
+          "intendedStatus": "ACTIVE",
+          "content": {
+            "textAd": {
+              "headline": "Demo",
+              "text": "Demo text",
+              "landingPage": "https://Shop.Example.com/demo?utm_source=linkedin&li_fat_id=x"
+            }
+          }
+        },
+        {
+          "id": "urn:li:sponsoredCreative:70002",
+          "campaign": "urn:li:sponsoredCampaign:600000002",
+          "intendedStatus": "PAUSED",
+          "content": {
+            "reference": "urn:li:ugcPost:7000000000000000001"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:10),end:(year:2026,month:8,day:16))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:9),end:(year:2026,month:9,day:15))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:10),end:(year:2026,month:8,day:16))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:17),end:(year:2026,month:8,day:23))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:16),end:(year:2026,month:9,day:22))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:9),end:(year:2026,month:9,day:15))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:17),end:(year:2026,month:8,day:23))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:24),end:(year:2026,month:8,day:30))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:16),end:(year:2026,month:9,day:22))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:23),end:(year:2026,month:9,day:29))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:24),end:(year:2026,month:8,day:30))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:31),end:(year:2026,month:9,day:6))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:23),end:(year:2026,month:9,day:29))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:30),end:(year:2026,month:10,day:6))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:7),end:(year:2026,month:10,day:13))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:31),end:(year:2026,month:9,day:6))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:30),end:(year:2026,month:10,day:6))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:7),end:(year:2026,month:9,day:8))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:14),end:(year:2026,month:10,day:20))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:7),end:(year:2026,month:10,day:13))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:11),end:(year:2026,month:7,day:17))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:9,day:7),end:(year:2026,month:9,day:8))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:14),end:(year:2026,month:10,day:20))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:21),end:(year:2026,month:10,day:27))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:11),end:(year:2026,month:7,day:17))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:18),end:(year:2026,month:7,day:24))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:21),end:(year:2026,month:10,day:27))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:28),end:(year:2026,month:11,day:3))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:18),end:(year:2026,month:7,day:24))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:25),end:(year:2026,month:7,day:31))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:10,day:28),end:(year:2026,month:11,day:3))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:4),end:(year:2026,month:11,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:25),end:(year:2026,month:7,day:31))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:1),end:(year:2026,month:8,day:7))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:11),end:(year:2026,month:11,day:17))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:4),end:(year:2026,month:11,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:1),end:(year:2026,month:8,day:7))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:8),end:(year:2026,month:8,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:11),end:(year:2026,month:11,day:17))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:18),end:(year:2026,month:11,day:24))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:11),end:(year:2026,month:6,day:17))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:8,day:8),end:(year:2026,month:8,day:9))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:18),end:(year:2026,month:11,day:24))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:25),end:(year:2026,month:12,day:1))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:11),end:(year:2026,month:6,day:17))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:18),end:(year:2026,month:6,day:24))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:25),end:(year:2026,month:12,day:1))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:12,day:2),end:(year:2026,month:12,day:7))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": [
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001", "urn:li:sponsoredCreative:70001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "externalWebsiteConversions": 2,
+          "conversionValueInLocalCurrency": "180.00",
+          "oneClickLeads": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000002", "urn:li:sponsoredCreative:70002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "externalWebsiteConversions": 0,
+          "oneClickLeads": 3
+        }
+      ]
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:18),end:(year:2026,month:6,day:24))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:25),end:(year:2026,month:7,day:1))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:12,day:2),end:(year:2026,month:12,day:7))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": [
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001", "urn:li:sponsoredCreative:70001"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "impressions": 1200,
+          "clicks": 14,
+          "costInLocalCurrency": "31.25",
+          "videoViews": 0,
+          "videoFirstQuartileCompletions": 0,
+          "videoMidpointCompletions": 0,
+          "videoThirdQuartileCompletions": 0,
+          "videoCompletions": 0
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCreative:70002", "urn:li:sponsoredCampaign:600000002"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 5
+            }
+          },
+          "impressions": 900,
+          "clicks": 6,
+          "costInLocalCurrency": "12.5",
+          "videoViews": 300,
+          "videoFirstQuartileCompletions": 200,
+          "videoMidpointCompletions": 120,
+          "videoThirdQuartileCompletions": 80,
+          "videoCompletions": 50
+        },
+        {
+          "pivotValues": ["urn:li:sponsoredCampaign:600000001", "urn:li:sponsoredCreative:70003"],
+          "dateRange": {
+            "start": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            },
+            "end": {
+              "year": 2026,
+              "month": 12,
+              "day": 6
+            }
+          },
+          "impressions": 40,
+          "clicks": 1,
+          "costInLocalCurrency": "0.9"
+        }
+      ]
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:6,day:25),end:(year:2026,month:7,day:1))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:2),end:(year:2026,month:7,day:8))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:2),end:(year:2026,month:7,day:8))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:9),end:(year:2026,month:7,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,externalWebsiteConversions,conversionValueInLocalCurrency,oneClickLeads",
+    "body": {
+      "elements": []
+    }
+  },
+  {
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=statistics&pivots=List(CAMPAIGN,CREATIVE)&timeGranularity=DAILY&dateRange=(start:(year:2026,month:7,day:9),end:(year:2026,month:7,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A512345678)&fields=dateRange,pivotValues,impressions,clicks,costInLocalCurrency,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions",
+    "body": {
+      "elements": []
     }
   }
 ]

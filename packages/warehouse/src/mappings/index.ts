@@ -17,7 +17,12 @@ import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts
 import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
 import { choozleCampaignActions, choozleCampaignReport } from "./choozle.ts";
-import { linkedinCampaignActions, linkedinCampaignReport } from "./linkedin-ads.ts";
+import {
+  linkedinCampaignActions,
+  linkedinCampaignReport,
+  linkedinCreativeActions,
+  linkedinCreativeReport,
+} from "./linkedin-ads.ts";
 import { tiktokCampaignActions, tiktokCampaignReport } from "./tiktok-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
@@ -76,6 +81,10 @@ export {
   linkedinCampaignActionsDaily,
   linkedinCampaignReport,
   linkedinCampaignReportDaily,
+  linkedinCreativeActions,
+  linkedinCreativeActionsDaily,
+  linkedinCreativeReport,
+  linkedinCreativeReportDaily,
 } from "./linkedin-ads.ts";
 export {
   tiktokActionCategory,
@@ -119,6 +128,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(tiktokCampaignActions),
   entry(linkedinCampaignReport),
   entry(linkedinCampaignActions),
+  entry(linkedinCreativeReport),
+  entry(linkedinCreativeActions),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(ga4Sessions),
