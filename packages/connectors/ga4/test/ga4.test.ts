@@ -589,3 +589,88 @@ describe("periodDate", () => {
     expect(() => periodDate("2026-12", "yearMonth")).toThrow();
   });
 });
+
+describe("the users streams", () => {
+  const stream = connector.streams.find((s) => s.name === "users_daily");
+  if (!stream) throw new Error("no users stream");
+  const exchange = (
+    dims: string[],
+    metrics: string[],
+    rows: [string[], string[]][],
+    returning: boolean,
+  ): Exchange => ({
+    request: {
+      method: "POST",
+      url: URL_,
+      body: {
+        dimensions: [{ name: "date" }, ...dims.map((name) => ({ name }))],
+        metrics: metrics.map((name) => ({ name })),
+        ...(returning
+          ? {
+              dimensionFilter: {
+                filter: { fieldName: "newVsReturning", stringFilter: { value: "returning" } },
+              },
+            }
+          : {}),
+      },
+    },
+    response: {
+      body: {
+        dimensionHeaders: [{ name: "date" }, ...dims.map((name) => ({ name }))],
+        metricHeaders: metrics.map((name) => ({ name, type: "TYPE_INTEGER" })),
+        rows: rows.map(([d, m]) => ({
+          dimensionValues: d.map((value) => ({ value })),
+          metricValues: m.map((value) => ({ value })),
+        })),
+        rowCount: rows.length,
+        metadata: { timeZone: "UTC" },
+      },
+    },
+  });
+
+  it("caps returning users at users, and never adds up two rows for one key", async () => {
+    const channel = ["sessionDefaultChannelGroup"];
+    const { ctx: c } = ctx([
+      // Returning reports first: a recording without a filter would match a filtered request too.
+      exchange(channel, ["activeUsers"], [[["20261201", "Direct"], ["12"]]], true),
+      exchange([], ["activeUsers"], [[["20261201"], ["12"]]], true),
+      exchange(
+        channel,
+        ["activeUsers", "totalUsers"],
+        [
+          [
+            ["20261201", "Direct"],
+            ["10", "11"],
+          ],
+          [
+            ["20261201", ""],
+            ["4", "4"],
+          ],
+          [
+            ["20261201", "(not set)"],
+            ["3", "3"],
+          ],
+        ],
+        false,
+      ),
+      exchange([], ["activeUsers", "totalUsers"], [[["20261201"], ["15", "16"]]], false),
+    ]);
+    const { rows } = await stream.read(c, {
+      window: { from: "2026-12-01", to: "2026-12-01" },
+      mode: "incremental",
+      state: null,
+    });
+    const r = (channelGroup: string, active: number, total: number, returning: number) => ({
+      date: "2026-12-01",
+      channelGroup,
+      activeUsers: active,
+      totalUsers: total,
+      returningUsers: returning,
+    });
+    expect(rows).toEqual([
+      r("Direct", 10, 11, 10),
+      r("(not set)", 4, 4, 0),
+      r("(all)", 15, 16, 12),
+    ]);
+  });
+});

@@ -305,6 +305,7 @@ async function readUsers(ctx: Ctx, period: Period, window: DateWindow): Promise<
     period,
     dimensions,
     metrics,
+    distinct: true,
     ...(filter ? { filter } : {}),
   });
   const channel = ["sessionDefaultChannelGroup"];
@@ -337,19 +338,36 @@ async function readUsers(ctx: Ctx, period: Period, window: DateWindow): Promise<
     [byChannel, true],
     [total, false],
   ] as const) {
+    // Distinct users are never added up: two rows for one key ("" and "(not set)") keep the
+    // larger count.
     for (const r of list ?? []) {
       const row = at(r, grouped);
-      row.activeUsers += users(r, "activeUsers");
-      row.totalUsers += users(r, "totalUsers");
+      row.activeUsers = Math.max(row.activeUsers, users(r, "activeUsers"));
+      row.totalUsers = Math.max(row.totalUsers, users(r, "totalUsers"));
     }
   }
   for (const [list, grouped] of [
     [returningByChannel, true],
     [returningTotal, false],
   ] as const) {
-    for (const r of list ?? []) at(r, grouped).returningUsers += users(r, "activeUsers");
+    for (const r of list ?? []) {
+      const row = at(r, grouped);
+      row.returningUsers = Math.max(row.returningUsers, users(r, "activeUsers"));
+    }
   }
-  return [...rows.values()];
+  // Each report is GA4's own estimate, and thresholding can withhold a row from one and not
+  // another, so returning users can come back above users: they're some of them, never more.
+  const out = [...rows.values()];
+  for (const row of out) {
+    if (row.returningUsers > row.activeUsers) {
+      ctx.log("ga4 returning users above users; capped", {
+        date: row.date,
+        channelGroup: row.channelGroup,
+      });
+      row.returningUsers = row.activeUsers;
+    }
+  }
+  return out;
 }
 
 function usersStream(name: string, grain: "day" | "week" | "month", period: Period) {

@@ -19,7 +19,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("e5ab9e30fb640223b2d5ef96ae0e40c8925c9ef822965b5e12fa7fcb61bc4594");
+    expect(hash).toBe("8c64471e9474d3cadfce94e1d6f7161cab6f409f9fd5797e21f6027389f4ecce");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -155,14 +155,19 @@ describe("generateDemo", () => {
     const sum = (rows: readonly { activeUsers: number }[]) =>
       rows.reduce((n, r) => n + r.activeUsers, 0);
     const day = data.streams["ga4/users_daily"];
-    const dates = [...new Set(day.map((r) => r.date))];
-    for (const date of dates) {
-      const rows = day.filter((r) => r.date === date);
-      const whole = rows.filter((r) => r.channelGroup === "(all)");
-      expect(whole).toHaveLength(1);
-      expect(whole[0]?.activeUsers).toBeLessThanOrEqual(
-        sum(rows.filter((r) => r.channelGroup !== "(all)")),
-      );
+    for (const stream of [
+      day,
+      data.streams["ga4/users_weekly"],
+      data.streams["ga4/users_monthly"],
+    ]) {
+      for (const date of new Set(stream.map((r) => r.date))) {
+        const rows = stream.filter((r) => r.date === date);
+        const whole = rows.filter((r) => r.channelGroup === "(all)");
+        expect(whole).toHaveLength(1);
+        expect(whole[0]?.activeUsers).toBeLessThanOrEqual(
+          sum(rows.filter((r) => r.channelGroup !== "(all)")),
+        );
+      }
     }
     for (const r of [
       ...day,
