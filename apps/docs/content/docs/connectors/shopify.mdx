@@ -24,10 +24,10 @@ truth for sales. It only reads: it never changes an order, a product or a settin
 - **Units.** **Units sold**, units added by order edits included, **Units returned** (negative,
   as Shopify shows them), **Net units sold**, and **Units per order**, units sold over orders.
 - **Products.** Each product line keeps its product: the title and variant as sold, the vendor,
-  the SKU and the product's type. Sales, discounts, returns, taxes and units split by any of them
-  (**Product**, **Product variant**, **Vendor**, **Product type**, **SKU**); orders don't, since an
-  order can hold several products. Sales loaded before Backcast read products have none until the
-  next full reload.
+  the SKU and, where the app has `read_products` (step 2), the product's type. Sales, discounts,
+  returns, taxes and units split by any of them (**Product**, **Product variant**, **Vendor**,
+  **Product type**, **SKU**). Orders and units per order don't, since an order can hold several
+  products. Sales loaded before Backcast read products have none until the next full reload.
 - **Days.** Every sale and order is placed on the brand's reporting day exactly, from its own
   timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
 - **Place.** Each order's country and state or province, from its shipping address, or its billing
@@ -89,7 +89,9 @@ On the app's **Versions** page, fill in a new version and select **Release**:
 | **Webhooks API version**       | `2026-10`                                                                                                         |
 | **Scopes**                     | `read_orders,read_all_orders`                                                                                     |
 
-Backcast asks for nothing else. `read_orders` alone reaches only the last 60 days of orders;
+Backcast needs nothing else. Add `read_products` as well (`read_orders,read_all_orders,read_products`)
+for sales by product type: product titles, variants, vendors and SKUs come with orders, but a
+product's type needs it. Without it, **Product type** shows "(not set)". `read_orders` alone reaches only the last 60 days of orders;
 `read_all_orders` reaches the rest. An app in a Partner organization must request
 `read_all_orders` first: under the app's **Settings → Access requests**, find **Read all orders**
 and select **Request access**. Shopify says approval can take a few business days

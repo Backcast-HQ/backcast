@@ -25,22 +25,29 @@ const SALES_PAGE = 100;
 
 const MONEY = "shopMoney { amount currencyCode }";
 /**
- * A product sale's line item (ADR 0034): its title and variant as sold, its vendor and SKU, and
- * the product's id and current type. Nothing about who bought it.
+ * A product sale's line item (ADR 0034): its title and variant as sold, its vendor and SKU, all
+ * under read_orders. The product's id and current type are on Product, which needs read_products:
+ * they're read only when the shop granted it. Nothing about who bought it.
  */
-const PRODUCT_FIELDS = "lineItem { title variantTitle vendor sku product { id productType } }";
-const SALE_FIELDS = `id actionType lineType quantity
+const productFields = (withProduct: boolean) =>
+  `lineItem { title variantTitle vendor sku${withProduct ? " product { id productType }" : ""} }`;
+const saleFields = (withProduct: boolean) => `id actionType lineType quantity
   totalAmount { ${MONEY} }
   totalDiscountAmountBeforeTaxes { ${MONEY} }
   totalTaxAmount { ${MONEY} }
-  ... on ProductSale { ${PRODUCT_FIELDS} }`;
-const salesConnection = (first: number) =>
-  `sales(first: ${first}, after: $salesAfter) { pageInfo { hasNextPage endCursor } nodes { ${SALE_FIELDS} } }`;
-const agreementFields = (sales: number) => `id happenedAt ${salesConnection(sales)}`;
+  ... on ProductSale { ${productFields(withProduct)} }`;
+const salesConnection = (first: number, withProduct: boolean) =>
+  `sales(first: ${first}, after: $salesAfter) { pageInfo { hasNextPage endCursor } nodes { ${saleFields(withProduct)} } }`;
+const agreementFields = (sales: number, withProduct: boolean) =>
+  `id happenedAt ${salesConnection(sales, withProduct)}`;
 
-/** The orders query, with each order's place or, where the shop won't share addresses, without. */
+/**
+ * The orders query, with each order's place or, where the shop won't share addresses, without;
+ * and with each product's id and type where the shop granted read_products.
+ */
 export const ordersQuery = (
   withPlace: boolean,
+  withProduct = false,
 ) => `query Orders($q: String!, $after: String, $salesAfter: String) {
   orders(first: ${ORDERS_PER_PAGE}, after: $after, query: $q, sortKey: UPDATED_AT) {
     pageInfo { hasNextPage endCursor }
@@ -48,18 +55,20 @@ export const ordersQuery = (
       id test${withPlace ? ` ${PLACE_FIELDS}` : ""}
       agreements(first: ${AGREEMENTS_PER_ORDER}) {
         pageInfo { hasNextPage endCursor }
-        nodes { ${agreementFields(SALES_PER_AGREEMENT)} }
+        nodes { ${agreementFields(SALES_PER_AGREEMENT, withProduct)} }
       }
     }
   }
 }`;
 
-export const ORDER_AGREEMENTS_QUERY = `query OrderAgreements($id: ID!, $after: String, $salesAfter: String) {
+export const orderAgreementsQuery = (
+  withProduct: boolean,
+) => `query OrderAgreements($id: ID!, $after: String, $salesAfter: String) {
   order(id: $id) {
     id test
     agreements(first: ${AGREEMENTS_PAGE}, after: $after) {
       pageInfo { hasNextPage endCursor }
-      edges { cursor node { ${agreementFields(SALES_PAGE)} } }
+      edges { cursor node { ${agreementFields(SALES_PAGE, withProduct)} } }
     }
   }
 }`;
@@ -68,9 +77,11 @@ export const ORDER_AGREEMENTS_QUERY = `query OrderAgreements($id: ID!, $after: S
  * The next sales of one agreement. Agreements aren't all reachable by `node(id:)`, so the
  * agreement is found again as the one after `$after` (the cursor before it) on its order.
  */
-export const AGREEMENT_SALES_QUERY = `query AgreementSales($id: ID!, $after: String, $salesAfter: String) {
+export const agreementSalesQuery = (
+  withProduct: boolean,
+) => `query AgreementSales($id: ID!, $after: String, $salesAfter: String) {
   order(id: $id) {
-    agreements(first: 1, after: $after) { nodes { ${agreementFields(SALES_PAGE)} } }
+    agreements(first: 1, after: $after) { nodes { ${agreementFields(SALES_PAGE, withProduct)} } }
   }
 }`;
 
