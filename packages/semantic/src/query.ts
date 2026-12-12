@@ -27,10 +27,11 @@ import {
   type ColumnDimension,
 } from "@backcast/core";
 import Decimal from "decimal.js";
-import { and, between, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, between, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
 import {
+  AD_PROVIDERS,
   bindingFor,
   COLUMN_DIMENSIONS,
   resolveInput,
@@ -113,7 +114,14 @@ export type QueryWarning =
    */
   | { code: "attribution_overlap"; metric: string; providers: string[] }
   /** A requested metric reads an input whose source lacks a dimension the query uses. */
-  | { code: "not_by_dimension"; metric: string; input: string; dimension: string }
+  | {
+      code: "not_by_dimension";
+      metric: string;
+      input: string;
+      dimension: string;
+      /** The platform left out, where the input's other platforms split (ADR 0035). */
+      platform?: string;
+    }
   /**
    * The metric can't be added up across the result's periods: it counts distinct people, stored
    * per whole day, ISO week and month (ADR 0033), or it reads a measure stored only at the
@@ -200,6 +208,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     .from(brands)
     .where(eq(brands.id, query.brandId));
   if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
+  const zone = brand.tz;
   const accounts = await tx
     .select({ id: connections.id, provider: connections.provider, name: connections.name })
     .from(connections)
@@ -258,6 +267,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // (ADR 0032). The others answer null rather than an unsplit total. Every row has a platform.
   const split = await campaignSplit(tx, query, accounts);
   const dimensions = split?.dimensions ?? [];
+  const leftOut = new Set<string>();
   if (dimensions.length > 0) {
     for (const [input, bindings] of bound) {
       const read = bindings.map((b) => bindingFor(b, dimensions));
@@ -270,8 +280,19 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
           )
         : undefined;
       if (merged) read.fill(null);
-      if (read.every((b) => b !== null)) {
-        bound.set(input, read);
+      // A binding of named platforms that can't split leaves them out, as a re-cut that doesn't
+      // cover them does (ADR 0035), when another binding of the input splits: Google's
+      // conversions by keyword, without Meta's purchases.
+      const splits =
+        read.some((b) => b !== null) &&
+        read.every((b, i) => b !== null || bindings[i]?.providers !== undefined);
+      if (splits) {
+        const covered: Binding[] = [];
+        for (const [i, b] of read.entries()) {
+          const kept = await coveredBy(b, bindings[i] as Binding, input);
+          if (kept) covered.push(kept);
+        }
+        bound.set(input, covered);
         continue;
       }
       // Named: the first dimension the input lacks on its own, or, when it has each but not
@@ -290,6 +311,77 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         }
       }
     }
+  }
+  /**
+   * A re-cut that names its platforms reads only their connections; each other platform with
+   * rows of the input's totals in range is left out of the input, with a warning naming it (ADR
+   * 0035). A platform that never reports the input (Meta's search share) isn't named. With no
+   * re-cut (null), the binding's platforms are all left out; only those it reads are ever named,
+   * since the input's other bindings read the rest.
+   */
+  async function coveredBy(
+    b: Binding | null,
+    totals: Binding,
+    input: string,
+  ): Promise<Binding | null> {
+    // Only a re-cut: a binding read whole names its platforms to pick its own (ADR 0032).
+    if (b !== null && (!b.providers || b === totals)) return b;
+    // A re-cut may cover a dimension on fewer platforms than it has (LinkedIn's ads have no group).
+    const providers =
+      b === null
+        ? []
+        : dimensions.reduce<readonly string[]>((ps, d) => {
+            const own = b.dimensionProviders?.[d as ColumnDimension];
+            return own ? ps.filter((p) => own.includes(p)) : ps;
+          }, b.providers ?? []);
+    const dimension = dimensions.find((d) => d.startsWith("ad.")) ?? dimensions[0] ?? "";
+    const lastDay = addDays(dayIn(zone, query.now ?? new Date()), -1);
+    const through = query.to < lastDay ? query.to : lastDay;
+    const others = accounts.filter(
+      (a) =>
+        AD_PROVIDERS.includes(a.provider) &&
+        !providers.includes(a.provider) &&
+        (totals.providers?.includes(a.provider) ?? true) &&
+        (totals.connectionIds?.includes(a.id) ?? true) &&
+        (split?.source(a.id).kept ?? true),
+    );
+    const withRows =
+      others.length === 0
+        ? []
+        : await tx
+            .selectDistinct({ id: sql<string>`${totals.connectionId}::text` })
+            .from(totals.table)
+            .where(
+              and(
+                inArray(
+                  totals.connectionId,
+                  others.map((a) => a.id),
+                ),
+                between(totals.date, query.from, through),
+                totals.rows,
+              ),
+            );
+    const reporting = new Set(withRows.map((r) => r.id));
+    const left = [
+      ...new Set(others.filter((a) => reporting.has(a.id)).map((a) => a.provider)),
+    ].sort();
+    for (const platform of left) {
+      // An action and the totals marking its days (ADR 0032) leave out the same platform: once.
+      const key = `${input}\u0000${platform}`;
+      if (leftOut.has(key)) continue;
+      leftOut.add(key);
+      for (const metric of query.metrics) {
+        if (inputsOf(metricOf(metric)).includes(input)) {
+          warnings.push({ code: "not_by_dimension", metric, input, dimension, platform });
+        }
+      }
+    }
+    if (b === null) return null;
+    const kept = accounts.filter((a) => providers.includes(a.provider)).map((a) => a.id);
+    return {
+      ...b,
+      connectionIds: b.connectionIds ? b.connectionIds.filter((id) => kept.includes(id)) : kept,
+    };
   }
   const columns = dimensions.filter((d) => COLUMN_DIMENSIONS.has(d));
   const perCampaign = dimensions.some((d) => !COLUMN_DIMENSIONS.has(d));
@@ -561,21 +653,27 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     const metric = metricOf(key);
     return isRate(metric) && metric.approximate && inputsOf(metric).every((i) => bound.has(i));
   });
-  if (approximate.length > 0 && ids.length > 0) {
+  // The rows the share was read from: the campaigns' own, or the ad groups' by `ad.ad_group`.
+  for (const key of approximate) {
+    const metric = metricOf(key);
+    const read = isRate(metric) ? bound.get(metric.denominator)?.[0] : undefined;
+    if (!read || read.table !== adSearchShareDaily) continue;
+    const only = read.connectionIds;
+    const reading = only ? ids.filter((id) => only.includes(id)) : ids;
+    if (reading.length === 0) continue;
     const [capped] = await tx
       .select({ one: sql<number>`1` })
       .from(adSearchShareDaily)
       .where(
         and(
-          inArray(adSearchShareDaily.connectionId, ids),
+          inArray(adSearchShareDaily.connectionId, reading),
           between(adSearchShareDaily.date, query.from, to),
           eq(adSearchShareDaily.capped, true),
-          isNull(adSearchShareDaily.adGroupId),
+          read.rows,
         ),
       )
       .limit(1);
-    if (capped)
-      for (const metric of approximate) warnings.push({ code: "approximate_bound", metric });
+    if (capped) warnings.push({ code: "approximate_bound", metric: key });
   }
 
   const groupKeys = [...dailyByGroup.keys()].sort(compareGroups);

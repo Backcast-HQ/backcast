@@ -83,6 +83,19 @@ describe("warningNotices", () => {
     ]);
   });
 
+  it("names a platform an ad breakdown leaves out", () => {
+    const w = {
+      code: "not_by_dimension" as const,
+      metric: "spend",
+      input: "spend",
+      dimension: "ad.ad_group",
+      platform: "linkedin-ads",
+    };
+    expect(warningNotices([w], (k) => (k === "spend" ? "Spend" : "ad group"))).toEqual([
+      "Spend by ad group leaves out LinkedIn Ads, which doesn't report it.",
+    ]);
+  });
+
   it("says a metric that isn't read by campaign can't be split by a campaign dimension", () => {
     const own = { code: "not_by_dimension" as const, input: "spend", dimension: "web.medium" };
     expect(
