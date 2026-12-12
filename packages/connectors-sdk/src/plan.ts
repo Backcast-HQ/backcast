@@ -22,6 +22,21 @@ export function incrementalWindow(stream: Windowed, today: DateString): DateWind
 export const DEFAULT_FULL_WINDOW_EVERY_HOURS = 24;
 
 /**
+ * Whether an incremental run reads this stream now. Only a stream with `everyHours` waits: its
+ * every pass is full, so `lastFullAt` is its last successful run. A `lastFullAt` in the future
+ * (clock skew, a restored state) doesn't hold it back.
+ */
+export function incrementalDue(
+  stream: Partial<Pick<StreamDefinition, "everyHours">>,
+  state: Pick<StreamState, "lastFullAt"> | null,
+  now: string,
+): boolean {
+  if (stream.everyHours === undefined || !state?.lastFullAt) return true;
+  const since = Date.parse(now) - Date.parse(state.lastFullAt);
+  return !(since >= 0 && since < stream.everyHours * 3_600_000);
+}
+
+/**
  * The incremental window for this run: the full restatement window, or the stream's quick window
  * when it has one and a full pass succeeded within `fullWindowEveryHours` of `now`.
  */

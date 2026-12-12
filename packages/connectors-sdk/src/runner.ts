@@ -4,6 +4,7 @@ import { connectionApiVersion } from "./sunset.ts";
 import {
   backfillWindows,
   checkRestatement,
+  incrementalDue,
   initialStreamState,
   nextState,
   planIncremental,
@@ -88,6 +89,11 @@ export async function runSync<C, K>(
     return { state, windows: [], error };
   }
   const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+
+  // A stream that runs every few hours, not on every sync: not yet due is not a failure.
+  if (opts.mode === "incremental" && !incrementalDue(stream, opts.state, now())) {
+    return { state: opts.state ?? initialStreamState(), windows: [] };
+  }
 
   const incremental =
     opts.mode === "incremental" ? planIncremental(stream, opts.today, opts.state, now()) : null;
