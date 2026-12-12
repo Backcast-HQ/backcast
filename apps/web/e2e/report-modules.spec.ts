@@ -141,17 +141,17 @@ test("a section heading is a text module with a heading and a subtitle", async (
     return route.abort();
   });
   await page.goto(`${REPORT}/edit`);
-  await page.getByRole("button", { name: "Add module" }).click();
+  // With nothing selected, the panel lists what can be added, the section heading among them.
   await page
     .getByRole("list", { name: "Module types" })
-    .getByRole("button", { name: /^Section heading/ })
+    .getByRole("button", { name: "Add Section heading" })
     .click();
-  const form = page.getByRole("dialog", { name: "Add section heading" });
+  const form = page.getByRole("form", { name: "Text settings" });
   await form.getByLabel("Heading").fill("Paid search");
   await form.getByLabel("Subtitle").fill("Google Ads");
   await expectAccessible(page);
   await screenshot(page, info, "report-heading-editor", { fullPage: false });
-  await form.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(form).toBeHidden();
   // The builder lists it as text, its heading as its name.
   await expect(page.getByRole("button", { name: "Edit Paid search" })).toBeVisible();
