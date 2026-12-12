@@ -23,6 +23,7 @@ export {
   type CustomMetricSource,
   type CustomMetricSources,
 } from "./custom.ts";
+export { storedPeriod, type StoredPeriod } from "./period.ts";
 export { listKeyEvents, type KeyEventSeen } from "./key-events.ts";
 export { queryTargets, trimDecimal, type TargetReader } from "./targets.ts";
 export {

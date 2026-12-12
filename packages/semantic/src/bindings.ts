@@ -343,7 +343,9 @@ export const UNBOUND: Readonly<Record<string, string>> = {
   organic_conversions: "organic key event binding not built yet (ADR 0009)",
   keywords_top_10: "no warehouse table yet",
   keywords_top_3: "no warehouse table yet",
-  reach: "no warehouse table yet",
+  // Read at the platform's own period (ADR 0035), never by day: see period.ts.
+  reach: "stored per week or month, never by day",
+  reach_impressions: "stored per week or month, never by day",
   engagements: "no warehouse table yet",
   followers_gained: "no warehouse table yet",
 };

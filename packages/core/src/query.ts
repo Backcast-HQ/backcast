@@ -190,6 +190,18 @@ export const QueryWarning = z.discriminatedUnion("code", [
     input: z.string(),
     dimension: z.string(),
   }),
+  /**
+   * The metric reads reach, which platforms report only per week and per calendar month and which
+   * never adds up across periods, campaigns, accounts or platforms. Its value is null on rows that
+   * don't cover exactly one stored week or month of one account, or one campaign. `periods` are
+   * the ones stored: ask by that granularity, or for one such range.
+   */
+  z.object({
+    code: z.literal("not_by_period"),
+    metric: z.string(),
+    input: z.string(),
+    periods: z.array(z.enum(["week", "month"])),
+  }),
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
   /**

@@ -100,6 +100,15 @@ without a device. A breakdown by one of these that would answer more than 100,00
 Any metric whose source lacks a dimension the request groups or filters by comes back `null` with
 a `not_by_dimension` warning, never as an unsplit total or 0.
 
+`reach` and `frequency` (impressions per person reached) come from Meta, TikTok, LinkedIn and
+Google Ads per Monday-to-Sunday week and per calendar month, and can't be added up: the same person
+counts once in a week but could count in every day of it, in several campaigns, or on two
+platforms. A row has a value only when it covers exactly one stored week or month (ask by `week` or
+`month`, or for one such range in total) of one ad account, or of one campaign when you split or
+filter by campaign. Anything wider is `null` with a `not_by_period` warning that names the periods
+stored. The current week or month, asked whole, answers with reach so far. Google gives reach per
+campaign only, so it answers by campaign.
+
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data.
 Rows stop at the last complete day, `meta.complete_through`.
 

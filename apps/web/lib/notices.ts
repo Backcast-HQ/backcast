@@ -48,6 +48,14 @@ export function warningNotices(
             : `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
         );
         break;
+      case "not_by_period": {
+        // Reach is stored per week or month (ADR 0035), never added up.
+        const by = w.periods.length === 1 ? `each ${w.periods[0]}` : "each week or month";
+        add(
+          `${label(w.metric)} is reported by ${by} for one account or one campaign, and can't be added up across periods, campaigns or platforms, so it shows no value on rows that cover more.`,
+        );
+        break;
+      }
       case "data_retention":
         add(
           `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,

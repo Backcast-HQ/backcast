@@ -156,6 +156,13 @@ export const METRICS: readonly MetricDefinition[] = [
   input("keywords_top_10", "Keywords in top 10", { aggregation: "last" }),
   input("keywords_top_3", "Keywords in top 3", { aggregation: "last" }),
   input("reach", "Reach", { additive: false }),
+  // The impressions of the same stored week or month as reach (ADR 0035), so frequency divides
+  // within one row; never the daily impressions, which cover other campaigns and days.
+  input("reach_impressions", "Impressions in the reach period", {
+    direction: "neutral",
+    additive: false,
+    internal: true,
+  }),
   input("engagements", "Engagements"),
   input("followers_gained", "New followers"),
   // Merchant Center free listings (ADR 0022): neither paid clicks nor organic search clicks, so
@@ -225,6 +232,11 @@ export const METRICS: readonly MetricDefinition[] = [
     { unit: "ratio", direction: "down" },
   ),
   rate("engagement_rate", "Engagement rate", "engagements", "reach"),
+  // Impressions per person reached, within one stored week or month (ADR 0035).
+  rate("frequency", "Frequency", "reach_impressions", "reach", {
+    unit: "ratio",
+    direction: "neutral",
+  }),
   rate("listing_ctr", "Free listing click-through rate", "listing_clicks", "listing_impressions"),
   rate(
     "listing_conversion_rate",

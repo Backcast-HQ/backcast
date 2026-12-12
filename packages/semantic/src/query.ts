@@ -29,6 +29,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
 import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
+import { isPeriodInput, readPeriodValues, type StoredPeriod } from "./period.ts";
 import {
   inputsOf,
   isCustomMetricKey,
@@ -101,6 +102,12 @@ export type QueryWarning =
   | { code: "attribution_overlap"; metric: string; providers: string[] }
   /** A requested metric reads an input whose source lacks a dimension the query uses. */
   | { code: "not_by_dimension"; metric: string; input: string; dimension: string }
+  /**
+   * A requested metric reads a measure stored only at the platform's own period (reach, ADR
+   * 0035), and some row covers other than exactly one stored row: a range that isn't one stored
+   * week or month, or more than one account, campaign or platform. `periods` are the ones stored.
+   */
+  | { code: "not_by_period"; metric: string; input: string; periods: StoredPeriod[] }
   | { code: "missing_fx_rate"; currency: string; date: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
   | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
@@ -193,6 +200,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const unbound = new Set<string>();
   const bound = new Map<string, readonly Binding[]>();
   for (const input of inputs) {
+    if (isPeriodInput(input)) continue; // read below, at its own period
     const resolved = resolveInput(input, scope, query.revenueBasis ?? "net", {
       leadEvents: brand.leadEvents,
       purchaseActions,
@@ -250,6 +258,18 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   }
   const columns = dimensions.filter((d) => COLUMN_DIMENSIONS.has(d));
   const perCampaign = dimensions.some((d) => !COLUMN_DIMENSIONS.has(d));
+  // Period measures are stored per campaign and account: no source's own breakdown splits them.
+  const periodInputs = [...inputs].filter((input) => {
+    if (!isPeriodInput(input)) return false;
+    if (columns.length === 0) return true;
+    unbound.add(input);
+    for (const metric of query.metrics) {
+      if (inputsOf(metricOf(metric)).includes(input)) {
+        warnings.push({ code: "not_by_dimension", metric, input, dimension: columns[0] ?? "" });
+      }
+    }
+    return false;
+  });
 
   // Complete periods only: through yesterday in the brand's zone, and no further than every
   // stream feeding the answer has synced.
@@ -317,6 +337,36 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         .filter((p) => p.from <= to)
         .map((p) => ({ from: p.from, to: p.to < to ? p.to : to }))
     : periods(query.from, to, query.granularity);
+  // Each period's whole range before the last complete day cut it, so the current week or month,
+  // asked for whole, reads its reach to date. Reach streams aren't waited for (sync_behind): they
+  // run once a day and store each period to date.
+  const intended = new Map(
+    (query.periods ?? periods(query.from, query.to, query.granularity)).map((p) => [p.from, p.to]),
+  );
+  const byPeriod = await readPeriodValues(tx, {
+    connectionIds: ids,
+    inputs: periodInputs,
+    asked,
+    intended,
+    narrowed: perCampaign,
+    place(connectionId, campaignId) {
+      if (!split) return { group: ALL, kept: true };
+      if (campaignId === null) {
+        const source = split.source(connectionId);
+        return { group: split.groupBy ? groupKey(source.group ?? null) : ALL, kept: source.kept };
+      }
+      const placed = split.place(connectionId, campaignId, {});
+      return { group: split.groupBy ? groupKey(placed.group) : ALL, kept: placed.kept };
+    },
+  });
+  for (const group of byPeriod.groups) groupOf(group);
+  if (byPeriod.refused) {
+    for (const metric of query.metrics) {
+      for (const input of inputsOf(metricOf(metric)).filter((i) => periodInputs.includes(i))) {
+        warnings.push({ code: "not_by_period", metric, input, periods: byPeriod.stored });
+      }
+    }
+  }
   // A source's own breakdown can have many values (Search Console keeps hundreds of queries a
   // day), and times many periods would answer millions of rows, mostly 0: refuse that answer
   // before filling it in. The rows read are bounded by the range already. Campaign and custom
@@ -387,7 +437,13 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       values: Object.fromEntries(
         query.metrics.map((key) => [
           key,
-          valueFor(key, period, dailyByGroup.get(group) ?? new Map(), unbound),
+          valueFor(
+            key,
+            period,
+            dailyByGroup.get(group) ?? new Map(),
+            unbound,
+            byPeriod.values.get(group)?.get(period.from),
+          ),
         ]),
       ),
     })),
@@ -699,11 +755,19 @@ function valueFor(
   period: { from: string; to: string },
   daily: Map<string, Map<string, DayValue>>,
   unbound: Set<string>,
+  /** The period inputs' values from the one stored row this row covers, if it covers one. */
+  stored: Readonly<Record<string, string>> | undefined,
 ): string | null {
   const metric = metricOf(key);
   const byDay = new Map<string, Record<string, string>>();
   for (const input of inputsOf(metric)) {
     if (unbound.has(input)) return null;
+    if (isPeriodInput(input)) {
+      const value = stored?.[input];
+      if (value === undefined) return null;
+      byDay.set(period.from, { ...byDay.get(period.from), [input]: value });
+      continue;
+    }
     for (const [day, value] of daily.get(input) ?? []) {
       if (day < period.from || day > period.to) continue;
       // A partly converted sum is never returned (ADR 0009).

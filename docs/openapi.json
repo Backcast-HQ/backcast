@@ -460,6 +460,19 @@
           {
             "type": "object",
             "properties": {
+              "code": { "type": "string", "const": "not_by_period" },
+              "metric": { "type": "string" },
+              "input": { "type": "string" },
+              "periods": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["week", "month"] }
+              }
+            },
+            "required": ["code", "metric", "input", "periods"]
+          },
+          {
+            "type": "object",
+            "properties": {
               "code": { "type": "string", "const": "missing_fx_rate" },
               "currency": { "type": "string" },
               "date": {
