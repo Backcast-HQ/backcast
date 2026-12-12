@@ -46,6 +46,8 @@ describe("catalog integrity", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
       [
+        "cost_per_ad_conversion",
+        "cost_per_ad_lead",
         "cost_per_click",
         "cost_per_lead",
         "cost_per_order",
@@ -118,6 +120,14 @@ const twoDays = [
     paid_engagements: "10",
     "spend~paid_engagements": "50.00",
     "impressions~paid_engagements": "500",
+    // Paired by platform: spend and clicks of the platforms that report ad conversions or leads.
+    ad_conversions: "2",
+    ad_conversion_value: "100.00",
+    "spend~ad_conversions": "80.00",
+    "clicks~ad_conversions": "8",
+    "ad_conversion_value~ad_conversions": "100.00",
+    ad_leads: "1",
+    "spend~ad_leads": "60.00",
     sessions: "200",
     engaged_sessions: "20",
     search_position_impressions: "2000",
@@ -153,6 +163,13 @@ const twoDays = [
     paid_engagements: "30",
     "spend~paid_engagements": "150.00",
     "impressions~paid_engagements": "1500",
+    ad_conversions: "18",
+    ad_conversion_value: "700.00",
+    "spend~ad_conversions": "120.00",
+    "clicks~ad_conversions": "392",
+    "ad_conversion_value~ad_conversions": "700.00",
+    ad_leads: "9",
+    "spend~ad_leads": "140.00",
     sessions: "800",
     engaged_sessions: "480",
     search_position_impressions: "40000",
@@ -187,6 +204,10 @@ describe("derived rates are a ratio of sums", () => {
     ["web_engagement_rate", "50"], // 500 / 1000 * 100, not the 35 the days' rates average
     ["search_average_position", "4.2"], // 42000 / 10000, not the days' mean of 3
     ["email_bounce_rate", "2.5"], // 100 / 4000 * 100
+    ["cost_per_ad_conversion", "10"], // 200 / 20, not the days' mean of 23.33
+    ["ad_conversion_rate", "5"], // 20 / 400 * 100
+    ["ad_roas", "4"], // 800 / 200
+    ["cost_per_ad_lead", "20"], // 200 / 10
   ];
 
   it("covers every rate in the catalog", () => {

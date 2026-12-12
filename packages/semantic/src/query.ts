@@ -30,6 +30,7 @@ import { aggregate, type DailyValues } from "./aggregate.ts";
 import { bindingFor, COLUMN_DIMENSIONS, resolveInput, type Binding } from "./bindings.ts";
 import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import {
+  baseInput,
   inputsOf,
   isCustomMetricKey,
   metricDefinition,
@@ -221,7 +222,6 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       }
     }
   }
-
   // A dimension splits or filters only inputs whose every binding has it, or a re-cut that does:
   // a campaign or custom one needs a campaign (ADR 0014), a `web.` or `search.` one its column
   // (ADR 0032). The others answer null rather than an unsplit total. Every row has a platform.
@@ -255,8 +255,15 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // stream feeding the answer has synced.
   const yesterday = addDays(dayIn(brand.tz, query.now ?? new Date()), -1);
   const tables = new Set([...bound.values()].flat().map((b) => b.table));
+  // A table read only on some platforms (ADR 0032) waits only for their streams.
+  const onlyFor = new Map<PgTable, Set<string> | null>();
+  for (const b of [...bound.values()].flat()) {
+    const seen = onlyFor.get(b.table);
+    if (seen === null) continue;
+    onlyFor.set(b.table, b.providers ? new Set([...(seen ?? []), ...b.providers]) : null);
+  }
   let to = query.to < yesterday ? query.to : yesterday;
-  for (const behind of await syncedThrough(tx, ids, tables)) {
+  for (const behind of await syncedThrough(tx, ids, tables, onlyFor)) {
     if (behind.completeThrough >= to) continue;
     warnings.push({ code: "sync_behind", ...behind });
   }
@@ -283,12 +290,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const reported = new Map<string, Map<string, Set<string>>>();
   const currencies = new Set<string>();
   const sources = new Map<string, Set<string>>(); // custom input -> connections with rows
+  const members = new Map<string, Set<string>>(); // group -> connections with rows placed in it
+  const claimed = new Map<string, Set<string>>(); // group/input -> platforms claiming any of it
   for (const [input, bindings] of bound) {
     const seenDays = new Map<string, Set<string>>();
     reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
-      const rows = await readBinding(tx, binding, ids, query.from, to, perCampaign, columns);
+      const rows = await readBinding(tx, binding, accounts, query.from, to, perCampaign, columns);
       for (const row of rows) {
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
@@ -303,6 +312,15 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
           if (!placed.kept) continue;
           if (split.groupBy) group = groupKey(placed.group);
         }
+        if (perCampaign) {
+          members.set(group, (members.get(group) ?? new Set<string>()).add(row.connection_id));
+        }
+        const claims = SELF_CREDITED.get(baseInput(input));
+        const platform = reporting.get(row.connection_id) ?? "";
+        if (claims?.has(platform) && !new D(row.value).isZero()) {
+          const key = `${group}\u0000${input}`;
+          claimed.set(key, (claimed.get(key) ?? new Set<string>()).add(platform));
+        }
         const days = groupOf(group).get(input) ?? new Map<string, Map<string, Decimal>>();
         const byCurrency = days.get(row.day) ?? new Map<string, Decimal>();
         days.set(row.day, byCurrency);
@@ -310,6 +328,18 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         currencies.add(currency);
         byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value));
       }
+    }
+  }
+  // The platforms' own conversions and leads (ADR 0032) overlap too: each platform credits
+  // itself, so a total of more than one platform's claims, in any row, can count one twice.
+  for (const metric of query.metrics) {
+    const claiming = new Set<string>();
+    for (const [key, platforms] of claimed) {
+      if (!inputsOf(metricOf(metric)).includes(key.slice(key.indexOf("\u0000") + 1))) continue;
+      if (platforms.size > 1) for (const p of platforms) claiming.add(p);
+    }
+    if (claiming.size > 1) {
+      warnings.push({ code: "attribution_overlap", metric, providers: [...claiming].sort() });
     }
   }
   const asked = query.periods
@@ -329,11 +359,18 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   }
   // A day the source reported with no rows in a group (or none left by the filter) is 0 there,
   // not missing (ADR 0009).
+  // Split or filtered by campaign, a group with rows takes 0s only from the connections whose
+  // campaigns it holds: a LinkedIn campaign has no ad conversions on a day Google reported some,
+  // since LinkedIn reports none (ADR 0032). A filter nothing matched is no data. A group a
+  // comparison asks for with none in range takes them from every connection, as before.
   for (const [group, sums] of groups) {
+    const held = perCampaign ? members.get(group) : undefined;
+    if (perCampaign && group === ALL && !held) continue;
     for (const [input, days] of sums) {
       for (const [connectionId, seen] of reported.get(input) ?? []) {
         const own = split?.source(connectionId).group;
         if (own !== undefined && groupKey(own) !== group) continue;
+        if (held && !held.has(connectionId)) continue;
         for (const day of seen) if (!days.has(day)) days.set(day, new Map());
       }
     }
@@ -394,6 +431,18 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   );
   return { ...empty, rows, periods: asked, warnings };
 }
+
+/** Inputs each ad platform credits itself with, so two platforms may claim one conversion. */
+/**
+ * The platforms' own claims that can overlap (ADR 0032), by input: the platforms whose claims can
+ * be the same sale or lead as another's. LinkedIn's leads are its own Lead Gen Form fills, which no
+ * other platform sees, so they overlap with nothing.
+ */
+const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["ad_conversions", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
+  ["ad_conversion_value", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
+  ["ad_leads", new Set(["meta-ads"])],
+]);
 
 /** The single group of an ungrouped query. */
 const ALL = "all";
@@ -583,12 +632,10 @@ export async function campaignTotals(
     .from(brands)
     .where(eq(brands.id, brandId));
   if (!brand) throw new QueryError(`brand ${brandId} not found`, "not_found");
-  const ids = (
-    await tx
-      .select({ id: connections.id })
-      .from(connections)
-      .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)))
-  ).map((r) => r.id);
+  const accounts = await tx
+    .select({ id: connections.id, provider: connections.provider })
+    .from(connections)
+    .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)));
   const totals = new Map<string, { spend: Map<string, Map<string, Decimal>>; clicks: Decimal }>();
   const currencies = new Set<string>();
   const entry = (id: string) => {
@@ -598,9 +645,9 @@ export async function campaignTotals(
   };
   for (const input of ["spend", "clicks"] as const) {
     const resolved = resolveInput(input, "whole_store");
-    if ("unbound" in resolved || ids.length === 0) continue;
+    if ("unbound" in resolved || accounts.length === 0) continue;
     for (const b of resolved.bindings) {
-      for (const row of await readBinding(tx, b, ids, from, to, true)) {
+      for (const row of await readBinding(tx, b, accounts, from, to, true)) {
         const t = entry(`${row.connection_id}/${row.campaign_id ?? ""}`);
         if (input === "clicks") {
           t.clicks = t.clicks.plus(row.value);
@@ -615,7 +662,10 @@ export async function campaignTotals(
     }
   }
   const rates = await fxTable(tx, currencies, brand.currency, from, to);
-  const lookup = await campaignsOf(tx, ids);
+  const lookup = await campaignsOf(
+    tx,
+    accounts.map((a) => a.id),
+  );
   const campaigns: CampaignTotal[] = [];
   for (const [id, t] of totals) {
     // The connection id is a UUID; the campaign id is the platform's and may hold anything.
@@ -659,8 +709,12 @@ export async function syncedThrough(
   tx: ScopedTx,
   ids: readonly string[],
   tables: ReadonlySet<PgTable>,
+  /** A table read only on these platforms waits only for their streams; absent or null, all. */
+  onlyFor?: ReadonlyMap<PgTable, ReadonlySet<string> | null>,
 ): Promise<{ connectionId: string; stream: string; completeThrough: string }[]> {
-  const feeding = mappings.allMappings.filter((m) => tables.has(m.table));
+  const feeding = mappings.allMappings.filter(
+    (m) => tables.has(m.table) && (onlyFor?.get(m.table)?.has(m.provider) ?? true),
+  );
   if (ids.length === 0 || feeding.length === 0) return [];
   const rows = await tx
     .select({
@@ -773,7 +827,7 @@ interface BindingRow extends RawRow {
 async function readBinding(
   tx: ScopedTx,
   b: Binding,
-  ids: string[],
+  accounts: readonly { id: string; provider: string }[],
   from: string,
   to: string,
   perCampaign = false,
@@ -781,8 +835,12 @@ async function readBinding(
 ): Promise<BindingRow[]> {
   // Every row of the table counts toward which days were reported; only filtered rows count
   // toward the value, so a reported day with no matching rows is 0.
+  // Only the binding's connections, and only its platforms' (ADR 0032).
   const only = b.connectionIds;
-  const reading = only ? ids.filter((id) => only.includes(id)) : ids;
+  const platforms = b.providers;
+  const reading = accounts
+    .filter((a) => (!only || only.includes(a.id)) && (!platforms || platforms.includes(a.provider)))
+    .map((a) => a.id);
   if (reading.length === 0) return [];
   const where = and(inArray(b.connectionId, reading), between(b.date, from, to), b.rows);
   const value = b.filter

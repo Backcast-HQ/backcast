@@ -177,6 +177,18 @@ export const METRICS: readonly MetricDefinition[] = [
   input("won_deals_with_amount", "Won deals with an amount"),
   // Engagement on ads (ADR 0023), apart from organic `social_engagements` (ADR 0022) so the two never sum.
   input("paid_engagements", "Paid engagements"),
+  // The platforms' own conversions, with no setup (ADR 0032): Google Ads' primary actions plus
+  // Meta's and TikTok's purchases. Not attributed `orders`, which are the brand's chosen purchase
+  // actions (ADR 0016), and never GA4's key events, which count an ad-driven purchase again.
+  input("ad_conversions", "Ad conversions"),
+  input("ad_conversion_value", "Ad conversion value", { unit: "currency" }),
+  // Lead form actions on ad platforms: not `leads`, the brand's chosen GA4 key events (ADR 0013).
+  input("ad_leads", "Ad leads"),
+  // Meta's actions: link clicks, post engagement (not `paid_engagements`, the platforms' own
+  // totals, ADR 0023) and appointments scheduled, kept apart from leads.
+  input("link_clicks", "Link clicks"),
+  input("post_engagements", "Post engagements"),
+  input("appointments", "Appointments scheduled"),
   input("video_views", "Video views"),
   input("likes", "Likes"),
   input("comments", "Comments"),
@@ -248,6 +260,24 @@ export const METRICS: readonly MetricDefinition[] = [
   }),
   rate("paid_engagement_rate", "Paid engagement rate", "paid_engagements", "impressions", {
     pairedOn: "paid_engagements",
+  }),
+  // Paired by platform (ADR 0032): only the spend and clicks of the platforms that report them.
+  rate("cost_per_ad_conversion", "Cost per ad conversion", "spend", "ad_conversions", {
+    unit: "currency",
+    direction: "down",
+    pairedOn: "ad_conversions",
+  }),
+  rate("ad_conversion_rate", "Ad conversion rate", "ad_conversions", "clicks", {
+    pairedOn: "ad_conversions",
+  }),
+  rate("ad_roas", "Ad conversion ROAS", "ad_conversion_value", "spend", {
+    unit: "ratio",
+    pairedOn: "ad_conversions",
+  }),
+  rate("cost_per_ad_lead", "Cost per ad lead", "spend", "ad_leads", {
+    unit: "currency",
+    direction: "down",
+    pairedOn: "ad_leads",
   }),
 ];
 

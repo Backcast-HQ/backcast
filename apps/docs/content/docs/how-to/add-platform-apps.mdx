@@ -184,8 +184,21 @@ URL, and when Google's verification is needed. Then each connector's page adds w
 An agency whose brands aren't all under one Google Ads manager account signs in with as many Google
 logins as it needs: each login reaches the accounts its Google account can see.
 
-## Google Ads developer tokens
+## Google Ads access levels
 
-Google retired Google Ads developer tokens on September 9, 2026. Tokens added to Backcast before
-then are listed on the **Google** card under **Retired developer tokens**, only so you can remove
-them. They aren't used.
+Google Ads needs no app of its own and no developer token: Google retired developer tokens on
+September 9, 2026, and Backcast deleted any it still stored. Access belongs to the Google Cloud
+project that owns the Google client, at that project's
+[access level](https://developers.google.com/google-ads/api/docs/api-policy/access-levels):
+
+- **Test**, which the project gets by enabling the Google Ads API, reaches only Google Ads test
+  accounts.
+- **Explorer**, **Basic** or **Standard** reach real accounts, with 2,880, 15,000 and unlimited
+  calls a day on them.
+
+The access level is per Cloud project, not per Backcast workspace: every connection made through a
+project's clients shares its daily calls. If Google Ads says the project has only Test access,
+apply for a higher level on the project's
+[Google Ads API overview](https://console.cloud.google.com/google/ads-apis/overview), as
+[Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access) describes. The **Add a
+Google client** dialog links Google's page on access levels too.

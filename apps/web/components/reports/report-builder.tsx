@@ -33,6 +33,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   detachReportAction,
   discardDraftAction,
+  resetDashboardAction,
   keepMineAction,
   useTemplateProposalAction,
   publishReportAction,
@@ -107,6 +108,7 @@ export function ReportBuilder({
   linked: firstLinked = false,
   proposal: firstProposal = null,
   canDetach = false,
+  dashboard = false,
 }: {
   slug: string;
   brandId: string;
@@ -135,6 +137,8 @@ export function ReportBuilder({
   proposal?: { entryId: string; version: number; definition: ReportDefinition } | null;
   /** Whether this person may detach it from its template (owners and admins). */
   canDetach?: boolean;
+  /** The brand's Dashboard: it can be reset to the core's starter. */
+  dashboard?: boolean;
   /** Saved pages beyond the starters (the workspace's own), for Add tab, each under its source. */
   templates?: readonly {
     key: string;
@@ -551,6 +555,44 @@ export function ReportBuilder({
               tabName={tab.name}
               disabled={!checkDefinition(definition).ok}
             />
+          ) : null}
+          {dashboard ? (
+            <Modal
+              title="Reset to the starter?"
+              description="The draft becomes the Dashboard starter for this brand's type, as it is now. The draft it replaces stays in History, and readers see the starter only once you publish."
+              className="flex flex-col gap-3"
+              trigger={(open) => (
+                <Button variant="secondary" onClick={open} disabled={saving || stopped}>
+                  Reset to the starter
+                </Button>
+              )}
+            >
+              {(close) => (
+                <>
+                  {unsaveable ? (
+                    <Alert tone="warning">
+                      Your latest changes can't be saved as they are, so they won't be in History.
+                      Resetting drops them.
+                    </Alert>
+                  ) : null}
+                  <ModalButtons onCancel={close}>
+                    <Button
+                      variant="danger"
+                      disabled={saving || stopped}
+                      onClick={() => {
+                        change(
+                          resetDashboardAction,
+                          "The starter is in the draft. Publish to show readers.",
+                        );
+                        close();
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  </ModalButtons>
+                </>
+              )}
+            </Modal>
           ) : null}
           {published !== null ? (
             <Modal

@@ -24,12 +24,9 @@ export const credentialsSchema = z.object({
   clientSecret: z.string().min(1),
   refreshToken: z.string().min(1),
   accessToken: z.string(),
-  /**
-   * A Google Ads API developer token, from logins made before Google retired them on 2026-09-09.
-   * Access now belongs to the OAuth client's Cloud project and the API ignores the header, so it's
-   * optional and sent only when a login has one.
-   */
-  developerToken: z.string().min(1).optional(),
+  // No developer token: Google retired them on 2026-09-09 and ignores the header. API access
+  // belongs to the OAuth client's Cloud project. A login saved with one still parses; the schema
+  // drops the key, so it's never read or sent.
 });
 export type Credentials = z.infer<typeof credentialsSchema>;
 
@@ -37,6 +34,24 @@ interface CallContext {
   credentials: Credentials;
   http: (request: Request) => Promise<Response>;
   signal: AbortSignal;
+}
+
+/** Google's page on Cloud project access levels, linked from the error below. */
+export const ACCESS_LEVELS_URL =
+  "https://developers.google.com/google-ads/api/docs/api-policy/access-levels";
+
+/**
+ * The OAuth client's Google Cloud project has only Test access, so Google refuses it any production
+ * account. A setup problem no login, manager or retry fixes: the project needs Explorer, Basic or
+ * Standard access. The message says so in words a person can act on.
+ */
+export class CloudProjectNotApprovedError extends PermanentError {
+  override readonly name: string = "CloudProjectNotApprovedError";
+  constructor() {
+    super(
+      `the Google Cloud project that owns this OAuth client has only Test access to the Google Ads API, which can't read production accounts. Give the project Explorer, Basic or Standard access (${ACCESS_LEVELS_URL}), then try again`,
+    );
+  }
 }
 
 /** A retry delay longer than this is a spent daily quota, not a burst limit. */
@@ -118,10 +133,10 @@ export function googleAdsError(
   ) {
     return new PermanentError(summary);
   }
-  if (codes.some((c) => c.startsWith("authorizationError.DEVELOPER_TOKEN"))) {
-    // The developer token isn't approved for this account's access level: a setup problem that
-    // no login or retry fixes.
-    return new PermanentError(summary);
+  if (has("authorizationError.CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION")) {
+    // v25 and later. Checked before the other authorization errors, which would send asAccount
+    // looking for a manager that can't help.
+    return new CloudProjectNotApprovedError();
   }
   if (status === 401 || codes.some((c) => c.startsWith("authenticationError."))) {
     return new ReauthRequiredError(summary);
@@ -138,9 +153,9 @@ export function googleAdsError(
       .map((e) => e.details?.quotaErrorDetails?.retryDelay)
       .map((d) => (d && /^\d+(\.\d+)?s$/.test(d) ? Math.ceil(Number.parseFloat(d)) : undefined))
       .find((d) => d !== undefined);
-    // A long delay, or RESOURCE_EXHAUSTED with none, means the developer token's daily operations
-    // are spent. Every login shares the token, so no other login would help: the account's
-    // quota, in the SDK's terms. Retrying would only spend calls against an empty budget.
+    // A long delay, or RESOURCE_EXHAUSTED with none, means the Cloud project's daily operations
+    // are spent. Every login through its OAuth client shares them, so no other login would help:
+    // the account's quota, in the SDK's terms. Retrying would only spend calls against an empty budget.
     if (delay !== undefined && delay > QUOTA_DELAY_SECONDS) {
       const resetsAt = new Date(now() + delay * 1000).toISOString();
       return new QuotaExhaustedError(summary, resetsAt, "account");
@@ -159,9 +174,6 @@ export function googleAdsError(
 function adsHeaders(ctx: CallContext, loginCustomerId?: string): Record<string, string> {
   return {
     Authorization: `Bearer ${ctx.credentials.accessToken}`,
-    ...(ctx.credentials.developerToken
-      ? { "developer-token": ctx.credentials.developerToken }
-      : {}),
     "Content-Type": "application/json",
     ...(loginCustomerId ? { "login-customer-id": loginCustomerId } : {}),
   };
@@ -295,7 +307,9 @@ export async function asAccount<T>(
       return result;
     } catch (error) {
       // A candidate that isn't a manager above the account, or is itself canceled, just doesn't
-      // open it; try the next. Reauth, rate limits and outages still stop the walk.
+      // open it; try the next. Reauth, rate limits, outages and a Test-only Cloud project still
+      // stop the walk.
+      if (error instanceof CloudProjectNotApprovedError) throw error;
       if (!(error instanceof AccessDeniedError || error instanceof PermanentError)) throw error;
     }
   }

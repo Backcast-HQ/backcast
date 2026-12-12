@@ -16,6 +16,7 @@ import {
   searchQueryDaily,
   shopifyOrders,
   shopifySales,
+  webGeoDaily,
   webKeyEventDaily,
   webSessionsDaily,
 } from "@backcast/db";
@@ -73,6 +74,11 @@ export interface Binding {
    * carries its own `filter` and `rows`, the same rows' worth as its totals binding.
    */
   recuts?: readonly Binding[];
+  /**
+   * Only the connections of these providers (ADR 0032), resolved when the query runs. A paired
+   * part whose other input's bindings all name providers reads only theirs.
+   */
+  providers?: readonly string[];
 }
 
 /** The built-in dimensions a fact column holds. */
@@ -82,6 +88,8 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "web.medium",
   "search.query",
   "search.device",
+  "geo.country",
+  "geo.region",
 ]);
 
 /**
@@ -116,6 +124,43 @@ const web = {
     "web.medium": webSessionsDaily.medium,
   },
 };
+/**
+ * GA4 sessions by place (ADR 0031): a re-cut of the web totals, read only for a query by
+ * `geo.country` or `geo.region`, never with them. It keeps the channel group too, so sessions by
+ * state can be narrowed to paid ones. The table carries every sessions measure, so a GA4 metric
+ * bound to wh.web_sessions_daily later gets a re-cut here too, or it answers not_by_dimension.
+ */
+const webGeo = {
+  table: webGeoDaily,
+  connectionId: webGeoDaily.connectionId,
+  date: webGeoDaily.date,
+  columns: {
+    "web.channel_group": webGeoDaily.channelGroup,
+    "geo.country": webGeoDaily.countryCode,
+    "geo.region": webGeoDaily.region,
+  },
+};
+/**
+ * A GA4 sessions measure: its totals, and the same measure by place as a re-cut. A revenue one
+ * takes its currency on both.
+ */
+function webMeasure(
+  key: "sessions" | "screenPageViews" | "engagedSessions" | "keyEvents" | "totalRevenue",
+): Binding {
+  const revenue = key === "totalRevenue";
+  return {
+    ...web,
+    ...(revenue ? { currency: webSessionsDaily.currency } : {}),
+    measure: sql`${webSessionsDaily[key]}`,
+    recuts: [
+      {
+        ...webGeo,
+        ...(revenue ? { currency: webGeoDaily.currency } : {}),
+        measure: sql`${webGeoDaily[key]}`,
+      },
+    ],
+  };
+}
 /**
  * Search Console: the device table for totals, and the query table, a capped re-cut, read only for
  * a query by `search.query`. Its folded tail past the cap is no query, so it's left out: a range's
@@ -198,6 +243,8 @@ const sales = {
   connectionId: shopifySales.connectionId,
   date: shopifySales.reportDate,
   currency: shopifySales.currency,
+  // Every sale line carries its order's place (ADR 0031).
+  columns: { "geo.country": shopifySales.countryCode, "geo.region": shopifySales.region },
 };
 const NET = sql`${shopifySales.totalAmount} - ${shopifySales.totalTax}`;
 // What the customer bought: an order, or an edit to one. Every other action (a return, a refund
@@ -236,6 +283,50 @@ const engagement = (
   },
 ];
 
+/**
+ * Rows of the conversion re-cut (ADR 0032), on the named platforms only: the actions Backcast
+ * classifies the same way on each, or one action by its id. Their campaign totals, counted as 0,
+ * mark the days each account reported, so a day with none of the action is 0, not no data.
+ */
+function actions(
+  providers: readonly string[],
+  pick: SQL,
+  measure: "conversions" | "conversionsValue" = "conversions",
+): Binding[] {
+  const a = adConversionActionDaily;
+  return [
+    {
+      table: a,
+      connectionId: a.connectionId,
+      date: a.date,
+      campaignId: a.campaignId,
+      ...(measure === "conversionsValue" ? { currency: a.currency } : {}),
+      measure: sql`${a[measure]}`,
+      filter: pick,
+      providers,
+    },
+    { ...adDay, measure: sql`0`, providers },
+  ];
+}
+const CATEGORY = (category: string) => sql`${adConversionActionDaily.actionCategory} = ${category}`;
+const ACTION = (id: string) => sql`${adConversionActionDaily.actionId} = ${id}`;
+/**
+ * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), plus Meta's and
+ * TikTok's purchases, the actions Backcast classifies as PURCHASE (Meta's deduplicated
+ * `omni_purchase`, TikTok's `complete_payment`). Google's re-cut rows are never read: they're its
+ * all-conversions, which would count its conversions again.
+ */
+const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] => [
+  {
+    ...adDay,
+    ...(measure === "conversionsValue" ? { currency: adCampaignDaily.currency } : {}),
+    measure: sql`${adCampaignDaily[measure]}`,
+    rows: sql`${adCampaignDaily.conversions} is not null`,
+    providers: ["google-ads"],
+  },
+  ...actions(["meta-ads", "tiktok-ads"], CATEGORY("PURCHASE"), measure),
+];
+
 /** Inputs whose meaning doesn't depend on a revenue scope. */
 const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   impressions: [{ ...adDay, measure: sql`${adCampaignDaily.impressions}` }],
@@ -247,18 +338,23 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   comments: engagement("comments"),
   shares: engagement("shares"),
   follows: engagement("follows"),
-  sessions: [{ ...web, measure: sql`${webSessionsDaily.sessions}` }],
-  page_views: [{ ...web, measure: sql`${webSessionsDaily.screenPageViews}` }],
-  engaged_sessions: [{ ...web, measure: sql`${webSessionsDaily.engagedSessions}` }],
-  key_events: [{ ...web, measure: sql`${webSessionsDaily.keyEvents}` }],
-  web_total_revenue: [
-    { ...web, currency: webSessionsDaily.currency, measure: sql`${webSessionsDaily.totalRevenue}` },
-  ],
+  sessions: [webMeasure("sessions")],
+  page_views: [webMeasure("screenPageViews")],
+  engaged_sessions: [webMeasure("engagedSessions")],
+  key_events: [webMeasure("keyEvents")],
+  web_total_revenue: [webMeasure("totalRevenue")],
   organic_sessions: [
     {
       ...web,
       measure: sql`${webSessionsDaily.sessions}`,
       filter: sql`${webSessionsDaily.channelGroup} = 'Organic Search'`,
+      recuts: [
+        {
+          ...webGeo,
+          measure: sql`${webGeoDaily.sessions}`,
+          filter: sql`${webGeoDaily.channelGroup} = 'Organic Search'`,
+        },
+      ],
     },
   ],
   search_impressions: [search("impressions")],
@@ -268,6 +364,14 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   opens: email("opens"),
   email_clicks: email("clicks"),
   unsubscribes: email("unsubscribes"),
+  ad_conversions: adConversions("conversions"),
+  ad_conversion_value: adConversions("conversionsValue"),
+  // Lead form actions on the platforms whose actions Backcast classifies: Meta's `lead` and
+  // LinkedIn's Lead Gen Form leads. Google's lead actions are the brand's to choose (ADR 0032).
+  ad_leads: actions(["meta-ads", "linkedin-ads"], CATEGORY("SUBMIT_LEAD_FORM")),
+  link_clicks: actions(["meta-ads"], ACTION("link_click")),
+  post_engagements: actions(["meta-ads"], ACTION("post_engagement")),
+  appointments: actions(["meta-ads"], ACTION("schedule_total")),
   email_recipients: email("recipients"),
   email_bounces: email("bounced"),
   email_conversions: email("conversions"),
@@ -329,6 +433,7 @@ const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Bind
         date: shopifyOrders.reportDate,
         // Every loaded order counts, canceled and refunded included (ADR 0002).
         measure: sql`1`,
+        columns: { "geo.country": shopifyOrders.countryCode, "geo.region": shopifyOrders.region },
       },
     ],
   },
@@ -490,6 +595,18 @@ function resolvePaired(
   const other = resolveInput(on, scope, basis, brand);
   if ("unbound" in own) return own;
   if ("unbound" in other) return other;
+  // Paired by platform (ADR 0032): the other input names the platforms it reads, on whichever
+  // tables, so this part reads only those platforms' connections.
+  const named = other.bindings.map((o) => o.providers);
+  if (named.every((p) => p !== undefined)) {
+    const union = [...new Set(named.flat())];
+    return {
+      bindings: own.bindings.map((b) => ({
+        ...b,
+        providers: b.providers ? b.providers.filter((p) => union.includes(p)) : union,
+      })),
+    };
+  }
   const bindings = own.bindings.flatMap((b) => {
     const pair = other.bindings.find((o) => o.table === b.table);
     if (!pair) return [];
