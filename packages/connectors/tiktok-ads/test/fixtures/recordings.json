@@ -19,7 +19,7 @@
     }
   },
   {
-    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-11-10&end_date=2026-12-07&page=1&page_size=1000",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-11-10&end_date=2026-12-07&page=1&page_size=1000",
     "body": {
       "code": 0,
       "message": "OK",
@@ -44,7 +44,10 @@
               "likes": "30",
               "comments": "30",
               "shares": "30",
-              "follows": "30"
+              "follows": "30",
+              "video_views_p25": "30",
+              "video_views_p50": "30",
+              "video_views_p75": "30"
             }
           },
           {
@@ -65,7 +68,10 @@
               "likes": "31",
               "comments": "31",
               "shares": "31",
-              "follows": "31"
+              "follows": "31",
+              "video_views_p25": "31",
+              "video_views_p50": "31",
+              "video_views_p75": "31"
             }
           },
           {
@@ -86,7 +92,10 @@
               "likes": "0",
               "comments": "0",
               "shares": "0",
-              "follows": "0"
+              "follows": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0"
             }
           }
         ],
@@ -100,7 +109,7 @@
     }
   },
   {
-    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-11-10&end_date=2026-12-07&page=2&page_size=1000",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-11-10&end_date=2026-12-07&page=2&page_size=1000",
     "body": {
       "code": 0,
       "message": "OK",
@@ -125,7 +134,10 @@
               "likes": "33",
               "comments": "33",
               "shares": "33",
-              "follows": "33"
+              "follows": "33",
+              "video_views_p25": "33",
+              "video_views_p50": "33",
+              "video_views_p75": "33"
             }
           },
           {
@@ -146,7 +158,10 @@
               "likes": "34",
               "comments": "34",
               "shares": "34",
-              "follows": "34"
+              "follows": "34",
+              "video_views_p25": "34",
+              "video_views_p50": "34",
+              "video_views_p75": "34"
             }
           },
           {
@@ -167,7 +182,10 @@
               "likes": "0",
               "comments": "0",
               "shares": "0",
-              "follows": "0"
+              "follows": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0"
             }
           }
         ],
@@ -181,7 +199,7 @@
     }
   },
   {
-    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-10-11&end_date=2026-11-09&page=1&page_size=1000",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-10-11&end_date=2026-11-09&page=1&page_size=1000",
     "body": {
       "code": 0,
       "message": "OK",
@@ -206,7 +224,10 @@
               "likes": "30",
               "comments": "30",
               "shares": "30",
-              "follows": "30"
+              "follows": "30",
+              "video_views_p25": "30",
+              "video_views_p50": "30",
+              "video_views_p75": "30"
             }
           },
           {
@@ -227,7 +248,10 @@
               "likes": "31",
               "comments": "31",
               "shares": "31",
-              "follows": "31"
+              "follows": "31",
+              "video_views_p25": "31",
+              "video_views_p50": "31",
+              "video_views_p75": "31"
             }
           },
           {
@@ -248,7 +272,10 @@
               "likes": "0",
               "comments": "0",
               "shares": "0",
-              "follows": "0"
+              "follows": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0"
             }
           },
           {
@@ -269,7 +296,10 @@
               "likes": "33",
               "comments": "33",
               "shares": "33",
-              "follows": "33"
+              "follows": "33",
+              "video_views_p25": "33",
+              "video_views_p50": "33",
+              "video_views_p75": "33"
             }
           },
           {
@@ -290,7 +320,10 @@
               "likes": "34",
               "comments": "34",
               "shares": "34",
-              "follows": "34"
+              "follows": "34",
+              "video_views_p25": "34",
+              "video_views_p50": "34",
+              "video_views_p75": "34"
             }
           },
           {
@@ -311,7 +344,10 @@
               "likes": "0",
               "comments": "0",
               "shares": "0",
-              "follows": "0"
+              "follows": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0"
             }
           }
         ],
@@ -325,7 +361,7 @@
     }
   },
   {
-    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-09-11&end_date=2026-10-10&page=1&page_size=1000",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-09-11&end_date=2026-10-10&page=1&page_size=1000",
     "body": {
       "code": 0,
       "message": "OK",
@@ -350,7 +386,10 @@
               "likes": "30",
               "comments": "30",
               "shares": "30",
-              "follows": "30"
+              "follows": "30",
+              "video_views_p25": "30",
+              "video_views_p50": "30",
+              "video_views_p75": "30"
             }
           },
           {
@@ -371,7 +410,10 @@
               "likes": "31",
               "comments": "31",
               "shares": "31",
-              "follows": "31"
+              "follows": "31",
+              "video_views_p25": "31",
+              "video_views_p50": "31",
+              "video_views_p75": "31"
             }
           },
           {
@@ -392,7 +434,10 @@
               "likes": "0",
               "comments": "0",
               "shares": "0",
-              "follows": "0"
+              "follows": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0"
             }
           },
           {
@@ -413,7 +458,10 @@
               "likes": "33",
               "comments": "33",
               "shares": "33",
-              "follows": "33"
+              "follows": "33",
+              "video_views_p25": "33",
+              "video_views_p50": "33",
+              "video_views_p75": "33"
             }
           },
           {
@@ -434,7 +482,10 @@
               "likes": "34",
               "comments": "34",
               "shares": "34",
-              "follows": "34"
+              "follows": "34",
+              "video_views_p25": "34",
+              "video_views_p50": "34",
+              "video_views_p75": "34"
             }
           },
           {
@@ -455,7 +506,10 @@
               "likes": "0",
               "comments": "0",
               "shares": "0",
-              "follows": "0"
+              "follows": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0"
             }
           }
         ],
@@ -469,7 +523,7 @@
     }
   },
   {
-    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-08-12&end_date=2026-09-10&page=1&page_size=1000",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=%5B%22campaign_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_name%22%2C%22objective_type%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%2C%22likes%22%2C%22comments%22%2C%22shares%22%2C%22follows%22%5D&start_date=2026-08-12&end_date=2026-09-10&page=1&page_size=1000",
     "body": {
       "code": 0,
       "message": "OK",
@@ -494,7 +548,10 @@
               "likes": "30",
               "comments": "30",
               "shares": "30",
-              "follows": "30"
+              "follows": "30",
+              "video_views_p25": "30",
+              "video_views_p50": "30",
+              "video_views_p75": "30"
             }
           },
           {
@@ -515,7 +572,10 @@
               "likes": "31",
               "comments": "31",
               "shares": "31",
-              "follows": "31"
+              "follows": "31",
+              "video_views_p25": "31",
+              "video_views_p50": "31",
+              "video_views_p75": "31"
             }
           },
           {
@@ -536,7 +596,10 @@
               "likes": "0",
               "comments": "0",
               "shares": "0",
-              "follows": "0"
+              "follows": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0"
             }
           },
           {
@@ -557,7 +620,10 @@
               "likes": "33",
               "comments": "33",
               "shares": "33",
-              "follows": "33"
+              "follows": "33",
+              "video_views_p25": "33",
+              "video_views_p50": "33",
+              "video_views_p75": "33"
             }
           },
           {
@@ -578,7 +644,10 @@
               "likes": "34",
               "comments": "34",
               "shares": "34",
-              "follows": "34"
+              "follows": "34",
+              "video_views_p25": "34",
+              "video_views_p50": "34",
+              "video_views_p75": "34"
             }
           },
           {
@@ -599,7 +668,10 @@
               "likes": "0",
               "comments": "0",
               "shares": "0",
-              "follows": "0"
+              "follows": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0"
             }
           }
         ],
@@ -973,6 +1045,372 @@
             "advertiser_name": "Demo Advertiser"
           }
         ]
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADGROUP&dimensions=%5B%22adgroup_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_name%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%5D&start_date=2026-11-10&end_date=2026-12-07&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "adgroup_id": "1810000000000000001",
+              "stat_time_day": "2026-12-07 00:00:00"
+            },
+            "metrics": {
+              "campaign_id": "1800000000000000001",
+              "adgroup_name": "Demo Ad Group 1",
+              "impressions": "3000",
+              "clicks": "40",
+              "spend": "25.5",
+              "video_play_actions": "120",
+              "video_watched_2s": "60",
+              "video_watched_6s": "30",
+              "video_views_p25": "60",
+              "video_views_p50": "30",
+              "video_views_p75": "20",
+              "video_views_p100": "12"
+            }
+          },
+          {
+            "dimensions": {
+              "adgroup_id": "1810000000000000002",
+              "stat_time_day": "2026-12-07 00:00:00"
+            },
+            "metrics": {
+              "campaign_id": "1800000000000000002",
+              "adgroup_name": "-",
+              "impressions": "1740",
+              "clicks": "30",
+              "spend": "17.67",
+              "video_play_actions": "0",
+              "video_watched_2s": "0",
+              "video_watched_6s": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0",
+              "video_views_p100": "0"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_AD&dimensions=%5B%22ad_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_id%22%2C%22ad_name%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%5D&start_date=2026-11-10&end_date=2026-12-07&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "ad_id": "1820000000000000001",
+              "stat_time_day": "2026-12-07 00:00:00"
+            },
+            "metrics": {
+              "campaign_id": "1800000000000000001",
+              "adgroup_id": "1810000000000000001",
+              "ad_name": "Demo Video Ad",
+              "impressions": "2000",
+              "clicks": "25",
+              "spend": "15.5",
+              "video_play_actions": "120",
+              "video_watched_2s": "60",
+              "video_watched_6s": "30",
+              "video_views_p25": "60",
+              "video_views_p50": "30",
+              "video_views_p75": "20",
+              "video_views_p100": "12"
+            }
+          },
+          {
+            "dimensions": {
+              "ad_id": "1820000000000000002",
+              "stat_time_day": "2026-12-07 00:00:00"
+            },
+            "metrics": {
+              "campaign_id": "1800000000000000001",
+              "adgroup_id": "1810000000000000001",
+              "ad_name": "Demo Image Ad",
+              "impressions": "1000",
+              "clicks": "15",
+              "spend": "10",
+              "video_play_actions": "0",
+              "video_watched_2s": "0",
+              "video_watched_6s": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0",
+              "video_views_p100": "0"
+            }
+          },
+          {
+            "dimensions": {
+              "ad_id": "1820000000000000003",
+              "stat_time_day": "2026-12-07 00:00:00"
+            },
+            "metrics": {
+              "campaign_id": "1800000000000000002",
+              "adgroup_id": "1810000000000000002",
+              "ad_name": "-",
+              "impressions": "1740",
+              "clicks": "30",
+              "spend": "17.67",
+              "video_play_actions": "0",
+              "video_watched_2s": "0",
+              "video_watched_6s": "0",
+              "video_views_p25": "0",
+              "video_views_p50": "0",
+              "video_views_p75": "0",
+              "video_views_p100": "0"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 3,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/ad/get/?advertiser_id=7000000000000000001&filtering=%7B%22ad_ids%22%3A%5B%221820000000000000001%22%2C%221820000000000000002%22%2C%221820000000000000003%22%5D%2C%22primary_status%22%3A%22STATUS_ALL%22%7D&fields=%5B%22ad_id%22%2C%22ad_format%22%2C%22landing_page_url%22%2C%22operation_status%22%5D&page=1&page_size=100",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [
+          {
+            "ad_id": "1820000000000000001",
+            "ad_format": "SINGLE_VIDEO",
+            "operation_status": "ENABLE",
+            "landing_page_url": "https://Shop.Example.com/products/demo?utm_source=tiktok&ttclid=demo"
+          },
+          {
+            "ad_id": "1820000000000000002",
+            "ad_format": "SINGLE_IMAGE",
+            "operation_status": "DISABLE",
+            "landing_page_url": "https://shop.example.com/collections/demo#top"
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_AD&dimensions=%5B%22ad_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_id%22%2C%22complete_payment%22%2C%22total_complete_payment_rate%22%2C%22conversion%22%5D&start_date=2026-11-10&end_date=2026-12-07&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "ad_id": "1820000000000000001",
+              "stat_time_day": "2026-12-07 00:00:00"
+            },
+            "metrics": {
+              "campaign_id": "1800000000000000001",
+              "adgroup_id": "1810000000000000001",
+              "complete_payment": "2",
+              "total_complete_payment_rate": "88.4",
+              "conversion": "5"
+            }
+          },
+          {
+            "dimensions": {
+              "ad_id": "1820000000000000002",
+              "stat_time_day": "2026-12-07 00:00:00"
+            },
+            "metrics": {
+              "campaign_id": "1800000000000000001",
+              "adgroup_id": "1810000000000000001",
+              "complete_payment": "0",
+              "total_complete_payment_rate": "0",
+              "conversion": "0"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADGROUP&dimensions=%5B%22adgroup_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_name%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%5D&start_date=2026-10-11&end_date=2026-11-09&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_AD&dimensions=%5B%22ad_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_id%22%2C%22ad_name%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%5D&start_date=2026-10-11&end_date=2026-11-09&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_AD&dimensions=%5B%22ad_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_id%22%2C%22complete_payment%22%2C%22total_complete_payment_rate%22%2C%22conversion%22%5D&start_date=2026-10-11&end_date=2026-11-09&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADGROUP&dimensions=%5B%22adgroup_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_name%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%5D&start_date=2026-09-11&end_date=2026-10-10&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_AD&dimensions=%5B%22ad_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_id%22%2C%22ad_name%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%5D&start_date=2026-09-11&end_date=2026-10-10&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_AD&dimensions=%5B%22ad_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_id%22%2C%22complete_payment%22%2C%22total_complete_payment_rate%22%2C%22conversion%22%5D&start_date=2026-09-11&end_date=2026-10-10&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_ADGROUP&dimensions=%5B%22adgroup_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_name%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%5D&start_date=2026-08-12&end_date=2026-09-10&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_AD&dimensions=%5B%22ad_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_id%22%2C%22ad_name%22%2C%22impressions%22%2C%22clicks%22%2C%22spend%22%2C%22video_play_actions%22%2C%22video_watched_2s%22%2C%22video_watched_6s%22%2C%22video_views_p25%22%2C%22video_views_p50%22%2C%22video_views_p75%22%2C%22video_views_p100%22%5D&start_date=2026-08-12&end_date=2026-09-10&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=7000000000000000001&report_type=BASIC&data_level=AUCTION_AD&dimensions=%5B%22ad_id%22%2C%22stat_time_day%22%5D&metrics=%5B%22campaign_id%22%2C%22adgroup_id%22%2C%22complete_payment%22%2C%22total_complete_payment_rate%22%2C%22conversion%22%5D&start_date=2026-08-12&end_date=2026-09-10&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "2026120712000000000000000000000002",
+      "data": {
+        "list": [],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 0,
+          "total_page": 1
+        }
       }
     }
   }
