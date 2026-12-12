@@ -104,6 +104,12 @@ describe("labels", () => {
     expect(valueLabel("platform", "tiktok")).toBe("tiktok");
     expect(valueLabel("channel", null)).toBe("(not set)");
     expect(valueLabel("campaign_name", "meta-ads")).toBe("meta-ads");
+    expect(dimensionLabel("geo.country")).toBe("Country");
+    expect(dimensionLabel("geo.region")).toBe("State or region");
+    expect(valueLabel("geo.country", "US")).toBe("United States");
+    expect(valueLabel("geo.country", "CA")).toBe("Canada");
+    expect(valueLabel("geo.country", null)).toBe("(not set)");
+    expect(valueLabel("geo.region", "California")).toBe("California");
   });
 
   it("names a source's own breakdowns, and Search Console's devices", () => {
@@ -116,6 +122,8 @@ describe("labels", () => {
     expect(dimensionLabel("source", new Map([["source", "Lead source"]]))).toBe("Lead source");
     expect(BUILT_IN_BREAKDOWNS).toEqual([...BUILT_IN_DIMENSIONS]);
     expect(isBuiltInDimension("web.medium")).toBe(true);
+    expect(BUILT_IN_BREAKDOWNS).toContain("geo.region");
+    expect(dimensionPhrase("geo.region")).toBe("state or region");
     expect(dimensionPhrase("web.channel_group")).toBe("GA4 channel");
     expect(dimensionPhrase("search.query")).toBe("search query");
     expect(dimensionPhrase("campaign_name")).toBe("campaign");
