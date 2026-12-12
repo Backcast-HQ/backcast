@@ -395,19 +395,22 @@ Every new request runs through each connector's existing client, which already b
 platform's throttle signals, and adds no concurrency (`rateLimit` stays as it is).
 
 **Stream cadence.** Syncs run every hour. Detail needn't: a report on ad groups or search terms
-reads complete days. The connector SDK's stream definition gains an optional `everyHours`: the
-runner skips the stream on a sync within that many hours of its last success, and a backfill chunk
-still runs when due. The detail streams here set 6 hours, and the reach streams 24. That is the
-only SDK change, additive; absent, a stream stays hourly as every existing one does.
+reads complete days. The connector SDK's stream definition gains an optional `everyHours`: an
+incremental run skips the stream when its last full pass (`lastFullAt`, already kept per stream)
+was less than that many hours ago, and backfill chunks run as before. Since a stream with
+`everyHours` reads its whole window every time it runs, it can't also have `quickWindowDays`, so
+every pass is full and `lastFullAt` is exactly its last run, with no new state to keep. The detail
+streams here set 6 hours, search terms and reach 24. That is the only SDK change, additive;
+absent, a stream stays hourly as every existing one does.
 
 - **Google Ads.** Per account, on top of today's two `searchStream` requests an hour (48 a day):
   every 6 hours, ad group, asset group, ad, device, keyword, ad group conversion actions and the two
-  impression share requests (eight, so 32 a day), and search terms, read in 7-day requests: five
-  for the full 30 days once a day and one for the quick 3 days otherwise (eight a day); once a day,
-  reach, one request per period in the windows (the current and previous week and month: four).
-  The new campaign columns ride the existing campaign query. So an account goes from 48 requests a
-  day to about 92. A `searchStream` is one operation however many rows it returns, and Basic
-  access allows 15,000 a day per developer token: about 160 accounts at this rate, across every
+  impression share requests (eight, so 32 a day); once a day, search terms, the 30-day window read
+  in 7-day requests (five), and reach, one request per period in the windows (the current and
+  previous week and month: four). The new campaign columns ride the existing campaign query. So an
+  account goes from 48 requests a day to about 89. A `searchStream` is one operation however many
+  rows it returns, and Basic access allows 15,000 a day per developer token: about 165 accounts at
+  this rate, across every
   workspace the token serves. A self-hosted install uses its own token; the connector docs tell one
   with more accounts than that to apply for Standard access, which has no daily cap. Backcast Cloud
   shares one token across all its tenants, so Cloud runs on Standard access. The search term
@@ -425,8 +428,9 @@ only SDK change, additive; absent, a stream stays hourly as every existing one d
   is what the guard is for: every response's usage headers (app, ad account, business use case,
   Insights throttle) are recorded, and the `UsageGuard` waits the time Meta names when any runs
   hot, before Meta blocks anything. Big ad-level and device reports go through `readInsights`,
-  which halves the page size and falls back to an async report job. The 28-day restatement is read
-  in full once a day and 3 days otherwise, as the campaign streams are.
+  which halves the page size and falls back to an async report job. Each detail pass reads the
+  whole 28-day restatement window (no quick window, as `everyHours` requires), four times a day
+  rather than the campaign streams' hourly quick passes.
 - **TikTok.** Every 6 hours, ad group, ad and ad actions reports, and `ad/get` for the ads that
   delivered, 100 a page; once a day, reach (four). TikTok's per-app limits are by the minute; its
   40100 answer is already a rate-limit error that the runner retries later.
@@ -478,9 +482,9 @@ the report builder's breakdown labels, demo data and docs.
   page, device, keyword, match type and search term, and reach and frequency by week and month.
 - The warehouse grows by twelve tables. The search term table is the biggest: at most about 400
   rows per ad group and day, plus one folded row.
-- Syncs make more requests, mostly every 6 hours: about 44 more a day per Google account, about
+- Syncs make more requests, mostly every 6 hours: about 41 more a day per Google account, about
   32 per Meta account, fewer for TikTok and LinkedIn, none for Choozle. A self-hosted install on
-  Google Basic access tops out around 160 Google accounts per developer token; Cloud needs
+  Google Basic access tops out around 165 Google accounts per developer token; Cloud needs
   Standard access.
 - Search impression share is the first approximate metric, labeled so everywhere it shows.
 - Dimensions read through names tables generalize how `campaign_name` already works, so the query
