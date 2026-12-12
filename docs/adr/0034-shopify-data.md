@@ -226,7 +226,10 @@ existing connector changes:
   as the master key, but unlike a key derived from the master key itself it survives master key
   rotation (which would otherwise change every customer's key) and works with a keyring that never
   hands out its key (a KMS). The connector never sees the key. The SDK's test context uses a fixed
-  test key.
+  test key. If that data key is ever destroyed (the workspace deleted, say), every pseudonym the
+  workspace holds can no longer be recomputed or linked to a new one: a crypto-shred, as intended.
+  Keys and fingerprints read the same data key, and a test pins them to it so they can't drift
+  apart.
 - **Why in the connector.** The connector's rows land in `raw` as they are, kept for replay. If the
   warehouse hashed the id instead, raw Shopify customer ids would sit in `raw.records`.
 - **Why keyed, and why per workspace.** A plain hash of a Shopify customer id can be reversed by
