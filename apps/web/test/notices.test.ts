@@ -59,6 +59,19 @@ describe("warningNotices", () => {
     ]);
   });
 
+  it("says reach shows only on rows covering one stored period of one account or campaign", () => {
+    const w = {
+      code: "not_by_period" as const,
+      input: "reach",
+      periods: ["month" as const, "week" as const],
+    };
+    expect(
+      warningNotices([{ ...w, metric: "frequency" }], (k) => (k === "frequency" ? "Frequency" : k)),
+    ).toEqual([
+      "Frequency is reported by each week or month for one account or one campaign, and can't be added up across periods, campaigns or platforms, so it shows no value on rows that cover more.",
+    ]);
+  });
+
   it("says a metric that isn't read by campaign can't be split by a campaign dimension", () => {
     const own = { code: "not_by_dimension" as const, input: "spend", dimension: "web.medium" };
     expect(

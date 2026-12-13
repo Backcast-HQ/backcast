@@ -546,7 +546,11 @@
             "properties": {
               "code": { "type": "string", "const": "not_by_period" },
               "metric": { "type": "string" },
-              "input": { "type": "string" }
+              "input": { "type": "string" },
+              "periods": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["week", "month"] }
+              }
             },
             "required": ["code", "metric", "input"]
           },
