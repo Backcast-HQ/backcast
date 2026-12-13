@@ -204,7 +204,8 @@ whole past months, or whole past weeks with `previous_period`.
 
 `followers` is a count, not a sum over days. For each social account, Backcast takes the account's
 last count in the row's period and adds those counts across accounts. Two channels counted on
-different days both count. YouTube rounds a channel's subscriber count down to three significant
+different days both count. A row only includes the accounts counted within its period, so a daily
+row leaves out any account that wasn't counted that day. YouTube rounds a channel's subscriber count down to three significant
 figures, so any value that includes a YouTube channel carries a `rounded_count` warning naming
 `youtube`. YouTube's `followers_gained` and `followers_lost` are exact.
 

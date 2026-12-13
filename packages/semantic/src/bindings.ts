@@ -670,11 +670,12 @@ const SOCIAL_ENGAGEMENTS = sql`coalesce(${socialAccountDaily.likes}, 0) + coales
 const FOLLOWERS_GAINED = sql`coalesce(${socialAccountDaily.followersGained}, 0) + coalesce(${socialAccountDaily.followersGainedPaid}, 0)`;
 /**
  * A row's net follower change: gains less losses where it reports losses, or its own net change,
- * with paid gains on top; null on a row that reports neither, so gross gains alone add nothing.
+ * with paid gains on top; null on a row that reports neither (or losses without gains), so one
+ * side alone adds nothing.
  */
 const NET_FOLLOWERS = sql`(case
   when ${socialAccountDaily.followersLost} is not null
-    then coalesce(${socialAccountDaily.followersGained}, 0) + coalesce(${socialAccountDaily.followersGainedPaid}, 0) - ${socialAccountDaily.followersLost}
+    then ${socialAccountDaily.followersGained} + coalesce(${socialAccountDaily.followersGainedPaid}, 0) - ${socialAccountDaily.followersLost}
   when ${socialAccountDaily.followersNetChange} is not null
     then ${socialAccountDaily.followersNetChange} + coalesce(${socialAccountDaily.followersGainedPaid}, 0)
   end)`;

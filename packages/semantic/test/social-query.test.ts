@@ -103,7 +103,8 @@ describe.runIf(adminUrl)("organic social metrics", () => {
             workspaceId: ws,
             id: conn,
             brandId: brand,
-            provider: "youtube",
+            // The other account is another platform's, which doesn't round its count.
+            provider: conn === other ? "linkedin-pages" : "youtube",
             externalAccountId: `${slug}-${i}`,
             name: `${slug} ${i}`,
           });
@@ -162,6 +163,8 @@ describe.runIf(adminUrl)("organic social metrics", () => {
         // Hidden: no data, never 0, and not the latest.
         snapshot(A, youtube, CHANNEL, "2026-03-07", null),
         snapshot(A, other, "page-1", "2026-03-05", 500),
+        // A second channel on the same connection, read only on the 3rd.
+        snapshot(A, youtube, "UCexampleexampleexample2", "2026-03-03", 20),
       ]);
     });
     await c.tenant.withWorkspace(B, async (tx) => {
@@ -219,17 +222,27 @@ describe.runIf(adminUrl)("organic social metrics", () => {
   });
 
   it("adds each account's latest follower count, whichever day each was read", async () => {
-    // 1010 (the channel's last count) + 500 (the page's), not only the latest day's 1010.
-    expect(await total(A, brandA, "followers")).toBe("1510");
+    // 1010 (the channel's last count) + 20 (the second channel's, on the same connection) + 500
+    // (the page's), not only the latest day's 1010.
+    expect(await total(A, brandA, "followers")).toBe("1530");
     // YouTube rounds its subscriber count; its daily gains and losses are exact.
     const read = await query(A, brandA, { metrics: ["followers", "followers_gained"] });
     expect(read.warnings).toEqual([
       { code: "rounded_count", metric: "followers", providers: ["youtube"] },
     ]);
+    // By platform: each its own accounts, and only YouTube's is marked rounded.
+    const split = await query(A, brandA, { metrics: ["followers"], groupBy: "platform" });
+    expect(split.rows.map((r) => [r.dimensions?.platform, r.values.followers])).toEqual([
+      ["linkedin-pages", "500"],
+      ["youtube", "1030"],
+    ]);
+    expect(split.warnings).toEqual([
+      { code: "rounded_count", metric: "followers", providers: ["youtube"] },
+    ]);
     const byDay = await query(A, brandA, { metrics: ["followers"], granularity: "day" });
     expect(byDay.rows.map((r) => [r.from, r.values.followers])).toEqual([
       ["2026-03-02", null],
-      ["2026-03-03", null],
+      ["2026-03-03", "20"],
       ["2026-03-04", "1000"],
       ["2026-03-05", "500"],
       ["2026-03-06", "1010"],
