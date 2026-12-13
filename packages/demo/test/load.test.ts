@@ -64,6 +64,37 @@ describe.runIf(adminUrl)("loadDemo", () => {
     await db?.drop();
   });
 
+  it("loads the YouTube channel in Pacific days with no currency, its videos adding up to it", async () => {
+    const rows = await c.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
+      tx.execute<{
+        zones: string[];
+        currency: string | null;
+        days: number;
+        off: number;
+      }>(sql`
+        select
+          (select array_agg(distinct source_tz) from wh.social_account_daily) as zones,
+          (select account_currency from connections where provider = 'youtube') as currency,
+          (select count(*)::int from wh.social_account_daily) as days,
+          (select count(*)::int from wh.social_account_daily a
+            cross join lateral (
+              select sum(p.video_views) as v, sum(p.watch_minutes) as m,
+                sum(p.followers_gained) as g, sum(p.followers_lost) as l
+              from wh.social_post_daily p
+              where p.connection_id = a.connection_id and p.date = a.date) p
+            where (a.video_views, a.watch_minutes, a.followers_gained, a.followers_lost)
+              is distinct from (p.v, p.m, p.g, p.l)) as off
+      `),
+    );
+    const [row] = rows.rows;
+    expect(row).toEqual({
+      zones: ["America/Los_Angeles"],
+      currency: null,
+      days: data.streams["youtube/channel_daily"].filter((r) => inRange(r.date)).length,
+      off: 0,
+    });
+  });
+
   it("loads every order placed in range, and every sale line of those orders to the cent", async () => {
     const t = await totals();
     expect(t?.orders).toBe(orderIds.size);
