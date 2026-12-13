@@ -18,12 +18,18 @@ writes to the sheet.
   as `custom.offline_leads`. The [query API](../how-to/query-the-api.mdx) reads them; dashboards
   can't show them yet. See [Manage connections](../how-to/connections.mdx#connect-a-google-sheet)
   for how headers become keys and how sheets with the same header add up.
+
+## History and syncing
+
 - **History.** Rows dated within the last year are loaded. Older rows are left out.
-- **How often.** About once an hour. Every sync reads the sheet again and replaces the last 90 days,
-  because people correct sheets long after the fact.
-- **Time zone.** A sheet's days are the brand's reporting days, whatever zone the spreadsheet is
-  set to. A sheet has no currency: check that sheets sharing a header count in the same currency or
-  unit.
+- **How often.** About once an hour. Every sync reads the whole tab again and replaces the last 90
+  days, because people correct sheets long after the fact. A change to an older row isn't picked
+  up.
+- **Time zone and currency.** A sheet's days are the brand's reporting days, whatever zone the
+  spreadsheet is set to. A sheet has no currency: check that sheets sharing a header count in the
+  same currency or unit.
+- **Rate limits.** Google allows 60 reads a minute per user. Backcast reads one sheet at a time per
+  connection and waits and retries when Google says to slow down.
 
 ## Before you start
 
@@ -62,9 +68,10 @@ Add the Google client under **Apps → Google → Add a Google client**, as
      read-only access to your spreadsheets.
    - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
      with the `openid` and `spreadsheets.readonly` scopes. Then **Check and continue**.
-3. **Paste the sheet's link**, as it is in the browser's address bar, and choose **Read columns**.
+3. Paste the sheet's link into **Sheet link**, as it is in the browser's address bar, and choose
+   **Read columns**.
    A "published to the web" link won't work.
-4. **Pick the tab**, if the spreadsheet has more than one. Each tab is its own connection.
+4. Pick the **Tab**, if the spreadsheet has more than one. Each tab is its own connection.
 5. **Say what each column holds**: **Date column**, **Text**, **Number** or **Skip**. Backcast
    shows a few values from each and suggests a mapping.
 6. Select **Connect sheet**.
@@ -83,7 +90,15 @@ saving.
 | Some rows don't show up                                        | Their date can't be read (a totals row, a typo), or they're more than a year old.                         | Fix the date cell. Backcast says how many rows it left out when you map the columns.      |
 | A number reads as blank                                        | The cell isn't a number. Currency signs, thousands separators and percent signs are fine.                 | Fix the cell; the next sync reads it again.                                               |
 
-Google allows 60 reads a minute per user; Backcast reads one sheet at a time.
+## Limits
+
+- **One tab per connection.** To read several tabs, connect each one.
+- **Custom metrics only.** The number columns are `custom.` metrics: the query API reads them, but
+  dashboards can't pick them yet.
+- **The last year.** Rows older than a year are never loaded, and a change to a row older than 90
+  days isn't picked up.
+- **Column headers are the mapping.** Renaming a mapped column's header, or the tab, stops the sync
+  until you connect the sheet again.
 
 ## Privacy
 

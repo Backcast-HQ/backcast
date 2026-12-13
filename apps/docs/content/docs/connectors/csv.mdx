@@ -16,28 +16,41 @@ column is, and each number column becomes a custom metric. It only reads the fil
 - **Metrics.** Each number column becomes a **custom metric**, named `custom.` and its header, as a
   [Google Sheet's](./google-sheets.mdx) do. The [query API](../how-to/query-the-api.mdx) reads
   them; dashboards can't show them yet.
+
+## History and syncing
+
 - **History.** Lines dated within the last year are loaded. Older ones are left out.
-- **How often.** About once an hour. Every sync downloads the whole file again and replaces the last
-  90 days, so a tool that rewrites its export is followed.
-- **Time zone.** The file's days are the brand's reporting days. A file has no currency: check that
-  files sharing a header count in the same currency or unit.
-- **Size.** Files up to 50 MB.
+- **How often.** About once an hour. Every sync downloads the whole file again and replaces the
+  last 90 days, so a tool that rewrites its export is followed. A change to a line older than 90
+  days isn't picked up.
+- **Time zone and currency.** The file's days are the brand's reporting days. A file has no
+  currency: check that files sharing a header count in the same currency or unit.
+- **Rate limits.** One download at a time per connection. A host that answers 429 is retried after
+  its Retry-After, or with backoff.
 
 ## Before you start
 
 You need:
 
-- **An `https` link to the file** that Backcast's server can reach. Links that aren't `https`, or
-  that lead to a private network address, are refused (see [Files on your own
-  network](#files-on-your-own-network)).
+- **An `https` link to the file** that Backcast's server can reach. Links that aren't `https`,
+  that carry a user name or password, or that lead to a private network address, are refused
+  (see [Files on your own network](#files-on-your-own-network)).
 - **A table**: the first line names the columns, one column holds dates, and at least one holds
-  numbers. Commas or semicolons both work.
+  numbers. Fields may be separated by commas, semicolons, tabs or pipes: Backcast uses the one
+  the first line uses most.
 - **For a file behind a login**: the `Authorization` header that opens it, such as `Bearer` and a
   token, and the host it's on.
 - **No app in Backcast.** There's nothing to add under **Apps**.
 
 Don't put a token in the link itself: everyone who can see the connection sees its link. Use the
 **Authorization header** field instead.
+
+### Files on your own network
+
+Backcast checks the address it actually connects to every time it reads a file, including up to
+five redirects, and refuses private, loopback and link-local addresses, so a link can't reach a
+server's internal services. To read files from your own network on a server you host yourself, see
+[Read CSV files from your own network](../get-started/self-hosting.mdx#read-csv-files-from-your-own-network).
 
 ## Connect a brand
 
@@ -49,7 +62,7 @@ Don't put a token in the link itself: everyone who can see the connection sees i
      fill in **Authorization header** (the whole value, such as `Bearer` and a token) and **File
      host** (such as `https://reports.example.com`). The header is only ever sent to that host.
      Then select **Check and continue**.
-3. **Paste the file's link** and choose **Read columns**.
+3. Paste the file's link into **File link** and choose **Read columns**.
 4. **Say what each column holds**: **Date column**, **Text**, **Number** or **Skip**. Backcast
    shows a few values from each and suggests a mapping.
 5. Select **Connect file**.
@@ -57,13 +70,6 @@ Don't put a token in the link itself: everyone who can see the connection sees i
 Each file is its own connection, named after the file. [Manage
 connections](../how-to/connections.mdx#connect-a-csv-file) has each step in full, including how
 Backcast reads day-first dates and decimal commas.
-
-## Files on your own network
-
-Backcast checks the address it actually connects to every time it reads a file, including up to
-five redirects, and refuses private, loopback and link-local addresses, so a link can't reach a
-server's internal services. To read files from your own network on a server you host yourself, see
-[Read CSV files from your own network](../get-started/self-hosting.mdx#read-csv-files-from-your-own-network).
 
 ## Troubleshooting
 
@@ -76,6 +82,17 @@ server's internal services. To read files from your own network on a server you 
 | Some lines don't show up                                       | Their date can't be read, or they're more than a year old.                                                                                                                 | Fix the date. Backcast says how many lines it left out when you map the columns. |
 
 A public file that starts asking for a login stops only its own connection.
+
+## Limits
+
+- **One file per connection.** Each link is its own connection, named after the file.
+- **Up to 50 MB** per file, and up to five redirects.
+- **Custom metrics only.** The number columns are `custom.` metrics: the query API reads them, but
+  dashboards can't pick them yet.
+- **The last year.** Lines older than a year are never loaded, and a change to a line older than 90
+  days isn't picked up.
+- **Column headers are the mapping.** Renaming a mapped column's header stops the sync until you
+  connect the file again.
 
 ## Privacy
 
