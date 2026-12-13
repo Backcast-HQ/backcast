@@ -70,6 +70,11 @@ import {
   webUsersMonthly,
   webUsersWeekly,
   adReach,
+  socialAccounts,
+  socialPosts,
+  socialAccountDaily,
+  socialPostDaily,
+  socialAccountSnapshot,
 } from "./wh.ts";
 import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
@@ -138,6 +143,11 @@ export const allTables = {
   adDeviceActionDaily,
   adSearchShareDaily,
   adReach,
+  socialAccounts,
+  socialPosts,
+  socialAccountDaily,
+  socialPostDaily,
+  socialAccountSnapshot,
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,

@@ -618,6 +618,39 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0071 adds the organic social tables with row level security, and its down drops them", async () => {
+    const tables = [
+      "wh.social_account_daily",
+      "wh.social_account_snapshot",
+      "wh.social_accounts",
+      "wh.social_post_daily",
+      "wh.social_posts",
+    ];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0071");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect((await publicTables(c)).filter((t) => tables.includes(t))).toEqual([]);
+    expect(await migrateUp(c)).toContain("0071_wh_social");
+    expect((await publicTables(c)).filter((t) => tables.includes(t)).sort()).toEqual(tables);
+    for (const table of tables) {
+      const name = table.slice("wh.".length);
+      const { rows } = await c.query<{ policy: string }>(
+        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        [name],
+      );
+      expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+      const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+        "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = $1::regclass",
+        [table],
+      );
+      expect(rls).toEqual([{ on: true, forced: true }]);
+    }
+    await migrateDown(c, before.at(-1) ?? null);
+    expect((await publicTables(c)).filter((t) => tables.includes(t))).toEqual([]);
+    await migrateUp(c);
+  });
+
   it("0068 adds the reach table with row level security, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
