@@ -88,7 +88,7 @@ state means, and how to pause, backfill or remove one.
   permission allows changes (Google Ads and Merchant Center).
 - **Pinned API versions.** Each connector records the platform API version it's tested against and
   when that version is retired. CI warns 90 days before.
-- **Same rules everywhere.** The runner plans sync windows, retries, rate limits, token refresh and
+- **Same rules everywhere.** The runner plans sync windows, retries after errors and rate limits, token refresh and
   restatement, so every source behaves the same way.
 - **Credentials stay encrypted.** They're stored with a key per workspace, never logged and never
   sent back to the browser.

@@ -63,7 +63,8 @@ server's internal services. To read files from your own network on a server you 
      host** (such as `https://reports.example.com`). The header is only ever sent to that host.
      Then select **Check and continue**.
 3. Paste the file's link into **File link** and choose **Read columns**.
-4. **Say what each column holds**: **Date column**, **Text**, **Number** or **Skip**. Backcast
+4. **Say what each column holds**: pick the **Date column**, then mark each of the **Other
+   columns** **Text**, **Number** or **Skip**. Backcast
    shows a few values from each and suggests a mapping.
 5. Select **Connect file**.
 
@@ -73,13 +74,13 @@ Backcast reads day-first dates and decimal commas.
 
 ## Troubleshooting
 
-| What you see                                                   | Usual cause                                                                                                                                                                | What to do                                                                       |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **Needs a login**                                              | The host refused the **Authorization header** (a 401): the token expired or was revoked.                                                                                   | Paste a new header for the same host under **Add a connection**.                 |
-| **Failing**, "The login no longer has access to this account." | The file now asks for a login it didn't before, or the host forbids it (a 403).                                                                                            | Give it a header, or check the file's sharing.                                   |
-| "The platform refused the request."                            | The link moved or stopped being `https`, redirects too often or to a private address, the file grew past 50 MB, a mapped column's header changed, or a quote never closes. | Fix the file or its link, then connect it again and map its columns.             |
-| "The platform didn't answer after several tries."              | The host was down or slow.                                                                                                                                                 | Nothing: Backcast retries.                                                       |
-| Some lines don't show up                                       | Their date can't be read, or they're more than a year old.                                                                                                                 | Fix the date. Backcast says how many lines it left out when you map the columns. |
+| What you see                                                   | Usual cause                                                                                                                                                                | What to do                                                                                                                  |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | The host refused the **Authorization header** (a 401): the token expired or was revoked.                                                                                   | Under **Add a connection**, paste a new header for the same host, then the same **File link**, and select **Connect file**. |
+| **Failing**, "The login no longer has access to this account." | The file now asks for a login it didn't before, or the host forbids it (a 403).                                                                                            | Give it a header, or check the file's sharing.                                                                              |
+| "The platform refused the request."                            | The link moved or stopped being `https`, redirects too often or to a private address, the file grew past 50 MB, a mapped column's header changed, or a quote never closes. | Fix the file or its link, then connect it again and map its columns.                                                        |
+| "The platform didn't answer after several tries."              | The host was down or slow.                                                                                                                                                 | Nothing: Backcast retries.                                                                                                  |
+| Some lines don't show up                                       | Their date can't be read, or they're more than a year old.                                                                                                                 | Fix the date. When you map the columns, Backcast says how many of the first 50 rows have no readable date.                  |
 
 A public file that starts asking for a login stops only its own connection.
 

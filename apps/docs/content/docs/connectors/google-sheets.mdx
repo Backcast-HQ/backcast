@@ -72,7 +72,8 @@ Add the Google client under **Apps → Google → Add a Google client**, as
    **Read columns**.
    A "published to the web" link won't work.
 4. Pick the **Tab**, if the spreadsheet has more than one. Each tab is its own connection.
-5. **Say what each column holds**: **Date column**, **Text**, **Number** or **Skip**. Backcast
+5. **Say what each column holds**: pick the **Date column**, then mark each of the **Other
+   columns** **Text**, **Number** or **Skip**. Backcast
    shows a few values from each and suggests a mapping.
 6. Select **Connect sheet**.
 
@@ -82,13 +83,13 @@ saving.
 
 ## Troubleshooting
 
-| What you see                                                   | Usual cause                                                                                               | What to do                                                                                |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed).        | Sign in with Google again as the same account.                                            |
-| **Failing**, "The login no longer has access to this account." | The sheet was unshared from the Google account, or deleted.                                               | Share it with the account again.                                                          |
-| "The platform refused the request."                            | The Google Sheets API isn't enabled; the tab was renamed or deleted; or a mapped column's header changed. | Enable the API. For a renamed tab or header, connect the sheet again and map its columns. |
-| Some rows don't show up                                        | Their date can't be read (a totals row, a typo), or they're more than a year old.                         | Fix the date cell. Backcast says how many rows it left out when you map the columns.      |
-| A number reads as blank                                        | The cell isn't a number. Currency signs, thousands separators and percent signs are fine.                 | Fix the cell; the next sync reads it again.                                               |
+| What you see                                                   | Usual cause                                                                                               | What to do                                                                                                      |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed).        | Sign in with Google again as the same account.                                                                  |
+| **Failing**, "The login no longer has access to this account." | The sheet was unshared from the Google account, or deleted.                                               | Share it with the account again.                                                                                |
+| "The platform refused the request."                            | The Google Sheets API isn't enabled; the tab was renamed or deleted; or a mapped column's header changed. | Enable the API. For a renamed tab or header, connect the sheet again and map its columns.                       |
+| Some rows don't show up                                        | Their date can't be read (a totals row, a typo), or they're more than a year old.                         | Fix the date cell. When you map the columns, Backcast says how many of the first 50 rows have no readable date. |
+| A number reads as blank                                        | The cell isn't a number. Currency signs, thousands separators and percent signs are fine.                 | Fix the cell; the next sync reads it again.                                                                     |
 
 ## Limits
 

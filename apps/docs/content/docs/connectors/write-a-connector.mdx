@@ -82,7 +82,7 @@ export const connector = defineConnector<Config, Credentials>({
   api: { version: "v3", sunsetsOn: "2027-06-30", docsUrl: "https://example.com/api/versions" },
   configSchema, // non-secret settings chosen when connecting: the ad account's ID
   credentialsSchema, // secrets: stored encrypted, never logged, never sent to the browser
-  rateLimit: { concurrency: 2 }, // per connection; add sharedBy when others draw on the budget
+  rateLimit: { concurrency: 2 }, // declared per connection; add sharedBy when others share it
   check: async (ctx) => {
     await get(ctx, `/accounts/${ctx.config.accountId}`);
     return { ok: true };
@@ -109,6 +109,10 @@ export const connector = defineConnector<Config, Credentials>({
 });
 ```
 
+The sample leaves out `listAccounts` and `describeAccount` (see
+[Accounts, logins and API versions](#accounts-logins-and-api-versions)). A real connector needs one
+of them: a stream in the account's time zone doesn't sync until the connection has one.
+
 `defineConnector` checks the declarations when the module loads and throws on a bad one: an `id`
 that isn't lowercase with dashes, a stream name that isn't snake_case, duplicate stream names, or a
 stream whose settings contradict each other (each rule is below). `defineStream` fills in the
@@ -134,14 +138,14 @@ Throw one of the SDK's errors so the runner knows what to do. Anything else coun
 Messages must never include credentials, and are never shown to people: the app shows a fixed
 sentence for each kind instead.
 
-| Throw                 | When                                                                                                                | What the runner does                                                                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ReauthRequiredError` | The login itself no longer works: the grant expired or was revoked, or it lacks a scope it needs for everything.    | No retry. The login needs signing in again, and every connection using it waits.                                                                                            |
-| `AccessDeniedError`   | The login works, but not for this account: it was removed from the account, or its access was narrowed.             | No retry in this run. The sync moves on to the connection's next login, if it has one. Never throw `ReauthRequiredError` for this, or one brand's change stops every brand. |
-| `RateLimitedError`    | A 429. Pass Retry-After in seconds when the platform gives it.                                                      | Retries up to 5 attempts, after Retry-After or with backoff.                                                                                                                |
-| `TransientError`      | A timeout, a 5xx or a dropped connection.                                                                           | Retries up to 5 attempts with exponential backoff and jitter.                                                                                                               |
-| `QuotaExhaustedError` | A quota that won't refill this run, such as GA4's daily property tokens. Pass `resetsAt` (an ISO instant) if known. | No retry and not a failure: the stream waits until `resetsAt`. With scope `"login"` (a Meta user's own limit) the sync tries the connection's next login instead.           |
-| `PermanentError`      | Bad configuration, a deleted account, an API change: anything a retry won't fix.                                    | No retry. The stream is marked failing.                                                                                                                                     |
+| Throw                 | When                                                                                                                | What the runner does                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ReauthRequiredError` | The login itself no longer works: the grant expired or was revoked, or it lacks a scope it needs for everything.    | No retry. The login needs signing in again, and every connection using it waits.                                                                                                                         |
+| `AccessDeniedError`   | The login works, but not for this account: it was removed from the account, or its access was narrowed.             | No retry in this run. The sync moves on to the connection's next login, if it has one. Never throw `ReauthRequiredError` for this, or one brand's change stops every brand.                              |
+| `RateLimitedError`    | A 429. Pass Retry-After in seconds when the platform gives it.                                                      | Retries up to 5 attempts, after Retry-After or with backoff.                                                                                                                                             |
+| `TransientError`      | A timeout, a 5xx or a dropped connection.                                                                           | Retries up to 5 attempts with exponential backoff and jitter.                                                                                                                                            |
+| `QuotaExhaustedError` | A quota that won't refill this run, such as GA4's daily property tokens. Pass `resetsAt` (an ISO instant) if known. | No retry and not a failure: the stream waits until `resetsAt`, or for the next sync if none is given. With scope `"login"` (a Meta user's own limit) the sync tries the connection's next login instead. |
+| `PermanentError`      | Bad configuration, a deleted account, an API change: anything a retry won't fix.                                    | No retry. The stream is marked failing.                                                                                                                                                                  |
 
 `QuotaExhaustedError`'s third argument is its scope, `"account"` by default: the account's quota
 ran out, so no other login would help.
@@ -152,7 +156,9 @@ ran out, so no other login would help.
   by a maintainer: the CSV connector fetches a customer's link through its own address-checked
   fetch, because a framework's `fetch` wrapper can drop the check. Issue #71 tracks moving that
   check into `ctx.http` so the exception can go.
-- `rateLimit.concurrency` and `requestsPerMinute` are per connection. `rateLimit.sharedBy` says who
+- `rateLimit.concurrency` and `requestsPerMinute` declare the platform's budget per connection.
+  The worker doesn't pace requests by them yet, so a connector keeps its own requests within them
+  and throws `RateLimitedError` on a 429. `rateLimit.sharedBy` says who
   else draws on the platform's own budget: `connection` (default, nobody), `account` (every
   connection to the same external account, like a GA4 property) or `app` (every connection
   through the same platform app, like Meta). When the platform reports usage in headers, pass it
@@ -190,7 +196,7 @@ ran out, so no other login would help.
 - `timeZone` is the zone each row's `date` is a day in. Use `{ fixed: "..." }` when the platform
   always reports in one zone whatever the account says (Search Console: `America/Los_Angeles`).
   A stream in the account's zone doesn't sync until the connection has one, which
-  `describeAccount` records.
+  `describeAccount` or `listAccounts` supplies.
 - When two streams report the same facts at different grains, mark the finer one `cutOf` the
   other, and list `measures` on both. A re-cut's measures must be a subset of its base's, a re-cut
   can't re-cut another re-cut, and it is never summed with its base. Mark a stream `capped` when
@@ -250,7 +256,7 @@ ran out, so no other login would help.
   for each), add an optional `apiVersion` to the config, implement `apiVersionOf`, and
   build requests with `connectionApiVersion(connector, ctx.config).version`. A connection without
   a choice follows the default. A sync on a version the connector no longer lists fails before any
-  request, and each connection gets its own sunset warning.
+  request. CI's API sunset check warns about each version the connector lists.
 
 ## Tests
 
@@ -283,7 +289,7 @@ describeConnectorContract(connector, {
 the test. The contract checks that the definition is valid, that `check` passes, that
 `describeAccount` (if implemented) returns a valid IANA zone and ISO currency, and, for every stream, that an incremental
 sync writes valid rows, that the same sync twice leaves the same rows, that a backfill reaches
-older history without overlapping, and that no credential reaches the logs.
+older history without overlapping (except snapshots), and that no credential reaches the logs.
 
 Strip tokens, account IDs and client names from recordings before committing them. Fixtures may
 only come from stripped recordings or the demo data generator.
@@ -311,7 +317,8 @@ stream covers. Set `reportingLagDays` honestly: too low and a healthy stream rea
 
 A connector only lands rows: the sync writes them, as they are, to `raw.records`. Turning them into
 the typed `wh` tables is the warehouse's job, so a connector never imports warehouse code. A
-stream with no mapping still syncs, but its rows stay in `raw` and reach no report.
+stream with no mapping still syncs, but its rows stay in `raw` and reach no report, so the
+worker's registry test requires a mapping for every stream of a registered connector.
 
 The `wh` tables are a shared contract too: a stream that needs a new table or new columns needs
 an accepted ADR first.
@@ -342,8 +349,8 @@ Export the stream's payload schema beside its mapping, and register each mapping
 
 Keep amounts and fractional measures exact through the mapping: `microsToDecimal` for micros,
 `multiplyDecimal` for a product such as Search Console's position times impressions. Never go
-through a JS number. `wh` stores them at the column's scale, six decimal places, so that is the
-only rounding.
+through a JS number. Money columns in `wh` store six decimal places, which is the only rounding;
+some measure columns, such as custom values, keep any scale.
 
 Streams that restate by group (Shopify's orders) map with `defineWhGroupMapping` instead, into a
 table keyed on `report_date`, and load with `loadWhGroups`: it replaces whole groups on every day
@@ -361,15 +368,22 @@ names its `period` (`week` or `month`) so a load clears only that period's rows.
 A connector reaches people once it's registered in the apps:
 
 1. **The worker.** Add the package to `apps/worker/package.json` and to the map in
-   `apps/worker/src/connectors.ts`. The worker syncs only the providers listed there.
+   `apps/worker/src/connectors.ts`, and add its id to the provider list in
+   `apps/worker/test/connectors.test.ts`. The worker syncs only the providers listed there, and
+   that test fails if any of their streams has no mapping.
 2. **The connection form.** Add the package to `apps/web/package.json` and a setup to
    `apps/web/lib/connectors.ts`: the fields to paste (matching `credentialsSchema`), the help shown
    beside them, `configFor` to turn a picked account into the connection's config, and what to say
    when no account is listed.
-3. **Sign-in.** If people sign in through an app rather than paste credentials, add the platform's
-   scopes to `OAUTH_PROVIDERS` in `apps/web/lib/oauth.ts`, and its ways in to
-   `apps/web/lib/app-models.ts`, which the **Apps** page reads. That file's table is mirrored in
+3. **Ways in.** Every connector needs an entry in `apps/web/lib/app-models.ts`, which the **Apps**
+   page reads, even one people only paste credentials into. That file's table is mirrored in
    [Add platform apps](../how-to/add-platform-apps.mdx): change both together.
-4. **The docs.** Add a page under `apps/docs/content/docs/connectors`, with the same sections as
+4. **Sign-in.** If people sign in through an app, add the connector's scopes to `OAUTH_PROVIDERS` in
+   `apps/web/lib/oauth.ts`. That's all for a platform whose app kind exists already, such as another
+   Google connector. A new platform also needs a sign-in family in `oauth.ts`, an app kind in
+   `apps/web/lib/platform-app-forms.ts`, and a new value in `PLATFORM_APP_KINDS`
+   (`packages/db/src/schema/platform-apps.ts`), which the database checks, so it takes a
+   migration.
+5. **The docs.** Add a page under `apps/docs/content/docs/connectors`, with the same sections as
    the other connector pages, list it in that folder's `meta.json`, and add a row to the table on
    [Connectors](./index.mdx).
