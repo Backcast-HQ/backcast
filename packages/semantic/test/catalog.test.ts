@@ -5,6 +5,7 @@ import {
   inputsOf,
   isRate,
   isRevenueMetric,
+  LISTED_METRICS,
   METRICS,
   type DailyValues,
 } from "../src/index.ts";
@@ -22,7 +23,8 @@ describe("catalog integrity", () => {
       for (const part of [m.numerator, m.denominator]) {
         const def = getMetric(part);
         expect(def, `${m.key} uses ${part}`).toBeDefined();
-        expect(def?.aggregation, `${m.key} uses ${part}`).toBe("sum");
+        // A distinct part is the period's own count, never summed from days (ADR 0034).
+        expect(["sum", "distinct"], `${m.key} uses ${part}`).toContain(def?.aggregation);
       }
     }
   });
@@ -34,17 +36,42 @@ describe("catalog integrity", () => {
     }
   });
 
-  it("marks costs, unsubscribes and lost deals down-is-good, spend, discounts, returns and closed deals neutral, everything else up", () => {
+  it("lists every metric but internal intermediates", () => {
+    const listed = LISTED_METRICS.map((m) => m.key);
+    expect(listed).not.toContain("search_position_impressions");
+    expect(listed).not.toContain("engagement_seconds");
+    expect(listed).toContain("search_average_position");
+    expect(listed).toContain("average_engagement_time");
+    expect(listed).not.toContain("typed_orders");
+    expect(listed).not.toContain("keyed_orders");
+    expect(listed).not.toContain("reach_impressions");
+    expect(listed).not.toContain("search_eligible_impressions");
+    expect(listed).toContain("search_impression_share");
+    expect(METRICS.length - listed.length).toBe(10);
+  });
+
+  it("marks costs, bounces, unsubscribes, search position and lost deals down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
       [
+        "cost_per_ad_conversion",
+        "cost_per_ad_lead",
         "cost_per_click",
         "cost_per_lead",
+        "cost_per_new_customer",
         "cost_per_order",
         "cost_per_paid_engagement",
+        "cost_per_thruplay",
         "cost_per_video_view",
         "cpm",
         "deals_lost",
+        "email_bounce_rate",
+        "email_bounces",
+        "bounced_sessions",
+        "web_bounce_rate",
+        "search_average_position",
+        "search_lost_is_budget",
+        "search_lost_is_rank",
         "unsubscribe_rate",
       ].sort(),
     );
@@ -52,8 +79,31 @@ describe("catalog integrity", () => {
       "spend",
       "discounts",
       "returns",
+      "taxes",
+      "shipping",
+      "units_returned",
+      "event_count",
+      "engagement_seconds",
+      "search_position_impressions",
+      "reach_impressions",
       "deals_closed",
+      "search_share_impressions",
+      "search_eligible_impressions",
+      "search_lost_budget_impressions",
+      "search_lost_rank_impressions",
+      "events_per_session",
+      "new_user_share",
+      "frequency",
     ]);
+  });
+
+  it("never builds a rate from users, which are stored per period and can't be summed", () => {
+    const byPeriod = METRICS.filter((m) => !isRate(m) && m.byPeriod).map((m) => m.key);
+    expect(byPeriod.sort()).toEqual(["web_returning_users", "web_total_users", "web_users"]);
+    for (const m of METRICS.filter(isRate)) {
+      expect(byPeriod, m.key).not.toContain(m.numerator);
+      expect(byPeriod, m.key).not.toContain(m.denominator);
+    }
   });
 
   it("knows which metrics depend on revenue or orders", () => {
@@ -95,6 +145,7 @@ const twoDays = [
     listing_clicks: "5",
     listing_conversions: "1",
     reach: "500",
+    reach_impressions: "1000",
     engagements: "50",
     deals_won: "1",
     deals_closed: "4",
@@ -106,6 +157,51 @@ const twoDays = [
     paid_engagements: "10",
     "spend~paid_engagements": "50.00",
     "impressions~paid_engagements": "500",
+    "impressions~video_views": "1000",
+    video_completions: "50",
+    "impressions~video_completions": "800",
+    thruplays: "40",
+    "spend~thruplays": "20.00",
+    search_share_impressions: "300",
+    search_eligible_impressions: "1000",
+    search_lost_budget_impressions: "200",
+    search_lost_rank_impressions: "500",
+    // Paired by platform: spend and clicks of the platforms that report ad conversions or leads.
+    ad_conversions: "2",
+    ad_conversion_value: "100.00",
+    "spend~ad_conversions": "80.00",
+    "clicks~ad_conversions": "8",
+    "ad_conversion_value~ad_conversions": "100.00",
+    ad_leads: "1",
+    "spend~ad_leads": "60.00",
+    sessions: "200",
+    engaged_sessions: "20",
+    search_position_impressions: "2000",
+    email_recipients: "1000",
+    email_bounces: "10",
+    units_sold: "5",
+    page_views: "400",
+    bounced_sessions: "180",
+    engagement_seconds: "10000",
+    event_count: "1000",
+    add_to_carts: "20",
+    checkouts: "10",
+    web_purchases: "2",
+    web_purchase_revenue: "100",
+    new_users: "100",
+    items_viewed: "100",
+    items_purchased: "20",
+    "sessions~event_count": "200",
+    "sessions~add_to_carts": "200",
+    "sessions~checkouts": "200",
+    "sessions~web_purchases": "200",
+    "sessions~web_purchase_revenue": "200",
+    "sessions~new_users": "200",
+    new_customer_orders: "1",
+    returning_customer_orders: "1",
+    typed_orders: "2",
+    keyed_orders: "3",
+    keyed_revenue: "300",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -126,6 +222,7 @@ const twoDays = [
     listing_clicks: "95",
     listing_conversions: "3.5",
     reach: "1500",
+    reach_impressions: "5000",
     engagements: "250",
     deals_won: "2",
     deals_closed: "4",
@@ -136,6 +233,53 @@ const twoDays = [
     paid_engagements: "30",
     "spend~paid_engagements": "150.00",
     "impressions~paid_engagements": "1500",
+    "impressions~video_views": "3000",
+    video_completions: "150",
+    "impressions~video_completions": "1200",
+    thruplays: "60",
+    "spend~thruplays": "80.00",
+    search_share_impressions: "700",
+    search_eligible_impressions: "3000",
+    search_lost_budget_impressions: "400",
+    search_lost_rank_impressions: "1100",
+    ad_conversions: "18",
+    ad_conversion_value: "700.00",
+    "spend~ad_conversions": "120.00",
+    "clicks~ad_conversions": "392",
+    "ad_conversion_value~ad_conversions": "700.00",
+    ad_leads: "9",
+    "spend~ad_leads": "140.00",
+    sessions: "800",
+    engaged_sessions: "480",
+    search_position_impressions: "40000",
+    email_recipients: "3000",
+    email_bounces: "90",
+    units_sold: "7",
+    page_views: "2600",
+    bounced_sessions: "320",
+    engagement_seconds: "50000",
+    event_count: "3000",
+    add_to_carts: "60",
+    checkouts: "30",
+    web_purchases: "18",
+    web_purchase_revenue: "1100",
+    new_users: "300",
+    items_viewed: "900",
+    items_purchased: "30",
+    "sessions~event_count": "800",
+    "sessions~add_to_carts": "800",
+    "sessions~checkouts": "800",
+    "sessions~web_purchases": "800",
+    "sessions~web_purchase_revenue": "800",
+    "sessions~new_users": "800",
+    new_customer_orders: "3",
+    returning_customer_orders: "2",
+    typed_orders: "3",
+    // A distinct input arrives as the period's count on one day (queryMetrics), never per day.
+    customers: "4",
+    returning_customers: "1",
+    keyed_orders: "3",
+    keyed_revenue: "500",
   }),
 ];
 
@@ -148,6 +292,9 @@ describe("derived rates are a ratio of sums", () => {
     ["cost_per_order", "100"], // 400 / 4
     ["roas", "3"], // 1200 / 400
     ["aov", "300"], // 1200 / 4
+    ["units_per_order", "3"], // 12 / 4
+    ["returning_customer_rate", "60"], // 3 / 5 * 100, not the days' mean of 58.3
+    ["cost_per_new_customer", "100"], // 400 / 4
     ["open_rate", "25"], // 1000 / 4000 * 100
     ["click_rate", "5"], // 200 / 4000 * 100
     ["unsubscribe_rate", "0.2"], // 8 / 4000 * 100
@@ -156,12 +303,43 @@ describe("derived rates are a ratio of sums", () => {
     ["listing_ctr", "5"], // 100 / 2000 * 100
     ["listing_conversion_rate", "4.5"], // 4.5 / 100 * 100
     ["engagement_rate", "15"], // 300 / 2000 * 100
+    // Summed here only to test the rate; queries never sum reach across periods (ADR 0035).
+    ["frequency", "3"], // 6000 / 2000
     ["deal_win_rate", "37.5"], // 3 / 8 * 100
     ["average_deal_size", "500"], // 1500 / 3
     // Paired: spend and impressions of the rows reporting the count, not all of them.
     ["cost_per_video_view", "0.2"], // 160 / 800
     ["cost_per_paid_engagement", "5"], // 200 / 40
     ["paid_engagement_rate", "2"], // 40 / 2000 * 100
+    ["video_view_rate", "20"], // 800 / 4000 * 100, impressions of rows with views only
+    ["video_completion_rate", "10"], // 200 / 2000 * 100
+    ["cost_per_thruplay", "1"], // 100 / 100
+    ["search_impression_share", "25"], // 1000 / 4000 * 100
+    ["search_lost_is_budget", "15"], // 600 / 4000 * 100
+    ["search_lost_is_rank", "40"], // 1600 / 4000 * 100
+    ["web_engagement_rate", "50"], // 500 / 1000 * 100, not the 35 the days' rates average
+    ["search_average_position", "4.2"], // 42000 / 10000, not the days' mean of 3
+    ["email_bounce_rate", "2.5"], // 100 / 4000 * 100
+    ["cost_per_ad_conversion", "10"], // 200 / 20, not the days' mean of 23.33
+    ["ad_conversion_rate", "5"], // 20 / 400 * 100
+    ["ad_roas", "4"], // 800 / 200
+    ["cost_per_ad_lead", "20"], // 200 / 10
+    // GA4's wider data (ADR 0033), over 1000 sessions.
+    ["web_bounce_rate", "50"], // 500 / 1000 * 100
+    ["average_engagement_time", "60"], // 60000 seconds / 1000
+    ["views_per_session", "3"], // 3000 / 1000
+    ["events_per_session", "4"], // 4000 / 1000, not the days' mean of 4.375
+    ["web_add_to_cart_rate", "8"], // 80 / 1000 * 100, not the days' mean of 8.75
+    ["web_checkout_rate", "4"], // 40 / 1000 * 100
+    ["web_purchase_rate", "2"], // 20 / 1000 * 100
+    ["cart_to_purchase_rate", "25"], // 20 / 80 * 100
+    ["web_aov", "60"], // 1200 / 20
+    ["web_revenue_per_session", "1.2"], // 1200 / 1000
+    ["new_user_share", "40"], // 400 / 1000 * 100
+    ["item_purchase_rate", "5"], // 50 / 1000 * 100, not the days' mean of 11.67
+    ["orders_per_customer", "1.5"], // 6 / 4
+    ["revenue_per_customer", "200"], // 800 / 4
+    ["returning_customer_share", "25"], // 1 / 4 * 100
   ];
 
   it("covers every rate in the catalog", () => {

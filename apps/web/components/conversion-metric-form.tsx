@@ -1,14 +1,11 @@
 "use client";
 
-import { Alert, Button, Field } from "@backcast/ui";
+import { Alert, Button, Field, Select } from "@backcast/ui";
 import { useActionState } from "react";
 import {
   setConversionMetricAction,
   type ConversionMetricState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/[connectionId]/conversion-metric/actions.ts";
-
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none";
 
 export interface MetricOption {
   id: string;
@@ -61,13 +58,7 @@ export function ConversionMetricForm({
         label="Conversion metric"
         help="Conversions and conversion value in reports count this metric. Changing it reads the account's history again."
       >
-        <select
-          id={id}
-          name="metricId"
-          defaultValue={chosen ?? ""}
-          className={SELECT}
-          aria-describedby={`${id}-help`}
-        >
+        <Select id={id} name="metricId" defaultValue={chosen ?? ""} aria-describedby={`${id}-help`}>
           {gone ? (
             <option value={chosen} disabled>
               No longer in Klaviyo
@@ -81,7 +72,7 @@ export function ConversionMetricForm({
               {m.source ? `${m.name} (${m.source})` : m.name}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {state.error ? (
         <Alert tone="danger" role="alert">

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ask } from "../../../lib/assistant/ask.ts";
 import { fromThisSite, type ChatEvent } from "../../../lib/assistant/chat.ts";
 import { getDb, getVault } from "../../../lib/db.ts";
+import { currentOperateAs, operateAsRefusal } from "../../../lib/operate-as.ts";
 import { currentUser } from "../../../lib/session.ts";
 import { myWorkspaces } from "../../../lib/workspace.ts";
 
@@ -33,6 +34,8 @@ const Body = z.object({
   brandId: z.uuid(),
   conversationId: z.uuid().nullable(),
   question: z.string().max(20_000),
+  /** The page asked from, for its context; optional, and ignored when it isn't a brand page. */
+  page: z.string().max(2_000).optional(),
 });
 
 const refuse = (status: number, message: string) =>
@@ -42,9 +45,14 @@ export async function POST(request: NextRequest) {
   if (!fromThisSite(request.headers)) return refuse(403, "Ask from the brand's page.");
   const user = await currentUser();
   if (!user) return refuse(401, "Sign in again to ask.");
+  // Asking writes the member's conversation and spends the workspace's allowance: a change, so a
+  // read-only session as a member (ADR 0030) can't.
+  const operating = await currentOperateAs();
+  const refusal = operating && operateAsRefusal(operating, "write");
+  if (refusal) return refuse(403, refusal);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return refuse(400, "That question couldn't be read. Reload the page.");
-  const { slug, brandId, conversationId, question } = parsed.data;
+  const { slug, brandId, conversationId, question, page } = parsed.data;
   const workspace = (await myWorkspaces(user.id)).find((w) => w.slug === slug);
   if (!workspace) return refuse(404, "No such brand or conversation.");
   // A read-only workspace keeps the assistant (ADR 0024): asking writes only the person's own
@@ -75,6 +83,8 @@ export async function POST(request: NextRequest) {
             brandId,
             conversationId,
             question,
+            ...(page ? { page } : {}),
+            active: user.own,
             onToolCall: (tool) => send({ type: "tool", tool }),
           },
         );

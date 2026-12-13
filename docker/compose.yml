@@ -20,6 +20,7 @@ x-app: &app
     # Optional: each workspace on its own subdomain (see .env.example). Empty is off.
     BACKCAST_WORKSPACE_DOMAIN: ${BACKCAST_WORKSPACE_DOMAIN:-}
     BACKCAST_FX: ${BACKCAST_FX:-on}
+    BACKCAST_UPDATE_CHECK: ${BACKCAST_UPDATE_CHECK:-on}
     # Optional data retention in months, 13 or more (see .env.example). Empty keeps everything.
     BACKCAST_RAW_RETENTION_MONTHS: ${BACKCAST_RAW_RETENTION_MONTHS:-}
     BACKCAST_WH_RETENTION_MONTHS: ${BACKCAST_WH_RETENTION_MONTHS:-}

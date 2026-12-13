@@ -66,6 +66,9 @@ const failFor = new Map<string, Error>();
 /** Refreshing this token gets a response the connector can't use. */
 let brokenRefreshOf: string | null = null;
 const tokensSeen: string[] = [];
+/** A customer id, as the Google stream pseudonymizes it on each read (ADR 0034). */
+const CUSTOMER = "gid://shopify/Customer/6543210987654";
+const pseudonymsSeen: string[] = [];
 /** Every window the Google stream was asked for. */
 const windowsRead: DateWindow[] = [];
 let refreshes = 0;
@@ -104,6 +107,9 @@ const google = defineConnector({
         const { token } = ctx.credentials as { token: string };
         tokensSeen.push(token);
         windowsRead.push(window);
+        const pseudonym = ctx.pseudonymize(CUSTOMER);
+        pseudonymsSeen.push(pseudonym);
+        ctx.log("pseudonymized a customer", { customer: pseudonym });
         onRead?.();
         if (failWith) return Promise.reject(failWith);
         const own = failFor.get(token);
@@ -443,6 +449,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
     onRead = null;
     rejectToken = null;
     tokensSeen.length = 0;
+    pseudonymsSeen.length = 0;
     windowsRead.length = 0;
     refreshes = 0;
     refreshFailsWith = null;
@@ -524,6 +531,29 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect(state).toMatchObject({ status: "ok", consecutiveFailures: 0 });
     expect(state?.lastSuccessAt?.toISOString()).toBe(NOW);
     expect(state?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
+  });
+
+  it("gives the connector its workspace's pseudonymizer, and never its key", async () => {
+    const lines: string[] = [];
+    const logged = { ...deps, log: createLogger({ level: "debug", write: (l) => lines.push(l) }) };
+    const outcome = await syncConnection(logged, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "incremental",
+    });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    const [seen] = pseudonymsSeen;
+    const inA = await conn.tenant.withWorkspace(A, (tx) => deps.vault.pseudonymizer(tx));
+    const inB = await conn.tenant.withWorkspace(B, (tx) => deps.vault.pseudonymizer(tx));
+    expect(seen).toBe(inA(CUSTOMER));
+    expect(seen).not.toBe(inB(CUSTOMER));
+    expect(new Set(pseudonymsSeen).size).toBe(1);
+    // The only long hex in the run's logs is the pseudonym the connector chose to log, and nothing
+    // in them looks like a raw key.
+    const log = lines.join("\n");
+    expect(log).toContain(seen);
+    expect(new Set(log.match(/[0-9a-f]{40,}/g))).toEqual(new Set([seen]));
+    expect(log.replaceAll(seen ?? "", "")).not.toMatch(/[A-Za-z0-9+/_=-]{40,}/);
   });
 
   it("never moves a stream's complete day back, and a failed run leaves it", async () => {

@@ -5,10 +5,15 @@ import {
   changelogSection,
   changesetBody,
   changesetPackages,
+  isSecurityRelease,
+  releaseSecuritySection,
   releaseUpgradeSection,
+  SECURITY_MARKER,
+  securityParagraphs,
   sensitiveReasons,
   upgradeParagraphs,
   versionActions,
+  versionSecurityNotes,
 } from "./upgrade-notes.mjs";
 
 describe("upgradeParagraphs", () => {
@@ -106,6 +111,63 @@ describe("releaseUpgradeSection", () => {
   });
 });
 
+describe("security releases", () => {
+  const SECURE = `# @backcast/web
+
+## 0.13.0
+
+### Patch Changes
+
+- abc1234: Share links check their expiry on every request.
+
+  Security: fixes a share link that kept working after it expired.
+
+- def5678: Faster charts.
+
+## 0.12.0
+
+### Patch Changes
+
+- 1234567: Security: none
+`;
+
+  it("finds Security paragraphs the way it finds Upgrade ones", () => {
+    expect(securityParagraphs("Fix.\n\nSecurity: fixes a\nleak.\n\nMore.")).toEqual([
+      "fixes a leak.",
+    ]);
+    expect(securityParagraphs("Mentions security: in passing.")).toEqual([]);
+    // An Upgrade paragraph isn't a Security one, nor the other way round.
+    expect(upgradeParagraphs("Security: fixes a leak.")).toEqual([]);
+  });
+
+  it("reads a version's notes from every CHANGELOG, without none", () => {
+    expect(versionSecurityNotes([SECURE], "0.13.0")).toEqual([
+      "fixes a share link that kept working after it expired.",
+    ]);
+    expect(versionSecurityNotes([SECURE], "0.12.0")).toEqual([]);
+  });
+
+  it("opens a security release's notes with the marker the update check reads", () => {
+    expect(releaseSecuritySection([])).toBe("");
+    const section = releaseSecuritySection(["fixes a leak."]);
+    // The worker's update check matches this exact line: it must never change.
+    expect(SECURITY_MARKER).toBe("<!-- backcast:security-release -->");
+    expect(section.split("\n")[0]).toBe(SECURITY_MARKER);
+    expect(section).toContain("**Security release.**");
+    expect(section).toContain("https://docs.backcasthq.com/get-started/upgrading");
+    expect(section).toContain("> - fixes a leak.");
+    expect(isSecurityRelease(`${section}\n\n### Patch Changes`)).toBe(true);
+  });
+
+  it("tells a marked release from an ordinary one", () => {
+    expect(isSecurityRelease("### Patch Changes\n\n- abc: Faster charts.")).toBe(false);
+    // Added by hand to a published release, with stray spaces or Windows line endings.
+    expect(isSecurityRelease(`  ${SECURITY_MARKER}\r\nFixed.`)).toBe(true);
+    // Only a line of its own counts, not a mention.
+    expect(isSecurityRelease(`See \`${SECURITY_MARKER}\` in CONTRIBUTING.md.`)).toBe(false);
+  });
+});
+
 const PAGE = `---
 title: Upgrade notes
 ---
@@ -128,6 +190,13 @@ describe("addVersionSection", () => {
   it("says no action is needed when none is asked", () => {
     expect(addVersionSection(PAGE, "0.10.0", [])).toContain(
       "## 0.10.0\n\n**No action needed.**\n\n## 0.9.0",
+    );
+  });
+
+  it("says a security release is one, above what it asks", () => {
+    expect(addVersionSection(PAGE, "0.10.0", [], ["fixes a leak."])).toContain(
+      "## 0.10.0\n\n**Security release.** This version fixes security issues; upgrade as soon " +
+        "as you can.\n\n- fixes a leak.\n\n**No action needed.**\n\n## 0.9.0",
     );
   });
 

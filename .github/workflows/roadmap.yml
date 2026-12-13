@@ -1,7 +1,7 @@
 name: Roadmap
 
-# Rebuilds the docs' Roadmap page and the website's roadmap.json from GitHub issues labelled
-# `roadmap` (scripts/roadmap.mjs): nightly, and when a roadmap issue is labelled, unlabelled, closed
+# Rebuilds the docs' Roadmap page and the website's roadmap.json from GitHub issues labeled
+# `roadmap` (scripts/roadmap.mjs): nightly, and when a roadmap issue is labeled, unlabeled, closed
 # or reopened. A new release shows up in the next nightly run. Any change goes to one bot PR,
 # "chore: update the roadmap", from the bot/roadmap branch. It never pushes to main and never tags.
 on:
@@ -119,7 +119,7 @@ jobs:
             echo "::notice title=Roadmap PR::No roadmap app is set up, so this run used GITHUB_TOKEN. CI won't start on the roadmap PR until someone closes and reopens it. See CONTRIBUTING.md."
           fi
           if [ -z "$OPEN" ]; then
-            body="Rebuilt from the issues labelled \`roadmap\` and the latest releases by \`scripts/roadmap.mjs\` ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})). Merge it to publish the docs' Roadmap page and roadmap.json. Change the issues, not these files."
+            body="Rebuilt from the issues labeled \`roadmap\` and the latest releases by \`scripts/roadmap.mjs\` ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})). Merge it to publish the docs' Roadmap page and roadmap.json. Change the issues, not these files."
             if ! gh pr create --base main --head "$BRANCH" --title "chore: update the roadmap" --body "$body"; then
               # Without the app, GITHUB_TOKEN can only open a PR when the repository allows Actions
               # to create pull requests. Say what's missing rather than fail every night.

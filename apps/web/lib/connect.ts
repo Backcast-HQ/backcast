@@ -18,6 +18,7 @@ import {
   ReauthRequiredError,
   TransientError,
 } from "@backcast/connectors-sdk";
+import { ACCESS_LEVELS_URL, CloudProjectNotApprovedError } from "@backcast/connector-google-ads";
 import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
 import { ShopifyClientCredentialsError } from "@backcast/connector-shopify";
 import {
@@ -89,6 +90,11 @@ export interface ProviderSetup {
   loginLabel?: (pasted: Record<string, string>) => string;
   /** Why a login can list no accounts here, and what to do about it, in a sentence or two. */
   emptyHelp: string;
+  /**
+   * How to set an account's time zone on the platform, shown on a connection whose days are in
+   * another zone than the brand's (ADR 0028). Absent where the zone can't be changed.
+   */
+  zoneHelp?: string;
   /**
    * Typing an account's ID by hand, for one the platform doesn't list. Absent where a login
    * reaches exactly one account (a shop token, an API key).
@@ -246,7 +252,11 @@ async function listOrTypeLater(
   try {
     return (await discoverAccounts(setup.connector, ctx)).accounts;
   } catch (error) {
-    const listingOnly = error instanceof AccessDeniedError || error instanceof PermanentError;
+    // A Google Cloud project with only Test access can't read any production account, typed or
+    // listed, so that's said now rather than after an ID is typed.
+    const listingOnly =
+      (error instanceof AccessDeniedError || error instanceof PermanentError) &&
+      !(error instanceof CloudProjectNotApprovedError);
     if (!setup.typedId || identity === null || !listingOnly) throw error;
     deps.log("listing accounts failed; the login is saved for typed IDs", {
       provider: setup.id,
@@ -301,18 +311,33 @@ export async function addLogin(
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
   let label = setup.loginLabel?.(pasted) ?? `${setup.name} login`;
+  // A Klaviyo app's install on one account: its tokens are new at every sign-in, so the login is
+  // the app on the account, and signing in again updates it rather than adding another.
+  let appInstall: { clientId: string; account: string } | null = null;
   if (!setup.source) {
     const accounts = await listOrTypeLater(deps, setup, ctx, identity);
     if (accounts.length === 0 && !setup.typedId) {
       throw new ConnectError(`These credentials work, but reach no ${setup.name} accounts.`);
     }
     if (accounts.length === 1 && accounts[0]) label = accounts[0].name;
+    if (
+      setup.id === "klaviyo" &&
+      pasted.refreshToken !== undefined &&
+      accounts.length === 1 &&
+      accounts[0]
+    ) {
+      appInstall = { clientId: pasted.clientId ?? "", account: accounts[0].id };
+    }
   }
   return deps.write(async (tx) => {
     const identityKey =
       identity ??
       // What was pasted, not what a refresh returned, so the same paste always matches.
-      (await deps.vault.fingerprint(tx, stableJson(expiringShop ?? pastedApp ?? pasted), setup.id));
+      (await deps.vault.fingerprint(
+        tx,
+        stableJson(expiringShop ?? pastedApp ?? appInstall ?? pasted),
+        setup.id,
+      ));
     // Signing in again moves a login made before expiring tokens onto this one: its connections
     // keep it, now with a token that refreshes.
     if (expiringShop) await adoptShopifyLogin(tx, deps.vault, { ...expiringShop, identityKey });
@@ -493,7 +518,7 @@ async function connectOne(
   const c = { brandId, loginId, credentials, account, config: config.data };
   // Not `reauthOnRefusal`: a platform can word one account's refusal as the login's (Meta's
   // ads_read errors), and a mistyped ID mustn't stop every connection the login serves.
-  const described = await describeConnectedAccount(connector, connectContext(deps, c));
+  const described = await describeConnectedAccount(connector, await connectContext(deps, c));
   // A typed ID is only as good as the platform's word for it: with no description, refuse it.
   if (!described && opts.typed) {
     throw new ConnectError(`${setup.name} accounts can't be typed in.`);
@@ -568,13 +593,18 @@ interface Checkable {
   config: unknown;
 }
 
-function connectContext(deps: ConnectDeps, c: Checkable): ConnectorContext<unknown, unknown> {
+async function connectContext(
+  deps: ConnectDeps,
+  c: Checkable,
+): Promise<ConnectorContext<unknown, unknown>> {
   return {
     ...accountContext(deps, c.credentials),
     connectionId: "new",
     loginId: c.loginId,
     config: c.config,
     accountTimeZone: c.account.timeZone ?? "UTC",
+    // The workspace's own, as a sync gets (ADR 0034), so a check sees what a sync would.
+    pseudonymize: await deps.write((tx) => deps.vault.pseudonymizer(tx)),
   };
 }
 
@@ -589,7 +619,7 @@ async function checkAndSave(
 ): Promise<{ id: string; name: string }> {
   const { connector } = setup;
   const { brandId, loginId, account } = c;
-  const ctx = connectContext(deps, c);
+  const ctx = await connectContext(deps, c);
   const found =
     (c.described === undefined ? await describeConnectedAccount(connector, ctx) : c.described) ??
     account;
@@ -624,6 +654,18 @@ async function checkAndSave(
   return { id, name };
 }
 
+/**
+ * Which fixed outcome a sign-in that failed after the platform's grant goes back with (the words
+ * are OAUTH_OUTCOMES', in lib/oauth-copy.ts). Only "failed" is worth logging.
+ */
+export function signInFailure(error: unknown): "noaccounts" | "testaccess" | "failed" {
+  // The account reaches nothing Backcast can connect.
+  if (error instanceof ConnectError) return "noaccounts";
+  // The Google client's Cloud project can't read real Google Ads accounts yet.
+  if (error instanceof CloudProjectNotApprovedError) return "testaccess";
+  return "failed";
+}
+
 /** What to tell the person when a step fails. Platform details go to the log, not the page. */
 export function failureMessage(error: unknown, platform: string): string {
   if (error instanceof ConnectError) return error.message;
@@ -648,6 +690,9 @@ export function failureMessage(error: unknown, platform: string): string {
   if (error instanceof TransientError) return `${platform} didn't answer. Try again in a minute.`;
   if (error instanceof UnregisteredProjectError) {
     return "This Google client's Cloud project isn't registered with the Merchant API yet. Register it once, as the Merchant Center connector's docs describe, then try again in five minutes.";
+  }
+  if (error instanceof CloudProjectNotApprovedError) {
+    return `The Google Cloud project that owns this Google client has only Test access to the Google Ads API, which can't read production accounts. Give the project Explorer, Basic or Standard access, then try again: ${ACCESS_LEVELS_URL}`;
   }
   if (error instanceof PermanentError) {
     return `${platform} turned the request down. Check the credentials and the app they belong to.`;

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isMapBreakdown,
   MAX_DONUT_SLICES,
   OVER_TIME_KINDS,
   COMPARES,
@@ -20,17 +21,20 @@ import {
   type RangePreset,
   type Width,
 } from "@backcast/reporting";
-import { Alert, Button, Field, Input, ModalButtons } from "@backcast/ui";
-import { useId, useState } from "react";
-
-export const SELECT =
-  "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
+import { Alert, Button, Field, Input, Select, type ValueUnit } from "@backcast/ui";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { inSentence } from "../../lib/labels.ts";
+import { HEIGHT_LABELS, WIDTH_LABELS } from "./module-layout.ts";
+import { Check } from "./editor-controls.tsx";
+import { TableOptions } from "./table-options.tsx";
 
 export interface MetricOption {
   key: string;
   label: string;
   /** Custom metrics come from the brand's sheets and CSV files. */
   custom: boolean;
+  /** The catalog's unit; a custom metric's is a count. */
+  unit?: ValueUnit | undefined;
 }
 export interface Choice {
   key: string;
@@ -39,37 +43,31 @@ export interface Choice {
 
 export const TYPE_LABELS: Record<ModuleType, string> = {
   kpis: "Key numbers",
+  scorecard: "Scorecard",
   chart: "Chart",
   table: "Table",
   targets: "Targets",
   text: "Text",
+  column: "Column",
 };
 export const TYPE_HELP: Record<ModuleType, string> = {
   kpis: "Up to 8 numbers, each with its change and target.",
-  chart: "Up to 4 metrics over time, or one metric by platform, campaign or a field.",
+  scorecard: "One number on its own tile, with its change, trend and target.",
+  chart:
+    "Up to 4 metrics over time or by platform, campaign or a field, as bars or shares, or one on a map by country or state.",
   table: "Metrics by platform, campaign, a field, or by day, week or month.",
   targets: "The targets of the engagements that ran in the dates shown.",
   text: "A heading and paragraphs you write.",
-};
-const WIDTH_LABELS: Record<Width, string> = {
-  full: "Full width",
-  two_thirds: "Two thirds",
-  half: "Half",
-  third: "A third",
-  quarter: "A quarter",
-  sixth: "A sixth",
-};
-const HEIGHT_LABELS: Record<Height, string> = {
-  1: "One row",
-  2: "Two rows",
-  3: "Three rows",
-  4: "Four rows",
+  column: "A column of its own: modules stack inside its width, beside the rest of the page.",
 };
 const CHART_LABELS: Record<ChartKind, string> = {
   line: "Line",
   area: "Area",
   bar: "Bars",
+  combo: "Combo (bars and lines)",
   donut: "Donut (shares)",
+  pie: "Pie (shares)",
+  map: "Map",
   funnel: "Funnel (steps)",
 };
 const GRANULARITY_LABELS: Record<ModuleGranularity, string> = {
@@ -83,9 +81,10 @@ export const COMPARE_WORDS: Record<Compare, string> = {
   previous_year: "The same dates a year before",
   none: "No comparison",
 };
-const MAX_METRICS: Record<"kpis" | "chart" | "table", number> = { kpis: 8, chart: 4, table: 12 };
 
-type Draft = Record<string, unknown> & { id: string; type: ModuleType };
+/** A module's settings as the panel holds them while they're edited: possibly not valid yet. */
+export type Draft = Record<string, unknown> & { id: string; type: ModuleType };
+export type SetDraft = (patch: Record<string, unknown>) => void;
 
 /** Drops settings left blank, so the module stores only what was chosen. */
 function tidy(draft: Draft): Draft {
@@ -98,9 +97,206 @@ function tidy(draft: Draft): Draft {
   return out;
 }
 
+/** What a type's own settings get: the draft, a way to change it, and what there is to pick. */
+export interface TypeSettingsProps {
+  draft: Draft;
+  set: SetDraft;
+  /** A prefix for the ids of its fields. */
+  id: string;
+  dimensions: readonly Choice[];
+  engagements: readonly Choice[];
+  /** Every metric the brand has, to name the picked ones. */
+  metrics: readonly MetricOption[];
+}
+
 /**
- * The form for one module, in its dialog: the settings its type has, checked against the
- * module's schema on Done. `module` is what the dialog opened with; Done hands back the edit.
+ * Each module type's place in the settings panel. A new type adds its entry here, and the panel
+ * shows its settings with the ones every module has.
+ */
+export interface TypeSettings {
+  /** The most metrics it shows, given its other settings. Absent: it shows none. */
+  maxMetrics?: (draft: Draft) => number;
+  /** Settings above the metrics: what it shows, and how. */
+  Before?: (props: TypeSettingsProps) => ReactNode;
+  /** Settings below the metrics. */
+  After?: (props: TypeSettingsProps) => ReactNode;
+}
+
+export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
+  kpis: {
+    maxMetrics: () => 8,
+    After: (props) => <UnderTheNumbers {...props} />,
+  },
+  scorecard: {
+    maxMetrics: () => 1,
+    After: (props) => <UnderTheNumbers {...props} />,
+  },
+  chart: {
+    // Bars by a breakdown take up to four metrics; a donut or pie of shares takes one.
+    maxMetrics: (draft) => (draft.breakdown && draft.chart !== "bar" ? 1 : 4),
+    Before: ({ draft, set, id, dimensions }) => (
+      <ChartSettings draft={draft} set={set} id={id} dims={dimensions} />
+    ),
+    After: ({ draft, set, id, metrics }) =>
+      draft.chart === "combo" ? (
+        <fieldset className="flex flex-col gap-1" aria-describedby={`${id}-lines-help`}>
+          <legend className="mb-1.5 text-[13px] font-medium">Drawn as lines</legend>
+          <p id={`${id}-lines-help`} className="text-[13px] text-text-2">
+            The rest are bars. With none ticked, the last metric is the line.
+          </p>
+          {((draft.metrics as string[] | undefined) ?? []).map((key, _, picked) => {
+            const lines = (draft.lines as string[] | undefined) ?? [];
+            const label = metrics.find((m) => m.key === key)?.label ?? key;
+            return (
+              <Check
+                key={key}
+                id={`${id}-line-${key}`}
+                label={label}
+                checked={lines.includes(key)}
+                // At least one metric stays as bars.
+                disabled={!lines.includes(key) && lines.length + 1 >= picked.length}
+                onChange={(v) => {
+                  const next = v ? [...lines, key] : lines.filter((k) => k !== key);
+                  set({ lines: next.length > 0 ? next : undefined });
+                }}
+              />
+            );
+          })}
+        </fieldset>
+      ) : null,
+  },
+  table: {
+    maxMetrics: (draft) => (draft.columns ? 1 : 12),
+    Before: ({ draft, set, id, dimensions }) => (
+      <TableSettings draft={draft} set={set} id={id} dims={dimensions} />
+    ),
+    After: ({ draft, set, id, dimensions, metrics }) => {
+      const rows = draft.rows as { breakdown?: string } | undefined;
+      const firstLabel = rows?.breakdown
+        ? (dimensions.find((d) => d.key === rows.breakdown)?.label ?? rows.breakdown)
+        : "Period";
+      return (
+        <TableOptions draft={draft} set={set} id={id} metrics={metrics} firstLabel={firstLabel} />
+      );
+    },
+  },
+  targets: {
+    After: ({ draft, set, id, engagements }) => (
+      <Field id={`${id}-engagement`} label="Engagement">
+        <Select
+          id={`${id}-engagement`}
+          value={(draft.engagement as string | undefined) ?? ""}
+          onChange={(e) => set({ engagement: e.target.value || undefined })}
+        >
+          <option value="">Every engagement that ran</option>
+          {engagements.map((e) => (
+            <option key={e.key} value={e.key}>
+              {e.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    ),
+  },
+  column: {
+    After: ({ draft, set, id }) => (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-text-2">
+          Modules stack inside a column&apos;s width, so what&apos;s beside it lays out on its own.
+          Put a module in it from that module&apos;s settings, under <strong>In a column</strong>.
+        </p>
+        <Check
+          id={`${id}-divider`}
+          label="A rule along its left edge"
+          checked={draft.divider === true}
+          onChange={(v) => set({ divider: v || undefined })}
+        />
+      </div>
+    ),
+  },
+  text: {
+    After: ({ draft, set, id }) => (
+      <Field id={`${id}-body`} label="Text" help="Plain text. A blank line starts a paragraph.">
+        <textarea
+          id={`${id}-body`}
+          className="min-h-32 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none"
+          value={(draft.body as string | undefined) ?? ""}
+          maxLength={5000}
+          onChange={(e) => set({ body: e.target.value })}
+          aria-describedby={`${id}-body-help`}
+        />
+      </Field>
+    ),
+  },
+};
+
+/** Under each key number, or a scorecard's one number: its trend and its target. */
+function UnderTheNumbers({ draft, set, id }: TypeSettingsProps) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1.5 text-[13px] font-medium">
+        {draft.type === "scorecard" ? "Under the number" : "Under each number"}
+      </legend>
+      <Check
+        id={`${id}-spark`}
+        label="A trend line"
+        checked={draft.spark === true}
+        onChange={(v) => set({ spark: v || undefined })}
+      />
+      <Check
+        id={`${id}-targets`}
+        label="Its target, when the brand has one"
+        checked={draft.targets === true}
+        onChange={(v) => set({ targets: v || undefined })}
+      />
+    </fieldset>
+  );
+}
+
+/** Why a draft isn't a module yet, each problem named by its setting. */
+function problemsOf(
+  draft: Draft,
+  metrics: readonly MetricOption[],
+): { module: Module } | { problems: string[] } {
+  const units = new Set(
+    ((draft.metrics as string[] | undefined) ?? []).map(
+      (k) => metrics.find((m) => m.key === k)?.unit ?? "count",
+    ),
+  );
+  if (draft.type === "chart" && draft.chart === "combo" && units.size > 2) {
+    return {
+      problems: [
+        "Metrics: a combo chart has at most two units, one per axis. Pick metrics in one or two units.",
+      ],
+    };
+  }
+  if (
+    draft.type === "chart" &&
+    draft.chart === "bar" &&
+    draft.breakdown !== undefined &&
+    units.size > 1
+  ) {
+    return {
+      problems: [
+        "Metrics: bars by a breakdown share one axis, so their metrics are in one unit. Pick metrics in one unit, or make a chart for each.",
+      ],
+    };
+  }
+  const parsed = Module.safeParse(tidy(draft));
+  if (parsed.success) return { module: parsed.data };
+  return {
+    problems: parsed.error.issues.map((i) => {
+      const where = i.path.filter((p) => typeof p === "string")[0];
+      return where ? `${FIELD_NAMES[where] ?? where}: ${i.message}` : i.message;
+    }),
+  };
+}
+
+/**
+ * The settings of one module, in the builder's panel, applied as they change: each edit that
+ * makes a valid module goes to the report at once, and the canvas redraws it. An edit that
+ * doesn't (no metric picked yet, say) stays here, with what's missing, until it's fixed.
+ * `module` is the report's; a width or height set on the canvas shows here too.
  */
 export function ModuleEditor({
   module,
@@ -108,85 +304,138 @@ export function ModuleEditor({
   metrics,
   dimensions,
   engagements,
-  onDone,
-  onCancel,
+  columns = [],
+  onChange,
 }: {
   module: Module;
   controls: readonly Control[];
   metrics: readonly MetricOption[];
   dimensions: readonly Choice[];
   engagements: readonly Choice[];
-  onDone: (module: Module) => void;
-  onCancel: () => void;
+  /** The columns on its tab, which a module other than a column can sit in. */
+  columns?: readonly Choice[];
+  onChange: (module: Module) => void;
 }) {
+  // Kept as typed, untrimmed and maybe incomplete; the report gets the checked module.
   const [draft, setDraft] = useState<Draft>(module as Draft);
   const [problems, setProblems] = useState<string[]>([]);
-  const set = (patch: Record<string, unknown>) => setDraft((d) => ({ ...d, ...patch }));
+  // A size changed on the canvas, not here.
+  // A size changed on the canvas, or a column a drag put it in or took it out of.
+  const { width, height, column } = module;
+  useEffect(() => {
+    setDraft((d) =>
+      d.width === width && d.height === height && d.column === column
+        ? d
+        : { ...d, width, height, column },
+    );
+  }, [width, height, column]);
+  const set: SetDraft = (patch) => {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    const checked = problemsOf(next, metrics);
+    if ("module" in checked) {
+      setProblems([]);
+      onChange(checked.module);
+    } else setProblems(checked.problems);
+  };
   const id = useId();
-  const data = draft.type === "kpis" || draft.type === "chart" || draft.type === "table";
+  const own = TYPE_SETTINGS[draft.type];
+  // A column shows nothing of its own: no title, and as tall as what it holds.
+  const isColumn = draft.type === "column";
+  const props: TypeSettingsProps = { draft, set, id, dimensions, engagements, metrics };
   return (
     <form
       className="flex flex-col gap-4"
       aria-label={`${TYPE_LABELS[draft.type]} settings`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const parsed = Module.safeParse(tidy(draft));
-        if (parsed.success) onDone(parsed.data);
-        else {
-          setProblems(
-            parsed.error.issues.map((i) => {
-              const where = i.path.filter((p) => typeof p === "string")[0];
-              return where ? `${FIELD_NAMES[where] ?? where}: ${i.message}` : i.message;
-            }),
-          );
-        }
-      }}
+      onSubmit={(e) => e.preventDefault()}
     >
-      {problems.length > 0 ? (
-        <Alert tone="danger" role="alert">
-          <ul className="flex flex-col gap-1">
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        </Alert>
+      <div aria-live="polite">
+        {problems.length > 0 ? (
+          <Alert tone="warning">
+            <p>Not on the report until it&apos;s fixed:</p>
+            <ul className="mt-1 list-disc pl-5">
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+      </div>
+      {own.Before ? <own.Before {...props} /> : null}
+      {own.maxMetrics ? (
+        <MetricPicker
+          id={`${id}-metrics`}
+          metrics={metrics}
+          picked={(draft.metrics as string[] | undefined) ?? []}
+          max={own.maxMetrics(draft)}
+          onChange={(picked) => set({ metrics: picked, ...forMetrics(draft, picked) })}
+        />
       ) : null}
-      <Field
-        id={`${id}-title`}
-        label={draft.type === "text" ? "Heading" : "Title"}
-        help={draft.type === "text" ? undefined : "Leave it empty to name it from its metrics."}
-      >
-        <Input
-          id={`${id}-title`}
-          value={typeof draft.title === "string" ? draft.title : ""}
-          maxLength={120}
-          autoComplete="off"
-          onChange={(e) => set({ title: e.target.value })}
-          aria-describedby={draft.type === "text" ? undefined : `${id}-title-help`}
-        />
-      </Field>
-      <Field
-        id={`${id}-subtitle`}
-        label="Subtitle"
-        help="Optional: a line under the title, such as where its numbers come from."
-      >
-        <Input
-          id={`${id}-subtitle`}
-          value={typeof draft.subtitle === "string" ? draft.subtitle : ""}
-          maxLength={MAX_SUBTITLE}
-          autoComplete="off"
-          onChange={(e) => set({ subtitle: e.target.value })}
-          aria-describedby={`${id}-subtitle-help`}
-        />
-      </Field>
+      {own.After ? <own.After {...props} /> : null}
+      {isColumn ? null : (
+        <>
+          <Field
+            id={`${id}-title`}
+            label={draft.type === "text" ? "Heading" : "Title"}
+            help={draft.type === "text" ? undefined : "Leave it empty to name it from its metrics."}
+          >
+            <Input
+              id={`${id}-title`}
+              value={typeof draft.title === "string" ? draft.title : ""}
+              maxLength={120}
+              autoComplete="off"
+              onChange={(e) => set({ title: e.target.value })}
+              aria-describedby={draft.type === "text" ? undefined : `${id}-title-help`}
+            />
+          </Field>
+          <Field
+            id={`${id}-subtitle`}
+            label="Subtitle"
+            help="Optional: a line under the title, such as where its numbers come from."
+          >
+            <Input
+              id={`${id}-subtitle`}
+              value={typeof draft.subtitle === "string" ? draft.subtitle : ""}
+              maxLength={MAX_SUBTITLE}
+              autoComplete="off"
+              onChange={(e) => set({ subtitle: e.target.value })}
+              aria-describedby={`${id}-subtitle-help`}
+            />
+          </Field>
+        </>
+      )}
+      {isColumn || columns.length === 0 ? null : (
+        <Field
+          id={`${id}-column`}
+          label="In a column"
+          help="A module in a column stacks inside its width, and its own width is of the column's."
+        >
+          <Select
+            id={`${id}-column`}
+            value={(draft.column as string | undefined) ?? ""}
+            onChange={(e) => set({ column: e.target.value || undefined })}
+            aria-describedby={`${id}-column-help`}
+          >
+            <option value="">Not in a column</option>
+            {columns.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       <Field
         id={`${id}-width`}
         label="Width on a wide screen"
-        help="On a phone, it's full width; on a tablet, a quarter is half and a sixth a third."
+        help={
+          draft.column
+            ? "Of its column's width. On a phone, it's full width."
+            : "On a phone, it's full width; on a tablet, a quarter is half and a sixth a third."
+        }
       >
-        <select
+        <Select
           id={`${id}-width`}
-          className={SELECT}
           value={(draft.width as Width | undefined) ?? "full"}
           onChange={(e) => set({ width: e.target.value === "full" ? undefined : e.target.value })}
           aria-describedby={`${id}-width-help`}
@@ -196,104 +445,34 @@ export function ModuleEditor({
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
-      <Field
-        id={`${id}-height`}
-        label="Height on a wide screen"
-        help="Rows it spans, so shorter modules can sit beside it. On a phone, it's as tall as it needs."
-      >
-        <select
+      {isColumn ? null : (
+        <Field
           id={`${id}-height`}
-          className={SELECT}
-          value={String((draft.height as Height | undefined) ?? 1)}
-          onChange={(e) => {
-            const height = Number(e.target.value);
-            set({ height: height === 1 ? undefined : height });
-          }}
-          aria-describedby={`${id}-height-help`}
+          label="Height on a wide screen"
+          help="Rows it spans, so shorter modules can sit beside it. On a phone, it's as tall as it needs."
         >
-          {HEIGHTS.map((h) => (
-            <option key={h} value={String(h)}>
-              {HEIGHT_LABELS[h]}
-            </option>
-          ))}
-        </select>
-      </Field>
-
-      {draft.type === "chart" ? (
-        <ChartSettings draft={draft} set={set} id={id} dims={dimensions} />
-      ) : null}
-      {draft.type === "table" ? (
-        <TableSettings draft={draft} set={set} id={id} dims={dimensions} />
-      ) : null}
-      {data ? (
-        <MetricPicker
-          id={`${id}-metrics`}
-          metrics={metrics}
-          picked={(draft.metrics as string[] | undefined) ?? []}
-          max={
-            (draft.type === "chart" && draft.breakdown) || (draft.type === "table" && draft.columns)
-              ? 1
-              : MAX_METRICS[draft.type as keyof typeof MAX_METRICS]
-          }
-          onChange={(picked) => {
-            set({ metrics: picked, ...forMetrics(draft, picked) });
-          }}
-        />
-      ) : null}
-      {draft.type === "kpis" ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-[13px] font-medium">Under each number</legend>
-          <Check
-            id={`${id}-spark`}
-            label="A trend line"
-            checked={draft.spark === true}
-            onChange={(v) => set({ spark: v || undefined })}
-          />
-          <Check
-            id={`${id}-targets`}
-            label="Its target, when the brand has one"
-            checked={draft.targets === true}
-            onChange={(v) => set({ targets: v || undefined })}
-          />
-        </fieldset>
-      ) : null}
-      {draft.type === "targets" ? (
-        <Field id={`${id}-engagement`} label="Engagement">
-          <select
-            id={`${id}-engagement`}
-            className={SELECT}
-            value={(draft.engagement as string | undefined) ?? ""}
-            onChange={(e) => set({ engagement: e.target.value || undefined })}
+          <Select
+            id={`${id}-height`}
+            value={String((draft.height as Height | undefined) ?? 1)}
+            onChange={(e) => {
+              const height = Number(e.target.value);
+              set({ height: height === 1 ? undefined : height });
+            }}
+            aria-describedby={`${id}-height-help`}
           >
-            <option value="">Every engagement that ran</option>
-            {engagements.map((e) => (
-              <option key={e.key} value={e.key}>
-                {e.label}
+            {HEIGHTS.map((h) => (
+              <option key={h} value={String(h)}>
+                {HEIGHT_LABELS[h]}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
-      ) : null}
-      {draft.type === "text" ? (
-        <Field id={`${id}-body`} label="Text" help="Plain text. A blank line starts a paragraph.">
-          <textarea
-            id={`${id}-body`}
-            className="min-h-32 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none"
-            value={(draft.body as string | undefined) ?? ""}
-            maxLength={5000}
-            onChange={(e) => set({ body: e.target.value })}
-            aria-describedby={`${id}-body-help`}
-          />
-        </Field>
-      ) : null}
-      {data ? (
+      )}
+      {own.maxMetrics ? (
         <ControlSettings draft={draft} set={set} id={id} controls={controls} dims={dimensions} />
       ) : null}
-      <ModalButtons onCancel={onCancel}>
-        <Button type="submit">Done</Button>
-      </ModalButtons>
     </form>
   );
 }
@@ -311,8 +490,6 @@ const FIELD_NAMES: Record<string, string> = {
   sort: "Sort",
 };
 
-type SetDraft = (patch: Record<string, unknown>) => void;
-
 /** A module's own fixed days, as a select value; the builder doesn't edit them yet. */
 const FIXED = "fixed";
 
@@ -326,10 +503,29 @@ function forMetrics(draft: Draft, picked: readonly string[]): Record<string, unk
     ? Object.fromEntries(Object.entries(directions).filter(([k]) => picked.includes(k)))
     : undefined;
   const sort = draft.sort as { by: string } | undefined;
+  const lines = (draft.lines as string[] | undefined)?.filter((k) => picked.includes(k));
   return {
+    // A combo keeps at least one metric as bars.
+    lines: lines && lines.length > 0 && lines.length < picked.length ? lines : undefined,
+    stacked: draft.stacked === true && picked.length > 1 ? true : undefined,
     directions: kept && Object.keys(kept).length > 0 ? kept : undefined,
     sort: sort && (sort.by === "label" || picked.includes(sort.by)) ? sort : undefined,
+    // A table's column settings, for the metrics it still shows.
+    ...(draft.type === "table"
+      ? {
+          labels: keep(draft.labels, (k) => k === "label" || picked.includes(k)),
+          number_style: keep(draft.number_style, (k) => picked.includes(k)),
+          decimals: keep(draft.decimals, (k) => picked.includes(k)),
+        }
+      : {}),
   };
+}
+
+/** The entries of a settings map whose key passes, or undefined when none do. */
+function keep(map: unknown, ok: (key: string) => boolean): Record<string, unknown> | undefined {
+  if (!map || typeof map !== "object") return undefined;
+  const kept = Object.entries(map).filter(([k]) => ok(k));
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
 function ChartSettings({
@@ -344,29 +540,39 @@ function ChartSettings({
   dims: readonly Choice[];
 }) {
   const breakdown = draft.breakdown as string | undefined;
+  const shares = draft.chart === "donut" || draft.chart === "pie";
+  const map = draft.chart === "map";
+  // One metric: a donut, pie or map. Keeps the kind, or bars where a map can't be drawn.
+  const single = shares || map;
   return (
     <>
       <Field id={`${id}-by`} label="Shows">
-        <select
+        <Select
           id={`${id}-by`}
-          className={SELECT}
           value={breakdown ?? ""}
           onChange={(e) => {
             const by = e.target.value || undefined;
             const metrics = (draft.metrics as string[] | undefined) ?? [];
+            // A map stays a map only by a place.
+            const keep = shares || (map && isMapBreakdown(by));
             set(
               by
                 ? {
                     breakdown: by,
-                    chart: draft.chart === "donut" ? "donut" : "bar",
+                    chart: keep ? draft.chart : "bar",
                     granularity: undefined,
-                    metrics: metrics.slice(0, 1),
-                    ...forMetrics(draft, metrics.slice(0, 1)),
+                    // Bars keep up to four metrics; a donut, pie or map keeps one.
+                    ...(keep
+                      ? { metrics: metrics.slice(0, 1), ...forMetrics(draft, metrics.slice(0, 1)) }
+                      : forMetrics(draft, metrics)),
+                    lines: undefined,
                   }
                 : {
                     breakdown: undefined,
                     limit: undefined,
-                    ...(draft.chart === "donut" ? { chart: "line" } : {}),
+                    stacked: undefined,
+                    vertical: undefined,
+                    ...(single ? { chart: "line" } : {}),
                   },
             );
           }}
@@ -374,42 +580,63 @@ function ChartSettings({
           <option value="">Over time</option>
           {dims.map((d) => (
             <option key={d.key} value={d.key}>
-              By {d.label.toLowerCase()}
+              By {inSentence(d.label)}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {breakdown ? (
         <Field
           id={`${id}-draw`}
           label="Draw as"
-          help="A donut shows each value's share of the whole. A rate, or a measure that can't be added up, shows as bars."
+          help={
+            isMapBreakdown(breakdown)
+              ? "A donut shows each value's share of the whole. A map shades each country, or each US state. A rate, or a measure that can't be added up, shows as bars or a map."
+              : "A donut shows each value's share of the whole. A rate, or a measure that can't be added up, shows as bars."
+          }
         >
-          <select
+          <Select
             id={`${id}-draw`}
-            className={SELECT}
-            value={draft.chart === "donut" ? "donut" : "bar"}
+            value={single ? (draft.chart as string) : "bar"}
             onChange={(e) => {
-              const donut = e.target.value === "donut";
+              const donut = e.target.value === "donut" || e.target.value === "pie";
+              const one = donut || e.target.value === "map";
+              const metrics = (draft.metrics as string[] | undefined) ?? [];
               // A bars limit outside a donut's 2 to 6 slices would block saving: drop it to the
               // default.
               const limit = typeof draft.limit === "number" ? draft.limit : undefined;
               const outside = limit !== undefined && (limit < 2 || limit > MAX_DONUT_SLICES);
-              set({ chart: e.target.value, ...(donut && outside ? { limit: undefined } : {}) });
+              set({
+                chart: e.target.value,
+                ...(donut && outside ? { limit: undefined } : {}),
+                // A map shows every place.
+                ...(e.target.value === "map" ? { limit: undefined } : {}),
+                // A donut, pie or map shows one metric, never stacked or upright.
+                ...(one
+                  ? {
+                      metrics: metrics.slice(0, 1),
+                      ...forMetrics(draft, metrics.slice(0, 1)),
+                      stacked: undefined,
+                      vertical: undefined,
+                    }
+                  : {}),
+              });
             }}
             aria-describedby={`${id}-draw-help`}
           >
             <option value="bar">Bars</option>
             <option value="donut">Donut (shares)</option>
-          </select>
+            <option value="pie">Pie (shares)</option>
+            {isMapBreakdown(breakdown) ? <option value="map">Map</option> : null}
+          </Select>
         </Field>
       ) : null}
-      {breakdown ? (
+      {breakdown && !map ? (
         <Field
           id={`${id}-limit`}
-          label={draft.chart === "donut" ? "Slices" : "Show"}
+          label={shares ? "Slices" : "Show"}
           help={
-            draft.chart === "donut"
+            shares
               ? "2 to 6, the default; past that the smallest are one Other slice."
               : "The largest values, up to 50."
           }
@@ -417,18 +644,37 @@ function ChartSettings({
           <Input
             id={`${id}-limit`}
             type="number"
-            min={draft.chart === "donut" ? 2 : 1}
-            max={draft.chart === "donut" ? MAX_DONUT_SLICES : 50}
+            min={shares ? 2 : 1}
+            max={shares ? MAX_DONUT_SLICES : 50}
             inputMode="numeric"
             value={typeof draft.limit === "number" ? draft.limit : ""}
-            placeholder={draft.chart === "donut" ? "6" : "10"}
+            placeholder={shares ? "6" : "All"}
             onChange={(e) =>
               set({ limit: e.target.value === "" ? undefined : Number(e.target.value) })
             }
             aria-describedby={`${id}-limit-help`}
           />
         </Field>
-      ) : (
+      ) : null}
+      {breakdown && !single ? (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1.5 text-[13px] font-medium">Bars</legend>
+          <Check
+            id={`${id}-vertical`}
+            label="Upright columns"
+            checked={draft.vertical === true}
+            onChange={(v) => set({ vertical: v || undefined })}
+          />
+          <Check
+            id={`${id}-stacked`}
+            label="Stacked, one bar per value (two metrics or more that add up)"
+            checked={draft.stacked === true}
+            disabled={((draft.metrics as string[] | undefined) ?? []).length < 2}
+            onChange={(v) => set({ stacked: v || undefined })}
+          />
+        </fieldset>
+      ) : null}
+      {breakdown ? null : (
         <>
           <Field
             id={`${id}-kind`}
@@ -436,33 +682,36 @@ function ChartSettings({
             help={
               draft.chart === "funnel"
                 ? "Each metric is a step, in the order added, with the share of the step before. Put the widest first, like Impressions, then Clicks, then Orders."
-                : undefined
+                : draft.chart === "combo"
+                  ? "Two to four metrics, as bars and lines on one chart. Metrics in one unit share an axis; a second unit gets the right axis, and a chart has two at most."
+                  : undefined
             }
           >
-            <select
+            <Select
               id={`${id}-kind`}
-              className={SELECT}
               value={draft.chart as ChartKind}
               onChange={(e) =>
                 set({
                   chart: e.target.value,
                   ...(e.target.value === "funnel" ? { granularity: undefined } : {}),
+                  ...(e.target.value === "combo" ? {} : { lines: undefined }),
                 })
               }
-              aria-describedby={draft.chart === "funnel" ? `${id}-kind-help` : undefined}
+              aria-describedby={
+                draft.chart === "funnel" || draft.chart === "combo" ? `${id}-kind-help` : undefined
+              }
             >
-              {[...OVER_TIME_KINDS, "funnel" as const].map((k) => (
+              {[...OVER_TIME_KINDS, "combo" as const, "funnel" as const].map((k) => (
                 <option key={k} value={k}>
                   {CHART_LABELS[k]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {draft.chart === "funnel" ? null : (
             <Field id={`${id}-granularity`} label="Points">
-              <select
+              <Select
                 id={`${id}-granularity`}
-                className={SELECT}
                 value={(draft.granularity as ModuleGranularity | undefined) ?? "auto"}
                 onChange={(e) =>
                   set({ granularity: e.target.value === "auto" ? undefined : e.target.value })
@@ -473,7 +722,7 @@ function ChartSettings({
                     {GRANULARITY_LABELS[g]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           )}
         </>
@@ -498,15 +747,18 @@ function TableSettings({
   return (
     <>
       <Field id={`${id}-rows`} label="A row for each">
-        <select
+        <Select
           id={`${id}-rows`}
-          className={SELECT}
           value={value}
           onChange={(e) => {
             const [kind, key] = e.target.value.split(":") as [string, string];
+            const labels = draft.labels as Record<string, string> | undefined;
+            const { label: _renamed, ...kept } = labels ?? {};
             set({
               rows: kind === "by" ? { breakdown: key } : { period: key },
               sort: undefined,
+              // The first column's name was for the rows it had.
+              labels: Object.keys(kept).length > 0 ? kept : undefined,
               // Columns by period need rows by a breakdown.
               ...(kind === "by" ? {} : { columns: undefined }),
             });
@@ -522,7 +774,7 @@ function TableSettings({
               {p.charAt(0).toUpperCase() + p.slice(1)}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {"breakdown" in rows ? (
         <Field
@@ -530,9 +782,8 @@ function TableSettings({
           label="Columns"
           help="A column per period turns it into a pivot: one metric, a column for each period and the row's total. By day, up to 92 days; pick weeks or months for longer."
         >
-          <select
+          <Select
             id={`${id}-columns`}
-            className={SELECT}
             value={(draft.columns as { period: string } | undefined)?.period ?? ""}
             onChange={(e) => {
               const period = e.target.value;
@@ -542,6 +793,9 @@ function TableSettings({
                 period
                   ? {
                       columns: { period },
+                      // A pivot isn't compared, so it has no change columns.
+                      change_columns: undefined,
+                      change_as: undefined,
                       metrics: metrics.slice(0, 1),
                       ...forMetrics(draft, metrics.slice(0, 1)),
                       ...(sort && sort.by !== "label" && sort.by !== metrics[0]
@@ -559,7 +813,7 @@ function TableSettings({
                 A column per {p}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       ) : null}
       <Field id={`${id}-limit`} label="Rows shown" help="Leave it empty for every row, up to 500.">
@@ -621,9 +875,8 @@ function ControlSettings({
       <div className="flex flex-col gap-4 pt-3">
         {range ? (
           <Field id={`${id}-range`} label="Dates">
-            <select
+            <Select
               id={`${id}-range`}
-              className={SELECT}
               value={
                 ignored.has(range.id) && draft.range !== undefined
                   ? typeof draft.range === "string"
@@ -646,7 +899,7 @@ function ControlSettings({
                   Always {RANGE_LABELS[p].toLowerCase()}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         ) : null}
         {compare && draft.type === "table" && draft.columns ? (
@@ -655,9 +908,8 @@ function ControlSettings({
           </p>
         ) : compare ? (
           <Field id={`${id}-compare`} label="Compared with">
-            <select
+            <Select
               id={`${id}-compare`}
-              className={SELECT}
               value={ignored.has(compare.id) ? ((draft.compare as Compare | undefined) ?? "") : ""}
               onChange={(e) => {
                 const own = e.target.value as Compare | "";
@@ -670,7 +922,7 @@ function ControlSettings({
                   Always {COMPARE_WORDS[c].toLowerCase()}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         ) : null}
         {filters.length > 0 ? (
@@ -689,33 +941,6 @@ function ControlSettings({
         ) : null}
       </div>
     </details>
-  );
-}
-
-function Check({
-  id,
-  label,
-  checked,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex min-h-10 items-center gap-2.5">
-      <input
-        type="checkbox"
-        id={id}
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="size-4 shrink-0 accent-action"
-      />
-      <label htmlFor={id} className="text-sm">
-        {label}
-      </label>
-    </div>
   );
 }
 
@@ -800,9 +1025,9 @@ export function MetricPicker({
         <label htmlFor={`${id}-add`} className="sr-only">
           Metric to add
         </label>
-        <select
+        <Select
           id={`${id}-add`}
-          className={SELECT}
+          className="flex-1"
           value={adding}
           disabled={full}
           onChange={(e) => setAdding(e.target.value)}
@@ -828,7 +1053,7 @@ export function MetricPicker({
                 ))}
             </optgroup>
           ) : null}
-        </select>
+        </Select>
         <Button
           variant="secondary"
           disabled={full || adding === ""}

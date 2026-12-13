@@ -4,7 +4,7 @@
 // and the person goes on to pick an account. Nothing from the platform reaches a URL or the page.
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuth } from "../../../../../lib/auth.ts";
-import { addLogin, ConnectError } from "../../../../../lib/connect.ts";
+import { addLogin, signInFailure } from "../../../../../lib/connect.ts";
 import { connectDeps, ForbiddenError, logFailure } from "../../../../../lib/connect-server.ts";
 import { providerSetup } from "../../../../../lib/connectors.ts";
 import { getVault } from "../../../../../lib/db.ts";
@@ -13,6 +13,7 @@ import {
   claimedNonce,
   exchangeCode,
   OAUTH_PROVIDERS,
+  pkceVerifier,
   shopifyCallbackValid,
   verifyState,
   type OAuthFamily,
@@ -26,11 +27,11 @@ import {
 } from "../../../../../lib/oauth-server.ts";
 import { readOnly } from "../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
-import { workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
+import { publicUrl, workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
-const FAMILIES = new Set<string>(["google", "meta", "shopify", "tiktok", "linkedin"]);
+const FAMILIES = new Set<string>(["google", "meta", "shopify", "tiktok", "linkedin", "klaviyo"]);
 
 export async function GET(
   request: NextRequest,
@@ -42,7 +43,7 @@ export async function GET(
   const nonce = claimed ? request.cookies.get(oauthCookie(claimed))?.value : undefined;
   // The cookie goes whatever happens next: a state works once.
   const done = (url: URL | string) => {
-    const response = NextResponse.redirect(new URL(url, request.url));
+    const response = NextResponse.redirect(publicUrl(url, request.url));
     if (claimed)
       response.cookies.set(oauthCookie(claimed), "", { path: OAUTH_COOKIE_PATH, maxAge: 0 });
     return response;
@@ -60,7 +61,7 @@ export async function GET(
   if (!useNonce(state.nonce, state.expires * 1000)) return done("/");
 
   const back = (outcome: string) => {
-    const url = new URL(
+    const url = publicUrl(
       workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new`),
       request.url,
     );
@@ -101,7 +102,10 @@ export async function GET(
       app,
       code,
       redirectUri(family as OAuthFamily),
-      state.shop ? { shop: state.shop } : {},
+      {
+        ...(state.shop ? { shop: state.shop } : {}),
+        ...(family === "klaviyo" ? { codeVerifier: pkceVerifier(state.nonce, stateSecret()) } : {}),
+      },
     );
     loginId = await addLogin(
       connectDeps(ctx),
@@ -113,10 +117,9 @@ export async function GET(
     );
   } catch (error) {
     if (error instanceof ForbiddenError) return back("forbidden");
-    // The sign-in worked but the account reaches nothing Backcast can connect.
-    if (error instanceof ConnectError) return back("noaccounts");
-    logFailure("oauth sign-in", state.provider, error);
-    return back("failed");
+    const outcome = signInFailure(error);
+    if (outcome === "failed") logFailure("oauth sign-in", state.provider, error);
+    return back(outcome);
   }
   return done(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new/${loginId}`));
 }

@@ -66,7 +66,8 @@ Manual values (a metric no connector supplies) are stored at daily or monthly gr
 - A client has one reporting time zone and one reporting currency. Dashboards, targets and pacing
   use them. Warehouse facts keep their source zone and currency (ADR 0002).
 - Each connection records its account's time zone and currency, so a non-USD or out-of-zone
-  account is visible in the UI and in query warnings.
+  account is visible in the UI and, for currency, in query warnings. A platform's day counts as
+  the brand's day of the same date, said on the connection, not in query warnings (ADR 0028).
 - "Today" is always computed in the client's reporting zone. There is no global agency zone.
 
 ## Consequences

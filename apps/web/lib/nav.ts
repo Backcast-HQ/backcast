@@ -21,15 +21,20 @@ export interface NavItem {
    * the brand's own section in the menu lights the page.
    */
   notUnder?: string;
+  /**
+   * Lit on this path and the pages under it, where `href` is only where the link lands: Settings
+   * goes to its first tab, and is lit on every tab.
+   */
+  section?: string;
 }
 
 /** Whether a nav item is the current page: its path, or (unless exact) a page under it. */
 export function isActive(
   pathname: string,
-  item: Pick<NavItem, "href" | "exact" | "root" | "notUnder">,
+  item: Pick<NavItem, "href" | "exact" | "root" | "notUnder" | "section">,
 ): boolean {
   const path = trimSlash(pathname);
-  const href = trimSlash(item.href);
+  const href = trimSlash(item.section ?? item.href);
   if (item.notUnder !== undefined) {
     const under = trimSlash(item.notUnder);
     if (path === under || path.startsWith(`${under}/`)) return false;
@@ -46,14 +51,15 @@ export function isActive(
  * items ("/w/demo" and "/w/demo/settings/api-keys") lights only the nearer one.
  */
 export function activeHref(pathname: string, items: readonly NavItem[]): string | undefined {
-  let best: string | undefined;
+  let best: NavItem | undefined;
+  const reach = (item: NavItem) => (item.section ?? item.href).length;
   for (const item of items) {
     if (item.host) continue;
-    if (isActive(pathname, item) && (best === undefined || item.href.length > best.length)) {
-      best = item.href;
+    if (isActive(pathname, item) && (best === undefined || reach(item) > reach(best))) {
+      best = item;
     }
   }
-  return best;
+  return best?.href;
 }
 
 function trimSlash(path: string): string {

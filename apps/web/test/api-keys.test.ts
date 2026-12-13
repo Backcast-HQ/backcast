@@ -86,6 +86,9 @@ describe("describeKeys", () => {
           reportingCurrency: "USD",
           reportingTimeZone: "UTC",
           businessType: "online_store",
+          accentColor: null,
+          logoBackground: null,
+          logo: null,
         },
       ],
     );

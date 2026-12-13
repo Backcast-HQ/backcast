@@ -3,6 +3,8 @@ import { checkDefinition } from "../src/definition.ts";
 import {
   BRAND_TYPES,
   CORE_STARTERS,
+  DASHBOARD_KEY,
+  dashboardDefinition,
   defaultStarters,
   STARTERS,
   starterDefinition,
@@ -113,6 +115,24 @@ describe("starters", () => {
         }
       }
     }
+  });
+
+  it("makes a Dashboard for every brand type, headline first, not offered in the picker", () => {
+    for (const ctx of contexts) {
+      const d = dashboardDefinition(ctx);
+      expect(checkDefinition(d), ctx.brandType).toMatchObject({ ok: true });
+      const [numbers, trend, spend, campaigns, targets] = d.tabs[0]?.modules ?? [];
+      expect(numbers).toMatchObject({ type: "kpis", spark: true, targets: true });
+      expect(trend).toMatchObject({
+        type: "chart",
+        width: "two_thirds",
+        metrics: [ctx.brandType === "lead_generation" ? "leads" : "revenue"],
+      });
+      expect(spend).toMatchObject({ chart: "donut", breakdown: "platform", width: "third" });
+      expect(campaigns).toMatchObject({ type: "table", rows: { breakdown: "campaign_name" } });
+      expect(targets).toMatchObject({ type: "targets", width: "third" });
+    }
+    expect(STARTERS.map((s) => s.key)).not.toContain(DASHBOARD_KEY);
   });
 
   it("leaves discounts and returns to the catalog's direction", () => {

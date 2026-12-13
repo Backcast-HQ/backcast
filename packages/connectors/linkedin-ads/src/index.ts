@@ -1,8 +1,10 @@
 // The LinkedIn Ads connector: campaign performance, website conversions and Lead Gen Form leads,
-// per day in UTC and the ad account's currency, read from the Marketing API's adAnalytics.
+// per day in UTC and the ad account's currency, read from the Marketing API's adAnalytics; and the
+// same per creative (ADR 0035).
 
 import {
   AccessDeniedError,
+  RateLimitedError,
   type AccountInfo,
   addDays,
   daysBetween,
@@ -24,6 +26,19 @@ import {
   urnId,
 } from "./client.ts";
 import {
+  CREATIVE_FIELDS,
+  CREATIVE_MEASURES,
+  type CreativeActionsRow,
+  creativeActionsRow,
+  type CreativeInfo,
+  type CreativeRow,
+  creativeRow,
+  toCreativeActionsRows,
+  toCreativeInfo,
+  toCreativeRow,
+  withMetadata,
+} from "./detail.ts";
+import {
   ACTION_FIELDS,
   type CampaignActionsRow,
   campaignActionsRow,
@@ -34,7 +49,17 @@ import {
   toCampaignActionsRows,
   toCampaignReportRow,
 } from "./rows.ts";
+import {
+  periodSpans,
+  REACH_FIELDS,
+  type ReachPeriod,
+  type ReachRow,
+  reachRow,
+  toReachRow,
+} from "./reach.ts";
 
+export { periodSpans, toReachRow } from "./reach.ts";
+export type { ReachRow } from "./reach.ts";
 export {
   API_BASE,
   API_VERSION,
@@ -49,7 +74,22 @@ export {
   toCampaignActionsRows,
   toCampaignReportRow,
 } from "./rows.ts";
-export type { CampaignActionsRow, CampaignInfo, CampaignReportRow, Credentials };
+export {
+  landingPage,
+  toCreativeActionsRows,
+  toCreativeInfo,
+  toCreativeRow,
+  typeOfAdFormat,
+  withMetadata,
+} from "./detail.ts";
+export type {
+  CampaignActionsRow,
+  CampaignInfo,
+  CampaignReportRow,
+  CreativeActionsRow,
+  CreativeRow,
+  Credentials,
+};
 
 export const configSchema = z.object({
   /** The ad account (sponsored account) id, digits only. */
@@ -62,6 +102,28 @@ export type Config = z.infer<typeof configSchema>;
  * conversion window), so the last 90 days are re-read every run.
  */
 const RESTATEMENT_DAYS = 90;
+/**
+ * Creatives are read every 6 hours (ADR 0035), each pass the whole 90 days, in spans of a week:
+ * creatives times days must stay under adAnalytics' 15,000 elements, and a fuller answer is
+ * halved and asked again.
+ */
+const DETAIL_EVERY_HOURS = 6;
+const CREATIVE_SPAN_DAYS = 7;
+/**
+ * At most this many single-creative reads a run, for the landing page and format of the post a
+ * creative sponsors. The busiest creatives go first; the rest fill on later runs, as the warehouse
+ * keeps a known landing page when a run has none.
+ */
+const METADATA_PER_RUN = 300;
+const CREATIVE_STATUSES = [
+  "ACTIVE",
+  "PAUSED",
+  "DRAFT",
+  "ARCHIVED",
+  "CANCELED",
+  "PENDING_DELETION",
+  "REMOVED",
+];
 /** Between the daily full passes, only the last week is re-read: three requests become one. */
 const QUICK_DAYS = 7;
 /**
@@ -112,7 +174,8 @@ async function currencyOf(ctx: CallContext, id: string): Promise<string> {
 
 const searchPage = z.object({
   elements: z.array(z.unknown()).default([]),
-  metadata: z.object({ nextPageToken: z.string().optional() }).optional(),
+  // LinkedIn may send the last page's token as null.
+  metadata: z.object({ nextPageToken: z.string().nullish() }).nullish(),
 });
 
 const CAMPAIGN_STATUSES = [
@@ -164,6 +227,7 @@ const campaignRecord = z.object({
   name: z.string().optional(),
   campaignGroup: z.string().optional(),
   objectiveType: z.string().optional(),
+  format: z.string().optional(),
 });
 const groupRecord = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
@@ -194,10 +258,93 @@ export async function loadCampaigns(
       name: c.name ?? "",
       ...(c.objectiveType ? { objective: c.objectiveType } : {}),
       ...(group ? { group } : {}),
+      ...(c.format ? { format: c.format } : {}),
     });
   }
   return out;
 }
+
+/**
+ * Every creative in the account, every status included, so a removed creative's history keeps its
+ * name, with what the finder says of its format and landing page.
+ */
+export async function loadCreatives(
+  ctx: CallContext,
+  accountId: string,
+  campaigns: ReadonlyMap<string, CampaignInfo>,
+): Promise<Map<string, CreativeInfo>> {
+  const out = new Map<string, CreativeInfo>();
+  let token: string | undefined;
+  do {
+    const query = [
+      "q=criteria",
+      `intendedStatuses=List(${CREATIVE_STATUSES.join(",")})`,
+      "pageSize=100",
+      ...(token ? [`pageToken=${encodeURIComponent(token)}`] : []),
+    ].join("&");
+    const page = searchPage.parse(
+      await linkedinGet(ctx, `/adAccounts/${accountId}/creatives`, query),
+    );
+    for (const raw of page.elements) {
+      const found = toCreativeInfo(raw, (id) => campaigns.get(id)?.format);
+      if (found) out.set(found[0], found[1]);
+    }
+    token = page.metadata?.nextPageToken || undefined;
+  } while (token);
+  return out;
+}
+
+/**
+ * Adds the landing page and format of the post each creative sponsors, from the creative's
+ * metadata, for the creatives in `elements` the creatives finder gave no landing page, busiest
+ * first. Uses the r_ads scope the connector already has. A creative LinkedIn won't answer for is
+ * left as it is; a rate limit stops the reads for this run, never the stream.
+ */
+export async function addMetadata(
+  ctx: CallContext,
+  accountId: string,
+  creatives: Map<string, CreativeInfo>,
+  elements: readonly unknown[],
+): Promise<{ read: number; wanted: number; limited: boolean }> {
+  const impressions = new Map<string, number>();
+  for (const e of elements) {
+    const parsed = statisticsKey.safeParse(e);
+    if (!parsed.success) continue;
+    const id = parsed.data.pivotValues
+      .map((v) => /^urn:li:sponsoredCreative:(\d+)$/.exec(v)?.[1])
+      .find(Boolean);
+    if (!id || creatives.get(id)?.finalUrl) continue;
+    impressions.set(id, (impressions.get(id) ?? 0) + (parsed.data.impressions ?? 0));
+  }
+  const wanted = [...impressions.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, METADATA_PER_RUN)
+    .map(([id]) => id);
+  let read = 0;
+  for (const id of wanted) {
+    const urn = encodeURIComponent(`urn:li:sponsoredCreative:${id}`);
+    try {
+      const raw = await linkedinGet(
+        ctx,
+        `/adAccounts/${accountId}/creatives/${urn}`,
+        "fields=id,metadata",
+      );
+      creatives.set(id, withMetadata(creatives.get(id), raw));
+      read++;
+    } catch (error) {
+      if (ctx.signal.aborted || error instanceof ReauthRequiredError) throw error;
+      if (error instanceof RateLimitedError) {
+        return { read, wanted: wanted.length, limited: true };
+      }
+      // Gone, refused or a passing failure: this creative keeps what the finder gave.
+    }
+  }
+  return { read, wanted: wanted.length, limited: false };
+}
+
+const statisticsKey = z
+  .object({ pivotValues: z.array(z.string()), impressions: z.number().optional() })
+  .loose();
 
 /** A window cut into spans of at most `days`, oldest first. */
 export function spans(window: DateWindow, days = MAX_DAYS_PER_REQUEST): DateWindow[] {
@@ -217,10 +364,17 @@ function restliDate(day: string): string {
 }
 
 /** The adAnalytics query for one account and span: one element per campaign and day. */
-export function analyticsQuery(accountId: string, span: DateWindow, fields: readonly string[]) {
+export function analyticsQuery(
+  accountId: string,
+  span: DateWindow,
+  fields: readonly string[],
+  by: "campaign" | "creative" = "campaign",
+) {
   return [
-    "q=analytics",
-    "pivot=CAMPAIGN",
+    // The statistics finder takes up to three pivots: a creative's element names its campaign too.
+    ...(by === "campaign"
+      ? ["q=analytics", "pivot=CAMPAIGN"]
+      : ["q=statistics", "pivots=List(CAMPAIGN,CREATIVE)"]),
     "timeGranularity=DAILY",
     `dateRange=(start:${restliDate(span.from)},end:${restliDate(span.to)})`,
     `accounts=List(${encodeURIComponent(`urn:li:sponsoredAccount:${accountId}`)})`,
@@ -229,6 +383,67 @@ export function analyticsQuery(accountId: string, span: DateWindow, fields: read
 }
 
 const analyticsPage = z.object({ elements: z.array(z.unknown()).default([]) });
+
+/**
+ * Reach for one level over one period: `timeGranularity=ALL`, so LinkedIn counts each member once
+ * across the range. One element per campaign, or the account's one; far under the 15,000 cap.
+ */
+export async function readReach(
+  ctx: CallContext,
+  accountId: string,
+  level: "campaign" | "account",
+  span: DateWindow,
+): Promise<unknown[]> {
+  const query = [
+    "q=analytics",
+    `pivot=${level === "campaign" ? "CAMPAIGN" : "ACCOUNT"}`,
+    "timeGranularity=ALL",
+    `dateRange=(start:${restliDate(span.from)},end:${restliDate(span.to)})`,
+    `accounts=List(${encodeURIComponent(`urn:li:sponsoredAccount:${accountId}`)})`,
+    `fields=${REACH_FIELDS.join(",")}`,
+  ].join("&");
+  return analyticsPage.parse(await linkedinGet(ctx, "/adAnalytics", query)).elements;
+}
+
+/**
+ * Reach once a day (ADR 0035), over a window the SDK starts on a period's first day: 14 days is
+ * the current and previous week, 62 the current and previous month.
+ */
+const REACH_WINDOW_DAYS: Record<ReachPeriod, number> = { week: 14, month: 62 };
+
+function reachStream(period: ReachPeriod) {
+  return defineStream<Config, Credentials, ReachRow>({
+    name: period === "week" ? "reach_weekly" : "reach_monthly",
+    grain: period,
+    timeZone: "utc",
+    restatementWindowDays: REACH_WINDOW_DAYS[period],
+    // LinkedIn keeps six months of daily data and rounds an older range out to whole months, which
+    // no week is: weeks are read back 26 weeks only, months as far as campaigns.
+    ...(period === "week" ? { backfillDays: 182 } : {}),
+    everyHours: 24,
+    rowSchema: reachRow,
+    key: ["campaignId"],
+    measures: ["reach", "impressions"],
+    async read(ctx, { window }) {
+      const id = ctx.config.adAccountId;
+      // The account read first: adAnalytics answers an account the member can't see with nothing.
+      await readAccount(ctx, id);
+      const rows: ReachRow[] = [];
+      let skipped = 0;
+      for (const span of periodSpans(window, period)) {
+        for (const level of ["campaign", "account"] as const) {
+          for (const element of await readReach(ctx, id, level, span)) {
+            const row = toReachRow(element, level, span);
+            if (row) rows.push(row);
+            else skipped++;
+          }
+        }
+      }
+      ctx.log("linkedin reach read", { period, window, rows: rows.length, skipped });
+      return { rows, cursor: null };
+    },
+  });
+}
 
 /**
  * Every element over a window. An answer at the cap may be cut short, and a short window read as
@@ -240,13 +455,14 @@ export async function readAnalytics(
   accountId: string,
   window: DateWindow,
   fields: readonly string[],
+  by: "campaign" | "creative" = "campaign",
 ): Promise<unknown[]> {
   const out: unknown[] = [];
-  const queue = spans(window);
+  const queue = spans(window, by === "campaign" ? MAX_DAYS_PER_REQUEST : CREATIVE_SPAN_DAYS);
   while (queue.length > 0) {
     const span = queue.shift() as DateWindow;
     const { elements } = analyticsPage.parse(
-      await linkedinGet(ctx, "/adAnalytics", analyticsQuery(accountId, span, fields)),
+      await linkedinGet(ctx, "/adAnalytics", analyticsQuery(accountId, span, fields, by)),
     );
     if (elements.length >= ELEMENT_CAP) {
       const days = daysBetween(span.from, span.to) + 1;
@@ -357,6 +573,10 @@ export const connector = defineConnector<Config, Credentials>({
         "follows",
         "videoViews",
         "engagements",
+        "videoP25",
+        "videoP50",
+        "videoP75",
+        "videoP100",
       ],
       async read(ctx, { window }) {
         const id = ctx.config.adAccountId;
@@ -386,5 +606,53 @@ export const connector = defineConnector<Config, Credentials>({
         return { rows, cursor: null };
       },
     }),
+    defineStream<Config, Credentials, CreativeRow>({
+      name: "creative_report_daily",
+      grain: "day",
+      timeZone: "utc",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_report_daily",
+      rowSchema: creativeRow,
+      key: ["campaignId", "creativeId"],
+      measures: [...CREATIVE_MEASURES],
+      async read(ctx, { window }) {
+        const id = ctx.config.adAccountId;
+        const currency = await currencyOf(ctx, id);
+        const campaigns = await loadCampaigns(ctx, id);
+        const creatives = await loadCreatives(ctx, id, campaigns);
+        const elements = await readAnalytics(ctx, id, window, CREATIVE_FIELDS, "creative");
+        const described = await addMetadata(ctx, id, creatives, elements);
+        const rows = elements.map((e) => toCreativeRow(e, creatives, currency));
+        ctx.log("linkedin creatives read", {
+          window,
+          rows: rows.length,
+          named: creatives.size,
+          described,
+        });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, CreativeActionsRow>({
+      name: "creative_actions_daily",
+      grain: "day",
+      timeZone: "utc",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_actions_daily",
+      rowSchema: creativeActionsRow,
+      key: ["campaignId", "creativeId", "actionType"],
+      measures: ["conversions", "conversionsValue"],
+      async read(ctx, { window }) {
+        const id = ctx.config.adAccountId;
+        const currency = await currencyOf(ctx, id);
+        const elements = await readAnalytics(ctx, id, window, CONVERSION_FIELDS, "creative");
+        const rows = elements.flatMap((e) => toCreativeActionsRows(e, currency));
+        ctx.log("linkedin creative actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    reachStream("week"),
+    reachStream("month"),
   ],
 });

@@ -300,6 +300,10 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   }
   const accountTimeZone = connection.accountTimeZone ?? "UTC";
   const store = credentialStore(db, deps.vault, workspaceId) satisfies CredentialStore;
+  // The workspace's pseudonymizer (ADR 0034): the connector gets the function, never its key.
+  const pseudonymize = await db.tenant.withWorkspace(workspaceId, (tx) =>
+    deps.vault.pseudonymizer(tx),
+  );
   const ctx: ConnectorContext<unknown, unknown> = {
     connectionId,
     // Set, with the credentials, by nextLogin before anything is read.
@@ -311,6 +315,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     log: (message: string, fields?: Record<string, unknown>) => log.info(message, fields),
     signal: req.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     reportUsage: (usage) => log.debug("platform usage", { ...usage }),
+    pseudonymize,
   };
 
   // Records a failure where it belongs: on the login when it's dead, on the link otherwise.

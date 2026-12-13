@@ -8,21 +8,24 @@ import {
 } from "../lib/share-views.ts";
 
 const brand = "6f1c3c2e-1b7a-4c9a-9f43-2d0f6a1e5b10";
+const report = "0b6d2f6e-7c1a-4d3e-8a2b-9c4e5f6a7b80";
 
 describe("readShareView", () => {
   it("reads each kind's controls", () => {
     expect(
-      readShareView({ kind: "brand_report", id: brand, controls: { month: "latest" } }),
+      readShareView({ kind: "brand_report", id: brand, controls: { month: "latest" } }, brand),
     ).toEqual({ kind: "brand_report", brandId: brand, controls: { month: "latest" } });
     expect(
-      readShareView({ kind: "brand_report", id: brand, controls: { month: "2026-11" } }),
+      readShareView({ kind: "brand_report", id: brand, controls: { month: "2026-11" } }, brand),
     ).toMatchObject({ controls: { month: "2026-11" } });
     const overview = { range: "last-28", compare: "none", metric: "revenue" };
-    expect(readShareView({ kind: "brand_overview", id: brand, controls: overview })).toEqual({
-      kind: "brand_overview",
-      brandId: brand,
-      controls: overview,
-    });
+    expect(readShareView({ kind: "brand_overview", id: brand, controls: overview }, brand)).toEqual(
+      {
+        kind: "brand_overview",
+        brandId: brand,
+        controls: overview,
+      },
+    );
   });
 
   it("refuses controls a kind doesn't take, internal targets above all", () => {
@@ -34,7 +37,7 @@ describe("readShareView", () => {
       {},
     ]) {
       expect(
-        readShareView({ kind: "brand_report", id: brand, controls }),
+        readShareView({ kind: "brand_report", id: brand, controls }, brand),
         JSON.stringify(controls),
       ).toBeNull();
     }
@@ -45,11 +48,38 @@ describe("readShareView", () => {
       { range: "last-28", compare: "none" },
     ]) {
       expect(
-        readShareView({ kind: "brand_overview", id: brand, controls }),
+        readShareView({ kind: "brand_overview", id: brand, controls }, brand),
         JSON.stringify(controls),
       ).toBeNull();
     }
-    expect(readShareView({ kind: "saved_report" as never, id: brand, controls: {} })).toBeNull();
+    expect(
+      readShareView({ kind: "saved_report", id: report, controls: { month: "latest" } }, brand),
+    ).toBeNull();
+  });
+
+  it("reads a saved report's link, which names the report and saves no controls", () => {
+    expect(readShareView({ kind: "saved_report", id: report, controls: {} }, brand)).toEqual({
+      kind: "saved_report",
+      brandId: brand,
+      reportId: report,
+      controls: {},
+    });
+    expect(
+      shareViewFor({ kind: "saved_report", brandId: brand, reportId: report, controls: {} }),
+    ).toEqual({ kind: "saved_report", id: report, controls: {} });
+    // A saved report takes its reader's picks from its own definition, never from here.
+    expect(
+      readerControls(
+        { kind: "saved_report", brandId: brand, reportId: report, controls: {} },
+        { range: "last-7", month: "2026-10" },
+      ),
+    ).toEqual({});
+  });
+
+  it("refuses a brand's view that names another brand", () => {
+    expect(
+      readShareView({ kind: "brand_report", id: report, controls: { month: "latest" } }, brand),
+    ).toBeNull();
   });
 
   it("stores a view back as plain JSON", () => {

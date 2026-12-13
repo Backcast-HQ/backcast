@@ -195,6 +195,7 @@ describe("requests", () => {
       name: "Demo Campaign 3",
       objective: "BRAND_AWARENESS",
       group: "Demo Group B",
+      format: "STANDARD_UPDATE",
     });
   });
 

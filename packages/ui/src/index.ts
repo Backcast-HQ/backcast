@@ -3,6 +3,7 @@ export { Button, buttonVariants, type ButtonProps } from "./button.tsx";
 export { Card, CardTitle } from "./card.tsx";
 export { cn } from "./cn.ts";
 export { Alert, Field, Input, type AlertTone } from "./field.tsx";
+export { Select } from "./select.tsx";
 export {
   formatChange,
   formatValue,
@@ -12,6 +13,29 @@ export {
 } from "./format.ts";
 export { Icon, type IconName, type IconProps } from "./icons.tsx";
 export { ChartLegend, LineChart, type LineChartProps } from "./line-chart.tsx";
+export {
+  EChart,
+  readChartColors,
+  tooltipLines,
+  tooltipStyle,
+  type ChartColors,
+  type ChartOption,
+  type MapOutline,
+} from "./echart.tsx";
+export { MapChart, US_STATES, WORLD, type MapArea } from "./map-chart.tsx";
+export {
+  ComboChart,
+  SeriesLegend,
+  type ComboChartProps,
+  type ComboSeries,
+} from "./combo-chart.tsx";
+export {
+  BreakdownBarChart,
+  PieChart,
+  type BarSeries,
+  type BreakdownBarChartProps,
+  type PieSlice,
+} from "./breakdown-charts.tsx";
 export { Modal, ModalButtons } from "./modal.tsx";
 export { ToastProvider, useToast } from "./toast.tsx";
 export { Logo, Mark, Wordmark, type LogoProps, type MarkProps } from "./logo.tsx";

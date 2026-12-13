@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { safeHref, safeLink, safeLinks } from "../lib/host-links.ts";
+import { HOST_LINK_ICONS } from "@backcast/plugin-api";
+import { safeHref, safeIcon, safeLink, safeLinks } from "../lib/host-links.ts";
 
 describe("safeHref", () => {
   it("keeps paths on this host and http(s) URLs", () => {
@@ -62,5 +63,39 @@ describe("safeLinks", () => {
       { label: "Two", href: "https://example.com/2" },
     ]);
     expect(safeLinks("not a list")).toEqual([]);
+  });
+});
+
+describe("safeIcon", () => {
+  it("keeps every icon of the fixed set", () => {
+    for (const icon of HOST_LINK_ICONS) expect(safeIcon(icon)).toBe(icon);
+  });
+
+  it("ignores anything else", () => {
+    for (const icon of ["rocket", "Billing", " billing", "", "toString", 1, null, undefined, {}]) {
+      expect(safeIcon(icon)).toBeNull();
+    }
+  });
+});
+
+describe("a link's icon", () => {
+  it("stays on a workspace link when it's one of the set, and is left off otherwise", () => {
+    expect(
+      safeLinks([
+        { label: "Billing", href: "/billing", icon: "billing" },
+        { label: "Odd", href: "/odd", icon: "rocket" },
+        { label: "Bad", href: "javascript:void 0", icon: "help" },
+      ]),
+    ).toEqual([
+      { label: "Billing", href: "/billing", icon: "billing" },
+      { label: "Odd", href: "/odd" },
+    ]);
+  });
+
+  it("is ignored on a single action link (a refused brand, a read-only workspace)", () => {
+    expect(safeLink({ label: "Upgrade", href: "/plan", icon: "plan" })).toEqual({
+      label: "Upgrade",
+      href: "/plan",
+    });
   });
 });

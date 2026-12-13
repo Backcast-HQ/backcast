@@ -7,6 +7,7 @@ export {
   type Migration,
 } from "./migrate.ts";
 export * from "./schema/index.ts";
+export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
 export {
   aiKeyContext,
   canKeepKey,
@@ -65,6 +66,7 @@ export {
   type NewBrand,
   type NewWorkspace,
 } from "./members.ts";
+export { getBrandLogo, removeBrandLogo, setBrandLogo, type BrandLogo } from "./brand-logos.ts";
 export {
   getPurchaseActions,
   MAX_PURCHASE_ACTIONS,
@@ -73,6 +75,14 @@ export {
   type PurchaseAction,
   type SetPurchaseActionsResult,
 } from "./purchase-actions.ts";
+export {
+  getLeadActions,
+  LEAD_ACTION_PROVIDERS,
+  MAX_LEAD_ACTIONS,
+  setLeadActions,
+  type LeadAction,
+  type SetLeadActionsResult,
+} from "./lead-actions.ts";
 export {
   listBrandConnections,
   listWorkspaceConnections,
@@ -169,6 +179,7 @@ export {
   listShareLinks,
   parseShareToken,
   recordShareView,
+  revokeReportLinks,
   revokeShareLink,
   SHARE_LABEL_MAX,
   shareLinkToken,
@@ -176,6 +187,26 @@ export {
   type ShareLinkSummary,
   type ShareView,
 } from "./share-links.ts";
+export {
+  checkOperateAsRequest,
+  hashOperateAsToken,
+  isOperateAsToken,
+  listOperateAsSessions,
+  newOperateAsToken,
+  OPERATE_AS_LINK_SECONDS,
+  OPERATE_AS_MAX_MINUTES,
+  OPERATE_AS_REASON_MAX,
+  OPERATE_AS_STAFF_NAME_MAX,
+  OperateAsRefusedError,
+  operateAsStore,
+  startOperateAs,
+  type ActiveOperateAs,
+  type OperateAsRecord,
+  type OperateAsRequest,
+  type OperateAsStaff,
+  type OperateAsStore,
+  type StartedOperateAs,
+} from "./operate-as.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
@@ -211,6 +242,7 @@ export {
   type RateLimitStore,
   type RateLimitWindow,
 } from "./rate-limits.ts";
+export { type ReleaseStore, type StoredReleaseCheck } from "./releases.ts";
 export {
   systemDatabase,
   type ApiKeyIdentity,
@@ -253,6 +285,13 @@ export {
   type ShopRedaction,
 } from "./shop-redact.ts";
 export {
+  eraseShopifyCustomer,
+  erasedPseudonyms,
+  scrubErased,
+  shopifyCustomerOrders,
+  type ErasedCustomer,
+} from "./pseudonyms.ts";
+export {
   copyBrandFields,
   createField,
   deleteField,
@@ -274,6 +313,7 @@ export {
   duplicateReport,
   detachReport,
   discardDraft,
+  ensureDashboard,
   getPublishedReport,
   getReport,
   KEEP_DRAFT_SAVES,
@@ -291,6 +331,7 @@ export {
   templateReportServices,
   useTemplateProposal,
   waitingTemplateProposal,
+  type NewDashboard,
   type NewReport,
   type ProposalOutcome,
   type PublishedReport,

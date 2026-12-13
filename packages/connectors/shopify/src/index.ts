@@ -20,23 +20,25 @@ import {
   credentialsSchema,
   graphql,
   refreshToken,
+  ShopifyAccessDeniedError,
 } from "./client.ts";
 import {
-  AGREEMENT_SALES_QUERY,
+  agreementSalesQuery,
   type AgreementNode,
   agreementSalesPage,
   isTruncated,
-  ORDER_AGREEMENTS_QUERY,
+  orderAgreementsQuery,
   orderAgreementsPage,
   type OrderNode,
-  ORDERS_QUERY,
   ordersPage,
+  ordersQuery,
   ordersSearch,
   saleRow,
   type SaleRow,
   saleRows,
 } from "./sales.ts";
-import { ORDER_ROWS_QUERY, orderRow, type OrderRow, orderRowOf, orderRowsPage } from "./orders.ts";
+import type { OrderAccess } from "./customer.ts";
+import { orderRow, type OrderRow, orderRowOf, orderRowsPage, orderRowsQuery } from "./orders.ts";
 
 export {
   expiringToken,
@@ -87,19 +89,27 @@ function shopOf(config: Config, credentials: Credentials): string {
 }
 
 /** The rest of an order whose agreements or sales ran past their page. */
-async function completeOrder(ctx: CallContext, shop: string, o: OrderNode): Promise<OrderNode> {
+async function completeOrder(
+  ctx: CallContext,
+  shop: string,
+  o: OrderNode,
+  withProduct: boolean,
+): Promise<OrderNode> {
   const nodes: AgreementNode[] = [];
   let after: string | null = null;
   do {
     const page = orderAgreementsPage.parse(
-      await graphql(ctx, shop, API_VERSION, ORDER_AGREEMENTS_QUERY, { id: o.id, after }),
+      await graphql(ctx, shop, API_VERSION, orderAgreementsQuery(withProduct), {
+        id: o.id,
+        after,
+      }),
     );
     if (page.order === null) throw new TransientError(`Shopify order ${o.id} vanished mid-read`);
     // Each agreement is found again later by the cursor before it: the page's own `after` for
     // the first, the previous edge's cursor for the rest.
     let before = after;
     for (const edge of page.order.agreements.edges) {
-      nodes.push(await completeAgreement(ctx, shop, o.id, before, edge.node));
+      nodes.push(await completeAgreement(ctx, shop, o.id, before, edge.node, withProduct));
       before = edge.cursor;
     }
     const info = page.order.agreements.pageInfo;
@@ -114,12 +124,13 @@ async function completeAgreement(
   orderId: string,
   before: string | null,
   a: AgreementNode,
+  withProduct: boolean,
 ): Promise<AgreementNode> {
   const sales = [...a.sales.nodes];
   let info = a.sales.pageInfo;
   while (info.hasNextPage) {
     const page = agreementSalesPage.parse(
-      await graphql(ctx, shop, API_VERSION, AGREEMENT_SALES_QUERY, {
+      await graphql(ctx, shop, API_VERSION, agreementSalesQuery(withProduct), {
         id: orderId,
         after: before,
         salesAfter: info.endCursor,
@@ -149,6 +160,51 @@ async function needAllOrders(ctx: CallContext, shop: string, from: string, mode:
       );
     }
   }
+}
+
+/**
+ * One page of orders, with each order's place (ADR 0031) while the shop shares addresses. Address
+ * fields are protected customer data: a shop that hasn't granted the app access to them refuses the
+ * query, and the rest of the run reads orders without a place, so orders and sales still load and
+ * only the map stays empty. A refusal that isn't about addresses fails the same way without them.
+ */
+async function orderPage(
+  ctx: CallContext & { log: (message: string, fields?: Record<string, unknown>) => void },
+  shop: string,
+  query: (access: OrderAccess) => string,
+  variables: Record<string, unknown>,
+  access: OrderAccess,
+): Promise<unknown> {
+  for (;;) {
+    try {
+      return await graphql(ctx, shop, API_VERSION, query(access), variables);
+    } catch (error) {
+      // Only a refusal of what the query asks for: a token Shopify refuses outright fails the run.
+      if (!(error instanceof ShopifyAccessDeniedError)) throw error;
+      // Addresses are level 2, which includes level 1: drop the place first, then the customer.
+      if (access.place) {
+        access.place = false;
+        ctx.log("shopify refused order addresses; loading orders without a place", {
+          reason: error.message,
+        });
+      } else if (access.customer) {
+        access.customer = false;
+        ctx.log("shopify refused order customers; loading orders without a customer key", {
+          reason: error.message,
+        });
+      } else {
+        throw error;
+      }
+    }
+  }
+}
+
+/**
+ * What the first orders query of a run asks for: the place, and the customer where the shop granted
+ * read_customers, which Backcast doesn't require (ADR 0034).
+ */
+function orderAccess(granted: ReadonlySet<string>): OrderAccess {
+  return { place: true, customer: granted.has("read_customers") || granted.has("write_customers") };
 }
 
 export const connector = defineConnector<Config, Credentials>({
@@ -216,14 +272,18 @@ export const connector = defineConnector<Config, Credentials>({
         // An order updated mid-read can appear on two pages; the later copy wins.
         const byOrder = new Map<string, SaleRow[]>();
         const q = ordersSearch(window);
+        // A product's id and type need read_products, which Backcast doesn't require (ADR 0034):
+        // without it, product lines still keep their title, variant, vendor and SKU.
+        const granted = await accessScopes(ctx, shop);
+        const access = orderAccess(granted);
+        const withProduct = granted.has("read_products") || granted.has("write_products");
+        const query = (a: OrderAccess) => ordersQuery(a, withProduct);
         let after: string | null = null;
         do {
-          const page = ordersPage.parse(
-            await graphql(ctx, shop, API_VERSION, ORDERS_QUERY, { q, after }),
-          );
+          const page = ordersPage.parse(await orderPage(ctx, shop, query, { q, after }, access));
           for (const o of page.orders.nodes) {
-            const full = isTruncated(o) ? await completeOrder(ctx, shop, o) : o;
-            byOrder.set(o.id, saleRows(full, ctx.accountTimeZone));
+            const full = isTruncated(o) ? await completeOrder(ctx, shop, o, withProduct) : o;
+            byOrder.set(o.id, saleRows(full, ctx.accountTimeZone, ctx.pseudonymize));
           }
           const info = page.orders.pageInfo;
           after = info.hasNextPage ? info.endCursor : null;
@@ -250,12 +310,15 @@ export const connector = defineConnector<Config, Credentials>({
         // An order updated mid-read can appear on two pages; the later copy wins.
         const byOrder = new Map<string, OrderRow>();
         const q = ordersSearch(window);
+        const access = orderAccess(await accessScopes(ctx, shop));
         let after: string | null = null;
         do {
           const page = orderRowsPage.parse(
-            await graphql(ctx, shop, API_VERSION, ORDER_ROWS_QUERY, { q, after }),
+            await orderPage(ctx, shop, orderRowsQuery, { q, after }, access),
           );
-          for (const o of page.orders.nodes) byOrder.set(o.id, orderRowOf(o, ctx.accountTimeZone));
+          for (const o of page.orders.nodes) {
+            byOrder.set(o.id, orderRowOf(o, ctx.accountTimeZone, ctx.pseudonymize));
+          }
           const info = page.orders.pageInfo;
           after = info.hasNextPage ? info.endCursor : null;
         } while (after);

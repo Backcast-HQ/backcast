@@ -11,6 +11,7 @@ import {
 } from "../../lib/auth.ts";
 import { authErrorMessage, confirmedUrl, safeNext } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
+import { endCurrentOperateAs } from "../../lib/operate-as.ts";
 import { rateLimiter } from "../../lib/rate-limits.ts";
 import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
@@ -170,6 +171,9 @@ const sessionCookies = (prefix: string) =>
   ]);
 
 export async function signOut(): Promise<void> {
+  // In a session as a member (ADR 0030), signing out ends that session, and only that: the
+  // browser's own sign-in, if any, is left alone.
+  if (await endCurrentOperateAs()) redirect("/operate-as/ended");
   try {
     await getAuth().api.signOut({ headers: await headers() });
   } catch {

@@ -26,6 +26,7 @@ import {
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
 import { canSendEmail, sendEmail } from "@backcast/core/email";
+import { updateCheckEnabled } from "@backcast/core/updates";
 import {
   resolveHostServices,
   startHostKeyring,
@@ -42,7 +43,9 @@ import { demoEnabled, startDemo } from "./demo.ts";
 import { runBackfill } from "./backfill-job.ts";
 import { PER_WORKER, startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
+import { startOperateAsSweep, workerOperateAs } from "./operate-as.ts";
 import { startQueryLogSweep } from "./query-logs.ts";
+import { startUpdateCheck, stopUpdateCheck } from "./update-check.ts";
 import { RETENTION_LOCK_WAIT_MS, startRetention, SYNC_RETENTION_WAIT_MS } from "./retention.ts";
 import { ShopifyUnansweredError, startShopRedactions } from "./shop-redact.ts";
 import { DEFAULT_TIMEOUT_MS, syncConnection } from "./sync.ts";
@@ -63,13 +66,16 @@ if (!url) {
 const systemUrl = process.env.DATABASE_SYSTEM_URL;
 let demo = false;
 let fx = false;
+let updateCheck = false;
 let retention: RetentionSettings = { rawMonths: null, whMonths: null };
 let vault: Vault;
 let workspaceAccess: HostServices["workspaceAccess"];
+let onOperateAs: HostServices["onOperateAs"];
 try {
   // Two plugins setting the same host service stops the worker here, as it stops the web app.
   const services = resolveHostServices(plugins);
   workspaceAccess = services.workspaceAccess;
+  onOperateAs = services.onOperateAs;
   // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
   // supply the keyring instead (the masterKeyring host service).
   vault = new Vault(
@@ -77,6 +83,7 @@ try {
   );
   demo = demoEnabled(process.env.BACKCAST_DEMO);
   fx = fxEnabled(process.env.BACKCAST_FX);
+  updateCheck = updateCheckEnabled(process.env.BACKCAST_UPDATE_CHECK);
   // A retention setting under 13 months, or not a number, stops the worker (ADR 0025).
   retention = retentionSettings(process.env);
   for (const warning of retentionWarnings(retention)) log.warn(warning);
@@ -128,15 +135,19 @@ log.info("job runner started");
 // Jobs reach tenant data through this pool, always inside withWorkspace.
 // Pools and locks log through the worker's logger, so a dropped connection says it's the worker's.
 const db = connect(url, { max: 10, log });
-// Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
-startPlugins(
-  plugins,
-  (plugin) => ({ reports: templateReportServices(db.tenant, plugin.name) }),
-  (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
-);
 const system: SystemDatabase | undefined = systemUrl
   ? systemDatabase(systemUrl, { log })
   : undefined;
+// Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
+startPlugins(
+  plugins,
+  (plugin) => ({
+    reports: templateReportServices(db.tenant, plugin.name),
+    // Sessions as a member (ADR 0030): ending one works here; starting one is the web app's.
+    sessions: workerOperateAs(plugin.name, { system, hook: onOperateAs, log }),
+  }),
+  (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
+);
 // With retention on, warehouse writes (syncs, the demo load) hold the retention lock shared, each
 // on a connection of its own, so the daily job never drops a month one is writing (ADR 0025).
 const writeLock = retentionOn(retention)
@@ -176,6 +187,30 @@ if (!fx) {
     Sentry.captureException(error);
   }
 }
+if (!updateCheck) {
+  log.info("update check is off (BACKCAST_UPDATE_CHECK=off)");
+  try {
+    await stopUpdateCheck(boss);
+  } catch (error) {
+    log.warn("could not take away the update check's schedule", { error });
+  }
+} else if (!system) {
+  log.warn("update check is off: DATABASE_SYSTEM_URL is not set");
+} else {
+  // Asks GitHub's public releases API daily, sending nothing about this install.
+  try {
+    await startUpdateCheck({
+      boss,
+      system,
+      log,
+      running: process.env.BACKCAST_VERSION,
+      canSend: canSendEmail,
+      mail: sendEmail,
+    });
+  } catch (error) {
+    log.warn("could not start the update check", { error });
+  }
+}
 if (system) {
   try {
     await startQueryLogSweep({ boss, system, log });
@@ -185,6 +220,15 @@ if (system) {
   }
 } else {
   log.warn("query logs aren't swept: DATABASE_SYSTEM_URL is not set");
+}
+// Sessions as a member (ADR 0030): end the ones that ran out, and tell the host.
+if (system) {
+  try {
+    await startOperateAsSweep({ boss, system, hook: onOperateAs, log });
+  } catch (error) {
+    log.error("could not start the operate-as sweep", { error });
+    Sentry.captureException(error);
+  }
 }
 // Run with or without the system role; only their sweep needs it.
 try {

@@ -1,7 +1,17 @@
 "use client";
 
 import { LOCAL_PRESETS, PROVIDER_COPY, PROVIDERS, type Provider } from "@backcast/ai/catalog";
-import { Alert, Button, Field, Icon, Input, Modal, ModalButtons, useToast } from "@backcast/ui";
+import {
+  Alert,
+  Button,
+  Field,
+  Icon,
+  Input,
+  Modal,
+  ModalButtons,
+  Select,
+  useToast,
+} from "@backcast/ui";
 import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 import {
   removeAi,
@@ -10,9 +20,6 @@ import {
   type SaveState,
 } from "../app/(app)/w/[slug]/settings/ai/actions.ts";
 import type { AiField } from "../lib/ai-forms.ts";
-
-const SELECT =
-  "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
 
 /** The saved settings as the page may show them: never the key, only whether one is saved. */
 export interface SavedAi {
@@ -119,10 +126,9 @@ function SettingsForm({
       ) : null}
       <input type="hidden" name="slug" value={slug} />
       <Field id={id("provider")} label="Provider" error={fieldError("provider")}>
-        <select
+        <Select
           id={id("provider")}
           name="provider"
-          className={SELECT}
           value={provider}
           onChange={(e) => setProvider(e.target.value as Provider)}
           {...invalid("provider")}
@@ -132,7 +138,7 @@ function SettingsForm({
               {PROVIDER_COPY[p].label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {copy.needsBaseUrl ? (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Local servers">

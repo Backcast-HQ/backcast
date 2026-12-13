@@ -2,9 +2,11 @@
 // the browser, with the same evaluator the reports use.
 import {
   CAMPAIGN_FIELDS,
+  conditionsOf,
   customReads,
   FieldDefinition,
   FieldKey,
+  isGroup,
   MAX_PART,
   patternProblem,
   referenceProblem,
@@ -12,7 +14,9 @@ import {
   type FieldCondition,
   type FieldOperator,
   type FieldOutput,
+  type FieldMatch,
   type FieldRule,
+  type FieldTest,
 } from "@backcast/core/fields";
 import { fieldValues, type Campaign, type FieldRules } from "@backcast/semantic/fields";
 
@@ -111,14 +115,32 @@ export const emptyRule = (): FieldRule => ({
   then: { value: "" },
 });
 
+/** How the editor and the card say "all" and "any" between conditions. */
+export const MATCH_WORDS: Record<FieldMatch, { joiner: string; label: string }> = {
+  all: { joiner: "and", label: "all" },
+  any: { joiner: "or", label: "any" },
+};
+
+/** A new group inside a rule: the other way round from the rule, which is why it's wanted. */
+export const emptyGroup = (rule: FieldMatch): FieldTest => ({
+  op: rule === "any" ? "all" : "any",
+  when: [
+    { field: "campaign_name", op: "contains", value: "" },
+    { field: "campaign_name", op: "contains", value: "" },
+  ],
+});
+
+const cleanCondition = (c: FieldCondition): FieldCondition =>
+  "values" in c ? { ...c, values: c.values.map((v) => v.trim()).filter(Boolean) } : c;
+
 /** A draft as it's checked and saved: each "one of" value trimmed, blank ones dropped. */
 export function cleanDraft<T extends FieldRules>(draft: T): T {
   return {
     ...draft,
     rules: draft.rules.map((rule) => ({
       ...rule,
-      when: rule.when.map((c) =>
-        "values" in c ? { ...c, values: c.values.map((v) => v.trim()).filter(Boolean) } : c,
+      when: rule.when.map((t) =>
+        isGroup(t) ? { ...t, when: t.when.map(cleanCondition) } : cleanCondition(t),
       ),
     })),
   };
@@ -148,11 +170,15 @@ export function draftProblems(
     }
   }
   // A pattern's problem in its own words, as typed.
+  const patternAt = (c: FieldCondition, path: string) => {
+    if (c.op !== "matches") return;
+    const problem = patternProblem(c.pattern);
+    if (problem) problems.set(`${path}.pattern`, problem);
+  };
   draft.rules.forEach((rule, r) =>
-    rule.when.forEach((c, i) => {
-      if (c.op !== "matches") return;
-      const problem = patternProblem(c.pattern);
-      if (problem) problems.set(`rules.${r}.when.${i}.pattern`, problem);
+    rule.when.forEach((t, i) => {
+      if (isGroup(t)) t.when.forEach((c, j) => patternAt(c, `rules.${r}.when.${i}.when.${j}`));
+      else patternAt(t, `rules.${r}.when.${i}`);
     }),
   );
   const all = new Map(others);
@@ -195,10 +221,14 @@ export function preview(
   const fields = new Map(others);
   fields.set(key, draft);
   const broken = draft.rules.some((r) =>
-    r.when.some((c) => c.op === "matches" && patternProblem(c.pattern) !== null),
+    conditionsOf(r).some((c) => c.op === "matches" && patternProblem(c.pattern) !== null),
   );
   if (broken) {
     return { buckets: [], totalSpend: 0, unconverted: 0, error: "a pattern above needs fixing" };
+  }
+  // An empty group can't be saved, and "all of nothing" would preview as matching everything.
+  if (draft.rules.some((r) => r.when.some((t) => isGroup(t) && t.when.length === 0))) {
+    return { buckets: [], totalSpend: 0, unconverted: 0, error: "a group above needs a condition" };
   }
   const byValue = new Map<string | null, Bucket>();
   let totalSpend = 0;

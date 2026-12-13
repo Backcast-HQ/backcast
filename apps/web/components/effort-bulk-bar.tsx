@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button } from "@backcast/ui";
+import { Alert, Button, Select } from "@backcast/ui";
 import { useActionState, useEffect, useRef } from "react";
 import { changeEfforts } from "../app/(app)/w/[slug]/b/[brandId]/efforts/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
@@ -65,13 +65,7 @@ export function EffortBulkBar({
           <label htmlFor="bulk-engagement" className="text-xs text-text-2">
             Assign the ticked efforts to
           </label>
-          <select
-            id="bulk-engagement"
-            ref={select}
-            name="engagement"
-            defaultValue={assignTo}
-            className="h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text"
-          >
+          <Select id="bulk-engagement" ref={select} name="engagement" defaultValue={assignTo}>
             <option value="">Pick an engagement</option>
             {engagements.map((e) => (
               <option key={e.id} value={e.id}>
@@ -79,7 +73,7 @@ export function EffortBulkBar({
               </option>
             ))}
             <option value="none">No engagement</option>
-          </select>
+          </Select>
         </div>
         <Button type="submit" name="intent" value="assign" disabled={pending}>
           Assign

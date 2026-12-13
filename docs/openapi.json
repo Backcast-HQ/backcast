@@ -134,21 +134,117 @@
             "enum": ["previous_period", "previous_year"]
           },
           "group_by": {
-            "description": "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), or one of the brand's custom dimensions, by its key. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension; others answer null with a not_by_dimension warning.",
+            "description": "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
             "anyOf": [
-              { "type": "string", "enum": ["platform", "campaign_name"] },
+              {
+                "type": "string",
+                "enum": [
+                  "platform",
+                  "campaign_name",
+                  "web.channel_group",
+                  "web.source",
+                  "web.medium",
+                  "web.campaign",
+                  "web.device",
+                  "web.new_vs_returning",
+                  "web.landing_page",
+                  "web.page",
+                  "web.event_name",
+                  "web.item_name",
+                  "web.item_brand",
+                  "web.item_category",
+                  "search.query",
+                  "search.device",
+                  "geo.country",
+                  "geo.region",
+                  "product.title",
+                  "product.variant",
+                  "product.vendor",
+                  "product.type",
+                  "product.sku",
+                  "order.customer_type",
+                  "order.sales_channel",
+                  "order.discount_code",
+                  "order.landing_page",
+                  "order.referring_site",
+                  "order.visit_source",
+                  "order.utm_source",
+                  "order.utm_medium",
+                  "order.utm_campaign",
+                  "order.utm_content",
+                  "order.utm_term",
+                  "customer.cohort",
+                  "ad.ad_group",
+                  "ad.ad",
+                  "ad.ad_type",
+                  "ad.landing_page",
+                  "ad.device",
+                  "ad.keyword",
+                  "ad.match_type",
+                  "ad.search_term",
+                  "ad.campaign_group"
+                ]
+              },
               { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
             ]
           },
           "filter": {
-            "description": "Count only rows whose dimension has one of these values (null: no value). One filter, or a list of up to 5 on different dimensions, all of which must match. A platform filter applies to every metric; for a campaign or custom dimension filter, metrics that can't be split answer null with a not_by_dimension warning.",
+            "description": "Count only rows whose dimension has one of these values (null: no value). One filter, or a list of up to 5 on different dimensions, all of which must match. A platform filter applies to every metric; for any other, metrics whose source lacks the dimension answer null with a not_by_dimension warning.",
             "anyOf": [
               {
                 "type": "object",
                 "properties": {
                   "dimension": {
                     "anyOf": [
-                      { "type": "string", "enum": ["platform", "campaign_name"] },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "platform",
+                          "campaign_name",
+                          "web.channel_group",
+                          "web.source",
+                          "web.medium",
+                          "web.campaign",
+                          "web.device",
+                          "web.new_vs_returning",
+                          "web.landing_page",
+                          "web.page",
+                          "web.event_name",
+                          "web.item_name",
+                          "web.item_brand",
+                          "web.item_category",
+                          "search.query",
+                          "search.device",
+                          "geo.country",
+                          "geo.region",
+                          "product.title",
+                          "product.variant",
+                          "product.vendor",
+                          "product.type",
+                          "product.sku",
+                          "order.customer_type",
+                          "order.sales_channel",
+                          "order.discount_code",
+                          "order.landing_page",
+                          "order.referring_site",
+                          "order.visit_source",
+                          "order.utm_source",
+                          "order.utm_medium",
+                          "order.utm_campaign",
+                          "order.utm_content",
+                          "order.utm_term",
+                          "customer.cohort",
+                          "ad.ad_group",
+                          "ad.ad",
+                          "ad.ad_type",
+                          "ad.landing_page",
+                          "ad.device",
+                          "ad.keyword",
+                          "ad.match_type",
+                          "ad.search_term",
+                          "ad.campaign_group"
+                        ]
+                      },
                       { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
                     ]
                   },
@@ -157,7 +253,7 @@
                     "maxItems": 200,
                     "type": "array",
                     "items": {
-                      "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                      "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }]
                     }
                   }
                 },
@@ -173,7 +269,55 @@
                   "properties": {
                     "dimension": {
                       "anyOf": [
-                        { "type": "string", "enum": ["platform", "campaign_name"] },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "platform",
+                            "campaign_name",
+                            "web.channel_group",
+                            "web.source",
+                            "web.medium",
+                            "web.campaign",
+                            "web.device",
+                            "web.new_vs_returning",
+                            "web.landing_page",
+                            "web.page",
+                            "web.event_name",
+                            "web.item_name",
+                            "web.item_brand",
+                            "web.item_category",
+                            "search.query",
+                            "search.device",
+                            "geo.country",
+                            "geo.region",
+                            "product.title",
+                            "product.variant",
+                            "product.vendor",
+                            "product.type",
+                            "product.sku",
+                            "order.customer_type",
+                            "order.sales_channel",
+                            "order.discount_code",
+                            "order.landing_page",
+                            "order.referring_site",
+                            "order.visit_source",
+                            "order.utm_source",
+                            "order.utm_medium",
+                            "order.utm_campaign",
+                            "order.utm_content",
+                            "order.utm_term",
+                            "customer.cohort",
+                            "ad.ad_group",
+                            "ad.ad",
+                            "ad.ad_type",
+                            "ad.landing_page",
+                            "ad.device",
+                            "ad.keyword",
+                            "ad.match_type",
+                            "ad.search_term",
+                            "ad.campaign_group"
+                          ]
+                        },
                         { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
                       ]
                     },
@@ -182,7 +326,7 @@
                       "maxItems": 200,
                       "type": "array",
                       "items": {
-                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "null" }]
+                        "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }]
                       }
                     }
                   },
@@ -420,9 +564,31 @@
               "code": { "type": "string", "const": "not_by_dimension" },
               "metric": { "type": "string" },
               "input": { "type": "string" },
-              "dimension": { "type": "string" }
+              "dimension": { "type": "string" },
+              "platform": { "type": "string" }
             },
             "required": ["code", "metric", "input", "dimension"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "not_by_period" },
+              "metric": { "type": "string" },
+              "input": { "type": "string" },
+              "periods": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["week", "month"] }
+              }
+            },
+            "required": ["code", "metric", "input"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "approximate_bound" },
+              "metric": { "type": "string" }
+            },
+            "required": ["code", "metric"]
           },
           {
             "type": "object",
@@ -436,19 +602,6 @@
               }
             },
             "required": ["code", "currency", "date"]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": { "type": "string", "const": "time_zone_mismatch" },
-              "connection_id": {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-              },
-              "time_zone": { "type": "string" }
-            },
-            "required": ["code", "connection_id", "time_zone"]
           },
           {
             "type": "object",

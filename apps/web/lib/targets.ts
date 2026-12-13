@@ -8,7 +8,7 @@ import {
   type TargetPeriod,
   type TargetRule,
 } from "@backcast/db";
-import { getMetric, METRICS } from "@backcast/semantic";
+import { getMetric, LISTED_METRICS } from "@backcast/semantic";
 import type { TargetStatus } from "@backcast/goals";
 import { formatValue, type BadgeTone, type ValueUnit } from "@backcast/ui";
 import { dayText, removedLabel } from "./retention.ts";
@@ -28,7 +28,7 @@ export const PERIOD_LABELS: Record<TargetPeriod, string> = {
 
 /** The new-target form's lists: the catalog's metrics, the rules and the periods. */
 export const TARGET_CHOICES = {
-  metrics: METRICS.map((m) => ({ value: m.key, label: m.label })),
+  metrics: LISTED_METRICS.map((m) => ({ value: m.key, label: m.label })),
   rules: TARGET_RULES.map((r) => ({ value: r, label: RULE_LABELS[r] })),
   periods: TARGET_PERIODS.map((p) => ({
     value: p,
@@ -98,7 +98,9 @@ export const newTargetForm = z
     brandId: z.uuid(),
     engagementId: z.uuid().optional(),
     effortId: z.uuid().optional(),
-    metricKey: z.string().refine((k) => getMetric(k) !== undefined, "Pick a metric from the list."),
+    metricKey: z
+      .string()
+      .refine((k) => LISTED_METRICS.some((m) => m.key === k), "Pick a metric from the list."),
     rule: z.enum(TARGET_RULES, "Pick a rule."),
     period: z.enum(TARGET_PERIODS, "Pick a period."),
     value: targetValueField,

@@ -11,6 +11,7 @@ import {
   updateReportTemplate,
   listBrandFields,
   deleteReport,
+  revokeReportLinks,
   detachReport,
   discardDraft,
   getBrand,
@@ -28,12 +29,8 @@ import {
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { reportBuilderEnabled } from "../../../../../../../lib/report-builder.ts";
-import {
-  monthlyDefinition,
-  startDefinition,
-  START_BLANK,
-} from "../../../../../../../lib/report-start.ts";
+import { dashboardStarter } from "../../../../../../../lib/dashboard.ts";
+import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
 import {
   canDetachReports,
   canManageTemplates,
@@ -44,6 +41,8 @@ import {
   templateChoices,
 } from "../../../../../../../lib/report-templates.ts";
 import { hostTemplateFor, reportTemplatesSource } from "../../../../../../../lib/plugins.ts";
+import { hidesPeople, personName } from "../../../../../../../lib/demo-privacy.ts";
+import { appNow } from "../../../../../../../lib/clock.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -51,7 +50,6 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 export interface NewReportState {
   error?: string;
   name?: string;
-  start?: string;
 }
 
 /**
@@ -69,16 +67,16 @@ export type PublishReportState =
   { published: true; updatedAt: string; version: number } | ({ published?: false } & RefusedState);
 
 /** "Someone saved after you opened it" in words, for any refused change. */
-function conflictMessage(e: ReportConflictError): string {
+function conflictMessage(e: ReportConflictError, hide: boolean): string {
   if (e.byTemplate) {
     return "The template this report keeps to was updated after you opened it, so saving has stopped. Your changes are still on this page: copy anything you need, then reload to see the new version.";
   }
-  const who = e.updatedBy ? ` by ${e.updatedBy}` : "";
+  const who = e.updatedBy ? ` by ${personName(e.updatedBy, hide)}` : "";
   return `This report was saved${who} after you opened it, so saving has stopped. Your changes are still on this page: copy anything you need, then reload to see theirs.`;
 }
 
-const conflicted = (e: ReportConflictError): RefusedState => ({
-  error: conflictMessage(e),
+const conflicted = (e: ReportConflictError, hide: boolean): RefusedState => ({
+  error: conflictMessage(e, hide),
   conflict: true,
 });
 
@@ -117,16 +115,28 @@ const Name = z
 
 const reportsPath = (slug: string, brandId: string) => workspacePath(slug, `/b/${brandId}/reports`);
 
-/** Makes an empty report for the brand and opens it in the builder. Any member may. */
+/**
+ * A new report's name: what was typed, or with nothing typed, the name of what it starts with.
+ */
+const OptionalName = z
+  .string()
+  .trim()
+  .max(MAX_REPORT_NAME, `Keep the name to ${MAX_REPORT_NAME} characters.`)
+  .default("");
+const named = (typed: string, fallback: string) => typed || fallback.slice(0, MAX_REPORT_NAME);
+
+/**
+ * Makes a report for the brand from what was picked (blank, starters or a template) and opens it
+ * in the builder. Any member may.
+ */
 export const createReportAction = workspaceAction(
   asError,
   async function createReportAction(
     _prev: NewReportState,
     form: FormData,
   ): Promise<NewReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
-      .object({ ...ref, name: Name, start: z.string().max(80).default(START_BLANK) })
+      .object({ ...ref, name: OptionalName, start: z.string().max(80).default(START_BLANK) })
       .safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -134,7 +144,6 @@ export const createReportAction = workspaceAction(
       return {
         error: issue.message,
         name: String(form.get("name") ?? ""),
-        start: String(form.get("start") ?? START_BLANK),
       };
     }
     const { slug, brandId, name, start } = parsed.data;
@@ -147,7 +156,7 @@ export const createReportAction = workspaceAction(
       const choice = await hostTemplateFor(ctx.workspace, brand, start);
       if (!choice) {
         revalidatePath(reportsPath(slug, brandId));
-        return { error: "That template isn't available right now.", name, start: START_BLANK };
+        return { error: "That template isn't available right now.", name };
       }
       // A report from a host's report template remembers it (and keeps to it when it's locked); a
       // page records nothing, as Add tab does.
@@ -158,7 +167,7 @@ export const createReportAction = workspaceAction(
         (await getBrand(tx, brandId))
           ? createReport(tx, {
               brandId,
-              name,
+              name: named(name, choice.name),
               definition: choice.definition,
               templateKey: null,
               template,
@@ -183,7 +192,7 @@ export const createReportAction = workspaceAction(
         if (!choice) return "gone" as const;
         return createReport(tx, {
           brandId,
-          name,
+          name: named(name, choice.name),
           definition: choice.definition,
           templateKey: null,
           userId: ctx.user.id,
@@ -198,7 +207,7 @@ export const createReportAction = workspaceAction(
       if (!chosen) return null;
       return createReport(tx, {
         brandId,
-        name,
+        name: named(name, chosen.name),
         definition: chosen.definition,
         templateKey: chosen.templateKey,
         userId: ctx.user.id,
@@ -207,12 +216,13 @@ export const createReportAction = workspaceAction(
     if (made === "gone") {
       // The picker still lists it: refresh the page so the next choice is from what's there.
       revalidatePath(reportsPath(slug, brandId));
-      return { error: "That template was deleted. Pick another.", name, start: START_BLANK };
+      return { error: "That template was deleted. Pick another.", name };
     }
     if (!made) notFound();
     revalidatePath(reportsPath(slug, brandId));
     redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
   },
+  { operateAs: "write" },
 );
 
 const SaveForm = z.object({
@@ -230,7 +240,6 @@ const SaveForm = z.object({
 export const saveReportAction = workspaceAction(
   asError,
   async function saveReportAction(form: FormData): Promise<SaveReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = SaveForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -265,10 +274,12 @@ export const saveReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The report can't be saved yet.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -278,7 +289,6 @@ export const saveReportAction = workspaceAction(
 export const publishReportAction = workspaceAction(
   asError,
   async function publishReportAction(form: FormData): Promise<PublishReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, reportId: z.uuid(), loadedAt: z.iso.datetime() })
       .safeParse(Object.fromEntries(form));
@@ -308,64 +318,12 @@ export const publishReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The report can't be published yet.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
-);
-
-/**
- * "Save as a report" on the monthly report: a saved report from the Monthly report starter, set to
- * the month on screen, opened in the builder for the team to change.
- */
-export const saveMonthlyReportAction = workspaceAction(
-  asError,
-  async function saveMonthlyReportAction(form: FormData): Promise<{ error: string }> {
-    if (!reportBuilderEnabled()) notFound();
-    const parsed = z
-      .object({
-        ...ref,
-        // From 2000 on, the earliest a report can ask for.
-        month: z.string().regex(/^(2\d{3})-(0[1-9]|1[0-2])$/),
-        name: Name,
-      })
-      .safeParse(Object.fromEntries(form));
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      if (issue?.path[0] !== "name") notFound();
-      return { error: issue.message };
-    }
-    const { slug, brandId, month, name } = parsed.data;
-    const ctx = await requireWorkspace(slug);
-    const made = await inWorkspace(ctx, async (tx) => {
-      const brand = await getBrand(tx, brandId);
-      if (!brand) return null;
-      const fields = await listBrandFields(tx, brandId);
-      const definition = monthlyDefinition(
-        { brandType: brand.businessType, dimensions: fields.map((f) => f.key) },
-        month,
-      );
-      if (!definition) return null;
-      try {
-        return await createReport(tx, {
-          brandId,
-          name,
-          definition,
-          templateKey: "monthly",
-          userId: ctx.user.id,
-        });
-      } catch (e) {
-        if (e instanceof ReportInvalidError) return { problems: e.problems };
-        throw e;
-      }
-    });
-    if (!made) notFound();
-    if ("problems" in made) {
-      return { error: `This month can't be saved as a report: ${made.problems.join("; ")}.` };
-    }
-    revalidatePath(reportsPath(slug, brandId));
-    redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
-  },
+  { operateAs: "write" },
 );
 
 /**
@@ -375,7 +333,6 @@ export const saveMonthlyReportAction = workspaceAction(
 export const duplicateReportAction = workspaceAction(
   asError,
   async function duplicateReportAction(form: FormData): Promise<{ error: string }> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, reportId: z.uuid(), name: Name })
       .safeParse(Object.fromEntries(form));
@@ -399,18 +356,26 @@ export const duplicateReportAction = workspaceAction(
     revalidatePath(reportsPath(slug, brandId));
     redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
   },
+  { operateAs: "write" },
 );
 
 /** Deletes one of the brand's reports and goes back to the list. Any member may. */
 export const deleteReportAction = workspaceAction(
   asError,
   async function deleteReportAction(form: FormData): Promise<{ error: string }> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z.object({ ...ref, reportId: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!parsed.success) notFound();
     const { slug, brandId, reportId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    await inWorkspace(ctx, (tx) => deleteReport(tx, brandId, reportId));
+    const refused = await inWorkspace(ctx, async (tx) => {
+      // Its links stop the moment it goes, rather than opening on nothing.
+      if (await deleteReport(tx, brandId, reportId)) {
+        await revokeReportLinks(tx, ctx.workspace.id, reportId, appNow());
+        return false;
+      }
+      return (await getReport(tx, brandId, reportId))?.dashboard === true;
+    });
+    if (refused) return { error: "The Dashboard can't be deleted: it goes only with its brand." };
     revalidatePath(reportsPath(slug, brandId));
     redirect(reportsPath(slug, brandId));
   },
@@ -432,7 +397,6 @@ const draftOf = (report: StoredReport): DraftReportState => ({
 export const discardDraftAction = workspaceAction(
   asError,
   async function discardDraftAction(form: FormData): Promise<DraftReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = ChangeForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       return { error: "That discard wasn't understood. Reload the page and try again." };
@@ -454,7 +418,56 @@ export const discardDraftAction = workspaceAction(
       return draftOf(done);
     } catch (e) {
       if (e instanceof ReportInvalidError) return { error: e.problems.join(" ") };
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
+      throw e;
+    }
+  },
+);
+
+/**
+ * Puts the core's `dashboard` starter, as made for the brand now, into the Dashboard's draft,
+ * unless someone changed the report since it was opened. The draft it replaces stays in history;
+ * readers see the starter only once it's published.
+ */
+export const resetDashboardAction = workspaceAction(
+  asError,
+  async function resetDashboardAction(form: FormData): Promise<DraftReportState> {
+    const parsed = ChangeForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) {
+      return { error: "That reset wasn't understood. Reload the page and try again." };
+    }
+    const { slug, brandId, reportId, loadedAt } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    try {
+      const done = await inWorkspace(ctx, async (tx) => {
+        const [brand, report, fields] = await Promise.all([
+          getBrand(tx, brandId),
+          getReport(tx, brandId, reportId),
+          listBrandFields(tx, brandId),
+        ]);
+        if (!brand || !report) return null;
+        if (!report.dashboard) return "not";
+        return saveReport(tx, {
+          brandId,
+          id: reportId,
+          name: report.name,
+          definition: dashboardStarter(
+            brand.businessType,
+            fields.map((f) => f.key),
+          ),
+          loadedAt: new Date(loadedAt),
+          userId: ctx.user.id,
+        });
+      });
+      if (done === "not") return { error: "Only the brand's Dashboard has a starter to reset to." };
+      if (!done) return { error: "This report was deleted.", gone: true };
+      revalidatePath(reportsPath(slug, brandId));
+      return draftOf(done);
+    } catch (e) {
+      if (e instanceof ReportInvalidError) return { error: e.problems.join(" ") };
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
@@ -464,20 +477,25 @@ export const discardDraftAction = workspaceAction(
 export const reportHistoryAction = workspaceAction(
   asError,
   async function reportHistoryAction(form: FormData): Promise<ReportHistoryState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z.object({ ...ref, reportId: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!parsed.success) return { error: "The history couldn't be loaded. Reload the page." };
     const { slug, brandId, reportId } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const { entries, follows } = await inWorkspace(ctx, async (tx) => ({
+    const { entries, follows, hide } = await inWorkspace(ctx, async (tx, role) => ({
       entries: await listReportHistory(tx, brandId, reportId),
       follows: (await getReport(tx, brandId, reportId))?.template?.version ?? null,
+      hide: hidesPeople(ctx.workspace.id, role),
     }));
     return {
-      entries: entries.map((e) => ({ ...e, savedAt: e.savedAt.toISOString() })),
+      entries: entries.map((e) => ({
+        ...e,
+        savedAt: e.savedAt.toISOString(),
+        savedBy: personName(e.savedBy, hide),
+      })),
       follows,
     };
   },
+  { operateAs: "read" },
 );
 
 /**
@@ -487,7 +505,6 @@ export const reportHistoryAction = workspaceAction(
 export const restoreReportAction = workspaceAction(
   asError,
   async function restoreReportAction(form: FormData): Promise<DraftReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = ChangeForm.extend({ entryId: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!parsed.success) {
       return { error: "That restore wasn't understood. Reload the page and try again." };
@@ -512,10 +529,12 @@ export const restoreReportAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "That version can't be restored.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -526,7 +545,6 @@ export const restoreReportAction = workspaceAction(
 export const useTemplateProposalAction = workspaceAction(
   asError,
   async function useTemplateProposalAction(form: FormData): Promise<DraftReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = ChangeForm.extend({
       entryId: z.uuid(),
       startingValues: z.enum(["mine", "template"]),
@@ -560,10 +578,12 @@ export const useTemplateProposalAction = workspaceAction(
       if (e instanceof ReportInvalidError) {
         return { error: "The template's new version can't be used.", problems: e.problems };
       }
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 export type KeepMineState = { done: true } | { done?: false; error: string };
@@ -572,7 +592,6 @@ export type KeepMineState = { done: true } | { done?: false; error: string };
 export const keepMineAction = workspaceAction(
   asError,
   async function keepMineAction(form: FormData): Promise<KeepMineState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({
         ...ref,
@@ -594,6 +613,7 @@ export const keepMineAction = workspaceAction(
     revalidatePath(`${reportsPath(slug, brandId)}/${reportId}/edit`);
     return { done: true };
   },
+  { operateAs: "write" },
 );
 
 export type TemplateState =
@@ -611,7 +631,6 @@ const Purpose = z
 export const saveTemplateAction = workspaceAction(
   asError,
   async function saveTemplateAction(form: FormData): Promise<TemplateState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({
         ...ref,
@@ -648,13 +667,13 @@ export const saveTemplateAction = workspaceAction(
       throw e;
     }
   },
+  { operateAs: "write" },
 );
 
 /** Renames a saved template and changes what it's for. Owners and admins only. */
 export const updateTemplateAction = workspaceAction(
   asError,
   async function updateTemplateAction(form: FormData): Promise<TemplateState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, templateId: z.uuid(), name: Name, purpose: Purpose.default("") })
       .safeParse(Object.fromEntries(form));
@@ -675,13 +694,13 @@ export const updateTemplateAction = workspaceAction(
     revalidatePath(reportsPath(slug, brandId));
     return { done: true, name: done.name };
   },
+  { operateAs: "write" },
 );
 
 /** Deletes a saved template. Reports made from it keep their copies. Owners and admins only. */
 export const deleteTemplateAction = workspaceAction(
   asError,
   async function deleteTemplateAction(form: FormData): Promise<TemplateState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z.object({ ...ref, templateId: z.uuid() }).safeParse(Object.fromEntries(form));
     if (!parsed.success) return { error: "That wasn't understood. Reload the page and try again." };
     const { slug, brandId, templateId } = parsed.data;
@@ -706,7 +725,6 @@ export type DetachReportState =
 export const detachReportAction = workspaceAction(
   asError,
   async function detachReportAction(form: FormData): Promise<DetachReportState> {
-    if (!reportBuilderEnabled()) notFound();
     const parsed = z
       .object({ ...ref, reportId: z.uuid(), loadedAt: z.iso.datetime() })
       .safeParse(Object.fromEntries(form));
@@ -730,7 +748,8 @@ export const detachReportAction = workspaceAction(
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}/edit`);
       return { done: true, updatedAt: done.updatedAt.toISOString() };
     } catch (e) {
-      if (e instanceof ReportConflictError) return conflicted(e);
+      if (e instanceof ReportConflictError)
+        return conflicted(e, hidesPeople(ctx.workspace.id, ctx.workspace.role));
       throw e;
     }
   },

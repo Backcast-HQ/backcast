@@ -5,7 +5,6 @@ import type { NextRequest } from "next/server";
 import { autoTitle } from "../../../../../../../../../components/reports/report-modules.tsx";
 import { appNow } from "../../../../../../../../../lib/clock.ts";
 import { todayIn } from "../../../../../../../../../lib/overview.ts";
-import { reportBuilderEnabled } from "../../../../../../../../../lib/report-builder.ts";
 import { csvFileName, moduleCsv } from "../../../../../../../../../lib/report-csv.ts";
 import { runReportTab } from "../../../../../../../../../lib/report-run.ts";
 import { dimensionLabel, metricInfo } from "../../../../../../../../../lib/report-view.ts";
@@ -23,7 +22,6 @@ export async function GET(
   request: NextRequest,
   { params }: RouteContext<"/w/[slug]/b/[brandId]/reports/[reportId]/csv">,
 ) {
-  if (!reportBuilderEnabled()) notFound();
   const { slug, brandId, reportId } = await params;
   if (!UUID.test(brandId) || !UUID.test(reportId)) notFound();
   const search = request.nextUrl.searchParams;

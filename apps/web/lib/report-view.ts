@@ -1,16 +1,27 @@
 // What a saved report's modules show, worked out from query answers (ADR 0019). Pure, so each rule
 // is unit tested: labels for metrics and dimension values, rows sorted and cut for tables and bar
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
-import type { QueryResponse, QueryRow } from "@backcast/core";
 import {
+  BUILT_IN_DIMENSIONS,
+  type BuiltInDimension,
+  type QueryResponse,
+  type QueryRow,
+} from "@backcast/core";
+import {
+  comboLines,
+  isDataModule,
+  type ColumnModule,
+  type Module,
   MAX_DONUT_SLICES,
+  type ChartModule,
   type DayRange,
   type Direction,
   type TableModule,
 } from "@backcast/reporting";
 import { getMetric, type MetricDirection } from "@backcast/semantic";
-import type { ValueUnit } from "@backcast/ui";
+import { formatValue, type FormatOptions, type ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
+import { inSentence } from "./labels.ts";
 import type { TabRun } from "./report-run.ts";
 
 export interface MetricInfo {
@@ -19,6 +30,17 @@ export interface MetricInfo {
   unit: ValueUnit;
   direction: MetricDirection;
 }
+
+/**
+ * Whether a metric's value is approximate: the platform estimates what it's out of (ADR 0035).
+ * Shown with "≈" and this note.
+ */
+export function isApproximate(key: string): boolean {
+  const m = getMetric(key);
+  return m !== undefined && m.aggregation === "ratio" && m.approximate === true;
+}
+export const APPROXIMATE_NOTE =
+  "Approximate: Google estimates the impressions the ads were eligible for, so this share is an estimate too.";
 
 /** A metric's name, unit and good direction; a `custom.` metric is a plain number (ADR 0015). */
 export function metricInfo(
@@ -37,17 +59,129 @@ export function metricInfo(
   };
 }
 
-const BUILT_IN_LABELS: Record<string, string> = { platform: "Platform", campaign_name: "Campaign" };
+const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
+  platform: "Platform",
+  campaign_name: "Campaign",
+  // Named for GA4, so they never read the same as a brand's own channel or source field.
+  "web.channel_group": "GA4 channel",
+  "web.source": "GA4 source",
+  "web.medium": "GA4 medium",
+  "web.campaign": "GA4 campaign",
+  "web.device": "Device",
+  "web.new_vs_returning": "New or returning",
+  "web.landing_page": "Landing page",
+  "web.page": "Page",
+  "web.event_name": "Event",
+  "web.item_name": "Item",
+  "web.item_brand": "Item brand",
+  "web.item_category": "Item category",
+  "search.query": "Search query",
+  "search.device": "Search device",
+  "geo.country": "Country",
+  "geo.region": "State or region",
+  "product.title": "Product",
+  "product.variant": "Product variant",
+  "product.vendor": "Vendor",
+  "product.type": "Product type",
+  "product.sku": "SKU",
+  "order.customer_type": "Customer type",
+  "order.sales_channel": "Sales channel",
+  "order.discount_code": "Discount code",
+  "order.landing_page": "Landing page",
+  "order.referring_site": "Referring site",
+  "order.visit_source": "Visit source",
+  "order.utm_source": "UTM source",
+  "order.utm_medium": "UTM medium",
+  "order.utm_campaign": "UTM campaign",
+  "order.utm_content": "UTM content",
+  "order.utm_term": "UTM term",
+  "customer.cohort": "Customer cohort",
+  // Below the campaign on the ad platforms (ADR 0035).
+  "ad.ad_group": "Ad group",
+  "ad.ad": "Ad",
+  "ad.ad_type": "Ad format",
+  "ad.landing_page": "Landing page",
+  "ad.device": "Device",
+  "ad.keyword": "Keyword",
+  "ad.match_type": "Match type",
+  "ad.search_term": "Search term",
+  "ad.campaign_group": "Campaign group",
+};
+
+/** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
+export function isBuiltInDimension(key: string): key is BuiltInDimension {
+  return Object.hasOwn(BUILT_IN_LABELS, key);
+}
+
+/** The built-in breakdowns a report module offers, in this order, before custom dimensions. */
+export const BUILT_IN_BREAKDOWNS: readonly BuiltInDimension[] = BUILT_IN_DIMENSIONS;
 
 /** A dimension's name for people: the built-ins by name, a custom dimension by its own name. */
 export function dimensionLabel(key: string, names?: ReadonlyMap<string, string>): string {
-  return BUILT_IN_LABELS[key] ?? names?.get(key) ?? key;
+  return (isBuiltInDimension(key) ? BUILT_IN_LABELS[key] : undefined) ?? names?.get(key) ?? key;
 }
 
-/** A dimension's value for people: a platform by name, and null as "(not set)". */
+/** A Shopify order's customer type (ADR 0034), as Shopify's own reports name it. */
+const CUSTOMER_TYPES: Readonly<Record<string, string>> = {
+  new: "New",
+  returning: "Returning",
+};
+
+/** Search Console's devices, as it names them in its own reports. */
+const DEVICES: Readonly<Record<string, string>> = {
+  DESKTOP: "Desktop",
+  MOBILE: "Mobile",
+  TABLET: "Tablet",
+};
+/** The ad platforms' devices (ADR 0035), Google's names, Meta's mapped into them. */
+const AD_DEVICES: Readonly<Record<string, string>> = {
+  ...DEVICES,
+  CONNECTED_TV: "Connected TV",
+  OTHER: "Other",
+};
+
+/**
+ * A code the platforms store in capitals (`RESPONSIVE_SEARCH_AD`, `NEAR_PHRASE`) as words
+ * ("Responsive search ad"), with Performance Max named as Google names it.
+ */
+function codeWords(code: string): string {
+  if (code === "PERFORMANCE_MAX") return "Performance Max";
+  if (!/^[A-Z][A-Z0-9_]*$/.test(code)) return code;
+  const words = code.toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * A dimension's name inside a sentence ("Sessions by GA4 channel"): lowercased, except a leading
+ * acronym such as GA4.
+ */
+export function dimensionPhrase(key: string, names?: ReadonlyMap<string, string>): string {
+  return inSentence(dimensionLabel(key, names));
+}
+
+const countries = new Intl.DisplayNames(["en-US"], { type: "region", fallback: "code" });
+
+/** An ISO 3166-1 alpha-2 code's English name ("US": "United States"); the code if unknown. */
+export function countryName(code: string): string {
+  try {
+    return countries.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * A dimension's value for people: a platform, device or country by name, and null as "(not set)".
+ */
 export function valueLabel(dimension: string, value: string | null): string {
   if (value === null) return "(not set)";
-  return dimension === "platform" ? providerName(value) : value;
+  if (dimension === "platform") return providerName(value);
+  if (dimension === "search.device") return DEVICES[value] ?? value;
+  if (dimension === "geo.country") return countryName(value);
+  if (dimension === "order.customer_type") return CUSTOMER_TYPES[value] ?? value;
+  if (dimension === "ad.device") return AD_DEVICES[value] ?? value;
+  if (dimension === "ad.ad_type" || dimension === "ad.match_type") return codeWords(value);
+  return value;
 }
 
 /** A row's group value for a dimension, null when it has none. */
@@ -90,6 +224,89 @@ export function breakdownBars(
   });
   const shown = limit === undefined ? all : all.slice(0, limit);
   return { bars: shown, more: all.length - shown.length };
+}
+
+/** A place a map shades: its value under the dimension (a state's name, a country's code). */
+export interface MapPlace extends Bar {
+  value: string;
+  amount: string;
+}
+
+/**
+ * A map's places, largest first: those with a place and a number. `unplaced` is the row for an
+ * unknown place (null, or blank), which the map can't draw but its table lists; `blank` counts places with
+ * no data for the metric.
+ */
+export function mapPlaces(
+  response: QueryResponse,
+  dimension: string,
+  metric: string,
+): { places: MapPlace[]; unplaced: Bar | undefined; blank: number } {
+  const { bars } = breakdownBars(response, dimension, metric, undefined);
+  const places = bars.filter(
+    (b): b is MapPlace => b.value !== null && b.value !== "" && b.amount !== null,
+  );
+  return {
+    places,
+    unplaced: bars.find((b) => (b.value === null || b.value === "") && b.amount !== null),
+    blank: bars.filter((b) => b.value !== null && b.value !== "" && b.amount === null).length,
+  };
+}
+
+export interface BreakdownRow {
+  value: string | null;
+  label: string;
+  values: Record<string, string | null>;
+  previous?: Record<string, string | null> | undefined;
+}
+
+/**
+ * Bars by a breakdown for several metrics: one row per value with every metric's amount, in the
+ * order of the first metric's bars (largest first, at most `limit`), `more` left out.
+ */
+export function breakdownRows(
+  response: QueryResponse,
+  dimension: string,
+  metrics: readonly string[],
+  limit: number | undefined,
+): { rows: BreakdownRow[]; more: number } {
+  const compare = response.compare_rows;
+  const first = metrics[0] ?? "";
+  const all = response.rows.map((row, i) => ({
+    value: groupOf(row, dimension),
+    label: valueLabel(dimension, groupOf(row, dimension)),
+    values: Object.fromEntries(metrics.map((k) => [k, row.values[k] ?? null])),
+    previous: compare
+      ? Object.fromEntries(metrics.map((k) => [k, compare[i]?.values[k] ?? null]))
+      : undefined,
+  }));
+  all.sort((a, b) => {
+    const x = num(a.values[first]);
+    const y = num(b.values[first]);
+    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+    return y - x;
+  });
+  const shown = limit === undefined ? all : all.slice(0, limit);
+  return { rows: shown, more: all.length - shown.length };
+}
+
+/**
+ * The metrics bars by a breakdown draw: those in the first metric's unit, so one value axis holds
+ * them all; the rest are `left`. Stacked only when asked and every metric drawn adds up.
+ */
+export function barParts(module: Pick<ChartModule, "metrics" | "directions" | "stacked">): {
+  parts: MetricInfo[];
+  left: MetricInfo[];
+  stacked: boolean;
+} {
+  const all = module.metrics.map((k) => metricInfo(k, module.directions));
+  const unit = all[0]?.unit;
+  const parts = all.filter((m) => m.unit === unit);
+  return {
+    parts,
+    left: all.filter((m) => m.unit !== unit),
+    stacked: module.stacked === true && parts.length > 1 && parts.every((m) => canShare(m.key)),
+  };
 }
 
 /**
@@ -155,6 +372,38 @@ export function donutSlices(
     slices.push({ label: "Other", amount: String(sum), share: sum / total, other: true });
   }
   return { slices, left: all.length - positive.length };
+}
+
+export interface ComboPart extends MetricInfo {
+  draw: "bar" | "line";
+}
+
+/**
+ * A combo's series, in the module's order: each metric as bars or a line, by its `lines`. A chart
+ * has at most two value axes, one per unit (ADR 0019), so a metric in a third unit is left out,
+ * named in `left` for the chart to say so. `axes` are the units drawn, left axis first.
+ */
+export function comboParts(module: Pick<ChartModule, "metrics" | "lines" | "directions">): {
+  parts: ComboPart[];
+  left: MetricInfo[];
+  axes: ValueUnit[];
+} {
+  const lines = comboLines(module);
+  const units: ValueUnit[] = [];
+  const parts: ComboPart[] = [];
+  const left: MetricInfo[] = [];
+  for (const key of module.metrics) {
+    const m = metricInfo(key, module.directions);
+    if (!units.includes(m.unit)) {
+      if (units.length === 2) {
+        left.push(m);
+        continue;
+      }
+      units.push(m.unit);
+    }
+    parts.push({ ...m, draw: lines.includes(key) ? "line" : "bar" });
+  }
+  return { parts, left, axes: units };
 }
 
 export interface Step {
@@ -385,7 +634,7 @@ export function comparedDays(run: Pick<TabRun, "resolved" | "modules">): DayRang
   if (resolved.compare.value === "none") return null;
   const found = new Map<string, DayRange>();
   for (const m of run.modules) {
-    if (m.kind !== "ready" || m.module.type === "text" || m.module.type === "targets") continue;
+    if (m.kind !== "ready" || !isDataModule(m.module)) continue;
     const ignored = m.module.ignore_controls ?? [];
     if (ignored.includes(resolved.range.id) || ignored.includes(resolved.compare.id)) continue;
     const main = m.answers.main;
@@ -394,4 +643,99 @@ export function comparedDays(run: Pick<TabRun, "resolved" | "modules">): DayRang
   }
   const [only, ...more] = found.values();
   return only && more.length === 0 ? only : null;
+}
+
+/** How a table writes one metric's numbers: its number style and decimals, when it set them. */
+export function tableNumbers(
+  module: Pick<TableModule, "number_style" | "decimals">,
+  key: string,
+): Pick<FormatOptions, "compact" | "decimals"> {
+  return {
+    compact: module.number_style?.[key] === "compact" || undefined,
+    decimals: module.decimals?.[key],
+  };
+}
+
+/**
+ * Each metric's largest value (by size) among the rows shown, for shading: never the totals row,
+ * which would be the largest in every column and wash the rest out.
+ */
+export function columnMax(
+  rows: readonly { values: Record<string, string | null | undefined> }[],
+  keys: readonly string[],
+): Record<string, number> {
+  return Object.fromEntries(
+    keys.map((k) => [
+      k,
+      Math.max(0, ...rows.map((r) => Math.abs(num(r.values[k]) ?? 0)).filter(Number.isFinite)),
+    ]),
+  );
+}
+
+/** Lightest and deepest shade, as a share of the column's color, short of solid so text reads. */
+const SHADE_MIN = 6;
+const SHADE_MAX = 36;
+
+/**
+ * A cell's shading: its column's `--viz-N` color, deeper the closer it is to the column's largest.
+ * None for no data or zero.
+ */
+export function shade(
+  value: string | null | undefined,
+  max: number,
+  column: number,
+): string | undefined {
+  const n = num(value);
+  if (n === null || !Number.isFinite(n) || n === 0 || max <= 0) return undefined;
+  const share = Math.round(SHADE_MIN + (SHADE_MAX - SHADE_MIN) * Math.min(Math.abs(n) / max, 1));
+  return `color-mix(in oklab, var(--viz-${(column % 6) + 1}) ${share}%, transparent)`;
+}
+
+/**
+ * A change column's difference, in words and the metric's unit ("up $1,204", "down 0.40 points"),
+ * or null without both values. A percentage's difference is in points, not a percent of a percent.
+ */
+export function differenceWords(
+  value: string | null | undefined,
+  previous: string | null | undefined,
+  opts: FormatOptions,
+): string | null {
+  const now = num(value);
+  const then = num(previous);
+  if (now === null || then === null) return null;
+  const d = now - then;
+  const write = (n: number) =>
+    opts.unit === "percent"
+      ? new Intl.NumberFormat(opts.locale, {
+          minimumFractionDigits: opts.decimals ?? 2,
+          maximumFractionDigits: opts.decimals ?? 2,
+        }).format(n)
+      : (formatValue(n, opts) ?? "");
+  const size = write(Math.abs(d));
+  // A change too small to write ("up $0") is no change, as written.
+  if (size === write(0)) return "no change";
+  if (opts.unit !== "percent") return `${d > 0 ? "up" : "down"} ${size}`;
+  return `${d > 0 ? "up" : "down"} ${size} ${size === write(1) ? "point" : "points"}`;
+}
+
+/** A tab's runs as the page lays them out: each column with the runs inside it, in order. */
+export function inColumns<R extends { kind: string; module?: Module }>(
+  runs: readonly R[],
+): ({ column: ColumnModule; inside: R[] } | { column: null; run: R })[] {
+  const columns = new Map<string, R[]>();
+  for (const r of runs) {
+    if (r.kind === "ready" && r.module?.type === "column") columns.set(r.module.id, []);
+  }
+  const out: ({ column: ColumnModule; inside: R[] } | { column: null; run: R })[] = [];
+  for (const r of runs) {
+    const m = r.kind === "ready" ? r.module : undefined;
+    if (m?.type === "column") {
+      out.push({ column: m, inside: columns.get(m.id) ?? [] });
+    } else if (m?.column !== undefined && columns.has(m.column)) {
+      columns.get(m.column)?.push(r);
+    } else {
+      out.push({ column: null, run: r });
+    }
+  }
+  return out;
 }

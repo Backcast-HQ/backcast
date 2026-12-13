@@ -213,7 +213,7 @@ describe.runIf(adminUrl)("Shopify expiring offline tokens", () => {
     expect(shop.refreshes).toEqual(["demo-refresh-1"]);
     expect(a).toEqual(b);
     expect((await sealed(id))?.credentials.refreshToken).toBe(shop.live().refresh);
-    // And the saved token is the one Shopify honours next.
+    // And the saved token is the one Shopify honors next.
     await conn.tenant.withWorkspace(ws, (tx) =>
       tx
         .update(loginCredentials)
@@ -504,7 +504,7 @@ describe.runIf(adminUrl)("Shopify expiring offline tokens", () => {
         )
       ).length > 0;
 
-    it("keeps an expiring login the store still honours, refreshing it safely", async () => {
+    it("keeps an expiring login the store still honors, refreshing it safely", async () => {
       // Every login of the store is judged, so start from none.
       await conn.tenant.withWorkspace(ws, (tx) =>
         tx.delete(logins).where(eq(logins.provider, "shopify")),

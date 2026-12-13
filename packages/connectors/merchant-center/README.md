@@ -9,7 +9,7 @@ August 18, 2026, so only the Merchant API is used.
 | Stream              | Grain | Key                                       | Measures                                           |
 | ------------------- | ----- | ----------------------------------------- | -------------------------------------------------- |
 | `performance_daily` | day   | marketingMethod, customerCountry          | clicks, impressions, conversions, conversion value |
-| `product_daily`     | day   | marketingMethod, customerCountry, offerId | the same, with each offer's catalogue attributes   |
+| `product_daily`     | day   | marketingMethod, customerCountry, offerId | the same, with each offer's catalog attributes     |
 
 Days are the Merchant Center account's, in the zone recorded on the connection. Both streams
 re-read the last 60 days, because a conversion lands on its click's date, weeks later. Each

@@ -14,15 +14,15 @@ export interface PlatformApp {
   id: string;
   kind: PlatformAppKind;
   label: string;
-  /** The OAuth client ID (Meta's app ID); null for a Google Ads developer token. */
-  clientId: string | null;
+  /** The OAuth client ID (Meta's app ID). */
+  clientId: string;
   createdAt: Date;
 }
 
 export interface NewPlatformApp {
   kind: PlatformAppKind;
   label: string;
-  clientId: string | null;
+  clientId: string;
   secret: string;
   /** A member of the workspace. */
   createdBy: string;

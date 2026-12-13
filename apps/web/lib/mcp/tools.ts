@@ -40,7 +40,7 @@ import {
 import {
   customMetricSources,
   isRate,
-  METRICS,
+  LISTED_METRICS,
   trimDecimal,
   type MetricDefinition,
 } from "@backcast/semantic";
@@ -129,6 +129,7 @@ export function toolMetric(m: MetricDefinition): ToolMetric {
         numerator: m.numerator,
         denominator: m.denominator,
         multiplier: m.multiplier,
+        ...(m.approximate ? { approximate: true } : {}),
       }
     : { ...base, aggregation: m.aggregation, additive: m.additive };
 }
@@ -138,7 +139,7 @@ export async function listMetricsTool(
   reader: ToolReader,
   input: ListMetricsInput,
 ): Promise<ToolOutcome<ListMetricsOutput>> {
-  const metrics = METRICS.map(toolMetric);
+  const metrics = LISTED_METRICS.map(toolMetric);
   if (input.brand_id === undefined) return ok({ metrics });
   return forBrand(deps, reader, input.brand_id, async (tx, brand) => ({
     metrics,

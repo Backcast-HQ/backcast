@@ -192,7 +192,7 @@ export async function graphql(
       throw new RateLimitedError(`Shopify GraphQL throttled: ${text}`, wait);
     }
     if (codes.includes("ACCESS_DENIED")) {
-      throw new ReauthRequiredError(`Shopify denied the query: ${text}`);
+      throw new ShopifyAccessDeniedError(`Shopify denied the query: ${text}`);
     }
     if (codes.includes("INTERNAL_SERVER_ERROR")) throw new TransientError(`Shopify: ${text}`);
     throw new PermanentError(`Shopify GraphQL error: ${text}`);
@@ -208,12 +208,21 @@ const tokenResponse = z.object({
 });
 
 /**
- * Shopify no longer honours the login's grant: its refresh token expired (90 days), was replaced,
+ * Shopify no longer honors the login's grant: its refresh token expired (90 days), was replaced,
  * or was revoked when the store uninstalled the app. A reauth, and also proof the grant is gone,
  * which Shopify's shop/redact erase relies on. Other reauths (no app secret to refresh with) aren't.
  */
 export class ShopifyGrantGoneError extends ReauthRequiredError {
   override readonly name: string = "ShopifyGrantGoneError";
+}
+
+/**
+ * Shopify answered a query with ACCESS_DENIED: the token works, but the app may not read something
+ * the query asks for (a missing scope, or protected customer data it wasn't granted). A reauth,
+ * told apart from a token Shopify refuses outright.
+ */
+export class ShopifyAccessDeniedError extends ReauthRequiredError {
+  override readonly name: string = "ShopifyAccessDeniedError";
 }
 
 /** An expiring offline token as Shopify answers it, read into tokens and expiry instants. */

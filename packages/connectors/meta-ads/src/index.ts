@@ -3,9 +3,12 @@
 
 import {
   AccessDeniedError,
+  type ConnectorContext,
   defineConnector,
   defineStream,
   PermanentError,
+  RateLimitedError,
+  TransientError,
 } from "@backcast/connectors-sdk";
 import { z } from "zod";
 import {
@@ -16,20 +19,68 @@ import {
   graphPages,
   UsageGuard,
 } from "./client.ts";
+import {
+  AD_NODE_FIELDS,
+  type AdActionsRow,
+  adActionsRow,
+  type AdRow,
+  adRow,
+  type AdSetRow,
+  adSetRow,
+  type CampaignRow,
+  campaignRow,
+  type Creative,
+  DELIVERY_MEASURES,
+  type DeviceActionsRow,
+  deviceActionsRow,
+  type DeviceRow,
+  deviceRow,
+  toAdActionsRows,
+  toAdRow,
+  toAdSetRow,
+  toCampaignRow,
+  toCreative,
+  toDeviceActionsRows,
+  toDeviceRows,
+  VIDEO_FIELDS,
+} from "./detail.ts";
 import { readInsights } from "./insights.ts";
+import { type ReachPeriod, type ReachRow, reachParams, reachRow, toReachRow } from "./reach.ts";
 import {
   type CampaignActionsRow,
   campaignActionsRow,
   type CampaignInsightsRow,
-  campaignInsightsRow,
   toCampaignActionsRows,
-  toCampaignInsightsRow,
 } from "./rows.ts";
 
 export { metaError, readUsage, UsageGuard } from "./client.ts";
 export { PAGE_SIZES, readInsights } from "./insights.ts";
 export { toCampaignActionsRows, toCampaignInsightsRow } from "./rows.ts";
-export type { CampaignActionsRow, CampaignInsightsRow, Credentials };
+export {
+  addDecimal,
+  deviceOf,
+  landingPage,
+  toAdActionsRows,
+  toAdRow,
+  toAdSetRow,
+  toCampaignRow,
+  toCreative,
+  toDeviceActionsRows,
+  toDeviceRows,
+} from "./detail.ts";
+export type {
+  AdActionsRow,
+  AdRow,
+  AdSetRow,
+  CampaignActionsRow,
+  CampaignInsightsRow,
+  CampaignRow,
+  Credentials,
+  DeviceActionsRow,
+  DeviceRow,
+  ReachRow,
+};
+export { reachParams, toReachRow } from "./reach.ts";
 
 export const configSchema = z.object({
   /** The ad account, as Meta's `act_` id. */
@@ -54,16 +105,131 @@ const ACCOUNT_FIELDS = "account_id,name,currency,timezone_name,business{id}";
 const RESTATEMENT_DAYS = 28;
 const QUICK_DAYS = 3;
 
-function insightParams(fields: string, window: { from: string; to: string }) {
+/**
+ * Detail below the campaign is read every 6 hours (ADR 0035), each pass the whole 28 days, so it
+ * is revised as the totals are at four Insights calls a day per stream.
+ */
+const DETAIL_EVERY_HOURS = 6;
+
+/** Ads whose creatives one `ads` edge call reads. */
+const ADS_PER_CALL = 50;
+
+const ACTION_FIELDS = "actions,action_values,conversions,conversion_values";
+
+/**
+ * Reach once a day (ADR 0035), over a window the SDK starts on a period's first day: 14 days is
+ * the current and previous week, 62 the current and previous month, so the period that just closed
+ * is restated once more and the current one holds reach to date.
+ */
+const REACH_EVERY_HOURS = 24;
+const REACH_WINDOW_DAYS: Record<ReachPeriod, number> = { week: 14, month: 62 };
+
+function reachStream(period: ReachPeriod) {
+  return defineStream<Config, Credentials, ReachRow>({
+    name: period === "week" ? "reach_weekly" : "reach_monthly",
+    grain: period,
+    timeZone: "account",
+    restatementWindowDays: REACH_WINDOW_DAYS[period],
+    everyHours: REACH_EVERY_HOURS,
+    rowSchema: reachRow,
+    key: ["campaignId"],
+    measures: ["reach", "impressions"],
+    async read(ctx, { window }) {
+      const rows: ReachRow[] = [];
+      for (const level of ["campaign", "account"] as const) {
+        const records = await readInsights(
+          ctx,
+          new UsageGuard(ctx.config.adAccountId),
+          ctx.config.adAccountId,
+          reachParams(level, period, window),
+        );
+        for (const record of records) {
+          const row = toReachRow(record, level, period);
+          if (row) rows.push(row);
+        }
+      }
+      ctx.log("meta reach read", { period, window, rows: rows.length });
+      return { rows, cursor: null };
+    },
+  });
+}
+
+function insightParams(
+  fields: string,
+  window: { from: string; to: string },
+  level: "campaign" | "adset" | "ad" = "campaign",
+  breakdowns?: string,
+) {
   return {
-    level: "campaign",
+    level,
     fields,
     // One row per day; without it Meta folds the window into one row.
     time_increment: "1",
     time_range: JSON.stringify({ since: window.from, until: window.to }),
     // Count conversions under each ad set's own attribution setting, as Ads Manager does.
     use_unified_attribution_setting: "true",
+    ...(breakdowns ? { breakdowns } : {}),
   };
+}
+
+type Ctx = ConnectorContext<Config, Credentials>;
+
+/**
+ * One Insights report over the configured ad account. `asyncWhenEmpty` is for the device
+ * breakdown, which Meta may answer with nothing on a synchronous read for an account that hasn't
+ * opted in (since August 2026), though an async job has the data: an empty answer would otherwise
+ * delete the window's stored rows.
+ */
+function insights(
+  ctx: Ctx,
+  params: Record<string, string>,
+  asyncWhenEmpty = false,
+): Promise<unknown[]> {
+  const account = ctx.config.adAccountId;
+  return readInsights(ctx, new UsageGuard(account), account, params, undefined, {
+    asyncWhenEmpty,
+  });
+}
+
+/**
+ * The creatives of the ads that delivered, looked up by id, 50 a call. Meta refuses the whole
+ * call when one id is gone or unreadable, so a refused batch is split in half until the ad it
+ * can't read is alone, and that ad just has no format or landing page. Only a throttle or an
+ * outage fails the read: a side lookup never moves the sync to another login.
+ */
+async function creatives(ctx: Ctx, adIds: readonly string[]): Promise<Map<string, Creative>> {
+  const out = new Map<string, Creative>();
+  const guard = new UsageGuard(ctx.config.adAccountId);
+  const queue: string[][] = [];
+  for (let i = 0; i < adIds.length; i += ADS_PER_CALL) queue.push(adIds.slice(i, i + ADS_PER_CALL));
+  let skipped = 0;
+  let unread = 0;
+  while (queue.length > 0) {
+    const batch = queue.shift() as string[];
+    let body: unknown;
+    try {
+      body = await graph(ctx, guard, "", { ids: batch.join(","), fields: AD_NODE_FIELDS });
+    } catch (error) {
+      if (error instanceof RateLimitedError || error instanceof TransientError) throw error;
+      if (ctx.signal.aborted) throw error;
+      if (batch.length === 1) {
+        skipped += 1;
+      } else {
+        const half = Math.ceil(batch.length / 2);
+        queue.unshift(batch.slice(0, half), batch.slice(half));
+      }
+      continue;
+    }
+    const nodes = z.record(z.string(), z.unknown()).safeParse(body);
+    for (const node of nodes.success ? Object.values(nodes.data) : []) {
+      const id = z.object({ id: z.string() }).safeParse(node);
+      const creative = toCreative(node);
+      if (id.success && creative) out.set(id.data.id, creative);
+      else unread += 1;
+    }
+  }
+  if (skipped > 0 || unread > 0) ctx.log("meta ad creatives not read", { skipped, unread });
+  return out;
 }
 
 function info(a: z.infer<typeof account>) {
@@ -130,26 +296,29 @@ export const connector = defineConnector<Config, Credentials>({
   },
 
   streams: [
-    defineStream<Config, Credentials, CampaignInsightsRow>({
+    defineStream<Config, Credentials, CampaignRow>({
       name: "campaign_insights_daily",
       grain: "day",
       timeZone: "account",
       restatementWindowDays: RESTATEMENT_DAYS,
       quickWindowDays: QUICK_DAYS,
-      rowSchema: campaignInsightsRow,
+      rowSchema: campaignRow,
       key: ["campaignId"],
-      measures: ["impressions", "clicks", "spend"],
+      measures: [...DELIVERY_MEASURES],
       async read(ctx, { window }) {
         const records = await readInsights(
           ctx,
           new UsageGuard(ctx.config.adAccountId),
           ctx.config.adAccountId,
           insightParams(
-            "campaign_id,campaign_name,objective,impressions,clicks,spend,account_currency",
+            [
+              "campaign_id,campaign_name,objective,impressions,clicks,spend,account_currency",
+              ...VIDEO_FIELDS,
+            ].join(","),
             window,
           ),
         );
-        const rows = records.map(toCampaignInsightsRow);
+        const rows = records.map(toCampaignRow);
         ctx.log("meta campaign insights read", { window, rows: rows.length });
         return { rows, cursor: null };
       },
@@ -178,5 +347,117 @@ export const connector = defineConnector<Config, Credentials>({
         return { rows, cursor: null };
       },
     }),
+    defineStream<Config, Credentials, AdSetRow>({
+      name: "ad_set_insights_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_insights_daily",
+      rowSchema: adSetRow,
+      key: ["campaignId", "adSetId"],
+      measures: [...DELIVERY_MEASURES],
+      async read(ctx, { window }) {
+        const fields = [
+          "campaign_id,adset_id,adset_name,impressions,clicks,spend,account_currency",
+          ...VIDEO_FIELDS,
+        ].join(",");
+        const rows = (await insights(ctx, insightParams(fields, window, "adset"))).map(toAdSetRow);
+        ctx.log("meta ad sets read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdRow>({
+      name: "ad_insights_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_insights_daily",
+      rowSchema: adRow,
+      key: ["campaignId", "adSetId", "adId"],
+      measures: [...DELIVERY_MEASURES],
+      async read(ctx, { window }) {
+        const fields = [
+          "campaign_id,adset_id,ad_id,ad_name,impressions,clicks,spend,account_currency",
+          ...VIDEO_FIELDS,
+        ].join(",");
+        const records = await insights(ctx, insightParams(fields, window, "ad"));
+        const ids = [
+          ...new Set(records.map((r) => z.object({ ad_id: z.string().min(1) }).parse(r).ad_id)),
+        ];
+        const found = await creatives(ctx, ids);
+        const rows = records.map((r) => toAdRow(r, found));
+        ctx.log("meta ads read", { window, rows: rows.length, creatives: found.size });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, DeviceRow>({
+      name: "device_insights_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_insights_daily",
+      rowSchema: deviceRow,
+      key: ["campaignId", "device"],
+      measures: ["impressions", "clicks", "spend", "videoViews"],
+      async read(ctx, { window }) {
+        const params = insightParams(
+          "campaign_id,impressions,clicks,spend,actions,account_currency",
+          window,
+          "campaign",
+          "impression_device",
+        );
+        const rows = toDeviceRows(await insights(ctx, params, true));
+        ctx.log("meta devices read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdActionsRow>({
+      name: "ad_actions_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_actions_daily",
+      rowSchema: adActionsRow,
+      key: ["campaignId", "adSetId", "adId", "actionType"],
+      measures: ["conversions", "conversionsValue"],
+      async read(ctx, { window }) {
+        const params = insightParams(
+          `campaign_id,adset_id,ad_id,${ACTION_FIELDS},account_currency`,
+          window,
+          "ad",
+        );
+        const rows = (await insights(ctx, params)).flatMap(toAdActionsRows);
+        ctx.log("meta ad actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, DeviceActionsRow>({
+      name: "device_actions_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      everyHours: DETAIL_EVERY_HOURS,
+      cutOf: "campaign_actions_daily",
+      rowSchema: deviceActionsRow,
+      key: ["campaignId", "device", "actionType"],
+      measures: ["conversions", "conversionsValue"],
+      async read(ctx, { window }) {
+        const params = insightParams(
+          `campaign_id,${ACTION_FIELDS},account_currency`,
+          window,
+          "campaign",
+          "impression_device",
+        );
+        const rows = toDeviceActionsRows(await insights(ctx, params, true));
+        ctx.log("meta device actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    reachStream("week"),
+    reachStream("month"),
   ],
 });

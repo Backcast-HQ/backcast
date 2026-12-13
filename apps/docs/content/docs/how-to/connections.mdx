@@ -149,8 +149,11 @@ To read files from your own network on a server you host yourself, see
 
 ## What each connection shows
 
-- **The account**: its name and id on the platform, its time zone and its currency. Backcast keeps
-  each account's own zone and currency and converts to the brand's when it reports.
+- **The account**: its name and id on the platform, the time zone its days are counted in, and its
+  currency. When that zone isn't the brand's, a line under the name says so: each of the
+  platform's days counts as the brand's day of the same date (see
+  [Time zones](time-zones.mdx)). Amounts are converted to the brand's currency when Backcast
+  reports.
 - **Its state**, in a word:
   - **Syncing**: every stream synced cleanly last time.
   - **Not synced yet**: it's waiting for its first sync.
@@ -201,7 +204,7 @@ Backcast also emails the workspace's owners and admins, once when it goes down a
 syncing again, never once per failed sync. The email says which account, which brand and what's
 wrong in a sentence, with a link to the connection; it never includes the platform's error or any
 credential. A connection paused or removed while down gets no "recovered" email. Each owner and
-admin can turn these emails off for themselves under **Notifications** in the workspace menu.
+admin can turn these emails off for themselves on the **Notifications** tab of the workspace's **Settings**.
 
 Emails need email set up on the server (see
 [Self-hosting](../get-started/self-hosting.mdx#send-email)). Without it, the worker writes each

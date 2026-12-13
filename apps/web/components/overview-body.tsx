@@ -17,6 +17,7 @@ import {
   type OverviewView,
 } from "../lib/overview.ts";
 import { KpiTile } from "./kpi-tile.tsx";
+import { APPROXIMATE_NOTE, isApproximate } from "../lib/report-view.ts";
 
 function metric(key: string): MetricDefinition {
   const m = getMetric(key);
@@ -48,7 +49,6 @@ export function OverviewBody({
   const notices = warningNotices(
     [...meta.warnings, ...(meta.compare_warnings ?? [])],
     (key) => getMetric(key)?.label ?? key,
-    meta.time_zone,
     locale,
   );
   // Days the install's data retention setting removed say so, not "No data" (ADR 0025).
@@ -56,7 +56,14 @@ export function OverviewBody({
   const complete = meta.complete_through >= data.days.from;
   const shown = complete ? formatDays(data.days.from, meta.complete_through, locale) : null;
   const chartMetric = charted ? metric(charted) : null;
-  const fmtOpts = chartMetric ? { unit: chartMetric.unit, currency: meta.currency, locale } : null;
+  const fmtOpts = chartMetric
+    ? {
+        unit: chartMetric.unit,
+        currency: meta.currency,
+        locale,
+        approximate: isApproximate(chartMetric.key),
+      }
+    : null;
   return (
     <>
       <p className="text-sm text-text-2">
@@ -104,6 +111,7 @@ export function OverviewBody({
               noChange={changeCaveat(removed, data.days, meta.compare_range)}
               currency={meta.currency}
               locale={locale}
+              approximateNote={isApproximate(key) ? APPROXIMATE_NOTE : undefined}
               href={unavailable || !tileHref ? undefined : tileHref(key)}
               selected={key === charted}
             />
@@ -133,6 +141,7 @@ export function OverviewBody({
             compareEmptyLabels={series.compare_rows?.map((r) => removedFor(removed, r.to))}
             compare={series.compare_rows?.map((r) => r.values[chartMetric.key] ?? null)}
             unit={chartMetric.unit}
+            approximate={isApproximate(chartMetric.key)}
             currency={meta.currency}
             locale={locale}
           />

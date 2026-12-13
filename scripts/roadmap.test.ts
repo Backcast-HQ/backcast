@@ -20,7 +20,7 @@ const fixture = JSON.parse(
 describe("toItems", () => {
   const items = toItems(fixture.issues);
 
-  it("keeps open issues labelled roadmap, never pull requests", () => {
+  it("keeps open issues labeled roadmap, never pull requests", () => {
     expect(items.map((i) => i.number).sort((a, b) => a - b)).toEqual([7, 12, 30, 41, 50, 53]);
   });
 

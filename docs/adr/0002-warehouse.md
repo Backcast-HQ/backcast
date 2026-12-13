@@ -65,12 +65,13 @@ the app.
   warning otherwise.
 - Every daily fact has `date` (the platform's reporting day) and `source_tz` (the IANA zone that
   day is in, such as the ad account's zone). Nothing converts a platform's day into another zone,
-  because the platform has already summed it.
+  because the platform has already summed it: it counts as the brand's day of the same date
+  (ADR 0028).
 - Shopify is the exception, because we have the timestamps. Money comes from Shopify's sales model,
   not from orders: `wh.shopify_sales` holds one row per sale line on each order's sales agreements,
   with `happened_at timestamptz` and a `report_date` computed in the client's reporting time zone,
   so a return lands on the day it happened. `wh.shopify_orders` holds one row per order for counts,
-  with `processed_at` and its own `report_date`. Every order counts, cancelled and refunded
+  with `processed_at` and its own `report_date`. Every order counts, canceled and refunded
   included; test orders don't. Fee, duty, gift card and tip lines are stored (each sale line keeps
   Shopify's line and action type) but count nowhere. Orders keep only a keyed hash of the customer
   id, for new versus returning customers. If a client changes its reporting zone, a job recomputes

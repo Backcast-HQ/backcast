@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import type { CredentialStore, StoredCredentials } from "../credentials.ts";
 import type { DateWindow } from "../dates.ts";
 import { assertUsageReport } from "../errors.ts";
@@ -77,6 +78,12 @@ export interface LogLine {
   fields?: Record<string, unknown>;
 }
 
+/**
+ * The fixed key a test context pseudonymizes under, so a recorded pseudonym stays the same from
+ * run to run. Never a workspace's: the runner derives those from the workspace's data key.
+ */
+export const TEST_PSEUDONYM_KEY = "backcast:test-pseudonym-key:v1";
+
 /** A context for tests, with logs and usage reports captured for assertions. */
 export function testContext<C, K>(opts: {
   config: C;
@@ -85,7 +92,10 @@ export function testContext<C, K>(opts: {
   connectionId?: string;
   loginId?: string;
   accountTimeZone?: string;
+  /** Another key, to stand in for another workspace. */
+  pseudonymKey?: string;
 }): ConnectorContext<C, K> & { logs: LogLine[]; usage: UsageReport[] } {
+  const key = opts.pseudonymKey ?? TEST_PSEUDONYM_KEY;
   const logs: LogLine[] = [];
   const usage: UsageReport[] = [];
   return {
@@ -101,6 +111,7 @@ export function testContext<C, K>(opts: {
     },
     log: (message, fields) => logs.push(fields ? { message, fields } : { message }),
     signal: new AbortController().signal,
+    pseudonymize: (value) => createHmac("sha256", key).update(value, "utf8").digest("hex"),
     logs,
     usage,
   };

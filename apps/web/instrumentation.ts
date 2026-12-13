@@ -41,9 +41,14 @@ export async function register(): Promise<void> {
   const { startPlugins } = await import("@backcast/plugin-api");
   const { templateReportServices } = await import("@backcast/db");
   const { getDb } = await import("./lib/db.ts");
+  const { operateAsServices } = await import("./lib/operate-as-service.ts");
   startPlugins(
     plugins,
-    (plugin) => ({ reports: templateReportServices(getDb().tenant, plugin.name) }),
+    (plugin) => ({
+      reports: templateReportServices(getDb().tenant, plugin.name),
+      // Sessions as a member (ADR 0030): only a plugin can start one.
+      sessions: operateAsServices(plugin.name),
+    }),
     (plugin, error) => {
       Sentry?.captureException(error);
       console.error(`The plugin ${plugin.name} failed to start:`, error);

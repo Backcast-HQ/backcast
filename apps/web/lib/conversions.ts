@@ -9,8 +9,8 @@ export function formatCount(value: string | number, locale?: string): string {
 
 const CATEGORY_WORDS: Readonly<Record<string, string>> = {
   DEFAULT: "Other",
-  UNKNOWN: "Uncategorised",
-  UNSPECIFIED: "Uncategorised",
+  UNKNOWN: "Uncategorized",
+  UNSPECIFIED: "Uncategorized",
   PHONE_CALL_LEAD: "Phone call lead",
   SUBSCRIBE_PAID: "Paid subscription",
 };
@@ -24,7 +24,7 @@ export function categoryLabel(category: string): string {
 }
 
 /** A category the platform left unset, worth flagging: nothing can count it by type. */
-export const isUncategorised = (category: string) => categoryLabel(category) === "Uncategorised";
+export const isUncategorised = (category: string) => categoryLabel(category) === "Uncategorized";
 
 // Meta's source prefixes on one standard event: the pixel, the app, offline uploads, on-Meta
 // checkouts, and `omni_`, Meta's deduplicated total across all of them.

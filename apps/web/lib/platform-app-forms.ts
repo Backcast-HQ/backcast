@@ -13,21 +13,26 @@ export interface AppKindCopy {
   title: string;
   description: string;
   noun: string;
-  /** The public id's label; absent for a developer token, which has none. */
-  clientIdLabel?: string;
+  /** The public id's label. */
+  clientIdLabel: string;
   secretLabel: string;
   help: string;
+  /** A page to read more, linked after the help. */
+  helpLink?: { href: string; label: string };
 }
 
 export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
   google: {
     title: "Google",
-    description:
-      "OAuth clients people sign in to Google through, for Google Ads, Analytics, Search Console, Merchant Center and Sheets.",
+    description: "OAuth clients people sign in to Google through.",
     noun: "Google client",
     clientIdLabel: "Client ID",
     secretLabel: "Client secret",
-    help: "From Google Cloud console → APIs & Services → Credentials: an OAuth client ID of type Web application. For Google Ads, its project needs Google Ads API access, applied for on the project's Google Ads API page. For Merchant Center, the project is registered with the Merchant API once.",
+    help: "From Google Cloud console → APIs & Services → Credentials: an OAuth client ID of type Web application. For Google Ads, no developer token: access belongs to the client's Cloud project, which needs Explorer, Basic or Standard access to read real accounts (Test reads only test accounts). For Merchant Center, the project is registered with the Merchant API once.",
+    helpLink: {
+      href: "https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
+      label: "Google Ads API access levels",
+    },
   },
   shopify: {
     title: "Shopify",
@@ -62,18 +67,20 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
     secretLabel: "Client secret",
     help: "From the app's Auth tab in the LinkedIn Developer Portal. The app needs the Advertising API product.",
   },
-  "google-ads": {
-    title: "Google Ads",
-    description: "Developer tokens, one for each manager account your logins reach brands through.",
-    noun: "developer token",
-    secretLabel: "Developer token",
-    help: "From API Center in the Google Ads manager account. Add one for each manager account your logins reach brands through.",
+  klaviyo: {
+    title: "Klaviyo",
+    description:
+      "OAuth apps each brand's Klaviyo account installs when someone signs in, so one app connects every account.",
+    noun: "Klaviyo app",
+    clientIdLabel: "Client ID",
+    secretLabel: "Client secret",
+    help: "At klaviyo.com/manage-apps, in your agency's own Klaviyo account: create an app with the accounts:read, campaigns:read, flows:read and metrics:read scopes, and copy its client ID and secret.",
   },
 };
 
 /**
- * The kinds the Apps page offers. Google Ads developer tokens aren't among them: Google retired
- * them on 2026-09-09, and access now belongs to the Google client's Cloud project.
+ * The kinds the Apps page offers, in order. Google Ads has none of its own: it signs in through a
+ * Google client, whose Cloud project's access level sets what it can read.
  */
 export const KIND_ORDER: readonly PlatformAppKind[] = [
   "google",
@@ -81,6 +88,7 @@ export const KIND_ORDER: readonly PlatformAppKind[] = [
   "shopify",
   "tiktok",
   "linkedin",
+  "klaviyo",
 ];
 
 const text = (label: string, max: number) =>
@@ -93,9 +101,10 @@ const text = (label: string, max: number) =>
 export const NewAppForm = z
   .object({
     slug: z.string().min(1).max(200),
-    kind: z.enum(["google", "shopify", "meta", "tiktok", "linkedin"]),
+    kind: z.enum(["google", "shopify", "meta", "tiktok", "linkedin", "klaviyo"]),
     label: text("name", 100),
-    clientId: z.string().trim().max(200).optional(),
+    // Required, with the kind's own word for it, below.
+    clientId: z.string().trim().max(200).default(""),
     secret: text("secret", 2000),
   })
   .superRefine((v, ctx) => {
@@ -103,7 +112,7 @@ export const NewAppForm = z
       ctx.addIssue({
         code: "custom",
         path: ["clientId"],
-        message: `Enter the ${APP_KINDS[v.kind].clientIdLabel ?? "ID"}.`,
+        message: `Enter the ${APP_KINDS[v.kind].clientIdLabel}.`,
       });
     }
   });

@@ -227,7 +227,7 @@ export async function conversionBreakdown(
     const grouped = new Map<string, typeof mine>();
     for (const r of mine) grouped.set(r.key, [...(grouped.get(r.key) ?? []), r]);
     const lines = [...grouped].map(([actionId, rows]) => {
-      // An action recategorised mid-range reads as its latest category.
+      // An action recategorized mid-range reads as its latest category.
       const latest = rows.reduce((x, y) => (y.day > x.day ? y : x));
       const s = sum(rows);
       return {

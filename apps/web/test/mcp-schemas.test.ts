@@ -74,7 +74,7 @@ describe("toolMetric", () => {
 describe("toolPacing", () => {
   const pacing = (p: ReturnType<typeof toolPacing>) => ToolTarget.shape.pacing.parse(p);
 
-  it("gives a measured target's span, value so far and judgement", () => {
+  it("gives a measured target's span, value so far and judgment", () => {
     expect(
       pacing(
         toolPacing({

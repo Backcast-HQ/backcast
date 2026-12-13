@@ -1,5 +1,5 @@
 // The vault through the app role: each workspace's keys and ciphertexts stay its own.
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, hkdfSync, randomBytes, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { inspect } from "node:util";
 import pg from "pg";
@@ -173,5 +173,55 @@ describe.runIf(adminUrl)("vault", () => {
       vault.fingerprint(tx, key, "klaviyo"),
     );
     expect(new Set([first, other, elsewhere]).size).toBe(3);
+  });
+
+  it("pseudonymizes the same way every time in a workspace, and unlinkably across them", async () => {
+    const id = "gid://shopify/Customer/6543210987654";
+    const inA = await conn.tenant.withWorkspace(A, (tx) => vault.pseudonymizer(tx));
+    const first = inA(id);
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+    expect(inA(id)).toBe(first);
+    expect(inA(`${id}1`)).not.toBe(first);
+    // After a data key rotation, in a cold vault: still the earliest data key, so the same value.
+    await conn.tenant.withWorkspace(A, (tx) => vault.rotateDataKey(tx));
+    const cold = new Vault(envMasterKeyring({ BACKCAST_MASTER_KEY: masterKey }));
+    const again = await conn.tenant.withWorkspace(A, (tx) => cold.pseudonymizer(tx));
+    expect(again(id)).toBe(first);
+    // The same customer id in another workspace gets a key with nothing in common.
+    const inB = await conn.tenant.withWorkspace(B, (tx) => vault.pseudonymizer(tx));
+    expect(inB(id)).not.toBe(first);
+    // Only a function leaves the vault: no key on it, in its source or in how it prints.
+    expect(Object.keys(inA)).toEqual([]);
+    expect(inA.toString()).not.toMatch(/[A-Za-z0-9+/]{40,}/);
+    expect(inspect(inA)).not.toMatch(/[0-9a-f]{40,}|[A-Za-z0-9+/]{40,}/);
+  });
+
+  it("keys pseudonyms and fingerprints from the same earliest data key, so they can't drift", async () => {
+    // The workspace's version 1 data key, unwrapped by hand from its row.
+    const row = await admin.query<{ master_key_id: string; wrapped_key: string }>(
+      "select master_key_id, wrapped_key from workspace_keys where workspace_id = $1 and version = 1",
+      [A],
+    );
+    const keyring = envMasterKeyring({ BACKCAST_MASTER_KEY: masterKey });
+    const [stored] = row.rows;
+    if (!stored) throw new Error("no version 1 data key");
+    const dataKey = await keyring.unwrap(
+      stored.master_key_id,
+      stored.wrapped_key,
+      `backcast:data-key:v1:${A}:1`,
+    );
+    const derive = (info: string) =>
+      Buffer.from(hkdfSync("sha256", dataKey, Buffer.alloc(0), info, 32));
+    const value = "gid://shopify/Customer/1";
+    const pseudonymize = await conn.tenant.withWorkspace(A, (tx) => vault.pseudonymizer(tx));
+    expect(pseudonymize(value)).toBe(
+      createHmac("sha256", derive("backcast:pseudonym:v1")).update(value).digest("hex"),
+    );
+    const fingerprint = await conn.tenant.withWorkspace(A, (tx) =>
+      vault.fingerprint(tx, value, "shopify"),
+    );
+    expect(fingerprint).toBe(
+      `fp1.${createHmac("sha256", derive("backcast:fingerprint:v1")).update(`shopify\0${value}`).digest("base64url")}`,
+    );
   });
 });

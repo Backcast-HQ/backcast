@@ -26,6 +26,29 @@ function useFieldIds(prefix: string, errorField: AppField | undefined) {
   };
 }
 
+/** Where to find a kind of app's ID and secret, with a link to read more where there is one. */
+export function AppHelp({ kind }: { kind: PlatformAppKind }) {
+  const copy = APP_KINDS[kind];
+  return (
+    <p className="text-sm text-text-2">
+      {copy.help}
+      {copy.helpLink ? (
+        <>
+          {" "}
+          <a
+            href={copy.helpLink.href}
+            target="_blank"
+            rel="noreferrer"
+            className="text-action underline underline-offset-2"
+          >
+            {copy.helpLink.label}
+          </a>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
 /** Adds one kind of app, in a dialog that closes once it's added. */
 export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKind }) {
   const copy = APP_KINDS[kind];
@@ -75,7 +98,7 @@ function AddForm({
   }, [state]);
   return (
     <form action={action} className="flex flex-col gap-4" aria-label={`Add a ${copy.noun}`}>
-      <p className="text-sm text-text-2">{copy.help}</p>
+      <AppHelp kind={kind} />
       {state.error ? (
         <Alert tone="danger" role="alert" id={errorId}>
           {state.error}
@@ -83,7 +106,7 @@ function AddForm({
       ) : null}
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="kind" value={kind} />
-      <Field id={id("label")} label="Name" help="Say which brands or manager account it's for.">
+      <Field id={id("label")} label="Name" help="Say which brands it's for.">
         <Input
           id={id("label")}
           name="label"
@@ -95,21 +118,19 @@ function AddForm({
           {...invalid("label")}
         />
       </Field>
-      {copy.clientIdLabel ? (
-        <Field id={id("clientId")} label={copy.clientIdLabel}>
-          <Input
-            id={id("clientId")}
-            name="clientId"
-            required
-            maxLength={200}
-            autoComplete="off"
-            spellCheck={false}
-            defaultValue={state.error ? state.clientId : undefined}
-            aria-describedby={described("clientId")}
-            {...invalid("clientId")}
-          />
-        </Field>
-      ) : null}
+      <Field id={id("clientId")} label={copy.clientIdLabel}>
+        <Input
+          id={id("clientId")}
+          name="clientId"
+          required
+          maxLength={200}
+          autoComplete="off"
+          spellCheck={false}
+          defaultValue={state.error ? state.clientId : undefined}
+          aria-describedby={described("clientId")}
+          {...invalid("clientId")}
+        />
+      </Field>
       <Field id={id("secret")} label={copy.secretLabel}>
         <Input
           id={id("secret")}
@@ -138,7 +159,7 @@ export function EditAppButton({
   app,
 }: {
   slug: string;
-  app: { id: string; kind: PlatformAppKind; label: string; clientId: string | null };
+  app: { id: string; kind: PlatformAppKind; label: string; clientId: string };
 }) {
   const toast = useToast();
   return (
@@ -174,7 +195,7 @@ function EditForm({
   onCancel,
 }: {
   slug: string;
-  app: { id: string; kind: PlatformAppKind; label: string; clientId: string | null };
+  app: { id: string; kind: PlatformAppKind; label: string; clientId: string };
   onSaved: (label: string) => void;
   onCancel: () => void;
 }) {
@@ -205,15 +226,13 @@ function EditForm({
           {...invalid("label")}
         />
       </Field>
-      {app.clientId && copy.clientIdLabel ? (
-        <div className="flex flex-col gap-1">
-          <p className="text-sm font-semibold">{copy.clientIdLabel}</p>
-          <p className="font-mono text-sm break-all text-text-2">{app.clientId}</p>
-          <p className="text-xs text-muted">
-            A different {copy.clientIdLabel} is a different app: add it as a new one.
-          </p>
-        </div>
-      ) : null}
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-semibold">{copy.clientIdLabel}</p>
+        <p className="font-mono text-sm break-all text-text-2">{app.clientId}</p>
+        <p className="text-xs text-muted">
+          A different {copy.clientIdLabel} is a different app: add it as a new one.
+        </p>
+      </div>
       <Field
         id={id("secret")}
         label={`New ${copy.secretLabel.toLowerCase()}`}
@@ -255,9 +274,7 @@ export function RemoveAppButton({
     await removeApp(form);
     close();
     toast(`Removed “${app.label}”.`);
-    // A retired developer token is listed on the Google card.
-    const card = app.kind === "google-ads" ? "google" : app.kind;
-    setTimeout(() => document.getElementById(`${card}-heading`)?.focus(), 50);
+    setTimeout(() => document.getElementById(`${app.kind}-heading`)?.focus(), 50);
   };
   return (
     <Modal

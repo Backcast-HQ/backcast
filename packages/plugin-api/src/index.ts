@@ -6,6 +6,8 @@ import type {
   BusinessType,
   MasterKeyring,
   MembershipRole,
+  OperateAsRequest,
+  OperateAsStaff,
   ProposalOutcome,
   RateLimiter,
   RateLimitSpec,
@@ -13,7 +15,75 @@ import type {
   TemplateReportServices,
 } from "@backcast/db";
 
-export type { ProposalOutcome, TemplateReport };
+export type { OperateAsRequest, OperateAsStaff, ProposalOutcome, TemplateReport };
+
+/**
+ * A session as a member, started or ended (ADR 0030): what the core tells the host's
+ * `onOperateAs`. `endedAt` is null at the start.
+ */
+export interface OperateAsEvent {
+  sessionId: string;
+  workspaceId: string;
+  userId: string;
+  staff: OperateAsStaff;
+  reason: string;
+  write: boolean;
+  startedAt: Date;
+  expiresAt: Date;
+  endedAt: Date | null;
+}
+
+/** A session the core started: the one-use link to hand to the staff member. */
+export interface OperateAsLink {
+  sessionId: string;
+  /**
+   * The sign-in link, on the workspace's host. It works once, within two minutes
+   * (`linkExpiresAt`). Treat it as a password: never log it, and hand it only to the staff member.
+   */
+  url: string;
+  linkExpiresAt: Date;
+  /** When the session ends, whether or not the link is opened. It's never renewed. */
+  expiresAt: Date;
+}
+
+/** The session a web request runs in, as `sessions.current` gives it. */
+export interface OperateAsCurrent {
+  sessionId: string;
+  workspaceId: string;
+  userId: string;
+  staff: OperateAsStaff;
+  write: boolean;
+  expiresAt: Date;
+}
+
+/**
+ * Sessions as a member (ADR 0030), for a host's support staff, or an admin helping a colleague.
+ * Bound to the plugin they're given to.
+ */
+export interface OperateAsServices {
+  /**
+   * Starts a session as `userId` in `workspaceId` and returns its one-use link. Read only unless
+   * `write` is true; even then members and roles, API keys, connection credentials, share links,
+   * billing, deleting anything and the person's own settings are refused. `ttlMinutes` is 1 to
+   * 30, default 30. Rejects with an error a person can read when the request fails its checks or
+   * the user isn't a member of the workspace. With `onOperateAs` set, it's told of the start
+   * before the link is returned; if it fails, the session is ended and this rejects. Offered in
+   * the web app's process: in the worker it rejects.
+   */
+  operateAs(request: OperateAsRequest): Promise<OperateAsLink>;
+  /**
+   * Ends a session this plugin started, opened or not. True when it ended one; false when it had
+   * already ended or isn't this plugin's.
+   */
+  endOperateAs(sessionId: string): Promise<boolean>;
+  /**
+   * The session the web request being handled runs in, or null: outside a session, outside a
+   * request, and in the worker. Any session, not only this plugin's. For the host's own pages and
+   * routes served by the web app: a session must never reach billing or the host's own settings,
+   * so refuse them when this isn't null. The core already hides the host's links in a session.
+   */
+  current(): Promise<OperateAsCurrent | null>;
+}
 
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
 export type SlugVerdict = { ok: true } | { ok: false; reason: string };
@@ -24,6 +94,23 @@ export interface HostWorkspace {
   slug: string;
 }
 
+/** The icons a host's link can show, one of a fixed set the core draws in its own style. */
+export const HOST_LINK_ICONS = [
+  "account",
+  "billing",
+  "plan",
+  "help",
+  "support",
+  "docs",
+  "settings",
+  "chart",
+  "mail",
+  "external",
+] as const;
+
+/** One of `HOST_LINK_ICONS`. */
+export type HostLinkIcon = (typeof HOST_LINK_ICONS)[number];
+
 /**
  * A link a host adds to a page: a path on the current host (`/billing`) or an absolute http or
  * https URL. Any other link (`javascript:`, `//elsewhere`) is dropped, not shown.
@@ -31,6 +118,12 @@ export interface HostWorkspace {
 export interface HostLink {
   label: string;
   href: string;
+  /**
+   * The icon shown before the label, in `workspaceLinks` only; elsewhere (a refused brand's
+   * action, a read-only workspace's action) it's ignored. A name not in `HOST_LINK_ICONS` is
+   * ignored too, and the link shows with the menu's usual icon.
+   */
+  icon?: HostLinkIcon;
 }
 
 /** A host's answer on adding a brand: allowed, or refused with a reason and, if any, a way on. */
@@ -134,8 +227,9 @@ export interface HostServices {
    * Report templates the host offers for a brand, listed after the workspace's own under each
    * one's `library`. Asked when New report or Add tab is shown, and again when a report is made
    * from one, so the definition copied is the host's current one. Each is checked as a saved
-   * template is; one that fails, a second with the same id, and (for now) a locked one are left
-   * out and logged. It fails open: a thrown error, or no answer within
+   * template is; one that fails (a locked page among them: only a report may be locked) and a
+   * second with the same id are left out and logged. A locked report is offered, marked locked,
+   * and reports made from it keep to it. It fails open: a thrown error, or no answer within
    * REPORT_TEMPLATES_TIMEOUT_MS, is logged and the pickers show the core's choices alone.
    */
   reportTemplates?: (
@@ -153,6 +247,15 @@ export interface HostServices {
    * turns the sign-in limits off.
    */
   rateLimiter?: (spec: RateLimitSpec) => RateLimiter;
+  /**
+   * Told when a session as a member starts and when it ends (ADR 0030), so the host can show the
+   * workspace's owners an activity entry. At the start (`endedAt` null) it's asked after the core
+   * records the session and before `sessions.operateAs` returns the link: a throw, a rejection or
+   * no answer within OPERATE_AS_HOOK_TIMEOUT_MS ends the session, and `operateAs` rejects. At the
+   * end it's told once, when the session is ended or found expired (by the worker, within about a
+   * minute); a failure then is logged and not retried. The core keeps its own record either way.
+   */
+  onOperateAs?: (event: OperateAsEvent) => void | Promise<void>;
 }
 
 export type HostServiceName = keyof HostServices;
@@ -171,6 +274,11 @@ export interface CoreServices {
    * A definition that fails the report builder's checks is refused with an error.
    */
   reports: TemplateReportServices;
+  /**
+   * Sessions as a member, which only a plugin can start (ADR 0030). Absent from a core older than
+   * this release, so check for it before use.
+   */
+  sessions?: OperateAsServices;
 }
 
 export interface BackcastPlugin {
@@ -212,6 +320,28 @@ export function startHostKeyring(
     );
   });
   return Promise.race([Promise.resolve().then(make), timeout]).finally(() => clearTimeout(timer));
+}
+
+/** How long the core waits for the host's onOperateAs before ending the session it started. */
+export const OPERATE_AS_HOOK_TIMEOUT_MS = 10_000;
+
+/**
+ * Tells the host's onOperateAs of a session, failing if it takes longer than `timeoutMs`.
+ */
+export function tellOperateAs(
+  hook: NonNullable<HostServices["onOperateAs"]>,
+  event: OperateAsEvent,
+  timeoutMs = OPERATE_AS_HOOK_TIMEOUT_MS,
+): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's onOperateAs took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  const told = Promise.resolve().then(() => hook({ ...event, staff: { ...event.staff } }));
+  return Promise.race([told.then(() => undefined), timeout]).finally(() => clearTimeout(timer));
 }
 
 /** How long the core waits for a host's report templates before listing without them. */

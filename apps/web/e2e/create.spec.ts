@@ -1,6 +1,12 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } from "./cleanup.ts";
 import {
+  addDemoAuthoredReport,
+  DEMO_BRAND_ID,
+  removeDemoAuthoredReport,
+  removeDemoMember,
+} from "./fixtures.ts";
+import {
   clickUntilShown,
   expectAccessible,
   followMenuLink,
@@ -40,22 +46,23 @@ test("someone creates a workspace, then adds its first brand", async ({ page }, 
   await expect(page).toHaveURL(new RegExp(`/w/${slug}$`));
   await expect(page.getByText("No brands yet")).toBeVisible();
   await page.getByRole("link", { name: "Add a brand" }).click();
-  await page.getByLabel("Brand name").fill("Harbour Tea");
+  await page.getByLabel("Brand name").fill("Harbor Tea");
   await page.getByLabel("Reporting time zone").selectOption("Europe/London");
   await page.getByLabel("Reporting currency").selectOption("GBP");
   await page.getByRole("button", { name: "Add brand" }).click();
 
   // Its Overview, in the zone and currency chosen, with no data yet.
   await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Harbour Tea");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Harbor Tea");
   await expect(page.getByText("GBP · Europe/London")).toBeVisible();
   await page.goto(`/w/${slug}`);
-  await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbour Tea");
+  await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbor Tea");
 });
 
-const tiles = (page: Page) => page.getByRole("region", { name: "Totals" });
+// The Overview is the brand's Dashboard: its numbers, chart, campaigns and targets.
+const tiles = (page: Page) => page.getByRole("main");
 
-test("a brand's kind of business picks its Overview tiles, and its settings change it", async ({
+test("a brand's kind of business picks its Dashboard's numbers, and its settings change it", async ({
   page,
 }, info) => {
   const slug = freshSlug(info, "kind");
@@ -86,15 +93,14 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(toast(page)).toHaveText("Brand name saved.");
 
+  // Nobody edited the Dashboard, so it followed the new type: the starter for both halves.
+  await expect(page.getByRole("status").filter({ hasText: "The Dashboard is now" })).toContainText(
+    "the starter for online sales and leads",
+  );
   await page.goto(overview);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BLKDG");
   await expect(tiles(page)).toContainText("Revenue");
   await expect(tiles(page)).toContainText("Leads");
-  const leads = tiles(page)
-    .locator("> *")
-    .filter({ hasText: /^Leads/ })
-    .first();
-  await expect(leads).toContainText("No source yet");
 
   // Choosing which key events count gives leads a source, though this brand has no data yet.
   // They're chosen under Lead events on the Fields page, which Settings links to.
@@ -119,8 +125,6 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await page.getByRole("button", { name: "Save leads" }).click();
   await expect(toast(page)).toHaveText("Leads saved. They now count these events.");
   await screenshot(page, test.info(), "lead-events");
-  await page.goto(overview);
-  await expect(leads).not.toContainText("No source yet");
 
   // Removing leads leaves a store, and the leads section becomes a button again.
   await page.goto(`${overview}/settings`);
@@ -132,9 +136,61 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(page.getByText("Leads count 2 Google Analytics key events.")).toBeVisible();
   await page.getByRole("button", { name: "Remove leads" }).click();
   await expect(page.getByRole("button", { name: "Remove online sales" })).toHaveCount(0);
-  await page.goto(overview);
-  await expect(tiles(page)).not.toContainText("Leads");
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a change of type asks before resetting an edited Dashboard, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const slug = freshSlug(info, `dash-${theme}`);
+    await createWorkspace(page, "Dashboard Type", slug);
+    await page.goto(`/w/${slug}/brands/new`);
+    await page.getByLabel("Brand name").fill("Harbor Tea");
+    await page.getByRole("radio", { name: /Online store/ }).check();
+    await page.getByRole("button", { name: "Add brand" }).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
+    const overview = page.url();
+
+    // Someone edits the Dashboard: its targets go.
+    await page.getByRole("link", { name: "Edit the Dashboard" }).click();
+    // On the canvas, a module's Remove shows once it's selected.
+    await page.getByRole("button", { name: "Edit Targets", exact: true }).click();
+    await page.getByRole("button", { name: "Remove Targets from the page" }).click();
+    await expect(page.getByRole("button", { name: "Edit Targets", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+
+    // Adding leads asks, and says what a reset replaces and that nothing is lost.
+    await page.goto(`${overview}/settings`);
+    await page.getByRole("button", { name: "Add leads" }).click();
+    const choice = page.getByRole("region", {
+      name: "Reset the Dashboard for online sales and leads?",
+    });
+    await expect(choice).toContainText("stays in its History");
+    await expectAccessible(page);
+    await screenshot(page, info, `dashboard-type-choice-${theme}`, { fullPage: false });
+    await choice.getByRole("link", { name: "Keep my Dashboard" }).click();
+    await expect(choice).toBeHidden();
+    await page.goto(overview);
+    await page.getByRole("link", { name: "Edit the Dashboard" }).click();
+    // The canvas is drawn (its modules each have Edit), and the targets aren't among them.
+    await expect(page.getByRole("button", { name: /^Edit / }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit Targets", exact: true })).toHaveCount(0);
+
+    // Removing them asks again; a reset brings the starter back, targets and all.
+    await page.goto(`${overview}/settings`);
+    await page.getByRole("button", { name: "Remove leads" }).click();
+    await page
+      .getByRole("region", { name: "Reset the Dashboard for an online store?" })
+      .getByRole("button", { name: "Reset to the starter" })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "The Dashboard is now" }),
+    ).toContainText("the starter for an online store");
+    await page.goto(overview);
+    await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
+  });
+}
 
 test("a member reads a brand's settings but can't change them", async ({ page }, info) => {
   const made = await makeMemberBrand(`kind-member-${info.project.name}-${Date.now().toString(36)}`);
@@ -173,7 +229,7 @@ test("the workspace switcher leads on to creating another", async ({ page }, inf
   // The switcher is in the sidebar from 1024 px, and in the menu on a phone.
   await page.goto("/w/demo");
   const nav = info.project.name === "create-phone" ? await openMenu(page) : page;
-  await nav.getByRole("link", { name: /^Demo Workspace/ }).click();
+  await nav.getByRole("link", { name: /^Workspace Demo / }).click();
   await expect(page.getByRole("link", { name: "Create a workspace" })).toBeVisible();
 });
 
@@ -203,7 +259,7 @@ for (const theme of ["light", "dark"] as const) {
     await expectAccessible(page);
     await screenshot(page, info, `brand-new-${theme}`);
 
-    await page.getByLabel("Brand name").fill("Harbour Tea");
+    await page.getByLabel("Brand name").fill("Harbor Tea");
     await page.getByRole("button", { name: "Add brand" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
     await followMenuLink(page, "Settings");
@@ -386,7 +442,52 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   // The link works once.
   await them.goto(path);
   await expect(them.getByText("This invitation has already been used.")).toBeVisible();
-  await theirs.close();
+
+  // With a workspace of their own, they're still offered the demo, on the workspace list the
+  // workspace card leads to, in light and dark.
+  const offer = them.getByRole("button", { name: "Open the demo workspace" });
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(them, theme);
+    await them.goto("/?all");
+    await expect(offer).toBeVisible();
+    await expectAccessible(them);
+    await screenshot(them, info, `workspaces-demo-offer-${theme}`);
+  }
+  // It adds them to the demo as a member, and isn't offered again.
+  const report = await addDemoAuthoredReport(page.request, info.project.name);
+  const admin = (await (await page.request.get("/api/auth/get-session")).json()) as {
+    user: { name: string | null; email: string };
+  };
+  try {
+    await clickUntilShown(offer, them.getByRole("heading", { level: 1, name: "Brands" }));
+    await expect(them).toHaveURL(/\/w\/demo$/);
+    await them.goto("/?all");
+    await expect(
+      them
+        .getByRole("list", { name: "Workspaces" })
+        .getByRole("listitem")
+        .filter({ hasText: "Demo" }),
+    ).toContainText("Member");
+    await expect(offer).toHaveCount(0);
+
+    // Anyone on the install can join the demo, so its members never see who else did: only
+    // their own row on Members, and "Demo member" where a page names who saved something.
+    await them.goto("/w/demo/settings/members");
+    const demoPeople = them.getByRole("list", { name: "Members" }).getByRole("listitem");
+    await expect(demoPeople).toHaveCount(1);
+    await expect(demoPeople).toContainText("(you)");
+    await expect(them.getByRole("heading", { name: "People (1)" })).toBeVisible();
+    await them.goto(`/w/demo/b/${DEMO_BRAND_ID}/reports`);
+    await expect(them.getByRole("link", { name: report })).toContainText("by Demo member");
+    for (const who of [admin.user.email, admin.user.name].filter((w): w is string => !!w)) {
+      await expect(them.locator("main")).not.toContainText(who);
+    }
+  } finally {
+    await theirs.close();
+    // Out of the demo again, so the demo's people stay the same run to run.
+    await removeDemoAuthoredReport(info.project.name);
+    await removeDemoMember(invitee);
+  }
 
   // The owner sees them as an admin, and can take them out again.
   await page.goto(`/w/${slug}/settings/members`);

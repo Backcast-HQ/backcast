@@ -16,6 +16,11 @@ export const QUERY_COMPARES = ["previous_period", "previous_year"] as const;
 export const MAX_QUERY_METRICS = 50;
 /** The longest range one query reads, in days: three years and a leap day. */
 export const MAX_QUERY_DAYS = 1096;
+/**
+ * The most rows a breakdown by a source's own dimension answers, periods times groups: one with
+ * many values, such as Search Console's queries by day over a long range, is refused.
+ */
+export const MAX_QUERY_ROWS = 100_000;
 /** The earliest day a query reads: the warehouse keeps nothing older. */
 export const EARLIEST_QUERY_DAY = "2000-01-01";
 
@@ -26,21 +31,78 @@ const spanDays = (from: string, to: string) =>
 const Id = z.guid();
 
 /**
- * Breakdowns every brand has (ADR 0019): `platform` is the connection's provider, `campaign_name`
- * the platform's campaign, by name. Both are campaign field names, which a custom dimension's key
- * can never be, so the two never collide.
+ * Breakdowns every brand has (ADR 0019, 0032): `platform` is the connection's provider,
+ * `campaign_name` the platform's campaign, by name. Both are campaign field names, which a custom
+ * dimension's key can never be. The rest are columns of one family of facts, named after it with a
+ * dot (`web.` for site analytics, `search.` for organic search, `geo.` for place, `product.` for
+ * what a store sold), which a custom key never has: GA4's session channel group, source, medium
+ * and campaign, device, new or returning, landing page, page and event name (ADR 0033), Search
+ * Console's query and device, the country (ISO 3166-1 alpha-2) and region (an English state or
+ * province name) of GA4's sessions and Shopify's orders (ADR 0031), the product, variant,
+ * vendor, type and SKU of a store's sales, an order's customer type, sales channel, discount
+ * code and last visit (`order.`), and a customer's cohort, the month of their first order
+ * (`customer.cohort`, ADR 0034).
  */
-export const BUILT_IN_DIMENSIONS = ["platform", "campaign_name"] as const;
+export const BUILT_IN_DIMENSIONS = [
+  "platform",
+  "campaign_name",
+  "web.channel_group",
+  "web.source",
+  "web.medium",
+  "web.campaign",
+  "web.device",
+  "web.new_vs_returning",
+  "web.landing_page",
+  "web.page",
+  "web.event_name",
+  "web.item_name",
+  "web.item_brand",
+  "web.item_category",
+  "search.query",
+  "search.device",
+  "geo.country",
+  "geo.region",
+  "product.title",
+  "product.variant",
+  "product.vendor",
+  "product.type",
+  "product.sku",
+  "order.customer_type",
+  "order.sales_channel",
+  "order.discount_code",
+  "order.landing_page",
+  "order.referring_site",
+  "order.visit_source",
+  "order.utm_source",
+  "order.utm_medium",
+  "order.utm_campaign",
+  "order.utm_content",
+  "order.utm_term",
+  "customer.cohort",
+  "ad.ad_group",
+  "ad.ad",
+  "ad.ad_type",
+  "ad.landing_page",
+  "ad.device",
+  "ad.keyword",
+  "ad.match_type",
+  "ad.search_term",
+  "ad.campaign_group",
+] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
+/** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
+export type ColumnDimension = Exclude<BuiltInDimension, "platform" | "campaign_name">;
 /** What a query can group or filter by: a built-in breakdown or a custom dimension's key. */
 export const DimensionKey = z.union([z.enum(BUILT_IN_DIMENSIONS), FieldKey]);
 /** The most filters one query takes. */
 export const MAX_QUERY_FILTERS = 5;
+/** The longest value a filter takes: a page or landing page can be up to 500 characters (ADR 0033). */
+export const MAX_FILTER_VALUE_LENGTH = 500;
 
 export const QueryFilter = z
   .object({
     dimension: DimensionKey,
-    values: z.array(z.string().max(200).nullable()).min(1).max(200),
+    values: z.array(z.string().max(MAX_FILTER_VALUE_LENGTH).nullable()).min(1).max(200),
   })
   .strict();
 export type QueryFilter = z.infer<typeof QueryFilter>;
@@ -91,7 +153,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), or one of the brand's custom dimensions, by its key. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension; others answer null with a not_by_dimension warning.",
+        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
     }),
     filter: z
       .union([
@@ -107,7 +169,7 @@ export const QueryRequest = z
       ])
       .optional()
       .meta({
-        description: `Count only rows whose dimension has one of these values (null: no value). One filter, or a list of up to ${MAX_QUERY_FILTERS} on different dimensions, all of which must match. A platform filter applies to every metric; for a campaign or custom dimension filter, metrics that can't be split answer null with a not_by_dimension warning.`,
+        description: `Count only rows whose dimension has one of these values (null: no value). One filter, or a list of up to ${MAX_QUERY_FILTERS} on different dimensions, all of which must match. A platform filter applies to every metric; for any other, metrics whose source lacks the dimension answer null with a not_by_dimension warning.`,
       }),
     targets: z.boolean().optional().meta({
       description:
@@ -163,21 +225,44 @@ export const QueryWarning = z.discriminatedUnion("code", [
     metric: z.string(),
     providers: z.array(z.string()),
   }),
-  /** The metric reads an input that can't be split by a custom dimension: its values are null. */
+  /**
+   * The metric reads an input whose source lacks a dimension the query groups or filters by (a
+   * campaign, custom, `web.` or `search.` one): its values are null, never 0.
+   */
   z.object({
     code: z.literal("not_by_dimension"),
     metric: z.string(),
     input: z.string(),
     dimension: z.string(),
+    /**
+     * Set when the metric's other platforms split but this one's doesn't (an `ad.` dimension,
+     * ADR 0035: LinkedIn has no ad groups, only Google has keywords): this platform's part is
+     * left out of the values, not folded into "(not set)".
+     */
+    platform: z.string().optional(),
   }),
+  /**
+   * The metric can't be added up across the result's periods. It counts distinct people
+   * (users), stored for each whole day, ISO week and month (ADR 0033), so a period that is none
+   * of those, such as a partial week or the last 30 days, is null. Or it reads reach, which
+   * platforms report only per week and per calendar month and which never adds up across
+   * periods, campaigns, accounts or platforms (ADR 0035): `periods` are the ones stored, and a
+   * row that doesn't cover exactly one of them, of one account or one campaign, is null.
+   */
+  z.object({
+    code: z.literal("not_by_period"),
+    metric: z.string(),
+    input: z.string(),
+    periods: z.array(z.enum(["week", "month"])).optional(),
+  }),
+  /**
+   * The metric is approximate (Google's search impression share and the shares lost, over
+   * impressions Google estimates), and on at least one day in range Google reported only a bound:
+   * a share under 10%, or a share lost over 90%. The value is a bound, not the share.
+   */
+  z.object({ code: z.literal("approximate_bound"), metric: z.string() }),
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
-  /** A connection reports days in another zone than the brand's. */
-  z.object({
-    code: z.literal("time_zone_mismatch"),
-    connection_id: Id,
-    time_zone: z.string(),
-  }),
   /**
    * A stream feeding the answer has synced only through `complete_through`, so the rows stop
    * there: it's failing, waiting on a reconnect, or missed days it hasn't read again yet.

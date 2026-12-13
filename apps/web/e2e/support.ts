@@ -84,17 +84,6 @@ export async function useTheme(page: Page, theme: Theme): Promise<void> {
 }
 
 /**
- * Opens the Share dialog. The button needs JavaScript, and a click that lands before the page has
- * hydrated does nothing (likely right after a `goto` on `next dev`), so it clicks again until the
- * dialog shows.
- */
-export async function openShareDialog(page: Page): Promise<Locator> {
-  const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
-  await clickUntilShown(page.getByRole("button", { name: "Share", exact: true }), dialog);
-  return dialog;
-}
-
-/**
  * Clicks `button` until `shown` is visible, such as the dialog or confirmation it opens. A click
  * that lands before the page has hydrated does nothing (likely right after a `goto` on `next dev`).
  * Once `shown` is visible it never clicks again, so a late-opening dialog, or a confirmation whose
@@ -129,9 +118,17 @@ export async function appMenu(page: Page): Promise<Locator> {
   return openMenu(page);
 }
 
-/** Follows a link in the menu (`appMenu`), such as one of the open brand's pages. */
+/**
+ * Follows a link to one of the open brand's pages in the menu (`appMenu`). The workspace's own
+ * pages are in the menu's Main navigation, which has a Settings too, so it's left out.
+ */
 export async function followMenuLink(page: Page, name: string): Promise<void> {
-  await (await appMenu(page)).getByRole("link", { name, exact: true }).click();
+  await (
+    await appMenu(page)
+  )
+    .locator('nav:not([aria-label="Main"])')
+    .getByRole("link", { name, exact: true })
+    .click();
 }
 
 /** The toast that says something was done (`useToast`). */
@@ -174,7 +171,7 @@ export async function screenshot(
   const dir = process.env.SCREENSHOT_DIR;
   if (!dir) return;
   // Named by width: the create projects are phone and desktop too, and setup runs at desktop.
-  const project = info.project.name.replace(/^create-/, "");
+  const project = info.project.name.replace(/^(create|updates)-/, "");
   const width = project === "setup" ? "desktop" : project;
   await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage });
 }
@@ -183,11 +180,12 @@ export const APPS_PAGE = "/w/demo/settings/apps";
 
 /**
  * Adds a platform app through the Apps page, as an owner or admin, and returns its card. `noun` is
- * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app" or "LinkedIn app".
+ * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app", "LinkedIn app" or "Klaviyo app".
  */
 export async function addPlatformApp(
   page: Page,
-  noun: "Google client" | "Shopify app" | "Meta app" | "TikTok app" | "LinkedIn app",
+  noun:
+    "Google client" | "Shopify app" | "Meta app" | "TikTok app" | "LinkedIn app" | "Klaviyo app",
   app: { label: string; clientId: string; secret: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);

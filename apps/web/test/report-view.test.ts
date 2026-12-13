@@ -1,18 +1,32 @@
-import type { QueryResponse } from "@backcast/core";
+import { BUILT_IN_DIMENSIONS, type QueryResponse } from "@backcast/core";
+import { pickChoices } from "../lib/report-run.ts";
 import { describe, expect, it } from "vitest";
 import {
+  barParts,
   breakdownBars,
+  breakdownRows,
   canShare,
+  columnMax,
+  comboParts,
   comparedDays,
+  BUILT_IN_BREAKDOWNS,
+  differenceWords,
   dimensionLabel,
+  dimensionPhrase,
+  isApproximate,
+  isBuiltInDimension,
   donutSlices,
   funnelSteps,
+  mapPlaces,
   metricInfo,
   paragraphs,
   pivotGrid,
+  shade,
   sparkPaths,
   tableLines,
+  tableNumbers,
   valueLabel,
+  inColumns,
 } from "../lib/report-view.ts";
 
 const meta = { currency: "USD", time_zone: "UTC", complete_through: "2026-11-30", warnings: [] };
@@ -72,6 +86,29 @@ const byPlatform: QueryResponse = {
   meta,
 };
 
+describe("inColumns", () => {
+  it("lays a tab out as the page shows it: each column with what it holds, in order", () => {
+    const ready = (module: Record<string, unknown>) => ({ kind: "ready", module }) as never;
+    const runs = [
+      ready({ id: "a", type: "kpis", metrics: ["spend"] }),
+      ready({ id: "col", type: "column", width: "half" }),
+      ready({ id: "b", type: "text", body: "x", column: "col" }),
+      { kind: "broken", id: "x" } as never,
+      ready({ id: "c", type: "text", body: "y", column: "col" }),
+      // A column the tab doesn't have: it sits on the page.
+      ready({ id: "d", type: "text", body: "z", column: "gone" }),
+    ];
+    const placed = inColumns(runs as { kind: string; id?: string; module?: never }[]);
+    expect(
+      placed.map((p) =>
+        "inside" in p
+          ? `${p.column.id}[${p.inside.map((r) => (r.module as unknown as { id: string }).id).join(",")}]`
+          : ((p.run.module as unknown as { id: string } | undefined)?.id ?? p.run.id),
+      ),
+    ).toEqual(["a", "col[b,c]", "x", "d"]);
+  });
+});
+
 describe("labels", () => {
   it("names catalog metrics from the catalog, with a module's own direction", () => {
     expect(metricInfo("spend")).toMatchObject({
@@ -99,6 +136,70 @@ describe("labels", () => {
     expect(valueLabel("platform", "tiktok")).toBe("tiktok");
     expect(valueLabel("channel", null)).toBe("(not set)");
     expect(valueLabel("campaign_name", "meta-ads")).toBe("meta-ads");
+    expect(dimensionLabel("geo.country")).toBe("Country");
+    expect(dimensionLabel("geo.region")).toBe("State or region");
+    expect(valueLabel("geo.country", "US")).toBe("United States");
+    expect(valueLabel("geo.country", "CA")).toBe("Canada");
+    expect(valueLabel("geo.country", null)).toBe("(not set)");
+    expect(valueLabel("geo.region", "California")).toBe("California");
+    expect(valueLabel("ad.device", "CONNECTED_TV")).toBe("Connected TV");
+    expect(valueLabel("ad.ad_type", "RESPONSIVE_SEARCH_AD")).toBe("Responsive search ad");
+    expect(valueLabel("ad.match_type", "PERFORMANCE_MAX")).toBe("Performance Max");
+    expect(valueLabel("ad.match_type", "NEAR_PHRASE")).toBe("Near phrase");
+    // A keyword or term is the searcher's own text, never reworded.
+    expect(valueLabel("ad.keyword", "RUNNING_SHOES")).toBe("RUNNING_SHOES");
+  });
+
+  it("names a source's own breakdowns, and Search Console's devices", () => {
+    expect(dimensionLabel("web.channel_group")).toBe("GA4 channel");
+    expect(dimensionLabel("web.source")).toBe("GA4 source");
+    expect(dimensionLabel("web.medium")).toBe("GA4 medium");
+    expect(dimensionLabel("search.query")).toBe("Search query");
+    expect(dimensionLabel("search.device")).toBe("Search device");
+    // A custom key named like a built-in's label is still the brand's own.
+    expect(dimensionLabel("source", new Map([["source", "Lead source"]]))).toBe("Lead source");
+    expect(BUILT_IN_BREAKDOWNS).toEqual([...BUILT_IN_DIMENSIONS]);
+    expect(isBuiltInDimension("web.medium")).toBe(true);
+    expect(BUILT_IN_BREAKDOWNS).toContain("geo.region");
+    expect(dimensionPhrase("geo.region")).toBe("state or region");
+    expect(dimensionPhrase("web.channel_group")).toBe("GA4 channel");
+    expect(dimensionPhrase("search.query")).toBe("search query");
+    expect(dimensionPhrase("campaign_name")).toBe("campaign");
+    expect(isBuiltInDimension("medium")).toBe(false);
+    expect(valueLabel("search.device", "MOBILE")).toBe("Mobile");
+    expect(valueLabel("search.device", "DESKTOP")).toBe("Desktop");
+    expect(valueLabel("web.medium", "(none)")).toBe("(none)");
+    expect(valueLabel("search.query", "MOBILE")).toBe("MOBILE");
+  });
+});
+
+describe("mapPlaces", () => {
+  const row = (country: string | null, sessions: string | null) => ({
+    from: "2026-11-01",
+    to: "2026-11-30",
+    dimensions: { "geo.country": country },
+    values: { sessions },
+  });
+  const byCountry: QueryResponse = {
+    rows: [row("US", "120"), row(null, "15"), row("CA", "40"), row("GB", null)],
+    compare_rows: [row("US", "100"), row(null, "10"), row("CA", "50"), row("GB", null)],
+    meta: { ...meta, compare_range: { from: "2026-10-02", to: "2026-10-31" } },
+  };
+
+  it("shades places with a number, largest first, and says what it can't draw", () => {
+    const { places, unplaced, blank } = mapPlaces(byCountry, "geo.country", "sessions");
+    expect(places.map((p) => [p.value, p.label, p.amount, p.previous])).toEqual([
+      ["US", "United States", "120", "100"],
+      ["CA", "Canada", "40", "50"],
+    ]);
+    expect(unplaced).toMatchObject({ value: null, label: "(not set)", amount: "15" });
+    expect(blank).toBe(1);
+  });
+
+  it("has nothing to shade with no rows", () => {
+    expect(
+      mapPlaces({ ...byCountry, rows: [], compare_rows: [] }, "geo.country", "sessions"),
+    ).toEqual({ places: [], unplaced: undefined, blank: 0 });
   });
 });
 
@@ -159,6 +260,91 @@ describe("donutSlices", () => {
   it("leaves out zero, negative and missing values, and has no slices when none is above zero", () => {
     const response: QueryResponse = { rows: [row("a", "0"), row("b", "-3"), row("c", null)], meta };
     expect(donutSlices(response, "platform", "spend", undefined)).toEqual({ slices: [], left: 3 });
+  });
+});
+
+describe("breakdownRows", () => {
+  it("keeps every metric per value, ordered and cut by the first", () => {
+    const { rows, more } = breakdownRows(byPlatform, "platform", ["spend", "ctr"], 2);
+    expect(rows.map((r) => [r.value, r.values])).toEqual([
+      ["google-ads", { spend: "60", ctr: null }],
+      ["meta-ads", { spend: "40", ctr: "0.01" }],
+    ]);
+    expect(rows[1]?.previous).toEqual({ spend: "20", ctr: null });
+    expect(more).toBe(2);
+    // No data goes last.
+    expect(breakdownRows(byPlatform, "platform", ["spend"], undefined).rows.at(-1)?.value).toBe(
+      null,
+    );
+  });
+});
+
+describe("table extras", () => {
+  it("shades a cell by its column's largest shown value, in the column's color", () => {
+    const rows = [{ values: { spend: "-80", clicks: null } }, { values: { spend: "40" } }];
+    expect(columnMax(rows, ["spend", "clicks"])).toEqual({ spend: 80, clicks: 0 });
+    expect(shade("80", 80, 0)).toBe("color-mix(in oklab, var(--viz-1) 36%, transparent)");
+    expect(shade("40", 80, 7)).toBe("color-mix(in oklab, var(--viz-2) 21%, transparent)");
+    // No data and zero get no shade.
+    expect(shade(null, 80, 0)).toBeUndefined();
+    expect(shade("0", 80, 0)).toBeUndefined();
+    expect(shade("5", 0, 0)).toBeUndefined();
+  });
+
+  it("writes a difference in the metric's unit, a percentage's in points", () => {
+    const usd = { unit: "currency" as const, currency: "USD", locale: "en-US" };
+    expect(differenceWords("1500", "300", usd)).toBe("up $1,200");
+    expect(differenceWords("2.5", "3", { ...usd, unit: "percent" })).toBe("down 0.50 points");
+    expect(differenceWords("3", "3", usd)).toBe("no change");
+    expect(differenceWords("3", null, usd)).toBeNull();
+    // Too small to write is no change; one point is singular.
+    expect(differenceWords("3.001", "3", usd)).toBe("no change");
+    expect(differenceWords("4", "3", { ...usd, unit: "percent", decimals: 0 })).toBe("up 1 point");
+  });
+
+  it("reads a metric's number style and decimals", () => {
+    const table = { number_style: { spend: "compact" as const }, decimals: { clicks: 1 } };
+    expect(tableNumbers(table, "spend")).toEqual({ compact: true, decimals: undefined });
+    expect(tableNumbers(table, "clicks")).toEqual({ compact: undefined, decimals: 1 });
+  });
+});
+
+describe("barParts", () => {
+  it("draws the metrics in the first metric's unit, stacked only when they add up", () => {
+    const sums = barParts({ metrics: ["spend", "cost_per_click", "clicks"], stacked: true });
+    // Cost per click shares spend's unit but is a rate, so nothing stacks.
+    expect(sums.parts.map((p) => p.key)).toEqual(["spend", "cost_per_click"]);
+    expect(sums.left.map((p) => p.key)).toEqual(["clicks"]);
+    expect(sums.stacked).toBe(false);
+    expect(barParts({ metrics: ["clicks", "orders"], stacked: true }).stacked).toBe(true);
+    expect(barParts({ metrics: ["clicks", "orders"] }).stacked).toBe(false);
+    expect(barParts({ metrics: ["clicks"], stacked: true }).stacked).toBe(false);
+  });
+});
+
+describe("comboParts", () => {
+  it("draws the last metric as a line by default, the rest as bars", () => {
+    const { parts, left } = comboParts({ metrics: ["spend", "roas"] });
+    expect(parts.map((p) => [p.key, p.draw, p.unit])).toEqual([
+      ["spend", "bar", "currency"],
+      ["roas", "line", "ratio"],
+    ]);
+    expect(left).toEqual([]);
+  });
+
+  it("keeps two units, one per axis, and leaves a third unit out", () => {
+    const { parts, left, axes } = comboParts({
+      metrics: ["spend", "cost_per_click", "clicks", "roas"],
+      lines: ["roas"],
+    });
+    // Spend and cost per click share the currency axis; clicks are a second unit.
+    expect(parts.map((p) => [p.key, p.draw])).toEqual([
+      ["spend", "bar"],
+      ["cost_per_click", "bar"],
+      ["clicks", "bar"],
+    ]);
+    expect(left.map((m) => m.key)).toEqual(["roas"]);
+    expect(axes).toEqual(["currency", "count"]);
   });
 });
 
@@ -398,5 +584,42 @@ describe("comparedDays", () => {
         modules: [answered("a", oct)],
       }),
     ).toBeNull();
+  });
+});
+
+describe("pickChoices", () => {
+  const row = (query: string, spend: string | null, clicks: string | null) => ({
+    from: "2026-03-01",
+    to: "2026-03-31",
+    dimensions: { "search.query": query },
+    values: { spend, search_clicks: clicks },
+  });
+  it("sorts by the first metric with a value, biggest first, and caps the list", () => {
+    const rows = [
+      row("a", null, "2"),
+      row("b", null, "9"),
+      row("c", null, null),
+      row("d", null, "5"),
+    ];
+    expect(pickChoices(rows, ["spend", "search_clicks"], "search.query")).toEqual(["b", "d", "a"]);
+    expect(pickChoices(rows, ["spend", "search_clicks"], "search.query", 2)).toEqual(["b", "d"]);
+    // A row without the sorting metric but with another goes last.
+    const mixed = [row("e", "3", null), ...rows];
+    expect(pickChoices(mixed, ["search_clicks", "spend"], "search.query")).toEqual([
+      "b",
+      "d",
+      "a",
+      "e",
+    ]);
+  });
+});
+
+describe("isApproximate", () => {
+  it("is true only for the rates Google estimates the base of", () => {
+    expect(isApproximate("search_impression_share")).toBe(true);
+    expect(isApproximate("search_lost_is_budget")).toBe(true);
+    expect(isApproximate("ctr")).toBe(false);
+    expect(isApproximate("spend")).toBe(false);
+    expect(isApproximate("custom.score")).toBe(false);
   });
 });

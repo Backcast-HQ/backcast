@@ -177,6 +177,8 @@ const SETUPS: readonly ProviderSetup[] = [
     fields: googleFields,
     refreshFirst: true,
     configFor: (a) => ({ propertyId: a.id }),
+    zoneHelp:
+      "A property's time zone can be changed in Google Analytics, in Admin, Property details. Days from then on count in the new zone; earlier ones keep the old.",
     emptyHelp:
       "Google Analytics lists the GA4 properties the signed-in Google user has at least the Viewer role on; Universal Analytics properties are never listed. If the Google Analytics Admin API is off in the OAuth client's Cloud project, nothing is listed: turn it on, or type the property ID.",
     typedId: {

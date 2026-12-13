@@ -40,6 +40,7 @@ export const addEngagement = workspaceAction(
     if (result.error) return { ...result, values: typed(form) };
     redirect(workspacePath(slug, `/b/${brandId}/engagements/${result.done}`));
   },
+  { operateAs: "write" },
 );
 
 /** Renames an engagement and sets its dates. */
@@ -57,6 +58,7 @@ export const editEngagement = workspaceAction(
     });
     return result.error ? { ...result, values: typed(form) } : result;
   },
+  { operateAs: "write" },
 );
 
 /** Archives an engagement, or restores it. Its efforts stay in it either way. */
@@ -73,4 +75,5 @@ export const setEngagementStatus = workspaceAction(
       return status === "archived" ? "Archived." : "Restored.";
     });
   },
+  { operateAs: "write" },
 );

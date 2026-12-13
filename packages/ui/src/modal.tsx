@@ -72,7 +72,7 @@ export function Modal({
           aria-labelledby={titleId}
           aria-describedby={description ? descId : undefined}
           onKeyDown={(e) => {
-            // A cancelled Escape sends no close request. (The browser lets a page refuse only
+            // A canceled Escape sends no close request. (The browser lets a page refuse only
             // one close request per user activation, so refusing `cancel` alone isn't enough.)
             if (locked && e.key === "Escape") e.preventDefault();
           }}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   checkDefinition,
+  comboLines,
+  isDataModule,
   MAX_SUBTITLE,
   MAX_TABS,
   metricsOf,
@@ -112,6 +114,138 @@ describe("checkDefinition", () => {
     );
   });
 
+  it("draws a combo of bars and lines over time, keeping a metric as bars", () => {
+    const chart = { id: "c", type: "chart", chart: "combo" };
+    const ok = (m: object) => Module.safeParse({ ...chart, ...m }).success;
+    expect(ok({ metrics: ["spend", "roas"] })).toBe(true);
+    expect(ok({ metrics: ["spend", "clicks", "roas"], lines: ["roas"] })).toBe(true);
+    expect(ok({ metrics: ["spend"] })).toBe(false);
+    expect(ok({ metrics: ["spend", "roas"], lines: ["spend", "roas"] })).toBe(false);
+    expect(ok({ metrics: ["spend", "roas"], lines: ["ctr"] })).toBe(false);
+    expect(ok({ metrics: ["spend", "roas"], breakdown: "platform" })).toBe(false);
+    // Lines belong to a combo only.
+    expect(
+      Module.safeParse({
+        id: "c",
+        type: "chart",
+        chart: "line",
+        metrics: ["spend", "roas"],
+        lines: ["roas"],
+      }).success,
+    ).toBe(false);
+    expect(comboLines({ metrics: ["spend", "roas"] })).toEqual(["roas"]);
+    expect(comboLines({ metrics: ["spend", "roas"], lines: ["spend"] })).toEqual(["spend"]);
+  });
+
+  it("draws bars by a breakdown for up to four metrics, stacked or upright", () => {
+    const bars = { id: "b", type: "chart", chart: "bar", breakdown: "platform" };
+    const ok = (m: object) => Module.safeParse({ ...bars, ...m }).success;
+    expect(ok({ metrics: ["spend", "clicks"], stacked: true, vertical: true })).toBe(true);
+    expect(ok({ metrics: ["spend"], vertical: true })).toBe(true);
+    // Stacking needs two metrics; neither setting is for a chart over time.
+    expect(ok({ metrics: ["spend"], stacked: true })).toBe(false);
+    const overTime = { id: "b", type: "chart", chart: "bar", metrics: ["spend", "clicks"] };
+    expect(Module.safeParse({ ...overTime, stacked: true }).success).toBe(false);
+    expect(Module.safeParse({ ...overTime, vertical: true }).success).toBe(false);
+  });
+
+  it("shades a table, names its columns, writes its numbers and puts the change in a column", () => {
+    const table = {
+      id: "t",
+      type: "table",
+      rows: { breakdown: "platform" },
+      metrics: ["spend", "clicks"],
+    };
+    const ok = (m: object) => Module.safeParse({ ...table, ...m }).success;
+    expect(
+      ok({
+        shading: true,
+        change_columns: true,
+        change_as: "difference",
+        labels: { label: "Channel", spend: "Cost" },
+        number_style: { spend: "compact" },
+        decimals: { spend: 1, clicks: 0 },
+      }),
+    ).toBe(true);
+    // Only for what the table shows.
+    expect(ok({ labels: { orders: "Sales" } })).toBe(false);
+    expect(ok({ number_style: { orders: "compact" } })).toBe(false);
+    expect(ok({ decimals: { orders: 1 } })).toBe(false);
+    expect(ok({ decimals: { spend: 5 } })).toBe(false);
+    expect(ok({ labels: { spend: " " } })).toBe(false);
+    // How to write the change needs change columns; a pivot isn't compared.
+    expect(ok({ change_as: "percent" })).toBe(false);
+    expect(ok({ metrics: ["spend"], columns: { period: "month" }, change_columns: true })).toBe(
+      false,
+    );
+  });
+
+  it("draws a pie of one metric, only by a breakdown", () => {
+    const pie = { id: "p", type: "chart", chart: "pie", metrics: ["spend"] };
+    expect(Module.safeParse({ ...pie, breakdown: "platform", limit: 4 }).success).toBe(true);
+    expect(Module.safeParse(pie).success).toBe(false);
+    expect(
+      Module.safeParse({ ...pie, breakdown: "platform", metrics: ["spend", "orders"] }).success,
+    ).toBe(false);
+  });
+
+  it("draws a map of one metric, only by country or by state or region", () => {
+    const map = { id: "m", type: "chart", chart: "map", metrics: ["sessions"] };
+    expect(Module.safeParse({ ...map, breakdown: "geo.country" }).success).toBe(true);
+    expect(Module.safeParse({ ...map, breakdown: "geo.region" }).success).toBe(true);
+    expect(Module.safeParse(map).success).toBe(false);
+    expect(Module.safeParse({ ...map, breakdown: "platform" }).success).toBe(false);
+    expect(Module.safeParse({ ...map, breakdown: "geo.region", limit: 10 }).success).toBe(false);
+    expect(
+      Module.safeParse({ ...map, breakdown: "geo.region", metrics: ["sessions", "orders"] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("shows one metric on a scorecard, as a data module", () => {
+    const card = { id: "s", type: "scorecard" };
+    expect(Module.safeParse({ ...card, metrics: ["revenue"], spark: true }).success).toBe(true);
+    expect(Module.safeParse({ ...card, metrics: ["revenue", "orders"] }).success).toBe(false);
+    expect(Module.safeParse({ ...card, metrics: [] }).success).toBe(false);
+    expect(Module.safeParse({ ...card, metrics: ["revenue"], chart: "line" }).success).toBe(false);
+    expect(isDataModule({ type: "scorecard" })).toBe(true);
+    expect(isDataModule({ type: "text" })).toBe(false);
+    // Its controls are checked as any data module's.
+    const report = {
+      ...valid,
+      tabs: [
+        { id: "t", name: "T", modules: [{ ...card, metrics: ["revenue"], range: "last_7_days" }] },
+      ],
+    };
+    expect(checkDefinition(report).ok).toBe(false);
+  });
+
+  it("stacks modules in a column on their tab, never a column in a column", () => {
+    const tab = (modules: unknown[]) => ({ ...valid, tabs: [{ id: "t", name: "T", modules }] });
+    const column = { id: "c", type: "column", width: "half", divider: true };
+    const kpis = { id: "k", type: "kpis", metrics: ["revenue"] };
+    expect(Module.safeParse(column).success).toBe(true);
+    expect(Module.safeParse({ ...column, metrics: ["revenue"] }).success).toBe(false);
+    expect(isDataModule({ type: "column" })).toBe(false);
+    expect(checkDefinition(tab([column, { ...kpis, column: "c" }])).ok).toBe(true);
+    // An empty column is a valid page; readers just don't see it.
+    expect(checkDefinition(tab([column, kpis])).ok).toBe(true);
+    // The column must be one on its own tab.
+    expect(checkDefinition(tab([{ ...kpis, column: "nope" }])).ok).toBe(false);
+    expect(checkDefinition(tab([{ ...kpis, column: "k" }])).ok).toBe(false);
+    expect(
+      checkDefinition({
+        ...valid,
+        tabs: [
+          { id: "a", name: "A", modules: [column] },
+          { id: "b", name: "B", modules: [{ ...kpis, column: "c" }] },
+        ],
+      }).ok,
+    ).toBe(false);
+    // A column doesn't sit in another.
+    expect(checkDefinition(tab([column, { ...column, id: "d", column: "c" }])).ok).toBe(false);
+  });
+
   it("pivots a table by a breakdown into columns by period, for one metric", () => {
     const table = { id: "t", type: "table", columns: { period: "month" } };
     const by = { rows: { breakdown: "platform" } };
@@ -170,14 +304,20 @@ describe("checkDefinition", () => {
       /Unrecognized key/,
     ],
     [
-      "a breakdown chart with two metrics",
-      { id: "c", type: "chart", chart: "bar", metrics: ["spend", "clicks"], breakdown: "channel" },
-      /Metrics: a chart by a breakdown shows one metric/,
+      "a donut with two metrics",
+      {
+        id: "c",
+        type: "chart",
+        chart: "donut",
+        metrics: ["spend", "clicks"],
+        breakdown: "channel",
+      },
+      /Metrics: a donut, pie or map shows one metric/,
     ],
     [
       "a breakdown chart drawn as a line",
       { id: "c", type: "chart", chart: "line", metrics: ["spend"], breakdown: "channel" },
-      /Chart: a chart by a breakdown is bars or a donut/,
+      /Chart: a chart by a breakdown is bars, a donut, a pie or a map/,
     ],
     [
       "a limit on a chart over time",
@@ -295,7 +435,9 @@ describe("checkDefinition", () => {
     );
     expect(result).toEqual({
       ok: false,
-      problems: ["Tab 1, module 1 (chart), Chart: a chart by a breakdown is bars or a donut"],
+      problems: [
+        "Tab 1, module 1 (chart), Chart: a chart by a breakdown is bars, a donut, a pie or a map",
+      ],
     });
   });
 

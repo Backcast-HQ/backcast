@@ -77,6 +77,51 @@ describe("compileModule", () => {
     expect(compile({ ...line, granularity: "week" }).queries[0]?.request.granularity).toBe("week");
   });
 
+  it("a combo reads its bars and lines in one request over time, compared", () => {
+    const { queries } = compile({
+      id: "c",
+      type: "chart",
+      chart: "combo",
+      metrics: ["spend", "roas"],
+      lines: ["roas"],
+      granularity: "week",
+    });
+    expect(queries).toEqual([
+      {
+        role: "main",
+        request: {
+          ...span,
+          metrics: ["spend", "roas"],
+          granularity: "week",
+          compare: "previous_period",
+        },
+      },
+    ]);
+  });
+
+  it("a scorecard reads its total, compared, with targets and its trend as key numbers do", () => {
+    const { queries } = compile({
+      id: "s",
+      type: "scorecard",
+      metrics: ["revenue"],
+      targets: true,
+      spark: true,
+    });
+    expect(queries).toEqual([
+      {
+        role: "main",
+        request: {
+          ...span,
+          metrics: ["revenue"],
+          granularity: "total",
+          compare: "previous_period",
+          targets: true,
+        },
+      },
+      { role: "spark", request: { ...span, metrics: ["revenue"], granularity: "day" } },
+    ]);
+  });
+
   it("a funnel is one total of its steps, whatever its granularity", () => {
     const { queries } = compile({
       id: "f",
@@ -320,6 +365,29 @@ describe("compileModule", () => {
         ),
       );
       expect(queries[0]?.request.filter).toEqual({ dimension: "funnel", values: ["Top"] });
+    });
+
+    it("a map by region reads only the United States, whose states it draws", () => {
+      const map: Module = {
+        id: "m",
+        type: "chart",
+        chart: "map",
+        metrics: ["sessions"],
+        breakdown: "geo.region",
+      };
+      const states = compile(map).queries[0]?.request;
+      expect(states).toMatchObject({ group_by: "geo.region" });
+      expect(states?.filter).toEqual({ dimension: "geo.country", values: ["US"] });
+      // The world by country keeps every country.
+      const world = compile({ ...map, breakdown: "geo.country" }).queries[0]?.request;
+      expect(world?.filter).toBeUndefined();
+      // A country filter that leaves out the US leaves the map of states nothing to read.
+      const { queries, notes } = compile(
+        map,
+        filters({ id: "c", dimension: "geo.country", values: ["CA"] }),
+      );
+      expect(queries).toEqual([]);
+      expect(notes).toEqual([{ code: "filter_excludes_all", dimension: "geo.country" }]);
     });
 
     it("never changes the module's own filter", () => {

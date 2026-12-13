@@ -3,45 +3,25 @@
 import {
   checkDefinition,
   COMPARES,
+  MAX_TABS,
   MODULE_TYPES,
   RANGE_LABELS,
   RANGE_PRESETS,
   type Compare,
   type Control,
   type Module,
-  type ModuleType,
   type RangePreset,
   type ReportDefinition,
+  type BrandType,
   type StarterTab,
-  type Width,
 } from "@backcast/reporting";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  CardTitle,
-  Field,
-  Icon,
-  Input,
-  Modal,
-  ModalButtons,
-  cn,
-} from "@backcast/ui";
+import { Alert, Badge, Button, cn, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
 import Link from "next/link";
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   detachReportAction,
   discardDraftAction,
+  resetDashboardAction,
   keepMineAction,
   useTemplateProposalAction,
   publishReportAction,
@@ -52,17 +32,28 @@ import {
   type HistoryEntryView,
 } from "../../app/(app)/w/[slug]/b/[brandId]/reports/actions.ts";
 import { AUTOSAVE_MS, autosaveDue, historyLabel, historyWhen } from "../../lib/report-autosave.ts";
+import { inSentence } from "../../lib/labels.ts";
 import { proposalChanges } from "../../lib/report-proposal.ts";
 import { addTemplateTab } from "../../lib/report-templates.ts";
+import { definitionThumbnail, thumbnail } from "../../lib/report-thumbnail.ts";
+import { AddTabDialog } from "./add-tab-dialog.tsx";
+import { LIBRARY_DRAG, ModuleLibrary, isLibraryItem, type LibraryItem } from "./module-library.tsx";
 import { SaveTemplateButton } from "./template-dialogs.tsx";
 import {
   addFilterControl,
   addStarterTab,
   addTab,
-  blankModule,
   canAddModule,
   canAddTab,
+  columnName,
+  containerOf,
+  modulesIn,
+  noRoomToCopy,
+  duplicateModule,
+  duplicateTab,
   idsIn,
+  dropModule,
+  insertModule,
   mintId,
   moveModule,
   moveTab,
@@ -71,27 +62,20 @@ import {
   putModule,
   removeControl,
   removeModule,
+  resizeModule,
   removeTab,
   renameTab,
+  suggestedModule,
 } from "../../lib/report-edit.ts";
+import { ReportCanvas, usePreview } from "./report-canvas.tsx";
 import {
   COMPARE_WORDS,
   ModuleEditor,
-  SELECT,
   TYPE_HELP,
   TYPE_LABELS,
   type Choice,
   type MetricOption,
 } from "./module-editor.tsx";
-
-const WIDTH_WORDS: Record<Width, string> = {
-  full: "Full width",
-  two_thirds: "Two thirds",
-  half: "Half width",
-  third: "A third",
-  quarter: "A quarter",
-  sixth: "A sixth",
-};
 
 /**
  * The report builder (ADR 0019): the report's name, its controls, its tabs and each tab's modules,
@@ -109,6 +93,7 @@ export function ReportBuilder({
   loadedAt: firstLoadedAt,
   publishedVersion: firstPublished,
   viewHref,
+  brandType,
   metrics,
   dimensions,
   engagements,
@@ -118,6 +103,7 @@ export function ReportBuilder({
   linked: firstLinked = false,
   proposal: firstProposal = null,
   canDetach = false,
+  dashboard = false,
 }: {
   slug: string;
   brandId: string;
@@ -128,11 +114,13 @@ export function ReportBuilder({
   /** The version readers see; null until the first publish. */
   publishedVersion: number | null;
   viewHref: string;
+  /** The brand's type, which decides what a new module starts with. */
+  brandType: BrandType;
   metrics: readonly MetricOption[];
   dimensions: readonly Choice[];
   engagements: readonly Choice[];
   /** Each starter's tab for this brand, for Add tab. */
-  starters?: readonly { key: string; name: string; tab: StarterTab }[];
+  starters?: readonly { key: string; name: string; description: string; tab: StarterTab }[];
   /**
    * Whether the report keeps to a locked host template: only its name and its controls' starting
    * values can change (ADR 0019, "Amendment: host templates").
@@ -144,10 +132,13 @@ export function ReportBuilder({
   proposal?: { entryId: string; version: number; definition: ReportDefinition } | null;
   /** Whether this person may detach it from its template (owners and admins). */
   canDetach?: boolean;
+  /** The brand's Dashboard: it can be reset to the core's starter. */
+  dashboard?: boolean;
   /** Saved pages beyond the starters (the workspace's own), for Add tab, each under its source. */
   templates?: readonly {
     key: string;
     name: string;
+    description: string;
     source: string;
     definition: ReportDefinition;
   }[];
@@ -215,6 +206,74 @@ export function ReportBuilder({
   }, [dirty]);
 
   const tab = definition.tabs.find((t) => t.id === tabId) ?? definition.tabs[0];
+  // The module the panel edits, on the open tab.
+  const [selected, setSelected] = useState<string | null>(null);
+  const chosen = (!locked && tab?.modules.find((m) => m.id === selected)) || null;
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const { preview, loading, error } = usePreview({
+    slug,
+    brandId,
+    tabId: tab?.id ?? "",
+    definition,
+  });
+  // Selecting shows the module's settings; focus goes to them, so the keyboard follows.
+  const select = (id: string) => {
+    if (id === selected) return;
+    setSelected(id);
+    requestAnimationFrame(() => {
+      panelHeading.current?.focus({ preventScroll: true });
+      // Below 1024 px the settings are a sheet over the foot of the screen: the module goes to the
+      // top, where the sheet doesn't cover it.
+      if (window.matchMedia("(max-width: 1023.98px)").matches) {
+        document
+          .querySelector(`[data-cell="${CSS.escape(id)}"]`)
+          ?.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    });
+  };
+  // Done: back to the module, so the keyboard carries on from where it was.
+  const deselect = (id: string) => {
+    setSelected(null);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`[data-cell="${CSS.escape(id)}"] button`)?.focus(),
+    );
+  };
+  /** A new module from the library, with suggested settings. */
+  const make = (item: LibraryItem): Module =>
+    item === "section heading"
+      ? // A section heading is a preset, not a type: a text module with a heading and a subtitle.
+        { id: mintId("heading", idsIn(definition)), type: "text", title: "New section" }
+      : suggestedModule(item, mintId(item, idsIn(definition)), brandType);
+  // A new module goes after the selected one, or last, and opens.
+  const add = (item: LibraryItem) => {
+    if (!tab || !canAddModule(definition, tab.id)) return;
+    const made = make(item);
+    const { module, after } = placeNew(made);
+    edit(insertModule(definition, tab.id, module, after));
+    select(made.id);
+  };
+  // The library tile being dragged onto the page, if one is.
+  const [adding, setAdding] = useState<LibraryItem | null>(null);
+  // A tile let go on the page goes where it landed, and opens, as any add does.
+  const drop = (item: LibraryItem, before: number, into: string | null) => {
+    setAdding(null);
+    if (!tab || !canAddModule(definition, tab.id)) return;
+    const made = make(item);
+    edit(dropModule(definition, tab.id, made, before, into));
+    select(made.id);
+  };
+  /**
+   * Where a new module goes: after the selected one, in the same place (in its column, or last in
+   * a selected column), or last on the page. A column always goes on the page.
+   */
+  const placeNew = (made: Module): { module: Module; after: string | null } => {
+    if (!tab || !chosen) return { module: made, after: null };
+    const into = chosen.type === "column" ? chosen.id : containerOf(chosen, tab.modules);
+    if (made.type === "column" || into === null) return { module: made, after: chosen.id };
+    const after =
+      chosen.type === "column" ? (modulesIn(tab.modules, into).at(-1)?.id ?? chosen.id) : chosen.id;
+    return { module: { ...made, column: into }, after };
+  };
   const metricLabel = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
   const dimensionLabel = (key: string) => dimensions.find((d) => d.key === key)?.label ?? key;
 
@@ -423,6 +482,8 @@ export function ReportBuilder({
     revision.current += 1;
     setName(answer.name);
     setDefinition(checked.definition);
+    // The panel's settings were for the replaced draft: close it, so they can't write over it.
+    setSelected(null);
     if (!checked.definition.tabs.some((t) => t.id === tabId)) {
       setTabId(checked.definition.tabs[0]?.id ?? "");
     }
@@ -507,6 +568,44 @@ export function ReportBuilder({
               tabName={tab.name}
               disabled={!checkDefinition(definition).ok}
             />
+          ) : null}
+          {dashboard ? (
+            <Modal
+              title="Reset to the starter?"
+              description="The draft becomes the Dashboard starter for this brand's type, as it is now. The draft it replaces stays in History, and readers see the starter only once you publish."
+              className="flex flex-col gap-3"
+              trigger={(open) => (
+                <Button variant="secondary" onClick={open} disabled={saving || stopped}>
+                  Reset to the starter
+                </Button>
+              )}
+            >
+              {(close) => (
+                <>
+                  {unsaveable ? (
+                    <Alert tone="warning">
+                      Your latest changes can't be saved as they are, so they won't be in History.
+                      Resetting drops them.
+                    </Alert>
+                  ) : null}
+                  <ModalButtons onCancel={close}>
+                    <Button
+                      variant="danger"
+                      disabled={saving || stopped}
+                      onClick={() => {
+                        change(
+                          resetDashboardAction,
+                          "The starter is in the draft. Publish to show readers.",
+                        );
+                        close();
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  </ModalButtons>
+                </>
+              )}
+            </Modal>
           ) : null}
           {published !== null ? (
             <Modal
@@ -644,341 +743,304 @@ export function ReportBuilder({
         />
       ) : null}
 
-      <ControlsCard definition={definition} dimensions={dimensions} edit={edit} locked={locked} />
-
-      <Card className="flex flex-col gap-3">
-        <CardTitle>Tabs</CardTitle>
-        <div role="group" aria-label="Tabs" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-          {definition.tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={t.id === tab?.id}
-              onClick={() => setTabId(t.id)}
-              className={cn(
-                "h-10 shrink-0 rounded-md px-3 text-sm whitespace-nowrap",
-                t.id === tab?.id
-                  ? "bg-action text-action-text font-semibold"
-                  : "border border-border-strong bg-surface text-text hover:bg-secondary-hover",
-              )}
-            >
-              {t.name}
-            </button>
-          ))}
+      {/* The tab strip: the report's tabs as the reader sees them, with the open tab's actions. */}
+      <div className="flex flex-col gap-2 border-b border-border pb-3">
+        <div className="flex items-end gap-2">
+          <div
+            role="group"
+            aria-label="Tabs"
+            className="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1"
+          >
+            {definition.tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={t.id === tab?.id}
+                onClick={() => setTabId(t.id)}
+                className={cn(
+                  "flex h-11 shrink-0 items-center border-b-2 px-3 text-sm whitespace-nowrap",
+                  t.id === tab?.id
+                    ? "border-action font-semibold text-text"
+                    : "border-transparent text-text-2 hover:text-text",
+                )}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+          {locked ? null : (
+            <div className="shrink-0 pb-1">
+              <AddTabDialog
+                disabled={!canAddTab(definition)}
+                describedBy={canAddTab(definition) ? undefined : "tabs-full"}
+                choices={[
+                  ...starters.map((st) => ({
+                    key: st.key,
+                    name: st.name,
+                    description: st.description,
+                    thumbnail: thumbnail(st.tab.modules),
+                  })),
+                  ...templates.map((t) => ({
+                    key: t.key,
+                    name: t.name,
+                    description: t.description,
+                    source: t.source,
+                    thumbnail: definitionThumbnail(t.definition),
+                  })),
+                ]}
+                onDone={(n, starterKey) => {
+                  const starter = starters.find((st) => st.key === starterKey);
+                  const template = templates.find((t) => t.key === starterKey);
+                  const fitted = template ? addTemplateTab(definition, template.definition) : null;
+                  const added = starter
+                    ? addStarterTab(definition, { ...starter.tab, name: n })
+                    : fitted
+                      ? {
+                          definition: renameTab(fitted.definition, fitted.id, n),
+                          id: fitted.id,
+                        }
+                      : addTab(definition, n);
+                  edit(added.definition);
+                  setTabId(added.id);
+                }}
+              />
+            </div>
+          )}
         </div>
-        {locked ? null : (
-          <div className="flex flex-wrap gap-2">
+        {locked || !tab ? null : (
+          <div role="group" aria-label={`The ${tab.name} tab`} className="flex flex-wrap gap-2">
             <TabNameDialog
-              title="Add a tab"
-              trigger="Add tab"
+              title="Rename the tab"
+              trigger="Rename"
+              initial={tab.name}
+              onDone={(n) => edit(renameTab(definition, tab.id, n))}
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Move ${tab.name} earlier`}
+              disabled={definition.tabs[0]?.id === tab.id}
+              onClick={() => edit(moveTab(definition, tab.id, -1))}
+            >
+              ← Earlier
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Move ${tab.name} later`}
+              disabled={definition.tabs.at(-1)?.id === tab.id}
+              onClick={() => edit(moveTab(definition, tab.id, 1))}
+            >
+              Later →
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Duplicate ${tab.name}`}
+              aria-describedby={canAddTab(definition) ? undefined : "tabs-full"}
               disabled={!canAddTab(definition)}
-              starters={[...starters, ...templates]}
-              onDone={(n, starterKey) => {
-                const starter = starters.find((st) => st.key === starterKey);
-                const template = templates.find((t) => t.key === starterKey);
-                const fitted = template ? addTemplateTab(definition, template.definition) : null;
-                const added = starter
-                  ? addStarterTab(definition, { ...starter.tab, name: n })
-                  : fitted
-                    ? {
-                        definition: renameTab(fitted.definition, fitted.id, n),
-                        id: fitted.id,
-                      }
-                    : addTab(definition, n);
-                edit(added.definition);
-                setTabId(added.id);
+              onClick={() => {
+                const copied = duplicateTab(definition, tab.id);
+                if (!copied) return;
+                edit(copied.definition);
+                setTabId(copied.id);
+                // At the most tabs this button turns off under the focus: it goes to the page.
+                requestAnimationFrame(() => modulesHeading.current?.focus());
+              }}
+            >
+              Duplicate
+            </Button>
+            <ConfirmDialog
+              title={`Remove the ${tab.name} tab?`}
+              description="Its modules go with it when you save."
+              trigger="Remove tab"
+              confirm="Remove tab"
+              disabled={definition.tabs.length <= 1}
+              onConfirm={() => {
+                const next = removeTab(definition, tab.id);
+                edit(next);
+                setTabId(next.tabs[0]?.id ?? "");
+                // The dialog hands focus back to its trigger, which may now be disabled.
+                requestAnimationFrame(() => modulesHeading.current?.focus());
               }}
             />
-            {tab ? (
-              <>
-                <TabNameDialog
-                  title="Rename the tab"
-                  trigger="Rename"
-                  initial={tab.name}
-                  onDone={(n) => edit(renameTab(definition, tab.id, n))}
-                />
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label={`Move ${tab.name} earlier`}
-                  disabled={definition.tabs[0]?.id === tab.id}
-                  onClick={() => edit(moveTab(definition, tab.id, -1))}
-                >
-                  ← Earlier
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label={`Move ${tab.name} later`}
-                  disabled={definition.tabs.at(-1)?.id === tab.id}
-                  onClick={() => edit(moveTab(definition, tab.id, 1))}
-                >
-                  Later →
-                </Button>
-                <ConfirmDialog
-                  title={`Remove the ${tab.name} tab?`}
-                  description="Its modules go with it when you save."
-                  trigger="Remove tab"
-                  confirm="Remove tab"
-                  disabled={definition.tabs.length <= 1}
-                  onConfirm={() => {
-                    const next = removeTab(definition, tab.id);
-                    edit(next);
-                    setTabId(next.tabs[0]?.id ?? "");
-                    // The dialog hands focus back to its trigger, which may now be disabled.
-                    requestAnimationFrame(() => modulesHeading.current?.focus());
-                  }}
-                />
-              </>
-            ) : null}
           </div>
         )}
-      </Card>
+        {locked || canAddTab(definition) ? null : (
+          <p id="tabs-full" className="text-xs text-muted">
+            {MAX_TABS} tabs is the most a report has. Remove one to add or duplicate another.
+          </p>
+        )}
+      </div>
 
       {tab ? (
-        <section aria-labelledby="modules-heading" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2
-              id="modules-heading"
-              ref={modulesHeading}
-              tabIndex={-1}
-              className="text-base font-semibold"
-            >
-              On {tab.name}
-            </h2>
-            {locked ? null : (
-              <AddModuleDialog
-                disabled={!canAddModule(definition, tab.id)}
-                taken={idsIn(definition)}
-                editor={(module, done, cancel) => (
-                  <ModuleEditor
-                    module={module}
-                    controls={definition.controls}
-                    metrics={metrics}
-                    dimensions={dimensions}
-                    engagements={engagements}
-                    onCancel={cancel}
-                    onDone={(m) => {
-                      edit(putModule(definition, tab.id, m));
-                      done();
-                    }}
+        <div
+          className={cn(
+            "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start",
+            // Room under the canvas for the phone's settings sheet.
+            chosen && "max-lg:pb-[65vh]",
+          )}
+        >
+          <section
+            aria-labelledby="modules-heading"
+            aria-busy={loading}
+            className="flex min-w-0 flex-col gap-3"
+          >
+            <div className="flex flex-col gap-0.5">
+              <h2
+                id="modules-heading"
+                ref={modulesHeading}
+                tabIndex={-1}
+                className="text-base font-semibold"
+              >
+                On {tab.name}
+              </h2>
+              <p className="text-xs text-muted">
+                {preview
+                  ? `On the brand's data: ${preview.days}`
+                  : "Drawing the page on the brand's data…"}
+                {preview && loading ? <span aria-hidden="true"> · updating…</span> : null}
+              </p>
+            </div>
+            {error ? <Alert tone="warning">{error}</Alert> : null}
+            {tab.modules.length === 0 ? (
+              <p
+                // A library tile can be let go here too.
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(LIBRARY_DRAG)) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "copy";
+                }}
+                onDrop={(e) => {
+                  const item = e.dataTransfer.getData(LIBRARY_DRAG);
+                  if (!isLibraryItem(item)) return;
+                  e.preventDefault();
+                  drop(item, 0, null);
+                }}
+                className={cn(
+                  "rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2",
+                  // An outline, not a wider border, so nothing moves as the drag starts.
+                  adding !== null && "border-action bg-action/10 outline-1 outline-action",
+                )}
+              >
+                Nothing on this tab yet. Add key numbers, a chart, a table, targets or text from{" "}
+                <span className="lg:hidden">the list below</span>
+                <span className="max-lg:hidden">the panel</span>
+                <span className="max-sm:hidden">, or drag one here</span>.
+              </p>
+            ) : (
+              <div className={cn("transition-opacity", loading && preview && "opacity-70")}>
+                <ReportCanvas
+                  label={`Modules on ${tab.name}`}
+                  modules={tab.modules}
+                  preview={preview}
+                  title={(m) =>
+                    m.type === "column"
+                      ? columnName(m, tab.modules)
+                      : moduleTitle(m, metricLabel, dimensionLabel)
+                  }
+                  selected={chosen?.id ?? null}
+                  editable={!locked}
+                  onSelect={select}
+                  onMove={(id, by) => edit(moveModule(definition, tab.id, id, by))}
+                  onPlace={(id, before, into) =>
+                    edit(placeModule(definition, tab.id, id, before, into))
+                  }
+                  onResize={(id, size) => edit(resizeModule(definition, tab.id, id, size))}
+                  onDuplicate={(id) => {
+                    const copy = duplicateModule(definition, tab.id, id);
+                    if (!copy) return;
+                    edit(copy.definition);
+                    select(copy.id);
+                  }}
+                  noRoomToCopy={(id) => noRoomToCopy(definition, tab.id, id)}
+                  adding={adding}
+                  onAdd={drop}
+                  onRemove={(id) => {
+                    edit(removeModule(definition, tab.id, id));
+                    setSelected(null);
+                    modulesHeading.current?.focus();
+                  }}
+                />
+              </div>
+            )}
+          </section>
+          <aside
+            aria-labelledby="panel-heading"
+            className={cn(
+              "flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4",
+              "lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto",
+              // On a phone the selected module's settings are a sheet over the foot of the screen.
+              chosen &&
+                "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[60vh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:shadow-[0_-8px_24px_rgb(0_0_0/0.18)]",
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2
+                id="panel-heading"
+                ref={panelHeading}
+                tabIndex={-1}
+                className="text-base font-semibold"
+              >
+                {chosen ? `${TYPE_LABELS[chosen.type]} settings` : "Add to the page"}
+              </h2>
+              {chosen ? (
+                <Button size="sm" variant="secondary" onClick={() => deselect(chosen.id)}>
+                  Done
+                </Button>
+              ) : null}
+            </div>
+            {chosen ? (
+              <ModuleEditor
+                key={chosen.id}
+                module={chosen}
+                controls={definition.controls}
+                metrics={metrics}
+                dimensions={dimensions}
+                engagements={engagements}
+                columns={tab.modules
+                  .filter((m) => m.type === "column")
+                  .map((m) => ({ key: m.id, label: columnName(m, tab.modules) }))}
+                onChange={(m) => edit(putModule(definition, tab.id, m))}
+              />
+            ) : (
+              <>
+                {locked ? (
+                  <p className="text-sm text-text-2">
+                    The modules come from the template, so they can&apos;t change here.
+                  </p>
+                ) : (
+                  <ModuleLibrary
+                    disabled={!canAddModule(definition, tab.id)}
+                    items={[
+                      ...MODULE_TYPES.map((t) => ({
+                        item: t,
+                        label: TYPE_LABELS[t],
+                        help: TYPE_HELP[t],
+                      })),
+                      {
+                        item: "section heading" as const,
+                        label: "Section heading",
+                        help: "A heading with an optional subtitle, to start a section such as Paid search.",
+                      },
+                    ]}
+                    onAdd={add}
+                    onDragStart={setAdding}
+                    onDragEnd={() => setAdding(null)}
                   />
                 )}
-              />
+                <ControlsCard
+                  definition={definition}
+                  dimensions={dimensions}
+                  edit={edit}
+                  locked={locked}
+                />
+              </>
             )}
-          </div>
-          {tab.modules.length === 0 ? (
-            <p className="rounded-md border border-dashed border-border-strong p-4 text-sm text-text-2">
-              Nothing on this tab yet. Add key numbers, a chart, a table, targets or text.
-            </p>
-          ) : (
-            <ModuleList
-              label={`Modules on ${tab.name}`}
-              ids={tab.modules.map((m) => m.id)}
-              draggable={!locked}
-              onPlace={(id, before) => edit(placeModule(definition, tab.id, id, before))}
-            >
-              {tab.modules.map((m, i) => {
-                const title = moduleTitle(m, metricLabel, dimensionLabel);
-                return (
-                  <li key={m.id} data-module={m.id}>
-                    <Card className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      {locked ? null : (
-                        <span
-                          className="hidden shrink-0 cursor-grab text-muted sm:block"
-                          title="Drag to reorder"
-                          aria-hidden="true"
-                          draggable
-                          data-grip
-                        >
-                          <Icon name="grip" strokeWidth={2.5} />
-                        </span>
-                      )}
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-sm font-semibold" data-module-title>
-                          {title}
-                        </span>
-                        <span className="text-xs text-muted">
-                          {TYPE_LABELS[m.type]} · {WIDTH_WORDS[m.width ?? "full"]}
-                          {m.height && m.height > 1 ? ` · ${m.height} rows tall` : null}
-                        </span>
-                      </div>
-                      {locked ? null : (
-                        <div className="flex flex-wrap gap-1">
-                          <Modal
-                            title={`Edit ${TYPE_LABELS[m.type].toLowerCase()}`}
-                            trigger={(open) => (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={open}
-                                aria-label={`Edit ${title}`}
-                              >
-                                Edit
-                              </Button>
-                            )}
-                          >
-                            {(close) => (
-                              <ModuleEditor
-                                module={m}
-                                controls={definition.controls}
-                                metrics={metrics}
-                                dimensions={dimensions}
-                                engagements={engagements}
-                                onCancel={close}
-                                onDone={(next) => {
-                                  edit(putModule(definition, tab.id, next));
-                                  close();
-                                }}
-                              />
-                            )}
-                          </Modal>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Move ${title} up`}
-                            disabled={i === 0}
-                            onClick={() => edit(moveModule(definition, tab.id, m.id, -1))}
-                          >
-                            Up
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Move ${title} down`}
-                            disabled={i === tab.modules.length - 1}
-                            onClick={() => edit(moveModule(definition, tab.id, m.id, 1))}
-                          >
-                            Down
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Remove ${title}`}
-                            onClick={() => {
-                              edit(removeModule(definition, tab.id, m.id));
-                              modulesHeading.current?.focus();
-                            }}
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      )}
-                    </Card>
-                  </li>
-                );
-              })}
-            </ModuleList>
-          )}
-        </section>
+          </aside>
+        </div>
       ) : null}
     </div>
-  );
-}
-
-/** The drag's data type: private, so a module dropped on a text field never types its id there. */
-const MODULE_DRAG = "application/x-backcast-module";
-
-/**
- * The open tab's modules, as an ordered list a pointer can reorder by dragging a card's grip (from
- * 640 px, where the grip shows): a line shows where it will land, and a drop places it there. Only
- * the grip starts a drag, so text and fields in a card, and the Edit dialog inside it, behave as
- * usual. Up and Down do the same from the keyboard and on a phone, so dragging is only a shortcut.
- */
-function ModuleList({
-  label,
-  ids,
-  draggable,
-  onPlace,
-  children,
-}: {
-  label: string;
-  ids: string[];
-  draggable: boolean;
-  onPlace: (id: string, before: number) => void;
-  children: React.ReactNode;
-}) {
-  const list = useRef<HTMLOListElement>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  // The index the dragged module would land before; ids.length is after the last.
-  const [before, setBefore] = useState<number | null>(null);
-  /** Where a drop at this height lands: before the first card whose middle is below it. */
-  const landing = (y: number) => {
-    const items = list.current?.querySelectorAll<HTMLElement>(":scope > li[data-module]") ?? [];
-    for (const [i, li] of [...items].entries()) {
-      const box = li.getBoundingClientRect();
-      if (y < box.top + box.height / 2) return i;
-    }
-    return items.length;
-  };
-  const from = dragging === null ? -1 : ids.indexOf(dragging);
-  // Landing just before or after itself moves nothing, so no line says it would.
-  const shown = before !== null && before !== from && before !== from + 1 ? before : null;
-  const end = () => {
-    setDragging(null);
-    setBefore(null);
-  };
-  return (
-    <>
-      {draggable && ids.length > 1 ? (
-        <p className="hidden text-xs text-muted sm:block">
-          Drag a module by its grip to reorder it, or use Up and Down.
-        </p>
-      ) : null}
-      <ol
-        ref={list}
-        className="flex flex-col gap-2"
-        aria-label={label}
-        onDragStart={(e) => {
-          const grip = e.target instanceof Element ? e.target.closest("[data-grip]") : null;
-          const li = grip?.closest<HTMLElement>("li[data-module]");
-          const id = li?.dataset.module;
-          if (!draggable || !li || !id) return;
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData(MODULE_DRAG, id);
-          // The whole card follows the pointer, not just the grip.
-          const box = li.getBoundingClientRect();
-          e.dataTransfer.setDragImage(li, e.clientX - box.left, e.clientY - box.top);
-          setDragging(id);
-        }}
-        onDragOver={(e) => {
-          if (dragging === null) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          setBefore(landing(e.clientY));
-        }}
-        onDragLeave={(e) => {
-          // Only when it's known to have left: some browsers give no relatedTarget between
-          // children, and clearing then would flicker the line.
-          const to = e.relatedTarget;
-          if (to instanceof Node && !e.currentTarget.contains(to)) setBefore(null);
-        }}
-        onDrop={(e) => {
-          if (dragging === null) return;
-          e.preventDefault();
-          onPlace(dragging, landing(e.clientY));
-          end();
-        }}
-        onDragEnd={end}
-      >
-        {Children.map(children, (child, i) =>
-          isValidElement<{ className?: string }>(child)
-            ? cloneElement(child, {
-                className: cn(
-                  "relative",
-                  ids[i] === dragging && "opacity-50",
-                  // A line in the gap above, or below the last, where the module will land.
-                  shown === i &&
-                    "before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded-full before:bg-action",
-                  shown === ids.length &&
-                    i === ids.length - 1 &&
-                    "after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full after:bg-action",
-                ),
-              })
-            : child,
-        )}
-      </ol>
-    </>
   );
 }
 
@@ -990,16 +1052,20 @@ export function moduleTitle(
 ): string {
   if (m.title) return m.title;
   switch (m.type) {
+    case "column":
+      return "Column";
     case "kpis":
       return m.metrics.map(metric).join(", ") || "Key numbers";
+    case "scorecard":
+      return m.metrics.map(metric).join(", ") || "Scorecard";
     case "chart":
       return m.metrics.length === 0
         ? "Chart"
-        : `${m.metrics.map(metric).join(", ")}${m.breakdown ? ` by ${dimension(m.breakdown).toLowerCase()}` : ""}`;
+        : `${m.metrics.map(metric).join(", ")}${m.breakdown ? ` by ${inSentence(dimension(m.breakdown))}` : ""}`;
     case "table":
       return m.metrics.length === 0
         ? "Table"
-        : `${m.metrics.map(metric).join(", ")} by ${"breakdown" in m.rows ? dimension(m.rows.breakdown).toLowerCase() : m.rows.period}`;
+        : `${m.metrics.map(metric).join(", ")} by ${"breakdown" in m.rows ? inSentence(dimension(m.rows.breakdown)) : m.rows.period}`;
     case "targets":
       return "Targets";
     case "text":
@@ -1150,8 +1216,13 @@ function ControlsCard({
   const free = dimensions.filter((d) => !filters.some((f) => f.dimension === d.key));
   const put = (c: Control) => edit(putControl(definition, c));
   return (
-    <Card className="flex flex-col gap-4">
-      <CardTitle>Controls</CardTitle>
+    <section
+      aria-labelledby="controls-heading"
+      className="flex flex-col gap-4 border-t border-border pt-4"
+    >
+      <h3 id="controls-heading" className="text-sm font-semibold">
+        Controls
+      </h3>
       <p className="text-sm text-text-2">
         {locked
           ? "Where the report starts for readers. The template sets which controls they can change."
@@ -1160,9 +1231,8 @@ function ControlsCard({
       {range ? (
         <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
           <Field id="control-range" label="Dates">
-            <select
+            <Select
               id="control-range"
-              className={SELECT}
               value={typeof range.default === "string" ? range.default : ""}
               onChange={(e) => put({ ...range, default: e.target.value as RangePreset })}
             >
@@ -1172,7 +1242,7 @@ function ControlsCard({
                   {RANGE_LABELS[p]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {locked ? null : <Interactive control={range} put={put} what="the dates" />}
         </div>
@@ -1180,9 +1250,8 @@ function ControlsCard({
       {compare ? (
         <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
           <Field id="control-compare" label="Compared with">
-            <select
+            <Select
               id="control-compare"
-              className={SELECT}
               value={compare.default}
               onChange={(e) => put({ ...compare, default: e.target.value as Compare })}
             >
@@ -1191,7 +1260,7 @@ function ControlsCard({
                   {COMPARE_WORDS[c]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {locked ? null : <Interactive control={compare} put={put} what="the comparison" />}
         </div>
@@ -1204,14 +1273,14 @@ function ControlsCard({
             return (
               <li key={f.id} className="flex min-h-11 items-center gap-2 py-1 text-sm">
                 <span className="mr-auto">
-                  Filter by {label.toLowerCase()}
+                  Filter by {inSentence(label)}
                   <span className="text-muted"> · readers pick values</span>
                 </span>
                 {locked ? null : (
                   <Button
                     size="sm"
                     variant="ghost"
-                    aria-label={`Remove the ${label.toLowerCase()} filter`}
+                    aria-label={`Remove the ${inSentence(label)} filter`}
                     onClick={() => edit(removeControl(definition, f.id))}
                   >
                     Remove
@@ -1227,9 +1296,9 @@ function ControlsCard({
           <label htmlFor="control-add-filter" className="sr-only">
             Filter to add
           </label>
-          <select
+          <Select
             id="control-add-filter"
-            className={SELECT}
+            className="flex-1"
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
           >
@@ -1239,7 +1308,7 @@ function ControlsCard({
                 {d.label}
               </option>
             ))}
-          </select>
+          </Select>
           <Button
             variant="secondary"
             disabled={adding === ""}
@@ -1252,7 +1321,7 @@ function ControlsCard({
           </Button>
         </div>
       ) : null}
-    </Card>
+    </section>
   );
 }
 
@@ -1286,31 +1355,19 @@ function TabNameDialog({
   title,
   trigger,
   initial = "",
-  disabled = false,
-  starters,
   onDone,
 }: {
   title: string;
   trigger: string;
   initial?: string;
-  disabled?: boolean;
-  /**
-   * Offered as what the tab starts with: built-in starters, then templates under their source.
-   * Absent, the dialog only names it.
-   */
-  starters?: readonly { key: string; name: string; source?: string }[];
-  onDone: (name: string, starterKey?: string) => void;
+  onDone: (name: string) => void;
 }) {
   const id = useId();
-  const offer = starters !== undefined && starters.length > 0;
-  // Blank needs a name; a starter can lend its own.
-  const [picked, setPicked] = useState("");
   return (
     <Modal
       title={title}
-      onClosed={() => setPicked("")}
       trigger={(open) => (
-        <Button size="sm" variant="secondary" onClick={open} disabled={disabled}>
+        <Button size="sm" variant="secondary" onClick={open}>
           {trigger}
         </Button>
       )}
@@ -1320,61 +1377,20 @@ function TabNameDialog({
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            const form = new FormData(e.currentTarget);
-            const starterKey = String(form.get("start") ?? "");
-            const picked = starters?.find((st) => st.key === starterKey);
-            const value = String(form.get("name") ?? "").trim() || picked?.name || "";
+            const value = String(new FormData(e.currentTarget).get("name") ?? "").trim();
             if (value === "") return;
-            onDone(value, picked?.key);
+            onDone(value);
             close();
           }}
         >
-          {offer ? (
-            <Field id={`${id}-start`} label="Start with">
-              <select
-                id={`${id}-start`}
-                name="start"
-                className={SELECT}
-                value={picked}
-                onChange={(e) => setPicked(e.target.value)}
-              >
-                <option value="">Blank</option>
-                {starters
-                  .filter((st) => !st.source)
-                  .map((st) => (
-                    <option key={st.key} value={st.key}>
-                      {st.name} starter
-                    </option>
-                  ))}
-                {[...new Set(starters.flatMap((st) => (st.source ? [st.source] : [])))].map(
-                  (source) => (
-                    <optgroup key={source} label={source}>
-                      {starters
-                        .filter((st) => st.source === source)
-                        .map((st) => (
-                          <option key={st.key} value={st.key}>
-                            {st.name}
-                          </option>
-                        ))}
-                    </optgroup>
-                  ),
-                )}
-              </select>
-            </Field>
-          ) : null}
-          <Field
-            id={`${id}-name`}
-            label="Tab name"
-            help={offer && picked !== "" ? "Leave it empty to use its name." : undefined}
-          >
+          <Field id={`${id}-name`} label="Tab name">
             <Input
               id={`${id}-name`}
               name="name"
-              required={!offer || picked === ""}
+              required
               maxLength={120}
               defaultValue={initial}
               autoComplete="off"
-              aria-describedby={offer && picked !== "" ? `${id}-name-help` : undefined}
             />
           </Field>
           <ModalButtons onCancel={close}>
@@ -1567,53 +1583,5 @@ function HistoryList({
         {null}
       </ModalButtons>
     </div>
-  );
-}
-
-/** "Add module": pick a type, then fill in its settings, in one dialog. */
-function AddModuleDialog({
-  disabled,
-  taken,
-  editor,
-}: {
-  disabled: boolean;
-  taken: ReadonlySet<string>;
-  editor: (module: Module, done: () => void, cancel: () => void) => React.ReactNode;
-}) {
-  const [type, setType] = useState<ModuleType | null>(null);
-  return (
-    <Modal
-      title={type ? `Add ${TYPE_LABELS[type].toLowerCase()}` : "Add a module"}
-      onClosed={() => setType(null)}
-      trigger={(open) => (
-        <Button size="sm" onClick={open} disabled={disabled}>
-          Add module
-        </Button>
-      )}
-    >
-      {(close) =>
-        type ? (
-          editor(blankModule(type, mintId(type, taken)), close, close)
-        ) : (
-          <div className="flex flex-col gap-2">
-            <ul className="flex flex-col gap-2" aria-label="Module types">
-              {MODULE_TYPES.map((t) => (
-                <li key={t}>
-                  <button
-                    type="button"
-                    onClick={() => setType(t)}
-                    className="flex w-full flex-col items-start rounded-md border border-border-strong bg-surface px-3 py-2.5 text-left hover:bg-secondary-hover"
-                  >
-                    <span className="text-sm font-semibold">{TYPE_LABELS[t]}</span>
-                    <span className="text-xs text-text-2">{TYPE_HELP[t]}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <ModalButtons onCancel={close}>{null}</ModalButtons>
-          </div>
-        )
-      }
-    </Modal>
   );
 }

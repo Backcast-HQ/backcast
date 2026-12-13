@@ -29,6 +29,9 @@ const report = (over = {}) => ({
   currency: "USD",
   videoPlays: 900,
   likes: 12,
+  videoWatched2s: 610,
+  videoWatched6s: 320,
+  videoViewsP100: 95,
   ...over,
 });
 
@@ -57,6 +60,14 @@ describe("tiktok mappings", () => {
       shares: null,
       follows: null,
       engagements: null,
+      // Watch depth (ADR 0035).
+      videoViews2s: 610,
+      videoViews6s: 320,
+      // Landed before the quartiles were read: they fill on the next backfill.
+      videoP25: null,
+      videoP50: null,
+      videoP75: null,
+      videoP100: "95",
       runId: "run",
     });
   });
@@ -67,13 +78,22 @@ describe("tiktok mappings", () => {
       videoPlays: _p,
       likes: _l,
       engagements: _e,
+      videoWatched2s: _2,
+      videoWatched6s: _6,
+      videoViewsP100: _100,
       ...older
     } = report() as Record<string, unknown>;
     const [row] = mappings.tiktokCampaignReport.map(
       mappings.tiktokCampaignReportDaily.parse(older),
       ctx,
     );
-    expect(row).toMatchObject({ videoViews: null, likes: null, engagements: null });
+    expect(row).toMatchObject({
+      videoViews: null,
+      likes: null,
+      engagements: null,
+      videoViews2s: null,
+      videoP100: null,
+    });
   });
 
   it("refuses rows that drift from the TikTok shape", () => {
@@ -101,7 +121,7 @@ describe("tiktok mappings", () => {
 
   it("counts website purchases as purchases, and nothing else", () => {
     expect(mappings.tiktokActionCategory("complete_payment")).toBe("PURCHASE");
-    // Each ad group's optimisation event overlaps purchases: never counted as one.
+    // Each ad group's optimization event overlaps purchases: never counted as one.
     expect(mappings.tiktokActionCategory("conversion")).toBe("DEFAULT");
     expect(mappings.tiktokActionCategory("constructor")).toBe("DEFAULT");
     expect(mappings.tiktokActionName("complete_payment")).toBe("Purchases (website)");

@@ -10,13 +10,20 @@ import {
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "./db.ts";
+import { currentOperateAs } from "./operate-as.ts";
 import { requireUser, type SignedInUser } from "./session.ts";
 import { workspaceUrl } from "./workspace-hosts.ts";
 
-/** The signed-in user's workspaces. Read once per request. */
-export const myWorkspaces = cache((userId: string): Promise<MemberWorkspace[]> =>
-  workspacesForUser(getDb().tenant, userId),
-);
+/**
+ * The signed-in user's workspaces. Read once per request. In an operate-as session (ADR 0030),
+ * only the session's workspace: the member's others are as closed as to a non-member.
+ */
+export const myWorkspaces = cache(async (userId: string): Promise<MemberWorkspace[]> => {
+  const operating = await currentOperateAs();
+  if (operating && operating.user.id !== userId) return [];
+  const all = await workspacesForUser(getDb().tenant, userId);
+  return operating ? all.filter((w) => w.id === operating.workspaceId) : all;
+});
 
 export interface WorkspaceContext {
   user: SignedInUser;
@@ -39,14 +46,17 @@ export const requireWorkspace = cache(async (slug: string): Promise<WorkspaceCon
 
 /**
  * Reads the workspace's data as the user, checking membership again inside the transaction (it
- * may have been removed since the page started). Not a member: a 404.
+ * may have been removed since the page started). Not a member: a 404. Every signed-in page load
+ * and action passes here, so it's where the member is noted as active, when it's their own session.
  */
 export async function inWorkspace<T>(
   ctx: WorkspaceContext,
   fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
 ): Promise<T> {
   try {
-    return await withMember(getDb().tenant, ctx.user.id, ctx.workspace.id, fn);
+    return await withMember(getDb().tenant, ctx.user.id, ctx.workspace.id, fn, {
+      active: ctx.user.own,
+    });
   } catch (error) {
     if (error instanceof NotAMemberError) notFound();
     throw error;

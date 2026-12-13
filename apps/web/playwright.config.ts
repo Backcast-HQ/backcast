@@ -17,11 +17,17 @@ const signedIn = { storageState: STORAGE_STATE };
 const PHONE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 900 };
 const CREATE = /create\.spec\.ts$/;
+// The update notice's row is the whole install's, so its spec runs after all the others.
+const UPDATES = /update-notice\.spec\.ts$/;
 // Email verification changes sign-up for the whole app, so its spec runs on its own, against an app
 // started with BACKCAST_EMAIL_VERIFICATION=on: E2E_EMAIL_VERIFICATION=on runs only that spec, and
 // starts `next dev` with the setting. Without it, every other spec runs and that one doesn't.
 const VERIFY = /verification\.spec\.ts$/;
 const verifying = process.env.E2E_EMAIL_VERIFICATION === "on";
+// CI shards phone and desktop across jobs and runs the create and update specs in a job of their
+// own, each on a database of its own, so E2E_SPLIT=on starts the create specs straight after setup
+// rather than after phone and desktop. Run them with --project create-* --project updates-*.
+const afterOthers = process.env.E2E_SPLIT === "on" ? ["setup"] : ["phone", "desktop"];
 const signedOut = { storageState: { cookies: [], origins: [] } };
 const FAKE_META = new URL("./e2e/fake-meta.mjs", import.meta.url).href;
 const FAKE_TIKTOK = new URL("./e2e/fake-tiktok.mjs", import.meta.url).href;
@@ -67,25 +73,37 @@ export default defineConfig({
         {
           name: "phone",
           dependencies: ["setup"],
-          testIgnore: [CREATE, VERIFY],
+          testIgnore: [CREATE, UPDATES, VERIFY],
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
         },
         {
           name: "desktop",
           dependencies: ["setup"],
-          testIgnore: [CREATE, VERIFY],
+          testIgnore: [CREATE, UPDATES, VERIFY],
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
         },
         {
           name: "create-phone",
-          dependencies: ["phone", "desktop"],
+          dependencies: afterOthers,
           testMatch: CREATE,
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
         },
         {
           name: "create-desktop",
-          dependencies: ["phone", "desktop"],
+          dependencies: afterOthers,
           testMatch: CREATE,
+          use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
+        },
+        {
+          name: "updates-phone",
+          dependencies: ["create-phone", "create-desktop"],
+          testMatch: UPDATES,
+          use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
+        },
+        {
+          name: "updates-desktop",
+          dependencies: ["create-phone", "create-desktop"],
+          testMatch: UPDATES,
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
         },
       ],
@@ -102,14 +120,17 @@ export default defineConfig({
             env: {
               // The specs read the demo year, so the app's "today" is pinned inside it (lib/clock.ts).
               BACKCAST_E2E_NOW: process.env.BACKCAST_E2E_NOW ?? E2E_NOW,
+              // The version the update notice compares with (e2e/update-notice.spec.ts).
+              BACKCAST_E2E_VERSION: "0.1.0",
               // Email goes to the catcher below, which keeps each message for the specs to read.
               BACKCAST_SMTP_URL: `smtp://e2e:e2e@127.0.0.1:${E2E_SMTP_PORT}`,
               BACKCAST_EMAIL_FROM: "Backcast <backcast@e2e.test>",
               // Google's token, userinfo and Sheets endpoints answered by lib/e2e-google.ts, so the
               // sheet spec runs the wizard to the end. Ignored outside `next dev`.
               BACKCAST_E2E_FAKE_GOOGLE: "on",
-              // Saved reports (ADR 0019) are behind a flag, off by default; the specs cover them.
-              BACKCAST_REPORT_BUILDER: "on",
+              // A stand-in host that adds menu links in "e2e-hostlinks-" workspaces only
+              // (lib/e2e-plugins.ts), for e2e/host-links.create.spec.ts. Ignored outside `next dev`.
+              BACKCAST_E2E_HOST_LINKS: "on",
               // Report data kept 25 months (ADR 0025): the demo year is inside it, and the retention
               // spec opens a month before it.
               BACKCAST_WH_RETENTION_MONTHS: "25",

@@ -18,13 +18,15 @@ export interface FakeOpenAI {
   baseUrl: string;
   /** The Authorization header of every request, in order. */
   authorizations: string[];
+  /** The system message of every chat request, in order. */
+  systems: string[];
   close: () => Promise<void>;
 }
 
 interface ChatRequest {
   model?: string;
   tools?: { function?: { name?: string } }[];
-  messages?: { role?: string }[];
+  messages?: { role?: string; content?: unknown }[];
 }
 
 /** The `e2e-chat` model's answer, with a number no tool returned. */
@@ -99,6 +101,7 @@ function answer(req: ChatRequest, authorization: string): { status: number; body
 
 export async function startFakeOpenAI(): Promise<FakeOpenAI> {
   const authorizations: string[] = [];
+  const systems: string[] = [];
   const server: Server = createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk: Buffer) => (raw += chunk.toString()));
@@ -115,6 +118,8 @@ export async function startFakeOpenAI(): Promise<FakeOpenAI> {
       } catch {
         // Answered as a model it doesn't have.
       }
+      const system = body.messages?.find((m) => m.role === "system")?.content;
+      if (typeof system === "string") systems.push(system);
       const { status, body: out } = answer(body, authorization);
       res.writeHead(status, { "content-type": "application/json" }).end(out);
     });
@@ -124,6 +129,7 @@ export async function startFakeOpenAI(): Promise<FakeOpenAI> {
   return {
     baseUrl: `http://127.0.0.1:${port}/v1`,
     authorizations,
+    systems,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }

@@ -21,6 +21,10 @@ import {
   signIn,
 } from "./client.ts";
 import {
+  type AdGroupActionsRow,
+  adGroupActionsRow,
+  type AdGroupReportRow,
+  adGroupReportRow,
   type CampaignActionsRow,
   campaignActionsRow,
   type CampaignReportRow,
@@ -28,12 +32,24 @@ import {
   CURRENCY,
   type ReportRow,
   reportRow,
+  toAdGroupActionsRows,
+  toAdGroupReportRows,
   toCampaignActionsRows,
   toCampaignReportRows,
+  withoutAdGroup,
 } from "./rows.ts";
 
 export { API_BASE, choozleError, signature, signIn, timestamp } from "./client.ts";
-export { addDecimals, amount, toCampaignActionsRows, toCampaignReportRows } from "./rows.ts";
+export {
+  addDecimals,
+  amount,
+  toAdGroupActionsRows,
+  toAdGroupReportRows,
+  toCampaignActionsRows,
+  toCampaignReportRows,
+  withoutAdGroup,
+} from "./rows.ts";
+export type { AdGroupActionsRow, AdGroupReportRow } from "./rows.ts";
 export type { CampaignActionsRow, CampaignReportRow, Credentials, ReportRow };
 
 export const configSchema = z.object({
@@ -66,7 +82,7 @@ function info(a: Account): AccountInfo {
     id: a.id,
     // The name is saved as the connection's, so it carries no state that changes (paused).
     name: a.name || `Choozle account ${a.id}`,
-    // Choozle reports in UTC (its help centre: "reporting is displayed in UTC").
+    // Choozle reports in UTC (its help center: "reporting is displayed in UTC").
     timeZone: null,
     currency: CURRENCY,
   };
@@ -162,15 +178,38 @@ export async function readReports(
   return out;
 }
 
+/**
+ * Each run's report reads, by window. The runner hands every stream of one connection's sync the
+ * same context, so its streams share one read of each window (ADR 0035: the ad groups cost no
+ * request), and nothing outlives the run or reaches another connection. A failed read is
+ * forgotten, so a retry reads again.
+ */
+const reads = new WeakMap<object, Map<string, Promise<ReportRow[]>>>();
+
 /** Reads a window and shapes it; a value Choozle sent that can't be read fails without retrying. */
 async function windowRows<Row>(
-  ctx: CallContext & { config: Config },
+  ctx: CallContext & { config: Config; loginId: string },
   window: DateWindow,
   shape: (rows: ReportRow[]) => Row[],
 ): Promise<Row[]> {
-  const token = await signIn(ctx);
-  await theAccount(ctx, token, ctx.config.accountId);
-  const rows = await readReports(ctx, token, ctx.config.accountId, window);
+  let mine = reads.get(ctx);
+  if (mine === undefined) {
+    mine = new Map();
+    reads.set(ctx, mine);
+  }
+  // The login too: a run that moves to another login reads again as that login.
+  const key = JSON.stringify([ctx.loginId, ctx.config.accountId, window.from, window.to]);
+  let pending = mine.get(key);
+  if (pending === undefined) {
+    pending = (async () => {
+      const token = await signIn(ctx);
+      await theAccount(ctx, token, ctx.config.accountId);
+      return readReports(ctx, token, ctx.config.accountId, window);
+    })();
+    mine.set(key, pending);
+    pending.catch(() => mine?.delete(key));
+  }
+  const rows = await pending;
   try {
     return shape(rows);
   } catch (error) {
@@ -248,6 +287,44 @@ export const connector = defineConnector<Config, Credentials>({
       async read(ctx, { window }) {
         const rows = await windowRows(ctx, window, toCampaignActionsRows);
         ctx.log("choozle campaign actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdGroupReportRow>({
+      name: "ad_group_report_daily",
+      grain: "day",
+      timeZone: "utc",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      cutOf: "campaign_report_daily",
+      rowSchema: adGroupReportRow,
+      key: ["campaignId", "adGroupId"],
+      measures: ["impressions", "clicks", "spend"],
+      async read(ctx, { window }) {
+        let unfiled = 0;
+        const rows = await windowRows(ctx, window, (report) => {
+          unfiled = withoutAdGroup(report);
+          return toAdGroupReportRows(report);
+        });
+        ctx.log("choozle ad groups read", { window, rows: rows.length, unfiled });
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, Credentials, AdGroupActionsRow>({
+      name: "ad_group_actions_daily",
+      grain: "day",
+      timeZone: "utc",
+      restatementWindowDays: RESTATEMENT_DAYS,
+      cutOf: "campaign_actions_daily",
+      rowSchema: adGroupActionsRow,
+      key: ["campaignId", "adGroupId", "actionType"],
+      measures: ["conversions", "conversionsValue"],
+      async read(ctx, { window }) {
+        let unfiled = 0;
+        const rows = await windowRows(ctx, window, (report) => {
+          unfiled = withoutAdGroup(report);
+          return toAdGroupActionsRows(report);
+        });
+        ctx.log("choozle ad group actions read", { window, rows: rows.length, unfiled });
         return { rows, cursor: null };
       },
     }),

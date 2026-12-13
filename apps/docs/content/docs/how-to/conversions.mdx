@@ -13,7 +13,7 @@ account in reports.
   Submit lead form and so on), so you can see at a glance what a "conversions" number is made of.
 - **The actions**: each conversion action with its category, its count, its share of the total and
   its value, biggest first. An action the platform left without a category is marked
-  **Uncategorised**. Values are in the brand's currency, converted at each day's rate.
+  **Uncategorized**. Values are in the brand's currency, converted at each day's rate.
 - **The total**, and how many of it are purchases.
 
 Action and account names come from the platforms as they are.
@@ -43,9 +43,9 @@ Meta reports**: listed, but not added up, because they count the same conversion
 ## TikTok's two types
 
 TikTok reports **Purchases (website)**, its pixel's purchase event with the value passed back, and
-**Conversions (optimization events)**, the event each ad group is set to optimise for, which can be
-a purchase in one ad group and a form in the next. Only purchases add up. The optimisation events
-are listed beside them, but they count the same purchases again wherever an ad group optimises for
+**Conversions (optimization events)**, the event each ad group is set to optimize for, which can be
+a purchase in one ad group and a form in the next. Only purchases add up. The optimization events
+are listed beside them, but they count the same purchases again wherever an ad group optimizes for
 purchases.
 
 ## LinkedIn's two types
@@ -63,6 +63,39 @@ ad, and **post-view**, after someone saw it without clicking. They're listed as 
 1 (post-click)**, **Conversion pixel 1 (post-view)** and so on, each with the revenue the pixel
 passed back. Choozle doesn't say what each pixel counts, so none is a purchase until you tick it.
 Most of Choozle's conversions are post-view.
+
+## Ad conversions and leads, with no choice to make
+
+Some metrics read each platform's own numbers, with nothing to pick first. They're the platforms'
+headline figures, so they can differ from the purchases you choose below:
+
+- **Ad conversions** and **Ad conversion value**: Google Ads' **Conversions** column (its primary
+  actions, of any type), plus Meta's and TikTok's purchases (Meta's purchases across web, app and
+  offline, TikTok's website purchases). Google's other actions are never added, so nothing counts
+  twice. **Cost per ad conversion**, **Ad conversion rate** and **Ad conversion ROAS** use only the
+  spend and clicks of those three platforms, never LinkedIn's or Choozle's.
+- **Ad leads**: Meta's **Leads** and LinkedIn's Lead Gen Form leads, plus the Google Ads actions
+  you choose (below). **Cost per ad lead** uses only those platforms' spend. **Ad leads** is not
+  **Leads**, the GA4 key events chosen in the brand's settings: a lead from an ad is in both.
+- **Link clicks**, **Post engagements** and **Appointments scheduled**: Meta's own counts, and
+  for link clicks LinkedIn's landing page clicks too, the same click through to the brand's site. Post
+  engagements (reactions, comments, shares, clicks and video plays) aren't **Paid engagements**,
+  and appointments are kept apart from leads, since for one brand a booking is the lead and for
+  another it isn't.
+
+Each platform credits itself, so a sale that two platforms claim counts twice in a total across
+platforms: the answer says so, and splitting by platform shows each one's own count. LinkedIn's
+leads are form fills on LinkedIn itself, which no other platform sees, so they never overlap.
+
+## Choose Google Ads lead actions
+
+Google lists secondary actions beside primary ones, and the same form fill can be both, so a rule
+by category could count one lead twice. Instead, each Google Ads action has **Count as a lead** on
+the brand's **Conversions**: tick the ones that are leads, then **Save lead actions** in the
+**Google Ads leads** card. Owners and admins choose. Until you do, Google adds no ad leads. An
+action chosen before that had no conversions in the month shown stays chosen, and **Clear the
+choice** goes back to none. Google's leads and Meta's can be the same person, so a total of both
+says it may count one twice.
 
 ## Choose which actions are purchases
 

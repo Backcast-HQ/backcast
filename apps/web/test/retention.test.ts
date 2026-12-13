@@ -16,7 +16,7 @@ describe("data retention wording", () => {
   it("reads the warning in the API's shape and the semantic layer's", () => {
     expect(
       removedByRetention([
-        { code: "time_zone_mismatch", connection_id: "c", time_zone: "UTC" },
+        { code: "missing_fx_rate", currency: "EUR", date: "2026-11-03" },
         { code: "data_retention", months: 13, removed_before: "2025-12-01" },
       ]),
     ).toEqual(removed);

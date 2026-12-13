@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
+import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
@@ -78,6 +79,59 @@ export async function makeDemoAdmin(request: APIRequestContext): Promise<void> {
 }
 
 /**
+ * A report in the demo brand last saved by the signed-in e2e user, for the demo's privacy check:
+ * a member of the demo sees "Demo member" where the reports list names who saved it. Returns its
+ * name; `removeDemoAuthoredReport` takes it out.
+ */
+export async function addDemoAuthoredReport(
+  request: APIRequestContext,
+  project: string,
+): Promise<string> {
+  const session = (await (await request.get("/api/auth/get-session")).json()) as {
+    user?: { id?: string };
+  } | null;
+  const userId = session?.user?.id;
+  if (!userId) throw new Error("the e2e user isn't signed in");
+  await removeDemoAuthoredReport(project);
+  await inDemo((c) =>
+    c
+      .query(
+        `insert into reports (workspace_id, id, brand_id, name, definition, created_by, updated_by)
+         values ($1, gen_random_uuid(), $2, $3, '{}'::jsonb, $4, $4)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, demoAuthoredReport(project), userId],
+      )
+      .then(() => undefined),
+  );
+  return demoAuthoredReport(project);
+}
+
+const demoAuthoredReport = (project: string) => `E2E demo privacy (${project})`;
+
+/** Takes someone out of the demo workspace, by email, if they're in it. */
+export async function removeDemoMember(email: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from memberships where workspace_id = $1
+           and user_id in (select id from users where lower(email) = lower($2))`,
+        [DEMO_WORKSPACE_ID, email],
+      )
+      .then(() => undefined),
+  );
+}
+
+export async function removeDemoAuthoredReport(project: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from reports where workspace_id = $1 and name = $2", [
+        DEMO_WORKSPACE_ID,
+        demoAuthoredReport(project),
+      ])
+      .then(() => undefined),
+  );
+}
+
+/**
  * The prefix of every API key a Playwright project makes in the demo workspace, one per project so
  * the phone and desktop runs never clear each other's keys.
  */
@@ -123,6 +177,15 @@ export async function withAiSettingsLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Clears the demo brand's purchase actions, so it starts with none chosen (ADR 0016). */
+/** Removes the demo brand's Google Ads lead actions (ADR 0032), so a spec starts from none. */
+export async function clearDemoLeadActions(): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from brand_lead_actions where brand_id = $1", [DEMO_BRAND_ID])
+      .then(() => undefined),
+  );
+}
+
 export async function clearDemoPurchaseActions(): Promise<void> {
   await inDemo((c) =>
     c
@@ -345,22 +408,6 @@ export async function deleteFixtureApps(spec: string, project: string): Promise<
         DEMO_WORKSPACE_ID,
         fixtureAppPrefix(spec, project),
       ])
-      .then(() => undefined),
-  );
-}
-
-/**
- * A Google Ads developer token added before Google retired them, as an old install would have it.
- * Its sealed value is a stand-in: nothing opens it.
- */
-export async function addRetiredToken(label: string): Promise<void> {
-  await inDemo((c) =>
-    c
-      .query(
-        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
-         values ($1, gen_random_uuid(), 'google-ads', $2, null, 'tv1.1.e2e-not-real')`,
-        [DEMO_WORKSPACE_ID, label],
-      )
       .then(() => undefined),
   );
 }
@@ -652,4 +699,39 @@ export async function removeFeedsFixture(project: "phone" | "desktop"): Promise<
       [a.id, b.id],
     ]);
   });
+}
+
+/**
+ * A brand-level share link as an earlier version made it (ADR 0020's `brand_report` or
+ * `brand_overview`), written straight to the table: the app no longer offers them, but links already
+ * sent keep opening until they're revoked. Returns its path, `/r/<token>`. Its sealed copy is a
+ * placeholder, since opening a link never reads it.
+ */
+export async function seedBrandLink(
+  kind: "brand_report" | "brand_overview",
+  controls: Record<string, unknown>,
+  label: string,
+): Promise<string> {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const linkId = [...randomBytes(16)].map((b) => alphabet[b % 36]).join("");
+  const secret = randomBytes(32).toString("base64url");
+  await inDemo((c) =>
+    c
+      .query(
+        // Made by the e2e user, a member of the demo workspace, so it's theirs to see and revoke.
+        "insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, controls, label, secret_hash, token_sealed, created_by) values ($1, $2, $3, $4, $3, $5, $6, $7, 'e2e-placeholder', (select id from users where email = $8))",
+        [
+          DEMO_WORKSPACE_ID,
+          linkId,
+          DEMO_BRAND_ID,
+          kind,
+          JSON.stringify(controls),
+          label,
+          createHash("sha256").update(secret).digest("hex"),
+          "e2e-owner@example.com",
+        ],
+      )
+      .then(() => undefined),
+  );
+  return `/r/${linkId}_${secret}`;
 }

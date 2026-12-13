@@ -12,7 +12,7 @@
     "dev": "turbo run dev",
     "test": "vitest run",
     "typecheck": "turbo run typecheck",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "eslint . --max-warnings 0 && node scripts/us-english.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "changeset": "changeset",

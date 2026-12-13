@@ -9,18 +9,61 @@ or tagging. Universal Analytics properties are gone and can't be read.
 
 ## What it loads
 
-| Stream                      | What it holds                                                                                                                                |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions_by_channel_daily` | Per day, by default channel group, source and medium: sessions, engaged sessions, page views, key events, total revenue and engagement time. |
-| `key_events_daily`          | The same key events, by channel group and event name. Never added to the totals.                                                             |
+| Stream                                         | What it holds                                                                                                                                                                                                                      |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions_by_channel_daily`                    | Per day, by default channel group, source and medium: sessions, engaged sessions, page views, key events, total revenue, engagement time, new users, events, add-to-carts, checkouts, purchases, purchase revenue and event value. |
+| `key_events_daily`                             | The same key events, by channel group and event name. Never added to the totals.                                                                                                                                                   |
+| `geo_daily`                                    | The same sessions and measures, by country, state or region, and channel group. Read only for a map or a split by place, never added to the totals.                                                                                |
+| `campaign_daily`                               | The same sessions and measures, by the session's campaign (its UTM campaign, or the Google Ads campaign when auto-tagged) with its ID, source, medium and channel group.                                                           |
+| `device_daily`                                 | The same sessions and measures, by device category (desktop, mobile, tablet), new or returning, and channel group.                                                                                                                 |
+| `landing_page_daily`                           | The same sessions and measures, by the page each session began on and channel group. The 2,000 landing pages with the most sessions each day; the rest are one "(other)" row.                                                      |
+| `page_daily`                                   | Page views, events, key events and engagement time, by page and channel group. The 2,000 most viewed pages each day; the rest are one "(other)" row.                                                                               |
+| `events_daily`                                 | Every event by name and channel group: how many, how many were key events, and the sum of their `value` parameter.                                                                                                                 |
+| `items_daily`                                  | Per day, by product (item ID, name, brand and category): items viewed, added to cart, checked out and purchased, and item revenue. The 2,000 most viewed items each day; the rest are one "(other)" row.                           |
+| `users_daily`, `users_weekly`, `users_monthly` | GA4's users, total users and returning users for each whole day, ISO week (Monday to Sunday) and month, by channel group and for the whole property.                                                                               |
 
-- **Metrics.** **Sessions**, **Page views** and **Organic sessions**, and **Leads** once you pick
-  which key events count as leads in the brand's settings.
-- **History.** A new connection loads the last year, newest first, a few months per sync.
+Each stream from `key_events_daily` to `events_daily` splits the same sessions another way, and is
+read only when a report splits by what it holds, never added to the totals. Items are their own
+counts: GA4 can't split them by channel. Users are distinct people, so a week's users are fewer
+than its days' added up: Backcast stores GA4's own count for each day, week and month and never
+adds them up. The whole property's users are stored on their own, since one person can arrive
+through two channels. A page's or landing page's daily "(other)" row
+counts toward the totals but toward no page, so a list of pages adds up to a little less than the
+site.
+
+- **Metrics.** **Sessions**, **Page views**, **Organic sessions**, **Engaged sessions**, **Site
+  engagement rate** (engaged sessions over sessions, apart from social **Engagement rate**), **Key
+  events** (every key event, GA4's own total) and **Site revenue (GA4)** (GA4's total revenue,
+  never added into Shopify's **Revenue**), and **Leads** once you pick which key events count as
+  leads in the brand's settings.
+- **Funnel and engagement.** **New users**, **Events**, **Add to carts**, **Checkouts**, **Site
+  purchases (GA4)**, **Purchase revenue (GA4)** and **Event value (GA4)**, with **Bounce rate**
+  (sessions that weren't engaged, over sessions), **Average engagement time per session**, **Views
+  per session**, **Events per session**, **Add-to-cart rate**, **Checkout rate**, **Site conversion
+  rate (GA4)** (purchases over sessions), **Cart-to-purchase rate**, **Average purchase value
+  (GA4)**, **Revenue per session (GA4)** and **New user share of sessions**. Every rate is worked
+  out from the totals of the range, never averaged by day. GA4's purchases and revenue are never
+  added into Shopify's **Orders** or **Revenue**. Average engagement time is per session, not
+  GA4's per active user, so it's right over any range.
+- **Items and users.** **Items viewed**, **Items added to cart**, **Items checked out**, **Items
+  purchased**, **Item revenue (GA4)** and **Item view-to-purchase rate**, by item name, brand and
+  category. **Users**, **Total users** and **Returning users** for a whole day, Monday-to-Sunday
+  week or calendar month, by channel group: any other span, such as the last 30 days, shows no
+  value, because the same person on two days is one user.
+- **Breakdowns.** Every metric splits by channel group, source and medium, except **Leads**, which
+  splits by channel group only. Session metrics also split by GA4 campaign (with source, medium
+  and channel group), by device and new or returning, and by landing page; page views, events, key
+  events and engagement time by page; and events, key events and event value by event name.
+- **History.** A new connection loads the last year, newest first, a few months per sync. A
+  property connected before the funnel columns (new users, events, add-to-carts, checkouts,
+  purchases, purchase revenue and event value) were added loads its last year again once, so they
+  have history too.
+- **Quota.** A sync makes about 26 small report requests per property (12 of them for users, 4
+  each for the day, week and month), a few hundred of GA4's 200,000 daily tokens. Each report says what it cost in Backcast's sync log.
 - **How often.** About once an hour. GA4 keeps processing a day for a few days after it ends, so
   every sync reads the last 7 days again.
-- **Time zone and currency.** The property's own, as set in GA4's property details. Backcast
-  converts to the brand's reporting time zone and currency when it reports.
+- **Time zone and currency.** The property's own, as set in GA4's property details. Each of its
+  days counts as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the brand's currency when Backcast reports.
 
 GA4 sometimes samples a big report, or withholds small rows to protect privacy (thresholding).
 Backcast reads a sampled range again one day at a time, which usually avoids it; anything still
@@ -84,7 +127,12 @@ Each property becomes its own connection, and its first sync starts within a few
 
 ## Privacy
 
-Backcast stores daily totals by channel group, source, medium and key event name. GA4 reports no
-individual visitors, and Backcast reads no user or client IDs, pages or events beyond key event
-names. The refresh token and the client's secret are stored encrypted with the workspace's key and
-only ever sent to Google.
+Backcast stores daily totals by channel group, source, medium, campaign, device category, new or
+returning, landing page and page, event name, and country and region (never city). GA4 reports no
+individual visitors, and Backcast reads no user or client IDs. Pages and landing pages are read
+without their query string or anything after `#`, which can carry an email address or a token:
+Backcast drops them before storing a path, and the warehouse refuses a path that has one. A
+part of the path that carries a token or a customer's id, such as a password reset link, an order
+status page or a checkout, is stored as `:id`, so those pages still group together. The
+refresh token and the client's secret are stored encrypted with the workspace's key and only ever
+sent to Google.

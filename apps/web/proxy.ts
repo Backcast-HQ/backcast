@@ -2,11 +2,13 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { signInUrl } from "./lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "./lib/client-address.ts";
+import { OPERATE_AS_PATH, operateAsCookieName } from "./lib/operate-as-cookie.ts";
 import { PATH_HEADER } from "./lib/path-header.ts";
 import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
 import { Throttle } from "./lib/throttle.ts";
 import {
   classifyHost,
+  publicUrl,
   sessionCookiePrefix,
   workspaceDomain,
   workspaceOrigin,
@@ -32,6 +34,14 @@ const SHARED_PAGE = /^\/r(?:\/|$)/;
 const perAddress = new Throttle({ limit: 60, windowMs: 60_000 });
 const perLink = new Throttle({ limit: 60, windowMs: 60_000 });
 const unknownAddress = new Throttle({ limit: 6000, windowMs: 60_000 });
+// The brand's logo comes with every view of the page (ADR 0029), so it has an allowance of its own,
+// as large: a reader's views aren't halved, and guessing tokens through it is held to the same rate.
+const logoThrottles = {
+  perAddress: new Throttle({ limit: 60, windowMs: 60_000 }),
+  perLink: new Throttle({ limit: 60, windowMs: 60_000 }),
+  unknownAddress: new Throttle({ limit: 6000, windowMs: 60_000 }),
+};
+const pageThrottles = { perAddress, perLink, unknownAddress };
 
 /**
  * A share link's page: rate limited, never cached, never indexed, and never naming itself to the
@@ -41,9 +51,12 @@ function sharedPage(request: NextRequest) {
   const address = clientAddress(request.headers.get("x-forwarded-for"), trustedProxyHops());
   // The link's id, never its secret: the first segment's first 16 characters.
   const link = request.nextUrl.pathname.slice(3, 19);
+  const throttles = /^\/r\/[^/]+\/logo$/.test(request.nextUrl.pathname)
+    ? logoThrottles
+    : pageThrottles;
   const wait = address
-    ? perAddress.hit(address)
-    : Math.max(unknownAddress.hit("all"), perLink.hit(link));
+    ? throttles.perAddress.hit(address)
+    : Math.max(throttles.unknownAddress.hit("all"), throttles.perLink.hit(link));
   const res =
     wait > 0
       ? new NextResponse("Too many requests. Try again in a minute.", {
@@ -67,9 +80,12 @@ function sharedPage(request: NextRequest) {
  */
 export function proxy(request: NextRequest) {
   const config = workspaceDomain();
-  if (config) {
-    const host = classifyHost(config, request.headers.get("host"));
-    if (host.kind === "none") return notFound();
+  const host = config ? classifyHost(config, request.headers.get("host")) : null;
+  if (host?.kind === "none") return notFound();
+  // A session's link and the page after it ends (ADR 0030) answer on any host this app serves,
+  // signed in or not: the link's own checks say whether it's the right one.
+  if (OPERATE_AS_PATH.test(request.nextUrl.pathname)) return operateAsPage();
+  if (config && host) {
     if (host.kind === "workspace") return onWorkspaceHost(request, config, host.slug);
     const moved = toWorkspaceHost(request, config);
     if (moved) return moved;
@@ -77,7 +93,7 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (SHARED_PAGE.test(pathname)) return sharedPage(request);
   if (OPEN.test(pathname)) return NextResponse.next();
-  return signedIn(request, `${pathname}${search}`, null, request.url);
+  return signedIn(request, `${pathname}${search}`, null, publicUrl("/", request.url));
 }
 
 /**
@@ -90,7 +106,10 @@ function signedIn(
   rewrite: URL | null,
   signInHost: string | URL,
 ) {
-  if (!getSessionCookie(request, { cookiePrefix: sessionCookiePrefix() })) {
+  const signedInCookie =
+    getSessionCookie(request, { cookiePrefix: sessionCookiePrefix() }) ||
+    request.cookies.has(operateAsCookieName());
+  if (!signedInCookie) {
     return NextResponse.redirect(new URL(signInUrl(asked), signInHost));
   }
   const forwarded = new Headers(request.headers);
@@ -138,6 +157,18 @@ function toWorkspaceHost(request: NextRequest, config: WorkspaceDomain) {
   return NextResponse.redirect(`${workspaceOrigin(config, slug)}${rest}${search}`, 308);
 }
 
+/**
+ * A session's link page: never cached, never indexed, never naming itself to another site. Its
+ * referrer policy is same-origin, not no-referrer, so its form's post still carries its Origin.
+ */
+function operateAsPage() {
+  const res = NextResponse.next();
+  res.headers.set("cache-control", "private, no-store");
+  res.headers.set("referrer-policy", "same-origin");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  return res;
+}
+
 /** A plain 404 that says nothing about which workspaces exist. */
 function notFound() {
   return new NextResponse("Not found", {
@@ -147,8 +178,9 @@ function notFound() {
 }
 
 export const config = {
-  // Everything but Next's own files and the icons. Without workspace subdomains, the open paths
-  // above pass straight through, as they would unmatched; with them, a workspace's host sends even
-  // those to the shared host.
-  matcher: ["/((?!_next/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$).*)"],
+  // Everything but Next's own files, the icons and the map outlines (public, on every host, and
+  // drawn on share pages too). Without workspace subdomains, the open paths above pass straight
+  // through, as they would unmatched; with them, a workspace's host sends even those to the shared
+  // host.
+  matcher: ["/((?!_next/|geo/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$).*)"],
 };

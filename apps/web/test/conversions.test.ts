@@ -43,7 +43,7 @@ describe("categoryLabel", () => {
     expect(categoryLabel("ADD_TO_CART")).toBe("Add to cart");
     expect(categoryLabel("PURCHASE")).toBe("Purchase");
     expect(categoryLabel("DEFAULT")).toBe("Other");
-    expect(categoryLabel("UNKNOWN")).toBe("Uncategorised");
+    expect(categoryLabel("UNKNOWN")).toBe("Uncategorized");
   });
 });
 

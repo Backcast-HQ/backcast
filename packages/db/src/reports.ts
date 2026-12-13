@@ -9,6 +9,7 @@ import {
   keepsToLock,
   LOCKED_MESSAGE,
   type ReportDefinition,
+  DASHBOARD_KEY,
 } from "@backcast/reporting";
 import { and, desc, eq, gt, isNull, lt, max, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -71,6 +72,8 @@ export interface ReportSummary {
   template: ReportTemplateLink | null;
   /** The version readers see; null until the first publish. */
   publishedVersion: number | null;
+  /** Whether it's the brand's Dashboard, the report its Overview shows. */
+  dashboard: boolean;
   updatedAt: Date;
   /** The name or email of whoever saved it last, while they're still a member. */
   updatedBy: string | null;
@@ -92,6 +95,7 @@ const summary = {
   templateVersion: reports.templateVersion,
   locked: sql<boolean>`${reports.lockedDefinition} is not null`,
   publishedVersion: reports.publishedVersion,
+  dashboard: reports.dashboard,
   updatedAt: reports.updatedAt,
   updatedBy: sql<string | null>`coalesce(${users.name}, ${users.email})`,
 };
@@ -132,14 +136,14 @@ function check(definition: unknown): ReportDefinition {
   return result.definition;
 }
 
-/** A brand's reports, most recently saved first. */
+/** A brand's reports: its Dashboard first, then the rest most recently saved first. */
 export async function listReports(tx: ScopedTx, brandId: string): Promise<ReportSummary[]> {
   const rows = await tx
     .select(summary)
     .from(reports)
     .leftJoin(users, eq(users.id, reports.updatedBy))
     .where(eq(reports.brandId, brandId))
-    .orderBy(desc(reports.updatedAt), reports.name);
+    .orderBy(desc(reports.dashboard), desc(reports.updatedAt), reports.name);
   return rows.map(linked);
 }
 
@@ -702,13 +706,71 @@ export async function detachReport(
   return getReport(tx, change.brandId, change.id);
 }
 
-/** Deletes one of the brand's reports. False when there was no such report. */
+/**
+ * Deletes one of the brand's reports. False when there was no such report, or it's the brand's
+ * Dashboard, which goes only with its brand.
+ */
 export async function deleteReport(tx: ScopedTx, brandId: string, id: string): Promise<boolean> {
   const gone = await tx
     .delete(reports)
-    .where(and(eq(reports.brandId, brandId), eq(reports.id, id)))
+    .where(and(eq(reports.brandId, brandId), eq(reports.id, id), eq(reports.dashboard, false)))
     .returning({ id: reports.id });
   return gone.length > 0;
+}
+
+export interface NewDashboard {
+  brandId: string;
+  name: string;
+  /** The core's `dashboard` starter, for the brand. */
+  definition: unknown;
+  /** The member opening the brand. */
+  userId: string;
+}
+
+/**
+ * The brand's Dashboard. The first time, it's made from `definition` and published as version 1,
+ * so the Overview shows it at once. Two requests at once make one: the unique index keeps the
+ * first, and the other reads it back. Its template key is the core starter's, so host templates
+ * never list, lock or propose to it.
+ */
+export async function ensureDashboard(tx: ScopedTx, input: NewDashboard): Promise<StoredReport> {
+  const find = async () => {
+    const [row] = await tx
+      .select({ id: reports.id })
+      .from(reports)
+      .where(and(eq(reports.brandId, input.brandId), eq(reports.dashboard, true)));
+    return row ? getReport(tx, input.brandId, row.id) : null;
+  };
+  const found = await find();
+  if (found) return found;
+  const name = checkName(input.name);
+  const definition = check(input.definition);
+  const id = randomUUID();
+  const made = await tx
+    .insert(reports)
+    .values({
+      workspaceId: sql`app_workspace_id()`,
+      id,
+      brandId: input.brandId,
+      name,
+      definition,
+      templateKey: DASHBOARD_KEY,
+      dashboard: true,
+      publishedVersion: 1,
+      createdBy: input.userId,
+      updatedBy: input.userId,
+    })
+    .onConflictDoNothing({
+      target: [reports.workspaceId, reports.brandId],
+      where: sql`dashboard`,
+    })
+    .returning({ id: reports.id });
+  if (made.length > 0) {
+    await addEntry(tx, { reportId: id, name, definition, userId: input.userId, version: 1 });
+  }
+  const dashboard = await find();
+  if (!dashboard) throw new Error("the brand's Dashboard can't be read back");
+  return dashboard;
 }
 
 /** A report made from a host template, as the host sees it. */

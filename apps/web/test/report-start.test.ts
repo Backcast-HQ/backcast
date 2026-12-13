@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   START_ALL,
   START_BLANK,
-  monthlyDefinition,
   startChoices,
   startDefinition,
   starterTabs,
@@ -52,6 +51,12 @@ describe("starting a report", () => {
     );
   });
 
+  it("names a report from what it starts with, for when none is typed", () => {
+    expect(startDefinition(START_BLANK, store)?.name).toBe("Untitled report");
+    expect(startDefinition(START_ALL, store)?.name).toBe("Report");
+    expect(startDefinition("paid-media", store)?.name).toBe("Paid media");
+  });
+
   it("refuses a key that isn't a choice", () => {
     expect(startDefinition("nope", store)).toBeNull();
   });
@@ -72,16 +77,6 @@ describe("starting a report", () => {
   it("lists each starter's metrics by label", () => {
     const email = startChoices(store, new Set()).find((c) => c.key === "email");
     expect(email?.metrics).toContain("Open rate");
-  });
-
-  it("saves the monthly report set to its month, still changeable", () => {
-    const d = monthlyDefinition(store, "2026-02");
-    expect(checkDefinition(d).ok).toBe(true);
-    expect(d?.controls.find((c) => c.type === "date_range")).toMatchObject({
-      default: { from: "2026-02-01", to: "2026-02-28" },
-      interactive: true,
-    });
-    expect(d?.tabs.map((t) => t.id)).toEqual(["monthly"]);
   });
 
   it("heads the monthly report with the Overview's tiles", () => {

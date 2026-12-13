@@ -31,6 +31,9 @@ export const OverviewControls = z.strictObject({
 });
 export type OverviewControls = z.infer<typeof OverviewControls>;
 
+/** A saved report's link saves no controls: its reader gets the report's own, as published. */
+export const SavedReportControls = z.strictObject({});
+
 /** A view a link opens, with its controls read. */
 export type SharedView =
   | { kind: "brand_report"; brandId: string; controls: ReportControls }
@@ -38,21 +41,31 @@ export type SharedView =
       kind: "brand_overview";
       brandId: string;
       controls: { range: RangeKey; compare: CompareKey; metric: OverviewMetric | null };
-    };
+    }
+  | { kind: "saved_report"; brandId: string; reportId: string; controls: Record<string, never> };
 
-/** The view a stored link names, or null when its controls don't parse for its kind. */
-export function readShareView(view: ShareView): SharedView | null {
+/**
+ * The view a stored link of `brandId` names, or null when its controls don't parse for its kind.
+ * A brand's own views name the brand; a saved report's names the report.
+ */
+export function readShareView(view: ShareView, brandId: string): SharedView | null {
   switch (view.kind) {
+    case "saved_report": {
+      const controls = SavedReportControls.safeParse(view.controls);
+      return controls.success
+        ? { kind: view.kind, brandId, reportId: view.id, controls: {} }
+        : null;
+    }
     case "brand_report": {
       const controls = ReportControls.safeParse(view.controls);
-      return controls.success
-        ? { kind: view.kind, brandId: view.id, controls: controls.data }
+      return controls.success && view.id === brandId
+        ? { kind: view.kind, brandId, controls: controls.data }
         : null;
     }
     case "brand_overview": {
       const controls = OverviewControls.safeParse(view.controls);
-      return controls.success
-        ? { kind: view.kind, brandId: view.id, controls: controls.data }
+      return controls.success && view.id === brandId
+        ? { kind: view.kind, brandId, controls: controls.data }
         : null;
     }
     default:
@@ -69,8 +82,8 @@ export interface ControlDefinition {
 
 /**
  * Each built-in view's control definitions (ADR 0020). Saved reports (ADR 0019) carry their own in
- * the report's definition; these views have none, so their interactive controls are the dates and
- * the comparison, until they become starter reports. A link stores every control's value; a
+ * the report's definition, read with `readControlValues`, so they have none here; the brand's own
+ * views have none, so their interactive controls are the dates and the comparison. A link stores every control's value; a
  * reader may change only the interactive ones, each checked by its own schema.
  */
 export const VIEW_CONTROLS = {
@@ -86,6 +99,7 @@ export const VIEW_CONTROLS = {
       interactive: false,
     },
   },
+  saved_report: {},
 } as const satisfies Record<SharedView["kind"], Record<string, ControlDefinition>>;
 
 type Params = Readonly<Record<string, string | string[] | undefined>>;
@@ -109,9 +123,10 @@ export function readerControls(view: SharedView, params: Params): Record<string,
   return out;
 }
 
-/** The view to store for a link: its kind, the brand, and its controls as plain JSON. */
+/** The view to store for a link: its kind, what it names, and its controls as plain JSON. */
 export function shareViewFor(view: SharedView): ShareView {
-  return { kind: view.kind, id: view.brandId, controls: { ...view.controls } };
+  const id = view.kind === "saved_report" ? view.reportId : view.brandId;
+  return { kind: view.kind, id, controls: { ...view.controls } };
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

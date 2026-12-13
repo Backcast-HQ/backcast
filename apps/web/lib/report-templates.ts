@@ -3,6 +3,7 @@
 // and what Save as a template stores. Pure, so the pages, the actions and the tests share it.
 import {
   checkDefinition,
+  isDataModule,
   type Control,
   type Module,
   type ReportDefinition,
@@ -226,7 +227,7 @@ export function addTemplateTab(
   const compareId = d.controls.find((c) => c.type === "compare")?.id;
   const filters = d.controls.filter((c) => c.type === "filter");
   const modules = tab.modules.map((m): Module => {
-    if (m.type !== "kpis" && m.type !== "chart" && m.type !== "table") return m;
+    if (!isDataModule(m)) return m;
     const ignored = (m.ignore_controls ?? []).flatMap((id) => {
       const c = ids.get(id);
       return c ? [c.id] : [];

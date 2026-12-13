@@ -9,26 +9,50 @@ changes a campaign, a budget or an ad.
 
 ## What it loads
 
-| Stream                    | What it holds                                                                                                     |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `campaign_insights_daily` | Each campaign's impressions, clicks and spend per day, with its name and objective.                               |
-| `campaign_actions_daily`  | Each campaign's conversions per day, by action type (purchases, adds to cart, leads and so on), with their value. |
+| Stream                    | What it holds                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `campaign_insights_daily` | Each campaign's impressions, clicks and spend per day, with its name and objective.                                |
+| `campaign_actions_daily`  | Each campaign's conversions per day, by action type (purchases, adds to cart, leads and so on), with their value.  |
+| `ad_set_insights_daily`   | Each ad set's impressions, clicks, spend and video plays per day, with its name.                                   |
+| `ad_insights_daily`       | Each ad's impressions, clicks, spend and video plays per day, with its name, status, format and landing page.      |
+| `device_insights_daily`   | Each campaign's impressions, clicks, spend and video plays per day on phones, tablets and desktop.                 |
+| `ad_actions_daily`        | Each ad's conversions per day, by action type, with their value.                                                   |
+| `device_actions_daily`    | Each campaign's conversions per day on phones, tablets and desktop, by action type.                                |
+| `reach_weekly`            | People reached each Monday-to-Sunday week, per campaign and for the whole ad account, with the week's impressions. |
+| `reach_monthly`           | The same per calendar month.                                                                                       |
 
 - **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them (click-through rate, cost per click, cost per thousand impressions) beside
-  Google Ads and TikTok. Ratios are never stored: Backcast works them out from the counts.
+  Google Ads and TikTok. Ratios are never stored: Backcast works them out from the counts. Meta's
+  actions also feed **Ad conversions**, **Ad leads**, **Link clicks**, **Post engagements** and
+  **Appointments scheduled**: see
+  [Ad conversions and leads](../how-to/conversions.mdx#ad-conversions-and-leads-with-no-choice-to-make).
 - **Conversions.** Meta counts conversions under each ad set's own attribution setting, as Ads
   Manager does. Which action types count as the brand's purchases is your choice, on the brand's
   **Conversions**: see [Check conversions](../how-to/conversions.mdx#metas-other-types).
+- **Video.** 3-second plays (Meta's video views), 2-second continuous plays, ThruPlays, and plays
+  to 25%, 50%, 75% and 100%, on campaigns, ad sets and ads.
+- **Ad sets and ads.** Each ad's format (carousel, collection, dynamic, video, image) is read off
+  its creative, as Ads Manager shows it. Its landing page is kept without the query string, which
+  carries tracking parameters. An ad with no name is shown by its ID. An ad with no video has no
+  video plays, rather than zero, so it doesn't drag down video rates.
+- **Devices.** Meta's devices become Backcast's: iPhones, Android phones and iPods are mobile; iPads
+  and Android tablets are tablets; the rest is desktop or other. Since August 2026 Meta may hold
+  device data back from accounts that haven't opted in to it in Ads Manager; Backcast then asks
+  for it as a background report, which takes a little longer.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
   ready to assign to an engagement.
 - **History.** A new connection loads the last year, newest first, a few months per sync.
 - **How often.** About once an hour. Meta keeps crediting conversions to past days for up to 28
-  days, so the last 28 days are read again once a day, and the last 3 on every other sync.
-- **Time zone and currency.** The ad account's own, as set in Meta. Backcast converts to the
-  brand's reporting time zone and currency when it reports.
+  days, so the last 28 days are read again once a day, and the last 3 on every other sync. Ad sets, ads
+  and devices are read every 6 hours, each time the last 28 days.
+- **Time zone and currency.** The ad account's own, as set in Meta. Each of its days counts as
+  [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the brand's currency when Backcast reports.
 
-Reach and frequency aren't read: they count people, and can't be added up across days.
+Reach counts people, so it can't be added up across days, weeks or campaigns: someone reached on
+Monday and again on Friday is one person. Backcast reads it as Meta reports it, for each week
+(Monday to Sunday) and each calendar month, per campaign and for the whole ad account, once a day.
+The current week and month hold reach so far, and the one that just ended is read once more.
 
 ## Before you start
 
@@ -125,9 +149,9 @@ system user and one admin system user per portfolio.
 
 Skip this if you'll only paste a system user token.
 
-1. Open **Apps** in the workspace's menu. Owners and admins can add apps.
+1. Open **Settings** in the workspace's menu, then **Apps**. Owners and admins can add apps.
 2. Under **Meta**, select **Add a Meta app**.
-3. **Name**: something your team will recognise, such as "Agency Meta app".
+3. **Name**: something your team will recognize, such as "Agency Meta app".
 4. **App ID** and **App secret**: from the app's **App settings → Basic**.
 5. Select **Add Meta app**.
 
@@ -174,7 +198,9 @@ workspace's owners and admins when that happens (see
 ## Privacy
 
 Backcast stores, per campaign and day, the campaign's ID, name and objective, and its counts,
-spend and conversions by action type. It reads no people, audiences, ad creative or comments. The
+spend and conversions by action type; the same per ad set, ad and device, with each ad set's and
+ad's name, and each ad's status, format and landing page without its query string. It reads no
+people, audiences, ad images, ad copy or comments. The
 access token, and the app secret when you paste one, are stored encrypted with the workspace's key
 and only ever sent to Meta.
 
