@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { DOCS_ENGAGEMENT, docsReportId } from "./docs-fixtures.ts";
+import { DOCS_ENGAGEMENT, DOCS_QUESTION, docsReportId } from "./docs-fixtures.ts";
 import {
   docsShotFile,
   saveDocsShot,
@@ -128,7 +128,7 @@ test.describe("assistant", () => {
       await page.getByRole("button", { name: "Assistant", exact: true }).click();
       const chat = page.getByRole("dialog", { name: "Assistant" });
       const form = chat.getByRole("form", { name: "Ask the assistant" });
-      await form.getByRole("textbox").fill("What can you tell me about this brand?");
+      await form.getByRole("textbox").fill(DOCS_QUESTION);
       await form.getByRole("button", { name: "Ask" }).click();
       const answer = chat.getByRole("article", { name: "Answer, written by AI" });
       await expect(answer).toContainText(DOCS_ANSWER, { timeout: 60_000 });

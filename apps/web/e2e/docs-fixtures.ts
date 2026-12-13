@@ -1,4 +1,5 @@
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
+import { E2E_USER } from "./support.ts";
 
 // What the docs screenshots show beyond the demo's own data: an engagement over the demo's paid
 // campaigns with targets on it, and a report made from the Monthly report starter. Fixed ids and
@@ -10,6 +11,9 @@ export const DOCS_ENGAGEMENT = {
 } as const;
 
 export const DOCS_REPORT = "Monthly report";
+
+/** What the assistant's picture asks; the teardown deletes its conversations. */
+export const DOCS_QUESTION = "What can you tell me about this brand?";
 
 const TARGETS = [
   // [id, metric, rule, value, visibility, primary]
@@ -64,17 +68,22 @@ export async function prepareDocsGoals(): Promise<void> {
   });
 }
 
-/** Sets the demo connections' last syncs to 7 AM in New York on the pinned "today" (E2E_NOW). */
+/**
+ * Sets the demo's own connections' last syncs to 7 AM in New York on the pinned "today" (E2E_NOW).
+ * The other specs' fixture connections (ids in the 0e2e range) keep theirs. Not undone: loading
+ * the demo again sets them to the time it ran.
+ */
 export async function pinDemoSyncTimes(): Promise<void> {
   await inDemo(async (c) => {
     await c.query(
       `update sync_state set last_success_at = '2026-12-15T12:00:00Z'
-        where last_success_at is not null`,
+        where last_success_at is not null
+          and connection_id::text not like '8d1c3f0e-5a7b-4c2d-9e6f-0e2e%'`,
     );
   });
 }
 
-/** Takes out what `prepareDocsGoals` added and the docs report. */
+/** Takes out what `prepareDocsGoals` added, the docs report and the assistant's conversations. */
 export async function removeDocsFixtures(): Promise<void> {
   await inDemo(async (c) => {
     await c.query(`update efforts set engagement_id = null where engagement_id = $1`, [
@@ -82,6 +91,15 @@ export async function removeDocsFixtures(): Promise<void> {
     ]);
     await c.query(`delete from engagements where id = $1`, [DOCS_ENGAGEMENT.id]);
     await removeDocsReport(c);
+    // Conversations are their owner's alone (ADR 0024): read as the e2e user.
+    await c.query(
+      `select set_config('app.user_id', (select id::text from users where email = $1), true)`,
+      [E2E_USER.email],
+    );
+    await c.query(`delete from ai_conversations where brand_id = $1 and title = $2`, [
+      DEMO_BRAND_ID,
+      DOCS_QUESTION,
+    ]);
   });
 }
 

@@ -816,7 +816,11 @@ writes each as a palette PNG. It runs only with its own config, never in the PR 
 as above. A prepare step adds what the pictures show beyond the demo (an engagement with targets, a
 published Monthly report, sync times pinned to the morning of the pinned "today"), the assistant's
 picture sets the AI settings to a stand-in model (`local-model` in `e2e/fake-openai.ts`), and a
-teardown takes it all out again. To add a screen, add its name to `DOCS_SHOTS`
+teardown takes out the engagement, the report, the AI settings and the assistant's conversations
+(the sync times stay pinned until the demo is loaded again). Take them on a freshly loaded demo
+database, as CI does: on one the other specs have used, their fixtures show in the pictures. A run
+stopped before its teardown leaves the docs engagement's targets on the Overview; run it again, or
+call `removeDocsFixtures`, to clear them. To add a screen, add its name to `DOCS_SHOTS`
 and a test that opens it; `test/docs-shots.test.ts` fails until the folder holds exactly the files
 the list names.
 
