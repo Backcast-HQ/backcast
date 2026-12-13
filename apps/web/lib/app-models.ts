@@ -73,6 +73,11 @@ const MODELS: readonly ConnectorAppModels[] = [
     models: [googleClient("can open the accounts, or an advanced account above them"), googleToken],
   },
   {
+    provider: "youtube",
+    name: "YouTube",
+    models: [googleClient("owns the channel, or manages its Brand Account"), googleToken],
+  },
+  {
     provider: "sheets",
     name: "Google Sheets",
     models: [googleClient("can open the sheets"), googleToken],

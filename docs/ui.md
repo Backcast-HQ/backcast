@@ -603,6 +603,11 @@ project ticks its own accounts and removes those connections after each test. Sc
 `docs/screenshots/connect-pick-*`, `docs/screenshots/connect-tiktok-*`,
 `docs/screenshots/connect-linkedin-*` and `docs/screenshots/connect-choozle-*`.
 
+The YouTube spec runs against `e2e/fake-youtube.mjs`, loaded the same way. It stands in for the
+YouTube Data and Analytics APIs. Each project's refresh token owns one invented channel, since a
+YouTube grant is one channel. Each project connects its own channel and removes it afterward.
+Screens: `docs/screenshots/youtube-pick-*`.
+
 **Choozle** pastes an API profile's email (a plain input) and secret key (a password input), with
 no sign-in to offer: Choozle has no OAuth. The login is keyed by the email (`identityKey`, lower
 case) and named "Choozle (<email>)" (`loginLabel`), as one profile usually reaches many accounts;

@@ -9,6 +9,7 @@ import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
+import { connector as youtube } from "@backcast/connector-youtube";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
@@ -218,6 +219,23 @@ const SETUPS: readonly ProviderSetup[] = [
       label: "Merchant Center ID",
       help: "The number at the top of Merchant Center, beside the account name, such as 123456789.",
       normalize: (v) => v.replace(/^accounts\//, "").replace(/[\s-]/g, ""),
+    },
+  },
+  {
+    id: "youtube",
+    name: "YouTube",
+    connector: as(youtube),
+    pasteHelp:
+      "Use an OAuth client from your Google Cloud project and a refresh token granted to it with the youtube.readonly and yt-analytics.readonly scopes, signed in as the channel (pick its Brand Account at Google's consent screen).",
+    fields: googleFields,
+    refreshFirst: true,
+    configFor: (a) => ({ channelId: a.id }),
+    emptyHelp:
+      "YouTube lists the channel the signed-in Google account owns. A channel on a Brand Account is picked at Google's consent screen: sign in again and choose it there.",
+    typedId: {
+      label: "Channel ID",
+      help: "Starts with UC, from YouTube Studio's Settings, Channel, Advanced settings, or the channel's youtube.com/channel/ link.",
+      normalize: (v) => v.replace(/^.*\/channel\//, "").replace(/[/?#].*$/, ""),
     },
   },
   {

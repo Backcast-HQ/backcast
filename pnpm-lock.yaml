@@ -138,6 +138,9 @@ importers:
       '@backcast/connector-tiktok-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/tiktok-ads
+      '@backcast/connector-youtube':
+        specifier: workspace:*
+        version: link:../../packages/connectors/youtube
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../../packages/connectors-sdk

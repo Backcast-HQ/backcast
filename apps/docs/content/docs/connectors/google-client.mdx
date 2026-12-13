@@ -1,10 +1,10 @@
 ---
 title: Set up a Google client
-description: The Google Cloud project and OAuth client that Google Ads, Google Analytics 4, Search Console, Merchant Center and Google Sheets sign in through.
+description: The Google Cloud project and OAuth client that Google Ads, Google Analytics 4, Search Console, Merchant Center, Google Sheets and YouTube sign in through.
 ---
 
 Every Google connector signs in through a **Google client**: an OAuth client ID in a Google Cloud
-project you own. One client serves all five Google connectors and every brand, as long as its
+project you own. One client serves all six Google connectors and every brand, as long as its
 project has each API turned on. Set it up once, then add it to Backcast under **Apps**.
 
 Google Cloud console changes often. These steps match it at the time of writing; Google's own
@@ -31,6 +31,7 @@ guide is [Manage OAuth clients](https://support.google.com/cloud/answer/15549257
    | [Google Search Console](./search-console.mdx)   | **Google Search Console API**                                    |
    | [Google Merchant Center](./merchant-center.mdx) | **Merchant API**, then register the project once (see its page)  |
    | [Google Sheets](./google-sheets.mdx)            | **Google Sheets API**                                            |
+   | [YouTube](./youtube.mdx)                        | **YouTube Data API v3** and **YouTube Analytics API**            |
 
    Enabling an API you don't use does no harm. An API left off makes that connector fail with
    "The platform refused the request."
@@ -62,6 +63,8 @@ and select **Get started** if the project has none yet.
    | Google Search Console  | `https://www.googleapis.com/auth/webmasters.readonly`   |
    | Google Merchant Center | `https://www.googleapis.com/auth/content`               |
    | Google Sheets          | `https://www.googleapis.com/auth/spreadsheets.readonly` |
+   | YouTube                | `https://www.googleapis.com/auth/youtube.readonly`      |
+   | YouTube                | `https://www.googleapis.com/auth/yt-analytics.readonly` |
 
    Google Ads and the Merchant API have no read-only scope, so Backcast asks for full access there,
    and says so under the sign-in button. It never changes anything.

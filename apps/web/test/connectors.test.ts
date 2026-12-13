@@ -39,6 +39,7 @@ describe("provider setups", () => {
       "sheets",
       "shopify",
       "tiktok-ads",
+      "youtube",
     ]);
   });
 
@@ -53,6 +54,12 @@ describe("provider setups", () => {
       ["merchant-center", "accounts/123456789", { accountId: "123456789" }],
       ["tiktok-ads", " 7000000000000000001 ", { advertiserId: "7000000000000000001" }],
       ["linkedin-ads", "512 345 678", { adAccountId: "512345678" }],
+      ["youtube", " UCexampleexampleexample1 ", { channelId: "UCexampleexampleexample1" }],
+      [
+        "youtube",
+        "https://www.youtube.com/channel/UCexampleexampleexample1?view=about",
+        { channelId: "UCexampleexampleexample1" },
+      ],
     ];
     for (const [provider, typed, config] of cases) {
       const setup = providerSetup(provider);
@@ -110,6 +117,7 @@ describe("provider setups", () => {
       "Meta Ads",
       "Shopify",
       "TikTok Ads",
+      "YouTube",
     ]);
   });
 });
