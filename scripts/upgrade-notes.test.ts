@@ -223,6 +223,31 @@ describe("addVersionSection", () => {
     );
   });
 
+  it("drops a hand-written No action needed when changesets ask for an action", () => {
+    const page = "## Next version\n\n**No action needed.** Upgrade as usual.\n\n## 0.1.0\n";
+    expect(addVersionSection(page, "0.2.0", ["do a"])).toBe(
+      "## 0.2.0\n\n**Action needed:**\n\n- do a\n\nUpgrade as usual.\n\n## 0.1.0\n",
+    );
+  });
+
+  it("keeps dollar signs in the generated lists as written", () => {
+    expect(addVersionSection("## Next version\n\nT\n", "0.2.0", ["cost $& and $'x'"])).toBe(
+      "## 0.2.0\n\n**Action needed:**\n\n- cost $& and $'x'\n\nT\n",
+    );
+  });
+
+  it("says no action is needed when an empty Next version section becomes the version's", () => {
+    expect(addVersionSection("Intro\n\n## Next version\n\n## 0.1.0\n", "0.2.0", [])).toBe(
+      "Intro\n\n## 0.2.0\n\n**No action needed.**\n\n## 0.1.0\n",
+    );
+  });
+
+  it("refuses a page with two Next version sections", () => {
+    expect(() =>
+      addVersionSection("## Next version\n\nA\n\n## Next version\n\nB\n", "0.2.0", []),
+    ).toThrow(/more than one/);
+  });
+
   it("adds the first section to a page with none", () => {
     expect(addVersionSection("Intro.\n", "0.1.0", [])).toBe(
       "Intro.\n\n## 0.1.0\n\n**No action needed.**\n",

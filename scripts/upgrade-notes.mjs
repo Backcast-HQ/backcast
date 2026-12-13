@@ -152,9 +152,25 @@ export function addVersionSection(page, version, versionActionList, securityNote
     versionActionList.length === 0
       ? []
       : ["**Action needed:**", "", ...versionActionList.map((a) => `- ${a}`), ""];
-  if (NEXT_VERSION.test(page)) {
-    const lead = [...security, ...actions].join("\n");
-    return page.replace(NEXT_VERSION, lead === "" ? heading : `${heading}\n\n${lead.trimEnd()}`);
+  const next = page.match(new RegExp(NEXT_VERSION.source, "gm")) ?? [];
+  if (next.length > 1) throw new Error(`${NOTES_PAGE} has more than one "## Next version".`);
+  if (next.length === 1) {
+    const start = page.search(NEXT_VERSION);
+    const afterHeading = page.indexOf("\n", start) === -1 ? page.length : page.indexOf("\n", start);
+    const rest = page.slice(afterHeading);
+    const end = rest.search(/^## /m);
+    let text = (end === -1 ? rest : rest.slice(0, end)).trim();
+    // The hand-written text may open by saying nothing is needed; generated actions overrule it.
+    if (actions.length > 0) text = text.replace(/^\*\*No action needed\.\*\*[ \t]*/, "").trim();
+    const lead = [
+      ...security,
+      ...(actions.length === 0 && text === "" ? ["**No action needed.**"] : actions),
+    ]
+      .join("\n")
+      .trimEnd();
+    const section = [heading, lead, text].filter((part) => part !== "").join("\n\n");
+    const tail = end === -1 ? "\n" : `\n\n${rest.slice(end)}`;
+    return page.slice(0, start) + section + tail;
   }
   const body = [...security, ...(actions.length === 0 ? ["**No action needed.**"] : actions)]
     .join("\n")
