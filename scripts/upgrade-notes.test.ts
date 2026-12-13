@@ -204,6 +204,25 @@ describe("addVersionSection", () => {
     expect(addVersionSection(PAGE, "0.9.0", ["do a"])).toBe(PAGE);
   });
 
+  it("makes a hand-written Next version section the version's, keeping its text", () => {
+    const page = PAGE.replace("## 0.9.0", "## Next version\n\nRun the new migration.\n\n## 0.9.0");
+    expect(addVersionSection(page, "0.10.0", [])).toBe(
+      PAGE.replace("## 0.9.0", "## 0.10.0\n\nRun the new migration.\n\n## 0.9.0"),
+    );
+  });
+
+  it("puts the generated lists above a Next version section's own text", () => {
+    const page = PAGE.replace("## 0.9.0", "## Next version\n\nRun the new migration.\n\n## 0.9.0");
+    expect(addVersionSection(page, "0.10.0", ["do a"], ["fixes a leak."])).toBe(
+      PAGE.replace(
+        "## 0.9.0",
+        "## 0.10.0\n\n**Security release.** This version fixes security issues; upgrade as soon " +
+          "as you can.\n\n- fixes a leak.\n\n**Action needed:**\n\n- do a\n\n" +
+          "Run the new migration.\n\n## 0.9.0",
+      ),
+    );
+  });
+
   it("adds the first section to a page with none", () => {
     expect(addVersionSection("Intro.\n", "0.1.0", [])).toBe(
       "Intro.\n\n## 0.1.0\n\n**No action needed.**\n",

@@ -128,27 +128,37 @@ export function releaseUpgradeSection(versionActionList) {
   ].join("\n");
 }
 
+const NEXT_VERSION = /^## Next version[ \t]*$/m;
+
 /**
  * The Upgrade notes page with a section for `version` added above the newest one. A page that
- * already has the section is returned unchanged, so a maintainer's own wording is kept.
+ * already has the section is returned unchanged, so a maintainer's own wording is kept. A
+ * `## Next version` section, written by hand as changes land, becomes the version's section: the
+ * generated security and action lists go above its text, which is kept as written.
  */
 export function addVersionSection(page, version, versionActionList, securityNotes = []) {
   const heading = `## ${version}`;
   if (page.split("\n").some((line) => line.trim() === heading)) return page;
-  const actionBody =
-    versionActionList.length === 0
-      ? "**No action needed.**"
-      : ["**Action needed:**", "", ...versionActionList.map((a) => `- ${a}`)].join("\n");
-  const body =
+  const security =
     securityNotes.length === 0
-      ? actionBody
+      ? []
       : [
           "**Security release.** This version fixes security issues; upgrade as soon as you can.",
           "",
           ...securityNotes.map((n) => `- ${n}`),
           "",
-          actionBody,
-        ].join("\n");
+        ];
+  const actions =
+    versionActionList.length === 0
+      ? []
+      : ["**Action needed:**", "", ...versionActionList.map((a) => `- ${a}`), ""];
+  if (NEXT_VERSION.test(page)) {
+    const lead = [...security, ...actions].join("\n");
+    return page.replace(NEXT_VERSION, lead === "" ? heading : `${heading}\n\n${lead.trimEnd()}`);
+  }
+  const body = [...security, ...(actions.length === 0 ? ["**No action needed.**"] : actions)]
+    .join("\n")
+    .trimEnd();
   const section = `${heading}\n\n${body}\n\n`;
   const at = page.search(/^## /m);
   if (at === -1) return `${page.trimEnd()}\n\n${section.trimEnd()}\n`;
