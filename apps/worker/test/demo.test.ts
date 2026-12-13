@@ -171,7 +171,8 @@ describe.runIf(adminUrl)("startDemo", () => {
     await admin.connect();
     try {
       const { rows } = await admin.query<{ n: number }>(
-        "select count(*)::int as n from pgboss.job where name = $1 and state <> 'cancelled'",
+        // A canceled job is gone; the spelling is pg-boss's state name.
+        "select count(*)::int as n from pgboss.job where name = $1 and state <> 'cancelled'", // us-english-ignore
         [DEMO_QUEUE],
       );
       return rows[0]?.n ?? 0;
@@ -216,7 +217,7 @@ describe.runIf(adminUrl)("startDemo", () => {
     const boss = await worker();
     // As an earlier version left it: a five-minute expiry and no heartbeat.
     await boss.createQueue(DEMO_QUEUE, { policy: "exclusive", expireInSeconds: 5 * 60 });
-    // And a job it queued, with that expiry: cancelled, so it never runs under the old options.
+    // And a job it queued, with that expiry: canceled, so it never runs under the old options.
     const old = await boss.send(DEMO_QUEUE, {});
     expect(old).not.toBeNull();
     let loads = 0;
