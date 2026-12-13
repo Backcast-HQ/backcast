@@ -38,5 +38,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0033](0033-everything-useful-from-ga4.md)              | Everything useful from GA4                                        | Accepted |
 | [0034](0034-shopify-data.md)                            | Shopify data for marketing reports                                | Accepted |
 | [0035](0035-ad-platform-detail.md)                      | Ad platform detail below the campaign                             | Accepted |
+| [0038](0038-marketing-mix-modeling.md)                  | Marketing mix modeling as an optional module                      | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
