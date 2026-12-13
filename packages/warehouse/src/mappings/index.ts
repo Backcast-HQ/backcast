@@ -60,6 +60,8 @@ import {
   linkedinCampaignReport,
   linkedinCreativeActions,
   linkedinCreativeReport,
+  linkedinReachMonthly,
+  linkedinReachWeekly,
 } from "./linkedin-ads.ts";
 import {
   tiktokAdActions,
@@ -177,6 +179,8 @@ export {
   linkedinCreativeActionsDaily,
   linkedinCreativeReport,
   linkedinCreativeReportDaily,
+  linkedinReachMonthly,
+  linkedinReachWeekly,
 } from "./linkedin-ads.ts";
 export {
   tiktokActionCategory,
@@ -254,6 +258,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(linkedinCampaignActions),
   entry(linkedinCreativeReport),
   entry(linkedinCreativeActions),
+  entry(linkedinReachWeekly),
+  entry(linkedinReachMonthly),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(choozleAdGroups),
