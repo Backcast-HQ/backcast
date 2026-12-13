@@ -26,7 +26,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("e9c5ef090a2c3aacb8be6a7c3d44b2d37fc218765ba151769ee1ad91557cc640");
+    expect(hash).toBe("422f1420710fe1a9b4fe133a8cf765407c4e58ddd14e3eec22e4c7c352c34653");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -492,14 +492,24 @@ describe("generateDemo", () => {
 
   it("adds each YouTube day's videos and (other) up to the channel's day exactly", () => {
     const videos = data.streams["youtube/video_daily"];
-    const measures = ["views", "likes", "comments", "shares", "subscribersGained"] as const;
+    const measures = [
+      "views",
+      "likes",
+      "comments",
+      "shares",
+      "subscribersGained",
+      "subscribersLost",
+    ] as const;
     for (const day of data.streams["youtube/channel_daily"]) {
       const rows = videos.filter((v) => v.date === day.date);
+      // Top videos by views first, then the one (other) row.
+      expect(rows.at(-1)?.folded, day.date).toBe(true);
       expect(
         rows.filter((v) => v.folded),
         day.date,
       ).toHaveLength(1);
-      expect(rows.length, day.date).toBeLessThanOrEqual(201);
+      const views = rows.slice(0, -1).map((v) => v.views);
+      expect(views, day.date).toEqual([...views].sort((a, b) => b - a));
       for (const m of measures) {
         expect(
           rows.reduce((n, v) => n + v[m], 0),

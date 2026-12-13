@@ -100,12 +100,17 @@ function viewsOn(v: Video, date: string, seed: string): number {
   const age = (Date.parse(date) - Date.parse(v.published)) / 86_400_000;
   // Shorts burn out fastest; a live stream's day is its stream.
   const fade = v.format === "short" ? 3 : v.format === "live" ? 1.5 : 9;
-  const curve = age < 1 ? 0.6 : Math.exp(-(age - 1) / fade) + 0.03;
+  const curve =
+    v.format === "live"
+      ? Math.exp(-age / fade) + 0.03
+      : age < 1
+        ? 0.6
+        : Math.exp(-(age - 1) / fade) + 0.03;
   const r = rng("youtube-views", v.id, seed);
   return Math.round(r.jitter(v.peak * curve * (0.6 + 0.4 * demand(date)), 0.2));
 }
 
-/** Minutes watched per view, by format: Shorts loop briefly, live viewers stay longest. */
+/** The share of a video's length watched per view, by format: Shorts are watched through. */
 const WATCH_SHARE: Record<Format, number> = { short: 0.8, video: 0.42, live: 0.18 };
 
 interface Counts {
