@@ -23,8 +23,11 @@ const MEASURES = [
 /**
  * Replaces the folded `(other)` rows of one connection's days in the window with each day's account
  * total less its listed posts. Only days (and accounts) the post stream has rows for are touched,
- * so a day it never read gets no `(other)`. A measure the total doesn't report stays null. The
- * result may be negative: the platform removes invalid views after the fact.
+ * so a day it never read gets no `(other)`, and only days the totals have, so a day the totals
+ * haven't reported yet keeps the `(other)` it has. A measure the total doesn't report stays null;
+ * one the listed posts don't report leaves the whole total in `(other)`. The result may be
+ * negative: the platform removes invalid views after the fact. Recomputing the post stream's own
+ * days too gives what its connector computed from the same totals.
  */
 export async function refoldSocialPosts(
   tx: ScopedTx,
@@ -37,9 +40,20 @@ export async function refoldSocialPosts(
   const rest = sql.raw(MEASURES.map((m) => `a.${m} - coalesce(p.${m}, 0)`).join(", "));
   const inWindow = sql`connection_id = ${load.connectionId}
     and date between ${load.window.from}::date and ${load.window.to}::date`;
+  // Writes to social_post_daily take turns with its own loads, as loadWh's do. Always after the
+  // totals table's lock, so the two can't deadlock.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`wh:${load.connectionId}:wh.social_post_daily`}, 0))`,
+  );
   // Days that had only an (other) row still had the post stream read: keep them covered.
   const folded = await tx.execute<{ date: string; account_id: string }>(sql`
-    delete from wh.social_post_daily where ${inWindow} and folded
+    delete from wh.social_post_daily p
+     where ${inWindow} and folded
+       and exists (
+         select 1 from wh.social_account_daily a
+          where a.connection_id = p.connection_id and a.date = p.date
+            and a.account_id = p.account_id
+       )
     returning date::text as date, account_id`);
   const list = (values: string[], type: string) =>
     sql`array[${sql.join(

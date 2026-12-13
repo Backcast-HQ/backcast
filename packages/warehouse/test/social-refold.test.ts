@@ -19,6 +19,7 @@ import { z } from "zod";
 import { defineWhMapping, loadWh, rawDestination, refoldSocialPosts } from "../src/index.ts";
 
 const CHANNEL = "UCaaaaaaaaaaaaaaaaaaaaaa";
+const SECOND = "UCbbbbbbbbbbbbbbbbbbbbbb";
 const payload = z.object({
   date: z.iso.date(),
   accountId: z.string(),
@@ -85,7 +86,7 @@ describe.runIf(adminUrl)("refolding (other) from restated totals", () => {
       connectionId,
       "account_daily",
       window,
-      rows.map((r) => ({ ...r, accountId: CHANNEL })) as never,
+      rows.map((r) => ({ accountId: CHANNEL, ...r })) as never,
     );
     return loadWh({
       db: c,
@@ -103,6 +104,7 @@ describe.runIf(adminUrl)("refolding (other) from restated totals", () => {
     c.tenant.withWorkspace(ws, (tx) =>
       tx
         .select({
+          account: socialPostDaily.accountId,
           date: socialPostDaily.date,
           views: socialPostDaily.videoViews,
           minutes: socialPostDaily.watchMinutes,
@@ -113,7 +115,7 @@ describe.runIf(adminUrl)("refolding (other) from restated totals", () => {
         .where(
           and(eq(socialPostDaily.connectionId, connectionId), eq(socialPostDaily.folded, true)),
         )
-        .orderBy(asc(socialPostDaily.date)),
+        .orderBy(asc(socialPostDaily.accountId), asc(socialPostDaily.date)),
     );
 
   beforeAll(async () => {
@@ -159,6 +161,10 @@ describe.runIf(adminUrl)("refolding (other) from restated totals", () => {
             post(ws, id, "2026-03-02", "v1", 10, "20"),
             // Day 3: only an (other): the report listed nothing that day.
             post(ws, id, "2026-03-03", "(other)", 7, "7"),
+            // Day 5: read by the post stream, but the totals haven't reported it yet.
+            post(ws, id, "2026-03-05", "(other)", 55, "55"),
+            // A second channel on the same connection, on day 1.
+            { ...post(ws, id, "2026-03-01", "v9", 4, "4"), accountId: SECOND },
           ]);
         }
       });
@@ -177,12 +183,31 @@ describe.runIf(adminUrl)("refolding (other) from restated totals", () => {
       { date: "2026-03-03", views: 12, minutes: "12.25", likes: 0 },
       // Day 4: no post rows, so no (other).
       { date: "2026-03-04", views: 5, minutes: "5", likes: 0 },
+      { date: "2026-03-01", views: 10, minutes: "5", likes: 3, accountId: SECOND },
     ]);
+    const at = (
+      account: string,
+      date: string,
+      views: number,
+      minutes: string,
+      likes: number | null,
+    ) => ({
+      account,
+      date,
+      views,
+      minutes,
+      likes,
+      comments: null,
+    });
     expect(await folded(A, conn[A] ?? "")).toEqual([
-      { date: "2026-03-01", views: 20, minutes: "9.5", likes: 2, comments: null },
+      at(CHANNEL, "2026-03-01", 20, "9.5", 2),
       // Invalid views removed after the fact: the rest may go below zero. No likes reported.
-      { date: "2026-03-02", views: -2, minutes: "0", likes: null, comments: null },
-      { date: "2026-03-03", views: 12, minutes: "12.25", likes: 0, comments: null },
+      at(CHANNEL, "2026-03-02", -2, "0", null),
+      at(CHANNEL, "2026-03-03", 12, "12.25", 0),
+      // No totals for the day yet: the (other) it had stays.
+      at(CHANNEL, "2026-03-05", 55, "55", 0),
+      // Each channel's rest comes from its own totals and videos.
+      at(SECOND, "2026-03-01", 6, "1", 2),
     ]);
   });
 
@@ -195,12 +220,12 @@ describe.runIf(adminUrl)("refolding (other) from restated totals", () => {
           and(eq(socialPostDaily.connectionId, conn[A] ?? ""), eq(socialPostDaily.folded, false)),
         ),
     );
-    expect(listed).toEqual([{ n: 3 }]);
+    expect(listed).toEqual([{ n: 4 }]);
     for (const [ws, id] of [
       [A, second],
       [B, conn[B] ?? ""],
     ] as const) {
-      expect((await folded(ws, id)).map((r) => r.views)).toEqual([999, 7]);
+      expect((await folded(ws, id)).map((r) => r.views)).toEqual([999, 7, 55]);
     }
   });
 
@@ -210,6 +235,7 @@ describe.runIf(adminUrl)("refolding (other) from restated totals", () => {
       { date: "2026-03-02", views: 8, minutes: "20", likes: null },
       { date: "2026-03-03", views: 12, minutes: "12.25", likes: 0 },
       { date: "2026-03-04", views: 5, minutes: "5", likes: 0 },
+      { date: "2026-03-01", views: 10, minutes: "5", likes: 3, accountId: SECOND },
     ];
     const before = await folded(A, conn[A] ?? "");
     await load(A, conn[A] ?? "", rows);
