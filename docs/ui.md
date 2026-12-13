@@ -807,6 +807,19 @@ The specs read the demo year, which ends on 2026-11-30, so the app's "today" is 
 builds. Playwright sets it on the server it starts. If you point `E2E_BASE_URL` at your own server,
 start that with `BACKCAST_E2E_NOW=2026-12-15T17:00:00Z`.
 
+The docs site (apps/docs) shows screenshots of its own, apart from `docs/screenshots`:
+`apps/docs/public/screenshots/<name>-<desktop|phone>-<light|dark>.png`, named in
+`e2e/docs-shots.ts`. `e2e/docs-screenshots.spec.ts` takes them from the demo workspace, the first
+screenful of each page at 1280 x 800 and 375 x 812, in the browser's light and dark settings, and
+writes each as a palette PNG. It runs only with its own config, never in the PR browser checks:
+`pnpm --filter @backcast/web e2e:docs` (`playwright.docs.config.ts`), with the same database setup
+as above. A prepare step adds what the pictures show beyond the demo (an engagement with targets, a
+published Monthly report, sync times pinned to the morning of the pinned "today"), the assistant's
+picture sets the AI settings to a stand-in model (`local-model` in `e2e/fake-openai.ts`), and a
+teardown takes it all out again. To add a screen, add its name to `DOCS_SHOTS`
+and a test that opens it; `test/docs-shots.test.ts` fails until the folder holds exactly the files
+the list names.
+
 CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
 (`E2E_CHANNEL=chromium`): the phone and desktop projects split in three shards (`--shard=1/3` and
