@@ -17,13 +17,13 @@ It only reads.
 | `ad_group_actions_daily` | Each ad group's conversions per day, per pixel, post-click and post-view, with their revenue.                               |
 
 - **Campaigns and ad groups.** Choozle reports one row per ad group (line item) per day. Backcast
-  adds each campaign's ad groups together, so a campaign's day is exactly the sum of its ad
-  groups, and keeps the ad groups too, as the campaign split finer. Spend is what the advertiser
-  is billed, Choozle's **Spend**, and impressions are the ones served.
+  adds each campaign's rows together for the campaign's day, and keeps the ad groups too, as the
+  campaign split finer. A row Choozle sends without an ad group counts in the campaign's totals
+  but under no ad group, so the ad groups can add up to a little less than the campaign.
+  Spend is what the advertiser is billed, Choozle's **Spend**, and impressions are the ones served.
 - **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
-  rates built on them, beside Google Ads, Meta, TikTok and LinkedIn. Ratios (CPM, CPC, CTR, CPA,
-  win rate) are never stored: Backcast works them out from the counts, so they stay right over any
-  range.
+  rates built on them, beside Google Ads, Meta, TikTok and LinkedIn. Ratios (CPM, CPC, CTR) are
+  never stored: Backcast works them out from the counts, so they stay right over any range.
 - **Conversions.** Open the brand, then **Conversions**, to see the conversion actions. Choozle
   lists one action per conversion pixel and attribution, such as **Conversion pixel 2
   (post-view)**. They never count the same conversion twice, so they all add up to the card's
@@ -98,7 +98,8 @@ trades the signature for a token that lasts two hours.
 | Every Choozle login is refused at once, even fresh keys                                                    | The server Backcast runs on has the wrong time. Choozle refuses a signed request whose time is more than five minutes off its own ([API docs](https://app.choozle.com/apidoc/)), and says so only as a refused login. | On Backcast Cloud this is handled for you. When you host Backcast, turn on network time (NTP) on the server.               |
 | "These credentials work, but reach no Choozle accounts.", or **Choozle listed no accounts for this login** | The profile signs in but hasn't been added to any account.                                                                                                                                                            | Add it under **Settings**, then **Account Users**, on each account, as in [Create an API profile](#create-an-api-profile). |
 | **Failing**, "The login no longer has access to this account."                                             | The profile was taken off that account, or the account was closed.                                                                                                                                                    | Add the profile to the account again, or remove the connection.                                                            |
-| "The platform didn't answer after several tries.", or "Choozle is limiting requests right now."            | Choozle was down or asked Backcast to slow down.                                                                                                                                                                      | Nothing: the next hourly sync tries again and re-reads the days it missed.                                                 |
+| "The platform didn't answer after several tries. It's tried again later."                                  | Choozle was down or asked Backcast to slow down.                                                                                                                                                                      | Nothing: the next hourly sync tries again and re-reads the days it missed.                                                 |
+| "Choozle is limiting requests right now. Try again in a few minutes." when connecting                      | Choozle asked Backcast to slow down while it checked the credentials.                                                                                                                                                 | Wait a few minutes and try again.                                                                                          |
 | "The platform refused the request."                                                                        | Choozle turned down a request, or its answer changed shape, in a way a retry won't fix.                                                                                                                               | Backcast keeps the data it already has. Tell us in an issue.                                                               |
 | "The platform sent data Backcast couldn't accept."                                                         | Rows Choozle sent failed Backcast's own checks.                                                                                                                                                                       | Backcast keeps the data it already has. Tell us in an issue.                                                               |
 
@@ -106,6 +107,11 @@ trades the signature for a token that lasts two hours.
 
 - The API names no currency: Choozle buys and reports every account in US dollars.
 - Choozle's own conversions total isn't stored separately: it's the sum of the pixel counts.
+- Ad groups can add up to a little less than their campaign: rows Choozle sends without an ad
+  group count only in the campaign's totals.
+- Cost per ad conversion isn't worked out for Choozle: its pixel conversions don't feed **Ad
+  conversions**.
+- Win rate isn't reported. Auctions bid on stay in the raw data, and no metric reads them.
 - A campaign Choozle sends no name for is named **Choozle campaign** and its ID.
 - Choozle has no sign-in for other apps: you always paste an API profile's email and key.
 

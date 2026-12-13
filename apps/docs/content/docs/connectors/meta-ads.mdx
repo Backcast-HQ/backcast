@@ -23,7 +23,7 @@ changes a campaign, a budget or an ad.
 
 - **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them (click-through rate, cost per click, cost per thousand impressions) beside
-  Google Ads and TikTok. Ratios are never stored: Backcast works them out from the counts. Meta's
+  Google Ads, TikTok, LinkedIn and Choozle. Ratios are never stored: Backcast works them out from the counts. Meta's
   actions also feed **Ad conversions**, **Ad leads**, **Link clicks**, **Post engagements** and
   **Appointments scheduled**: see
   [Ad conversions and leads](../how-to/conversions.mdx#ad-conversions-and-leads-with-no-choice-to-make).
@@ -61,10 +61,12 @@ Monday and again on Friday is one person. Backcast reads it as Meta reports it, 
 - **Time zone and currency.** The ad account's own, as set in Meta. Each of its days counts as
   [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the
   brand's currency when Backcast reports.
-- **Rate limits.** Meta gives each ad account and each app a call budget. Backcast stops at 85%
-  of any budget and waits for Meta's reset, so it never gets the app blocked. A user's own limit
-  (Meta's error 17) moves the read to another login on the same ad account, if there is one. A
-  spent budget shows as **Waiting for quota** until it resets.
+- **Rate limits.** Meta gives each ad account and each app a call budget, and reports how much is
+  used with each answer. Once an answer shows a budget at 85% or more, Backcast starts no new
+  requests on it until Meta's regain time has passed, or five minutes if Meta gives none, to keep
+  clear of Meta's block at 100%. Requests already under way can still take usage past 85%.
+  A user's own limit (Meta's error 17) moves the read to another login on the same ad account, if
+  there is one. A spent budget shows as **Waiting for quota** until it resets.
 
 ## Before you start
 
