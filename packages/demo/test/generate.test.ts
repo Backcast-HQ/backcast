@@ -26,7 +26,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("9db500cb89fee16acd973faadc456eeca53bc35cc992eec74db8871a5ae87ed9");
+    expect(hash).toBe("e9c5ef090a2c3aacb8be6a7c3d44b2d37fc218765ba151769ee1ad91557cc640");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -65,6 +65,9 @@ describe("generateDemo", () => {
       ["klaviyo/flow_performance_daily", mappings.flowSendsDaily],
       ["shopify/orders", mappings.orderRow],
       ["shopify/sales", mappings.saleLine],
+      ["youtube/channel_daily", mappings.channelDaily],
+      ["youtube/video_daily", mappings.videoDaily],
+      ["youtube/channel_snapshot", mappings.channelSnapshot],
     ] as const) {
       for (const row of data.streams[stream])
         expect(schema.safeParse(row).success, stream).toBe(true);
@@ -485,6 +488,41 @@ describe("generateDemo", () => {
     const returns = products.filter((s) => s.actionType === "RETURN");
     expect(returns.length).toBeGreaterThan(0);
     for (const r of returns) expect(r.sku).toBe(firstLine.get(r.orderId));
+  });
+
+  it("adds each YouTube day's videos and (other) up to the channel's day exactly", () => {
+    const videos = data.streams["youtube/video_daily"];
+    const measures = ["views", "likes", "comments", "shares", "subscribersGained"] as const;
+    for (const day of data.streams["youtube/channel_daily"]) {
+      const rows = videos.filter((v) => v.date === day.date);
+      expect(
+        rows.filter((v) => v.folded),
+        day.date,
+      ).toHaveLength(1);
+      expect(rows.length, day.date).toBeLessThanOrEqual(201);
+      for (const m of measures) {
+        expect(
+          rows.reduce((n, v) => n + v[m], 0),
+          `${day.date} ${m}`,
+        ).toBe(day[m]);
+      }
+      const minutes = rows.reduce((n, v) => n + Number(v.watchMinutes), 0);
+      expect(minutes, day.date).toBe(Number(day.watchMinutes));
+    }
+    // Every format shows up, and listed videos are named.
+    const listed = videos.filter((v) => !v.folded);
+    expect(new Set(listed.map((v) => v.format))).toEqual(new Set(["video", "short", "live"]));
+    expect(listed.every((v) => v.title !== null && v.durationSeconds !== null)).toBe(true);
+  });
+
+  it("rounds YouTube's subscriber count down to three significant figures, and grows it", () => {
+    const snaps = data.streams["youtube/channel_snapshot"];
+    for (const s of snaps) {
+      const n = s.subscribers ?? 0;
+      const step = 10 ** (Math.floor(Math.log10(n)) - 2);
+      expect(n % step, s.date).toBe(0);
+    }
+    expect(snaps.at(-1)?.subscribers ?? 0).toBeGreaterThan(snaps[0]?.subscribers ?? 0);
   });
 
   it("peaks on Black Friday and Cyber Monday", () => {
