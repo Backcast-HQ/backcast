@@ -20,11 +20,15 @@ update check off on an install without internet access, and adding Shopify scope
 
 - **Migrations 0045 and 0054 to 0072** apply on start. They add tables and columns for the
   walkthrough, brand Dashboards and themes, the update check, sessions as a member, members' last
-  activity, region and country, lead actions, GA4's wider data, Shopify products and order
-  attribution, ad platform detail and reach, and organic social. 0069 deletes Google Ads developer
-  tokens (below). None changes a role, or grants on anything that existed before. 0065 fills two
-  new TikTok and LinkedIn columns on `wh.ad_campaign_daily` from raw data already held, so on a
-  large warehouse it takes longer than most.
+  activity, region and country, lead actions, GA4's wider data, Shopify products, order
+  attribution and customer keys, ad platform detail and reach, and organic social. 0045 lets a
+  share link open a saved report, and 0054 adds Klaviyo apps. 0069 deletes Google Ads developer
+  tokens (below). None changes a role. The only new grants on tables that existed before are in
+  0070, which lets the app role clear a customer's pseudonym (`customer_key` on Shopify orders
+  and sales, `payload` on raw rows) when Shopify asks for an erasure. Two take longer than most
+  on a large warehouse: 0065 fills new LinkedIn and TikTok columns on `wh.ad_campaign_daily`
+  (landing page clicks, and 2-second, 6-second and complete video views) from raw data already
+  held, and 0070 builds an index on `raw.records`, during which raw writes wait.
 - **New setting `BACKCAST_UPDATE_CHECK`** (default `on`). Once a day the worker asks GitHub's
   public releases API for Backcast's newest release, sending nothing about the install. Owners and
   admins then see a notice when a newer version is out, and owners get an email about a security
