@@ -14,10 +14,11 @@ import {
 import type { WalkthroughStep } from "../lib/walkthrough.ts";
 
 /**
- * Closed in this page's lifetime: a layout the router kept from before the close may still say
- * it's a first visit, and mustn't open it by itself again.
+ * Who closed it in this page's lifetime: a layout the router kept from before the close may still
+ * say it's their first visit, and mustn't open it by itself again. Kept by person, since signing out
+ * and in as someone else doesn't reload the page.
  */
-let closedHere = false;
+let closedBy: string | null = null;
 
 /** Opens the walkthrough; null outside a workspace, where there's none. */
 const OpenWalkthrough = createContext<(() => void) | null>(null);
@@ -34,11 +35,14 @@ const OpenWalkthrough = createContext<(() => void) | null>(null);
  * through.
  */
 export function WalkthroughProvider({
+  userId,
   steps,
   firstVisit,
   onSeen,
   children,
 }: {
+  /** The person signed in. */
+  userId: string;
   steps: readonly WalkthroughStep[];
   firstVisit: boolean;
   onSeen: () => Promise<void>;
@@ -62,11 +66,11 @@ export function WalkthroughProvider({
   const close = () => dialog.current?.close();
 
   useEffect(() => {
-    if (firstVisit && !closedHere && !autoOpened.current && steps.length > 0) {
+    if (firstVisit && closedBy !== userId && !autoOpened.current && steps.length > 0) {
       autoOpened.current = true;
       open();
     }
-  }, [firstVisit, open, steps.length]);
+  }, [firstVisit, open, steps.length, userId]);
 
   const go = (to: number) => {
     const clamped = Math.max(0, Math.min(steps.length - 1, to));
@@ -88,7 +92,7 @@ export function WalkthroughProvider({
         aria-describedby={stepId}
         data-walkthrough={firstVisit ? "first" : "seen"}
         onClose={() => {
-          closedHere = true;
+          closedBy = userId;
           if (seen.current) return;
           seen.current = true;
           // Best effort: if it fails, it opens once more next visit.

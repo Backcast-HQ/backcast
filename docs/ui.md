@@ -53,7 +53,8 @@ A workspace's pages carry the first-login walkthrough (issue #185, `components/w
 modal `<dialog>` of a few short steps on how Backcast works. It opens by itself on someone's first
 visit to any workspace, the demo included, once: closing it (Skip, Close, Escape, the backdrop or
 Done on the last step) calls `walkthroughDone`, which sets `users.walkthrough_seen_at` (migration 0055) on their own row. **How Backcast works** in the account menu opens it again. It isn't on the
-workspace list, share links, or in a session as a member (ADR 0030), which never writes it.
+workspace list or share links. In a session as a member (ADR 0030) it never opens by itself, and
+`walkthroughDone` writes nothing.
 
 The steps are one typed list, `WALKTHROUGH_STEPS` in `lib/walkthrough.ts`. A feature that ships adds
 its step there, with `roles` or a `feature` (added to `WalkthroughFeature`, and turned on in

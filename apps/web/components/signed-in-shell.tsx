@@ -53,6 +53,7 @@ export async function SignedInShell({
   if (!walkthrough) return shell;
   return (
     <WalkthroughProvider
+      userId={user.id}
       steps={walkthrough.steps}
       firstVisit={walkthrough.firstVisit}
       onSeen={walkthroughDone}

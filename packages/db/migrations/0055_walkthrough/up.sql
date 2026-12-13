@@ -5,5 +5,10 @@
 --
 -- Everyone who has an account already has found their way around: they're marked as having seen
 -- it, and can still open it from the menu's "How Backcast works".
+-- users forces row level security, and its only policy needs app.user_id, so the backfill lifts
+-- the force for this one statement: a migrator without BYPASSRLS (a managed Postgres admin) would
+-- otherwise update no rows, silently.
 alter table users add column walkthrough_seen_at timestamptz;
+alter table users no force row level security;
 update users set walkthrough_seen_at = now();
+alter table users force row level security;
