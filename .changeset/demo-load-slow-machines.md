@@ -1,4 +1,5 @@
 ---
+"@backcast/web": patch
 "@backcast/worker": patch
 "@backcast/demo": patch
 "@backcast/db": patch
