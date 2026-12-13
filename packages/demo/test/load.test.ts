@@ -281,4 +281,21 @@ describe.runIf(adminUrl)("loadDemo", () => {
     );
     expect(await demoLoaded(c)).toBe(false);
   }, 300_000);
+
+  it("stops at its next step once its signal is aborted", async () => {
+    const given = new AbortController();
+    const lines: string[] = [];
+    await expect(
+      loadDemo(c, {
+        from: FROM,
+        to: TO,
+        signal: given.signal,
+        log: (line) => {
+          lines.push(line);
+          given.abort(new Error("job expired"));
+        },
+      }),
+    ).rejects.toThrow("job expired");
+    expect(lines).toHaveLength(1);
+  }, 300_000);
 });
