@@ -110,7 +110,11 @@ a GitHub App of its own, kept apart from the release app:
 3. Add two environment secrets: `ROADMAP_APP_ID` (the app's ID) and `ROADMAP_APP_PRIVATE_KEY` (a
    private key generated for the app).
 
-Without those secrets the workflow falls back to `GITHUB_TOKEN`. That fallback also needs
+The Docs screenshots workflow (`.github/workflows/docs-screenshots.yml`) opens its "docs: refresh
+screenshots" PR from the `bot/docs-screenshots` branch with the same app and environment, so it
+needs no setup of its own. Like the roadmap PR, a maintainer reviews and merges it.
+
+Without those secrets the workflows fall back to `GITHUB_TOKEN`. That fallback also needs
 **Allow GitHub Actions to create and approve pull requests** turned on under the repository's
 Actions settings. The run then prints a note that CI won't start on the PR until it's closed and
 reopened.
