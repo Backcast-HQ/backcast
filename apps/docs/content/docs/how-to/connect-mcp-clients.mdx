@@ -87,16 +87,16 @@ API keys page stops it at once.
 
 ## Tools
 
-| Tool               | What it answers                                                                                                                                                                              |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_brands`      | The brands the key reads, with currency, time zone and business type.                                                                                                                        |
-| `list_metrics`     | The metric catalog. With a `brand_id`, also the brand's custom metrics and the connections that feed each one.                                                                               |
-| `list_dimensions`  | A brand's custom fields, for `group_by` and `filter`.                                                                                                                                        |
-| `query_metrics`    | The same request and answer as `POST /v1/query`, warnings included.                                                                                                                          |
-| `target_pacing`    | A brand's targets on its active engagements and efforts, each with today's value and how it's pacing.                                                                                        |
-| `list_engagements` | A brand's engagements, with their dates and active efforts.                                                                                                                                  |
-| `list_efforts`     | A brand's efforts, by engagement (or unassigned), status, channel and dates.                                                                                                                 |
-| `sync_status`      | A brand's connections: whether each is syncing or what it needs (a connection with no login, like the demo's, says `loaded`), when it last synced, and the day its data is complete through. |
+| Tool               | What it answers                                                                                                                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_brands`      | The brands the key reads, with each one's ID, reporting currency, time zone and business type. The other tools take a `brand_id` from here.                                                                                                                                     |
+| `list_metrics`     | The metric catalog: each metric's key, unit, which way is good news, and how it adds up over days. With a `brand_id`, also the brand's custom metrics from its sheets and CSV files, and the connections that feed each one.                                                    |
+| `list_dimensions`  | A brand's custom fields, its own and the workspace's, for `group_by` and `filter`. The built-in dimensions (see [the query API](./query-the-api.mdx#ask-for-what-you-need)) aren't listed.                                                                                      |
+| `query_metrics`    | The same request and answer as `POST /v1/query`, warnings included.                                                                                                                                                                                                             |
+| `target_pacing`    | A brand's targets on its active engagements and efforts, each with the value in force today and how it's pacing. Takes an optional `engagement_id`.                                                                                                                             |
+| `list_engagements` | A brand's engagements, with their dates, status and how many active efforts each has. Filter by `status` (`active` or `archived`).                                                                                                                                              |
+| `list_efforts`     | A brand's efforts, newest first, with their channel, status, engagement, dates and campaigns. Filter by `engagement_id` (`null` for unassigned), `status`, `channel`, `active_from` and `active_to`. At most `limit` (default 100, up to 500); `truncated` says there are more. |
+| `sync_status`      | A brand's connections: whether each is syncing or what it needs (a connection with no login, like the demo's, says `loaded`), when it last synced, and the day its data is complete through.                                                                                    |
 
 An assistant usually starts with `list_brands`, then `list_metrics` to see what it can ask
 `query_metrics`. Numbers come back as exact decimal strings in the brand's currency, `null` means
@@ -105,8 +105,13 @@ no data, and rows stop at the last complete day.
 `target_pacing` judges each target over its period today (this month, this quarter, or the whole
 engagement). A target that adds up over days, such as spend or orders, is paced along a straight
 line to its value: on track while it's at or ahead of that line, or for a budget to stay below, at
-or under it. Targets on efforts, and ones that read only an engagement's efforts, are listed but
-not judged yet.
+or under it. Each target's `pacing` has a `status` of `met`, `missed`, `on_track`, `off_track` or
+`no_data`, with the value so far (`actual`) and the value in force (`target`). A target that can't
+be judged says `measured: false` and a `reason`. Targets on efforts, and ones that read only an
+engagement's efforts, are listed but not judged yet (`efforts`).
+
+A tool that can't answer returns an error with the same codes as
+[the query API](./query-the-api.mdx#errors), such as `not_found` for a brand the key can't read.
 
 ## What an assistant sees
 

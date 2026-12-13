@@ -13,6 +13,7 @@ import {
 import {
   advisoryLock,
   connect,
+  DEMO_LOAD_LOCK_KEY,
   envMasterKeyring,
   jobs,
   jobQueue,
@@ -39,7 +40,7 @@ import { startConnectionPurges } from "./connection-purge.ts";
 import { startConnectionAlerts } from "./connection-alerts.ts";
 import { addDays, RECENT_DAYS } from "@backcast/goals";
 import { discoverAfterSync } from "./discover.ts";
-import { demoEnabled, startDemo } from "./demo.ts";
+import { DEMO_QUEUE_OPTIONS, demoEnabled, startDemo } from "./demo.ts";
 import { runBackfill } from "./backfill-job.ts";
 import { PER_WORKER, startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
@@ -354,12 +355,20 @@ if (connectors.size === 0) {
   });
   log.info("sync dispatcher started", { connectors: [...connectors.keys()] });
 }
-if (demo) {
+// A retry of the demo load waits here, up to the job's expiry, for a load still running.
+const demoLock = demo
+  ? advisoryLock(url, DEMO_LOAD_LOCK_KEY, {
+      timeoutMs: DEMO_QUEUE_OPTIONS.expireInSeconds * 1000,
+      log,
+    })
+  : undefined;
+if (demoLock) {
   try {
     await startDemo({
       boss,
       db,
       log,
+      lock: demoLock,
       isLoaded: demoLoaded,
       load: (conn, opts) => writing(() => loadDemo(conn, opts)),
     });
@@ -391,6 +400,12 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
           Sentry.captureException(error);
         }
       }
+      // A demo retry still waiting for the lock holds its connection until the wait ends, which
+      // closing doesn't cut short. Exiting does: Postgres ends the session, and the wait with it.
+      await Promise.race([
+        demoLock?.close().catch(() => {}),
+        new Promise((r) => setTimeout(r, 2000).unref()),
+      ]);
       if (code !== 0) await Sentry.flush(2000);
       process.exit(code);
     })();

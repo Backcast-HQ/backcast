@@ -87,7 +87,7 @@ and name both plugins.
 
 A function that returns a `MasterKeyring` (from `@backcast/db`), or a promise of one. The keyring
 wraps and unwraps each workspace's data key, as described in
-[Rotate the master key](/docs/how-to/rotate-the-master-key). The web app calls it when it first needs
+[Rotate the master key](../how-to/rotate-the-master-key.mdx). The web app calls it when it first needs
 the vault, and calls it again if it failed; the worker calls it at startup and stops if it fails.
 Either way, a keyring that takes longer than 30 seconds to come up counts as failed.
 With it set, `BACKCAST_MASTER_KEY` isn't read.
@@ -161,7 +161,7 @@ definePlugin({
 
 A function given the workspace (`{ id, slug }`) and the signed-in member's role (`owner`, `admin` or
 `member`), returning a list of links, or a promise of one. They appear at the end of the workspace's
-menu, after its settings pages, as plain links (they're never marked as the current page). It's
+menu, after **Brands**, **Health** and **Settings**, as plain links (they're never marked as the current page). It's
 asked on each page of the workspace, so keep it fast. Return links only for the roles that should
 see them. If it throws, the error is logged and the menu shows no host links.
 
@@ -418,8 +418,10 @@ definePlugin({
     onOperateAs: (event) => activity.record(event),
   },
   start: (core) => {
+    const sessions = core.sessions;
+    if (!sessions) return; // a core older than operate-as
     support.onRequest(async ({ workspaceId, userId, agent, ticket }) => {
-      const { url, expiresAt } = await core.sessions.operateAs({
+      const { url, expiresAt } = await sessions.operateAs({
         workspaceId,
         userId,
         staff: { name: agent.name, email: agent.email },
@@ -467,7 +469,7 @@ a session can't reach them.
 **Your own pages.** The core hides your `workspaceLinks`, and the link on a read-only workspace's
 notice, while a session lasts. If your plugin serves pages or routes of its own in the web app,
 refuse anything a session mustn't reach (billing, for one) when
-`await core.sessions.current()` isn't `null`. It gives the request's session as
+`await core.sessions?.current()` returns a session. It gives the request's session as
 `{ sessionId, workspaceId, userId, staff, write, expiresAt }`, any plugin's, and `null` outside a
 request and in the worker. The session's cookie belongs to the workspace's host alone, so with
 workspace subdomains a request to the shared host (sign-in, `/api` routes there) runs as whoever
