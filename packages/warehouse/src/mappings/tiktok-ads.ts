@@ -19,6 +19,7 @@ import {
 } from "@backcast/db";
 import { z } from "zod";
 import { defineWhMapping, type MapContext } from "../wh.ts";
+import { reachMapping } from "./reach.ts";
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const count = z.int().nonnegative();
@@ -348,3 +349,7 @@ export const tiktokAdActions = defineWhMapping({
     ],
   },
 });
+
+/** reach_weekly and reach_monthly: reach per week and month, campaign and account (ADR 0035). */
+export const tiktokReachWeekly = reachMapping("tiktok-ads", "week");
+export const tiktokReachMonthly = reachMapping("tiktok-ads", "month");

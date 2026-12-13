@@ -24,6 +24,8 @@ connection's config is the `adAccountId`.
 | `device_insights_daily`   | day   | `campaignId`, `device`                        | Re-cut by `impression_device`, summed into MOBILE, TABLET, DESKTOP and OTHER.                                                                |
 | `ad_actions_daily`        | day   | `campaignId`, `adSetId`, `adId`, `actionType` | Re-cut of the campaign actions by ad.                                                                                                        |
 | `device_actions_daily`    | day   | `campaignId`, `device`, `actionType`          | Re-cut of the campaign actions by device.                                                                                                    |
+| `reach_weekly`            | week  | `campaignId`                                  | Reach and impressions per Monday-to-Sunday week, per campaign and (`campaignId` empty) for the account. Once a day, the last 14 days.        |
+| `reach_monthly`           | month | `campaignId`                                  | The same per calendar month. Once a day, the last 62 days.                                                                                   |
 
 The campaign streams re-read the last 28 days once a day, and the last 3 days on the runs in
 between, because Meta keeps attributing conversions to past days. The detail streams (ADR 0035)
@@ -40,6 +42,11 @@ counts are left out (null in the warehouse), never 0. A landing page is kept wit
 string or fragment, with a lowercase host. Creatives are looked up by id (`?ids=`); Meta refuses
 the whole call when one id is gone, so a refused batch is halved until the bad id is alone, and
 that ad has no format or landing page. Only a throttle or an outage fails the read.
+
+The reach streams ask Insights for `reach,impressions` at `level=campaign` and `level=account`
+with `time_increment=7` (weeks, from a Monday, as the SDK starts each window on one) or
+`time_increment=monthly`. The last period in a window holds reach to date. A record that doesn't
+start on its period's first day fails the read rather than store a number that isn't that period's.
 
 ## Rate limits
 

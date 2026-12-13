@@ -47,6 +47,8 @@ import {
   metaCampaignInsights,
   metaDeviceActions,
   metaDevices,
+  metaReachMonthly,
+  metaReachWeekly,
 } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
 import {
@@ -60,6 +62,8 @@ import {
   linkedinCampaignReport,
   linkedinCreativeActions,
   linkedinCreativeReport,
+  linkedinReachMonthly,
+  linkedinReachWeekly,
 } from "./linkedin-ads.ts";
 import {
   tiktokAdActions,
@@ -67,6 +71,8 @@ import {
   tiktokAds,
   tiktokCampaignActions,
   tiktokCampaignReport,
+  tiktokReachMonthly,
+  tiktokReachWeekly,
 } from "./tiktok-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
@@ -151,6 +157,8 @@ export {
   metaCampaignInsights,
   metaDeviceActions,
   metaDevices,
+  metaReachMonthly,
+  metaReachWeekly,
 } from "./meta-ads.ts";
 export {
   choozleActionCategory,
@@ -175,6 +183,8 @@ export {
   linkedinCreativeActionsDaily,
   linkedinCreativeReport,
   linkedinCreativeReportDaily,
+  linkedinReachMonthly,
+  linkedinReachWeekly,
 } from "./linkedin-ads.ts";
 export {
   tiktokActionCategory,
@@ -189,6 +199,8 @@ export {
   tiktokCampaignActionsDaily,
   tiktokCampaignReport,
   tiktokCampaignReportDaily,
+  tiktokReachMonthly,
+  tiktokReachWeekly,
 } from "./tiktok-ads.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
@@ -239,15 +251,21 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(metaDevices),
   entry(metaAdActions),
   entry(metaDeviceActions),
+  entry(metaReachWeekly),
+  entry(metaReachMonthly),
   entry(tiktokCampaignReport),
   entry(tiktokCampaignActions),
   entry(tiktokAdGroups),
   entry(tiktokAds),
   entry(tiktokAdActions),
+  entry(tiktokReachWeekly),
+  entry(tiktokReachMonthly),
   entry(linkedinCampaignReport),
   entry(linkedinCampaignActions),
   entry(linkedinCreativeReport),
   entry(linkedinCreativeActions),
+  entry(linkedinReachWeekly),
+  entry(linkedinReachMonthly),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(choozleAdGroups),
