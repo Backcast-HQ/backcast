@@ -393,13 +393,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The Roadmap workflow's PR only regenerates docs from issues and needs no changeset. It's
-      # known by its branch in this repository and a bot author, never by its title, which anyone
-      # can copy.
+      # The Roadmap and Docs screenshots workflows' PRs only regenerate docs files and need no
+      # changeset. Each is known by its branch in this repository and a bot author, never by its
+      # title, which anyone can copy.
       - name: Changeset
         if: >-
           !startsWith(github.event.pull_request.title, 'chore: version packages') &&
-          !(github.event.pull_request.head.ref == 'bot/roadmap' &&
+          !((github.event.pull_request.head.ref == 'bot/roadmap' ||
+             github.event.pull_request.head.ref == 'bot/docs-screenshots') &&
             github.event.pull_request.head.repo.full_name == github.repository &&
             github.event.pull_request.user.type == 'Bot')
         env:
