@@ -132,5 +132,7 @@ html {
   .tp-shot img {
     max-width: 17.5rem;
     margin-inline: auto;
+    /* The phone shot's shape, for browsers that ignore <source> width and height. */
+    aspect-ratio: 375 / 812;
   }
 }

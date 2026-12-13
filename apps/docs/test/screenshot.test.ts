@@ -22,10 +22,18 @@ function mdxFiles(dir: string): string[] {
   );
 }
 
+/** A page's `<Screenshot … />` tags, failing when one isn't self-closing with quoted props. */
+function matchAll(file: string): RegExpExecArray[] {
+  const text = readFileSync(file, "utf8");
+  const found = [...text.matchAll(/<Screenshot\b((?:[^>"]|"[^"]*")*)\/>/g)];
+  expect(found.length, file).toBe(text.match(/<Screenshot\b/g)?.length ?? 0);
+  return found;
+}
+
 /** Every `<Screenshot … />` in the docs, with its props. */
 function uses(): { file: string; name: string | undefined; alt: string | undefined }[] {
   return mdxFiles(CONTENT).flatMap((file) =>
-    [...readFileSync(file, "utf8").matchAll(/<Screenshot\b([^>]*)\/>/g)].map((m) => {
+    matchAll(file).map((m) => {
       const props = m[1] ?? "";
       return {
         file: file.slice(CONTENT.length + 1),
