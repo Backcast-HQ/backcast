@@ -96,7 +96,7 @@ two files by hand.
   next to the last three releases' headline changes.
 
 The bot PR needs no changeset: CI skips that check for a PR from the `bot/roadmap` branch of this
-repository opened by a bot.
+repository opened by a bot (and from `bot/docs-screenshots`, the Docs screenshots workflow's).
 
 ### Maintainer setup
 

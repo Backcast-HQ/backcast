@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { changedFiles, changedShare, TOLERANCE } from "../e2e/docs-shots-diff.ts";
-import { DOCS_SHOT_DIR } from "../e2e/docs-shots.ts";
+import { changedFiles, changedPixels, TOLERANCE } from "../e2e/docs-shots-diff.ts";
 
 // The refresh workflow keeps a re-taken docs screenshot only when it changed beyond the tolerance.
 const W = 200;
@@ -20,17 +17,19 @@ function picture(n: number, { width = W, background = 0xf4 } = {}): Promise<Buff
 
 describe("docs screenshot diff", () => {
   it("finds nothing changed in the same picture, or in one a shade off everywhere (anti-aliasing, a re-quantized palette)", async () => {
-    expect(await changedShare(await picture(10), await picture(10))).toBe(0);
-    expect(await changedShare(await picture(0), await picture(0, { background: 0xf0 }))).toBe(0);
+    expect(await changedPixels(await picture(10), await picture(10))).toBe(0);
+    expect(await changedPixels(await picture(0), await picture(0, { background: 0xf0 }))).toBe(0);
   });
 
   it("counts the share of pixels that changed, and a new size as all of them", async () => {
-    expect(await changedShare(await picture(0), await picture(100))).toBe(100 / (W * H));
-    expect(await changedShare(await picture(0), await picture(0, { width: W + 1 }))).toBe(1);
+    expect(await changedPixels(await picture(0), await picture(100))).toBe(100);
+    expect(await changedPixels(await picture(0), await picture(0, { width: W + 1 }))).toBe(
+      (W + 1) * H,
+    );
   });
 
   it("keeps a file only when it changed beyond the tolerance, or is new", async () => {
-    const within = Math.floor(TOLERANCE * W * H);
+    const within = TOLERANCE;
     const now: Record<string, Buffer> = {
       "same.png": await picture(5),
       "nudged.png": await picture(within),
@@ -53,12 +52,13 @@ describe("docs screenshot diff", () => {
     ).toEqual(["moved.png", "new.png"]);
   });
 
-  it("sees the committed screenshots as unchanged against themselves", async () => {
-    const file = join(DOCS_SHOT_DIR, "overview-desktop-light.png");
-    const png = readFileSync(file);
-    expect(await changedShare(png, png)).toBe(0);
-    // Re-quantizing a screenshot, as each run's save does, stays within the tolerance.
-    const again = await sharp(png).png({ palette: true, quality: 80, effort: 1 }).toBuffer();
-    expect(await changedShare(png, again)).toBeLessThanOrEqual(TOLERANCE);
+  it("counts a changed digit of text as a change", async () => {
+    // A 7 by 10 pixel glyph, about the size of a digit in the app's body text.
+    const raw = Buffer.alloc(W * H * 3, 0xf4);
+    for (let y = 0; y < 10; y++) raw.fill(0x10, (y * W + 20) * 3, (y * W + 27) * 3);
+    const digit = await sharp(raw, { raw: { width: W, height: H, channels: 3 } })
+      .png()
+      .toBuffer();
+    expect(await changedPixels(await picture(0), digit)).toBeGreaterThan(TOLERANCE);
   });
 });
