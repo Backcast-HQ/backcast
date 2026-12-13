@@ -2,13 +2,16 @@
 
 - Status: Proposed
 - Amends: [0002](0002-warehouse.md) (backfills of ad spend and Shopify orders reach three years,
-  not twelve months), [0001](0001-tenancy-and-rls.md) (`ref.holidays` joins the appendix of tables
-  without `workspace_id`), [0008](0008-jobs.md) (a fit job, one at a time per workspace),
+  not twelve months; a fourth schema, `ref`, beside `raw`, `wh` and `agg`),
+  [0001](0001-tenancy-and-rls.md) (`ref.holidays` joins the appendix of tables without
+  `workspace_id`), [0008](0008-jobs.md) (a fit job and its own fair dispatch),
   [0009](0009-semantic-layer-and-query-api.md) (an interval beside a value, and two warnings),
-  [0017](0017-plugin-host-services.md) (a core service for fits), and
-  [0024](0024-ai-assistant.md) (the number checker reads an interval as one number). Adds a source
-  and metrics to the metric catalog ([0004](0004-core-data-model.md)). Amends AGENTS.md's "one
-  Docker image" and "twelve on backfill" lines, which the maintainer rewords separately.
+  [0019](0019-reports-and-the-report-builder.md) (a core service for fits on `CoreServices`, as
+  [0030](0030-operate-as.md) added `sessions`), [0024](0024-ai-assistant.md) (the number checker
+  reads an interval as one number), and [0025](0025-data-retention.md) (model runs sit outside the
+  retention settings). Adds a source and metrics to the metric catalog
+  ([0004](0004-core-data-model.md)). Amends AGENTS.md's "one Docker image", "twelve on backfill"
+  and "Warehouse schemas" lines, which the maintainer rewords separately.
 - Date: 2026-12-13
 - Plan: [Marketing mix modeling in Backcast: investigation and plan](https://claude.ai/artifact/V7SwqT5wC3mwZQK9qwQy8w)
 
@@ -37,9 +40,10 @@ Paths are on main at 4c4dc277.
   (`CAMPAIGN_KEYS`, `packages/semantic/src/fields.ts:34-39`), so a channel grouping such as "Google
   and VIDEO is YouTube" needs no schema change. Efforts' `channel` is too coarse for this: it puts
   all of Google under `paid_search` (`packages/goals/src/discover.ts:44-51`).
-- **An approximate-value precedent.** #285 marked Google's impression share as approximate with an
-  `approximate_bound` warning (`packages/core/src/query.ts:258-263`) and the `approximate` flag on
-  a catalog rate, so people see it marked and the AI never states it as exact.
+- **An approximate-value precedent.** #282 (ADR 0035) marked Google's impression share as
+  approximate with an `approximate_bound` warning (`packages/core/src/query.ts:258-263`) and the
+  `approximate` flag on a catalog rate, and #285 shows such values with "≈" in the app, so people
+  see them marked and the AI never states them as exact.
 - **A period precedent.** ADR 0002 stores a measure that can't be summed by day at its own period
   and answers it only where a result row covers exactly one stored period.
 
@@ -142,15 +146,19 @@ MMM is off until three separate choices turn it on, and its numbers never replac
 - **Controls** in version 1: the brand's holidays, trend and seasonality. Version 2 adds the
   promotion calendar and any of the brand's custom metrics (`custom.<key>`, ADR 0015), so a
   promotion sheet a team already keeps can be a control.
-- **No rows is not zero.** The window runs from the latest of each included connection's earliest
-  loaded day and the KPI's, through the last complete week, at most 156 weeks (inside
-  `MAX_QUERY_DAYS`). Inside that range a week with no spend rows is zero spend, since platforms
-  send no row for a campaign that didn't deliver. A `sync_behind` or `missing_fx_rate` warning on
-  any input inside the window refuses the run with that reason.
+- **Missing is never filled in.** AGENTS.md's "no rows means no data" holds, decided per source as
+  ADR 0009 does: a day a connection reported, with no rows for a channel, is 0 for that channel;
+  a day the connection hasn't covered is missing. The window runs from the latest of each
+  included connection's earliest loaded day and the KPI's, through the last complete week, at
+  most 156 weeks (inside `MAX_QUERY_DAYS`). Inside it, every week must be covered by every
+  included connection: a gap (a `sync_behind` warning, or a week a connection never loaded) or a
+  `missing_fx_rate` warning refuses the run with that reason, rather than reading the gap as zero
+  spend. A connection that stopped for good is left out of the next run's channels by a person,
+  not by the builder.
 - **Snapshot and hash.** The exact input table (weeks, channels, spend, KPI, controls) is stored
   on the run as canonical JSON with its SHA-256, so the fit can be reproduced and a refit can be
-  skipped when nothing changed. Tens of kilobytes a run. Restatements and retention (ADR 0025)
-  never change a stored run.
+  skipped when neither the input nor the model's settings changed. Tens of kilobytes a run.
+  Restatements never change a stored run; retention is below.
 
 ### Data-model changes
 
@@ -167,13 +175,16 @@ migration tests (ADR 0005).
   recorded response and declares less where the platform keeps less (Meta keeps 37 months). The
   connector SDK's default stays 365; its schema already allows up to 3660.
 - This amends ADR 0002's "Backfills use 12 months" and AGENTS.md's "twelve on backfill" for these
-  streams. Other streams keep twelve months.
+  streams. Other streams keep their current `backfillDays`.
 - It ships first and on its own: it's useful for year-over-year reports, and brands need the
   months of history before a model can say much.
 
 #### Holidays
 
-`ref.holidays`, in a new `ref` schema for reference data shared by every workspace:
+`ref.holidays`, in a new `ref` schema for reference data shared by every workspace. It's a
+fourth schema beside `raw`, `wh` and `agg` (amending ADR 0002's three and AGENTS.md's
+"Warehouse schemas" line): calendars aren't connector output, cleaned facts or rollups, and
+later reference data (country lists, public calendars) has a home that isn't the warehouse.
 
 | Column    | Type      | Notes                                                           |
 | --------- | --------- | --------------------------------------------------------------- |
@@ -186,7 +197,9 @@ migration tests (ADR 0005).
 Primary key (`country`, `date`, `name`). Read-only to `backcast_app` through a select-only policy
 and grant, like `wh.fx_rates`, and listed in ADR 0001's appendix. A yearly system job,
 `holidays.refresh`, fills ten years back and two ahead from a maintained open dataset chosen in
-the build PR, whose license is checked there. `mmm_models.holiday_country` picks the country,
+the build PR, whose license is checked there. The worker schedules it only while
+`BACKCAST_MMM_URL` is set, so an install without the sidecar fetches nothing and the table stays
+empty. `mmm_models.holiday_country` picks the country,
 defaulting to the country with most of the brand's Shopify orders (`geo.country`, ADR 0031).
 
 #### Promotions
@@ -213,23 +226,26 @@ week's days on promotion and the mean depth over those days.
 
 `lift_tests`, measured incrementality a team already has, as calibration:
 
-| Column                                   | Type            | Notes                                                        |
-| ---------------------------------------- | --------------- | ------------------------------------------------------------ |
-| `workspace_id`, `id`, `brand_id`         | `uuid`          |                                                              |
-| `channel`                                | `text`          | A value of the brand's channel field                         |
-| `starts_on`, `ends_on`                   | `date`          | The test's period                                            |
-| `kpi`                                    | `text`          | The model KPIs above; only tests on the model's KPI are used |
-| `spend`                                  | `numeric(20,6)` | The channel's spend over the period without the change       |
-| `spend_change`                           | `numeric(20,6)` | How much the test moved spend                                |
-| `outcome_change`                         | `numeric(20,6)` | The measured incremental KPI                                 |
-| `outcome_low`, `outcome_high`            | `numeric(20,6)` | Its 90% interval; the sidecar derives the standard deviation |
-| `currency`                               | `char(3)`       | Of the amounts                                               |
-| `method`                                 | `text`          | `platform_lift`, `geo_holdout` or `other`                    |
-| `notes`                                  | `text`, null    | Up to 1,000 characters                                       |
-| `created_by`, `created_at`, `updated_at` |                 |                                                              |
+| Column                           | Type            | Notes                                                        |
+| -------------------------------- | --------------- | ------------------------------------------------------------ |
+| `workspace_id`, `id`, `brand_id` | `uuid`          |                                                              |
+| `channel`                        | `text`          | A value of the brand's channel field                         |
+| `starts_on`, `ends_on`           | `date`          | The test's period                                            |
+| `kpi`                            | `text`          | The model KPIs above; only tests on the model's KPI are used |
+| `spend`                          | `numeric(20,6)` | The channel's spend over the period without the change       |
+| `spend_change`                   | `numeric(20,6)` | How much the test moved spend                                |
+| `outcome_change`                 | `numeric(20,6)` | The measured incremental KPI                                 |
+| `outcome_low`, `outcome_high`    | `numeric(20,6)` | Its 90% interval; the sidecar derives the standard deviation |
+| `currency`                       | `char(3)`       | Of the amounts                                               |
+| `method`                         | `text`          | `platform_lift`, `geo_holdout` or `other`                    |
+| `notes`                          | `text`, null    | Up to 1,000 characters                                       |
+| `created_by`                     | `uuid`, null    | Null once that member leaves                                 |
+| `created_at`, `updated_at`       | `timestamptz`   |                                                              |
 
 These map onto PyMC-Marketing's lift-test rows (channel, spend, spend change, outcome change,
-sigma). Optional, owners and admins edit, and used from version 2.
+sigma). The input builder converts a test's amounts into the run's currency with `wh.fx_rates`
+at the test's middle day, the same rates the semantic layer uses. Optional, owners and admins
+edit, and used from version 2.
 
 #### Model tables
 
@@ -297,8 +313,9 @@ highest weekly spend), `contribution`, `contribution_low`, `contribution_high`. 
 current weekly spend is its `last_52_weeks` spend over 52.
 
 `mmm_scenarios`, a budget split and what the run predicts for it, each tied to one run:
-`workspace_id`, `id`, `run_id`, `brand_id`, `name`, `kind` (`optimized` from the core optimizer or
-`saved` from a planner), `weekly_budget`, `weeks`, `allocation` (`jsonb`: per channel, spend and
+`workspace_id`, `id`, `run_id`, `brand_id`, `name`, `kind` (`optimized`: a split the optimizer
+chose, whether the core's call or a plugin's; `manual`: a split a person entered, which the run
+predicts), `weekly_budget`, `weeks`, `allocation` (`jsonb`: per channel, spend and
 any minimum and maximum), `contribution`, `contribution_low`, `contribution_high`, `created_by`,
 `created_at`.
 
@@ -307,6 +324,14 @@ and once its status is `succeeded`, `failed`, `refused` or `canceled` nothing on
 the file columns, which pruning clears. Results, curves and scenarios are insert-only: the app
 role has no update grant on them, and a trigger refuses updates to a finished run. A re-run is a
 new run, so any past answer can be reproduced and two runs compared.
+
+**Retention.** Runs sit outside `BACKCAST_RAW_RETENTION_MONTHS` and `BACKCAST_WH_RETENTION_MONTHS`
+(amending ADR 0025): a run is the model's output with the weekly input it was fit on, not the
+warehouse, and dropping its oldest weeks would leave results nobody can reproduce. Instead an owner
+or admin can delete a whole run that isn't published, which deletes its results, curves,
+scenarios and file; deleting a brand deletes its runs. The retention docs page says that runs
+keep weekly totals of spend and the KPI for as long as they exist, so a team with a keeping
+policy deletes old runs too.
 
 #### Fitted files
 
@@ -344,13 +369,14 @@ assistant get one definition, but nothing measured reads them and they read noth
 - **Periods.** A value is answered only where a result row covers exactly one stored period (a
   week, the last 52 weeks, or the whole window), as ADR 0002 does for reach; anything else is null
   with `not_by_period`, whose `periods` gains `last_52_weeks` and `window`.
-- **Dimensions.** No `group_by` reads the `media` part; `group_by` on the model's channel field
-  reads the `channel` rows by their stored value, so a later rule edit doesn't relabel a published
-  run. Any other dimension is null with `not_by_dimension`.
+- **Dimensions.** Without a `group_by`, a query reads the `media` and `baseline` parts. With
+  `group_by` on the model's channel field it reads the `channel` rows by their stored value, so a
+  later rule edit doesn't relabel a published run, and `modeled_baseline` is null with
+  `not_by_dimension`. Any other dimension is null with `not_by_dimension`.
 - **Intervals.** `QueryRow` gains an optional `intervals` (`packages/core/src/query.ts:194-208`):
   for each metric with one, `{ low, high }` as exact decimal strings at 90%. Additive, so `/v1`
   isn't broken.
-- **The `modeled` warning**, in the style of #285's `approximate_bound`: `{ code: "modeled",
+- **The `modeled` warning**, in the style of `approximate_bound` (#282, #285): `{ code: "modeled",
 metric, run_id, kpi, window_from, window_to, published_at, exploratory }`. Every answer that
   holds a modeled value carries it, and every surface shows it: an estimate from a dated run, never
   a measurement.
@@ -385,15 +411,20 @@ metric, run_id, kpi, window_from, window_to, published_at, exploratory }`. Every
 
 ### Jobs and compute
 
-- **`mmm.fit`** (`{ workspaceId, runId }`), declared with `defineJob` like every job. It builds
-  the input, starts the fit on the sidecar, polls it, stores the results in one transaction and
-  the file beside them, then deletes the fit from the sidecar.
-- **One at a time per workspace.** The queue is keyed by brand (one queued, one running) and
-  grouped by workspace with a group concurrency of 1, apart from syncs' two. Each fit has a
-  30-minute limit, after which the run is `failed` with `timeout`.
-- **`BACKCAST_MMM_CONCURRENCY`** (default 1) caps fits across the install, so a self-hoster's CPU
-  isn't taken over. Measured fits take seconds; real ones with controls likely take one to a few
-  CPU-minutes and about 1 GB of memory.
+- **A run is queued as a row.** "Run model" (or the plugin seam) inserts an `mmm_runs` row with
+  status `queued`, at most one queued run per brand. No job is sent yet.
+- **Fair dispatch, like syncs (ADR 0008).** Every minute an `mmm.dispatch` system job counts the
+  runs in `building`, `fitting` or `storing` across the install and, while that's under
+  `BACKCAST_MMM_CONCURRENCY` (default 1), starts queued runs round robin across workspaces, oldest
+  first within each and never two running in one workspace. The count comes from the table, not
+  from per-worker settings, so the cap holds however many workers run. An agency with fifty brands
+  waits its turn; it can't hold the slot ahead of everyone else.
+- **`mmm.fit`** (`{ workspaceId, runId }`), declared with `defineJob` like every job, carries one
+  started run. It builds the input, starts the fit on the sidecar, polls it, stores the results in
+  one transaction and the file beside them, then deletes the fit from the sidecar. Each fit has a
+  30-minute limit, after which the run is `failed` with `timeout` and its slot frees.
+- **Size.** Measured fits take seconds; real ones with controls likely take one to a few
+  CPU-minutes and about 1 GB of memory, so the default of one fit at a time suits a small server.
 - **A person starts a fit** with "Run model" on the brand's model page; progress shows from
   `status`. The hosted platform starts them through the plugin seam below.
 - **`holidays.refresh`**, the yearly system job above.
@@ -420,12 +451,15 @@ fleet. Scheduled refits, drift alerts, the planner and the portfolio need one, a
 `sessions`):
 
 - `enqueueFit({ workspaceId, brandId })`: queues a run as `requested_via: "plugin"`, through the
-  same job and limits as a person's, and skips it when the input hash matches the latest run's.
-  Returns the run id, or why it was skipped.
+  same dispatch and limits as a person's, and skips it when both the input hash and the model's
+  `config_version` match the latest run's, so a settings change still refits. Returns the run id,
+  or why it was skipped.
 - `listRuns({ workspaceId, brandId })` and `getRun({ workspaceId, runId })`: status, checks,
   diagnostics and results, for drift alerts and the portfolio.
 - `optimize({ workspaceId, runId, weeklyBudget, constraints })`: the sidecar's optimizer, saved
-  as an `mmm_scenarios` row of kind `saved`.
+  as an `mmm_scenarios` row of kind `optimized`.
+- `evaluate({ workspaceId, runId, name, allocation })`: what the run predicts for a split a
+  person entered in the planner, saved as kind `manual`.
 
 None of them publishes, enables a brand or changes a model's settings: those stay a person's
 choice in the app.
@@ -454,7 +488,7 @@ choice in the app.
 - A brand can see what each channel drove, with an honest interval, from data Backcast already
   holds, on its own server, without sending its data anywhere.
 - An install that never sets `BACKCAST_MMM_URL` is unchanged: same image, same pages, same
-  answers. The only difference is empty tables.
+  answers, and no MMM job scheduled. The only difference is empty tables.
 - Self-hosters who opt in run a second image of about 1 GB (estimated, no image built yet) and
   give it CPU and memory. Model questions are harder to support than sync errors; the plain
   diagnostics and a docs page on reading intervals are part of version 1.
