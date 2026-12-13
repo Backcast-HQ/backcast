@@ -321,17 +321,19 @@ jobs:
             done
             return 1
           }
-          # Waits for a line in the container's log, up to $2 seconds counted from $3. A stopped
-          # container or a failed demo load fails at once; a timeout shows how far the load got.
+          # Waits for a line in the container's log, up to $2 seconds counted from $3, reading the
+          # log since $4 if given. A stopped container or any failed demo load attempt (even one a
+          # retry would fix) fails at once; a timeout shows how far the load got.
           wait_log() {
             local logs
             while :; do
-              logs=$(docker logs quickstart 2>&1)
+              logs=$(docker logs ${4:+--since "$4"} quickstart 2>&1)
               if grep -qF "$1" <<< "$logs"; then
                 echo "\"$1\" after $((SECONDS - $3))s"
                 return 0
               fi
-              if grep -qE '"msg":"(job failed","job":"demo\.load"|could not queue the demo load)' <<< "$logs"; then
+              # The worker logs its service field between msg and the job's own fields.
+              if grep -qE '"msg":"job failed".*"job":"demo\.load"|"msg":"could not queue the demo load"' <<< "$logs"; then
                 echo "::error::The demo load failed before \"$1\"."
                 return 1
               fi
@@ -349,7 +351,7 @@ jobs:
           }
           healthy
           curl -fsS http://localhost:3100/api/health
-          docker logs quickstart 2>&1 | grep -q "job runner started"
+          grep -q "job runner started" <<< "$(docker logs quickstart 2>&1)"
           # The demo workspace loads on first boot, and must finish within its job's expiry
           # (expireInSeconds in apps/worker/src/demo.ts): past that, pg-boss retries a running load.
           wait_log "demo workspace loaded" 300 "$booted"
@@ -365,11 +367,12 @@ jobs:
           }
           [ "$(post sign-up/email)" = 404 ]
           [ "$(post sign-in/email)" = 404 ]
+          restarted=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           docker restart quickstart
           healthy
-          docker logs quickstart 2>&1 | grep -q "up: nothing to do"
+          grep -q "up: nothing to do" <<< "$(docker logs --since "$restarted" quickstart 2>&1)"
           # Loaded once: a restart doesn't load it again.
-          wait_log "demo workspace already loaded" 30 "$SECONDS"
+          wait_log "demo workspace already loaded" 30 "$SECONDS" "$restarted"
       - name: Quick start logs on failure
         if: failure()
         run: docker logs quickstart || true
