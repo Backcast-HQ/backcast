@@ -30,29 +30,41 @@ changes a campaign, a budget or an ad.
 - **Conversions.** Meta counts conversions under each ad set's own attribution setting, as Ads
   Manager does. Which action types count as the brand's purchases is your choice, on the brand's
   **Conversions**: see [Check conversions](../how-to/conversions.mdx#metas-other-types).
-- **Video.** 3-second plays (Meta's video views), 2-second continuous plays, ThruPlays, and plays
-  to 25%, 50%, 75% and 100%, on campaigns, ad sets and ads.
+- **Video.** 3-second plays (Meta's video views, **Video views**), 2-second continuous plays,
+  ThruPlays (**ThruPlays**), and plays to 25%, 50%, 75% and 100% (the last feeding **Video
+  completions**), on campaigns, ad sets and ads.
 - **Ad sets and ads.** Each ad's format (carousel, collection, dynamic, video, image) is read off
   its creative, as Ads Manager shows it. Its landing page is kept without the query string, which
   carries tracking parameters. An ad with no name is shown by its ID. An ad with no video has no
   video plays, rather than zero, so it doesn't drag down video rates.
 - **Devices.** Meta's devices become Backcast's: iPhones, Android phones and iPods are mobile; iPads
-  and Android tablets are tablets; the rest is desktop or other. Since August 2026 Meta may hold
-  device data back from accounts that haven't opted in to it in Ads Manager; Backcast then asks
-  for it as a background report, which takes a little longer.
+  and Android tablets are tablets; desktop is desktop; the rest is other.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
   ready to assign to an engagement.
-- **History.** A new connection loads the last year, newest first, a few months per sync.
-- **How often.** About once an hour. Meta keeps crediting conversions to past days for up to 28
-  days, so the last 28 days are read again once a day, and the last 3 on every other sync. Ad sets, ads
-  and devices are read every 6 hours, each time the last 28 days.
-- **Time zone and currency.** The ad account's own, as set in Meta. Each of its days counts as
-  [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the brand's currency when Backcast reports.
 
 Reach counts people, so it can't be added up across days, weeks or campaigns: someone reached on
 Monday and again on Friday is one person. Backcast reads it as Meta reports it, for each week
-(Monday to Sunday) and each calendar month, per campaign and for the whole ad account, once a day.
-The current week and month hold reach so far, and the one that just ended is read once more.
+(Monday to Sunday) and each calendar month, per campaign and for the whole ad account, and
+**Frequency** is impressions over reach for the same period.
+
+## History and syncing
+
+- **History.** A new connection reads the last 28 days first, then loads the last year, newest
+  first, about three months per sync.
+- **How often.** Campaign totals and conversions about once an hour. Ad sets, ads and devices
+  every 6 hours. Reach once a day.
+- **What each read covers.** Meta keeps crediting conversions to past days for up to 28 days, so
+  campaign totals and conversions re-read the last 28 days once a day, and the last 3 on every
+  other sync. Ad sets, ads and devices re-read the last 28 days every time. Reach reads the
+  current and previous week and month: the current ones hold reach so far, and the one that just
+  ended is read once more.
+- **Time zone and currency.** The ad account's own, as set in Meta. Each of its days counts as
+  [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the
+  brand's currency when Backcast reports.
+- **Rate limits.** Meta gives each ad account and each app a call budget. Backcast stops at 85%
+  of any budget and waits for Meta's reset, so it never gets the app blocked. A user's own limit
+  (Meta's error 17) moves the read to another login on the same ad account, if there is one. A
+  spent budget shows as **Waiting for quota** until it resets.
 
 ## Before you start
 
@@ -171,11 +183,10 @@ own app; **Add a connection** then asks which **App** to sign in through. See
      select **Check and continue**.
 3. **Pick accounts.** Backcast lists every ad account the token's user or system user is assigned
    to, by name and `act_` ID. Tick the ones that belong to this brand and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). An
-   ad account that isn't listed can be typed with **Type an account ID**: `act_1234567890`, or
+   ad account that isn't listed can be typed with **Type an account ID instead**: `act_1234567890`, or
    just its digits, from Ads Manager's account menu.
 
-Each ad account becomes its own connection, and its first sync starts within a few minutes: the
-last 28 days first, then a year of history, a few months per sync.
+Each ad account becomes its own connection, and its first sync starts within a few minutes.
 
 ## Troubleshooting
 
@@ -184,7 +195,7 @@ last 28 days first, then a year of history, a few months per sync.
 | **Needs a login**                                                        | The user token expired (about 60 days after sign-in), the user changed their password or removed the app, or `ads_read` was taken away (Meta's error 190). | Sign in with Meta again as the same person: every connection that login serves resumes. For a login that doesn't expire, use a system user token.                 |
 | **Failing**, "The login no longer has access to this account."           | The user or system user was removed from the ad account, or the account was moved to another business.                                                     | Assign them to the ad account again in Business Settings, or connect it through another login.                                                                    |
 | "The platform refused the request."                                      | The app itself lacks `ads_read` (Meta's error 10), or the ad account was closed.                                                                           | Check the app's use case includes `ads_read`, and that the app isn't restricted.                                                                                  |
-| **Waiting for quota**                                                    | The ad account's or the app's call limit ran out for a while.                                                                                              | Nothing: syncing resumes when Meta's window resets. Backcast stops at 85% of Meta's limit, so it doesn't get the app blocked.                                     |
+| **Waiting for quota**                                                    | The ad account's or the app's call limit ran out for a while.                                                                                              | Nothing: syncing resumes when Meta's window resets.                                                                                                               |
 | **Waiting for quota**                                                    | The signed-in user's own call limit ran out (Meta's error 17), and none of the connection's other logins could read the account instead.                   | Nothing: syncing resumes when Meta's window resets (an hour if Meta doesn't say). If it keeps happening, connect the account through a system user token as well. |
 | The login lists no ad accounts                                           | The user or system user isn't assigned to any ad account.                                                                                                  | Assign them in Business Settings (viewing performance is enough), or type the ad account ID.                                                                      |
 | "Meta Ads refused these credentials." when pasting                       | The token is wrong, expired, or lacks `ads_read`.                                                                                                          | Generate a new token with `ads_read`.                                                                                                                             |
@@ -194,6 +205,16 @@ last 28 days first, then a year of history, a few months per sync.
 A connection that **Needs a login** syncs nothing until someone signs in again. Backcast emails the
 workspace's owners and admins when that happens (see
 [Manage connections](../how-to/connections.mdx#when-a-connection-goes-down)).
+
+## Limits
+
+- Since August 2026 Meta may hold device data back from ad accounts that haven't opted in to it in
+  Ads Manager. Backcast then asks for it as a background report, which takes a little longer.
+- An app with only Standard Access reaches only people with a role on the app and ad accounts
+  your own business manages (see [App review and app modes](#app-review-and-app-modes)).
+- New apps start on the Marketing API's Limited Access tier, with fewer calls. It's enough for a
+  few ad accounts.
+- A user token lasts about 60 days. A system user token can be set never to expire.
 
 ## Privacy
 
