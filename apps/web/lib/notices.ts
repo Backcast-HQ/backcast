@@ -1,4 +1,5 @@
 import type { QueryWarning } from "@backcast/core";
+import { providerName } from "./connections.ts";
 import { dayText } from "./retention.ts";
 
 /**
@@ -41,6 +42,13 @@ export function warningNotices(
         );
         break;
       case "not_by_dimension":
+        // A platform the ad breakdown doesn't cover (ADR 0035): the others still split.
+        if (w.platform) {
+          add(
+            `${label(w.metric)} by ${label(w.dimension)} leaves out ${providerName(w.platform)}, which doesn't report it.`,
+          );
+          break;
+        }
         // A source's own breakdown (ADR 0032) is dotted; the others need campaigns (ADR 0014).
         add(
           w.dimension.includes(".")

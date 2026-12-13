@@ -142,6 +142,12 @@ describe("labels", () => {
     expect(valueLabel("geo.country", "CA")).toBe("Canada");
     expect(valueLabel("geo.country", null)).toBe("(not set)");
     expect(valueLabel("geo.region", "California")).toBe("California");
+    expect(valueLabel("ad.device", "CONNECTED_TV")).toBe("Connected TV");
+    expect(valueLabel("ad.ad_type", "RESPONSIVE_SEARCH_AD")).toBe("Responsive search ad");
+    expect(valueLabel("ad.match_type", "PERFORMANCE_MAX")).toBe("Performance Max");
+    expect(valueLabel("ad.match_type", "NEAR_PHRASE")).toBe("Near phrase");
+    // A keyword or term is the searcher's own text, never reworded.
+    expect(valueLabel("ad.keyword", "RUNNING_SHOES")).toBe("RUNNING_SHOES");
   });
 
   it("names a source's own breakdowns, and Search Console's devices", () => {
