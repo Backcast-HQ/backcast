@@ -202,6 +202,21 @@ to report reach: one that ran ads with none (Choozle, or Google's search campaig
 `null`. A comparison answers reach only where its shifted rows are whole weeks or months too: compare
 whole past months, or whole past weeks with `previous_period`.
 
+`followers` is a count, not a sum over days. For each social account, Backcast takes the account's
+last count in the row's period and adds those counts across accounts. Two channels counted on
+different days both count. A row only includes the accounts counted within its period, so a daily
+row leaves out any account that wasn't counted that day. YouTube rounds a channel's subscriber count down to three significant
+figures, so any value that includes a YouTube channel carries a `rounded_count` warning naming
+`youtube`. YouTube's `followers_gained` and `followers_lost` are exact.
+
+The organic social rates count only the rows where an account reports both parts:
+
+- `social_average_view_duration` divides watch time by views, in seconds.
+- `social_engagement_rate` divides engagements by impressions.
+
+A platform that reports views but no watch time, or engagements but no impressions (YouTube), adds
+nothing to either part of these rates.
+
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data.
 Rows stop at the last complete day, `meta.complete_through`.
 

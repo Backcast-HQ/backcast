@@ -69,6 +69,13 @@ export interface RateMetric extends BaseMetric {
    */
   pairedOn?: string;
   /**
+   * Paired rows (ADR 0022): each part reads only the rows that report the other, so only the rows
+   * (subject-days) where both are reported count. For a rate whose parts share a table, where
+   * platforms report different measures on it: YouTube's engagements with no impressions beside
+   * them never inflate another platform's engagement rate.
+   */
+  pairedRows?: true;
+  /**
    * The platform estimates the denominator (ADR 0035: Google's eligible impressions), so the value
    * is approximate: people see it marked so, and the AI never states it as exact.
    */
@@ -110,6 +117,7 @@ const rate = (
     direction?: MetricDirection;
     multiplier?: number;
     pairedOn?: string;
+    pairedRows?: true;
     approximate?: true;
   } = {},
 ): RateMetric => {
@@ -124,6 +132,7 @@ const rate = (
     denominator,
     multiplier: opts.multiplier ?? (unit === "percent" ? 100 : 1),
     ...(opts.pairedOn ? { pairedOn: opts.pairedOn } : {}),
+    ...(opts.pairedRows ? { pairedRows: true as const } : {}),
     ...(opts.approximate ? { approximate: true as const } : {}),
   };
 };
@@ -235,7 +244,25 @@ export const METRICS: readonly MetricDefinition[] = [
     internal: true,
   }),
   input("engagements", "Engagements"),
+  // Organic social (ADR 0022): one set for every platform, named social_ so organic engagement
+  // never adds into paid (`likes`, `video_views` and the like are the ad platforms', ADR 0023).
+  input("social_impressions", "Social impressions"),
+  input("social_video_views", "Social video views"),
+  input("social_watch_minutes", "Watch time (minutes)"),
+  input("social_clicks", "Social clicks"),
+  input("social_likes", "Social likes"),
+  input("social_comments", "Social comments"),
+  input("social_shares", "Social shares"),
+  // Reactions, comments and shares on every platform: clicks stay apart, so it compares across
+  // platforms (ADR 0022, settled answer 7).
+  input("social_engagements", "Social engagements"),
+  // Followers, which only organic social has: gross gains (organic and paid), paid gains, losses,
+  // the net change, and the follower count, a level read as each account's last day.
   input("followers_gained", "New followers"),
+  input("followers_gained_paid", "Paid followers gained", { direction: "neutral" }),
+  input("followers_lost", "Followers lost", { direction: "down" }),
+  input("net_followers", "Net followers"),
+  input("followers", "Followers", { aggregation: "last" }),
   // Merchant Center free listings (ADR 0022): neither paid clicks nor organic search clicks, so
   // they have names of their own and never add into either.
   input("listing_impressions", "Free listing impressions"),
@@ -403,6 +430,21 @@ export const METRICS: readonly MetricDefinition[] = [
     { unit: "ratio", direction: "down" },
   ),
   rate("engagement_rate", "Engagement rate", "engagements", "reach"),
+  // Paired rows (ADR 0022): only the days an account reports both parts.
+  rate(
+    "social_average_view_duration",
+    "Average view duration",
+    "social_watch_minutes",
+    "social_video_views",
+    { unit: "seconds", multiplier: 60, pairedRows: true },
+  ),
+  rate(
+    "social_engagement_rate",
+    "Social engagement rate",
+    "social_engagements",
+    "social_impressions",
+    { pairedRows: true },
+  ),
   // Impressions per person reached, within one stored week or month (ADR 0035).
   rate("frequency", "Frequency", "reach_impressions", "reach", {
     unit: "ratio",
@@ -536,6 +578,9 @@ export const PAIRED = "~";
  */
 export function partKey(metric: RateMetric, part: "numerator" | "denominator"): string {
   const input = metric[part];
+  if (metric.pairedRows) {
+    return `${input}${PAIRED}${metric[part === "numerator" ? "denominator" : "numerator"]}`;
+  }
   return metric.pairedOn && metric.pairedOn !== input
     ? `${input}${PAIRED}${metric.pairedOn}`
     : input;

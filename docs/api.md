@@ -70,7 +70,9 @@ doesn't have is null there. An unknown or turned-off key is a 400.
   exchange rate, a time-zone mismatch, or attributed purchases added up across ad platforms that
   each credit themselves (`attribution_overlap`, ADR 0016), or a custom metric summed over rows
   from more than one connection (`custom_metric_mixed_sources`, naming the metric and the
-  connections: custom metrics have no unit yet, so their currencies or units may differ).
+  connections: custom metrics have no unit yet, so their currencies or units may differ), or a
+  count a platform rounds (`rounded_count`, naming the platforms: YouTube's subscriber count,
+  ADR 0022).
 - **`meta.custom_metrics`:** present when `metrics` names `custom.` keys (ADR 0015): each one, in
   the request's order, with the connections in reports that have loaded rows for it on any day
   (`id`, `name`, and the column's `header` there). An empty list means no sheet has that column.

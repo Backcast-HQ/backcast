@@ -24,6 +24,8 @@ import {
   emailCampaignDaily,
   emailFlowDaily,
   merchantPerformanceDaily,
+  socialAccountDaily,
+  socialAccountSnapshot,
   searchDeviceDaily,
   searchQueryDaily,
   shopifyOrders,
@@ -122,6 +124,12 @@ export interface Binding {
   period?: StoredPeriod;
   /** Fewer platforms for some of its dimensions: an ad's group isn't LinkedIn's (it has none). */
   dimensionProviders?: Partial<Record<ColumnDimension, readonly string[]>>;
+  /**
+   * For a `last` input (a level, ADR 0022): what besides the connection each row is the level of,
+   * such as a channel. The latest day is taken per subject, then added across subjects, so two
+   * channels read on different days both count.
+   */
+  subject?: PgColumn | SQL;
 }
 
 /** The periods a distinct count is stored at. */
@@ -631,6 +639,47 @@ const listing = (
   filter: sql`${merchantPerformanceDaily.marketingMethod} = 'ORGANIC'`,
 });
 
+/**
+ * Organic social (ADR 0022): each account's days. A platform leaves a measure it doesn't report
+ * null, so each input reads only the rows that carry it: a day without one is no data, not 0.
+ */
+const socialDay = {
+  table: socialAccountDaily,
+  connectionId: socialAccountDaily.connectionId,
+  date: socialAccountDaily.date,
+} as const;
+const social = (
+  column:
+    | "impressions"
+    | "videoViews"
+    | "watchMinutes"
+    | "clicks"
+    | "likes"
+    | "comments"
+    | "shares"
+    | "followersGainedPaid"
+    | "followersLost",
+): Binding => ({
+  ...socialDay,
+  measure: sql`${socialAccountDaily[column]}`,
+  rows: sql`${socialAccountDaily[column]} is not null`,
+});
+/** Reactions, comments and shares, on the rows that report any of them. */
+const SOCIAL_ENGAGEMENTS = sql`coalesce(${socialAccountDaily.likes}, 0) + coalesce(${socialAccountDaily.comments}, 0) + coalesce(${socialAccountDaily.shares}, 0)`;
+/** Gross gains, organic and paid, on the rows that report either. */
+const FOLLOWERS_GAINED = sql`coalesce(${socialAccountDaily.followersGained}, 0) + coalesce(${socialAccountDaily.followersGainedPaid}, 0)`;
+/**
+ * A row's net follower change: gains less losses where it reports losses, or its own net change,
+ * with paid gains on top; null on a row that reports neither (or losses without gains), so one
+ * side alone adds nothing.
+ */
+const NET_FOLLOWERS = sql`(case
+  when ${socialAccountDaily.followersLost} is not null
+    then ${socialAccountDaily.followersGained} + coalesce(${socialAccountDaily.followersGainedPaid}, 0) - ${socialAccountDaily.followersLost}
+  when ${socialAccountDaily.followersNetChange} is not null
+    then ${socialAccountDaily.followersNetChange} + coalesce(${socialAccountDaily.followersGainedPaid}, 0)
+  end)`;
+
 // Campaigns and flows are disjoint, so an email input is the sum of both tables.
 const email = (
   column:
@@ -1115,6 +1164,43 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   email_bounces: email("bounced"),
   email_conversions: email("conversions"),
   email_conversion_value: email("conversionValue"),
+  social_impressions: [social("impressions")],
+  social_video_views: [social("videoViews")],
+  social_watch_minutes: [social("watchMinutes")],
+  social_clicks: [social("clicks")],
+  social_likes: [social("likes")],
+  social_comments: [social("comments")],
+  social_shares: [social("shares")],
+  social_engagements: [
+    {
+      ...socialDay,
+      measure: SOCIAL_ENGAGEMENTS,
+      rows: sql`(${socialAccountDaily.likes} is not null or ${socialAccountDaily.comments} is not null or ${socialAccountDaily.shares} is not null)`,
+    },
+  ],
+  followers_gained: [
+    {
+      ...socialDay,
+      measure: FOLLOWERS_GAINED,
+      rows: sql`(${socialAccountDaily.followersGained} is not null or ${socialAccountDaily.followersGainedPaid} is not null)`,
+    },
+  ],
+  followers_gained_paid: [social("followersGainedPaid")],
+  followers_lost: [social("followersLost")],
+  net_followers: [
+    { ...socialDay, measure: NET_FOLLOWERS, rows: sql`${NET_FOLLOWERS} is not null` },
+  ],
+  // A level: each account's latest snapshot in the period, added across accounts.
+  followers: [
+    {
+      table: socialAccountSnapshot,
+      connectionId: socialAccountSnapshot.connectionId,
+      date: socialAccountSnapshot.date,
+      measure: sql`${socialAccountSnapshot.followers}`,
+      rows: sql`${socialAccountSnapshot.followers} is not null`,
+      subject: socialAccountSnapshot.accountId,
+    },
+  ],
   listing_impressions: [listing("impressions")],
   listing_clicks: [listing("clicks")],
   listing_conversions: [listing("conversions")],
@@ -1231,7 +1317,6 @@ export const UNBOUND: Readonly<Record<string, string>> = {
   reach: "stored per week or month, never by day",
   reach_impressions: "stored per week or month, never by day",
   engagements: "no warehouse table yet",
-  followers_gained: "no warehouse table yet",
 };
 // Google's per-action conversions include secondary actions, so a rule by category alone would
 // double (ADR 0009). Until the brand picks its purchase actions, attributed values have no source.

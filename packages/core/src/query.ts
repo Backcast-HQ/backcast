@@ -261,6 +261,16 @@ export const QueryWarning = z.discriminatedUnion("code", [
    * a share under 10%, or a share lost over 90%. The value is a bound, not the share.
    */
   z.object({ code: z.literal("approximate_bound"), metric: z.string() }),
+  /**
+   * The metric adds up a count these platforms round, so its value is approximate: YouTube rounds
+   * a channel's subscriber count down to three significant figures. Its daily gains and losses
+   * are exact.
+   */
+  z.object({
+    code: z.literal("rounded_count"),
+    metric: z.string(),
+    providers: z.array(z.string()),
+  }),
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
   /**
