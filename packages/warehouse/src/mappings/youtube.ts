@@ -8,6 +8,7 @@ import {
   socialAccountSnapshot,
   socialPostDaily,
   socialPosts,
+  socialTrafficDaily,
 } from "@backcast/db";
 import { z } from "zod";
 import { refoldSocialPosts } from "../social.ts";
@@ -68,6 +69,20 @@ export const videoDaily = z
     message: "a listed video's watch time can't be negative",
     path: ["watchMinutes"],
   });
+
+/**
+ * traffic_daily: a day's views and watch time from one traffic source (YouTube's, lowercased), of
+ * one content type, keyed [channelId, trafficSource, contentType]. Every source and type is
+ * listed, so a day adds up to the channel's.
+ */
+export const trafficDaily = z.object({
+  date: z.iso.date(),
+  channelId,
+  trafficSource: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
+  contentType: z.string().regex(/^[a-z][a-z_]{0,30}$/),
+  views: count,
+  watchMinutes: z.string().regex(/^\d+(\.\d+)?$/),
+});
 
 /** channel_snapshot: the channel's subscriber and public video counts on the day read. */
 export const channelSnapshot = z.object({
@@ -159,6 +174,27 @@ export const youtubeVideoDaily = defineWhMapping({
             },
           ],
   },
+});
+
+export const youtubeTrafficDaily = defineWhMapping({
+  provider: "youtube",
+  stream: "traffic_daily",
+  table: socialTrafficDaily,
+  payload: trafficDaily,
+  map: (row, ctx) => [
+    {
+      workspaceId: ctx.workspaceId,
+      connectionId: ctx.connectionId,
+      date: row.date,
+      accountId: row.channelId,
+      trafficSource: row.trafficSource,
+      contentType: row.contentType,
+      sourceTz: ctx.sourceTz,
+      videoViews: row.views,
+      watchMinutes: row.watchMinutes,
+      runId: ctx.runId,
+    },
+  ],
 });
 
 export const youtubeChannelSnapshot = defineWhMapping({

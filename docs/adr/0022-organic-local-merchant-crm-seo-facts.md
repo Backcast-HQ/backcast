@@ -573,3 +573,13 @@ soon as this ADR is accepted, because both reviews take weeks.
    details. Google documents `subscriberCount` as rounded down to three significant figures for
    every caller, owners included, so YouTube's `followers` stays approximate; its daily gains and
    losses are exact.
+9. **YouTube traffic sources.** Signal reads views and watch time by traffic source, and the
+   maintainer approved keeping them: `wh.social_traffic_daily` (day, uncapped re-cut of
+   `social_account_daily`), key adds `traffic_source` (YouTube's `insightTrafficSourceType`,
+   lowercased) and `content_type` (`video`, `short`, `live`, `story`, `unspecified`; never null,
+   as it's in the key), with `video_views` and `watch_minutes numeric` and `source_tz`. YouTube
+   lists every source and type of a day, so the rows add up exactly to the account's views and
+   watch time. It's restated over 60 days like the totals. The query dimensions
+   `social.traffic_source` and `social.content_type` read it for `social_video_views` and
+   `social_watch_minutes` (and so `social_average_view_duration`); another platform's accounts
+   are left out with a `not_by_dimension` warning naming the platform.

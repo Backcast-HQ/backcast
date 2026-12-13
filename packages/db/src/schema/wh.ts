@@ -1291,6 +1291,34 @@ export const socialPostDaily = whSchema.table(
   ],
 );
 
+/**
+ * A re-cut of socialAccountDaily by traffic source and content type: every source and type of the
+ * day, so it adds up to the account's views and watch time. Never summed with it, never totals.
+ */
+export const socialTrafficDaily = whSchema.table(
+  "social_traffic_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    accountId: text("account_id").notNull(),
+    /** The platform's own source, lowercased: YouTube's `yt_search`, `suggested` and so on. */
+    trafficSource: text("traffic_source").notNull(),
+    /** `video`, `short` or `live`; `story`, or `unspecified` where the platform doesn't say. */
+    contentType: text("content_type").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    videoViews: count("video_views"),
+    watchMinutes: numeric("watch_minutes"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.accountId, t.trafficSource, t.contentType],
+    }),
+    factKeys(t),
+  ],
+);
+
 /** The account's levels on the day read; never backfilled. */
 export const socialAccountSnapshot = whSchema.table(
   "social_account_snapshot",

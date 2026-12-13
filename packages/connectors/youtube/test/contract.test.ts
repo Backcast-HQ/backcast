@@ -193,6 +193,165 @@ describe("youtube top videos", () => {
   });
 });
 
+describe("youtube traffic sources", () => {
+  it("reads every source and content type of 60 Pacific days, adding up to the channel's days", async () => {
+    const { rows, windows, requests } = await sync("traffic_daily");
+    expect(windows).toEqual([{ from: "2026-10-07", to: "2026-12-05" }]);
+    expect(rows.filter((r) => r.date === "2026-12-01")).toEqual([
+      {
+        date: "2026-12-01",
+        channelId: CHANNEL,
+        trafficSource: "yt_search",
+        contentType: "video",
+        views: 420,
+        watchMinutes: "1700",
+      },
+      {
+        date: "2026-12-01",
+        channelId: CHANNEL,
+        trafficSource: "related_video",
+        contentType: "video",
+        views: 280,
+        watchMinutes: "900",
+      },
+      {
+        date: "2026-12-01",
+        channelId: CHANNEL,
+        trafficSource: "shorts",
+        contentType: "short",
+        views: 400,
+        watchMinutes: "300",
+      },
+      {
+        date: "2026-12-01",
+        channelId: CHANNEL,
+        trafficSource: "subscriber",
+        contentType: "live",
+        views: 60,
+        watchMinutes: "610",
+      },
+      {
+        date: "2026-12-01",
+        channelId: CHANNEL,
+        trafficSource: "ext_url",
+        contentType: "unspecified",
+        views: 70,
+        watchMinutes: "300",
+      },
+      {
+        date: "2026-12-01",
+        channelId: CHANNEL,
+        trafficSource: "no_link_other",
+        contentType: "story",
+        views: 30,
+        watchMinutes: "188",
+      },
+    ]);
+    // One request for the window, asking only what the report has.
+    const asked = requests.filter((r) => r.url.includes("insightTrafficSourceType"));
+    expect(asked).toHaveLength(1);
+    const url = new URL(asked[0]?.url ?? "");
+    expect(url.searchParams.get("ids")).toBe(`channel==${CHANNEL}`);
+    expect(url.searchParams.get("metrics")).toBe("views,estimatedMinutesWatched");
+    const total = (await sync("channel_daily")).rows;
+    for (const day of total.filter((d) => rows.some((r) => r.date === d.date))) {
+      const mine = rows.filter((r) => r.date === day.date);
+      expect(
+        mine.reduce((a, r) => a + Number(r.views), 0),
+        String(day.date),
+      ).toBe(day.views);
+      expect(
+        mine.reduce((a, r) => a + Number(r.watchMinutes), 0),
+        String(day.date),
+      ).toBe(Number(day.watchMinutes));
+    }
+  });
+
+  it("reads a window that fills a response again in halves", async () => {
+    const full: Exchange = {
+      request: {
+        url: ANALYTICS,
+        params: {
+          dimensions: "day,insightTrafficSourceType,creatorContentType",
+          startDate: "2026-10-07",
+          endDate: "2026-12-05",
+        },
+      },
+      response: {
+        body: {
+          columnHeaders: [
+            { name: "day" },
+            { name: "insightTrafficSourceType" },
+            { name: "creatorContentType" },
+            { name: "views" },
+            { name: "estimatedMinutesWatched" },
+          ],
+          rows: Array.from({ length: 200 }, () => ["2026-10-07", "YT_SEARCH", "SHORTS", 1, 1]),
+        },
+      },
+    };
+    const { rows, requests } = await sync("traffic_daily", [full, ...(recordings as Exchange[])]);
+    const spans = requests
+      .filter((r) => r.url.includes("insightTrafficSourceType"))
+      .map((r) => {
+        const u = new URL(r.url);
+        return `${u.searchParams.get("startDate")}..${u.searchParams.get("endDate")}`;
+      });
+    expect(spans).toEqual([
+      "2026-10-07..2026-12-05",
+      "2026-10-07..2026-11-05",
+      "2026-11-06..2026-12-05",
+    ]);
+    // The halves' rows, not the full response's.
+    expect(rows.filter((r) => r.date === "2026-10-07")).toEqual([]);
+  });
+
+  it("asks without the content type when YouTube refuses it", async () => {
+    const refused: Exchange = {
+      request: {
+        url: ANALYTICS,
+        params: { dimensions: "day,insightTrafficSourceType,creatorContentType" },
+      },
+      response: {
+        status: 400,
+        body: { error: { code: 400, message: "The query is not supported." } },
+      },
+    };
+    const plain: Exchange = {
+      request: { url: ANALYTICS, params: { dimensions: "day,insightTrafficSourceType" } },
+      response: {
+        body: {
+          columnHeaders: [
+            { name: "day" },
+            { name: "insightTrafficSourceType" },
+            { name: "views" },
+            { name: "estimatedMinutesWatched" },
+          ],
+          rows: [["2026-12-01", "YT_SEARCH", 420, 1700]],
+        },
+      },
+    };
+    const { rows, requests } = await sync("traffic_daily", [refused, plain]);
+    expect(requests.filter((r) => r.url.includes("creatorContentType"))).toHaveLength(1);
+    expect(rows).toEqual([
+      {
+        date: "2026-12-01",
+        channelId: CHANNEL,
+        trafficSource: "yt_search",
+        contentType: "unspecified",
+        views: 420,
+        watchMinutes: "1700",
+      },
+    ]);
+  });
+
+  it("produces rows the warehouse mapping accepts", async () => {
+    const { rows } = await sync("traffic_daily");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(mappings.trafficDaily.safeParse(row).success).toBe(true);
+  });
+});
+
 describe("youtube channel snapshot", () => {
   it("reads today's subscriber and video counts with the channel's name", async () => {
     const { rows, windows } = await sync("channel_snapshot");

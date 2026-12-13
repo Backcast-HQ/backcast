@@ -126,6 +126,7 @@ const STREAMS = {
   "youtube/video_daily": { key: ["channelId", "videoId"] },
   "youtube/channel_daily": { key: ["channelId"] },
   "youtube/channel_snapshot": { key: ["channelId"] },
+  "youtube/traffic_daily": { key: ["channelId", "trafficSource", "contentType"] },
 } satisfies Record<StreamName, { key: string[]; restateBy?: string }>;
 
 // Orders per Shopify batch: one raw landing and one group load each.

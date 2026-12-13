@@ -6,11 +6,12 @@ names and subscriber count through the YouTube Data API (ADR 0022). Every report
 
 ## Streams
 
-| Stream             | Grain    | Key                | Measures                                                                         |
-| ------------------ | -------- | ------------------ | -------------------------------------------------------------------------------- |
-| `channel_daily`    | day      | channelId          | views, watch minutes, likes, comments, shares, subscribers gained and lost       |
-| `video_daily`      | day      | channelId, videoId | the same, for each day's top 200 videos, plus `(other)` with the rest of the day |
-| `channel_snapshot` | snapshot | channelId          | subscribers (rounded by YouTube), public videos                                  |
+| Stream             | Grain    | Key                                   | Measures                                                                         |
+| ------------------ | -------- | ------------------------------------- | -------------------------------------------------------------------------------- |
+| `channel_daily`    | day      | channelId                             | views, watch minutes, likes, comments, shares, subscribers gained and lost       |
+| `video_daily`      | day      | channelId, videoId                    | the same, for each day's top 200 videos, plus `(other)` with the rest of the day |
+| `traffic_daily`    | day      | channelId, trafficSource, contentType | views and watch minutes from each traffic source, for each content type          |
+| `channel_snapshot` | snapshot | channelId                             | subscribers (rounded by YouTube), public videos                                  |
 
 Days are Pacific: YouTube Analytics reports midnight to midnight Pacific time. YouTube trails by
 about two days, so both daily streams stop two days back.
@@ -25,6 +26,12 @@ about two days, so both daily streams stop two days back.
 - A video's format (`video`, `short`, `live`) comes from YouTube's `creatorContentType`. If
   YouTube refuses that dimension beside `video`, the read asks without it: a live stream is still
   named from the video's live details, and anything else has no format.
+- `traffic_daily` is an uncapped re-cut of the totals: every traffic source (YouTube's
+  `insightTrafficSourceType`, lowercased, such as `yt_search` or `related_video`) and content type
+  (`video`, `short`, `live`, `story`, or `unspecified`) of the day, so it adds up to the channel's
+  views and watch minutes. The report has no likes or subscribers. It re-reads 60 days like the
+  totals, a window at a time; a window that fills a 200-row response is read again in halves. If
+  YouTube refuses `creatorContentType` beside the source, every row is `unspecified`.
 - `channel_snapshot` reads today's subscriber count. The Data API rounds it down to three
   significant figures, so it's approximate, and it's null when the channel hides it. The daily
   gains and losses are exact.

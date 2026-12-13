@@ -1,6 +1,7 @@
 // Organic social metrics (ADR 0022) through the semantic layer: a measure a platform leaves null is
 // no data, the paired-rows rates count only rows reporting both parts, net followers per row, the
-// follower count as each account's latest day added across accounts, and tenant isolation.
+// follower count as each account's latest day added across accounts, views and watch time by
+// traffic source and content type, and tenant isolation.
 import { randomUUID } from "node:crypto";
 import {
   brands,
@@ -8,6 +9,7 @@ import {
   connections,
   socialAccountDaily,
   socialAccountSnapshot,
+  socialTrafficDaily,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -109,7 +111,11 @@ describe.runIf(adminUrl)("organic social metrics", () => {
             name: `${slug} ${i}`,
           });
         }
-        for (const t of ["wh.social_account_daily", "wh.social_account_snapshot"]) {
+        for (const t of [
+          "wh.social_account_daily",
+          "wh.social_account_snapshot",
+          "wh.social_traffic_daily",
+        ]) {
           await tx.execute(
             sql`select ensure_month_partitions(${t}::regclass, '2026-03-01', '2026-03-31')`,
           );
@@ -157,6 +163,33 @@ describe.runIf(adminUrl)("organic social metrics", () => {
           followersNetChange: 4,
         }),
       ]);
+      // The channel's days by traffic source and content type, adding up to its days.
+      const traffic = (
+        date: string,
+        trafficSource: string,
+        contentType: string,
+        videoViews: number,
+        watchMinutes: string,
+      ) => ({
+        workspaceId: A,
+        connectionId: youtube,
+        accountId: CHANNEL,
+        date,
+        trafficSource,
+        contentType,
+        sourceTz: "America/Los_Angeles",
+        videoViews,
+        watchMinutes,
+        runId: run,
+      });
+      await tx
+        .insert(socialTrafficDaily)
+        .values([
+          traffic("2026-03-02", "yt_search", "video", 60, "200"),
+          traffic("2026-03-02", "shorts", "short", 40, "50"),
+          traffic("2026-03-03", "yt_search", "video", 220, "600"),
+          traffic("2026-03-03", "related_video", "live", 80, "150"),
+        ]);
       await tx.insert(socialAccountSnapshot).values([
         snapshot(A, youtube, CHANNEL, "2026-03-04", 1000),
         snapshot(A, youtube, CHANNEL, "2026-03-06", 1010),
@@ -249,6 +282,56 @@ describe.runIf(adminUrl)("organic social metrics", () => {
       ["2026-03-07", null],
       ["2026-03-08", null],
     ]);
+  });
+
+  it("splits YouTube's views and watch time by traffic source and content type, adding up", async () => {
+    const by = async (dimension: "social.traffic_source" | "social.content_type") => {
+      const r = await query(A, brandA, {
+        metrics: ["social_video_views", "social_watch_minutes", "social_average_view_duration"],
+        groupBy: dimension,
+      });
+      return {
+        rows: r.rows.map((x) => [
+          x.dimensions?.[dimension],
+          x.values.social_video_views,
+          x.values.social_watch_minutes,
+        ]),
+        warnings: r.warnings,
+        duration: r.rows.map((x) => x.values.social_average_view_duration),
+      };
+    };
+    const sources = await by("social.traffic_source");
+    expect(sources.rows).toEqual([
+      ["related_video", "80", "150"],
+      ["shorts", "40", "50"],
+      ["yt_search", "280", "800"],
+    ]);
+    // The re-cut adds up to YouTube's own totals: 400 views and 1000 minutes.
+    expect(sources.rows.reduce((n, r) => n + Number(r[1]), 0)).toBe(400);
+    expect(sources.rows.reduce((n, r) => n + Number(r[2]), 0)).toBe(1000);
+    // Seconds per view, from the same rows.
+    expect(sources.duration).toEqual(["112.5", "75", expect.stringMatching(/^171\.428/)]);
+    // The other platform has no traffic sources: its 50 views are left out, and it's named.
+    expect(
+      sources.warnings.map((w) => (w.code === "not_by_dimension" ? w.platform : w.code)),
+    ).toContain("linkedin-pages");
+    const types = await by("social.content_type");
+    expect(types.rows).toEqual([
+      ["live", "80", "150"],
+      ["short", "40", "50"],
+      ["video", "280", "800"],
+    ]);
+    const shorts = await query(A, brandA, {
+      metrics: ["social_video_views"],
+      filter: { dimension: "social.content_type", values: ["short"] },
+    });
+    expect(shorts.rows[0]?.values.social_video_views).toBe("40");
+    // Other social metrics have no such split.
+    const likes = await query(A, brandA, {
+      metrics: ["social_likes"],
+      groupBy: "social.traffic_source",
+    });
+    expect(likes.rows.every((x) => x.values.social_likes === null)).toBe(true);
   });
 
   it("never reads another workspace's rows", async () => {

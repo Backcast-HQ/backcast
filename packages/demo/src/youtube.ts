@@ -1,8 +1,9 @@
 // The demo brand's YouTube channel (ADR 0022): a coffee roaster's how-to videos, Shorts and the
 // odd live tasting. Each video's daily views climb in its first days and fade, a back catalog keeps
 // earning, and the day's channel totals are its listed videos plus the rest in `(other)`, so the
-// breakdown adds up exactly. Subscribers are read as YouTube gives them: rounded down to three
-// significant figures.
+// breakdown adds up exactly. Each video's views and minutes are also split across traffic sources
+// by its format, so the traffic rows add up to the channel's day too. Subscribers are read as
+// YouTube gives them: rounded down to three significant figures.
 import type { mappings } from "@backcast/warehouse";
 import type { z } from "zod";
 import { addDays, DEMO_FROM, demand } from "./calendar.ts";
@@ -11,11 +12,13 @@ import { rng } from "./random.ts";
 export type YoutubeChannelRow = z.infer<typeof mappings.channelDaily>;
 export type YoutubeVideoRow = z.infer<typeof mappings.videoDaily>;
 export type YoutubeSnapshotRow = z.infer<typeof mappings.channelSnapshot>;
+export type YoutubeTrafficRow = z.infer<typeof mappings.trafficDaily>;
 
 export interface YoutubeStreams {
   "youtube/channel_daily": YoutubeChannelRow[];
   "youtube/video_daily": YoutubeVideoRow[];
   "youtube/channel_snapshot": YoutubeSnapshotRow[];
+  "youtube/traffic_daily": YoutubeTrafficRow[];
 }
 
 export const YOUTUBE_CHANNEL = "UCfernhillcoffeeroasters";
@@ -147,6 +150,46 @@ const measures = (c: Counts) => ({
   subscribersLost: c.lost,
 });
 
+/** Where each format's views come from, as shares of YouTube's traffic sources. */
+const SOURCES: Record<Format, [source: string, share: number][]> = {
+  video: [
+    ["yt_search", 0.35],
+    ["related_video", 0.3],
+    ["subscriber", 0.12],
+    ["ext_url", 0.08],
+    ["yt_channel", 0.06],
+    ["no_link_other", 0.05],
+    ["playlist", 0.04],
+  ],
+  short: [
+    ["shorts", 0.8],
+    ["yt_search", 0.05],
+    ["related_video", 0.05],
+    ["yt_channel", 0.05],
+    ["no_link_other", 0.05],
+  ],
+  live: [
+    ["subscriber", 0.35],
+    ["notification", 0.3],
+    ["yt_channel", 0.15],
+    ["related_video", 0.1],
+    ["ext_url", 0.1],
+  ],
+};
+const CONTENT_TYPE: Record<Format, string> = { video: "video", short: "short", live: "live" };
+
+/** A whole count split by shares, exactly: the largest remainders take what rounding down left. */
+function split(n: number, shares: readonly [string, number][]): Map<string, number> {
+  const parts = shares.map(([k, w], i) => ({ k, i, x: n * w, v: Math.floor(n * w) }));
+  let left = n - parts.reduce((a, p) => a + p.v, 0);
+  for (const p of [...parts].sort((a, b) => b.x - b.v - (a.x - a.v) || a.i - b.i)) {
+    if (left <= 0) break;
+    p.v++;
+    left--;
+  }
+  return new Map(parts.map((p) => [p.k, p.v]));
+}
+
 /** Rounded down to three significant figures, as the Data API gives a subscriber count. */
 function rounded(n: number): number {
   if (n < 1000) return n;
@@ -159,6 +202,7 @@ export function emptyYoutube(): YoutubeStreams {
     "youtube/channel_daily": [],
     "youtube/video_daily": [],
     "youtube/channel_snapshot": [],
+    "youtube/traffic_daily": [],
   };
 }
 
@@ -178,14 +222,24 @@ export function youtubeRows(days: readonly string[]): YoutubeStreams {
       gained: 0,
       lost: 0,
     };
-    const add = (c: Counts) => {
+    const traffic = new Map<string, { views: number; minutes: number }>();
+    const add = (c: Counts, format: Format) => {
       for (const k of Object.keys(total) as (keyof Counts)[]) total[k] += c[k];
+      const views = split(c.views, SOURCES[format]);
+      const minutes = split(c.minutes, SOURCES[format]);
+      for (const [source] of SOURCES[format]) {
+        const key = `${source}|${CONTENT_TYPE[format]}`;
+        const t = traffic.get(key) ?? { views: 0, minutes: 0 };
+        t.views += views.get(source) ?? 0;
+        t.minutes += minutes.get(source) ?? 0;
+        traffic.set(key, t);
+      }
     };
     for (const v of videos) {
       const views = viewsOn(v, date, date);
       if (views <= 0) continue;
       const c = countsOf(views, (v.seconds / 60) * WATCH_SHARE[v.format], `${v.id}/${date}`);
-      add(c);
+      add(c, v.format);
       listed.push({
         date,
         channelId: YOUTUBE_CHANNEL,
@@ -205,7 +259,8 @@ export function youtubeRows(days: readonly string[]): YoutubeStreams {
       4.1,
       `back/${date}`,
     );
-    add(back);
+    // Its videos are long-form: Shorts and streams fade within days.
+    add(back, "video");
     listed.sort((a, b) => b.views - a.views || a.videoId.localeCompare(b.videoId));
     out["youtube/video_daily"].push(...listed, {
       date,
@@ -219,6 +274,17 @@ export function youtubeRows(days: readonly string[]): YoutubeStreams {
       durationSeconds: null,
     });
     out["youtube/channel_daily"].push({ date, channelId: YOUTUBE_CHANNEL, ...measures(total) });
+    for (const [key, t] of [...traffic].sort(([a], [b]) => a.localeCompare(b))) {
+      const [trafficSource = "", contentType = ""] = key.split("|");
+      out["youtube/traffic_daily"].push({
+        date,
+        channelId: YOUTUBE_CHANNEL,
+        trafficSource,
+        contentType,
+        views: t.views,
+        watchMinutes: String(t.minutes),
+      });
+    }
     subscribers += total.gained - total.lost;
     out["youtube/channel_snapshot"].push({
       date,

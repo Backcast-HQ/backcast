@@ -64,13 +64,14 @@ describe.runIf(adminUrl)("loadDemo", () => {
     await db?.drop();
   });
 
-  it("loads the YouTube channel in Pacific days with no currency, its videos adding up to it", async () => {
+  it("loads the YouTube channel in Pacific days with no currency, its videos and traffic adding up to it", async () => {
     const rows = await c.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
       tx.execute<{
         zones: string[];
         currency: string | null;
         days: number;
         off: number;
+        trafficOff: number;
       }>(sql`
         select
           (select array_agg(distinct source_tz) from wh.social_account_daily) as zones,
@@ -83,7 +84,13 @@ describe.runIf(adminUrl)("loadDemo", () => {
               from wh.social_post_daily p
               where p.connection_id = a.connection_id and p.date = a.date) p
             where (a.video_views, a.watch_minutes, a.followers_gained, a.followers_lost)
-              is distinct from (p.v, p.m, p.g, p.l)) as off
+              is distinct from (p.v, p.m, p.g, p.l)) as off,
+          (select count(*)::int from wh.social_account_daily a
+            cross join lateral (
+              select sum(t.video_views) as v, sum(t.watch_minutes) as m
+              from wh.social_traffic_daily t
+              where t.connection_id = a.connection_id and t.date = a.date) t
+            where (a.video_views, a.watch_minutes) is distinct from (t.v, t.m)) as "trafficOff"
       `),
     );
     const [row] = rows.rows;
@@ -92,6 +99,7 @@ describe.runIf(adminUrl)("loadDemo", () => {
       currency: null,
       days: data.streams["youtube/channel_daily"].filter((r) => inRange(r.date)).length,
       off: 0,
+      trafficOff: 0,
     });
   });
 

@@ -38,12 +38,16 @@ import {
   reportUrl,
   snapshotOf,
   snapshotRow,
+  TRAFFIC_METRICS,
+  trafficRow,
+  trafficRows,
   videoRow,
   videoRows,
   videosResponse,
   type Channel,
   type ChannelRow,
   type SnapshotRow,
+  type TrafficRow,
   type Video,
   type VideoRow,
 } from "./report.ts";
@@ -52,11 +56,13 @@ export { classifyGoogleError, UnsupportedQueryError } from "./google.ts";
 export {
   addDecimal,
   channelRows,
+  contentTypeOf,
   durationSeconds,
   formatOf,
   minutesString,
   records,
   subtractDecimal,
+  trafficRows,
   videoRows,
 } from "./report.ts";
 
@@ -158,6 +164,49 @@ async function topVideos(
     }
   }
   return ask("video");
+}
+
+/**
+ * A window's views and watch time by day, traffic source and content type. The report isn't
+ * capped, but a response holds 200 rows: a window that fills one is read again in halves, down to
+ * a day, which YouTube's two dozen or so sources and five content types can't fill. Asked with
+ * `creatorContentType`; if YouTube refuses that, without it (every row then `unspecified`).
+ */
+async function trafficDays(ctx: Ctx, window: DateWindow): Promise<TrafficRow[]> {
+  const withType = { value: true };
+  const ask = async (
+    from: string,
+    to: string,
+  ): Promise<Record<string, string | number | null>[]> => {
+    const dimensions = withType.value
+      ? "day,insightTrafficSourceType,creatorContentType"
+      : "day,insightTrafficSourceType";
+    const url = reportUrl(ctx.config.channelId, from, to, {
+      dimensions,
+      sort: "day",
+      metrics: TRAFFIC_METRICS,
+    });
+    try {
+      const body = await googleJson(ctx, new Request(url), "YouTube Analytics traffic sources");
+      return records(reportResponse.parse(body), TRAFFIC_METRICS);
+    } catch (error) {
+      if (!withType.value || !(error instanceof UnsupportedQueryError)) throw error;
+      withType.value = false;
+      return ask(from, to);
+    }
+  };
+  const read = async (span: string[]): Promise<Record<string, string | number | null>[]> => {
+    const from = span[0] ?? window.from;
+    const to = span.at(-1) ?? window.to;
+    const rows = await ask(from, to);
+    if (rows.length < PAGE_SIZE) return rows;
+    if (span.length === 1) {
+      throw new PermanentError(`YouTube's traffic sources for ${from} are too many to read`);
+    }
+    const half = Math.ceil(span.length / 2);
+    return [...(await read(span.slice(0, half))), ...(await read(span.slice(half)))];
+  };
+  return trafficRows(ctx.config.channelId, await read(days(window)));
 }
 
 /** Each video's title, publish time, length and whether it was live, 50 at a time. */
@@ -265,6 +314,23 @@ export const connector = defineConnector<Config, GoogleCredentials>({
           videoRows(day, ctx.config.channelId, top, totals.get(day), videos),
         );
         return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, TrafficRow>({
+      name: "traffic_daily",
+      grain: "day",
+      timeZone: { fixed: YOUTUBE_TZ },
+      // Every source and content type of the day, uncapped, so it adds up to the channel's views
+      // and watch time; restated over the same window as the channel's days.
+      cutOf: "channel_daily",
+      restatementWindowDays: 60,
+      reportingLagDays: 2,
+      backfillDays: 365,
+      rowSchema: trafficRow,
+      measures: ["views", "watchMinutes"],
+      key: ["channelId", "trafficSource", "contentType"],
+      async read(ctx, { window }) {
+        return { rows: await trafficDays(ctx, window), cursor: null };
       },
     }),
     defineStream<Config, GoogleCredentials, SnapshotRow>({

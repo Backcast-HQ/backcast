@@ -344,7 +344,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     const through = query.to < lastDay ? query.to : lastDay;
     const others = accounts.filter(
       (a) =>
-        AD_PROVIDERS.includes(a.provider) &&
+        // A re-cut naming its platforms checks every other one (organic social's traffic sources
+        // are YouTube's alone); with none, only the ad platforms are named.
+        (b !== null || AD_PROVIDERS.includes(a.provider)) &&
         !providers.includes(a.provider) &&
         (totals.providers?.includes(a.provider) ?? true) &&
         (totals.connectionIds?.includes(a.id) ?? true) &&

@@ -23,7 +23,7 @@ describe("generateDemo", { timeout: GENERATE_MS }, () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("422f1420710fe1a9b4fe133a8cf765407c4e58ddd14e3eec22e4c7c352c34653");
+    expect(hash).toBe("f6843be774f955121b36d968641557d45eccc0d8af680767746144d7ce7f74e6");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -65,6 +65,7 @@ describe("generateDemo", { timeout: GENERATE_MS }, () => {
       ["youtube/channel_daily", mappings.channelDaily],
       ["youtube/video_daily", mappings.videoDaily],
       ["youtube/channel_snapshot", mappings.channelSnapshot],
+      ["youtube/traffic_daily", mappings.trafficDaily],
     ] as const) {
       for (const row of data.streams[stream])
         expect(schema.safeParse(row).success, stream).toBe(true);
@@ -520,6 +521,25 @@ describe("generateDemo", { timeout: GENERATE_MS }, () => {
     const listed = videos.filter((v) => !v.folded);
     expect(new Set(listed.map((v) => v.format))).toEqual(new Set(["video", "short", "live"]));
     expect(listed.every((v) => v.title !== null && v.durationSeconds !== null)).toBe(true);
+  });
+
+  it("splits each YouTube day by traffic source and content type, adding up exactly", () => {
+    const traffic = data.streams["youtube/traffic_daily"];
+    const byDay = new Map<string, { views: number; minutes: number; keys: Set<string> }>();
+    for (const t of traffic) {
+      const d = byDay.get(t.date) ?? { views: 0, minutes: 0, keys: new Set<string>() };
+      d.views += t.views;
+      d.minutes += Number(t.watchMinutes);
+      const key = `${t.trafficSource}|${t.contentType}`;
+      expect(d.keys.has(key), `${t.date} ${key}`).toBe(false);
+      d.keys.add(key);
+      byDay.set(t.date, d);
+    }
+    for (const day of data.streams["youtube/channel_daily"]) {
+      expect(byDay.get(day.date)?.views, day.date).toBe(day.views);
+      expect(byDay.get(day.date)?.minutes, day.date).toBe(Number(day.watchMinutes));
+    }
+    expect(new Set(traffic.map((t) => t.contentType))).toEqual(new Set(["video", "short", "live"]));
   });
 
   it("rounds YouTube's subscriber count down to three significant figures, and grows it", () => {
