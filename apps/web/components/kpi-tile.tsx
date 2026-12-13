@@ -29,6 +29,8 @@ export interface KpiTileProps {
    * (a report module a sixth of the row). Default: by the screen, as on the Overview.
    */
   fitToTile?: boolean | undefined;
+  /** The value is approximate: shown with "≈", and this says why. */
+  approximateNote?: string | undefined;
   /** More under the change, inside the tile: a report scorecard's trend line and target. */
   children?: ReactNode;
   className?: string | undefined;
@@ -50,7 +52,12 @@ const toneWord = (tone: ChangeTone, change: number) =>
 
 /** A KPI tile (kit: Dashboard): name, value in mono, and the change with an icon and a word. */
 export function KpiTile(props: KpiTileProps) {
-  const opts = { unit: props.unit, currency: props.currency, locale: props.locale };
+  const opts = {
+    unit: props.unit,
+    currency: props.currency,
+    locale: props.locale,
+    approximate: props.approximateNote !== undefined,
+  };
   const value = formatValue(props.value, opts);
   const change = props.previous === undefined ? null : relativeChange(props.value, props.previous);
   const tone = change === null ? null : changeTone(change, props.direction);
@@ -65,7 +72,16 @@ export function KpiTile(props: KpiTileProps) {
             : "text-[22px] sm:text-[28px]",
         )}
       >
-        {value ?? <span className="text-muted">–</span>}
+        {value === null ? (
+          <span className="text-muted">–</span>
+        ) : props.approximateNote ? (
+          <span title={props.approximateNote}>
+            {value}
+            <span className="sr-only"> ({props.approximateNote})</span>
+          </span>
+        ) : (
+          value
+        )}
       </span>
       <span className="flex items-center gap-1 text-xs">
         {props.unavailable ? (
