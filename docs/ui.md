@@ -822,7 +822,10 @@ database, as CI does: on one the other specs have used, their fixtures show in t
 stopped before its teardown leaves the docs engagement's targets on the Overview; run it again, or
 call `removeDocsFixtures`, to clear them. To add a screen, add its name to `DOCS_SHOTS`
 and a test that opens it; `test/docs-shots.test.ts` fails until the folder holds exactly the files
-the list names.
+the list names. An MDX page shows one with `<Screenshot name="overview" alt="…" />`
+(`apps/docs/components/screenshot.tsx`): the light or dark shot to match the reader's theme, the
+phone shot below 640 px. The alt text says what the picture shows; `apps/docs/test/screenshot.test.ts`
+checks each use has it and that its four files exist.
 
 CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
