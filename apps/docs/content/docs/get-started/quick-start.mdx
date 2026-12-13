@@ -8,7 +8,8 @@ for trying Backcast out. For real use, follow [Self-hosting](./self-hosting.mdx)
 
 ## Requirements
 
-- Docker
+- Docker, on an Intel or Arm machine (Apple silicon included)
+- Port 3000 free, or another port you choose below
 
 ## Run it
 
@@ -23,43 +24,87 @@ docker run -d --name backcast -p 3000:3000 \
   ghcr.io/backcast-hq/backcast:quickstart
 ```
 
-It runs on Intel and Arm machines, Apple silicon included. To pin a release, use its version
-instead, such as `ghcr.io/backcast-hq/backcast:0.9.0-quickstart`, and see
-[Upgrading](./upgrading.mdx#upgrade-the-all-in-one-image) to move to a newer one. To build it yourself from a
-checkout of the repository, run `docker build --target quickstart -t backcast:quickstart .` and
-start `backcast:quickstart` instead.
+On first start it generates its passwords and keys, creates the database, applies the migrations,
+then starts the worker and the web app. `docker logs backcast` shows
+`backcast: open http://localhost:3000` once it's starting the app, and `docker ps` shows the
+container as `healthy` once the web app answers, usually within a minute.
+
+`:quickstart` is always the newest release. To pin one, use its version instead, such as
+`ghcr.io/backcast-hq/backcast:0.12.0-quickstart`, and see
+[Upgrading](./upgrading.mdx#upgrade-the-all-in-one-image) to move to a newer one. To build it
+yourself from a checkout of the repository, run
+`docker build --target quickstart -t backcast:quickstart .` and start `backcast:quickstart`
+instead.
 
 </Step>
 <Step>
 
-### Open Backcast
+### Create the first account
 
-Go to [http://localhost:3000](http://localhost:3000) and sign up: the first person on an install
-can. Home offers **Open the demo workspace**, a year of data for an invented store, loaded in the
-background in the first minute or two (longer on a small server or a Raspberry Pi, which is fine:
-the load may take up to an hour, and a restart picks it up again). Anyone signed in can open it as a member: from the
-workspace list, which the workspace's name at the top of the menu leads to, or from home when they
-have no workspace or more than one. The demo's members see only themselves on its Members page,
-and "Demo member" wherever a page names who saved something, so no one learns who else is in it.
-To start without it, add `-e BACKCAST_DEMO=off` to `docker run`.
+Go to [http://localhost:3000](http://localhost:3000) and select **Create the first account**. Enter
+your name, email and a password of at least 12 characters, then **Create account**. The first
+person on an install can sign up; everyone after joins by invitation.
 
-Backcast sends every redirect (to sign-in, and back from connecting an account) to
-`http://localhost:3000`. To open it at another address, such as from another machine on your
-network, add that address to `docker run`, such as `-e BACKCAST_BASE_URL=http://192.168.1.20:3000`.
-For another port, change the published port too: `-p 8080:3000 -e BACKCAST_BASE_URL=http://localhost:8080`.
+</Step>
+<Step>
 
-Quick start images from 0.9.0 and earlier loaded the demo but never offered it. Pull the image
-again and recreate the container with the same volume; the demo already loaded stays.
+### Open the demo or make a workspace
+
+With no workspace yet, home offers two buttons:
+
+- **Open the demo workspace**: a year of data for an invented store, which the worker loads in the
+  background in the first minute or two, longer on a small server or a Raspberry Pi. A restart
+  picks the load up again. The button shows once it's loaded; reload the page if it isn't there
+  yet. You join it as a member.
+- **Create a workspace**: a workspace of your own, for your team or agency, to add brands and
+  connect their accounts to. You're its owner.
+
+Anyone signed in can open the demo, from home or from the workspace list (the workspace's name at
+the top of the menu leads there). The demo's members see only themselves on its Members page, and
+"Demo member" wherever a page names who saved something, so no one learns who else is in it.
+
+</Step>
+<Step>
+
+### Take the walkthrough
+
+The first time you open a workspace, a short walkthrough of how Backcast works opens: brands,
+connections, the Overview, engagements and targets, reports, the assistant, and, for owners and
+admins, settings. Select **Next** through it, or **Skip** to close it. It doesn't open by itself
+again; **How Backcast works** in the account menu, at the foot of the sidebar (or the phone menu),
+opens it any time.
 
 </Step>
 </Steps>
 
+## Options
+
+Add any of these to the `docker run` command:
+
+| Option                           | What it does                                                                                                                                                                                                                                       |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-e BACKCAST_DEMO=off`           | Starts without the demo workspace. It's on in the quick start unless you say otherwise                                                                                                                                                             |
+| `-e BACKCAST_BASE_URL=<address>` | The address you open Backcast at, which every redirect (to sign-in, and back from connecting an account) goes to. Defaults to `http://localhost:3000`. To open it from another machine on your network, set it, such as `http://192.168.1.20:3000` |
+| `-p 8080:3000`                   | Publishes another port. Set `BACKCAST_BASE_URL` to match: `-p 8080:3000 -e BACKCAST_BASE_URL=http://localhost:8080`                                                                                                                                |
+| `-e BACKCAST_UPDATE_CHECK=off`   | Stops the daily check for new Backcast releases (see [Knowing when to upgrade](./upgrading.mdx#knowing-when-to-upgrade))                                                                                                                           |
+| `-e BACKCAST_FX=off`             | Stops the daily download of the European Central Bank's exchange rates, for a machine with no internet access. Amounts in other currencies then can't be converted                                                                                 |
+
+The other settings in [Self-hosting](./self-hosting.mdx#optional-settings), such as email or
+Google sign-in, work the same way with `-e`.
+
 ## Where the secrets are
 
-On first start the container generates database passwords and a master key into
+On first start the container generates database passwords, the auth secret and a master key into
 `/data/secrets.env`, in the same volume as the data. That's convenient for a trial and wrong for
 production: anyone with a copy of the volume has both the data and the key that decrypts saved
 credentials. The [Compose setup](./self-hosting.mdx) keeps them apart.
+
+## Stop, upgrade or remove it
+
+- **Stop and start:** `docker stop backcast` and `docker start backcast`. The data stays in the
+  `backcast` volume.
+- **Upgrade:** see [Upgrade the all-in-one image](./upgrading.mdx#upgrade-the-all-in-one-image).
+- **Remove:** see [Uninstalling](./uninstalling.mdx#the-all-in-one-image).
 
 ## Develop on Backcast
 
