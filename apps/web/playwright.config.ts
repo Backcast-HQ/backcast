@@ -24,6 +24,8 @@ const UPDATES = /update-notice\.spec\.ts$/;
 // starts `next dev` with the setting. Without it, every other spec runs and that one doesn't.
 const VERIFY = /verification\.spec\.ts$/;
 const verifying = process.env.E2E_EMAIL_VERIFICATION === "on";
+// The docs site's screenshots run only with their own config (playwright.docs.config.ts).
+const DOCS = /docs-screenshots\./;
 // CI shards phone and desktop across jobs and runs the create and update specs in a job of their
 // own, each on a database of its own, so E2E_SPLIT=on starts the create specs straight after setup
 // rather than after phone and desktop. Run them with --project create-* --project updates-*.
@@ -74,13 +76,13 @@ export default defineConfig({
         {
           name: "phone",
           dependencies: ["setup"],
-          testIgnore: [CREATE, UPDATES, VERIFY],
+          testIgnore: [CREATE, UPDATES, VERIFY, DOCS],
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
         },
         {
           name: "desktop",
           dependencies: ["setup"],
-          testIgnore: [CREATE, UPDATES, VERIFY],
+          testIgnore: [CREATE, UPDATES, VERIFY, DOCS],
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
         },
         {

@@ -102,3 +102,37 @@
 html {
   scrollbar-gutter: stable;
 }
+
+/* <Screenshot>: the shot in the reader's theme, at the reader's width (components/screenshot.tsx). */
+.tp-shot {
+  margin-block: 1.5rem;
+}
+
+.tp-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.5rem;
+}
+
+.tp-shot-dark,
+.dark .tp-shot-light {
+  display: none;
+}
+
+.dark .tp-shot-dark {
+  display: block;
+}
+
+/* A phone shot at about a phone's size, rather than as tall as the screen. Keep in step with
+   PHONE_MAX_WIDTH. */
+@media (max-width: 639px) {
+  .tp-shot img {
+    max-width: 17.5rem;
+    margin-inline: auto;
+    /* The phone shot's shape, for browsers that ignore <source> width and height. */
+    aspect-ratio: 375 / 812;
+  }
+}
