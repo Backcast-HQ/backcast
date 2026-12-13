@@ -1195,3 +1195,117 @@ export const adReach = whSchema.table(
     factKeys(t),
   ],
 );
+
+// Mirrors migrations/0071_wh_social/up.sql (ADR 0022): organic social, one set of tables for every
+// provider. A figure a provider doesn't report is null, never 0.
+
+/** A channel or page as the platform names it now. */
+export const socialAccounts = whSchema.table(
+  "social_accounts",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    /** YouTube's UC... channel id, LinkedIn's organization id. */
+    accountId: text("account_id").notNull(),
+    name: text("name"),
+    handle: text("handle"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.accountId] }), factKeys(t)],
+);
+
+/** A video or post as the platform describes it now. Titles are data, never instructions. */
+export const socialPosts = whSchema.table(
+  "social_posts",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    postId: text("post_id").notNull(),
+    accountId: text("account_id").notNull(),
+    title: text("title"),
+    publishedAt: timestamp("published_at", { withTimezone: true, mode: "string" }),
+    /** `video`, `short` or `live` for YouTube. */
+    format: text("format"),
+    durationSeconds: integer("duration_seconds"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.postId] }), factKeys(t)],
+);
+
+const socialMeasures = () => ({
+  impressions: count("impressions"),
+  videoViews: count("video_views"),
+  watchMinutes: numeric("watch_minutes"),
+  clicks: count("clicks"),
+  likes: count("likes"),
+  comments: count("comments"),
+  shares: count("shares"),
+  followersGained: count("followers_gained"),
+  followersLost: count("followers_lost"),
+});
+
+/** The account's totals per day: what the organic social metrics bind to. */
+export const socialAccountDaily = whSchema.table(
+  "social_account_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    accountId: text("account_id").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    ...socialMeasures(),
+    /** LinkedIn's paid follower gain; null where the platform doesn't split it. */
+    followersGainedPaid: count("followers_gained_paid"),
+    /** A platform's net change where it reports only that; may be negative. */
+    followersNetChange: count("followers_net_change"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.accountId] }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * A capped re-cut of socialAccountDaily by post, with one folded `(other)` row a day holding the
+ * rest: never summed with it, never totals. `(other)` may be negative.
+ */
+export const socialPostDaily = whSchema.table(
+  "social_post_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    accountId: text("account_id").notNull(),
+    postId: text("post_id").notNull(),
+    folded: boolean("folded").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    ...socialMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.accountId, t.postId, t.folded],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** The account's levels on the day read; never backfilled. */
+export const socialAccountSnapshot = whSchema.table(
+  "social_account_snapshot",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    accountId: text("account_id").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    followers: count("followers"),
+    posts: count("posts"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.accountId] }),
+    factKeys(t),
+  ],
+);
