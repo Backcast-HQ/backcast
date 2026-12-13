@@ -251,7 +251,7 @@ describe.runIf(adminUrl)("wh organic social", () => {
           .values(daily(A, { date: "2026-03-05", followersNetChange: -4, followersGained: null })),
       ),
     ).toBeUndefined();
-    const bad: [string, () => Promise<unknown>][] = [
+    const bad: [string, () => ReturnType<typeof asA>][] = [
       [
         "negative views",
         () =>
